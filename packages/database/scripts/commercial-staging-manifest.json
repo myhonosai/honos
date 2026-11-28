@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "9c6969ac163a95ad663ad2e43b18ac6cede9c7797d7d68bfe75df5dfd3ffcaa2",
+  "chainSha256": "72d60e49550b8c99fa4d680689de562c4eea0e9d54a878f8086fb3bcdee7acb5",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1109,6 +1109,10 @@
     {
       "file": "0708_hon_os_referral_welcome_credit.sql",
       "sha256": "de0b7e30ba8007f0a2c97c0604ca88e2152c8db73f57d0368ea63cb3f61cec53"
+    },
+    {
+      "file": "0709_hon_os_lifetime_switch.sql",
+      "sha256": "61c94c61ce6513ed6dfab752b9f67ff1b7854cd411d72fb25856c93878b9e9cb"
     }
   ]
 }
