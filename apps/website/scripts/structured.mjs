@@ -114,7 +114,7 @@ export function jsonLdTag(data) {
  * /llms.txt (https://llmstxt.org): a short Markdown guide to the site for AI tools, built from the
  * English home page, the blog and the legal pages so it can't drift from what the site says.
  */
-export function llmsTxt({ origin, app, homeHtml, posts, legal }) {
+export function llmsTxt({ origin, app, open = true, homeHtml, posts, legal }) {
   const faq = faqFromHtml(homeHtml);
   const price = (id) => PLANS.find((p) => p.id === id).shown;
   const lines = [
@@ -138,7 +138,9 @@ export function llmsTxt({ origin, app, homeHtml, posts, legal }) {
     `- [HON OS home (English)](${origin}/): what HON OS does, the AI team, payments, marketing, pricing and FAQ`,
     `- [HON OS en español](${origin}/es/): the home page in Spanish`,
     `- [HON OS 한국어](${origin}/ko/): the home page in Korean`,
-    `- [Start a new school](${app}/account/start): sign up for the free trial`,
+    open
+      ? `- [Start a new school](${app}/account/start): sign up for the free trial`
+      : '- Sign-up: the free trial opens for sign-up at launch; founder pricing is in the pricing details above.',
     `- [Sign in](${app}/auth/login): for schools already using HON OS`,
     '',
     '## Frequently asked questions',
