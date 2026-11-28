@@ -44,7 +44,14 @@ export function draftNoticeKey(outcome: DesignDraftView | DesignDraftError | nul
   return 'aiUnknown';
 }
 
-const newKey = () => (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : '00000000-0000-4000-8000-000000000000');
+/** A fresh request key: randomUUID where the browser has it, else a v4 UUID from getRandomValues (never a fixed key). */
+export function newKey(c: Pick<Crypto, 'getRandomValues'> & Partial<Pick<Crypto, 'randomUUID'>> = globalThis.crypto): string {
+  if (typeof c.randomUUID === 'function') return c.randomUUID();
+  const b = c.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6]! & 0x0f) | 0x40; b[8] = (b[8]! & 0x3f) | 0x80;
+  const h = Array.from(b, n => n.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
 
 export function DesignAiBox({ api, scope, code, language, brand, value, onPick, t }: Readonly<{
   api: DesignDraftApi; scope: DesignsScope; code: CreativeDesignSizeCode; language: string; brand: Brand; value: string | null;
