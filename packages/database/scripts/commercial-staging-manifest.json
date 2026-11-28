@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "c87aef6fd9e90fe750e69b96ddd811daf002bcb52961e1c3009228cf167d8b01",
+  "chainSha256": "bf138bfc030c189e3e5e2d15835c0d9c00da827a3072d8b3aa2cfe986e6bc112",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1081,6 +1081,18 @@
     {
       "file": "0701_school_contact_type_program_expired.sql",
       "sha256": "8ac263c23617af1e777e525e8bc0ef3cdaaa17171f15c851481323eceb2deadd"
+    },
+    {
+      "file": "0702_hq_creative_no_monthly_limit.sql",
+      "sha256": "9068b8679d2e68a74e306d8bf9c87abd4843316d543df45bae51967fe7204979"
+    },
+    {
+      "file": "0703_creative_design_fonts.sql",
+      "sha256": "dbfbb616d2457e8c88bf8e0bce7870c37c925a3cbb1d6840ae3b3c03e81f0aa8"
+    },
+    {
+      "file": "0704_hq_number_orders.sql",
+      "sha256": "0cd39e641d5a68a51cb1c30ea420d5e31311a618050e60decc8be426d3bb2d9b"
     },
     {
       "file": "0707_school_plan_upgrade.sql",

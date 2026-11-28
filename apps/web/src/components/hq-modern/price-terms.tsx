@@ -23,7 +23,7 @@ export function PriceTerms({ published, owner }: { published: SaasHonOsOfferSet 
     try { const schedule = await prepareCheckoutTerms(offerId, published!.revision, key); setRows(r => ({ ...r, [offerId]: { status: 'done', key, schedule } })); }
     catch (e) {
       const error = e instanceof UpgradeError ? e : new UpgradeError('UNKNOWN', 0, true);
-      setRows(r => ({ ...r, [offerId]: { status: error.code === 'SAAS_VERSION_CONFLICT' || error.status === 409 ? 'already' : 'failed', key, error } }));
+      setRows(r => ({ ...r, [offerId]: { status: error.code === 'SAAS_VERSION_CONFLICT' && !error.uncertain ? 'already' : 'failed', key, error } }));
     }
   }
   const message = (row: Row | undefined) => !row || row.status === 'idle' ? null
