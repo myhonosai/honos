@@ -4,7 +4,7 @@
 .chat button { min-height: var(--hon-target, 44px); padding: 8px 16px; border: 0; border-radius: 12px; background: var(--hon-accent-strong, #1d63f0);
   color: var(--hon-accent-contrast, #fff); font: inherit; font-weight: 600; cursor: pointer; }
 .chat button:disabled { opacity: .55; cursor: not-allowed; }
-.chat button:focus-visible, .chat textarea:focus-visible, .chat a:focus-visible, .chat summary:focus-visible { outline: none; box-shadow: var(--hon-focus, 0 0 0 2px #0b0d14, 0 0 0 4px #2f7bff); }
+.chat button:focus-visible, .chat textarea:focus-visible, .chat a:focus-visible, .chat summary:focus-visible { outline: 2px solid transparent; outline-offset: 2px; box-shadow: var(--hon-focus, 0 0 0 2px #0b0d14, 0 0 0 4px #2f7bff); }
 .chat .secondary { border: 1px solid var(--hon-border, #24405a); background: var(--hon-surface-2, #13263a); color: var(--hon-text, #eaf4fb); font-weight: 600; }
 .chat a { color: var(--hon-info, #8fd0ff); }
 .visuallyHidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

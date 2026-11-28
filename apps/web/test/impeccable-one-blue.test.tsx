@@ -40,7 +40,7 @@ describe('impeccable pass: one blue, readable text, honest landmarks', () => {
     const hq = web('hq-modern/hq-modern.module.css');
     const tail = hq.slice(hq.lastIndexOf('/* Impeccable pass'));
     expect(tail).toContain('.shell{--hon-accent-2:#6fa5ff;');
-    expect(tail).toMatch(/\.navigation a\[aria-current=page\],\.moduleLinks a\[aria-current=page\]\{color:#eef0f5;background:#1a1e28;[^}]*box-shadow:none\}/);
+    expect(tail).toMatch(/\.navigation a\[aria-current=page\],\.moduleLinks a\[aria-current=page\]\{color:var\(--hon-text\);background:var\(--hon-surface-2\);[^}]*box-shadow:none\}/);
     expect(hq).toContain(':is(a,button,summary,textarea,input,select):focus-visible');
     expect(hq).not.toMatch(/color:#(85dfff|8ce7ff|9cecff|a0eaff)/);
     for (const file of ['hq-modern/champions-management.module.css', 'hq-modern/champions-school-rewards.module.css']) {
@@ -68,5 +68,14 @@ describe('impeccable pass: one blue, readable text, honest landmarks', () => {
     const shared = renderToStaticMarkup(<SchoolHomeView {...base} sources={{ ...ready(), readiness: HOME_LOADING.readiness }} />);
     expect(shared.match(/class="[^"]*agentStatus/g)).toBeNull();
     expect(shared.match(/class="[^"]*teamStatus/g)?.length).toBe(1);
+  });
+  it('team chat focus survives forced colours and HQ overrides use tokens, not raw ink hexes', () => {
+    const chat = web('hon-command/hon-team-chat.module.css');
+    expect(chat).not.toMatch(/focus-visible[^{]*\{\s*outline: none/);
+    expect(chat).toMatch(/\.chat button:focus-visible[^{]*\{ outline: 2px solid transparent;/);
+    const hq = web('hq-modern/hq-modern.module.css');
+    const overrides = hq.slice(hq.lastIndexOf('/* Unslop pass')).split('\n').filter(line => !line.startsWith('/*') && !line.startsWith('.shell{--') && !line.startsWith('.workspace{'));
+    for (const line of overrides) expect(line).not.toMatch(/#(11141c|1a1e28|1d63f0|2f7bff|eef0f5|6fa5ff)|rgba\(238,240,245,\.(08|16)\)/);
+    expect(hq).toContain('--hq-hairline:rgba(238,240,245,.08)');
   });
 });
