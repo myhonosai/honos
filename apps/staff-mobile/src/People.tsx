@@ -167,7 +167,7 @@ const s = StyleSheet.create({
   actions: { flexDirection: 'row', gap: 10 },
   action: { flex: 1, backgroundColor: T.orbit.lime, borderRadius: T.radius.pill, paddingVertical: 12, alignItems: 'center' },
   actionText: { color: T.ink, fontSize: 16, fontWeight: '700' },
-  section: { color: T.muted, fontSize: 13, fontWeight: '700', letterSpacing: 0.5, textTransform: 'uppercase' },
+  section: { color: T.muted, fontSize: 13, fontWeight: '600' },
   line: { gap: 2 },
   label: { color: T.muted, fontSize: 13 },
   value: { color: T.ink, fontSize: 16 },

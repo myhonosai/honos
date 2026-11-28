@@ -169,7 +169,7 @@ const s = StyleSheet.create({
   chipRoleOn: { color: T.ink },
   mine: { alignSelf: 'flex-end', maxWidth: '85%', backgroundColor: T.pill, borderRadius: 18, paddingVertical: 10, paddingHorizontal: 14 },
   mineText: { color: T.pillText, fontSize: 15, lineHeight: 21 },
-  from: { color: T.muted, fontSize: 13, fontWeight: '700', letterSpacing: 0.5, textTransform: 'uppercase' },
+  from: { color: T.muted, fontSize: 13, fontWeight: '600' },
   answer: { color: T.ink, fontSize: 16, lineHeight: 23 },
   input: { minHeight: 80, color: T.ink, fontSize: 16, lineHeight: 22, backgroundColor: T.soft, borderRadius: 16, padding: 14, textAlignVertical: 'top' },
   button: { backgroundColor: T.pill, borderRadius: T.radius.pill, paddingVertical: 14, alignItems: 'center' },
