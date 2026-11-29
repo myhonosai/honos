@@ -194,6 +194,8 @@ test('HeyGen: stock avatar per look style and stock voice, X-Api-Key, charged by
     script.push({ status: 500, body: {} }); await plain(r.poll(job));
     const before = fake.requests.length;
     await rejects(r.submit({ ...inv, avatar: { ...inv.avatar, style: 'CHIBI' } }), 'PRE_SEND', 'CONFIGURATION_REQUIRED');
+    for (const imageUrl of ['http://storage.example.test/a.png', 'https://u:p@storage.example.test/a.png', 'not a url'])
+      await rejects(r.submit({ ...inv, avatar: { ...inv.avatar, style: 'CHIBI', imageUrl } }), 'PRE_SEND', 'CONFIGURATION_REQUIRED');
     await rejects(r.submit({ ...inv, operationCode: 'image.generate' }), 'PRE_SEND', 'INVALID_REQUEST');
     assert.equal(fake.requests.length, before, 'an unconfigured look style is never sent');
     for (const status of [401, 402, 429]) { script.push({ status, body: {} }); await rejects(r.submit(inv), 'FAILED'); }
@@ -205,11 +207,11 @@ test('OpenRouter HeyGen: presenter photo per look, Bearer key, provider pinned t
   assert.equal(or(null).readiness(), 'READY');
   assert.deepEqual(or(null).route('avatar.video'), { providerId: 'HEYGEN', modelCode: 'openrouter:heygen/avatar-iv' });
   assert.equal(or(null).route('image.generate'), null);
-  for (const drop of ['OPENROUTER_API_KEY', 'OPENROUTER_PAID_CALL_APPROVED', 'HON_CREATIVE_OPENROUTER_HEYGEN_APPROVED', 'HON_CREATIVE_OPENROUTER_AVATAR_REALISTIC_IMAGE_URL'])
+  for (const drop of ['OPENROUTER_API_KEY', 'OPENROUTER_PAID_CALL_APPROVED', 'HON_CREATIVE_OPENROUTER_HEYGEN_APPROVED'])
     assert.equal(or(null, { ...OR_ENV, [drop]: undefined }).readiness(), 'CONFIGURATION_REQUIRED', drop);
-  for (const bad of [{ HON_CREATIVE_OPENROUTER_HEYGEN_APPROVED: 'TRUE' }, { OPENROUTER_PAID_CALL_APPROVED: '1' },
-    { HON_CREATIVE_OPENROUTER_AVATAR_REALISTIC_IMAGE_URL: 'http://assets.example.test/p.png' }, { HON_CREATIVE_OPENROUTER_AVATAR_REALISTIC_IMAGE_URL: 'https://u:p@assets.example.test/p.png' }])
+  for (const bad of [{ HON_CREATIVE_OPENROUTER_HEYGEN_APPROVED: 'TRUE' }, { OPENROUTER_PAID_CALL_APPROVED: '1' }])
     assert.equal(or(null, { ...OR_ENV, ...bad }).readiness(), 'CONFIGURATION_REQUIRED', JSON.stringify(bad));
+  assert.equal(or(null, { ...OR_ENV, HON_CREATIVE_OPENROUTER_AVATAR_REALISTIC_IMAGE_URL: undefined }).readiness(), 'READY', 'stock photos are only a fallback');
   assert.equal(or(null, { ...OR_ENV, HON_CREATIVE_OPENROUTER_HEYGEN_VOICE_ID: undefined }).readiness(), 'READY', 'a voice id is optional');
   const script = [];
   const fake = await fakeProvider(() => script.shift());
@@ -225,6 +227,12 @@ test('OpenRouter HeyGen: presenter photo per look, Bearer key, provider pinned t
       input_references: [{ type: 'image_url', image_url: { url: 'https://assets.example.test/presenter-real.png' } }],
       provider: { only: ['heygen'], options: { heygen: { voice_id: 'voice_or_1' } } } });
     assert.ok(!JSON.stringify(sent.body).includes('Private Name') && !JSON.stringify(sent.body).includes(inv.providerRequestId));
+    // The avatar's own saved picture wins over the look's stock presenter (same face on every model), even without one configured.
+    script.push({ status: 202, body: { id: OR_JOB, status: 'pending' } });
+    const own = 'https://storage.example.test/object/sign/creative/a/1?token=t';
+    await r.submit({ ...inv, avatar: { ...inv.avatar, style: 'CHIBI', imageUrl: own } });
+    assert.deepEqual(fake.requests[1].body.input_references, [{ type: 'image_url', image_url: { url: own } }]);
+    fake.requests.splice(1, 1);
     const job = jobOf(inv, OR_JOB);
     script.push({ body: { id: OR_JOB, status: 'in_progress', status_detail: 'generating' } });
     assert.deepEqual(await r.poll(job), { state: 'PENDING' });
@@ -246,6 +254,8 @@ test('OpenRouter HeyGen: presenter photo per look, Bearer key, provider pinned t
     await plain(r.poll({ ...job, providerJobId: '../x' }));
     const before = fake.requests.length;
     await rejects(r.submit({ ...inv, avatar: { ...inv.avatar, style: 'CHIBI' } }), 'PRE_SEND', 'CONFIGURATION_REQUIRED');
+    for (const imageUrl of ['http://storage.example.test/a.png', 'https://u:p@storage.example.test/a.png', 'not a url'])
+      await rejects(r.submit({ ...inv, avatar: { ...inv.avatar, style: 'CHIBI', imageUrl } }), 'PRE_SEND', 'CONFIGURATION_REQUIRED');
     await rejects(r.submit({ ...inv, operationCode: 'image.generate' }), 'PRE_SEND', 'INVALID_REQUEST');
     await rejects(r.submit({ ...inv, modelCode: 'heygen-avatar-iv-1' }), 'PRE_SEND', 'INVALID_REQUEST');
     await rejects(or(fake, { ...OR_ENV, OPENROUTER_PAID_CALL_APPROVED: 'false' }).submit(inv), 'PRE_SEND', 'CONFIGURATION_REQUIRED');

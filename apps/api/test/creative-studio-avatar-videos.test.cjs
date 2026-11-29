@@ -177,3 +177,38 @@ test('A2 HTTP: list/read/create avatar videos with the exact command header; no 
     assert.ok(!/providerId|modelCode|providerCost|synthetic:/.test(made.body), 'no provider identity, cost or reference reaches the school');
   } finally { await app.close(); if (previous === undefined) delete process.env.HON_PUBLIC_ORIGIN; else process.env.HON_PUBLIC_ORIGIN = previous; }
 });
+
+test('A2 the avatar\'s own saved picture goes to the provider as a 5-minute signed link (same face on every model), only when it is safe to', async () => {
+  const school = U(), signed = [];
+  const media = (ready = true) => ({ readiness: () => ready ? 'READY' : 'CONFIGURATION_REQUIRED',
+    signedReadUrl: async (key, seconds) => { signed.push([key, seconds]); return `https://storage.example.test/sign/${key}?token=t`; } });
+  const withPicture = (patch = {}, assetPatch = {}) => {
+    const db = fakeDatabase(), base = db.callSaasBilling, assetId = U(), jobId = U();
+    db.callSaasBilling = async (operation, params) => {
+      if (operation === 'readCreativeAvatar') { db.calls.push([operation, params]); const a = avatarOf(params[1], params[2]);
+        return { ...a, ...patch, generation: { ...a.generation, ...(patch.description ? { prompt: patch.description } : {}), assets: [{ ...a.generation.assets[0], assetId, origin: 'PROVIDER', review: 'APPROVED', ...assetPatch }] } }; }
+      if (operation === 'authorizeCreativeAssetRead') { db.calls.push([operation, params]);
+        return { assetId: params[2], storageKey: `creative/${jobId}/1`, mediaType: 'image/png', byteSize: 1000 }; }
+      return base(operation, params);
+    };
+    return { db, assetId, jobId };
+  };
+  const run = async (db, store) => { const runtime = new SyntheticCreativeProviderRuntime('SUCCEED');
+    await new CreativeStudioService(new SaasBillingService(db), runtime, store).createAvatarVideo('verified-human', school, videoInput(), U()); return runtime.calls[0].avatar; };
+
+  const ok = withPicture();
+  assert.equal((await run(ok.db, media())).imageUrl, `https://storage.example.test/sign/creative/${ok.jobId}/1?token=t`);
+  assert.deepEqual(ok.db.calls.find(([op]) => op === 'authorizeCreativeAssetRead')[1], ['verified-human', school, ok.assetId], 'read under the requester\'s own school authority');
+  assert.deepEqual(signed.at(-1), [`creative/${ok.jobId}/1`, 300]);
+  for (const [label, db, store] of [
+    ['storage off', withPicture().db, media(false)], ['no storage wired', withPicture().db, undefined],
+    ['synthetic picture', withPicture({}, { origin: 'SYNTHETIC' }).db, media()], ['rejected picture', withPicture({}, { review: 'REJECTED' }).db, media()],
+    ['made from a staff photo', withPicture({ description: contracts.CREATIVE_PHOTO_AVATAR_DESCRIPTION }).db, media()]]) {
+    const look = await run(db, store);
+    assert.equal(look.imageUrl, undefined, label);
+    assert.ok(!db.calls.some(([op]) => op === 'authorizeCreativeAssetRead'), `${label}: nothing is read`);
+  }
+  const failing = withPicture();
+  const store = { ...media(), signedReadUrl: async () => { throw new Error('sign failed'); } };
+  assert.equal((await run(failing.db, store)).imageUrl, undefined, 'a signing failure falls back, never blocks the video');
+});

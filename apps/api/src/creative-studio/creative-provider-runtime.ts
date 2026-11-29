@@ -12,7 +12,11 @@ export interface CreativeInvocation extends CreativeProviderRoute {
    *  avatar.video (0277) the presenter's name, look and description (the prompt is the script it speaks). */
   avatar?: CreativeAvatarLook;
 }
-export interface CreativeAvatarLook { name: string; style: CreativeAvatarStyle; description?: string }
+export interface CreativeAvatarLook {
+  name: string; style: CreativeAvatarStyle; description?: string;
+  /** avatar.video only: a short-lived signed link to the avatar's own picture saved in HON storage, when there is one. */
+  imageUrl?: string;
+}
 export interface CreativeResultAsset { mediaType: CreativeAssetMediaType; width: number; height: number; durationSeconds: number | null; providerAssetReference: string }
 /**
  * Where a cost came from (0637, review [22]): HON_ESTIMATE is HON's own rate times units, PROVIDER_REPORTED only when the

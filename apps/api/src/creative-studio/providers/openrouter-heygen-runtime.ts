@@ -33,7 +33,7 @@ export const OPENROUTER_VIDEO_API = {
 const ID = /^[A-Za-z0-9_-]{1,100}$/;
 const ASPECT: Readonly<Record<CreativeGenerationFormat, string>> = { SQUARE: '1:1', PORTRAIT: '9:16', LANDSCAPE: '16:9' };
 const SIZE: Readonly<Record<CreativeGenerationFormat, [number, number]>> = { SQUARE: [1080, 1080], PORTRAIT: [1080, 1920], LANDSCAPE: [1920, 1080] };
-/** One presenter photo per HON look style: an https link to a stock or HON-owned picture (never a real person's photo). */
+/** Fallback presenter per HON look style, for avatars with no saved picture: a stock or HON-owned picture (never a real person's photo). */
 const STYLE_ENV: Readonly<Record<CreativeAvatarStyle, string>> = {
   REALISTIC: 'HON_CREATIVE_OPENROUTER_AVATAR_REALISTIC_IMAGE_URL', ILLUSTRATED: 'HON_CREATIVE_OPENROUTER_AVATAR_ILLUSTRATED_IMAGE_URL',
   CHIBI: 'HON_CREATIVE_OPENROUTER_AVATAR_CHIBI_IMAGE_URL',
@@ -62,13 +62,13 @@ export class OpenRouterHeyGenCreativeRuntime implements AsyncCreativeProviderRun
     return name ? httpsUrl(this.environment()[name]) : null;
   }
   /**
-   * READY only with the OpenRouter key, at least one presenter photo, the shared OpenRouter paid-call switch AND this
-   * adapter's own switch, both exactly "true". A voice id is optional (HeyGen's default voice is used without one).
+   * READY only with the OpenRouter key, the shared OpenRouter paid-call switch AND this adapter's own switch, both exactly
+   * "true". The presenter is the avatar's own saved picture; the per-look stock photos are only a fallback for avatars
+   * without one, and a job with neither is refused before anything is sent. A voice id is optional.
    */
   readiness(): 'READY' | 'CONFIGURATION_REQUIRED' {
     const env = this.environment();
-    const anyPhoto = (Object.keys(STYLE_ENV) as CreativeAvatarStyle[]).some(s => this.photoFor(s));
-    return this.key() && anyPhoto && env.OPENROUTER_PAID_CALL_APPROVED === 'true' && env.HON_CREATIVE_OPENROUTER_HEYGEN_APPROVED === 'true'
+    return this.key() && env.OPENROUTER_PAID_CALL_APPROVED === 'true' && env.HON_CREATIVE_OPENROUTER_HEYGEN_APPROVED === 'true'
       ? 'READY' : 'CONFIGURATION_REQUIRED';
   }
   route(operationCode: string): CreativeProviderRoute | null {
@@ -85,7 +85,8 @@ export class OpenRouterHeyGenCreativeRuntime implements AsyncCreativeProviderRun
     const model = OPENROUTER_VIDEO_API.models[input.modelCode];
     if (input.providerId !== 'HEYGEN' || OPENROUTER_VIDEO_API.operations[input.operationCode] !== input.modelCode || !model || input.mediaKind !== 'VIDEO')
       throw new CreativeProviderRuntimeError('PRE_SEND', 'INVALID_REQUEST');
-    const photo = this.photoFor(input.avatar?.style);
+    // The avatar's own saved picture first (same face on every model), else the look's configured stock presenter.
+    const photo = httpsUrl(input.avatar?.imageUrl) ?? this.photoFor(input.avatar?.style);
     if (!photo) throw new CreativeProviderRuntimeError('PRE_SEND', 'CONFIGURATION_REQUIRED');
     const voice = this.voice();
     // Only the script, the look's presenter photo and fixed parameters: no school, person, avatar name or HON identifier.
