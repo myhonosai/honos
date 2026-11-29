@@ -209,7 +209,11 @@ try {
   const pD=await row("SELECT id,binding_key,requirements_digest FROM hon.saas_schedule_bindings WHERE organization_id=$1",[D.id]);
   const fake=await provider.bindOrFindSchedule({bindingId:pD.id,bindingKey:pD.binding_key,requirementsDigest:pD.requirements_digest,requirements:{}});
   await deny(()=>billing.call('recordScheduleBindingObservation',[pD.id,JSON.stringify(fake),K(),K()],x=>x),400,'INVALID_SAAS_INPUT');
-  passed('with the program on STRIPE a new binding opens on STRIPE and binds cus_/sub_/sub_sched_ references with automatic collection and calendar phases; a fake identity, fake_ references, no-collection flags or a non-schedule reference are refused and nothing is bound');
+  // The webhook read returns exactly one STRIPE binding by id; a fake binding or an unknown id is never returned.
+  const read=id=>billing.call('readScheduleBindingForProvider',[id],x=>x);
+  assert.equal((await read(bC.bindingId)).binding.providerScheduleReference,bC.providerScheduleReference);
+  await deny(()=>read(bA.bindingId),404);await deny(()=>read(K()),404);
+  passed('with the program on STRIPE a new binding opens on STRIPE and binds cus_/sub_/sub_sched_ references with automatic collection and calendar phases; the webhook read returns only that STRIPE binding; a fake identity, fake_ references, no-collection flags or a non-schedule reference are refused and nothing is bound');
 
   const eC=stripePaid(bC);
   const rC=await withProgram(()=>ingest(eC));

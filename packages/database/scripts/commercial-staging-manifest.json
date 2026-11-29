@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "74e7bca50369f1cdf9be2bc66d5250b163175443150c34360a883bd4432b48ca",
+  "chainSha256": "d0d2163aeb869f9d76824674382560faa9a7645465fd7ca2d24cfe1d5051d412",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1116,7 +1116,7 @@
     },
     {
       "file": "0717_hon_os_schedule_stripe_test_provider.sql",
-      "sha256": "f02a2bce4e3ce6f234bd74a658427e25abce3ad0f40c2d7256b386deb36994c4"
+      "sha256": "bab1a0ff5599f41275c124d3174f085a2686f0e1503ce3dcc7fed2daa730bcd8"
     }
   ]
 }

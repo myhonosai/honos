@@ -93,6 +93,7 @@ export const saasBillingFunctions = [
  ['hon.saas_schedule_invoice_reference_valid(text,text,text)',false,false],
  ['hon.verify_saas_schedule_paid_period_reference()',false,false],
  ['hon.saas_schedule_program_provider()',false,false],
+ ['hon.read_saas_schedule_binding_for_provider(uuid)',true,true],
  ['hon.retry_saas_schedule_access(text,uuid,jsonb,uuid,uuid,uuid)',true,true],
  // 0237 HON OS schedule billing piece 3: HQ review queue for held payments and refunds; v1 founder/lifetime stop
  ['hon.guard_saas_hon_os_v1_offer_kind()',false,false],

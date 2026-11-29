@@ -608,14 +608,32 @@ BEGIN
   RETURN result;
 END $function$;
 
--- ---------- ACLs (replaced functions keep theirs; the new helpers are internal only) ----------
+-- ---------- provider read (P2 webhook) ----------
+-- The signed Stripe webhook names a binding by its honBindingId metadata. The API reads that one STRIPE binding here (no
+-- HON identity, like the other provider observations) to bind its schedule from the paid Checkout Session. Fake bindings
+-- are never returned; nothing is written.
+CREATE FUNCTION hon.read_saas_schedule_binding_for_provider(p_binding uuid) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, hon AS $$
+DECLARE b hon.saas_schedule_bindings%ROWTYPE;
+BEGIN
+  IF p_binding IS NULL THEN RAISE EXCEPTION 'INVALID_SAAS_INPUT' USING ERRCODE='22023'; END IF;
+  PERFORM hon.saas_refuse_context(); PERFORM hon.saas_schedule_payment_program();
+  SELECT * INTO b FROM hon.saas_schedule_bindings WHERE id=p_binding;
+  IF b.id IS NULL OR b.provider<>'STRIPE' THEN RAISE EXCEPTION 'SAAS_UNAVAILABLE' USING ERRCODE='P0002'; END IF;
+  RETURN jsonb_build_object('binding',hon.saas_schedule_binding_json(b),'replayed',true);
+END $$;
+
+-- ---------- ACLs (replaced functions keep theirs; the helpers are internal; the runtime may only read a STRIPE binding) ----------
 DO $$ DECLARE r text; f text; BEGIN
   FOREACH f IN ARRAY ARRAY['hon.saas_schedule_provider_identity(text)','hon.saas_schedule_references_valid(text,text,text,text,text)',
     'hon.saas_schedule_invoice_reference_valid(text,text,text)','hon.verify_saas_schedule_paid_period_reference()',
-    'hon.saas_schedule_program_provider()'] LOOP
+    'hon.saas_schedule_program_provider()','hon.read_saas_schedule_binding_for_provider(uuid)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
     FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
   END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_saas_schedule_binding_for_provider(uuid) TO hon_runtime;
+  END IF;
 END $$;
 
 COMMIT;
