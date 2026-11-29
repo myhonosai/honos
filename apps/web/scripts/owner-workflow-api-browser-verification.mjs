@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { requireOwnerWorkflowRun, nativeTransportObservation, NativeWorkflowTransportFailure } from './owner-workflow-support.mjs';
+import { requireOwnerWorkflowRun, nativeTransportObservation, NativeWorkflowTransportFailure, membershipRecoveryHydrated } from './owner-workflow-support.mjs';
 import { seedOwnerWorkflowFixture } from './owner-workflow-fixture.mjs';
 import { requireFlexibleBillingAccountsLocalUrls, flexibleBillingAccountsFixture } from '../../../packages/database/scripts/flexible-billing-accounts-local-guard.mjs';
 
@@ -139,6 +139,8 @@ try {
     const recovery = () => page.locator('[data-membership-recovery]');
     async function loadRecovery() {
       await recovery().getByRole('heading', { name: 'Saved CRM memberships', exact: true }).waitFor();
+      stage = `${c.width}/${c.kind}/recovery-hydration`; // Server HTML is clickable before React attaches handlers.
+      await page.waitForFunction(membershipRecoveryHydrated);
       await action('discover-memberships', `/crm/leads/${c.leadId}/memberships`, () => recovery().getByRole('button', { name: 'Verify access and find memberships', exact: true }).click());
       await recovery().getByRole('button', { name: 'Review current dates and history · 1', exact: true }).waitFor();
       assert.equal(await recovery().locator('ol > li').count(), 1);
