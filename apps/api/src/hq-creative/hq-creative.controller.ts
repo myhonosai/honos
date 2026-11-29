@@ -1,8 +1,9 @@
-import { Body, Controller, ForbiddenException, Get, Headers, HttpCode, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Headers, HttpCode, Param, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { SAAS_COMMANDS } from '@hon/contracts';
 import { HonIdentityGuard } from '../foundation/hon-identity.guard.js';
 import type { HonRequest } from '../foundation/hon-identity.service.js';
 import { SaasCommandGuard, SaasCommandName, SaasReadGuard } from '../saas-billing/saas-billing.guards.js';
+import { HqCreativeMediaService } from './hq-creative-media.service.js';
 import { HqCreativeService } from './hq-creative.service.js';
 
 function subject(req: HonRequest): string {
@@ -19,7 +20,7 @@ function subject(req: HonRequest): string {
 @Controller('hq/marketing/creative')
 @UseGuards(HonIdentityGuard)
 export class HqCreativeController {
-  constructor(private readonly creative: HqCreativeService) {}
+  constructor(private readonly creative: HqCreativeService, private readonly media: HqCreativeMediaService) {}
   @Get() @UseGuards(SaasReadGuard)
   async studio(@Req() req: HonRequest) { return { data: await this.creative.studio(subject(req)) }; }
   @Get('generations/:generationId') @UseGuards(SaasReadGuard)
@@ -35,5 +36,19 @@ export class HqCreativeController {
   @Post('budget') @HttpCode(200) @UseGuards(SaasCommandGuard) @SaasCommandName(SAAS_COMMANDS.setHqCreativeBudget)
   async budget(@Req() req: HonRequest, @Body() body: unknown, @Headers('idempotency-key') key: string | undefined) {
     return { data: await this.creative.setBudget(subject(req), body, key) };
+  }
+  // 0718: stored provider results.
+  @Get('assets/:assetId/view') @UseGuards(SaasReadGuard)
+  async view(@Req() req: HonRequest, @Res({ passthrough: true }) res: { setHeader(name: string, value: string): void }, @Param('assetId') assetId: string) {
+    res.setHeader('Cache-Control', 'private, no-store');
+    return { data: await this.media.view(subject(req), assetId) };
+  }
+  @Post('assets/:assetId/delete') @HttpCode(200) @UseGuards(SaasCommandGuard) @SaasCommandName(SAAS_COMMANDS.deleteHqCreativeAsset)
+  async remove(@Req() req: HonRequest, @Param('assetId') assetId: string, @Body() body: unknown) {
+    return { data: await this.media.remove(subject(req), assetId, body) };
+  }
+  @Post('assets/:assetId/review') @HttpCode(200) @UseGuards(SaasCommandGuard) @SaasCommandName(SAAS_COMMANDS.reviewHqCreativeAsset)
+  async review(@Req() req: HonRequest, @Param('assetId') assetId: string, @Body() body: unknown) {
+    return { data: await this.media.review(subject(req), assetId, body) };
   }
 }

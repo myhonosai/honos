@@ -7,7 +7,7 @@ import {
   CREATIVE_PROVIDER_RUNTIME, CreativeProviderRuntimeError, isAsyncCreativeProviderRuntime, type CreativeProviderJob, type CreativeProviderRuntime,
 } from './creative-provider-runtime.js';
 import { thrownOutcome, unknownOutcome, verifiedOutcome, type CreativeOutcome } from './creative-outcome.js';
-import { CREATIVE_MEDIA_INGEST, CreativeDownloadRetry, type CreativeMediaIngest, type StoredCreativeObject } from './media/creative-media-store.js';
+import { CREATIVE_MEDIA_INGEST, CreativeDownloadRetry, type CreativeJobOwner, type CreativeMediaIngest, type StoredCreativeObject } from './media/creative-media-store.js';
 import { CreativeMediaRejected } from './media/creative-media-inspect.js';
 
 /** One leased job as claim_creative_provider_jobs (0354) returns it: never the prompt, school or requester. */
@@ -23,6 +23,16 @@ export interface CreativeJobWorkerStore {
   recordStoredResult(jobId: string, leaseToken: string, outcome: CreativeOutcome, objects: StoredCreativeObject[]): Promise<{ status: string }>;
 }
 export const CREATIVE_JOB_WORKER_STORE = Symbol('CREATIVE_JOB_WORKER_STORE');
+/** 0718: the same store shape over the HQ job functions (claim_hq_creative_provider_jobs and friends). */
+export const HQ_CREATIVE_JOB_WORKER_STORE = Symbol('HQ_CREATIVE_JOB_WORKER_STORE');
+
+/** The worker functions of one job owner: school (0354/0691) or HQ (0718). */
+const JOB_FUNCTIONS = {
+  SCHOOL: { claim: 'claim_creative_provider_jobs', poll: 'record_creative_provider_job_poll', result: 'record_creative_provider_job_result',
+    stored: 'record_creative_provider_job_stored_result' },
+  HQ: { claim: 'claim_hq_creative_provider_jobs', poll: 'record_hq_creative_provider_job_poll', result: 'record_hq_creative_provider_job_result',
+    stored: 'record_hq_creative_provider_job_stored_result' },
+} as const;
 
 const MEDIA: readonly string[] = ['IMAGE', 'VIDEO'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -34,6 +44,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
  */
 @Injectable()
 export class CreativeJobWorkerDatabase implements CreativeJobWorkerStore, OnModuleDestroy {
+  protected readonly owner: CreativeJobOwner = 'SCHOOL';
   private pool: Pool | undefined;
   private posture: Promise<void> | undefined;
   isConfigured(): boolean { return Boolean(process.env.HON_COMMUNICATION_WORKER_DATABASE_URL); }
@@ -61,25 +72,31 @@ export class CreativeJobWorkerDatabase implements CreativeJobWorkerStore, OnModu
   async claim(limit: number, leaseSeconds: number): Promise<ClaimedCreativeJob[]> {
     const rows = await this.query<{ job_id: string; lease_token: string; provider_id: string; provider_job_id: string; model_code: string; operation_code: string;
       media_kind: string; units: number; format: string; poll_count: number; deadline_at: Date | string }>(
-      'SELECT * FROM hon.claim_creative_provider_jobs($1, $2)', [limit, leaseSeconds]);
+      `SELECT * FROM hon.${JOB_FUNCTIONS[this.owner].claim}($1, $2)`, [limit, leaseSeconds]);
     return rows.map(r => ({ jobId: r.job_id, leaseToken: r.lease_token, providerId: r.provider_id, providerJobId: r.provider_job_id, modelCode: r.model_code,
       operationCode: r.operation_code, mediaKind: r.media_kind as CreativeMediaKind, units: r.units, format: r.format as CreativeGenerationFormat,
       pollCount: r.poll_count, deadlineAt: new Date(r.deadline_at).toISOString() }));
   }
   async recordPoll(jobId: string, leaseToken: string): Promise<{ status: string; nextPollAt: string }> {
-    const rows = await this.query<{ data: { status: string; nextPollAt: string } }>('SELECT hon.record_creative_provider_job_poll($1::uuid, $2::uuid) AS data', [jobId, leaseToken]);
+    const rows = await this.query<{ data: { status: string; nextPollAt: string } }>(`SELECT hon.${JOB_FUNCTIONS[this.owner].poll}($1::uuid, $2::uuid) AS data`, [jobId, leaseToken]);
     return rows[0]!.data;
   }
   async recordResult(jobId: string, leaseToken: string, outcome: CreativeOutcome): Promise<{ status: string }> {
-    const rows = await this.query<{ data: { status: string } }>('SELECT hon.record_creative_provider_job_result($1::uuid, $2::uuid, $3::jsonb) AS data',
+    const rows = await this.query<{ data: { status: string } }>(`SELECT hon.${JOB_FUNCTIONS[this.owner].result}($1::uuid, $2::uuid, $3::jsonb) AS data`,
       [jobId, leaseToken, JSON.stringify(outcome)]);
     return rows[0]!.data;
   }
   async recordStoredResult(jobId: string, leaseToken: string, outcome: CreativeOutcome, objects: StoredCreativeObject[]): Promise<{ status: string }> {
-    const rows = await this.query<{ data: { status: string } }>('SELECT hon.record_creative_provider_job_stored_result($1::uuid, $2::uuid, $3::jsonb, $4::jsonb) AS data',
+    const rows = await this.query<{ data: { status: string } }>(`SELECT hon.${JOB_FUNCTIONS[this.owner].stored}($1::uuid, $2::uuid, $3::jsonb, $4::jsonb) AS data`,
       [jobId, leaseToken, JSON.stringify(outcome), JSON.stringify(objects)]);
     return rows[0]!.data;
   }
+}
+
+/** 0718: the same worker login over the HQ job functions; its own small pool. */
+@Injectable()
+export class HqCreativeJobWorkerDatabase extends CreativeJobWorkerDatabase {
+  protected override readonly owner: CreativeJobOwner = 'HQ';
 }
 
 /** What the worker learned from one poll: still running (null), a final answer, or a success with stored files. */
@@ -98,20 +115,33 @@ export class CreativeJobWorker {
     @Inject(CREATIVE_JOB_WORKER_STORE) private readonly store: CreativeJobWorkerStore,
     @Inject(CREATIVE_PROVIDER_RUNTIME) private readonly provider: CreativeProviderRuntime,
     @Optional() @Inject(CREATIVE_MEDIA_INGEST) private readonly media?: CreativeMediaIngest,
+    @Optional() @Inject(HQ_CREATIVE_JOB_WORKER_STORE) private readonly hqStore?: CreativeJobWorkerStore,
   ) {}
 
+  /** School jobs, then HQ jobs (0718), each through its own owner's functions. */
   async runOnce(limit = 10, leaseSeconds = 120): Promise<CreativeJobRunSummary> {
+    const summary = await this.runStore(this.store, 'SCHOOL', limit, leaseSeconds);
+    if (!this.hqStore) return summary;
+    const hq = await this.runStore(this.hqStore, 'HQ', limit, leaseSeconds);
+    return { claimed: summary.claimed + hq.claimed, recorded: summary.recorded + hq.recorded, heldForHq: summary.heldForHq + hq.heldForHq,
+      pending: summary.pending + hq.pending, errors: summary.errors + hq.errors };
+  }
+
+  private async runStore(store: CreativeJobWorkerStore, owner: CreativeJobOwner, limit: number, leaseSeconds: number): Promise<CreativeJobRunSummary> {
     const summary: CreativeJobRunSummary = { claimed: 0, recorded: 0, heldForHq: 0, pending: 0, errors: 0 };
-    if (!this.store.isConfigured()) return summary;
-    const jobs = await this.store.claim(limit, leaseSeconds);
+    if (!store.isConfigured()) return summary;
+    let jobs: ClaimedCreativeJob[];
+    // A store whose claim fails (an HQ database before 0718, or a lost connection) never stops the other owner's jobs.
+    try { jobs = await store.claim(limit, leaseSeconds); }
+    catch (error) { if (owner === 'SCHOOL') throw error; summary.errors += 1; return summary; }
     summary.claimed = jobs.length;
     for (const job of jobs) {
       try {
-        const answer = await this.ask(job);
-        if (!answer) { await this.store.recordPoll(job.jobId, job.leaseToken); summary.pending += 1; continue; }
+        const answer = await this.ask(job, owner);
+        if (!answer) { await store.recordPoll(job.jobId, job.leaseToken); summary.pending += 1; continue; }
         const { status } = answer.objects
-          ? await this.store.recordStoredResult(job.jobId, job.leaseToken, answer.outcome, answer.objects)
-          : await this.store.recordResult(job.jobId, job.leaseToken, answer.outcome);
+          ? await store.recordStoredResult(job.jobId, job.leaseToken, answer.outcome, answer.objects)
+          : await store.recordResult(job.jobId, job.leaseToken, answer.outcome);
         if (status === 'RECORDED') summary.recorded += 1; else summary.heldForHq += 1;
       } catch {
         // A lost lease or a refused record: the job stays open and is claimed again (or swept at its deadline).
@@ -122,7 +152,7 @@ export class CreativeJobWorker {
   }
 
   /** The provider's final answer as a record, or null while it is still running (or cannot be asked right now). */
-  private async ask(job: ClaimedCreativeJob): Promise<JobAnswer> {
+  private async ask(job: ClaimedCreativeJob, owner: CreativeJobOwner): Promise<JobAnswer> {
     if (!UUID.test(job.jobId) || !UUID.test(job.leaseToken) || !CREATIVE_PROVIDER_JOB_ID.test(job.providerJobId) || !MEDIA.includes(job.mediaKind)
       || !(CREATIVE_GENERATION_FORMATS as readonly string[]).includes(job.format) || !Number.isSafeInteger(job.units) || job.units < 1) return null;
     if (!isAsyncCreativeProviderRuntime(this.provider) || this.provider.readiness() !== 'READY') return null;
@@ -147,7 +177,7 @@ export class CreativeJobWorker {
       return null;
     }
     let stored;
-    try { stored = await this.media.ingest({ jobId: job.jobId, mediaKind }, answer.downloads, claimed.assets!); }
+    try { stored = await this.media.ingest({ jobId: job.jobId, mediaKind, owner }, answer.downloads, claimed.assets!); }
     catch (error) {
       if (error instanceof CreativeMediaRejected) {
         emitTelemetry('warn', 'creative.result_file_rejected', { component: 'creative-jobs', message: error.why });

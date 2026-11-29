@@ -1,7 +1,9 @@
-import { SAAS_COMMANDS, saasUuid, validateHqCreativeBudgetInput, validateHqCreativeBudgetReceipt, validateHqCreativeGenerationInput,
+import { SAAS_COMMANDS, saasUuid, validateCreativeAssetView, validateHqCreativeAssetDeletion, validateHqCreativeAssetReview,
+  validateHqCreativeAssetReviewInput, validateHqCreativeBudgetInput, validateHqCreativeBudgetReceipt, validateHqCreativeGenerationInput,
   validateHqCreativeGenerationReceipt, validateHqCreativeResolveInput, validateHqCreativeStudio,
   type HqCreativeBudgetInput, type HqCreativeBudgetReceipt, type HqCreativeGenerationInput, type HqCreativeGenerationReceipt,
-  type HqCreativeResolveInput, type HqCreativeStudio } from '@hon/contracts';
+  type CreativeAssetView, type HqCreativeAssetDeletion, type HqCreativeAssetReviewResult, type HqCreativeResolveInput,
+  type HqCreativeStudio } from '@hon/contracts';
 import { MarketingError, marketingCommand, marketingRead, type Owned } from '../hq-marketing/http';
 
 /**
@@ -9,7 +11,7 @@ import { MarketingError, marketingCommand, marketingRead, type Owned } from '../
  * marker and an Idempotency-Key on every command. The database decides HQ authority, the cap and every rule. The server
  * chooses the provider; with none connected a request is refused before anything is reserved.
  */
-export type HqCreativeReceipt = HqCreativeGenerationReceipt | HqCreativeBudgetReceipt;
+export type HqCreativeReceipt = HqCreativeGenerationReceipt | HqCreativeBudgetReceipt | HqCreativeAssetDeletion | HqCreativeAssetReviewResult;
 const id = (value: unknown): string => { try { return saasUuid(value); } catch { throw new MarketingError('INVALID'); } };
 
 export const creativeApi = {
@@ -41,6 +43,31 @@ export const creativeApi = {
       owned, validateHqCreativeGenerationReceipt);
     if (r.generation.generationId.toLowerCase() !== gid || r.generation.status !== (body.resolution === 'SUCCEEDED' ? 'RESOLVED_CHARGED' : 'RESOLVED_NOT_CHARGED'))
       throw new MarketingError('UNKNOWN');
+    return r;
+  },
+  /** 0718: a 5-minute private link to one stored provider result. The server checks HQ marketing access and the asset row. */
+  async viewAsset(assetId: string, signal: AbortSignal, owned: Owned): Promise<CreativeAssetView> {
+    const aid = id(assetId);
+    const v = await marketingRead(`/api/v1/hq/marketing/creative/assets/${aid}/view`, signal, owned, validateCreativeAssetView);
+    if (v.assetId.toLowerCase() !== aid) throw new MarketingError('UNKNOWN');
+    return v;
+  },
+  /** Delete stops every read at once; repeating it only retries removing the file. */
+  async deleteAsset(assetId: string, key: string, signal: AbortSignal, owned: Owned): Promise<HqCreativeAssetDeletion> {
+    const aid = id(assetId);
+    const r = await marketingCommand(`/api/v1/hq/marketing/creative/assets/${aid}/delete`, SAAS_COMMANDS.deleteHqCreativeAsset, {}, key, signal, owned,
+      validateHqCreativeAssetDeletion);
+    if (r.assetId.toLowerCase() !== aid) throw new MarketingError('UNKNOWN');
+    return r;
+  },
+  /** A person approves or rejects a real provider result once; the same decision again answers with the saved one. */
+  async reviewAsset(assetId: string, decision: 'APPROVED' | 'REJECTED', key: string, signal: AbortSignal, owned: Owned): Promise<HqCreativeAssetReviewResult> {
+    const aid = id(assetId);
+    let body: { decision: 'APPROVED' | 'REJECTED' };
+    try { body = validateHqCreativeAssetReviewInput({ decision }); } catch { throw new MarketingError('INVALID'); }
+    const r = await marketingCommand(`/api/v1/hq/marketing/creative/assets/${aid}/review`, SAAS_COMMANDS.reviewHqCreativeAsset, body, key, signal, owned,
+      validateHqCreativeAssetReview);
+    if (r.assetId.toLowerCase() !== aid || r.review !== decision) throw new MarketingError('UNKNOWN');
     return r;
   },
 };

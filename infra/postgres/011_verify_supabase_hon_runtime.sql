@@ -7828,3 +7828,33 @@ DO $$ BEGIN
     RAISE EXCEPTION 'School plan upgrade drift'; END IF;
 END $$;
 -- End school plan upgrade exact verification.
+-- HQ creative provider jobs exact verification (0718): three private forced-RLS tables the runtime cannot touch, seven
+-- runtime entry points, worker functions and private helpers not runnable by it.
+DO $$ DECLARE f text; t text;
+  entry text[]:=ARRAY['hon.begin_hq_creative_provider_submission(text,uuid)','hon.record_hq_creative_provider_submission(text,uuid,text)',
+    'hon.record_hq_creative_generation_result(text,uuid,jsonb)','hon.authorize_hq_creative_asset_read(text,uuid)','hon.delete_hq_creative_asset(text,uuid)',
+    'hon.confirm_hq_creative_asset_removed(text,uuid)','hon.review_hq_creative_asset(text,uuid,text)'];
+  worker text[]:=ARRAY['hon.claim_hq_creative_provider_jobs(integer,integer)','hon.record_hq_creative_provider_job_poll(uuid,uuid)',
+    'hon.record_hq_creative_provider_job_result(uuid,uuid,jsonb)','hon.record_hq_creative_provider_job_stored_result(uuid,uuid,jsonb,jsonb)'];
+  closed text[]:=ARRAY['hon.hq_creative_record_result(text,uuid,jsonb,text)','hon.hq_creative_close_provider_job(hon.hq_creative_provider_jobs,jsonb,text)',
+    'hon.hq_creative_leased_job(uuid,uuid)','hon.hq_creative_object(uuid,boolean)','hon.hq_creative_asset_review(uuid)','hon.hq_creative_provider_job_json(hon.hq_creative_provider_jobs)',
+    'hon.creative_provider_committed_micros(text,timestamptz)'];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['hon.hq_creative_provider_jobs','hon.hq_creative_stored_objects','hon.hq_creative_asset_reviews'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=t::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=t::regclass)
+      OR has_table_privilege('hon_runtime',t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN
+      RAISE EXCEPTION 'Unsafe HQ creative job table posture: %',t; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY entry||worker LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)) THEN
+      RAISE EXCEPTION 'Unsafe HQ creative job function: %',f; END IF;
+    IF has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') IS DISTINCT FROM (f=ANY(entry)) THEN
+      RAISE EXCEPTION 'Wrong runtime EXECUTE on HQ creative job function: %',f; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY closed LOOP
+    IF has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN RAISE EXCEPTION 'HQ creative job helper runnable by runtime: %',f; END IF;
+  END LOOP;
+END $$;
+-- End HQ creative provider jobs exact verification.

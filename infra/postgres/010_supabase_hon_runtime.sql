@@ -5986,3 +5986,29 @@ BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_saas_school_price_schedules(text,uuid) TO hon_runtime;
   END IF;
 END $$;
+
+-- 0718 HQ creative provider jobs: three private forced-RLS tables, private helpers, worker functions (013 grants them to
+-- hon_communication_worker only); seven runtime entry points (the HQ record keeps its 0253 grant).
+DO $$ DECLARE r text; f text; t text; BEGIN
+  IF to_regclass('hon.hq_creative_provider_jobs') IS NULL THEN RAISE EXCEPTION 'Apply migration 0718 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['hq_creative_provider_jobs','hq_creative_stored_objects','hq_creative_asset_reviews'] LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM PUBLIC', t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM %I', t, r);
+    END LOOP;
+  END LOOP;
+  FOR f IN SELECT p.oid::regprocedure::text FROM pg_proc p WHERE p.pronamespace = 'hon'::regnamespace
+      AND p.proname IN ('hq_creative_provider_job_json','hq_creative_record_result','hq_creative_close_provider_job','claim_hq_creative_provider_jobs',
+        'hq_creative_leased_job','record_hq_creative_provider_job_poll','record_hq_creative_provider_job_result','record_hq_creative_provider_job_stored_result',
+        'hq_creative_object','hq_creative_asset_review','creative_provider_committed_micros','hq_creative_generation_json') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.begin_hq_creative_provider_submission(text,uuid), hon.record_hq_creative_provider_submission(text,uuid,text),
+      hon.record_hq_creative_generation_result(text,uuid,jsonb), hon.authorize_hq_creative_asset_read(text,uuid), hon.delete_hq_creative_asset(text,uuid),
+      hon.confirm_hq_creative_asset_removed(text,uuid), hon.review_hq_creative_asset(text,uuid,text) TO hon_runtime;
+  END IF;
+END $$;

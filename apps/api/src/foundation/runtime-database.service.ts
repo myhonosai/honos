@@ -343,6 +343,13 @@ const SAAS_BILLING_CALLS = {
   createHqCreativeGeneration: { sql: 'SELECT hon.create_hq_creative_generation($1,$2::jsonb,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
   recordHqCreativeGenerationResult: { sql: 'SELECT hon.record_hq_creative_generation_result($1,$2::uuid,$3::jsonb) AS data', arity: 3, readOnly: false },
   resolveHqCreativeGeneration: { sql: 'SELECT hon.resolve_hq_creative_generation($1,$2::uuid,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
+  // 0718: HQ provider jobs (permit under the shared platform daily limit, then the provider's job id), stored files, approval.
+  beginHqCreativeProviderSubmission: { sql: 'SELECT hon.begin_hq_creative_provider_submission($1,$2::uuid) AS data', arity: 2, readOnly: false },
+  recordHqCreativeProviderSubmission: { sql: 'SELECT hon.record_hq_creative_provider_submission($1,$2::uuid,$3) AS data', arity: 3, readOnly: false },
+  authorizeHqCreativeAssetRead: { sql: 'SELECT hon.authorize_hq_creative_asset_read($1,$2::uuid) AS data', arity: 2, readOnly: false },
+  deleteHqCreativeAsset: { sql: 'SELECT hon.delete_hq_creative_asset($1,$2::uuid) AS data', arity: 2, readOnly: false },
+  confirmHqCreativeAssetRemoved: { sql: 'SELECT hon.confirm_hq_creative_asset_removed($1,$2::uuid) AS data', arity: 2, readOnly: false },
+  reviewHqCreativeAsset: { sql: 'SELECT hon.review_hq_creative_asset($1,$2::uuid,$3) AS data', arity: 3, readOnly: false },
   // 0678 HQ Creative designs.
   readHqCreativeDesigns: { sql: 'SELECT hon.read_hq_creative_designs($1,$2::jsonb) AS data', arity: 2, readOnly: true },
   readHqCreativeDesign: { sql: 'SELECT hon.read_hq_creative_design($1,$2::jsonb) AS data', arity: 2, readOnly: true },

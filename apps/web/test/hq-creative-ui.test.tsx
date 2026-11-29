@@ -95,7 +95,8 @@ it('builds closed requests from typed forms', () => {
 
 const props = (patch: Partial<CreativeViewProps> = {}): CreativeViewProps => ({ language: 'en', formattingLocale: 'en-US', concealed: false,
   state: { state: 'READY', view: validateHqCreativeStudio(studio()) }, campaigns: [], outcome: null, locked: false, canRetry: false, resolving: null,
-  onRefresh: () => {}, onReveal: () => {}, onRequest: () => {}, onResolveOpen: () => {}, onResolve: () => {}, onTryAgain: () => {}, ...patch });
+  onRefresh: () => {}, onReveal: () => {}, onRequest: () => {}, onResolveOpen: () => {}, onResolve: () => {}, onTryAgain: () => {},
+  viewing: null, onView: () => {}, onDelete: () => {}, onReview: () => {}, ...patch });
 
 it('shows the separate HQ budget and turns requests off honestly when no provider is connected', () => {
   const html = renderToStaticMarkup(<HqCreativeView {...props()}/>);
@@ -106,7 +107,7 @@ it('shows the separate HQ budget and turns requests off honestly when no provide
   expect(html).toContain('data-creative-requests-off=""');
   expect(html).toMatch(/<fieldset[^>]*disabled=""/);
   expect(html).not.toContain('data-creative-budget-form');
-  expect(html).toContain('1 test result(s). Real pictures can’t be saved here yet.');
+  expect(html).toContain('1 test result(s), not real pictures.');
   const on = renderToStaticMarkup(<HqCreativeView {...props({ state: { state: 'READY', view: validateHqCreativeStudio(studio({ provider: 'CONNECTED' })) } })}/>);
   expect(on).not.toContain('data-creative-requests-off');
   const unset = renderToStaticMarkup(<HqCreativeView {...props({ state: { state: 'READY', view: validateHqCreativeStudio(studio({ provider: 'CONNECTED',
@@ -148,4 +149,90 @@ it('has every label in Korean and Spanish, links from Marketing & Creative, and 
   expect(readFileSync('src/components/hq-marketing/view.tsx', 'utf8')).toContain('href="/hq/marketing/creative"');
   const manifest = JSON.parse(readFileSync('public/manus-routes.json', 'utf8')) as { routes: { path: string }[] };
   expect(manifest.routes.filter(r => r.path === '/hq/marketing/creative')).toHaveLength(1);
+});
+
+// ---------- 0718: stored provider results ----------
+const stored = (patch: Record<string, unknown> = {}) => ({ assetId: id(9), ordinal: 1, mediaType: 'image/png', width: 1024, height: 1024, durationSeconds: null,
+  origin: 'PROVIDER', stored: true, review: 'PENDING', ...patch });
+const real = (assets: unknown[], viewer: Record<string, unknown> = {}, video: unknown[] = []) => validateHqCreativeStudio(studio({ provider: 'CONNECTED',
+  generations: [gen({ assets }), ...(video.length ? [gen({ generationId: id(2), operationCode: 'video.generate', mediaKind: 'VIDEO', units: 5, assets: video })] : [])],
+  viewer: { ...person, canManage: true, isOwner: false, ...viewer } }));
+
+it('views, deletes and reviews one stored result through exact routes; answers about another asset are never trusted', async () => {
+  const key = id(78), url = 'https://storage.example.test/signed?token=synthetic';
+  const v = stub(json({ data: { assetId: id(9), mediaType: 'image/png', url, expiresAt: T2 } }));
+  expect((await creativeApi.viewAsset(id(9), new AbortController().signal, yes)).url).toBe(url);
+  expect(call(v)[0]).toBe(`/api/v1/hq/marketing/creative/assets/${id(9)}/view`);
+  expect(call(v)[1]).toMatchObject({ method: 'GET', cache: 'no-store' });
+  stub(json({ data: { assetId: id(8), mediaType: 'image/png', url, expiresAt: T2 } }));
+  await expect(creativeApi.viewAsset(id(9), new AbortController().signal, yes)).rejects.toMatchObject({ kind: 'UNKNOWN' });
+  stub(json({ data: { assetId: id(9), mediaType: 'image/png', url: 'http://plain.example.test/x', expiresAt: T2 } }));
+  await expect(creativeApi.viewAsset(id(9), new AbortController().signal, yes)).rejects.toMatchObject({ kind: 'UNKNOWN' });
+  stub(json({ code: 'CREATIVE_STORAGE_NOT_CONNECTED' }, 503));
+  await expect(creativeApi.viewAsset(id(9), new AbortController().signal, yes)).rejects.toMatchObject({ code: 'CREATIVE_STORAGE_NOT_CONNECTED' });
+  await expect(creativeApi.viewAsset('nope', new AbortController().signal, yes)).rejects.toMatchObject({ kind: 'INVALID' });
+
+  const d = stub(json({ data: { assetId: id(9), fileRemoved: true } }));
+  expect(await creativeApi.deleteAsset(id(9), key, new AbortController().signal, yes)).toEqual({ assetId: id(9), fileRemoved: true });
+  expect(call(d)[0]).toBe(`/api/v1/hq/marketing/creative/assets/${id(9)}/delete`);
+  expect(call(d)[1].headers).toMatchObject({ 'X-HON-Human-Command': 'hq-creative-asset-delete', 'Idempotency-Key': key });
+  expect(JSON.parse(call(d)[1].body as string)).toEqual({});
+  stub(json({ data: { assetId: id(8), fileRemoved: true } }));
+  await expect(creativeApi.deleteAsset(id(9), key, new AbortController().signal, yes)).rejects.toMatchObject({ kind: 'UNKNOWN' });
+  stub(json({ code: 'SAAS_UNAVAILABLE' }, 404));
+  await expect(creativeApi.deleteAsset(id(9), key, new AbortController().signal, yes)).rejects.toMatchObject({ kind: 'GONE' });
+
+  const r = stub(json({ data: { assetId: id(9), review: 'APPROVED', replayed: false } }));
+  expect((await creativeApi.reviewAsset(id(9), 'APPROVED', key, new AbortController().signal, yes)).review).toBe('APPROVED');
+  expect(call(r)[0]).toBe(`/api/v1/hq/marketing/creative/assets/${id(9)}/review`);
+  expect(call(r)[1].headers).toMatchObject({ 'X-HON-Human-Command': 'hq-creative-asset-review' });
+  expect(JSON.parse(call(r)[1].body as string)).toEqual({ decision: 'APPROVED' });
+  stub(json({ data: { assetId: id(9), review: 'REJECTED', replayed: true } }));
+  await expect(creativeApi.reviewAsset(id(9), 'APPROVED', key, new AbortController().signal, yes)).rejects.toMatchObject({ kind: 'UNKNOWN' });
+  const none = stub();
+  await expect(creativeApi.reviewAsset(id(9), 'MAYBE' as 'APPROVED', key, new AbortController().signal, yes)).rejects.toMatchObject({ kind: 'INVALID' });
+  expect(none).not.toHaveBeenCalled();
+});
+
+it('treats the daily provider limit as a definitive refusal with its own words', () => {
+  for (const code of ['CREATIVE_PROVIDER_DAILY_LIMIT', 'CREATIVE_PROVIDER_LIMIT_NOT_SET']) {
+    expect(marketingCommandError(422, code).kind).toBe('REFUSED');
+    const html = renderToStaticMarkup(<HqCreativeView {...props({ outcome: { kind: 'REFUSED', code } })}/>);
+    expect(html).toContain(`data-creative-code="${code}"`); expect(html).toContain('Nothing was reserved.');
+  }
+});
+
+it('shows stored results with approve, reject and a two-step delete for managers; readers only see them', () => {
+  const html = renderToStaticMarkup(<HqCreativeView {...props({ state: { state: 'READY', view: real([stored()]) } })}/>);
+  expect(html).toContain(`data-creative-asset="${id(9)}"`); expect(html).toContain('data-creative-review="PENDING"');
+  expect(html).toContain('Picture 1'); expect(html).toContain('Waiting for approval');
+  for (const label of ['Show', 'Approve', 'Reject', 'Delete']) expect(html).toContain(`>${label}</button>`);
+  expect(html).not.toContain('Delete for good'); expect(html).not.toContain('test result(s)');
+  expect(html).not.toContain('<img');
+  const reader = renderToStaticMarkup(<HqCreativeView {...props({ state: { state: 'READY', view: real([stored()], { canManage: false }) } })}/>);
+  expect(reader).toContain('>Show</button>');
+  for (const label of ['Approve', 'Reject', 'Delete']) expect(reader).not.toContain(`>${label}</button>`);
+  const approved = renderToStaticMarkup(<HqCreativeView {...props({ state: { state: 'READY', view: real([stored({ review: 'APPROVED' })]) } })}/>);
+  expect(approved).toContain('>Approved<'); expect(approved).not.toContain('>Approve</button>'); expect(approved).toContain('>Delete</button>');
+  const gone = renderToStaticMarkup(<HqCreativeView {...props({ state: { state: 'READY', view: real([stored({ stored: false })]) } })}/>);
+  expect(gone).not.toContain('data-creative-asset='); expect(gone).toContain('1 deleted');
+});
+
+it('shows an opened result from its private link only for that asset, and says plainly when it cannot open', () => {
+  const url = 'https://storage.example.test/signed?token=synthetic';
+  const view = real([stored()], {}, [stored({ assetId: id(10), ordinal: 1, mediaType: 'video/mp4', durationSeconds: 5 })]);
+  const img = renderToStaticMarkup(<HqCreativeView {...props({ state: { state: 'READY', view }, viewing: { assetId: id(9), state: 'READY',
+    view: { assetId: id(9), mediaType: 'image/png', url, expiresAt: T2 } } })}/>);
+  expect(img.match(/data-creative-asset-media=""/g)).toHaveLength(1);
+  expect(img).toContain('<img'); expect(img).toContain('referrerPolicy="no-referrer"'); expect(img).toContain('>Hide</button>');
+  const vid = renderToStaticMarkup(<HqCreativeView {...props({ state: { state: 'READY', view }, viewing: { assetId: id(10), state: 'READY',
+    view: { assetId: id(10), mediaType: 'video/mp4', url, expiresAt: T2 } } })}/>);
+  expect(vid).toContain('<video'); expect(vid).toContain('Video 1'); expect(vid).not.toContain('<img');
+  expect(renderToStaticMarkup(<HqCreativeView {...props({ state: { state: 'READY', view }, viewing: { assetId: id(9), state: 'STORAGE_OFF' } })}/>))
+    .toContain('HON file storage is not switched on');
+  expect(renderToStaticMarkup(<HqCreativeView {...props({ state: { state: 'READY', view }, viewing: { assetId: id(9), state: 'FAILED' } })}/>))
+    .toContain('This could not be opened.');
+  for (const done of ['DELETE', 'APPROVE', 'REJECT'] as const)
+    expect(renderToStaticMarkup(<HqCreativeView {...props({ outcome: { kind: 'DONE', receipt: { done, receipt: { assetId: id(9), fileRemoved: true } } } })}/>))
+      .toContain(creativeText('en', done === 'DELETE' ? 'delete_ok' : done === 'APPROVE' ? 'approve_ok' : 'reject_ok'));
 });
