@@ -448,6 +448,7 @@
     "0704_hq_number_orders.sql": "0cd39e641d5a68a51cb1c30ea420d5e31311a618050e60decc8be426d3bb2d9b",
     "0705_design_ai_draft.sql": "b989ecf9a00fa1eb31d7b32efcf67fc14050ab1b842fe548071782044b4c65dc",
     "0706_design_ai_creative_credits.sql": "af41776c572a9e90248a23ebccca502bfdddcff7252bd3efdeed021e45a6184e",
-    "0707_school_plan_upgrade.sql": "78dae4c83d7bded749ef2c3782efc717cfc5d72bb6255f5166341b39667b7804"
+    "0707_school_plan_upgrade.sql": "78dae4c83d7bded749ef2c3782efc717cfc5d72bb6255f5166341b39667b7804",
+    "0708_hon_os_referral_welcome_credit.sql": "de0b7e30ba8007f0a2c97c0604ca88e2152c8db73f57d0368ea63cb3f61cec53"
   }
 }
