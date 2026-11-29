@@ -87,6 +87,12 @@ export const saasBillingFunctions = [
  ['hon.guard_saas_lifetime_switch_binding_insert()',false,true],
  ['hon.verify_saas_lifetime_switch()',false,true],
  ['hon.saas_schedule_switch_lifetime_access(uuid,uuid,uuid,text,timestamp with time zone)',false,false],
+ // 0717: the schedule path on Stripe TEST mode next to the deterministic fake (provider-tied references)
+ ['hon.saas_schedule_provider_identity(text)',false,false],
+ ['hon.saas_schedule_references_valid(text,text,text,text,text)',false,false],
+ ['hon.saas_schedule_invoice_reference_valid(text,text,text)',false,false],
+ ['hon.verify_saas_schedule_paid_period_reference()',false,false],
+ ['hon.saas_schedule_program_provider()',false,false],
  ['hon.retry_saas_schedule_access(text,uuid,jsonb,uuid,uuid,uuid)',true,true],
  // 0237 HON OS schedule billing piece 3: HQ review queue for held payments and refunds; v1 founder/lifetime stop
  ['hon.guard_saas_hon_os_v1_offer_kind()',false,false],
@@ -462,6 +468,8 @@ const crossTriggers = [
  ['saas_schedule_bindings','saas_lifetime_switch_consistency',5,'verify_saas_lifetime_switch'],
  ['saas_lifetime_switches','saas_lifetime_switch_consistency',5,'verify_saas_lifetime_switch'],
  ['saas_schedule_provider_events','saas_referral_alert',5,'saas_schedule_event_referral_alert'],
+ // 0717: a paid period's invoice reference must be its binding provider's kind.
+ ['saas_schedule_paid_periods','saas_schedule_paid_period_reference',7,'verify_saas_schedule_paid_period_reference'],
  ['saas_invoices','saas_free_period_check',7,'saas_invoice_free_period_check'],
  ['saas_credit_allowances','saas_champions_basis',7,'saas_allowance_free_month_basis'],
  // 0184: no new legacy sale while legacy sales are closed.

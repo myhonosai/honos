@@ -450,6 +450,7 @@
     "0706_design_ai_creative_credits.sql": "af41776c572a9e90248a23ebccca502bfdddcff7252bd3efdeed021e45a6184e",
     "0707_school_plan_upgrade.sql": "78dae4c83d7bded749ef2c3782efc717cfc5d72bb6255f5166341b39667b7804",
     "0708_hon_os_referral_welcome_credit.sql": "de0b7e30ba8007f0a2c97c0604ca88e2152c8db73f57d0368ea63cb3f61cec53",
-    "0709_hon_os_lifetime_switch.sql": "61c94c61ce6513ed6dfab752b9f67ff1b7854cd411d72fb25856c93878b9e9cb"
+    "0709_hon_os_lifetime_switch.sql": "61c94c61ce6513ed6dfab752b9f67ff1b7854cd411d72fb25856c93878b9e9cb",
+    "0717_hon_os_schedule_stripe_test_provider.sql": "f02a2bce4e3ce6f234bd74a658427e25abce3ad0f40c2d7256b386deb36994c4"
   }
 }

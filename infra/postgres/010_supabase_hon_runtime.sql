@@ -2636,6 +2636,19 @@ DO $$ DECLARE r text; f text; BEGIN
   END IF;
 END $$;
 
+-- 0717 schedule path on Stripe TEST mode: the provider and reference helpers and the paid-period reference check stay
+-- unreachable. The functions 0717 replaced keep their 0230-0709 grants.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.saas_schedule_program_provider()') IS NULL THEN RAISE EXCEPTION 'Apply migration 0717 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['saas_schedule_provider_identity(text)','saas_schedule_references_valid(text,text,text,text,text)',
+    'saas_schedule_invoice_reference_valid(text,text,text)','verify_saas_schedule_paid_period_reference()','saas_schedule_program_provider()'] LOOP
+    EXECUTE 'REVOKE ALL ON FUNCTION hon.'||f||' FROM PUBLIC';
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+      EXECUTE 'REVOKE ALL ON FUNCTION hon.'||f||' FROM '||quote_ident(r);
+    END LOOP;
+  END LOOP;
+END $$;
+
 -- B-HQ-2 0232 (proposed) HQ support records: no table privileges; three commands and three reads are the only runtime boundary.
 DO $$ DECLARE r text; t text; BEGIN
   FOREACH t IN ARRAY ARRAY['hq_support_cases','hq_support_case_events','hq_support_requests'] LOOP
