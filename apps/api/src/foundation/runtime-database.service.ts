@@ -291,6 +291,10 @@ const SAAS_BILLING_CALLS = {
   readHqReplies: { sql: 'SELECT hon.read_hq_replies($1,$2::uuid,$3::integer) AS data', arity: 3, readOnly: true },
   setHqCommunicationSender: { sql: 'SELECT hon.set_hq_communication_sender($1,$2::jsonb,$3::uuid) AS data', arity: 3, readOnly: false },
   retireHqCommunicationSender: { sql: 'SELECT hon.retire_hq_communication_sender($1,$2::uuid,$3::uuid) AS data', arity: 3, readOnly: false },
+  readHqNumberOrders: { sql: 'SELECT hon.read_hq_number_orders($1) AS data', arity: 1, readOnly: true },
+  startHqNumberOrder: { sql: 'SELECT hon.start_hq_number_order($1,$2::jsonb,$3::uuid) AS data', arity: 3, readOnly: false },
+  claimHqNumberOrder: { sql: 'SELECT hon.claim_hq_number_order($1,$2::uuid) AS data', arity: 2, readOnly: false },
+  finishHqNumberOrder: { sql: 'SELECT hon.finish_hq_number_order($1,$2::uuid,$3::jsonb) AS data', arity: 3, readOnly: false },
   createHqMessage: { sql: 'SELECT hon.create_hq_message($1,$2::jsonb,$3::uuid) AS data', arity: 3, readOnly: false },
   queueHqMessage: { sql: 'SELECT hon.queue_hq_message($1,$2::uuid,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
   cancelHqMessage: { sql: 'SELECT hon.cancel_hq_message($1,$2::uuid,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
@@ -360,6 +364,7 @@ const SAAS_BILLING_CALLS = {
   stopOfferSales: { sql: 'SELECT hon.stop_saas_offer_sales($1,$2::uuid,$3::jsonb,$4::uuid,$5::uuid,$6::uuid) AS data', arity: 6, readOnly: false },
   readSchoolHonOsOffers: { sql: 'SELECT hon.read_saas_hon_os_offers_for_school($1,$2::uuid) AS data', arity: 2, readOnly: true },
   readSchoolPlanFeatures: { sql: 'SELECT hon.read_school_plan_features($1,$2::uuid) AS data', arity: 2, readOnly: true },
+  readSchoolPriceSchedules: { sql: 'SELECT hon.read_saas_school_price_schedules($1,$2::uuid) AS data', arity: 2, readOnly: true },
   createSchoolHonOsCheckout: { sql: 'SELECT hon.create_saas_hon_os_checkout_from_school($1,$2::uuid,$3::jsonb,$4::uuid,$5::uuid,$6::uuid) AS data', arity: 6, readOnly: false },
 } as const;
 export type SaasBillingOperation = keyof typeof SAAS_BILLING_CALLS;

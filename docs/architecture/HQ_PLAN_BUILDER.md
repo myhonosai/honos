@@ -62,8 +62,66 @@ Owner decision 2026-11-26: a feature the school's plan leaves out is shown **loc
   promotions = testing and curriculum; marketing, website, social = manual marketing; ads = marketing connections; Creative
   Studio = `ai.premium_metered`; Community = Champions Club.
 
-Still not in this change: **server refusal.** The lock is display only; a locked feature's own APIs still answer. Refusing
-them on the server (per area) is a separate reviewed change, as is reconciling the accepted-offer `planCode`.
+Server refusal came in piece 4 (below). Reconciling the accepted-offer `planCode` is still separate.
+
+## Piece 4: the server refuses locked features (no migration)
+Owner decision 2026-11-28 ("Those should be both true"): a locked feature is refused by the server too, and later the
+Upgrade button subscribes the school to the regular plan, which lifts the locks (piece 5).
+- **Where.** `SchoolPlanFeatureInterceptor` (`apps/api/src/saas-billing/school-plan-feature.interceptor.ts`) is registered
+  app-wide and runs after each route's own guards. It finds the route's template (controller path + handler path), looks up
+  its feature with `schoolPlanFeatureForRoute` (`SCHOOL_PLAN_FEATURE_API_AREAS` in `@hon/contracts`), reads the 0699 plan
+  features for the signed-in person and the route's `:schoolId`, and answers **403 `PLAN_FEATURE_LOCKED`** (with the
+  capability) before the handler runs when the plan leaves that feature out.
+- **Only ever refuses.** Anyone the plan read does not recognise as staff of that school (parent, other school, unknown
+  school, no session) passes to the route's own authorization unchanged. Any other failure of the plan read answers 503,
+  so a locked feature never slips through on an outage.
+- **Areas.** `ai.workforce`: AI team, agent voice settings and agent speech clips (HON's own clips count as HON), Alex, Chad (including the Action Center
+  Chad send preview, `GET chad-send`), Claire, Jordan, Marcus, Maya, Conversation AI, Kai journal. `assistant.ordinary`: HON. Manual marketing: website, blasts, social posts. Marketing connections: social ads.
+  `ai.premium_metered`: Creative Studio, except a person's own likeness photos (always viewable and deletable). Champions
+  Club. Testing and curriculum: tests and curricula.
+- **Never refused.** People, CRM, schedule, billing, payments, reports, settings, staff, texts and email are shared by the
+  Dashboard, Calendar and Reports, so their locks stay display only. The HON OS purchase, subscription, plan-features and
+  promotion routes are never locked, so the Upgrade path always works. A route test inventories every controller in
+  `AppModule` to hold this.
+- **Not covered yet.** Staff routes that take the school from the body or query (`staff/leads/assistant` Chad lead
+  assistant, `staff/teaching-assistant` Kai, `staff/testing/certificates|scorecards|registrations`) and `staff/voice`, which
+  serves HON and the agents alike. The route test pins this list and every `:schoolId` route outside
+  `schools/:schoolId/`, so a new one fails until it is reviewed. Background work that is not an HTTP request, for example an
+  AI message staff approved before the lock, is not stopped either. Approving an existing Chad draft in the Action Center
+  (`POST .../decision`) still sends it. Pages outside the menu
+  that call a locked area show their usual error.
+
+## Piece 5a: subscribing lifts the locks (0707, test mode only)
+
+David, 2026-11-28: "It should be limited but opens up when they opt in to regular subscription." The purchase path is the
+0230 schedule binding (HQ records a price schedule, the school previews and accepts it, then starts the binding). In
+production the schedule provider is unconfigured, so starting a binding answers 503 until a payment adapter is approved.
+- **Paid plan first.** `hon.school_plan_features` now checks the organization's access first: when it is
+  `PAYMENT_ACTIVATED` (0235: a verified first payment on an ACTIVE schedule binding, or an IN_SERVICE 0182 checkout
+  subscription) the paid offer's capability list decides, with source `SUBSCRIPTION`. Otherwise the 0699 rule is unchanged
+  (HQ assignment; none, custom or removed locks nothing). Awaiting payment or a lapsed window falls back to it.
+- **Per-plan checkout terms.** `hon.saas_price_content` (0306 body) takes the regular monthly price, and a founder offer's
+  standard price, from the offer's own plan (offers sharing a display name, 0697) when that plan has one, else from the
+  whole set as before. Every set that worked before gives the same terms and digests, so recorded schedules and acceptances
+  are unchanged; a set with several plans now works per plan (a capability only; the offer stays one HON OS plan at $249/mo or $2,097/yr).
+- **School reads its terms.** `GET schools/:schoolId/hon-os-price-schedules` (`hon.read_saas_school_price_schedules`,
+  billing.hon.purchase of the exact school, open to a suspended school as billing recovery) lists the latest schedule of
+  each offer of the published set: offer id, schedule id and version only. The page then previews and accepts through the
+  existing 0230 endpoints.
+- Nothing here charges, starts a provider call, or turns on paid access; the paid-access program stays INACTIVE.
+
+## Piece 5b: the Subscribe and checkout-terms screens (no migration)
+
+- **HQ, Pricing & Offers overview, "Checkout terms".** For each published HON OS price (regular and founder, monthly and
+  annual, not stopped) the HQ owner presses "Prepare checkout terms", which runs the existing `hq/saas/price-schedules`
+  record command (expected version 0, one idempotency key, retried with the same key after an unknown outcome). A 409 means
+  terms already exist for that price. It records terms only.
+- **School, `/staff/subscription#subscribe`.** The plan lock's Upgrade button lands here. The owner picks a price that has
+  terms, reviews the exact disclosure (preview), ticks agreement, and presses Subscribe. HON then sends accept, subscription
+  intent and schedule start, each with its own key kept for retries. When the payment program is not in test mode the
+  section says subscribing is not available and sends nothing, so no agreement is recorded that a later real subscription
+  would trip over (one acceptance per school per schedule). A 503 from the schedule provider shows the same message. Locks
+  lift only after a verified first payment (5a).
 
 ## Creative credit program switch (`/hq/revenue/creative-credits`)
 `ProgramControls` adds HQ-owner buttons using the existing 0202 commands: "Publish credit prices" (the rates David

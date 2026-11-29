@@ -3419,6 +3419,17 @@ DO $$ DECLARE r text; BEGIN
   GRANT EXECUTE ON FUNCTION hon.read_hq_replies(text,uuid,integer) TO hon_runtime;
 END $$;
 
+-- HQ-NUM 0704 HQ "Buy a number": no table privileges; the HQ owner's read and three commands. The projection stays private.
+DO $$ DECLARE r text; BEGIN
+  IF to_regprocedure('hon.start_hq_number_order(text,jsonb,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply HQ number orders migration 0704 first'; END IF;
+  ALTER TABLE hon.hq_number_orders ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.hq_number_orders FORCE ROW LEVEL SECURITY;
+  REVOKE ALL ON hon.hq_number_orders FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role') LOOP EXECUTE format('REVOKE ALL ON hon.hq_number_orders FROM %I',r); END LOOP;
+  REVOKE ALL ON FUNCTION hon.hq_number_order_json(hon.hq_number_orders), hon.guard_hq_number_order() FROM PUBLIC, hon_runtime;
+  GRANT EXECUTE ON FUNCTION hon.start_hq_number_order(text,jsonb,uuid), hon.claim_hq_number_order(text,uuid), hon.finish_hq_number_order(text,uuid,jsonb),
+    hon.read_hq_number_orders(text) TO hon_runtime;
+END $$;
+
 -- HQ-COMM 0283 HON prospects and their consent: no table privileges; HQ marketing reads and three commands.
 DO $$ DECLARE t text; r text; BEGIN
   IF to_regprocedure('hon.create_hq_prospect(text,jsonb,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply HQ prospects migration 0283 first'; END IF;
@@ -5906,5 +5917,48 @@ BEGIN
   END LOOP;
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
     GRANT EXECUTE ON FUNCTION hon.read_school_plan_features(text,uuid) TO hon_runtime;
+  END IF;
+END $$;
+
+-- 0705 design AI draft: the DESIGN_DRAFT kind on the shared AI text proposals; seven runtime entry points, every helper closed.
+DO $$ DECLARE r text; f regprocedure; BEGIN
+  IF to_regprocedure('hon.begin_design_draft(text,jsonb,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0705 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.design_draft_word_ok(jsonb,integer,integer,boolean)','hon.design_draft_ok(jsonb)','hon.design_draft_brief_ok(jsonb)',
+    'hon.design_draft_ai_actor(text)','hon.design_draft_facts(jsonb)','hon.design_draft_view(uuid,uuid)',
+    'hon.begin_design_draft(text,jsonb,uuid)','hon.plan_design_draft(text,uuid)','hon.prepare_design_draft(text,uuid,uuid,boolean)',
+    'hon.fail_design_draft(text,uuid,text,text)','hon.record_design_draft(text,uuid,jsonb)','hon.read_design_drafts(text,uuid)',
+    'hon.close_design_draft(text,uuid,text)']::regprocedure[] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.begin_design_draft(text,jsonb,uuid), hon.plan_design_draft(text,uuid),
+      hon.prepare_design_draft(text,uuid,uuid,boolean), hon.fail_design_draft(text,uuid,text,text),
+      hon.record_design_draft(text,uuid,jsonb), hon.read_design_drafts(text,uuid), hon.close_design_draft(text,uuid,text) TO hon_runtime;
+  END IF;
+END $$;
+
+-- 0706 design AI creative credits: one runtime read (the price of the next AI design); the billing row is data in the 0690 registry.
+DO $$ DECLARE r text; BEGIN
+  IF to_regprocedure('hon.read_design_draft_price(text)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0706 first'; END IF;
+  REVOKE ALL ON FUNCTION hon.read_design_draft_price(text) FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION hon.read_design_draft_price(text) FROM %I',r); END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN GRANT EXECUTE ON FUNCTION hon.read_design_draft_price(text) TO hon_runtime; END IF;
+END $$;
+
+-- 0707 school plan upgrade: one runtime entry point (an exact-school purchaser reads the current price schedule of each
+-- published offer); per-plan price terms and the plan features helper stay migration-owner only.
+DO $$ DECLARE r text; f text;
+BEGIN
+  IF to_regprocedure('hon.read_saas_school_price_schedules(text,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0707 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.saas_price_content(uuid,uuid)','hon.school_plan_features(uuid,uuid)','hon.read_saas_school_price_schedules(text,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_saas_school_price_schedules(text,uuid) TO hon_runtime;
   END IF;
 END $$;
