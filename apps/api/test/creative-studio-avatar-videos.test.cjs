@@ -202,7 +202,7 @@ test('A2 the avatar\'s own saved picture goes to the provider as a 5-minute sign
   assert.deepEqual(signed.at(-1), [`creative/${ok.jobId}/1`, 300]);
   for (const [label, db, store] of [
     ['storage off', withPicture().db, media(false)], ['no storage wired', withPicture().db, undefined],
-    ['synthetic picture', withPicture({}, { origin: 'SYNTHETIC' }).db, media()], ['rejected picture', withPicture({}, { review: 'REJECTED' }).db, media()],
+    ['synthetic picture', withPicture({}, { origin: 'SYNTHETIC' }).db, media()], ['rejected picture', withPicture({}, { review: 'REJECTED' }).db, media()], ['picture still waiting for review', withPicture({}, { review: 'PENDING_REVIEW' }).db, media()],
     ['made from a staff photo', withPicture({ description: contracts.CREATIVE_PHOTO_AVATAR_DESCRIPTION }).db, media()]]) {
     const look = await run(db, store);
     assert.equal(look.imageUrl, undefined, label);

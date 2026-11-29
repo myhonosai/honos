@@ -125,7 +125,8 @@ test('OpenRouter video: switches, fixed body without identity, reported or estim
     assert.deepEqual(await r.poll(job), { state: 'PENDING' });
     script.push({ body: { id: JOB, status: 'completed', urls: ['https://cdn.example.test/v.mp4?sig=1'], usage: { cost: 0.3 } } });
     const done = await r.poll(job);
-    assert.deepEqual(done.downloads, [{ url: 'https://cdn.example.test/v.mp4?sig=1', mediaType: 'video/mp4', allowedHosts: HOSTS }]);
+    assert.deepEqual(done.downloads, [{ url: 'https://cdn.example.test/v.mp4?sig=1', mediaType: 'video/mp4', allowedHosts: [...HOSTS, 'storage.googleapis.com'] }],
+      'the signed OpenRouter link redirects to Google Cloud Storage (owner-approved test, 2026-11-29)');
     assert.deepEqual([done.result.finalUnits, done.result.providerCostMicrounits, done.result.providerCostBasis], [6, 300_000, 'PROVIDER_REPORTED']);
     script.push({ body: { id: JOB, status: 'completed', urls: ['https://cdn.example.test/v.mp4'] } });
     const est = await r.poll(job);

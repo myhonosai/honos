@@ -206,13 +206,13 @@ export class CreativeStudioService {
   /**
    * Owner decision 2026-11-29: an avatar is saved once in HON and every model uses that same picture. The avatar's stored
    * picture, as a 5-minute signed link read under the requester's own exact-school authority. None (and the provider
-   * falls back to its configured presenter) when storage is off, the picture is synthetic, rejected or deleted, or the
+   * falls back to its configured presenter) when storage is off, the picture is synthetic, not yet approved by a person, or deleted, or the
    * avatar was made from a staff member's own photo: a real person's likeness is not sent to a provider without its own
    * owner decision.
    */
   private async avatarImageUrl(subject: string, school: string, avatar: CreativeAvatar): Promise<string | undefined> {
     if (!this.media || this.media.readiness() !== 'READY' || avatar.description === CREATIVE_PHOTO_AVATAR_DESCRIPTION) return undefined;
-    const asset = avatar.generation.assets.find(a => a.origin === 'PROVIDER' && a.mediaType.startsWith('image/') && a.review !== 'REJECTED');
+    const asset = avatar.generation.assets.find(a => a.origin === 'PROVIDER' && a.mediaType.startsWith('image/') && a.review === 'APPROVED');
     if (!asset) return undefined;
     try {
       const grant = await this.billing.call('authorizeCreativeAssetRead', [subject, school, asset.assetId], validateCreativeAssetReadGrant);

@@ -85,7 +85,7 @@ export class OpenRouterVideoCreativeRuntime implements AsyncCreativeProviderRunt
     // The answer has no length: claim the reserved seconds; the worker charges the measured length when it is shorter.
     const seconds = job.units;
     const [width, height] = SIZE[job.format];
-    return { state: 'DONE', downloads: [{ url: answer.url, mediaType: 'video/mp4', allowedHosts: hosts }], result: { finalUnits: seconds,
+    return { state: 'DONE', downloads: [{ url: answer.url, mediaType: 'video/mp4', allowedHosts: [...hosts, ...OPENROUTER_VIDEO_HTTP.redirectHosts] }], result: { finalUnits: seconds,
       providerCostMicrounits: answer.costMicros ?? model.costMicrosPerSecond * seconds,
       providerCostBasis: answer.costMicros === null ? 'HON_ESTIMATE' : 'PROVIDER_REPORTED',
       assets: [{ mediaType: 'video/mp4', width, height, durationSeconds: seconds, providerAssetReference: `openrouter:${job.providerJobId}:1` }] } };

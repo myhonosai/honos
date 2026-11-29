@@ -203,7 +203,16 @@ test('HeyGen: stock avatar per look style and stock voice, X-Api-Key, charged by
   } finally { await fake.close(); }
 });
 
-test('OpenRouter HeyGen: presenter photo per look, Bearer key, provider pinned to HeyGen, reported cost, signed link only', async () => {
+test('OpenRouter HeyGen stays off until HON makes the speech first (OpenRouter refuses it without a voice recording)', async () => {
+  assert.equal(OPENROUTER_VIDEO_API.speechInput, false);
+  assert.equal(or(null).route('avatar.video'), null);
+  assert.deepEqual(new HeyGenTransports(or(null), hg(null)).route('avatar.video'), { providerId: 'HEYGEN', modelCode: 'heygen-avatar-iv-1' }, 'HeyGen direct is used instead');
+  await rejects(or(null).submit(invocation({ providerId: 'HEYGEN', modelCode: 'openrouter:heygen/avatar-iv', operationCode: 'avatar.video', mediaKind: 'VIDEO', units: 10,
+    avatar: { name: 'n', style: 'REALISTIC' } })), 'PRE_SEND', 'CONFIGURATION_REQUIRED');
+});
+
+test('OpenRouter HeyGen: presenter photo per look, Bearer key, provider pinned to HeyGen, reported cost, signed link only', async (t) => {
+  OPENROUTER_VIDEO_API.speechInput = true; t.after(() => { OPENROUTER_VIDEO_API.speechInput = false; });
   assert.equal(or(null).readiness(), 'READY');
   assert.deepEqual(or(null).route('avatar.video'), { providerId: 'HEYGEN', modelCode: 'openrouter:heygen/avatar-iv' });
   assert.equal(or(null).route('image.generate'), null);
@@ -239,7 +248,7 @@ test('OpenRouter HeyGen: presenter photo per look, Bearer key, provider pinned t
     assert.equal(fake.requests[1].url, `/api/v1/videos/${OR_JOB}`);
     script.push({ body: { id: OR_JOB, status: 'completed', urls: ['https://cdn.example.test/signed.mp4?sig=x'], unsigned_urls: [`https://openrouter.ai/api/v1/videos/${OR_JOB}/content?index=0`], usage: { cost: 1.4 } } });
     const done = await r.poll(job);
-    assert.deepEqual(done.downloads, [{ url: 'https://cdn.example.test/signed.mp4?sig=x', mediaType: 'video/mp4', allowedHosts: HOSTS }]);
+    assert.deepEqual(done.downloads, [{ url: 'https://cdn.example.test/signed.mp4?sig=x', mediaType: 'video/mp4', allowedHosts: [...HOSTS, 'storage.googleapis.com'] }]);
     assert.deepEqual([done.result.finalUnits, done.result.providerCostMicrounits, done.result.providerCostBasis], [30, 1_400_000, 'PROVIDER_REPORTED']);
     assert.equal(verifiedOutcome(done.result, { mediaKind: 'VIDEO', units: 30 }).assets[0].providerAssetReference, `openrouter:${OR_JOB}:1`);
     script.push({ body: { id: OR_JOB, status: 'completed', urls: ['https://cdn.example.test/s.mp4'] } });
@@ -265,7 +274,8 @@ test('OpenRouter HeyGen: presenter photo per look, Bearer key, provider pinned t
   } finally { await fake.close(); }
 });
 
-test('HeyGen transports: OpenRouter first when on, else HeyGen direct; each job goes back to the transport that took it', async () => {
+test('HeyGen transports: OpenRouter first when on, else HeyGen direct; each job goes back to the transport that took it', async (ctx) => {
+  OPENROUTER_VIDEO_API.speechInput = true; ctx.after(() => { OPENROUTER_VIDEO_API.speechInput = false; });
   const both = new HeyGenTransports(or(null), hg(null));
   assert.deepEqual(both.route('avatar.video'), { providerId: 'HEYGEN', modelCode: 'openrouter:heygen/avatar-iv' });
   const directOnly = new HeyGenTransports(or(null, {}), hg(null));

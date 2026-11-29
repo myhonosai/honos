@@ -12,8 +12,10 @@ export const OPENROUTER_VIDEO_HTTP = {
   pendingStatuses: ['pending', 'in_progress'] as readonly string[],
   refusedStatuses: ['failed', 'cancelled', 'expired'] as readonly string[],
   completedStatus: 'completed',
-  /** To confirm on the first owner-approved call: the host of the signed download links in `urls`. */
+  /** Host of the signed links in `urls` (confirmed by the owner-approved test call, 2026-11-29). */
   downloadHosts: ['openrouter.ai'] as readonly string[],
+  /** That link answers 302 to a signed Google Cloud Storage link; the download step may follow it there and nowhere else. */
+  redirectHosts: ['storage.googleapis.com'] as readonly string[],
 } as const;
 
 /** OpenRouter's video job id format. */

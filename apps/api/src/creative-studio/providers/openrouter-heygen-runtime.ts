@@ -14,10 +14,10 @@ export { OPENROUTER_VIDEO_JOB_ID } from './openrouter-video-http.js';
  * is only the transport and bill, on the OPENROUTER_API_KEY hon-api already holds.
  *
  * Checked against OpenRouter's public video API on 2026-11-29 (POST /api/v1/videos, GET /api/v1/videos/{id}, model list
- * /api/v1/videos/models): heygen/avatar-iv turns one photo into a lip-synced talking video at $0.05 per second, takes
- * 16:9, 9:16 or 1:1 at 720p or 1080p, and passes `voice_id` through under provider.options.heygen. Still **to confirm**
- * with the first owner-approved test call: that the photo goes in `input_references`, and the host of the signed
- * download links in `urls`. Every such fact lives in this one object.
+ * /api/v1/videos/models): heygen/avatar-iv turns one photo into a lip-synced talking video at $0.05 per second, 16:9, 9:16
+ * or 1:1 at 720p or 1080p. The owner-approved test call the same day showed it needs a recorded voice as an https
+ * `audio_url` input next to the `image_url` photo, and does not speak the prompt; so this route stays off
+ * (`speechInput: false`) until HON makes the speech first. Every such fact lives in this one object.
  */
 export const OPENROUTER_VIDEO_API = {
   ...OPENROUTER_VIDEO_HTTP,
@@ -26,6 +26,8 @@ export const OPENROUTER_VIDEO_API = {
   operations: { 'avatar.video': 'openrouter:heygen/avatar-iv' } as Record<string, string>,
   providerSlug: 'heygen',
   resolution: '1080p',
+  /** HON sends a recorded voice (audio_url) with the picture. False until the speech step exists: the route stays off. */
+  speechInput: false as boolean,
   /** OpenRouter's listed price ($0.05 per second, 2026-11-29). Used only when the answer states no cost. */
   costMicrosPerSecond: { 'avatar.video': 50_000 } as Record<string, number>,
 } as const;
@@ -73,7 +75,9 @@ export class OpenRouterHeyGenCreativeRuntime implements AsyncCreativeProviderRun
   }
   route(operationCode: string): CreativeProviderRoute | null {
     const modelCode = OPENROUTER_VIDEO_API.operations[operationCode];
-    return modelCode && this.readiness() === 'READY' ? { providerId: 'HEYGEN', modelCode } : null;
+    // Not routed until HON makes the speech first (the owner-approved test, 2026-11-29: OpenRouter refuses heygen/avatar-iv
+    // without an audio_url input and does not speak the prompt). Running jobs, if any, are still polled.
+    return modelCode && OPENROUTER_VIDEO_API.speechInput && this.readiness() === 'READY' ? { providerId: 'HEYGEN', modelCode } : null;
   }
   /** Whether a recorded job belongs to this transport (the router sends its polls here, even after the switch is off). */
   handles(modelCode: string): boolean { return Object.hasOwn(OPENROUTER_VIDEO_API.models, modelCode); }
@@ -81,7 +85,7 @@ export class OpenRouterHeyGenCreativeRuntime implements AsyncCreativeProviderRun
 
   async submit(input: CreativeInvocation): Promise<CreativeSubmission> {
     const key = this.key();
-    if (!key || this.readiness() !== 'READY') throw new CreativeProviderRuntimeError('PRE_SEND', 'CONFIGURATION_REQUIRED');
+    if (!key || this.readiness() !== 'READY' || !OPENROUTER_VIDEO_API.speechInput) throw new CreativeProviderRuntimeError('PRE_SEND', 'CONFIGURATION_REQUIRED');
     const model = OPENROUTER_VIDEO_API.models[input.modelCode];
     if (input.providerId !== 'HEYGEN' || OPENROUTER_VIDEO_API.operations[input.operationCode] !== input.modelCode || !model || input.mediaKind !== 'VIDEO')
       throw new CreativeProviderRuntimeError('PRE_SEND', 'INVALID_REQUEST');
@@ -110,7 +114,7 @@ export class OpenRouterHeyGenCreativeRuntime implements AsyncCreativeProviderRun
     // length when it is shorter; longer than reserved is held for HQ.
     const seconds = job.units;
     const [width, height] = SIZE[job.format];
-    return { state: 'DONE', downloads: [{ url, mediaType: 'video/mp4', allowedHosts: hosts }], result: { finalUnits: seconds,
+    return { state: 'DONE', downloads: [{ url, mediaType: 'video/mp4', allowedHosts: [...hosts, ...OPENROUTER_VIDEO_HTTP.redirectHosts] }], result: { finalUnits: seconds,
       providerCostMicrounits: cost ?? (OPENROUTER_VIDEO_API.costMicrosPerSecond[job.operationCode] ?? 0) * seconds,
       providerCostBasis: cost === null ? 'HON_ESTIMATE' : 'PROVIDER_REPORTED',
       assets: [{ mediaType: 'video/mp4', width, height, durationSeconds: seconds, providerAssetReference: `openrouter:${job.providerJobId}:1` }] } };
