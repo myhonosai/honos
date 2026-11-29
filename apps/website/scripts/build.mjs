@@ -2,6 +2,7 @@
 //   HON_WEBSITE_APP_URL   origin of the HON OS app (default http://localhost:3000)
 //   HON_WEBSITE_ORIGIN    public origin of this site, for canonical and share links (default https://myhonos.com)
 //   HON_WEBSITE_INDEXABLE set to 1 only when the site is approved to go live; otherwise pages are noindex.
+//   HON_WEBSITE_SIGNUP_OPEN set to 1 at launch; until then the sign-up buttons say "See founder pricing" (scripts/signup.mjs).
 import { cpSync, readFileSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
@@ -12,6 +13,7 @@ import { legalPages } from './legal.mjs';
 import { siteOrigin, seoHead, urlPath, robotsTxt, sitemapXml } from './seo.mjs';
 import { pageGraph, llmsTxt } from './structured.mjs';
 import { STRINGS } from './blog.mjs';
+import { signupOpen, signupButtons } from './signup.mjs';
 
 export const LANGUAGES = ['ko', 'es'];
 
@@ -55,6 +57,7 @@ export function buildSite({ outDir = join(root, 'dist'), env = process.env } = {
   const origin = siteOrigin(env.HON_WEBSITE_ORIGIN);
   const indexable = env.HON_WEBSITE_INDEXABLE === '1';
   const robots = indexable ? 'index, follow' : 'noindex, nofollow';
+  const open = signupOpen(env);
   const out = resolve(outDir);
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
@@ -68,7 +71,7 @@ export function buildSite({ outDir = join(root, 'dist'), env = process.env } = {
     if (/\{\{[A-Z_]+\}\}/.test(done)) throw new Error(`${name} still has an unfilled {{PLACEHOLDER}}`);
     return done;
   };
-  const english = readFileSync(join(root, 'src', 'index.html'), 'utf8');
+  const english = signupButtons(readFileSync(join(root, 'src', 'index.html'), 'utf8'), open);
   const homes = { en: fill(markLanguage(english, 'en'), 'index.html') };
   for (const lang of LANGUAGES) {
     const dict = JSON.parse(readFileSync(join(root, 'src', 'i18n', `${lang}.json`), 'utf8'));
@@ -78,7 +81,7 @@ export function buildSite({ outDir = join(root, 'dist'), env = process.env } = {
   const pages = [];
   for (const [lang, html] of Object.entries(homes)) pages.push({ file: lang === 'en' ? 'index.html' : `${lang}/index.html`, html, kind: 'home' });
   const posts = loadPosts(join(root, 'src', 'blog', 'posts'));
-  for (const p of blogPages({ posts, homes, app })) pages.push(p);
+  for (const p of blogPages({ posts, homes, app, open })) pages.push(p);
   const legal = legalPages({ dir: join(root, 'src', 'legal'), home: homes.en });
   for (const { file, html } of legal) pages.push({ file, html, kind: 'legal' });
   const sitemap = [];
@@ -98,8 +101,8 @@ export function buildSite({ outDir = join(root, 'dist'), env = process.env } = {
     title: html.match(/<h1>([^<]+)<\/h1>/)[1],
     description: html.match(/<meta name="description" content="([^"]*)"/)[1],
   }));
-  writeFileSync(join(out, 'llms.txt'), llmsTxt({ origin, app, homeHtml: homes.en, posts: posts.map((p) => ({ slug: p.slug, ...p.byLang.en })), legal: legalDocs }));
-  return { outDir: out, app, origin, robots, posts: posts.map((p) => p.slug) };
+  writeFileSync(join(out, 'llms.txt'), llmsTxt({ origin, app, open, homeHtml: homes.en, posts: posts.map((p) => ({ slug: p.slug, ...p.byLang.en })), legal: legalDocs }));
+  return { outDir: out, app, origin, robots, open, posts: posts.map((p) => p.slug) };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
