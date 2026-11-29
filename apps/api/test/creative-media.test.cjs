@@ -199,6 +199,10 @@ test('worker + storage: a success is recorded only with stored, measured files; 
   assert.deepEqual([slightlyOver.calls[0][0], slightlyOver.calls[0][3].assets[0].durationSeconds], ['stored', 10], 'under a second over is recorded at the reserved length');
   const tooLong = await vid(10, 12.5);
   assert.deepEqual([tooLong.calls[0][0], tooLong.calls[0][3].outcome], ['result', 'UNKNOWN'], 'longer than reserved is held for HQ');
+  // A provider that does not report the length claims the reserved seconds; the measured, shorter file decides the charge.
+  const short = await vid(20, 7.2);
+  assert.deepEqual([short.calls[0][0], short.calls[0][3].finalUnits, short.calls[0][3].assets[0].durationSeconds], ['stored', 8, 8]);
+  assert.equal(short.calls[0][3].providerCostMicrounits, Math.ceil(20 * 1000 * 8 / 20), 'an estimated cost shrinks with the measured length');
 });
 
 /** Fake billing answering the three 0691 runtime calls. */

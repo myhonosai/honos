@@ -4,7 +4,8 @@ const { createServer } = require('node:http');
 const { randomUUID } = require('node:crypto');
 const { HiggsfieldCreativeRuntime, HIGGSFIELD_API } = require('../dist/creative-studio/providers/higgsfield-runtime.js');
 const { HeyGenCreativeRuntime } = require('../dist/creative-studio/providers/heygen-runtime.js');
-const { CreativeProviderRouter, createCreativeProviderRuntime, creativeProviderRuntimeForStore } = require('../dist/creative-studio/providers/creative-provider-router.js');
+const { CreativeProviderRouter, HeyGenTransports, createCreativeProviderRuntime, creativeProviderRuntimeForStore } = require('../dist/creative-studio/providers/creative-provider-router.js');
+const { OpenRouterHeyGenCreativeRuntime, OPENROUTER_VIDEO_API } = require('../dist/creative-studio/providers/openrouter-heygen-runtime.js');
 const { allowedDownloadUrl } = require('../dist/creative-studio/providers/creative-provider-http.js');
 const { CreativeProviderRuntimeError, UnconfiguredCreativeProviderRuntime, isAsyncCreativeProviderRuntime } = require('../dist/creative-studio/creative-provider-runtime.js');
 const { verifiedOutcome, thrownOutcome } = require('../dist/creative-studio/creative-outcome.js');
@@ -13,6 +14,9 @@ const { CreativeJobWorker } = require('../dist/creative-studio/creative-job-work
 const HF_ENV = { HIGGSFIELD_API_KEY_ID: 'hf_key_id_0001', HIGGSFIELD_API_SECRET: 'hf_secret_value_0001', HON_CREATIVE_HIGGSFIELD_APPROVED: 'true' };
 const HG_ENV = { HEYGEN_API_KEY: 'heygen_test_key_0000000001', HON_CREATIVE_HEYGEN_VOICE_ID: 'voice_1', HON_CREATIVE_HEYGEN_AVATAR_REALISTIC: 'avatar_real_1', HON_CREATIVE_HEYGEN_APPROVED: 'true' };
 const HOSTS = ['cdn.example.test'];
+const OR_ENV = { OPENROUTER_API_KEY: 'sk-or-v1-test0000000000000001', OPENROUTER_PAID_CALL_APPROVED: 'true', HON_CREATIVE_OPENROUTER_HEYGEN_APPROVED: 'true',
+  HON_CREATIVE_OPENROUTER_AVATAR_REALISTIC_IMAGE_URL: 'https://assets.example.test/presenter-real.png', HON_CREATIVE_OPENROUTER_HEYGEN_VOICE_ID: 'voice_or_1' };
+const OR_JOB = 'gen-vid-1794940883-Ab3dEf9hIjKlMnOpQrSt';
 
 /** A fake provider over real HTTP on 127.0.0.1: answers from a script and records every request. */
 async function fakeProvider(handler) {
@@ -41,6 +45,7 @@ const jobOf = (inv, providerJobId) => ({ providerId: inv.providerId, modelCode: 
 const rejects = (promise, outcome, reason) => assert.rejects(promise, e => e instanceof CreativeProviderRuntimeError && e.outcome === outcome && (!reason || e.reason === reason));
 const plain = promise => assert.rejects(promise, e => !(e instanceof CreativeProviderRuntimeError));
 const hf = (fake, env = HF_ENV, extra = {}) => new HiggsfieldCreativeRuntime(() => env, { baseUrl: fake?.baseUrl, downloadHosts: HOSTS, ...extra });
+const or = (fake, env = OR_ENV, extra = {}) => new OpenRouterHeyGenCreativeRuntime(() => env, { baseUrl: fake?.baseUrl, downloadHosts: HOSTS, ...extra });
 const hg = (fake, env = HG_ENV, extra = {}) => new HeyGenCreativeRuntime(() => env, { baseUrl: fake?.baseUrl, downloadHosts: HOSTS, ...extra });
 
 test('readiness needs well-formed keys and the switch exactly "true"; routes are server-chosen', () => {
@@ -196,6 +201,79 @@ test('HeyGen: stock avatar per look style and stock voice, X-Api-Key, charged by
   } finally { await fake.close(); }
 });
 
+test('OpenRouter HeyGen: presenter photo per look, Bearer key, provider pinned to HeyGen, reported cost, signed link only', async () => {
+  assert.equal(or(null).readiness(), 'READY');
+  assert.deepEqual(or(null).route('avatar.video'), { providerId: 'HEYGEN', modelCode: 'openrouter:heygen/avatar-iv' });
+  assert.equal(or(null).route('image.generate'), null);
+  for (const drop of ['OPENROUTER_API_KEY', 'OPENROUTER_PAID_CALL_APPROVED', 'HON_CREATIVE_OPENROUTER_HEYGEN_APPROVED', 'HON_CREATIVE_OPENROUTER_AVATAR_REALISTIC_IMAGE_URL'])
+    assert.equal(or(null, { ...OR_ENV, [drop]: undefined }).readiness(), 'CONFIGURATION_REQUIRED', drop);
+  for (const bad of [{ HON_CREATIVE_OPENROUTER_HEYGEN_APPROVED: 'TRUE' }, { OPENROUTER_PAID_CALL_APPROVED: '1' },
+    { HON_CREATIVE_OPENROUTER_AVATAR_REALISTIC_IMAGE_URL: 'http://assets.example.test/p.png' }, { HON_CREATIVE_OPENROUTER_AVATAR_REALISTIC_IMAGE_URL: 'https://u:p@assets.example.test/p.png' }])
+    assert.equal(or(null, { ...OR_ENV, ...bad }).readiness(), 'CONFIGURATION_REQUIRED', JSON.stringify(bad));
+  assert.equal(or(null, { ...OR_ENV, HON_CREATIVE_OPENROUTER_HEYGEN_VOICE_ID: undefined }).readiness(), 'READY', 'a voice id is optional');
+  const script = [];
+  const fake = await fakeProvider(() => script.shift());
+  try {
+    const r = or(fake, OR_ENV, { timeoutMs: 150 });
+    const inv = invocation({ providerId: 'HEYGEN', modelCode: 'openrouter:heygen/avatar-iv', operationCode: 'avatar.video', mediaKind: 'VIDEO', units: 30, format: 'PORTRAIT',
+      prompt: 'Welcome to our dojo! Spring camp starts Monday.', avatar: { name: 'Coach Private Name', style: 'REALISTIC', description: 'calm' } });
+    script.push({ status: 202, body: { id: OR_JOB, polling_url: `/api/v1/videos/${OR_JOB}`, status: 'pending' } });
+    assert.deepEqual(await r.submit(inv), { providerJobId: OR_JOB });
+    const sent = fake.requests[0];
+    assert.equal(sent.url, '/api/v1/videos'); assert.equal(sent.headers.authorization, `Bearer ${OR_ENV.OPENROUTER_API_KEY}`);
+    assert.deepEqual(sent.body, { model: 'heygen/avatar-iv', prompt: inv.prompt, aspect_ratio: '9:16', resolution: '1080p',
+      input_references: [{ type: 'image_url', image_url: { url: 'https://assets.example.test/presenter-real.png' } }],
+      provider: { only: ['heygen'], options: { heygen: { voice_id: 'voice_or_1' } } } });
+    assert.ok(!JSON.stringify(sent.body).includes('Private Name') && !JSON.stringify(sent.body).includes(inv.providerRequestId));
+    const job = jobOf(inv, OR_JOB);
+    script.push({ body: { id: OR_JOB, status: 'in_progress', status_detail: 'generating' } });
+    assert.deepEqual(await r.poll(job), { state: 'PENDING' });
+    assert.equal(fake.requests[1].url, `/api/v1/videos/${OR_JOB}`);
+    script.push({ body: { id: OR_JOB, status: 'completed', urls: ['https://cdn.example.test/signed.mp4?sig=x'], unsigned_urls: [`https://openrouter.ai/api/v1/videos/${OR_JOB}/content?index=0`], usage: { cost: 1.4 } } });
+    const done = await r.poll(job);
+    assert.deepEqual(done.downloads, [{ url: 'https://cdn.example.test/signed.mp4?sig=x', mediaType: 'video/mp4', allowedHosts: HOSTS }]);
+    assert.deepEqual([done.result.finalUnits, done.result.providerCostMicrounits, done.result.providerCostBasis], [30, 1_400_000, 'PROVIDER_REPORTED']);
+    assert.equal(verifiedOutcome(done.result, { mediaKind: 'VIDEO', units: 30 }).assets[0].providerAssetReference, `openrouter:${OR_JOB}:1`);
+    script.push({ body: { id: OR_JOB, status: 'completed', urls: ['https://cdn.example.test/s.mp4'] } });
+    assert.deepEqual([(await r.poll(job)).result.providerCostMicrounits, 'HON_ESTIMATE'], [30 * OPENROUTER_VIDEO_API.costMicrosPerSecond['avatar.video'], 'HON_ESTIMATE']);
+    for (const status of ['failed', 'cancelled', 'expired']) { script.push({ body: { id: OR_JOB, status, error: 'x' } }); await rejects(r.poll(job), 'FAILED', 'PROVIDER_REJECTED'); }
+    script.push({ body: { id: OR_JOB, status: 'failed', usage: { cost: 0.2 } } });
+    await assert.rejects(r.poll(job), e => e.outcome === 'FAILED' && e.providerCostMicrounits === 200_000 && e.providerCostBasis === 'PROVIDER_REPORTED');
+    for (const body of [{ id: OR_JOB, status: 'completed' }, { id: OR_JOB, status: 'completed', urls: ['https://evil.test/v.mp4'] }, { id: OR_JOB, status: 'weird' }])
+    { script.push({ body }); await rejects(r.poll(job), 'UNKNOWN'); }
+    script.push({ body: { id: 'gen-vid-1-OtherJob00000000000000', status: 'completed', urls: ['https://cdn.example.test/s.mp4'] } }); await plain(r.poll(job));
+    script.push({ status: 500, body: {} }); await plain(r.poll(job));
+    await plain(r.poll({ ...job, providerJobId: '../x' }));
+    const before = fake.requests.length;
+    await rejects(r.submit({ ...inv, avatar: { ...inv.avatar, style: 'CHIBI' } }), 'PRE_SEND', 'CONFIGURATION_REQUIRED');
+    await rejects(r.submit({ ...inv, operationCode: 'image.generate' }), 'PRE_SEND', 'INVALID_REQUEST');
+    await rejects(r.submit({ ...inv, modelCode: 'heygen-avatar-iv-1' }), 'PRE_SEND', 'INVALID_REQUEST');
+    await rejects(or(fake, { ...OR_ENV, OPENROUTER_PAID_CALL_APPROVED: 'false' }).submit(inv), 'PRE_SEND', 'CONFIGURATION_REQUIRED');
+    assert.equal(fake.requests.length, before, 'nothing is sent when it is not configured');
+    for (const status of [400, 402, 429]) { script.push({ status, body: {} }); await rejects(r.submit(inv), 'FAILED'); }
+    for (const answer of [{ status: 500, body: {} }, { body: { id: 'not-a-job' } }, 'HANG']) { script.push(answer); await rejects(r.submit(inv), 'UNKNOWN'); }
+  } finally { await fake.close(); }
+});
+
+test('HeyGen transports: OpenRouter first when on, else HeyGen direct; each job goes back to the transport that took it', async () => {
+  const both = new HeyGenTransports(or(null), hg(null));
+  assert.deepEqual(both.route('avatar.video'), { providerId: 'HEYGEN', modelCode: 'openrouter:heygen/avatar-iv' });
+  const directOnly = new HeyGenTransports(or(null, {}), hg(null));
+  assert.deepEqual(directOnly.route('avatar.video'), { providerId: 'HEYGEN', modelCode: 'heygen-avatar-iv-1' });
+  assert.equal(new HeyGenTransports(or(null, {}), hg(null, {})).readiness(), 'CONFIGURATION_REQUIRED');
+  const seen = [];
+  const spy = name => ({ readiness: () => 'READY', route: () => null, generate: async () => { throw new Error('x'); },
+    submit: async i => { seen.push([name, 'submit', i.modelCode]); return { providerJobId: 'j1' }; }, poll: async j => { seen.push([name, 'poll', j.modelCode]); return { state: 'PENDING' }; } });
+  const t = new HeyGenTransports(Object.assign(or(null, {}), { submit: spy('or').submit, poll: spy('or').poll }), spy('direct'));
+  await t.poll({ providerId: 'HEYGEN', modelCode: 'openrouter:heygen/avatar-iv', providerJobId: OR_JOB });
+  await t.poll({ providerId: 'HEYGEN', modelCode: 'heygen-avatar-iv-1', providerJobId: 'vid_1' });
+  await t.submit(invocation({ providerId: 'HEYGEN', modelCode: 'heygen-avatar-iv-1' }));
+  assert.deepEqual(seen, [['or', 'poll', 'openrouter:heygen/avatar-iv'], ['direct', 'poll', 'heygen-avatar-iv-1'], ['direct', 'submit', 'heygen-avatar-iv-1']],
+    'switching OpenRouter off never strands its running jobs');
+  const wired = createCreativeProviderRuntime({ mediaStorageReady: true, environment: () => OR_ENV });
+  assert.equal(wired.route('avatar.video').modelCode, 'openrouter:heygen/avatar-iv'); assert.equal(wired.route('image.generate'), null);
+});
+
 test('router: server picks the adapter per operation, jobs go only to the provider named on them', async () => {
   const router = new CreativeProviderRouter({ HIGGSFIELD: hf(null), HEYGEN: hg(null) });
   assert.equal(router.readiness(), 'READY');
@@ -237,7 +315,7 @@ test('production wiring stays NOT_CONNECTED until HON storage exists, whatever k
   assert.equal(createCreativeProviderRuntime({ mediaStorageReady: true, environment: () => ({}) }).readiness(), 'CONFIGURATION_REQUIRED');
   const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/app.module.ts'), 'utf8');
   assert.match(source, /provide: CREATIVE_PROVIDER_RUNTIME, useFactory: \(store: CreativeMediaStore\) => creativeProviderRuntimeForStore\(store\), inject: \[CREATIVE_MEDIA_STORE\]/);
-  const adapters = ['higgsfield-runtime.ts', 'heygen-runtime.ts', 'creative-provider-router.ts', 'creative-provider-http.ts']
+  const adapters = ['higgsfield-runtime.ts', 'heygen-runtime.ts', 'openrouter-heygen-runtime.ts', 'creative-provider-router.ts', 'creative-provider-http.ts']
     .map(f => require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/creative-studio/providers', f), 'utf8')).join('\n');
   assert.doesNotMatch(adapters, /console\.|emitTelemetry|process\.env\.HON_CREATIVE_[A-Z_]*BASE_URL/, 'no logging of provider traffic, no environment-set base URL');
 });

@@ -191,7 +191,13 @@ export class CreativeJobWorker {
     // held for HQ; a fraction of a second over is recorded at the reserved length.
     const assets = stored.assets.map(a => a.durationSeconds === null ? a : { ...a, durationSeconds: a.durationSeconds > units + 1 ? a.durationSeconds : Math.min(a.durationSeconds, units) });
     if (assets.some(a => a.durationSeconds !== null && a.durationSeconds > units)) return { outcome: unknownOutcome('UNVERIFIED_RESULT') };
-    const measured = verifiedOutcome({ ...answer.result, assets }, { mediaKind, units });
+    // A video is charged by its measured length when that is shorter than claimed (a provider that does not report the
+    // length claims the reserved seconds); an estimated cost shrinks with it. A reported cost is the provider's own.
+    const measuredSeconds = mediaKind === 'VIDEO' && assets.length === 1 ? assets[0]!.durationSeconds : null;
+    const shorter = measuredSeconds !== null && measuredSeconds >= 1 && Number.isSafeInteger(answer.result.finalUnits) && measuredSeconds < answer.result.finalUnits;
+    const result = shorter ? { ...answer.result, finalUnits: measuredSeconds, providerCostMicrounits: answer.result.providerCostBasis === 'HON_ESTIMATE'
+      ? Math.ceil(answer.result.providerCostMicrounits * measuredSeconds / answer.result.finalUnits) : answer.result.providerCostMicrounits } : answer.result;
+    const measured = verifiedOutcome({ ...result, assets }, { mediaKind, units });
     if (measured.outcome !== 'SUCCEEDED') return { outcome: measured };
     return { outcome: measured, objects: stored.objects };
   }
