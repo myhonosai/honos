@@ -1,3 +1,4 @@
+import type { CreativeModelOffer, CreativeRouteHints } from './creative-model-choice.js';
 import type { CreativeAssetMediaType, CreativeAvatarStyle, CreativeGenerationFormat, CreativeMediaKind } from '@hon/contracts';
 
 export const CREATIVE_PROVIDER_RUNTIME = Symbol('CREATIVE_PROVIDER_RUNTIME');
@@ -29,7 +30,10 @@ export interface CreativeResult { finalUnits: number; providerCostMicrounits: nu
  */
 export interface CreativeProviderRuntime {
   readiness(): 'READY' | 'CONFIGURATION_REQUIRED';
-  route(operationCode: string): CreativeProviderRoute | null;
+  /** With hints (the prompt, shape and length) a router may pick the best model for the job; without, the fixed route. */
+  route(operationCode: string, hints?: CreativeRouteHints): CreativeProviderRoute | null;
+  /** The models this adapter can run for the operation right now (empty when not READY). Used by the per-job choice. */
+  offers?(operationCode: string): CreativeModelOffer[];
   generate(input: CreativeInvocation): Promise<CreativeResult>;
   /**
    * C1 (0354) asynchronous form, both or neither. A runtime that has them is used only through the provider job path:

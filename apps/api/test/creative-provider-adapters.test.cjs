@@ -315,7 +315,7 @@ test('production wiring stays NOT_CONNECTED until HON storage exists, whatever k
   assert.equal(createCreativeProviderRuntime({ mediaStorageReady: true, environment: () => ({}) }).readiness(), 'CONFIGURATION_REQUIRED');
   const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/app.module.ts'), 'utf8');
   assert.match(source, /provide: CREATIVE_PROVIDER_RUNTIME, useFactory: \(store: CreativeMediaStore\) => creativeProviderRuntimeForStore\(store\), inject: \[CREATIVE_MEDIA_STORE\]/);
-  const adapters = ['higgsfield-runtime.ts', 'heygen-runtime.ts', 'openrouter-heygen-runtime.ts', 'creative-provider-router.ts', 'creative-provider-http.ts']
+  const adapters = ['higgsfield-runtime.ts', 'heygen-runtime.ts', 'openrouter-heygen-runtime.ts', 'creative-provider-router.ts', 'creative-provider-http.ts', 'openrouter-video-http.ts', 'openrouter-video-runtime.ts']
     .map(f => require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/creative-studio/providers', f), 'utf8')).join('\n');
   assert.doesNotMatch(adapters, /console\.|emitTelemetry|process\.env\.HON_CREATIVE_[A-Z_]*BASE_URL/, 'no logging of provider traffic, no environment-set base URL');
 });

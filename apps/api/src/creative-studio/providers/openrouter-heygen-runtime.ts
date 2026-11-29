@@ -3,7 +3,10 @@ import {
   CreativeProviderRuntimeError, type AsyncCreativeProviderRuntime, type CreativeInvocation, type CreativePollResult, type CreativeProviderJob,
   type CreativeProviderRoute, type CreativeResult, type CreativeSubmission,
 } from '../creative-provider-runtime.js';
-import { allowedDownloadUrl, creativeRequestJson, CreativeTransportError, isRecord, SUBMIT_REFUSED_STATUSES, type CreativeFetch } from './creative-provider-http.js';
+import type { CreativeFetch } from './creative-provider-http.js';
+import { OPENROUTER_VIDEO_HTTP, OPENROUTER_VIDEO_JOB_ID, openRouterKey, pollOpenRouterVideo, submitOpenRouterVideo } from './openrouter-video-http.js';
+
+export { OPENROUTER_VIDEO_JOB_ID } from './openrouter-video-http.js';
 
 /**
  * HeyGen talking avatar video through OpenRouter (owner decision 2026-11-29: OpenRouter for talking video, Higgsfield for
@@ -17,24 +20,16 @@ import { allowedDownloadUrl, creativeRequestJson, CreativeTransportError, isReco
  * download links in `urls`. Every such fact lives in this one object.
  */
 export const OPENROUTER_VIDEO_API = {
-  baseUrl: 'https://openrouter.ai',
-  submitPath: '/api/v1/videos',
-  statusPath: (jobId: string) => `/api/v1/videos/${encodeURIComponent(jobId)}`,
+  ...OPENROUTER_VIDEO_HTTP,
   /** HON model code (recorded on the job) -> OpenRouter model slug. Server configuration, never chosen by a client. */
   models: { 'openrouter:heygen/avatar-iv': 'heygen/avatar-iv' } as Record<string, string>,
   operations: { 'avatar.video': 'openrouter:heygen/avatar-iv' } as Record<string, string>,
   providerSlug: 'heygen',
   resolution: '1080p',
-  pendingStatuses: ['pending', 'in_progress'] as readonly string[],
-  refusedStatuses: ['failed', 'cancelled', 'expired'] as readonly string[],
-  completedStatus: 'completed',
-  downloadHosts: ['openrouter.ai'] as readonly string[],
   /** OpenRouter's listed price ($0.05 per second, 2026-11-29). Used only when the answer states no cost. */
   costMicrosPerSecond: { 'avatar.video': 50_000 } as Record<string, number>,
 } as const;
 
-/** OpenRouter's video job id format. */
-export const OPENROUTER_VIDEO_JOB_ID = /^gen-vid-\d{1,20}-[0-9A-Za-z]{20}$/;
 const ID = /^[A-Za-z0-9_-]{1,100}$/;
 const ASPECT: Readonly<Record<CreativeGenerationFormat, string>> = { SQUARE: '1:1', PORTRAIT: '9:16', LANDSCAPE: '16:9' };
 const SIZE: Readonly<Record<CreativeGenerationFormat, [number, number]>> = { SQUARE: [1080, 1080], PORTRAIT: [1080, 1920], LANDSCAPE: [1920, 1080] };
@@ -60,7 +55,7 @@ export class OpenRouterHeyGenCreativeRuntime implements AsyncCreativeProviderRun
     this.send = options.send ?? ((url, init) => fetch(url, init));
   }
 
-  private key(): string | null { const k = this.environment().OPENROUTER_API_KEY?.trim(); return k && /^[A-Za-z0-9_-]{16,200}$/.test(k) ? k : null; }
+  private key(): string | null { return openRouterKey(this.environment()); }
   private voice(): string | null { const v = this.environment().HON_CREATIVE_OPENROUTER_HEYGEN_VOICE_ID; return v && ID.test(v) ? v : null; }
   private photoFor(style: CreativeAvatarStyle | undefined): string | null {
     const name = style ? STYLE_ENV[style] : undefined;
@@ -99,38 +94,17 @@ export class OpenRouterHeyGenCreativeRuntime implements AsyncCreativeProviderRun
       input_references: [{ type: 'image_url', image_url: { url: photo } }],
       provider: { only: [OPENROUTER_VIDEO_API.providerSlug], ...(voice ? { options: { [OPENROUTER_VIDEO_API.providerSlug]: { voice_id: voice } } } : {}) },
     };
-    let answer;
-    try {
-      answer = await creativeRequestJson(this.send, `${this.base()}${OPENROUTER_VIDEO_API.submitPath}`, { method: 'POST', body, headers: { Authorization: `Bearer ${key}` } },
-        { timeoutMs: this.options.timeoutMs ?? 20_000, maxBytes: 16_384 });
-    } catch (error) {
-      if (error instanceof CreativeTransportError) throw new CreativeProviderRuntimeError('UNKNOWN', 'PROVIDER_UNKNOWN');
-      throw error;
-    }
-    if (SUBMIT_REFUSED_STATUSES.includes(answer.status)) throw new CreativeProviderRuntimeError('FAILED', 'PROVIDER_REJECTED');
-    const id = isRecord(answer.body) ? answer.body.id : undefined;
-    if (answer.status !== 200 && answer.status !== 202) throw new CreativeProviderRuntimeError('UNKNOWN', 'PROVIDER_UNKNOWN');
-    if (typeof id !== 'string' || !OPENROUTER_VIDEO_JOB_ID.test(id)) throw new CreativeProviderRuntimeError('UNKNOWN', 'PROVIDER_UNKNOWN');
+    const id = await submitOpenRouterVideo(this.transport(), key, body);
     return { providerJobId: id };
   }
 
   async poll(job: CreativeProviderJob): Promise<CreativePollResult> {
     const key = this.key();
     if (!key || job.providerId !== 'HEYGEN' || !this.handles(job.modelCode) || !OPENROUTER_VIDEO_JOB_ID.test(job.providerJobId)) throw new Error('openrouter video poll unavailable');
-    const answer = await creativeRequestJson(this.send, `${this.base()}${OPENROUTER_VIDEO_API.statusPath(job.providerJobId)}`, { method: 'GET', headers: { Authorization: `Bearer ${key}` } },
-      { timeoutMs: this.options.timeoutMs ?? 15_000, maxBytes: 65_536 });
-    const data = answer.status === 200 && isRecord(answer.body) ? answer.body : undefined;
-    if (!data || typeof data.status !== 'string' || data.id !== job.providerJobId) throw new Error('openrouter video poll unanswered');
-    const status = data.status.toLowerCase();
-    const cost = isRecord(data.usage) && typeof data.usage.cost === 'number' && Number.isFinite(data.usage.cost) && data.usage.cost >= 0 && data.usage.cost < 1_000_000
-      ? Math.round(data.usage.cost * 1_000_000) : null;
-    if (OPENROUTER_VIDEO_API.pendingStatuses.includes(status)) return { state: 'PENDING' };
-    if (OPENROUTER_VIDEO_API.refusedStatuses.includes(status)) throw new CreativeProviderRuntimeError('FAILED', 'PROVIDER_REJECTED', cost, cost === null ? 'HON_ESTIMATE' : 'PROVIDER_REPORTED');
-    if (status !== OPENROUTER_VIDEO_API.completedStatus) throw new CreativeProviderRuntimeError('UNKNOWN', 'PROVIDER_UNKNOWN');
     const hosts = this.options.downloadHosts ?? OPENROUTER_VIDEO_API.downloadHosts;
-    // Only the signed link (no key needed); the key is never handed to the download step.
-    const url = Array.isArray(data.urls) ? allowedDownloadUrl(data.urls[0], hosts) : null;
-    if (!url) throw new CreativeProviderRuntimeError('UNKNOWN', 'PROVIDER_UNKNOWN');
+    const answer = await pollOpenRouterVideo(this.transport(), key, job.providerJobId, hosts);
+    if (answer.state === 'PENDING') return answer;
+    const { url, costMicros: cost } = answer;
     // The answer has no length: claim the reserved seconds. The worker measures the stored file and charges the measured
     // length when it is shorter; longer than reserved is held for HQ.
     const seconds = job.units;
@@ -141,5 +115,5 @@ export class OpenRouterHeyGenCreativeRuntime implements AsyncCreativeProviderRun
       assets: [{ mediaType: 'video/mp4', width, height, durationSeconds: seconds, providerAssetReference: `openrouter:${job.providerJobId}:1` }] } };
   }
 
-  private base(): string { return (this.options.baseUrl ?? OPENROUTER_VIDEO_API.baseUrl).replace(/\/+$/, ''); }
+  private transport() { return { send: this.send, base: (this.options.baseUrl ?? OPENROUTER_VIDEO_API.baseUrl).replace(/\/+$/, ''), timeoutMs: this.options.timeoutMs }; }
 }

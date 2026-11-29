@@ -59,7 +59,7 @@ export class CreativeStudioService {
   async create(subject: string, schoolId: unknown, body: unknown, key: unknown): Promise<CreativeGenerationReceipt> {
     const [school, input, idempotencyKey] = parse(() => [saasUuid(schoolId), validateCreativeGenerationInput(body), saasUuid(key)] as const);
     allowedPrompt(input.prompt);
-    const route: CreativeProviderRoute | null = this.connected() ? this.provider.route(input.operationCode) : null;
+    const route: CreativeProviderRoute | null = this.connected() ? this.provider.route(input.operationCode, { prompt: input.prompt, format: input.format, units: input.units }) : null;
     if (!route) throw new ServiceUnavailableException({ code: 'CREATIVE_PROVIDER_NOT_CONNECTED' });
     const created = await this.billing.call('createCreativeGeneration',
       [subject, school, JSON.stringify(input), JSON.stringify({ providerId: route.providerId, modelCode: route.modelCode }), idempotencyKey, randomUUID(), randomUUID()],

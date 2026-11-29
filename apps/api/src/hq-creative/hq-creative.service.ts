@@ -69,7 +69,7 @@ export class HqCreativeService {
   /** Reserve -> one provider call -> record. The same key returns the same request and never calls the provider again. */
   async create(subject: string, body: unknown, key: unknown): Promise<HqCreativeGenerationReceipt> {
     const [input, idempotencyKey] = parse(() => [validateHqCreativeGenerationInput(body), saasUuid(key)] as const);
-    const route: CreativeProviderRoute | null = this.connected() ? this.provider.route(input.operationCode) : null;
+    const route: CreativeProviderRoute | null = this.connected() ? this.provider.route(input.operationCode, { prompt: input.prompt, format: input.format, units: input.units }) : null;
     if (!route) throw new ServiceUnavailableException({ code: 'CREATIVE_PROVIDER_NOT_CONNECTED' });
     const created = await this.billing.call('createHqCreativeGeneration',
       [subject, JSON.stringify(input), JSON.stringify({ providerId: route.providerId, modelCode: route.modelCode }), idempotencyKey],

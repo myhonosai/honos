@@ -4,6 +4,7 @@ import {
   CreativeProviderRuntimeError, type AsyncCreativeProviderRuntime, type CreativeInvocation, type CreativePollResult, type CreativeProviderJob,
   type CreativeProviderRoute, type CreativeResult, type CreativeSubmission, type CreativeDownload,
 } from '../creative-provider-runtime.js';
+import type { CreativeModelOffer } from '../creative-model-choice.js';
 import { allowedDownloadUrl, creativeRequestJson, CreativeTransportError, isRecord, SUBMIT_REFUSED_STATUSES, type CreativeFetch } from './creative-provider-http.js';
 
 /**
@@ -60,6 +61,12 @@ export class HiggsfieldCreativeRuntime implements AsyncCreativeProviderRuntime {
   route(operationCode: string): CreativeProviderRoute | null {
     const modelCode = HIGGSFIELD_API.operations[operationCode];
     return modelCode && this.readiness() === 'READY' ? { providerId: 'HIGGSFIELD', modelCode } : null;
+  }
+  offers(operationCode: string): CreativeModelOffer[] {
+    const modelCode = HIGGSFIELD_API.operations[operationCode];
+    const cost = HIGGSFIELD_API.costMicrosPerUnit[operationCode];
+    return modelCode && cost !== undefined && this.readiness() === 'READY'
+      ? [{ providerId: 'HIGGSFIELD', modelCode, costMicrosPerUnit: cost, formats: ['SQUARE', 'PORTRAIT', 'LANDSCAPE'] }] : [];
   }
   async generate(): Promise<CreativeResult> { throw new CreativeProviderRuntimeError('PRE_SEND', 'INVALID_REQUEST'); }
 
