@@ -286,6 +286,11 @@ try {
   console.log(`PASS: HON OS schedule Stripe TEST references (0717) ${groups} scenario groups; in-process stub only; no Stripe network, charge, refund sent, checkout or deployment.`);
 } finally {
   await Promise.allSettled([admin.query('ROLLBACK'),restricted.query('ROLLBACK')]);
-  try { await setAccessProgram(false); await cleanup(); }
+  try {
+    await setAccessProgram(false); await cleanup();
+    // Later proofs in this shared fixture list every active school (HQ school health caps its list at 200), so this
+    // proof's synthetic schools are archived when it ends instead of crowding them.
+    if(orgs.length)await admin.query("UPDATE hon.schools SET status='ARCHIVED' WHERE organization_id=ANY($1::uuid[])",[orgs.map(o=>o.id)]);
+  }
   finally { await Promise.allSettled([admin.end(),watcher.end(),restricted.end()]); }
 }
