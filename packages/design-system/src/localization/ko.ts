@@ -3,12 +3,14 @@ import { pricingOperationsKo } from './pricing-operations.js';
 import type { TranslationCatalog } from './index.js';
 import { pricingKo } from './pricing-offers.js';
 import { honOsPricesKo } from './hon-os-prices.js';
+import { planUpgradeKo } from './plan-upgrade.js';
 import { onePlanSubscriptionKo } from './one-plan-subscription.js';
 import { zernioKo } from './zernio.js';
 export const ko = {
   ...zernioKo,
   ...pricingKo,
   ...honOsPricesKo,
+  ...planUpgradeKo,
   ...onePlanSubscriptionKo,
   ...pricingOperationsKo,
   ...planBuilderKo,
