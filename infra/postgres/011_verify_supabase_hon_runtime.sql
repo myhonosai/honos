@@ -7828,3 +7828,23 @@ DO $$ BEGIN
     RAISE EXCEPTION 'School plan upgrade drift'; END IF;
 END $$;
 -- End school plan upgrade exact verification.
+
+-- Open sign-up and trials exact verification (0710): the HQ program switch and its read, plus the forced-RLS history table.
+DO $$ DECLARE safe boolean; f record; BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid='hon.hon_os_program_versions'::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+    OR has_table_privilege('hon_runtime','hon.hon_os_program_versions','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN
+    RAISE EXCEPTION 'Unsafe HON OS program versions table'; END IF;
+  FOR f IN SELECT * FROM (VALUES
+    ('hon.set_hon_os_programs(text,jsonb,uuid,uuid,uuid)','cfa6fa02d124f2df938eb72b2ca27aa1e945ff906159b9893efcc9d990da270b'),
+    ('hon.read_hon_os_programs(text)','6b7778d852581612f7c7e31fdebd9527f29b1d5d3be53d0490514d7136a278df')) e(signature,body_hash) LOOP
+    SELECT p.prosecdef AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)
+      AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
+      AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure;
+    IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe HON OS program function: %',f.signature; END IF;
+  END LOOP;
+END $$;
+-- End open sign-up and trials exact verification.
