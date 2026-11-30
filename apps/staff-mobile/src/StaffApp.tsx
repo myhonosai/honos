@@ -187,7 +187,7 @@ const s = StyleSheet.create({
   card: { backgroundColor: T.card, borderRadius: T.radius.card, padding: 22, gap: 14, borderWidth: 1, borderColor: T.line },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   mark: { width: 44, height: 44 },
-  kicker: { color: T.muted, fontSize: 13, fontWeight: '600', letterSpacing: 1, textTransform: 'uppercase', marginTop: 12 },
+  kicker: { color: T.muted, fontSize: 13, fontWeight: '600', marginTop: 12 },
   hero: { color: T.ink, fontFamily: T.serif, fontSize: 34, lineHeight: 40 },
   title: { color: T.ink, fontFamily: T.serif, fontSize: 28, lineHeight: 34 },
   body: { color: T.muted, fontSize: 16, lineHeight: 23 },

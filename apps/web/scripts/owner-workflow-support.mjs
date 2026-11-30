@@ -40,3 +40,13 @@ export class NativeWorkflowTransportFailure extends Error {
     this.finding = { stage, method, path, status };
   }
 }
+
+/** Runs inside the page (page.waitForFunction). The membership recovery page is a full document load, so its
+ * server HTML (heading and "Verify access and find memberships" button) is visible before React hydrates; a
+ * click in that window has no handler and is silently dropped, which left the check waiting 20 s for a read
+ * that never started. Only the hydrated client focuses the page heading (a mount effect), so focus means the
+ * button is live. Self-contained: no closure variables, because Playwright serializes it into the page. */
+export function membershipRecoveryHydrated() {
+  const heading = document.querySelector('[data-membership-recovery] h1');
+  return heading !== null && document.activeElement === heading;
+}
