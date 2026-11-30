@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "14dfa67f75726c71fbecc57e44fe1494ac4e4789dd88b362c9ace566dd6e9ec0",
+  "chainSha256": "72d60e49550b8c99fa4d680689de562c4eea0e9d54a878f8086fb3bcdee7acb5",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1101,6 +1101,18 @@
     {
       "file": "0706_design_ai_creative_credits.sql",
       "sha256": "af41776c572a9e90248a23ebccca502bfdddcff7252bd3efdeed021e45a6184e"
+    },
+    {
+      "file": "0707_school_plan_upgrade.sql",
+      "sha256": "78dae4c83d7bded749ef2c3782efc717cfc5d72bb6255f5166341b39667b7804"
+    },
+    {
+      "file": "0708_hon_os_referral_welcome_credit.sql",
+      "sha256": "de0b7e30ba8007f0a2c97c0604ca88e2152c8db73f57d0368ea63cb3f61cec53"
+    },
+    {
+      "file": "0709_hon_os_lifetime_switch.sql",
+      "sha256": "61c94c61ce6513ed6dfab752b9f67ff1b7854cd411d72fb25856c93878b9e9cb"
     }
   ]
 }

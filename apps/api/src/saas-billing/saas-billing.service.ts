@@ -20,7 +20,7 @@ import {
   validateSaasRewardPreview,
   validateSaasHonOsOfferManagementView, validateSaasHonOsOfferSetDetail, validateSaasHonOsOfferSetDraftInput, validateSaasHonOsOfferSetReviseInput,
   validateSaasHonOsOfferSetDiscardInput, validateSaasHonOsOfferSetPublishInput, validateSaasHonOsOfferStopSalesInput, validateSaasHonOsOfferSetReceipt,
-  validateSaasHonOsOfferSetDiscardReceipt, validateSaasHonOsOfferSetPublishReceipt, validateSaasHonOsOfferStopSalesReceipt, validateSaasHonOsSchoolOfferView, validateSaasSchoolPlanFeatures,
+  validateSaasHonOsOfferSetDiscardReceipt, validateSaasHonOsOfferSetPublishReceipt, validateSaasHonOsOfferStopSalesReceipt, validateSaasHonOsSchoolOfferView, validateSaasSchoolPlanFeatures, validateSaasSchoolPriceSchedules,
 } from '@hon/contracts';
 import { RuntimeDatabaseService, type SaasBillingOperation } from '../foundation/runtime-database.service.js';
 
@@ -67,8 +67,10 @@ const RULE_REFUSALS = new Set(['HQ_HON_PERIOD_NOT_ALLOWED','HQ_HON_BUDGET_NO_CHA
   // Founder spot count (0279): no founder spot could be counted for this organization now.
   'SAAS_FOUNDER_UNAVAILABLE','SAAS_LIFETIME_SOLD_OUT',
   // AI on an HQ access exception (0353): no live exception for this school, or nothing to clear.
-  'AI_EXCEPTION_NOT_LIVE','AI_EXCEPTION_ALLOWANCE_NOT_SET']);
-const STATE_CONFLICTS = new Set(['HQ_PLAN_PROMOTION_PREVIEW_STALE','HQ_HON_TURN_IN_PROGRESS','SAAS_GENERATION_ACCEPTANCE_STALE','SAAS_GENERATION_EXISTS','SAAS_SCHEDULE_BINDING_EXISTS','SAAS_PRICE_PREVIEW_STALE','SAAS_TRIAL_POLICY_STALE','SAAS_TRIAL_PREVIEW_STALE','SAAS_VERSION_CONFLICT','CREATIVE_GENERATION_HAS_PROVIDER_JOB','CREATIVE_JOB_LEASE_LOST','CREATIVE_PROVIDER_JOB_MISMATCH','CREATIVE_GENERATION_STALE','CREATIVE_PROVIDER_PERMIT_REQUIRED','SAAS_TRANSITION_NOT_ALLOWED','SAAS_CATALOG_NOT_DRAFT','SAAS_OFFER_SET_NOT_DRAFT','SAAS_CREATIVE_OUTCOME_PENDING','CREATIVE_GENERATION_IN_PROGRESS']);
+  'AI_EXCEPTION_NOT_LIVE','AI_EXCEPTION_ALLOWANCE_NOT_SET',
+  // 0709: this school cannot switch to lifetime now (its plan, access, billing review or the offer).
+  'SAAS_LIFETIME_SWITCH_NOT_AVAILABLE']);
+const STATE_CONFLICTS = new Set(['SAAS_LIFETIME_SWITCH_QUOTE_STALE','HQ_PLAN_PROMOTION_PREVIEW_STALE','HQ_HON_TURN_IN_PROGRESS','SAAS_GENERATION_ACCEPTANCE_STALE','SAAS_GENERATION_EXISTS','SAAS_SCHEDULE_BINDING_EXISTS','SAAS_PRICE_PREVIEW_STALE','SAAS_TRIAL_POLICY_STALE','SAAS_TRIAL_PREVIEW_STALE','SAAS_VERSION_CONFLICT','CREATIVE_GENERATION_HAS_PROVIDER_JOB','CREATIVE_JOB_LEASE_LOST','CREATIVE_PROVIDER_JOB_MISMATCH','CREATIVE_GENERATION_STALE','CREATIVE_PROVIDER_PERMIT_REQUIRED','SAAS_TRANSITION_NOT_ALLOWED','SAAS_CATALOG_NOT_DRAFT','SAAS_OFFER_SET_NOT_DRAFT','SAAS_CREATIVE_OUTCOME_PENDING','CREATIVE_GENERATION_IN_PROGRESS']);
 
 function parse<T>(work: () => T): T {
   try { return work(); } catch { throw new BadRequestException({ code: 'INVALID_SAAS_INPUT' }); }
@@ -286,6 +288,14 @@ export class SaasBillingService {
     const school = parse(() => saasUuid(schoolId));
     return this.run('readSchoolPlanFeatures', [subject, school], (v) => {
       const r = validateSaasSchoolPlanFeatures(v); if (r.schoolId.toLowerCase() !== school.toLowerCase()) throw new Error('mismatch'); return r;
+    });
+  }
+
+  /** The current price schedule of each published HON OS offer, for an exact-school purchaser (0707). Read only. */
+  async readSchoolPriceSchedules(subject: string, schoolId: unknown) {
+    const school = parse(() => saasUuid(schoolId));
+    return this.run('readSchoolPriceSchedules', [subject, school], (v) => {
+      const r = validateSaasSchoolPriceSchedules(v); if (r.schoolId.toLowerCase() !== school.toLowerCase()) throw new Error('mismatch'); return r;
     });
   }
 
