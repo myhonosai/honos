@@ -107,6 +107,7 @@ const SAAS_BILLING_CALLS = {
   recordScheduleBindingExpiry: { sql: 'SELECT hon.record_saas_schedule_binding_expiry($1::uuid,$2::jsonb) AS data', arity: 2, readOnly: false },
   recordSchedulePastDueSuspension: { sql: 'SELECT hon.record_saas_schedule_past_due_suspension($1::uuid) AS data', arity: 1, readOnly: false },
   listSchedulePastDueBindings: { sql: 'SELECT hon.list_saas_schedule_past_due_bindings($1::integer) AS data', arity: 1, readOnly: true },
+  applyScheduleWelcomeCredit: { sql: 'SELECT hon.apply_saas_schedule_welcome_credit($1::text,$2::uuid,$3::jsonb,$4::uuid,$5::uuid,$6::uuid) AS data', arity: 6, readOnly: false },
   retryScheduleAccess: { sql: 'SELECT hon.retry_saas_schedule_access($1::text,$2::uuid,$3::jsonb,$4::uuid,$5::uuid,$6::uuid) AS data', arity: 6, readOnly: false },
   readPaidReviews: { sql: 'SELECT hon.read_saas_paid_reviews($1::text,$2::text) AS data', arity: 2, readOnly: true },
   readFounderPoolHq: { sql: 'SELECT hon.read_saas_founder_pool_from_hq($1::text) AS data', arity: 1, readOnly: true },
@@ -115,6 +116,9 @@ const SAAS_BILLING_CALLS = {
   verifyPaidReviewRefund: { sql: 'SELECT hon.verify_saas_paid_review_refund($1::text,$2::uuid,$3::jsonb,$4::uuid,$5::uuid,$6::uuid) AS data', arity: 6, readOnly: false },
   cancelScheduleBinding: { sql: 'SELECT hon.cancel_saas_schedule_binding($1::text,$2::uuid,$3::uuid,$4::jsonb,$5::uuid,$6::uuid,$7::uuid) AS data', arity: 7, readOnly: false },
   readScheduleBinding: { sql: 'SELECT hon.read_saas_schedule_binding($1,$2::uuid,$3::uuid) AS data', arity: 3, readOnly: true },
+  readLifetimeSwitchQuote: { sql: 'SELECT hon.read_saas_hon_os_lifetime_switch_quote($1,$2::uuid) AS data', arity: 2, readOnly: true },
+  startLifetimeSwitch: { sql: 'SELECT hon.start_saas_schedule_lifetime_switch($1,$2::uuid,$3::jsonb,$4::uuid,$5::uuid,$6::uuid) AS data', arity: 6, readOnly: false },
+  readHqLifetimeSwitches: { sql: 'SELECT hon.read_saas_hq_lifetime_switches($1,$2::integer) AS data', arity: 2, readOnly: true },
   readScheduleBindingHq: { sql: 'SELECT hon.read_saas_schedule_binding_from_hq($1,$2::uuid) AS data', arity: 2, readOnly: true },
   ingestScheduleEvidence: { sql: 'SELECT hon.ingest_saas_schedule_evidence($1::jsonb,$2) AS data', arity: 2, readOnly: false },
   recordPriceSchedule: { sql: 'SELECT hon.record_saas_price_schedule($1,$2::jsonb,$3::uuid,$4::uuid,$5::uuid) AS data', arity: 5, readOnly: false },
@@ -290,6 +294,10 @@ const SAAS_BILLING_CALLS = {
   readHqReplies: { sql: 'SELECT hon.read_hq_replies($1,$2::uuid,$3::integer) AS data', arity: 3, readOnly: true },
   setHqCommunicationSender: { sql: 'SELECT hon.set_hq_communication_sender($1,$2::jsonb,$3::uuid) AS data', arity: 3, readOnly: false },
   retireHqCommunicationSender: { sql: 'SELECT hon.retire_hq_communication_sender($1,$2::uuid,$3::uuid) AS data', arity: 3, readOnly: false },
+  readHqNumberOrders: { sql: 'SELECT hon.read_hq_number_orders($1) AS data', arity: 1, readOnly: true },
+  startHqNumberOrder: { sql: 'SELECT hon.start_hq_number_order($1,$2::jsonb,$3::uuid) AS data', arity: 3, readOnly: false },
+  claimHqNumberOrder: { sql: 'SELECT hon.claim_hq_number_order($1,$2::uuid) AS data', arity: 2, readOnly: false },
+  finishHqNumberOrder: { sql: 'SELECT hon.finish_hq_number_order($1,$2::uuid,$3::jsonb) AS data', arity: 3, readOnly: false },
   createHqMessage: { sql: 'SELECT hon.create_hq_message($1,$2::jsonb,$3::uuid) AS data', arity: 3, readOnly: false },
   queueHqMessage: { sql: 'SELECT hon.queue_hq_message($1,$2::uuid,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
   cancelHqMessage: { sql: 'SELECT hon.cancel_hq_message($1,$2::uuid,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
@@ -359,6 +367,7 @@ const SAAS_BILLING_CALLS = {
   stopOfferSales: { sql: 'SELECT hon.stop_saas_offer_sales($1,$2::uuid,$3::jsonb,$4::uuid,$5::uuid,$6::uuid) AS data', arity: 6, readOnly: false },
   readSchoolHonOsOffers: { sql: 'SELECT hon.read_saas_hon_os_offers_for_school($1,$2::uuid) AS data', arity: 2, readOnly: true },
   readSchoolPlanFeatures: { sql: 'SELECT hon.read_school_plan_features($1,$2::uuid) AS data', arity: 2, readOnly: true },
+  readSchoolPriceSchedules: { sql: 'SELECT hon.read_saas_school_price_schedules($1,$2::uuid) AS data', arity: 2, readOnly: true },
   createSchoolHonOsCheckout: { sql: 'SELECT hon.create_saas_hon_os_checkout_from_school($1,$2::uuid,$3::jsonb,$4::uuid,$5::uuid,$6::uuid) AS data', arity: 6, readOnly: false },
 } as const;
 export type SaasBillingOperation = keyof typeof SAAS_BILLING_CALLS;
@@ -1699,8 +1708,11 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
   }
 
   /** 0274 admission limits: HQ read, HQ owner change, and the post-refusal cap-hit record (its own transaction). */
-  async callHonOsAdmission(operation: 'read'|'set'|'refused', params: readonly string[]): Promise<unknown> {
+  async callHonOsAdmission(operation: 'read'|'set'|'refused'|'programs'|'setPrograms', params: readonly string[]): Promise<unknown> {
     const calls = {
+      // 0710: HQ read of the sign-up/trial programs and the HQ-owner open/close switch.
+      programs: {sql: 'SELECT hon.read_hon_os_programs($1) data',arity:1,readOnly:true},
+      setPrograms: {sql: 'SELECT hon.set_hon_os_programs($1,$2::jsonb,$3::uuid,$4::uuid,$5::uuid) data',arity:5,readOnly:false},
       read: {sql: 'SELECT hon.read_hon_os_admission_status($1) data',arity:1,readOnly:true},
       set: {sql: 'SELECT hon.set_hon_os_admission_limits($1,$2::jsonb,$3::uuid,$4::uuid,$5::uuid) data',arity:5,readOnly:false},
       refused: {sql: 'SELECT hon.record_hon_os_admission_refusal($1) data',arity:1,readOnly:false},

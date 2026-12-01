@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "defccd068e4c6544b3b985a81c9f16696b996209870121c7ed6339a00d2eefc6",
+  "chainSha256": "2583c9f698bbe616972ce3bb8aa0714335a2a168c4723f1780a3ca25e282a2ea",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1085,6 +1085,38 @@
     {
       "file": "0702_hq_creative_no_monthly_limit.sql",
       "sha256": "9068b8679d2e68a74e306d8bf9c87abd4843316d543df45bae51967fe7204979"
+    },
+    {
+      "file": "0703_creative_design_fonts.sql",
+      "sha256": "dbfbb616d2457e8c88bf8e0bce7870c37c925a3cbb1d6840ae3b3c03e81f0aa8"
+    },
+    {
+      "file": "0704_hq_number_orders.sql",
+      "sha256": "0cd39e641d5a68a51cb1c30ea420d5e31311a618050e60decc8be426d3bb2d9b"
+    },
+    {
+      "file": "0705_design_ai_draft.sql",
+      "sha256": "b989ecf9a00fa1eb31d7b32efcf67fc14050ab1b842fe548071782044b4c65dc"
+    },
+    {
+      "file": "0706_design_ai_creative_credits.sql",
+      "sha256": "af41776c572a9e90248a23ebccca502bfdddcff7252bd3efdeed021e45a6184e"
+    },
+    {
+      "file": "0707_school_plan_upgrade.sql",
+      "sha256": "78dae4c83d7bded749ef2c3782efc717cfc5d72bb6255f5166341b39667b7804"
+    },
+    {
+      "file": "0708_hon_os_referral_welcome_credit.sql",
+      "sha256": "de0b7e30ba8007f0a2c97c0604ca88e2152c8db73f57d0368ea63cb3f61cec53"
+    },
+    {
+      "file": "0709_hon_os_lifetime_switch.sql",
+      "sha256": "61c94c61ce6513ed6dfab752b9f67ff1b7854cd411d72fb25856c93878b9e9cb"
+    },
+    {
+      "file": "0710_hon_os_open_signup_and_trials.sql",
+      "sha256": "09c50f7e5b93ed2b6074c3d3f5535994cfdff7e3521f272caf27a8f65d4a38d7"
     },
     {
       "file": "0716_school_blast_recipients_read.sql",
