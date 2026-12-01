@@ -11,6 +11,7 @@ import {
   DesignsAccessError, DesignsRefusal, DesignsUnknown, addDesignPhoto, loadDesign, loadDesignPhoto, loadDesigns, saveDesign, setDesignStatus, type DesignsScope,
 } from './http';
 import { DesignEditor, type EditorApi } from './editor';
+import { CANVA_RETURN_KEY, canvaApi, readCanvaReturn } from './canva-http';
 import { DesignCommands } from './commands';
 import { NO_BRAND, templateDocument, templateName, type Brand, type TemplateCopy, type TemplateId } from './templates';
 import { TemplateGallery } from './gallery';
@@ -36,6 +37,7 @@ export const DESIGNS_API: DesignsApi = {
     return { accent: b.accentColor ? b.accentColor.toUpperCase() : null, contactLine: b.contactLine };
   },
   ai: designDraftApi,
+  canva: canvaApi,
 };
 
 type Load = 'LOADING' | 'READY' | 'DENIED' | 'SESSION' | 'UNAVAILABLE';
@@ -135,6 +137,16 @@ export function Designs({ api = DESIGNS_API, fixedScope }: { api?: DesignsApi;
       design => { if (current === generation.current) setOpen({ state: 'READY', design }); },
       () => { if (current === generation.current) setOpen({ state: 'FAILED', designId }); });
   }, [api, scope?.organizationId, scope?.schoolId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // C1b: back from the Canva sign-in page, reopen the design the person was working on (this school only, once).
+  useEffect(() => {
+    if (!scope || !api.canva || typeof window === 'undefined') return;
+    let back: ReturnType<typeof readCanvaReturn> = null;
+    try { back = readCanvaReturn(window.sessionStorage); } catch { back = null; }
+    if (!back || back.organizationId.toLowerCase() !== scope.organizationId.toLowerCase() || back.schoolId.toLowerCase() !== scope.schoolId.toLowerCase()) return;
+    try { window.sessionStorage.removeItem(CANVA_RETURN_KEY); } catch { /* nothing to clean */ }
+    openDesign(back.designId);
+  }, [scope, api.canva, openDesign]);
 
   const create = async () => {
     const template = aiChoice ? aiChoice.template : newTemplate || null;

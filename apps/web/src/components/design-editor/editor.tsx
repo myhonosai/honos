@@ -10,7 +10,7 @@ import {
   redo, removeElement, resizeFrom, dragTo, setBackground, sizeOf, startHistory, undo, updateElement, boxOf,
   type AddKind, type Handle, type History, type LayerMove,
 } from './model';
-import { exportScale, paintPage, type PhotoSource } from './paint';
+import { exportScale, paintPage, paintPicture, type PhotoSource } from './paint';
 import { fontStack, fontsInDocument, loadDesignFonts, shippedFont } from './fonts';
 import { PRINT_BLEED, buildPrintPdf, type PdfImage } from './pdf';
 import { NO_BRAND, type Brand } from './templates';
@@ -18,6 +18,9 @@ import { DesignSaver, type SaveState } from './saver';
 import { decodePhoto, preparePhoto } from './photos';
 import { DesignsAccessError, DesignsRefusal, DesignsUnknown, type DesignsScope } from './http';
 import { useDesignWords } from './words';
+import { buildDesignPptx } from './pptx';
+import { CanvaPanel } from './canva';
+import type { CanvaApi } from './canva-http';
 import { FONT_NAMES, designText, sizeMeasure, sizeName, type DesignKey } from './copy';
 import s from './design-editor.module.css';
 
@@ -26,6 +29,8 @@ export type EditorApi = Readonly<{
   setStatus: (scope: DesignsScope, input: SetCreativeDesignStatusInput, key: string) => Promise<CreativeDesignReceipt>;
   addPhoto: (scope: DesignsScope, input: AddCreativeDesignPhotoInput, key: string) => Promise<CreativeDesignPhotoReceipt>;
   photo: (scope: DesignsScope, photoId: string, signal?: AbortSignal) => Promise<CreativeDesignPhoto>;
+  /** C1b Open in Canva (schools only): without it the Canva box is not shown. */
+  canva?: CanvaApi;
 }>;
 
 type Drag = { mode: 'move' | 'resize'; handle: Handle | null; id: string; start: CreativeDesignElement; x: number; y: number; before: History['present']; pointer: number };
@@ -268,6 +273,23 @@ export function DesignEditor({ scope, design: initial, language, api, onBack, on
     const blob = await canvasBlob(canvas, 'image/png');
     if (blob) saveFile(blob, downloadName(name, size.sides > 1 ? (pageIndex === 0 ? 'front' : 'back') : ''));
   };
+  // C1b: the saved design as an editable PowerPoint file for Canva (words stay text; photos and QR codes go as pictures).
+  const buildCanvaFile = async (): Promise<Uint8Array> => {
+    if (!photosReady()) throw new Error('PHOTOS_LOADING');
+    await fontsForExport();
+    const k = Math.min(exportScale(size), 4);
+    return buildDesignPptx(doc, size, name, async e => {
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.min(4000, Math.round(e.w * k))); canvas.height = Math.max(1, Math.min(4000, Math.round(e.h * k)));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+      paintPicture(ctx, e, Math.min(canvas.width / e.w, canvas.height / e.h), photos);
+      const blob = await canvasBlob(canvas, 'image/png');
+      const out = blob ? { png: new Uint8Array(await blob.arrayBuffer()), width: canvas.width, height: canvas.height } : null;
+      canvas.width = 0; canvas.height = 0;
+      return out;
+    });
+  };
   // Every side, 300 dpi (capped at 8,000 pixels), with the bleed painted, as one print PDF.
   const downloadPdf = async () => {
     if (busy || !photosReady()) return;
@@ -379,6 +401,8 @@ export function DesignEditor({ scope, design: initial, language, api, onBack, on
         <button type="button" className={s.button} onClick={() => void download()}>{t('download')}</button>
         {size.medium === 'PRINT' ? <button type="button" className={s.button} disabled={busy !== null} onClick={() => void downloadPdf()}>{t('downloadPdf')}</button> : null}
       </div>
+      {api.canva && design.status === 'ACTIVE' ? <CanvaPanel api={api.canva} scope={scope} designId={design.designId} version={design.version}
+        saved={saveState.kind === 'SAVED'} name={name} language={language} build={buildCanvaFile} /> : null}
       {notice ? <p className={s.notice} data-tone={notice.tone === 'warn' ? 'warn' : undefined} role={notice.tone === 'warn' ? 'alert' : 'status'}>{t(notice.key)}</p> : null}
       {size.sides > 1 ? (
         <div className={s.toolbar}>
