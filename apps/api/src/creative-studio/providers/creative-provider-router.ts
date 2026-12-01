@@ -2,6 +2,7 @@ import {
   CreativeProviderRuntimeError, UnconfiguredCreativeProviderRuntime, type AsyncCreativeProviderRuntime, type CreativeInvocation, type CreativePollResult,
   type CreativeProviderJob, type CreativeProviderRoute, type CreativeProviderRuntime, type CreativeResult, type CreativeSubmission,
 } from '../creative-provider-runtime.js';
+import type { CreativeMediaStore } from '../media/creative-media-store.js';
 import { HeyGenCreativeRuntime } from './heygen-runtime.js';
 import { HiggsfieldCreativeRuntime } from './higgsfield-runtime.js';
 
@@ -44,4 +45,14 @@ export function createCreativeProviderRuntime(options: { mediaStorageReady: bool
   if (options.mediaStorageReady !== true) return new UnconfiguredCreativeProviderRuntime();
   const environment = options.environment ?? (() => process.env);
   return new CreativeProviderRouter({ HIGGSFIELD: new HiggsfieldCreativeRuntime(environment), HEYGEN: new HeyGenCreativeRuntime(environment) });
+}
+
+/**
+ * The runtime hon-api uses: real providers only when HON's private result storage (C3) is READY, which needs
+ * HON_CREATIVE_MEDIA_STORAGE_APPROVED exactly "true" plus a valid https URL and service key. Read once at start-up, so a
+ * switch change takes effect when hon-api restarts. Moderation and human approval of results (C4) are on main.
+ */
+export function creativeProviderRuntimeForStore(store: Pick<CreativeMediaStore, 'readiness'>, environment?: () => NodeJS.ProcessEnv): CreativeProviderRuntime {
+  const mediaStorageReady = store.readiness() === 'READY';
+  return createCreativeProviderRuntime(environment ? { mediaStorageReady, environment } : { mediaStorageReady });
 }
