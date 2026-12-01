@@ -11,7 +11,7 @@ vi.mock('../src/components/school-shell/context', () => ({
 }));
 
 import { TEMPLATE_STYLES, TEMPLATE_THEMES, templateDocument, type TemplateId } from '../src/components/design-editor/templates';
-import { DesignAiBox, draftChoices, draftNoticeKey } from '../src/components/design-editor/ai-draft';
+import { DesignAiBox, draftChoices, draftNoticeKey, newKey } from '../src/components/design-editor/ai-draft';
 import { DesignDraftError, designDraftApi, draftLanguage } from '../src/components/design-editor/draft-http';
 import { DESIGNS_API, createInput } from '../src/components/design-editor/designs';
 import { HQ_DESIGNS_API } from '../src/components/hq-creative/hq-designs';
@@ -123,5 +123,28 @@ describe('E4a Describe your design', () => {
     expect(api.draft).not.toHaveBeenCalled();
     expect(DESIGNS_API.ai).toBe(designDraftApi);
     expect(HQ_DESIGNS_API.ai).toBeUndefined();
+  });
+});
+
+describe('design draft request key', () => {
+  const UUID4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  it('uses randomUUID when the browser has it', () => {
+    expect(newKey({ randomUUID: () => id('c') as `${string}-${string}-${string}-${string}-${string}`, getRandomValues: <T extends ArrayBufferView | null>(a: T) => a })).toBe(id('c'));
+  });
+  it('falls back to a fresh random v4 key, never a fixed one, when randomUUID is missing', () => {
+    let n = 0;
+    const c = { getRandomValues: <T extends ArrayBufferView | null>(a: T) => { const b = a as unknown as Uint8Array; for (let i = 0; i < b.length; i++) b[i] = (n * 31 + i * 7 + 255) & 0xff; n++; return a; } };
+    const a = newKey(c), b = newKey(c);
+    expect(a).toMatch(UUID4); expect(b).toMatch(UUID4); expect(a).not.toBe(b);
+    expect(a).not.toBe('00000000-0000-4000-8000-000000000000');
+  });
+});
+
+describe('HQ rate label for the shared website and design media kind', () => {
+  it('names design AI on the WEBSITE media kind in every language, since design.generate is priced there', async () => {
+    const { creditsText } = await import('../src/components/hq-creative-credits/copy');
+    expect(creditsText('en', 'm_WEBSITE')).toBe('Website edit or design AI');
+    expect(creditsText('ko', 'm_WEBSITE')).toContain('디자인');
+    expect(creditsText('es', 'm_WEBSITE')).toContain('diseño');
   });
 });
