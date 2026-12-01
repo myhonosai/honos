@@ -6,7 +6,7 @@ import {
   type HqCreativeGeneration, type HqCreativeGenerationReceipt, type HqCreativeStudio,
 } from '@hon/contracts';
 import { SaasBillingService } from '../saas-billing/saas-billing.service.js';
-import { CREATIVE_PROVIDER_RUNTIME, type CreativeProviderRoute, type CreativeProviderRuntime } from '../creative-studio/creative-provider-runtime.js';
+import { CREATIVE_PROVIDER_RUNTIME, isAsyncCreativeProviderRuntime, type CreativeProviderRoute, type CreativeProviderRuntime } from '../creative-studio/creative-provider-runtime.js';
 import { thrownOutcome, unknownOutcome, verifiedOutcome, type CreativeOutcome } from '../creative-studio/creative-outcome.js';
 
 function parse<T>(work: () => T): T {
@@ -33,7 +33,9 @@ export class HqCreativeService {
     @Inject(CREATIVE_PROVIDER_RUNTIME) private readonly provider: CreativeProviderRuntime,
   ) {}
 
-  private connected(): boolean { return this.provider.readiness() === 'READY'; }
+  /** HQ makes one direct provider call per request (0253). Real providers are job-based (submit, then poll), which HQ does
+   * not have yet, so an async-only runtime counts as NOT_CONNECTED here and nothing is reserved or sent. */
+  private connected(): boolean { return this.provider.readiness() === 'READY' && !isAsyncCreativeProviderRuntime(this.provider); }
 
   async studio(subject: string): Promise<HqCreativeStudio> {
     const records = await this.billing.call('readHqCreativeStudio', [subject], validateHqCreativeStudioRecords);
