@@ -7848,3 +7848,45 @@ DO $$ DECLARE safe boolean; f record; BEGIN
   END LOOP;
 END $$;
 -- End open sign-up and trials exact verification.
+
+-- Open in Canva exact verification (0721, C1a): four private forced-RLS tables with no runtime table privilege, the guard
+-- and commit-check triggers, the private actor, audit and live-connection helpers, and the nine runtime entry points.
+DO $$ DECLARE f record; safe boolean; t text; BEGIN
+  FOREACH t IN ARRAY ARRAY['hon.canva_connect_intents','hon.canva_connections','hon.canva_credentials','hon.canva_design_links'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=t::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR has_table_privilege('hon_runtime',t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN
+      RAISE EXCEPTION 'Unsafe Canva table: %',t; END IF;
+    IF (SELECT count(*) FROM pg_trigger g WHERE g.tgrelid=t::regclass AND NOT g.tgisinternal AND g.tgname IN ('guard','no_truncate')
+        AND g.tgfoid='hon.guard_canva()'::regprocedure)<>2 THEN RAISE EXCEPTION 'Canva guard trigger missing: %',t; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_trigger g WHERE g.tgfoid='hon.canva_check_credential()'::regprocedure AND g.tgdeferrable AND g.tginitdeferred
+      AND g.tgrelid IN ('hon.canva_connections'::regclass,'hon.canva_credentials'::regclass))<>2 THEN RAISE EXCEPTION 'Canva credential check trigger missing'; END IF;
+  FOR f IN SELECT * FROM (VALUES
+('hon.begin_canva_export(text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','d9b98ed3c016531d3f1343ac2fb283f650a6aac8ddca5b59cae55e09aae93870'),
+('hon.canva_actor(text)',true,false,'search_path=pg_catalog, hon','eb41d7678b6a8a730d0a1234b4e5a965ab2eaf3c05e7cb8a6fbd894191e77f98'),
+('hon.canva_audit(uuid,text,uuid,jsonb,uuid)',true,false,'search_path=pg_catalog, hon','f43ea860dbf303018e55ac5d89213352e4f532dcdcf8e8e6eb0792d21681c57f'),
+('hon.canva_check_credential()',true,false,'search_path=pg_catalog, hon','6ab2b5834aa9a9e8b91580ee81e99d581a77cb81001c23399ee0d7c402c3bb0c'),
+('hon.canva_live(uuid)',true,false,'search_path=pg_catalog, hon','9268be054d829e2a6e02bb0bfb35e15f82bdb2e54ce869a3c270247b5bfe769b'),
+('hon.canva_text_ok(jsonb,text)',false,false,'search_path=pg_catalog, hon','9227e2cb96622b59d1ddc752a0ff0a300fb8550a5875c8a0d7902a46766f59c4'),
+('hon.claim_canva_connect(text,text)',true,true,'search_path=pg_catalog, hon','23c29a43389ca2b148c764ecd280391784c84768fad763f3f3f55b7c09ca6999'),
+('hon.disconnect_canva(text,uuid)',true,true,'search_path=pg_catalog, hon','08d86915eda7113357e626e76da20de84e80ffd904433c53bb170e449974df99'),
+('hon.guard_canva()',false,false,'search_path=pg_catalog, hon','849bd4a22b840f40f9e23b95c6b569f1804a421d599363e5ec16a9a38a992ca0'),
+('hon.read_canva(text,jsonb)',true,true,'search_path=pg_catalog, hon','fac833fe53a54ca3af6a29f58d06b1dd862ef423b12e896be0979f897af8448c'),
+('hon.read_canva_credential(text)',true,true,'search_path=pg_catalog, hon','431f391c530c7faba382eaf9ee58e04b85dbcd1f625fb819fe373b268fa90f12'),
+('hon.record_canva_connection(text,jsonb,uuid)',true,true,'search_path=pg_catalog, hon','1388d4e61cbac3147394f35a9cf99621f718c07840ed20ba7c71a62c2f436eb7'),
+('hon.record_canva_send(text,jsonb,uuid)',true,true,'search_path=pg_catalog, hon','e37ecc096aae4025a8efb0f196407210029e845892554e277b0a79bb3bcc50af'),
+('hon.rotate_canva_credential(text,jsonb,uuid)',true,true,'search_path=pg_catalog, hon','5109e2766f8d5641afb890611153697b8d503471668d9921d0a827787126e774'),
+('hon.start_canva_connect(text,text)',true,true,'search_path=pg_catalog, hon','37877ef64a3a7bedb4041aacffd0c835dc59e964041ec67640b40dbaddc45fb6'))
+ e(signature,definer,runtime_allowed,config,body_hash) LOOP
+    SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
+      AND (NOT f.definer OR owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
+      AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR NOT f.runtime_allowed OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure;
+    IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe Canva function: %',f.signature; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc p WHERE p.pronamespace='hon'::regnamespace AND p.proname ~ 'canva')<>15 THEN RAISE EXCEPTION 'Unexpected Canva function'; END IF;
+END $$;
+-- End Open in Canva exact verification.
