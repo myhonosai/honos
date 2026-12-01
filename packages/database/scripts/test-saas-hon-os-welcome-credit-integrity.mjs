@@ -97,7 +97,9 @@ async function makeOrgs(n,label,entitlement='SUSPENDED'){
 const evt=()=>'evt_'+K().replaceAll('-','_');
 // Periods start one day ago (UTC midnight) so a first payment can switch on access now.
 const base=new Date(Date.UTC(new Date().getUTCFullYear(),new Date().getUTCMonth(),new Date().getUTCDate()-1));
-const step=(months,n)=>{const d=new Date(base);d.setUTCMonth(d.getUTCMonth()+months*n);return d.toISOString();};
+// PostgreSQL month arithmetic: the same day next month, or that month's last day (Jan 31 + 1 month = Feb 28/29, never Mar 3).
+const plusMonths=(from,months)=>{const d=new Date(from),day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+months);d.setUTCDate(Math.min(day,new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()));return d.toISOString();};
+const step=(months,n)=>plusMonths(base,months*n);
 const P={MONTHLY:[0,1,2,3].map(n=>step(1,n)),ANNUAL:[0,1,2,3].map(n=>step(12,n))};
 const paid=(b,n=0,amountMinor=b.requirements.lockedPriceMinor)=>{const iv=P[b.requirements.billingInterval],eventId=evt();return {provider:'STRIPE_SIMULATED',mode:'TEST',eventId,eventType:'invoice.paid',bindingId:b.bindingId,
   accountReference:b.providerAccountReference,subscriptionReference:b.providerSubscriptionReference,scheduleReference:b.providerScheduleReference,
@@ -151,7 +153,7 @@ try {
 
   const s1=await publish([...pricingOffers({FOUNDER_MONTHLY:{priceMinor:7900}}),lifetimeOffer('LIFETIME',357600,20)],50);
   const monthly=s1.schedules.REGULAR_MONTHLY,lt=s1.schedules.LIFETIME;
-  const DAY=86400_000,addMonth=iso=>{const d=new Date(iso);d.setUTCMonth(d.getUTCMonth()+1);return d.toISOString();};
+  const DAY=86400_000,addMonth=iso=>plusMonths(iso,1);
   const ent=o=>row("SELECT status::text,effective_until,version FROM hon.organization_entitlements WHERE organization_id=$1",[o.id]);
   const paidThrough=async o=>(await row("SELECT paid_through FROM hon.saas_access_states WHERE organization_id=$1",[o.id])).paid_through.toISOString();
   const kinds=async b=>(await admin.query("SELECT kind||':'||outcome||':'||reason k FROM hon.saas_access_transitions WHERE binding_id=$1 ORDER BY occurred_at,id",[b.bindingId])).rows.map(r=>r.k);
