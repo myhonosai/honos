@@ -6,6 +6,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildSite, LANGUAGES } from '../scripts/build.mjs';
 import { phrases } from '../scripts/i18n.mjs';
+import { signupButtons } from '../scripts/signup.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const english = readFileSync(join(root, 'src', 'index.html'), 'utf8');
@@ -25,7 +26,8 @@ for (const lang of LANGUAGES) {
   const dict = JSON.parse(readFileSync(join(root, 'src', 'i18n', `${lang}.json`), 'utf8'));
 
   test(`${lang}: the dictionary covers every English phrase and has no stale entries`, () => {
-    const needed = phrases(english);
+    // Both the pre-launch and the launch wording of the sign-up buttons need translations.
+    const needed = [...new Set([...phrases(signupButtons(english, false)), ...phrases(english)])];
     assert.deepEqual(needed.filter((k) => !(k in dict)), [], 'missing translations');
     assert.deepEqual(Object.keys(dict).filter((k) => !needed.includes(k)), [], 'stale translations');
   });
@@ -47,7 +49,7 @@ for (const lang of LANGUAGES) {
   test(`${lang}: same prices, links and status labels as English`, () => {
     const html = page(lang), text = visible(html);
     for (const price of ['$249', '$2,097', '$199.20', '$1,494', '$30', '$60', '$120', '12,000']) assert.ok(html.includes(price), price);
-    assert.ok(html.includes('href="https://app.example.test/account/start"'));
+    assert.ok(html.includes('href="#pricing"'));
     assert.ok(html.includes('href="https://app.example.test/auth/login"'));
     for (const m of html.matchAll(/<article[^>]*data-status="(soon|launch)"[^>]*>[\s\S]*?<\/article>/g)) {
       assert.match(m[0], WORDS[lang][m[1]], `${lang} card labelled ${m[1]}`);

@@ -19,6 +19,7 @@ export const STRINGS = {
     endTitle: 'Run your whole school in one app.',
     endText: 'HON OS brings leads, students, classes, belts, tuition and marketing together, with an AI team included.',
     start: 'Start a new school',
+    founder: 'See founder pricing',
     pricing: 'See pricing',
     locale: 'en-US',
   },
@@ -32,6 +33,7 @@ export const STRINGS = {
     endTitle: '도장 운영을 앱 하나로.',
     endText: 'HON OS는 상담, 수련생, 수업, 띠, 수강료, 마케팅을 한곳에 모으고 AI 팀까지 포함합니다.',
     start: '새 도장 시작하기',
+    founder: 'Founder 가격 보기',
     pricing: '요금 보기',
     locale: 'ko-KR',
   },
@@ -45,6 +47,7 @@ export const STRINGS = {
     endTitle: 'Dirige toda tu escuela en una sola app.',
     endText: 'HON OS reúne prospectos, alumnos, clases, cinturones, cuotas y marketing, con un equipo de IA incluido.',
     start: 'Empezar una escuela nueva',
+    founder: 'Ver precio de fundador',
     pricing: 'Ver precios',
     locale: 'es-ES',
   },
@@ -175,17 +178,19 @@ ${c.footer}
 `;
 }
 
-function endCard(lang, app) {
+function endCard(lang, app, open) {
   const t = STRINGS[lang];
   return `<aside class="card post-end">
   <h2>${esc(t.endTitle)}</h2>
   <p>${esc(t.endText)}</p>
-  <div class="cta-row"><a class="btn primary" href="${app}/account/start">${esc(t.start)}</a><a class="btn" href="${base(lang)}/#pricing">${esc(t.pricing)}</a></div>
+  <div class="cta-row">${open
+    ? `<a class="btn primary" href="${app}/account/start">${esc(t.start)}</a><a class="btn" href="${base(lang)}/#pricing">${esc(t.pricing)}</a>`
+    : `<a class="btn primary" href="${base(lang)}/#pricing">${esc(t.founder)}</a>`}</div>
 </aside>`;
 }
 
 /** Returns [{ file, html, kind, post? }] for every blog page in every language. */
-export function blogPages({ posts, homes, app }) {
+export function blogPages({ posts, homes, app, open = true }) {
   const files = [];
   for (const lang of BLOG_LANGS) {
     const t = STRINGS[lang];
@@ -226,7 +231,7 @@ ${list}
   <div class="prose">
 ${markdown(p.body, `${slug}/${lang}.md`)}
   </div>
-  ${endCard(lang, app)}
+  ${endCard(lang, app, open)}
 </article>`,
         }),
       });

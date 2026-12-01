@@ -2596,6 +2596,46 @@ DO $$ DECLARE r text; f text; BEGIN
   END IF;
 END $$;
 
+-- 0708 referral welcome credit on HON OS plans: the HQ owner's apply command and the two binding reads 0708 replaced.
+-- The credit helpers, the consistency check and the alert and single-path triggers stay unreachable.
+DO $$ DECLARE r text; f text; BEGIN
+  FOREACH f IN ARRAY ARRAY['saas_schedule_credit_remaining(uuid)','saas_schedule_welcome_credit_json(uuid)',
+    'verify_saas_schedule_credit_consistency()','guard_saas_reward_single_path()','saas_schedule_event_referral_alert()'] LOOP
+    EXECUTE 'REVOKE ALL ON FUNCTION hon.'||f||' FROM PUBLIC';
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+      EXECUTE 'REVOKE ALL ON FUNCTION hon.'||f||' FROM '||quote_ident(r);
+    END LOOP;
+  END LOOP;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.apply_saas_schedule_welcome_credit(text,uuid,jsonb,uuid,uuid,uuid),
+      hon.read_saas_schedule_binding(text,uuid,uuid),hon.read_saas_schedule_binding_from_hq(text,uuid) TO hon_runtime;
+  END IF;
+END $$;
+
+-- 0709 switch from monthly or annual to lifetime with credit: the school quote and switch sign-up, the HQ switch list, and
+-- the reads and ingest 0709 replaced. The switch table, credit and source helpers, guards and the access move stay unreachable.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regclass('hon.saas_lifetime_switches') IS NULL THEN RAISE EXCEPTION 'Apply migration 0709 first'; END IF;
+  REVOKE ALL ON TABLE hon.saas_lifetime_switches FROM PUBLIC;
+  FOREACH f IN ARRAY ARRAY['saas_lifetime_switch_credit(integer,timestamp with time zone,timestamp with time zone,timestamp with time zone,integer)',
+    'saas_lifetime_switch_source(uuid,timestamp with time zone)','saas_lifetime_switch_json(hon.saas_lifetime_switches)',
+    'saas_lifetime_switch_for_binding(uuid)','guard_saas_lifetime_switch_binding_insert()','verify_saas_lifetime_switch()',
+    'saas_schedule_switch_lifetime_access(uuid,uuid,uuid,text,timestamp with time zone)'] LOOP
+    EXECUTE 'REVOKE ALL ON FUNCTION hon.'||f||' FROM PUBLIC';
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+      EXECUTE 'REVOKE ALL ON FUNCTION hon.'||f||' FROM '||quote_ident(r);
+    END LOOP;
+  END LOOP;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+    EXECUTE 'REVOKE ALL ON TABLE hon.saas_lifetime_switches FROM '||quote_ident(r);
+  END LOOP;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_saas_hon_os_lifetime_switch_quote(text,uuid),hon.start_saas_schedule_lifetime_switch(text,uuid,jsonb,uuid,uuid,uuid),
+      hon.read_saas_hq_lifetime_switches(text,integer),hon.read_saas_schedule_binding(text,uuid,uuid),hon.read_saas_schedule_binding_from_hq(text,uuid),
+      hon.ingest_saas_schedule_evidence(jsonb,text),hon.read_saas_paid_reviews(text,text) TO hon_runtime;
+  END IF;
+END $$;
+
 -- B-HQ-2 0232 (proposed) HQ support records: no table privileges; three commands and three reads are the only runtime boundary.
 DO $$ DECLARE r text; t text; BEGIN
   FOREACH t IN ARRAY ARRAY['hq_support_cases','hq_support_case_events','hq_support_requests'] LOOP
@@ -3418,6 +3458,17 @@ DO $$ DECLARE r text; BEGIN
   FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role') LOOP EXECUTE format('REVOKE ALL ON hon.hq_inbound_replies FROM %I',r); END LOOP;
   REVOKE ALL ON FUNCTION hon.hq_inbound_reply_json(hon.hq_inbound_replies) FROM PUBLIC, hon_runtime;
   GRANT EXECUTE ON FUNCTION hon.read_hq_replies(text,uuid,integer) TO hon_runtime;
+END $$;
+
+-- HQ-NUM 0704 HQ "Buy a number": no table privileges; the HQ owner's read and three commands. The projection stays private.
+DO $$ DECLARE r text; BEGIN
+  IF to_regprocedure('hon.start_hq_number_order(text,jsonb,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply HQ number orders migration 0704 first'; END IF;
+  ALTER TABLE hon.hq_number_orders ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.hq_number_orders FORCE ROW LEVEL SECURITY;
+  REVOKE ALL ON hon.hq_number_orders FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role') LOOP EXECUTE format('REVOKE ALL ON hon.hq_number_orders FROM %I',r); END LOOP;
+  REVOKE ALL ON FUNCTION hon.hq_number_order_json(hon.hq_number_orders), hon.guard_hq_number_order() FROM PUBLIC, hon_runtime;
+  GRANT EXECUTE ON FUNCTION hon.start_hq_number_order(text,jsonb,uuid), hon.claim_hq_number_order(text,uuid), hon.finish_hq_number_order(text,uuid,jsonb),
+    hon.read_hq_number_orders(text) TO hon_runtime;
 END $$;
 
 -- HQ-COMM 0283 HON prospects and their consent: no table privileges; HQ marketing reads and three commands.
@@ -5907,5 +5958,70 @@ BEGIN
   END LOOP;
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
     GRANT EXECUTE ON FUNCTION hon.read_school_plan_features(text,uuid) TO hon_runtime;
+  END IF;
+END $$;
+
+-- 0705 design AI draft: the DESIGN_DRAFT kind on the shared AI text proposals; seven runtime entry points, every helper closed.
+DO $$ DECLARE r text; f regprocedure; BEGIN
+  IF to_regprocedure('hon.begin_design_draft(text,jsonb,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0705 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.design_draft_word_ok(jsonb,integer,integer,boolean)','hon.design_draft_ok(jsonb)','hon.design_draft_brief_ok(jsonb)',
+    'hon.design_draft_ai_actor(text)','hon.design_draft_facts(jsonb)','hon.design_draft_view(uuid,uuid)',
+    'hon.begin_design_draft(text,jsonb,uuid)','hon.plan_design_draft(text,uuid)','hon.prepare_design_draft(text,uuid,uuid,boolean)',
+    'hon.fail_design_draft(text,uuid,text,text)','hon.record_design_draft(text,uuid,jsonb)','hon.read_design_drafts(text,uuid)',
+    'hon.close_design_draft(text,uuid,text)']::regprocedure[] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.begin_design_draft(text,jsonb,uuid), hon.plan_design_draft(text,uuid),
+      hon.prepare_design_draft(text,uuid,uuid,boolean), hon.fail_design_draft(text,uuid,text,text),
+      hon.record_design_draft(text,uuid,jsonb), hon.read_design_drafts(text,uuid), hon.close_design_draft(text,uuid,text) TO hon_runtime;
+  END IF;
+END $$;
+
+-- 0706 design AI creative credits: one runtime read (the price of the next AI design); the billing row is data in the 0690 registry.
+DO $$ DECLARE r text; BEGIN
+  IF to_regprocedure('hon.read_design_draft_price(text)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0706 first'; END IF;
+  REVOKE ALL ON FUNCTION hon.read_design_draft_price(text) FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION hon.read_design_draft_price(text) FROM %I',r); END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN GRANT EXECUTE ON FUNCTION hon.read_design_draft_price(text) TO hon_runtime; END IF;
+END $$;
+
+-- 0707 school plan upgrade: one runtime entry point (an exact-school purchaser reads the current price schedule of each
+-- published offer); per-plan price terms and the plan features helper stay migration-owner only.
+DO $$ DECLARE r text; f text;
+BEGIN
+  IF to_regprocedure('hon.read_saas_school_price_schedules(text,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0707 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.saas_price_content(uuid,uuid)','hon.school_plan_features(uuid,uuid)','hon.read_saas_school_price_schedules(text,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_saas_school_price_schedules(text,uuid) TO hon_runtime;
+  END IF;
+END $$;
+
+-- 0710 open HON OS sign-up and trials: one private forced-RLS table (program versions); the HQ program switch and the HQ
+-- program read are the new runtime entry points. Helpers and triggers stay migration-owner only.
+DO $$ DECLARE r text; f text;
+BEGIN
+  IF to_regprocedure('hon.set_hon_os_programs(text,jsonb,uuid,uuid,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0710 first'; END IF;
+  ALTER TABLE hon.hon_os_program_versions ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.hon_os_program_versions FORCE ROW LEVEL SECURITY;
+  REVOKE ALL ON TABLE hon.hon_os_program_versions FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.hon_os_program_versions FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.hon_os_signup_status()','hon.hon_os_trial_status()','hon.stamp_hon_os_signup_program_status()',
+      'hon.stamp_hon_os_trial_program_status()','hon.hon_os_signup_terms_current()','hon.guard_hon_os_signup_current_terms()',
+      'hon.hon_os_programs_now()','hon.hon_os_programs_json(hon.hon_os_program_versions)','hon.guard_hon_os_program_version_insert()',
+      'hon.verify_hon_os_program_version_evidence()','hon.set_hon_os_programs(text,jsonb,uuid,uuid,uuid)','hon.read_hon_os_programs(text)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.set_hon_os_programs(text,jsonb,uuid,uuid,uuid),hon.read_hon_os_programs(text) TO hon_runtime;
   END IF;
 END $$;
