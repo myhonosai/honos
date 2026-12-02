@@ -444,7 +444,7 @@ try {
   // Day starts in the school timezone, including 23- and 25-hour days, a skipped midnight and a 30-minute DST shift.
   for (const [day, zone, start] of [['2027-03-14', LA, '2027-03-14 08:00:00+00'], ['2027-03-15', LA, '2027-03-15 07:00:00+00'], ['2026-11-01', LA, '2026-11-01 07:00:00+00'],
     ['2026-11-02', LA, '2026-11-02 08:00:00+00'], ['2026-09-06', 'America/Santiago', '2026-09-06 04:00:00+00'], ['2026-04-05', 'America/Santiago', '2026-04-05 04:00:00+00'],
-    ['2027-03-14', 'America/Havana', '2027-03-14 05:00:00+00'], ['2026-10-04', 'Australia/Lord_Howe', '2026-10-03 13:30:00+00']]) {
+    ['2024-03-10', 'America/Havana', '2024-03-10 05:00:00+00'], ['2026-10-04', 'Australia/Lord_Howe', '2026-10-03 13:30:00+00']]) {
     const r = (await sql(`SELECT to_char(hon.membership_local_day_start($1::date,$2) AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS+00') utc,(hon.membership_local_day_start($1::date,$2) AT TIME ZONE $2)::date::text local,
       ((hon.membership_local_day_start($1::date,$2)-interval '1 microsecond') AT TIME ZONE $2)::date::text prior`, [day, zone]))[0];
     assert.equal(r.utc, start, `${zone} ${day}`);
