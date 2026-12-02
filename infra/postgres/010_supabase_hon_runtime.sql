@@ -2636,6 +2636,23 @@ DO $$ DECLARE r text; f text; BEGIN
   END IF;
 END $$;
 
+-- 0717 schedule path on Stripe TEST mode: the provider and reference helpers and the paid-period reference check stay
+-- unreachable; the runtime may read one STRIPE binding for the signed webhook. The functions 0717 replaced keep their grants.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.saas_schedule_program_provider()') IS NULL THEN RAISE EXCEPTION 'Apply migration 0717 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['saas_schedule_provider_identity(text)','saas_schedule_references_valid(text,text,text,text,text)',
+    'saas_schedule_invoice_reference_valid(text,text,text)','verify_saas_schedule_paid_period_reference()','saas_schedule_program_provider()',
+    'read_saas_schedule_binding_for_provider(uuid)'] LOOP
+    EXECUTE 'REVOKE ALL ON FUNCTION hon.'||f||' FROM PUBLIC';
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+      EXECUTE 'REVOKE ALL ON FUNCTION hon.'||f||' FROM '||quote_ident(r);
+    END LOOP;
+  END LOOP;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_saas_schedule_binding_for_provider(uuid) TO hon_runtime;
+  END IF;
+END $$;
+
 -- B-HQ-2 0232 (proposed) HQ support records: no table privileges; three commands and three reads are the only runtime boundary.
 DO $$ DECLARE r text; t text; BEGIN
   FOREACH t IN ARRAY ARRAY['hq_support_cases','hq_support_case_events','hq_support_requests'] LOOP
@@ -2661,6 +2678,12 @@ DO $$ DECLARE r text; f text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_hq_support_cases(text,text,uuid,timestamptz,uuid,integer) TO hon_runtime;
     GRANT EXECUTE ON FUNCTION hon.read_hq_support_case(text,uuid) TO hon_runtime;
     GRANT EXECUTE ON FUNCTION hon.read_hq_support_schools(text) TO hon_runtime;
+  END IF;
+END $$;
+-- 0713 school help, HQ side: HQ replies the school sees and the HQ alert read (when present).
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'hon_runtime') AND to_regprocedure('hon.reply_to_hq_support_case(text,uuid,jsonb,uuid)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION hon.reply_to_hq_support_case(text,uuid,jsonb,uuid), hon.read_hq_support_alerts(text) TO hon_runtime;
   END IF;
 END $$;
 -- M1 0252 HQ marketing campaigns: no table privileges; three commands and two reads are the only runtime boundary.
@@ -3431,6 +3454,23 @@ DO $$ DECLARE t text; r text; BEGIN
   REVOKE ALL ON FUNCTION hon.record_hq_inbound_text(text,text,text,text,text,timestamptz) FROM hon_runtime;
   GRANT EXECUTE ON FUNCTION hon.read_my_hq_contact(text), hon.start_my_hq_phone(text,jsonb,uuid), hon.set_my_hq_texting(text,jsonb,uuid),
     hon.remove_my_hq_phone(text,jsonb,uuid) TO hon_runtime;
+END $$;
+
+-- HQ blasts 0712: no table privileges; four HQ-owner commands and five reads. The claim and opens/clicks stay the worker's (013).
+DO $$ DECLARE t text; r text; BEGIN
+  IF to_regprocedure('hon.send_hq_blast(text,jsonb,uuid,uuid,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply HQ blasts migration 0712 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['hq_blasts','hq_blast_schools','hq_blast_requests','hq_blast_events','hq_blast_outbox',
+      'hq_blast_templates','hq_blast_template_requests','hq_blast_template_events','hq_blast_engagements'] LOOP
+    EXECUTE format('ALTER TABLE hon.%I ENABLE ROW LEVEL SECURITY', t); EXECUTE format('ALTER TABLE hon.%I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('REVOKE ALL ON hon.%I FROM PUBLIC', t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role') LOOP EXECUTE format('REVOKE ALL ON hon.%I FROM %I', t, r); END LOOP;
+  END LOOP;
+  REVOKE ALL ON FUNCTION hon.hq_blast_resolve(jsonb,text), hon.hq_blast_json(hon.hq_blasts), hon.hq_blast_results_json(uuid),
+    hon.hq_blast_template_json(hon.hq_blast_templates), hon.record_hq_blast_engagement(text,text,text,uuid,text,timestamptz) FROM PUBLIC, hon_runtime;
+  GRANT EXECUTE ON FUNCTION hon.save_hq_blast(text,jsonb,uuid,uuid,uuid), hon.send_hq_blast(text,jsonb,uuid,uuid,uuid),
+    hon.cancel_hq_blast(text,jsonb,uuid,uuid,uuid), hon.read_hq_blasts(text), hon.read_hq_blast(text,uuid),
+    hon.read_hq_blast_audience(text,uuid), hon.read_hq_blast_options(text,text), hon.save_hq_blast_template(text,jsonb,uuid,uuid,uuid),
+    hon.read_hq_blast_templates(text) TO hon_runtime;
 END $$;
 
 -- HQ inbox 0698 owners' text replies: no table privileges; one read. The inbound function stays the worker's (013).
@@ -6007,6 +6047,42 @@ BEGIN
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
     GRANT EXECUTE ON FUNCTION hon.set_hon_os_programs(text,jsonb,uuid,uuid,uuid),hon.read_hon_os_programs(text) TO hon_runtime;
   END IF;
+END $$;
+
+-- 0714 family invitation email: one fixed runtime entry point (decides and records one invitation email).
+DO $$ DECLARE r text;
+BEGIN
+  IF to_regprocedure('hon.record_school_family_invitation_email(text,jsonb,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0714 first'; END IF;
+  REVOKE ALL ON FUNCTION hon.record_school_family_invitation_email(text,jsonb,uuid) FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION hon.record_school_family_invitation_email(text,jsonb,uuid) FROM %I',r); END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.record_school_family_invitation_email(text,jsonb,uuid) TO hon_runtime;
+  END IF;
+END $$;
+
+-- 0715 HQ prospects pipeline board: no table privileges; HQ marketing reads the board, moves prospects and saves stages.
+DO $$ DECLARE t text; r text; BEGIN
+  IF to_regprocedure('hon.read_hq_prospect_board(text)') IS NULL THEN RAISE EXCEPTION 'Apply HQ prospect pipeline migration 0715 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['hq_prospect_pipeline','hq_prospect_stages','hq_prospect_board_requests'] LOOP
+    EXECUTE format('ALTER TABLE hon.%I ENABLE ROW LEVEL SECURITY',t); EXECUTE format('ALTER TABLE hon.%I FORCE ROW LEVEL SECURITY',t);
+    EXECUTE format('REVOKE ALL ON hon.%I FROM PUBLIC',t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role') LOOP EXECUTE format('REVOKE ALL ON hon.%I FROM %I',t,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_hq_prospect_board(text), hon.move_hq_prospect_stage(text,uuid,jsonb,uuid),
+      hon.save_hq_prospect_stages(text,jsonb,uuid) TO hon_runtime;
+  END IF;
+END $$;
+
+-- 0716 blast recipients read: one runtime entry point (who a sent blast went to, with each message's delivery state).
+DO $$ DECLARE r text; f text:='hon.read_school_blast_recipients(text,uuid)';
+BEGIN
+  IF to_regprocedure(f) IS NULL THEN RAISE EXCEPTION 'Apply migration 0716 first'; END IF;
+  EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO hon_runtime',f); END IF;
 END $$;
 -- 0718 HQ creative provider jobs: three private forced-RLS tables, private helpers, worker functions (013 grants them to
 -- hon_communication_worker only); seven runtime entry points (the HQ record keeps its 0253 grant).
