@@ -252,3 +252,28 @@ test('C1 HQ HTTP: read limits, set a provider limit and school caps with the exa
     assert.equal(capped.status, 200, capped.body); assert.equal(calls.at(-1)[0], 'commandCreativeSchoolDailyCaps');
   } finally { await app.close(); if (previous === undefined) delete process.env.HON_PUBLIC_ORIGIN; else process.env.HON_PUBLIC_ORIGIN = previous; }
 });
+
+test('0718 worker: HQ jobs run through the HQ store after school jobs; HQ files go under hq-creative/; an HQ claim failure never stops school jobs', async () => {
+  const { HqCreativeJobWorkerDatabase } = require('../dist/creative-studio/creative-job-worker.js');
+  const { creativeObjectKey } = require('../dist/creative-studio/media/creative-media-store.js');
+  const s = job(), h = job(), school = fakeStore([s]), hq = fakeStore([h]), ingest = fakeIngest();
+  const runtime = new SyntheticAsyncCreativeProviderRuntime('ACCEPT', ['SUCCEED', 'SUCCEED']);
+  const summary = await new CreativeJobWorker(school, runtime, ingest, hq).runOnce();
+  assert.deepEqual(summary, { claimed: 2, recorded: 2, heldForHq: 0, pending: 0, errors: 0 });
+  assert.deepEqual([school.calls.map(c => c[0]), hq.calls.map(c => c[0])], [['claim', 'stored'], ['claim', 'stored']]);
+  assert.equal(school.calls[1][1], s.jobId); assert.equal(hq.calls[1][1], h.jobId);
+  assert.deepEqual(ingest.calls.map(c => c[0].owner), ['SCHOOL', 'HQ']);
+  assert.equal(creativeObjectKey('HQ', h.jobId, 1), `hq-creative/${h.jobId}/1`);
+  assert.equal(creativeObjectKey('SCHOOL', s.jobId, 2), `creative/${s.jobId}/2`);
+  // An HQ store that cannot claim (a database before 0718): school jobs still run and the error is counted.
+  const broken = { ...fakeStore([]), claim: async () => { throw new Error('function hon.claim_hq_creative_provider_jobs does not exist'); } };
+  const school2 = fakeStore([job()]);
+  assert.deepEqual(await new CreativeJobWorker(school2, new SyntheticAsyncCreativeProviderRuntime('ACCEPT', ['SUCCEED']), fakeIngest(), broken).runOnce(),
+    { claimed: 1, recorded: 1, heldForHq: 0, pending: 0, errors: 1 });
+  // The HQ database store calls only the HQ job functions.
+  const source = readFileSync(join(__dirname, '../src/creative-studio/creative-job-worker.ts'), 'utf8');
+  assert.match(source, /HQ: \{ claim: 'claim_hq_creative_provider_jobs', poll: 'record_hq_creative_provider_job_poll', result: 'record_hq_creative_provider_job_result',\s+stored: 'record_hq_creative_provider_job_stored_result' \}/);
+  assert.equal(new HqCreativeJobWorkerDatabase().owner, 'HQ');
+  const wiring = readFileSync(join(__dirname, '../src/app.module.ts'), 'utf8');
+  assert.match(wiring, /provide: HQ_CREATIVE_JOB_WORKER_STORE, useExisting: HqCreativeJobWorkerDatabase/);
+});

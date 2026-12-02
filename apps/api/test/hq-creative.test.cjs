@@ -7,6 +7,8 @@ const { Test } = require('@nestjs/testing');
 const { json } = require('express');
 const { HqCreativeController } = require('../dist/hq-creative/hq-creative.controller.js');
 const { HqCreativeService } = require('../dist/hq-creative/hq-creative.service.js');
+const { HqCreativeMediaService } = require('../dist/hq-creative/hq-creative-media.service.js');
+const { CREATIVE_MEDIA_STORE } = require('../dist/creative-studio/media/creative-media-store.js');
 const { SaasBillingService } = require('../dist/saas-billing/saas-billing.service.js');
 const { SaasCommandGuard, SaasReadGuard } = require('../dist/saas-billing/saas-billing.guards.js');
 const { HonIdentityGuard } = require('../dist/foundation/hon-identity.guard.js');
@@ -33,6 +35,8 @@ test('contracts: HQ creative command values are in the SaaS command table', () =
   assert.equal(contracts.SAAS_COMMANDS.createHqCreativeGeneration, 'hq-creative-generation-create');
   assert.equal(contracts.SAAS_COMMANDS.setHqCreativeBudget, 'hq-creative-budget-set');
   assert.equal(contracts.SAAS_COMMANDS.resolveHqCreativeGeneration, 'hq-creative-generation-resolve');
+  assert.equal(contracts.SAAS_COMMANDS.deleteHqCreativeAsset, 'hq-creative-asset-delete');
+  assert.equal(contracts.SAAS_COMMANDS.reviewHqCreativeAsset, 'hq-creative-asset-review');
 });
 
 test('contracts: inputs are closed; clients never choose a provider, model or price', () => {
@@ -76,10 +80,10 @@ const send = (url, { method = 'GET', headers = {}, body } = {}) => new Promise((
   const req = httpRequest(url, { method, headers }, res => { const chunks = []; res.on('data', c => chunks.push(c)); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString() })); });
   req.on('error', reject); req.end(body);
 });
-async function appWith(callSaasBilling, runtime) {
+async function appWith(callSaasBilling, runtime, store = { readiness: () => 'CONFIGURATION_REQUIRED' }) {
   const module = await Test.createTestingModule({ controllers: [HqCreativeController],
-    providers: [HqCreativeService, SaasBillingService, SaasReadGuard, SaasCommandGuard, { provide: RuntimeDatabaseService, useValue: { callSaasBilling } },
-      { provide: CREATIVE_PROVIDER_RUNTIME, useValue: runtime }] })
+    providers: [HqCreativeService, HqCreativeMediaService, SaasBillingService, SaasReadGuard, SaasCommandGuard, { provide: RuntimeDatabaseService, useValue: { callSaasBilling } },
+      { provide: CREATIVE_PROVIDER_RUNTIME, useValue: runtime }, { provide: CREATIVE_MEDIA_STORE, useValue: store }] })
     .overrideGuard(HonIdentityGuard).useValue({ canActivate(context) { context.switchToHttp().getRequest().honIdentity = { externalSubject: 'verified-human' }; return true; } }).compile();
   const app = module.createNestApplication({ bodyParser: false });
   app.use(json({ strict: true })); app.setGlobalPrefix('v1'); await app.listen(0, '127.0.0.1');
@@ -106,18 +110,78 @@ test('HTTP: production wiring has no provider: the studio says NOT_CONNECTED and
   } finally { await app.close(); }
 }));
 
-test('HTTP: a real (async-only) provider is NOT_CONNECTED for HQ until HQ has provider jobs; nothing is reserved', () => withOrigin(async () => {
-  const calls = [];
+test('HTTP: an async provider (0718): permit -> one submit -> job id recorded; the request stays GENERATING for the worker; a refused permit records NOT_SENT', () => withOrigin(async () => {
   const asyncOnly = new SyntheticAsyncCreativeProviderRuntime();
-  assert.equal(asyncOnly.readiness(), 'READY');
-  const { app, base } = await appWith(async (operation, params) => { calls.push([operation, params]); return studio(); }, asyncOnly);
+  const g = gen(); const receipt = { generation: g, budget: budget(), replayed: false };
+  const job = (status) => ({ jobId: U(), generationId: g.generationId, status, submitted: status === 'SUBMITTED', deadlineAt: T2, replayed: false });
+  let calls = [];
+  const { app, base } = await appWith(async (operation, params) => {
+    calls.push([operation, params]);
+    if (operation === 'readHqCreativeStudio') return studio();
+    if (operation === 'createHqCreativeGeneration') return receipt;
+    if (operation === 'beginHqCreativeProviderSubmission') return job('PERMITTED');
+    if (operation === 'recordHqCreativeProviderSubmission') return job('SUBMITTED');
+    if (operation === 'recordHqCreativeGenerationResult') return { generation: gen({ status: 'FAILED', failureReason: 'PROVIDER_NOT_CONNECTED', completedAt: T2 }), budget: budget(), replayed: false };
+    throw new Error(operation);
+  }, asyncOnly);
   try {
-    const view = await send(`${base}/hq/marketing/creative`);
-    assert.equal(JSON.parse(view.body).data.provider, 'NOT_CONNECTED');
+    assert.equal(JSON.parse((await send(`${base}/hq/marketing/creative`)).body).data.provider, 'CONNECTED');
+    calls = [];
     const r = await send(`${base}/hq/marketing/creative/generations`, { method: 'POST', headers: command('hq-creative-generation-create'), body: JSON.stringify(ask()) });
-    assert.deepEqual([r.status, JSON.parse(r.body).code], [503, 'CREATIVE_PROVIDER_NOT_CONNECTED']);
-    assert.equal(calls.length, 1, 'nothing reserved or written'); assert.equal(asyncOnly.submits.length, 0);
+    assert.equal(r.status, 200, r.body); assert.equal(JSON.parse(r.body).data.generation.status, 'GENERATING');
+    assert.deepEqual(calls.map(c => c[0]), ['createHqCreativeGeneration', 'beginHqCreativeProviderSubmission', 'recordHqCreativeProviderSubmission']);
+    assert.equal(asyncOnly.submits.length, 1); assert.equal(asyncOnly.submits[0].providerRequestId, g.generationId);
+    assert.equal(calls[2][1][2], `job-${g.generationId}`);
   } finally { await app.close(); }
+  // A refused permit (e.g. the daily provider limit): nothing is sent, NOT_SENT is recorded, the refusal is answered.
+  const refusing = new SyntheticAsyncCreativeProviderRuntime(); const seen = [];
+  const { ServiceUnavailableException } = require('@nestjs/common');
+  const second = await appWith(async (operation, params) => {
+    seen.push([operation, params]);
+    if (operation === 'createHqCreativeGeneration') return receipt;
+    if (operation === 'beginHqCreativeProviderSubmission') throw Object.assign(new Error('CREATIVE_PROVIDER_DAILY_LIMIT'), { code: '23514' });
+    if (operation === 'recordHqCreativeGenerationResult') return { generation: gen({ status: 'FAILED', failureReason: 'PROVIDER_NOT_CONNECTED', completedAt: T2 }), budget: budget(), replayed: false };
+    throw new ServiceUnavailableException({ code: 'SAAS_UNAVAILABLE' });
+  }, refusing);
+  try {
+    const r = await send(`${second.base}/hq/marketing/creative/generations`, { method: 'POST', headers: command('hq-creative-generation-create'), body: JSON.stringify(ask()) });
+    assert.deepEqual([r.status, JSON.parse(r.body).code], [422, 'CREATIVE_PROVIDER_DAILY_LIMIT']);
+    assert.equal(refusing.submits.length, 0);
+    assert.deepEqual(JSON.parse(seen.find(c => c[0] === 'recordHqCreativeGenerationResult')[1][2]).outcome, 'NOT_SENT');
+  } finally { await second.app.close(); }
+}));
+
+test('HTTP: stored results (0718): a signed 5-minute view, delete then file removal, approve or reject; the storage key never reaches the browser', () => withOrigin(async () => {
+  const assetId = U(), key = `hq-creative/${U()}/1`; const calls = []; const removed = [];
+  const store = { readiness: () => 'READY', signedReadUrl: async (k, s) => `https://storage.example/signed/${s}`, remove: async (k) => { removed.push(k); }, put: async () => {} };
+  const { app, base } = await appWith(async (operation, params) => {
+    calls.push([operation, params]);
+    if (operation === 'authorizeHqCreativeAssetRead') return { assetId, storageKey: key, mediaType: 'image/png', byteSize: 10 };
+    if (operation === 'deleteHqCreativeAsset') return { assetId, storageKey: key, fileRemoved: false };
+    if (operation === 'confirmHqCreativeAssetRemoved') return { assetId, fileRemoved: true };
+    if (operation === 'reviewHqCreativeAsset') return { assetId, review: params[2], replayed: false };
+    throw new Error(operation);
+  }, new UnconfiguredCreativeProviderRuntime(), store);
+  try {
+    const v = await send(`${base}/hq/marketing/creative/assets/${assetId}/view`);
+    assert.equal(v.status, 200, v.body); assert.equal(v.headers['cache-control'], 'private, no-store');
+    const view = JSON.parse(v.body).data; assert.equal(view.url, 'https://storage.example/signed/300'); assert.ok(!v.body.includes(key));
+    const d = await send(`${base}/hq/marketing/creative/assets/${assetId}/delete`, { method: 'POST', headers: command('hq-creative-asset-delete'), body: '{}' });
+    assert.deepEqual(JSON.parse(d.body).data, { assetId, fileRemoved: true }); assert.deepEqual(removed, [key]);
+    const bad = await send(`${base}/hq/marketing/creative/assets/${assetId}/delete`, { method: 'POST', headers: command('hq-creative-asset-delete'), body: '{"x":1}' });
+    assert.equal(bad.status, 400);
+    const a = await send(`${base}/hq/marketing/creative/assets/${assetId}/review`, { method: 'POST', headers: command('hq-creative-asset-review'), body: JSON.stringify({ decision: 'APPROVED' }) });
+    assert.deepEqual(JSON.parse(a.body).data, { assetId, review: 'APPROVED', replayed: false });
+    const wrong = await send(`${base}/hq/marketing/creative/assets/${assetId}/review`, { method: 'POST', headers: command('hq-creative-asset-delete'), body: JSON.stringify({ decision: 'APPROVED' }) });
+    assert.equal(wrong.status, 403, 'the review needs its own command header');
+    assert.deepEqual(calls.map(c => c[0]), ['authorizeHqCreativeAssetRead', 'deleteHqCreativeAsset', 'confirmHqCreativeAssetRemoved', 'reviewHqCreativeAsset']);
+  } finally { await app.close(); }
+  // Storage off: no view, before the database is asked.
+  const off = await appWith(async () => { throw new Error('never'); }, new UnconfiguredCreativeProviderRuntime(), { ...store, readiness: () => 'CONFIGURATION_REQUIRED' });
+  try {
+    const v = await send(`${off.base}/hq/marketing/creative/assets/${assetId}/view`);
+    assert.deepEqual([v.status, JSON.parse(v.body).code], [503, 'CREATIVE_STORAGE_NOT_CONNECTED']);
+  } finally { await off.app.close(); }
 }));
 
 test('HTTP: reserve -> one provider call -> record; budget and resolution forward only validated input', () => withOrigin(async () => {

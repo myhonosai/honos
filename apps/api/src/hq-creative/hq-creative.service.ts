@@ -1,13 +1,14 @@
-import { BadRequestException, ConflictException, Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import {
-  CREATIVE_GENERATION_LIMITS, saasUuid, validateHqCreativeBudgetInput, validateHqCreativeBudgetReceipt,
+  CREATIVE_GENERATION_LIMITS, CREATIVE_PROVIDER_JOB_ID, saasUuid, validateCreativeProviderJobReceipt, validateHqCreativeBudgetInput, validateHqCreativeBudgetReceipt,
   validateHqCreativeGeneration, validateHqCreativeGenerationInput, validateHqCreativeGenerationReceipt, validateHqCreativeResolveInput,
   validateHqCreativeStudio, validateHqCreativeStudioRecords,
   type HqCreativeGeneration, type HqCreativeGenerationReceipt, type HqCreativeStudio,
 } from '@hon/contracts';
 import { SaasBillingService } from '../saas-billing/saas-billing.service.js';
-import { CREATIVE_PROVIDER_RUNTIME, isAsyncCreativeProviderRuntime, type CreativeProviderRoute, type CreativeProviderRuntime } from '../creative-studio/creative-provider-runtime.js';
-import { thrownOutcome, unknownOutcome, verifiedOutcome, type CreativeOutcome } from '../creative-studio/creative-outcome.js';
+import { CREATIVE_PROVIDER_RUNTIME, isAsyncCreativeProviderRuntime, type AsyncCreativeProviderRuntime, type CreativeInvocation, type CreativeProviderRoute, type CreativeProviderRuntime } from '../creative-studio/creative-provider-runtime.js';
+import { notSentOutcome, thrownOutcome, unknownOutcome, verifiedOutcome, type CreativeOutcome } from '../creative-studio/creative-outcome.js';
+import { emitTelemetry } from '../observability/telemetry.js';
 
 function parse<T>(work: () => T): T {
   try { return work(); } catch { throw new BadRequestException({ code: 'INVALID_SAAS_INPUT' }); }
@@ -33,9 +34,7 @@ export class HqCreativeService {
     @Inject(CREATIVE_PROVIDER_RUNTIME) private readonly provider: CreativeProviderRuntime,
   ) {}
 
-  /** HQ makes one direct provider call per request (0253). Real providers are job-based (submit, then poll), which HQ does
-   * not have yet, so an async-only runtime counts as NOT_CONNECTED here and nothing is reserved or sent. */
-  private connected(): boolean { return this.provider.readiness() === 'READY' && !isAsyncCreativeProviderRuntime(this.provider); }
+  private connected(): boolean { return this.provider.readiness() === 'READY'; }
 
   async studio(subject: string): Promise<HqCreativeStudio> {
     const records = await this.billing.call('readHqCreativeStudio', [subject], validateHqCreativeStudioRecords);
@@ -70,7 +69,7 @@ export class HqCreativeService {
   /** Reserve -> one provider call -> record. The same key returns the same request and never calls the provider again. */
   async create(subject: string, body: unknown, key: unknown): Promise<HqCreativeGenerationReceipt> {
     const [input, idempotencyKey] = parse(() => [validateHqCreativeGenerationInput(body), saasUuid(key)] as const);
-    const route: CreativeProviderRoute | null = this.connected() ? this.provider.route(input.operationCode) : null;
+    const route: CreativeProviderRoute | null = this.connected() ? this.provider.route(input.operationCode, { prompt: input.prompt, format: input.format, units: input.units }) : null;
     if (!route) throw new ServiceUnavailableException({ code: 'CREATIVE_PROVIDER_NOT_CONNECTED' });
     const created = await this.billing.call('createHqCreativeGeneration',
       [subject, JSON.stringify(input), JSON.stringify({ providerId: route.providerId, modelCode: route.modelCode }), idempotencyKey],
@@ -78,7 +77,43 @@ export class HqCreativeService {
     const g = created.generation;
     if (created.replayed) return g.status === 'GENERATING' ? this.recoverInterrupted(subject, created) : created;
     if (g.status !== 'GENERATING') return created;
+    if (isAsyncCreativeProviderRuntime(this.provider)) return this.submit(subject, created, route, this.provider);
     return this.record(subject, g.generationId, await this.invoke(g, route));
+  }
+
+  private invocation(g: HqCreativeGeneration, route: CreativeProviderRoute): CreativeInvocation {
+    return { ...route, providerRequestId: g.generationId, operationCode: g.operationCode, mediaKind: g.mediaKind, units: g.units, format: g.format, prompt: g.prompt };
+  }
+
+  /**
+   * 0718: permit (the shared platform daily provider limit, decided again at the live clock) -> submit once -> record the
+   * provider's job id; the worker records the result. A refused permit records NOT_SENT (the credits come back) and answers
+   * with the refusal. Nothing is ever resent: a replay of the same key returns the generation as it is.
+   */
+  private async submit(subject: string, created: HqCreativeGenerationReceipt, route: CreativeProviderRoute, provider: AsyncCreativeProviderRuntime): Promise<HqCreativeGenerationReceipt> {
+    const g = created.generation;
+    try {
+      await this.billing.call('beginHqCreativeProviderSubmission', [subject, g.generationId], validateCreativeProviderJobReceipt);
+    } catch (refusal) {
+      try { await this.record(subject, g.generationId, notSentOutcome('PROVIDER_NOT_CONNECTED')); }
+      catch { emitTelemetry('error', 'hq_creative.permit_refusal_unrecorded', { component: 'hq-creative' }); }
+      if (refusal instanceof HttpException) throw refusal;
+      throw new ServiceUnavailableException({ code: 'SAAS_UNAVAILABLE' });
+    }
+    let providerJobId: string;
+    try {
+      const answer = await provider.submit(this.invocation(g, route));
+      if (typeof answer?.providerJobId !== 'string' || !CREATIVE_PROVIDER_JOB_ID.test(answer.providerJobId)) return this.record(subject, g.generationId, unknown('UNVERIFIED_RESULT'));
+      providerJobId = answer.providerJobId;
+    } catch (error) { return this.record(subject, g.generationId, thrownOutcome(error)); }
+    try {
+      await this.billing.call('recordHqCreativeProviderSubmission', [subject, g.generationId, providerJobId], validateCreativeProviderJobReceipt);
+    } catch {
+      // The provider has the job but the id was not stored: the job stays PERMITTED and the deadline sweep holds it for the
+      // HQ owner after 30 minutes. It is never resent.
+      emitTelemetry('error', 'hq_creative.submission_unrecorded', { component: 'hq-creative' });
+    }
+    return created;
   }
 
   /** A replay of a request that never got an answer recorded: after the in-flight window it is held for the HQ owner. */
@@ -90,8 +125,7 @@ export class HqCreativeService {
 
   private async invoke(g: HqCreativeGeneration, route: CreativeProviderRoute): Promise<Outcome> {
     try {
-      const result = await this.provider.generate({ ...route, providerRequestId: g.generationId, operationCode: g.operationCode, mediaKind: g.mediaKind,
-        units: g.units, format: g.format, prompt: g.prompt });
+      const result = await this.provider.generate(this.invocation(g, route));
       return verifiedOutcome(result, g);
     } catch (error) {
       return thrownOutcome(error);

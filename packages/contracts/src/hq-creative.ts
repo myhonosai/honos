@@ -65,8 +65,17 @@ export interface HqCreativeRate {
   operationCode: string; mediaKind: SaasCreativeMediaKind; displayName: string; billingUnit: SaasCreativeBillingUnit; creditsPerUnit: number; maxUnitsPerRequest: number;
 }
 export interface HqCreativeAsset {
-  assetId: string; ordinal: number; mediaType: CreativeAssetMediaType; width: number; height: number; durationSeconds: number | null; origin: 'SYNTHETIC';
+  assetId: string; ordinal: number; mediaType: CreativeAssetMediaType; width: number; height: number; durationSeconds: number | null;
+  /** 0718: PROVIDER = a real provider result copied into HON's private storage; SYNTHETIC = the server's test runtime. */
+  origin: HqCreativeAssetOrigin;
+  /** 0718: HON holds the file and it is not deleted (false for synthetic results and for a database without 0718). */
+  stored: boolean;
+  /** 0718: human approval of a provider result; synthetic results need none. */
+  review: HqCreativeAssetReview;
 }
+export type HqCreativeAssetOrigin = 'SYNTHETIC' | 'PROVIDER';
+export type HqCreativeAssetReview = 'NOT_REQUIRED' | 'PENDING' | 'APPROVED' | 'REJECTED';
+export const HQ_CREATIVE_ASSET_REVIEWS: readonly HqCreativeAssetReview[] = ['NOT_REQUIRED', 'PENDING', 'APPROVED', 'REJECTED'];
 export interface HqCreativeGeneration {
   generationId: string; periodStart: string; campaign: { campaignId: string; code: string; name: string } | null; operationCode: string;
   mediaKind: CreativeMediaKind; units: number; format: CreativeGenerationFormat; prompt: string; status: HqCreativeStatus;
@@ -101,10 +110,21 @@ function budget(value: unknown): HqCreativeBudget {
   }
   return b as unknown as HqCreativeBudget;
 }
-function asset(value: unknown, kind: CreativeMediaKind, ordinal: number): void {
-  const a = record(value, drift); exactKeys(a, ['assetId', 'ordinal', 'mediaType', 'width', 'height', 'durationSeconds', 'origin'], drift);
+function asset(value: unknown, kind: CreativeMediaKind, ordinal: number): HqCreativeAsset {
+  const a = record(value, drift);
+  // A database before 0718 sends the 0253 shape (synthetic only, no stored/review); it reads as not stored, no review.
+  const legacy = !('stored' in a) && !('review' in a);
+  exactKeys(a, legacy ? ['assetId', 'ordinal', 'mediaType', 'width', 'height', 'durationSeconds', 'origin']
+    : ['assetId', 'ordinal', 'mediaType', 'width', 'height', 'durationSeconds', 'origin', 'stored', 'review'], drift);
   if (!isUuid(a.assetId) || a.ordinal !== ordinal || !has(CREATIVE_ASSET_MEDIA_TYPES[kind], a.mediaType) || !isInt(a.width, 1, 8192) || !isInt(a.height, 1, 8192)
-    || a.origin !== 'SYNTHETIC' || (kind === 'IMAGE' ? a.durationSeconds !== null : !isInt(a.durationSeconds, 1, 600))) drift();
+    || (kind === 'IMAGE' ? a.durationSeconds !== null : !isInt(a.durationSeconds, 1, 600))) drift();
+  if (legacy) {
+    if (a.origin !== 'SYNTHETIC') drift();
+    return { ...(a as unknown as HqCreativeAsset), stored: false, review: 'NOT_REQUIRED' };
+  }
+  if (typeof a.stored !== 'boolean' || !has(HQ_CREATIVE_ASSET_REVIEWS, a.review)
+    || (a.origin === 'SYNTHETIC' ? a.review !== 'NOT_REQUIRED' || a.stored !== false : a.origin !== 'PROVIDER' || a.review === 'NOT_REQUIRED')) drift();
+  return a as unknown as HqCreativeAsset;
 }
 const CHARGED: readonly HqCreativeStatus[] = ['SUCCEEDED', 'RESOLVED_CHARGED'];
 export function validateHqCreativeGeneration(value: unknown): HqCreativeGeneration {
@@ -131,8 +151,8 @@ export function validateHqCreativeGeneration(value: unknown): HqCreativeGenerati
   if (status === 'UNDER_REVIEW' && !has(['PROVIDER_UNKNOWN', 'UNVERIFIED_RESULT', 'INTERRUPTED'], g.failureReason)) drift();
   if (g.completedAt !== null && Date.parse(g.completedAt as string) < Date.parse(g.createdAt as string)) drift();
   if (g.mediaKind === 'VIDEO' && (g.assets as unknown[]).length > 1) drift();
-  (g.assets as unknown[]).forEach((a, i) => asset(a, g.mediaKind as CreativeMediaKind, i + 1));
-  return g as unknown as HqCreativeGeneration;
+  const assets = (g.assets as unknown[]).map((a, i) => asset(a, g.mediaKind as CreativeMediaKind, i + 1));
+  return { ...(g as unknown as HqCreativeGeneration), assets };
 }
 function viewer(value: unknown): HqCreativeViewer {
   const v = record(value, drift); exactKeys(v, ['principalId', 'displayName', 'canManage', 'isOwner'], drift);
@@ -161,6 +181,7 @@ function records(r: Record<string, unknown>): void {
   const gens = (r.generations as unknown[]).map(validateHqCreativeGeneration);
   if (new Set(gens.map(g => g.generationId)).size !== gens.length) drift();
   for (let i = 1; i < gens.length; i++) if (Date.parse(gens[i - 1]!.createdAt) < Date.parse(gens[i]!.createdAt)) drift();
+  r.generations = gens;
 }
 /** The database read (0253). */
 export function validateHqCreativeStudioRecords(value: unknown): HqCreativeStudioRecords {
@@ -178,11 +199,54 @@ export function validateHqCreativeGenerationReceipt(value: unknown): HqCreativeG
   if (typeof r.replayed !== 'boolean') drift();
   const g = validateHqCreativeGeneration(r.generation); const b = budget(r.budget);
   if (g.periodStart !== b.periodStart) drift();
-  return r as unknown as HqCreativeGenerationReceipt;
+  return { ...(r as unknown as HqCreativeGenerationReceipt), generation: g };
 }
 export function validateHqCreativeBudgetReceipt(value: unknown): HqCreativeBudgetReceipt {
   const r = record(value, drift); exactKeys(r, ['budget', 'replayed'], drift);
   if (typeof r.replayed !== 'boolean') drift();
   if (budget(r.budget).creditCap === null) drift();
   return r as unknown as HqCreativeBudgetReceipt;
+}
+
+// ---------- 0718: HQ stored provider results (signed reads, delete, human approval) ----------
+export const HQ_CREATIVE_STORAGE_KEY = /^hq-creative\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[1-8]$/;
+const HQ_STORED_TYPES: readonly string[] = ['image/png', 'image/webp', 'video/mp4'];
+/** Database answers (runtime only; a storage key never reaches a browser). */
+export interface HqCreativeAssetReadGrant { assetId: string; storageKey: string; mediaType: 'image/png' | 'image/webp' | 'video/mp4'; byteSize: number }
+export interface HqCreativeAssetDeletionRecord { assetId: string; storageKey: string; fileRemoved: boolean }
+/** API answers. */
+export interface HqCreativeAssetDeletion { assetId: string; fileRemoved: boolean }
+export interface HqCreativeAssetReviewResult { assetId: string; review: 'APPROVED' | 'REJECTED'; replayed: boolean }
+export interface HqCreativeAssetReviewInput { decision: 'APPROVED' | 'REJECTED' }
+
+export function validateHqCreativeAssetReadGrant(value: unknown): HqCreativeAssetReadGrant {
+  const r = record(value, drift); exactKeys(r, ['assetId', 'storageKey', 'mediaType', 'byteSize'], drift);
+  if (!isUuid(r.assetId) || typeof r.storageKey !== 'string' || !HQ_CREATIVE_STORAGE_KEY.test(r.storageKey) || !has(HQ_STORED_TYPES, r.mediaType)
+    || !isInt(r.byteSize, 1, 209_715_200)) drift();
+  return r as unknown as HqCreativeAssetReadGrant;
+}
+export function validateHqCreativeAssetDeletionRecord(value: unknown): HqCreativeAssetDeletionRecord {
+  const r = record(value, drift); exactKeys(r, ['assetId', 'storageKey', 'fileRemoved'], drift);
+  if (!isUuid(r.assetId) || typeof r.storageKey !== 'string' || !HQ_CREATIVE_STORAGE_KEY.test(r.storageKey) || typeof r.fileRemoved !== 'boolean') drift();
+  return r as unknown as HqCreativeAssetDeletionRecord;
+}
+export function validateHqCreativeAssetRemovalConfirmation(value: unknown): HqCreativeAssetDeletion {
+  const r = record(value, drift); exactKeys(r, ['assetId', 'fileRemoved'], drift);
+  if (!isUuid(r.assetId) || r.fileRemoved !== true) drift();
+  return r as unknown as HqCreativeAssetDeletion;
+}
+export function validateHqCreativeAssetDeletion(value: unknown): HqCreativeAssetDeletion {
+  const r = record(value, drift); exactKeys(r, ['assetId', 'fileRemoved'], drift);
+  if (!isUuid(r.assetId) || typeof r.fileRemoved !== 'boolean') drift();
+  return r as unknown as HqCreativeAssetDeletion;
+}
+export function validateHqCreativeAssetReviewInput(value: unknown): HqCreativeAssetReviewInput {
+  const r = record(value, invalid); exactKeys(r, ['decision'], invalid);
+  if (r.decision !== 'APPROVED' && r.decision !== 'REJECTED') invalid();
+  return { decision: r.decision as 'APPROVED' | 'REJECTED' };
+}
+export function validateHqCreativeAssetReview(value: unknown): HqCreativeAssetReviewResult {
+  const r = record(value, drift); exactKeys(r, ['assetId', 'review', 'replayed'], drift);
+  if (!isUuid(r.assetId) || (r.review !== 'APPROVED' && r.review !== 'REJECTED') || typeof r.replayed !== 'boolean') drift();
+  return r as unknown as HqCreativeAssetReviewResult;
 }

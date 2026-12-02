@@ -75,7 +75,7 @@ import { CreativeStudioService } from './creative-studio/creative-studio.service
 import { CreativeStudioController } from './creative-studio/creative-studio.controller.js';
 import { CreativeStudioAvatarPhotosController, CreativeStudioAvatarsController, CreativeStudioAvatarVideosController } from './creative-studio/creative-studio-avatars.controller.js';
 import { CreativeLimitsHqController, CreativeLimitsService } from './creative-studio/creative-limits.controller.js';
-import { CREATIVE_JOB_WORKER_STORE, CreativeJobScheduler, CreativeJobWorker, CreativeJobWorkerDatabase } from './creative-studio/creative-job-worker.js';
+import { CREATIVE_JOB_WORKER_STORE, CreativeJobScheduler, CreativeJobWorker, CreativeJobWorkerDatabase, HQ_CREATIVE_JOB_WORKER_STORE, HqCreativeJobWorkerDatabase } from './creative-studio/creative-job-worker.js';
 import { TeachingAssistantController, TeachingAssistantHumanUiGuard } from './teaching-assistant/teaching-assistant.controller.js';
 import { TeachingAssistantService } from './teaching-assistant/teaching-assistant.service.js';
 import { CLAIRE_PROVIDER_RUNTIME, OpenRouterClaireRuntime } from './ai/claire-provider-runtime.js';
@@ -550,6 +550,7 @@ import { HqProspectsController } from './hq-prospects/hq-prospects.controller.js
 import { HqProspectsService } from './hq-prospects/hq-prospects.service.js';
 import { HqCreativeController } from './hq-creative/hq-creative.controller.js';
 import { HqCreativeService } from './hq-creative/hq-creative.service.js';
+import { HqCreativeMediaService } from './hq-creative/hq-creative-media.service.js';
 import { HqCreativeDesignsController } from './hq-creative/hq-creative-designs.controller.js';
 import { HqCreativeDesignsService } from './hq-creative/hq-creative-designs.service.js';
 import { HqHonController } from './hq-hon/hq-hon.controller.js';
@@ -854,6 +855,9 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     // C1 (0354): the provider job worker (worker login only; the loop is off unless its interval is set).
     CreativeJobWorkerDatabase,
     { provide: CREATIVE_JOB_WORKER_STORE, useExisting: CreativeJobWorkerDatabase },
+    // 0718: the same worker login over the HQ job functions.
+    HqCreativeJobWorkerDatabase,
+    { provide: HQ_CREATIVE_JOB_WORKER_STORE, useExisting: HqCreativeJobWorkerDatabase },
     CreativeJobWorker,
     CreativeJobScheduler,
     TeachingAssistantService,
@@ -1204,7 +1208,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     ChampionsClubService, ChampionsCommandGuard, ChampionsReadGuard,
     // Piece 4 of the HQ plan builder: a feature area the school's plan leaves out answers 403 PLAN_FEATURE_LOCKED.
     { provide: APP_INTERCEPTOR, useClass: SchoolPlanFeatureInterceptor },
-    SaasBillingService, SaasCreativeWalletService, CreativeStudioService, CreativeLimitsService, SaasCommandGuard, SaasReadGuard, SaasPaymentsService, SaasSchoolBillingService, HqSupportService, HqMarketingService, HqAdConnectionsService, HqPlanPromotionsService, HqSchoolPlansService, HqCreativeService, HqCreativeDesignsService, HqHonService, AiSpendPauseService, AiSchoolCostLimitService, AiExceptionAllowanceService, AiUnknownResolutionService, AiSchoolUsageService, AiTeamReadinessService, HonConversationService, HonReplyService, HonConversationHumanUiGuard, LanguagePreferencesService, LanguageReadGuard, LanguageCommandGuard, HqCommunicationsService, HqNumberService, HqBlastsService, HqContactService, HqProspectsService,
+    SaasBillingService, SaasCreativeWalletService, CreativeStudioService, CreativeLimitsService, SaasCommandGuard, SaasReadGuard, SaasPaymentsService, SaasSchoolBillingService, HqSupportService, HqMarketingService, HqAdConnectionsService, HqPlanPromotionsService, HqSchoolPlansService, HqCreativeService, HqCreativeMediaService, HqCreativeDesignsService, HqHonService, AiSpendPauseService, AiSchoolCostLimitService, AiExceptionAllowanceService, AiUnknownResolutionService, AiSchoolUsageService, AiTeamReadinessService, HonConversationService, HonReplyService, HonConversationHumanUiGuard, LanguagePreferencesService, LanguageReadGuard, LanguageCommandGuard, HqCommunicationsService, HqNumberService, HqBlastsService, HqContactService, HqProspectsService,
     // Real Stripe test mode only when both test credentials are configured; otherwise every call is refused.
     { provide: PAYMENT_PROVIDER_ADAPTER, useFactory: () => paymentProviderFromEnvironment() ?? new UnconfiguredPaymentProvider() },
     // 0230 schedule billing never selects a provider from environment. Only tests may override this deterministic boundary.

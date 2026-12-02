@@ -1,3 +1,4 @@
+import type { CreativeModelOffer, CreativeRouteHints } from './creative-model-choice.js';
 import type { CreativeAssetMediaType, CreativeAvatarStyle, CreativeGenerationFormat, CreativeMediaKind } from '@hon/contracts';
 
 export const CREATIVE_PROVIDER_RUNTIME = Symbol('CREATIVE_PROVIDER_RUNTIME');
@@ -11,7 +12,11 @@ export interface CreativeInvocation extends CreativeProviderRoute {
    *  avatar.video (0277) the presenter's name, look and description (the prompt is the script it speaks). */
   avatar?: CreativeAvatarLook;
 }
-export interface CreativeAvatarLook { name: string; style: CreativeAvatarStyle; description?: string }
+export interface CreativeAvatarLook {
+  name: string; style: CreativeAvatarStyle; description?: string;
+  /** avatar.video only: a short-lived signed link to the avatar's own picture saved in HON storage, when there is one. */
+  imageUrl?: string;
+}
 export interface CreativeResultAsset { mediaType: CreativeAssetMediaType; width: number; height: number; durationSeconds: number | null; providerAssetReference: string }
 /**
  * Where a cost came from (0637, review [22]): HON_ESTIMATE is HON's own rate times units, PROVIDER_REPORTED only when the
@@ -29,7 +34,10 @@ export interface CreativeResult { finalUnits: number; providerCostMicrounits: nu
  */
 export interface CreativeProviderRuntime {
   readiness(): 'READY' | 'CONFIGURATION_REQUIRED';
-  route(operationCode: string): CreativeProviderRoute | null;
+  /** With hints (the prompt, shape and length) a router may pick the best model for the job; without, the fixed route. */
+  route(operationCode: string, hints?: CreativeRouteHints): CreativeProviderRoute | null;
+  /** The models this adapter can run for the operation right now (empty when not READY). Used by the per-job choice. */
+  offers?(operationCode: string): CreativeModelOffer[];
   generate(input: CreativeInvocation): Promise<CreativeResult>;
   /**
    * C1 (0354) asynchronous form, both or neither. A runtime that has them is used only through the provider job path:

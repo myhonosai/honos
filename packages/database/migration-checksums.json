@@ -457,6 +457,7 @@
     "0714_family_invitation_email.sql": "ed1a4a5de56591464f5e4adbb4ce075b8912c899ac94cc70de7b906de0f87310",
     "0715_hq_prospect_pipeline.sql": "1e8330448f311e0dacbfc1b3bb4cddf4ef1cb308e7d48c862b0ec76c52aa7b18",
     "0716_school_blast_recipients_read.sql": "e155121b443286e5a76f0ffa19f6e3e1c84a8efd95dbd45469f166f400f73d47",
-    "0717_hon_os_schedule_stripe_test_provider.sql": "bab1a0ff5599f41275c124d3174f085a2686f0e1503ce3dcc7fed2daa730bcd8"
+    "0717_hon_os_schedule_stripe_test_provider.sql": "bab1a0ff5599f41275c124d3174f085a2686f0e1503ce3dcc7fed2daa730bcd8",
+    "0718_hq_creative_provider_jobs.sql": "06baf25a5d40184cf09a83a483bf40840db1b459c16b0e7af3dc324931a55bb8"
   }
 }
