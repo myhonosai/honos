@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "266aa1d40a0f5ad81e5418ce65b266148fcda5fc265180f9a15780ebb2a8cf71",
+  "chainSha256": "2d651107c994c047c4c2f25c971d237fec4d32e52461ff6c1e7b9c5d846edb6c",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1129,6 +1129,10 @@
     {
       "file": "0714_family_invitation_email.sql",
       "sha256": "ed1a4a5de56591464f5e4adbb4ce075b8912c899ac94cc70de7b906de0f87310"
+    },
+    {
+      "file": "0715_hq_prospect_pipeline.sql",
+      "sha256": "1e8330448f311e0dacbfc1b3bb4cddf4ef1cb308e7d48c862b0ec76c52aa7b18"
     }
   ]
 }
