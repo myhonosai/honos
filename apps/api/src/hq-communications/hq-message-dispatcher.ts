@@ -27,6 +27,15 @@ export interface ClaimedHqMessageDelivery {
   blastId: string | null;
 }
 
+/**
+ * 0722: one leased blast delivery to a lead (an HQ prospect who opted in to HON marketing). There is no school, so the
+ * send request carries empty organization and school ids; receipts find it by delivery id or provider message id.
+ */
+export interface ClaimedHqLeadDelivery {
+  deliveryId: string; leaseToken: string; blastId: string; channel: DeliverableChannel; recipientAddress: string; content: string;
+  subject: string | null; senderRef: string; senderName: string; attempt: number; purpose: HqDeliveryPurpose;
+}
+
 /** 0712: every HQ blast text ends with how to stop texts; the body limit (1,400) leaves room for it. */
 export const HQ_BLAST_SMS_STOP_LINE = 'Reply STOP to stop texts from HON OS.';
 
@@ -58,6 +67,9 @@ export interface HqMessageWorkerStore {
   recordInbound?(text: HqInboundText): Promise<HqInboundOutcome>;
   /** 0712: the first open or click of a blast email; IGNORED for anything that is not a sent blast email. */
   recordEngagement?(event: HqEmailEngagement): Promise<'RECORDED' | 'REPLAYED' | 'IGNORED'>;
+  /** 0722: lead blast deliveries (consent and address rechecked by the database at claim). */
+  claimLeads?(channels: DeliverableChannel[], limit: number, leaseSeconds: number): Promise<ClaimedHqLeadDelivery[]>;
+  recordLeadResult?(deliveryId: string, leaseToken: string, result: CommunicationSendResult): Promise<{ status: string; accepted: boolean }>;
 }
 
 /** One inbound text to the HQ number, as the webhook verified it. The body is classified in the database, never stored. */
@@ -109,6 +121,26 @@ export class HqMessageWorkerDatabase implements HqMessageWorkerStore, OnModuleDe
       channel: r.channel, recipientAddress: r.recipient_address, content: r.content, senderRef: r.sender_ref, senderName: r.sender_name, attempt: r.attempt,
       purpose: r.purpose, subject: r.subject ?? null, blastId: r.blast_id ?? null,
     }));
+  }
+
+  async claimLeads(channels: DeliverableChannel[], limit: number, leaseSeconds: number): Promise<ClaimedHqLeadDelivery[]> {
+    const rows = await this.query<{
+      delivery_id: string; lease_token: string; blast_id: string; channel: DeliverableChannel; recipient_address: string; content: string;
+      subject: string | null; sender_ref: string; sender_name: string; attempt: number; purpose: HqDeliveryPurpose;
+    }>('SELECT * FROM hon.claim_hq_prospect_deliveries($1::text[], $2, $3)', [channels, limit, leaseSeconds]);
+    return rows.map((r) => ({
+      deliveryId: r.delivery_id, leaseToken: r.lease_token, blastId: r.blast_id, channel: r.channel, recipientAddress: r.recipient_address,
+      content: r.content, subject: r.subject ?? null, senderRef: r.sender_ref, senderName: r.sender_name, attempt: r.attempt, purpose: r.purpose,
+    }));
+  }
+
+  async recordLeadResult(deliveryId: string, leaseToken: string, result: CommunicationSendResult) {
+    const row = (await this.query<{ status: string; accepted: boolean }>(
+      'SELECT * FROM hon.record_hq_prospect_send_result($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)',
+      [deliveryId, leaseToken, result.outcome, result.provider, result.providerMessageId ?? null, result.sentAs ?? null,
+        result.segments ?? null, result.encoding ?? null, result.failureCode ?? null, result.retryAfterSeconds ?? null]))[0];
+    if (!row) throw new Error('HQ_LEAD_RESULT_NOT_RECORDED');
+    return row;
   }
 
   /**
@@ -168,7 +200,6 @@ export class HqMessageDispatcher {
     const claimed = await this.store.claim(readyChannels, limit, LEASE_SECONDS);
     summary.claimed = claimed.length;
     for (const d of claimed) {
-      const adapter = ready.get(d.channel)!;
       const request: HqCommunicationSendRequest = {
         deliveryId: d.deliveryId, messageId: d.messageId, organizationId: d.organizationId, schoolId: d.schoolId, channel: d.channel,
         recipientAddress: d.recipientAddress, schoolName: d.senderName, attempt: d.attempt, origin: 'HQ', senderName: d.senderName,
@@ -178,26 +209,48 @@ export class HqMessageDispatcher {
         ...(d.channel === 'EMAIL' && d.subject ? { subject: d.subject } : {}),
         ...(d.channel === 'SMS' ? { senderServiceId: d.senderRef } : { senderEmail: d.senderRef }),
       };
-      let result: CommunicationSendResult;
-      try {
-        const accepted = await withTimeout(adapter.send(request), SEND_TIMEOUT_MS);
-        result = { outcome: 'ACCEPTED', provider: adapter.provider, ...accepted };
-      } catch (error) {
-        result = error instanceof CommunicationProviderError
-          ? { outcome: error.outcome, provider: adapter.provider,
-              ...(error.outcome === 'FAILED' ? { failureCode: error.failureCode } : {}),
-              ...(error.outcome === 'RETRYABLE' && error.retryAfterSeconds ? { retryAfterSeconds: Math.min(86_400, Math.max(30, error.retryAfterSeconds)) } : {}) }
-          : { outcome: 'UNKNOWN', provider: adapter.provider };
-      }
-      const recorded = await this.store.recordResult(d.deliveryId, d.leaseToken, result);
-      if (!recorded.accepted) summary.lateResults += 1;
-      if (recorded.status === 'ACCEPTED') summary.accepted += 1;
-      else if (recorded.status === 'PENDING') summary.retrying += 1;
-      else if (recorded.status === 'FAILED') summary.failed += 1;
-      else summary.unknown += 1;
+      count(summary, await this.store.recordResult(d.deliveryId, d.leaseToken, await send(ready.get(d.channel)!, request)));
+    }
+    // 0722: lead blast deliveries share the run's limit, after the school owners' messages.
+    const room = limit - claimed.length;
+    if (room <= 0 || !this.store.claimLeads || !this.store.recordLeadResult) return summary;
+    const leads = await this.store.claimLeads(readyChannels, room, LEASE_SECONDS);
+    summary.claimed += leads.length;
+    for (const d of leads) {
+      const request: HqCommunicationSendRequest = {
+        deliveryId: d.deliveryId, messageId: d.blastId, organizationId: '', schoolId: '', channel: d.channel,
+        recipientAddress: d.recipientAddress, schoolName: d.senderName, attempt: d.attempt, origin: 'HQ', senderName: d.senderName,
+        content: d.channel === 'SMS' ? `${d.content}\n\n${HQ_BLAST_SMS_STOP_LINE}` : d.content,
+        hqPurpose: d.purpose, hqBlast: true, hqLead: true,
+        ...(d.channel === 'EMAIL' && d.subject ? { subject: d.subject } : {}),
+        ...(d.channel === 'SMS' ? { senderServiceId: d.senderRef } : { senderEmail: d.senderRef }),
+      };
+      count(summary, await this.store.recordLeadResult(d.deliveryId, d.leaseToken, await send(ready.get(d.channel)!, request)));
     }
     return summary;
   }
+}
+
+/** One provider call, outside any transaction. A timeout or unexpected error is UNKNOWN, never success or retry. */
+async function send(adapter: CommunicationProviderAdapter, request: HqCommunicationSendRequest): Promise<CommunicationSendResult> {
+  try {
+    const accepted = await withTimeout(adapter.send(request), SEND_TIMEOUT_MS);
+    return { outcome: 'ACCEPTED', provider: adapter.provider, ...accepted };
+  } catch (error) {
+    return error instanceof CommunicationProviderError
+      ? { outcome: error.outcome, provider: adapter.provider,
+          ...(error.outcome === 'FAILED' ? { failureCode: error.failureCode } : {}),
+          ...(error.outcome === 'RETRYABLE' && error.retryAfterSeconds ? { retryAfterSeconds: Math.min(86_400, Math.max(30, error.retryAfterSeconds)) } : {}) }
+      : { outcome: 'UNKNOWN', provider: adapter.provider };
+  }
+}
+
+function count(summary: DispatchSummary, recorded: { status: string; accepted: boolean }): void {
+  if (!recorded.accepted) summary.lateResults += 1;
+  if (recorded.status === 'ACCEPTED') summary.accepted += 1;
+  else if (recorded.status === 'PENDING') summary.retrying += 1;
+  else if (recorded.status === 'FAILED') summary.failed += 1;
+  else summary.unknown += 1;
 }
 
 async function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {

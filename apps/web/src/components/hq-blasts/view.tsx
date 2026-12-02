@@ -3,7 +3,7 @@ import {
   HQ_BLAST_BILLING_INTERVALS, HQ_BLAST_CHANNELS, HQ_BLAST_DAILY_LIMIT, HQ_BLAST_EMAIL_BODY_MAX, HQ_BLAST_JOINED_DAYS, HQ_BLAST_PURPOSES,
   HQ_BLAST_SCHOOL_STATUSES, HQ_BLAST_SMS_BODY_MAX, HQ_BLAST_TRIAL_ENDS_DAYS, HQ_BLAST_TRIAL_STATES, type HqBlastAudiencePreview, type HqBlastChannel,
   type HqBlastDetail, type HqBlastList, type HqBlastOptions, type HqBlastPurpose, type HqBlastReceipt, type HqBlastSummary, type HqBlastTemplate,
-  type HqBlastTemplateReceipt,
+  type HqBlastTemplateReceipt, hqBlastIsLeads,
 } from '@hon/contracts';
 import s from '../comms-kit/comms.module.css';
 import b from './hq-blasts.module.css';
@@ -101,7 +101,8 @@ function History(p: HqBlastsViewProps & { t: T; history: HqBlastList }): React.R
         return <tr key={x.blastId} data-hq-blast={x.blastId}>
           <td><button type="button" className={b.linkish} disabled={p.locked} onClick={() => p.onOpen(x)}>{x.name}</button>
             <span className={s.muted}> {t(x.channel)} · {x.subject ?? x.body.slice(0, 60)}</span></td>
-          <td>{x.recipientCount !== null && x.schoolCount !== null ? t('sentTo', { owners: String(x.recipientCount), schools: String(x.schoolCount) }) : '—'}</td>
+          <td>{x.recipientCount === null ? '—' : hqBlastIsLeads(x.audience) ? t('sentToLeads', { n: String(x.recipientCount) })
+            : x.schoolCount !== null ? t('sentTo', { owners: String(x.recipientCount), schools: String(x.schoolCount) }) : '—'}</td>
           <td>{x.status === 'DRAFT' ? '—' : out}</td><td>{x.status === 'DRAFT' ? '—' : d.delivered}</td>
           <td>{x.status === 'DRAFT' || x.channel !== 'EMAIL' ? '—' : `${x.results.engagement.opened} (${pct(hqBlastRate(x.results.engagement.opened, emailsOut(x)))})`}</td>
           <td>{x.status === 'DRAFT' || x.channel !== 'EMAIL' ? '—' : `${x.results.engagement.clicked} (${pct(hqBlastRate(x.results.engagement.clicked, emailsOut(x)))})`}</td>
@@ -199,15 +200,20 @@ function Editor(p: HqBlastsViewProps & { t: T; draft: HqBlastDraft }): React.Rea
     <section className={s.panel} aria-label={t('who')}>
       <h2>{t('who')}</h2>
       <ul className={s.chips} aria-label={t('audience')} data-hq-blast-audience={mode}>
-        {(['ALL', 'ACTIVE', 'INACTIVE', 'PICKED'] as const).map(m => {
-          const n = !sc ? null : m === 'ALL' ? sc.active + sc.paused : m === 'ACTIVE' ? sc.active : m === 'INACTIVE' ? sc.paused : draft.picked.length;
+        {(['ALL', 'ACTIVE', 'INACTIVE', 'PICKED', 'LEADS'] as const).map(m => {
+          const n = !sc ? null : m === 'ALL' ? sc.active + sc.paused : m === 'ACTIVE' ? sc.active : m === 'INACTIVE' ? sc.paused
+            : m === 'PICKED' ? draft.picked.length : (opts?.leadStages ?? []).filter(x => !x.hidden).reduce((sum, x) => sum + x.openCount, 0);
           return <li key={m}><button type="button" className={s.chip} aria-pressed={mode === m} disabled={lock} data-hq-blast-mode={m} onClick={() => p.onAudienceMode(m)}>
             {t(`a_${m}`)}{n !== null ? ` (${n})` : ''}</button></li>;
         })}</ul>
-      <p className={s.muted}>{t(mode === 'PICKED' ? 'pickedHint' : 'whoHint')}</p>
-      <p className={s.muted}>{t('leadsLater')}</p>
+      <p className={s.muted}>{t(mode === 'LEADS' ? 'leadsHint' : mode === 'PICKED' ? 'pickedHint' : 'whoHint')}</p>
       {p.options?.state === 'FAILED' && <p className={s.muted} role="status">{t('optionsFailed')}</p>}
-      <div className={b.form}>
+      {mode === 'LEADS' ? <div className={b.form} data-hq-blast-lead-stages="true">
+        {opts && <Chips label={t('stages')} values={opts.leadStages.map(x => x.stageId)} chosen={draft.leadStages} disabled={lock}
+          text={id => { const x = opts.leadStages.find(y => y.stageId === id)!; return `${x.hidden ? t('hiddenStage', { name: x.name }) : x.name} (${x.openCount})`; }}
+          onToggle={id => set({ leadStages: toggle(draft.leadStages, id) })}/>}
+        {draft.channel === 'EMAIL' && <p className={s.muted}>{t('leadFooter')}</p>}
+      </div> : <div className={b.form}>
         {mode !== 'PICKED' && <><details className={b.more}><summary>{t('moreFilters')}</summary><div className={b.form}>
         {opts && opts.planNames.length > 0 && <Chips label={t('plan')} values={opts.planNames} chosen={f.planNames} text={v => v} disabled={lock} onToggle={v => p.onFilters({ planNames: toggle(f.planNames, v) })}/>}
         <label className={b.check}><input type="checkbox" checked={f.noPlan} disabled={lock} onChange={e => p.onFilters({ noPlan: e.currentTarget.checked })}/>{t('noPlan')}</label>
@@ -251,7 +257,7 @@ function Editor(p: HqBlastsViewProps & { t: T; draft: HqBlastDraft }): React.Rea
           {draft.picked.length > 0 && <><p className={s.muted}>{t('picked')}</p><ul className={s.chips}>{draft.picked.map(x => chip(x, 'picked'))}</ul></>}
           {mode !== 'PICKED' && draft.leftOut.length > 0 && <><p className={s.muted}>{t('leftOut')}</p><ul className={s.chips}>{draft.leftOut.map(x => chip(x, 'leftOut'))}</ul></>}
         </fieldset>
-      </div>
+      </div>}
       {problems.length > 0 && <ul className={b.problems} data-hq-blast-problems={problems.join(' ')}>{problems.map(x => <li key={x}>{t(`p_${x}`)}</li>)}</ul>}
       <p className={s.actions}><button type="button" className={`${s.button} ${s.primary}`} disabled={lock || problems.length > 0 || (!p.dirty && draft.blastId !== null)} onClick={p.onSave}>
         {t(lock ? 'saving' : 'save')}</button></p>
@@ -267,18 +273,25 @@ function Preview(p: HqBlastsViewProps & { t: T; draft: HqBlastDraft }): React.Re
   if (!pr || pr.state === 'LOADING') return <section className={s.panel} aria-label={t('preview')} aria-busy="true"><h2>{t('preview')}</h2><p className={s.muted} role="status">{t('previewLoading')}</p></section>;
   if (pr.state === 'FAILED') return <section className={s.panel} aria-label={t('preview')}><h2>{t('preview')}</h2><p className={s.muted} role="alert">{t('previewFailed')}</p>
     <button type="button" className={s.ghost} onClick={p.onPreviewRetry}>{t('tryAgain')}</button></section>;
-  const v = pr.value, canSend = v.schoolsReached > 0 && !v.tooLarge;
-  const counts: [HqBlastKey, number][] = [['matched', v.schoolsMatched], ['reached', v.schoolsReached], ['owners', v.ownersReached], ['skippedNoOwners', v.skipped.noOwners],
-    ['skippedNotReachable', v.skipped.notReachable], ['skippedRecent', v.skipped.recentlySent], ['ownersNotReachable', v.skipped.ownersNotReachable]];
-  const askText = p.ask?.kind === 'SEND' ? t(p.ask.sendAt ? 'confirmLater' : 'confirm', { name: draft.name.trim(), owners: String(v.ownersReached), schools: String(v.schoolsReached),
-    time: p.ask.sendAt ? p.formatTime(p.ask.sendAt) : '' }) : '';
+  const v = pr.value, reached = v.kind === 'LEADS' ? v.leadsReached : v.schoolsReached, canSend = reached > 0 && !v.tooLarge;
+  const counts: [HqBlastKey, number][] = v.kind === 'LEADS'
+    ? [['leadsMatched', v.leadsMatched], ['leadsReached', v.leadsReached], ['skippedLeadNotReachable', v.skipped.notReachable], ['skippedRecent', v.skipped.recentlySent]]
+    : [['matched', v.schoolsMatched], ['reached', v.schoolsReached], ['owners', v.ownersReached], ['skippedNoOwners', v.skipped.noOwners],
+      ['skippedNotReachable', v.skipped.notReachable], ['skippedRecent', v.skipped.recentlySent], ['ownersNotReachable', v.skipped.ownersNotReachable]];
+  const time = p.ask?.kind === 'SEND' && p.ask.sendAt ? p.formatTime(p.ask.sendAt) : '';
+  const askText = p.ask?.kind !== 'SEND' ? '' : v.kind === 'LEADS'
+    ? t(p.ask.sendAt ? 'confirmLeadsLater' : 'confirmLeads', { name: draft.name.trim(), n: String(v.leadsReached), time })
+    : t(p.ask.sendAt ? 'confirmLater' : 'confirm', { name: draft.name.trim(), owners: String(v.ownersReached), schools: String(v.schoolsReached), time });
   return <section className={s.panel} aria-label={t('preview')} data-hq-blast-preview="ready">
     <h2>{t('preview')}</h2>
     <dl className={b.counts}>{counts.map(([k, n]) => <div key={k}><dt>{t(k)}</dt><dd>{n}</dd></div>)}</dl>
     {v.tooLarge && <p className={s.flash} data-tone="bad" role="alert">{t('tooLarge')}</p>}
     {v.sample ? <div className={b.sample} data-hq-blast-sample="true"><strong>{t('sample', { school: v.sample.schoolDisplayName })}</strong>
       {v.sample.subject && <strong>{v.sample.subject}</strong>}<span>{v.sample.body}</span><span className={s.muted}>{t('sampleNote')}</span></div> : <p className={s.muted}>{t('none')}</p>}
-    {v.schools.length > 0 && <ul className={b.results}>{v.schools.map(x => <li key={x.schoolId}><span>{x.schoolDisplayName}</span>
+    {v.kind === 'SCHOOLS' && v.schools.length > 0 && <ul className={b.results}>{v.schools.map(x => <li key={x.schoolId}><span>{x.schoolDisplayName}</span>
+      <span className={s.badge} data-tone={x.outcome === 'QUEUED' ? 'ok' : 'warn'}>{t(`o_${x.outcome}`)}</span></li>)}</ul>}
+    {v.kind === 'LEADS' && v.leads.length > 0 && <ul className={b.results} data-hq-blast-preview-leads="true">{v.leads.map(x => <li key={x.prospectId}>
+      <span>{x.fullName}{x.schoolName && <span className={s.muted}> {x.schoolName}</span>}</span>
       <span className={s.badge} data-tone={x.outcome === 'QUEUED' ? 'ok' : 'warn'}>{t(`o_${x.outcome}`)}</span></li>)}</ul>}
     <div className={b.form}>
       <Chips label={t('when')} values={['NOW', 'LATER'] as const} chosen={[p.when]} text={x => t(x === 'NOW' ? 'sendNow' : 'schedule')} disabled={p.locked} onToggle={p.onWhen}/>
@@ -299,8 +312,11 @@ function Detail(p: HqBlastsViewProps & { t: T }): React.ReactElement {
   if (!d || d.state === 'LOADING') return <section className={s.panel} aria-busy="true">{back}<p className={s.muted} role="status">{t('loading')}</p></section>;
   if (d.state === 'FAILED') return <section className={s.panel}>{back}<p className={s.muted} role="alert">{t('unavailable')}</p>
     <button type="button" className={s.ghost} onClick={p.onDetailRetry}>{t('tryAgain')}</button></section>;
-  const { blast, results, schools } = d.value, r = results.deliveries, sc = results.schools, mayCancel = hqBlastMayCancel(blast, r);
-  const schoolCounts: [HqBlastKey, number][] = [['r_queued', sc.queued], ['r_noOwners', sc.noOwners], ['r_notReachable', sc.notReachable], ['r_recentlySent', sc.recentlySent]];
+  const { blast, results, schools, leads } = d.value, r = results.deliveries, sc = results.schools, lc = results.leads, mayCancel = hqBlastMayCancel(blast, r);
+  const isLeads = hqBlastIsLeads(blast.audience);
+  const schoolCounts: [HqBlastKey, number][] = isLeads
+    ? [['r_leadsQueued', lc.queued], ['r_leadsNotReachable', lc.notReachable], ['r_recentlySent', lc.recentlySent]]
+    : [['r_queued', sc.queued], ['r_noOwners', sc.noOwners], ['r_notReachable', sc.notReachable], ['r_recentlySent', sc.recentlySent]];
   const deliveryCounts = (Object.keys(r) as (keyof typeof r)[]).map(k => [`d_${k}` as HqBlastKey, r[k]] as const);
   const engagementCounts: [HqBlastKey, number][] = blast.channel === 'EMAIL' ? [['d_opened', results.engagement.opened], ['d_clicked', results.engagement.clicked]] : [];
   return <section className={s.panel} data-hq-blast-detail={blast.status}>{back}
@@ -316,9 +332,13 @@ function Detail(p: HqBlastsViewProps & { t: T }): React.ReactElement {
           <button type="button" className={s.ghost} disabled={p.locked} onClick={() => p.onAsk(null)}>{t('confirmNo')}</button></p></div>
       : <p className={s.actions}><button type="button" className={s.ghost} disabled={p.locked} data-hq-blast-cancel="true" onClick={() => p.onAsk({ kind: 'CANCEL' })}>{t('cancel')}</button></p>)
       : <p className={s.muted}>{t('cantCancel')}</p>)}
-    <h2>{t('perSchool')}</h2>
+    {isLeads ? <><h2>{t('perLead')}</h2>
+      <ul className={b.results} data-hq-blast-detail-leads="true">{leads.map(x => <li key={x.prospectId}>
+        <span>{x.fullName}{x.schoolName && <span className={s.muted}> {x.schoolName}</span>}{x.stageName && <span className={s.muted}> · {x.stageName}</span>}</span>
+        <span className={s.badge} data-tone={x.outcome === 'QUEUED' ? 'ok' : 'warn'}>{t(`o_${x.outcome}`)}</span></li>)}</ul></>
+    : <><h2>{t('perSchool')}</h2>
     <ul className={b.results}>{schools.map(x => <li key={x.schoolId}><span>{x.schoolDisplayName}</span>
       <span className={s.actions}><span className={s.badge} data-tone={x.outcome === 'QUEUED' ? 'ok' : 'warn'}>{t(`o_${x.outcome}`)}</span>
-        {x.messageId && <a className={s.ghost} href={`/hq/communications/${x.messageId}`}>{t('message')}</a>}</span></li>)}</ul>
+        {x.messageId && <a className={s.ghost} href={`/hq/communications/${x.messageId}`}>{t('message')}</a>}</span></li>)}</ul></>}
   </section>;
 }

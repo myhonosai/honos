@@ -459,6 +459,7 @@
     "0716_school_blast_recipients_read.sql": "e155121b443286e5a76f0ffa19f6e3e1c84a8efd95dbd45469f166f400f73d47",
     "0717_hon_os_schedule_stripe_test_provider.sql": "bab1a0ff5599f41275c124d3174f085a2686f0e1503ce3dcc7fed2daa730bcd8",
     "0718_hq_creative_provider_jobs.sql": "06baf25a5d40184cf09a83a483bf40840db1b459c16b0e7af3dc324931a55bb8",
-    "0721_canva_connections.sql": "3312a803f6345e29bb1c2a07828e20e57d88d4ec7710004f4ff5e05255ef5e68"
+    "0721_canva_connections.sql": "3312a803f6345e29bb1c2a07828e20e57d88d4ec7710004f4ff5e05255ef5e68",
+    "0722_hq_blast_leads.sql": "bfaaf506f0612faf2f02f640132310458700ce576f17116ee4542872b6c89b76"
   }
 }

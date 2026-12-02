@@ -119,7 +119,7 @@ export function HqBlasts({ api = hqBlastApi }: { api?: HqBlastApi }): React.Reac
     setPreview({ state: 'LOADING' });
     api.audience(savedId, AbortSignal.any([abort.signal, AbortSignal.timeout(20000)]), owned).then(v => {
       if (!owned() || abort.signal.aborted) return;
-      for (const x of v.schools) names.current.set(x.schoolId.toLowerCase(), x.schoolDisplayName);
+      if (v.kind === 'SCHOOLS') for (const x of v.schools) names.current.set(x.schoolId.toLowerCase(), x.schoolDisplayName);
       setPreview({ state: 'READY', value: v });
     }, () => { if (owned() && !abort.signal.aborted) setPreview({ state: 'FAILED' }); });
     return () => abort.abort();

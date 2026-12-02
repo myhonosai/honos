@@ -14,7 +14,7 @@ import { hqBlastText } from '../src/components/hq-blasts/copy';
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const T = '2026-11-28T08:00:00.000Z';
-const results = () => ({ schools: { queued: 2, noOwners: 1, notReachable: 0, recentlySent: 0 },
+const results = () => ({ schools: { queued: 2, noOwners: 1, notReachable: 0, recentlySent: 0 }, leads: { queued: 0, notReachable: 0, recentlySent: 0 },
   deliveries: { waiting: 3, pending: 0, sending: 0, accepted: 0, delivered: 0, bounced: 0, failed: 0, suppressed: 1, unknown: 0 }, engagement: { opened: 0, clicked: 0 } });
 const blast = (patch: Partial<HqBlast> = {}): HqBlast => ({ blastId: id(1), name: 'December news', channel: 'EMAIL', purpose: 'ANNOUNCEMENT', subject: 'New in HON OS',
   body: 'Hi {{first_name}}, news for {{school_name}}.', audience: { statuses: ['ACTIVE'], trial: 'ON_TRIAL', schools: [id(7)] }, status: 'DRAFT', sendAt: null, queuedAt: null,
@@ -149,10 +149,12 @@ describe('HQ blast requests', () => {
 });
 
 const summary = (patch: Partial<HqBlast> = {}): HqBlastSummary => ({ ...blast(patch), results: results() });
-const preview: HqBlastAudiencePreview = { blastId: id(1), channel: 'EMAIL', schoolsMatched: 3, schoolsReached: 2, ownersTotal: 4, ownersReached: 3,
+const preview: HqBlastAudiencePreview & { kind: 'SCHOOLS' } = { kind: 'SCHOOLS', blastId: id(1), channel: 'EMAIL', schoolsMatched: 3, schoolsReached: 2, ownersTotal: 4, ownersReached: 3,
   skipped: { noOwners: 1, notReachable: 0, recentlySent: 0, ownersNotReachable: 1 }, tooLarge: false,
   schools: [{ schoolId: id(7), schoolDisplayName: 'Synthetic Main', outcome: 'QUEUED', ownerCount: 2, reachableCount: 1 }],
   sample: { schoolDisplayName: 'Synthetic Main', subject: 'New in HON OS', body: 'Hi Alex, news for Synthetic Main.' }, asOf: T };
+const stages = [{ stageId: id(40), name: 'New lead', color: 'BLUE' as const, position: 1, hidden: false, openCount: 4 },
+  { stageId: id(41), name: 'Lost', color: 'SLATE' as const, position: 2, hidden: true, openCount: 2 }];
 const noop = () => undefined;
 const base = (patch: Partial<HqBlastsViewProps> = {}): HqBlastsViewProps => ({
   language: 'en', formatTime: iso => iso, featureLabel: f => f, concealed: false, list: { state: 'READY', list: { blasts: [summary()], sentToday: 1, dailyLimit: 10, asOf: T } },
@@ -213,7 +215,7 @@ describe('HQ blasts page', () => {
   it('shows every filter, the merge tags, the counter and problems in the composer', () => {
     const d = hqBlastDraftOf(blast(), new Map([[id(7), 'Synthetic Main']]));
     const out = html(base({ screen: { mode: 'EDIT' }, draft: { ...d, body: '' }, dirty: true,
-      options: { state: 'READY', value: { planNames: ['Core', 'Complete'], features: ['crm.families_students_prospects'], countries: ['US'], regions: [{ country: 'US', region: 'CA' }], schoolCounts: { active: 12, paused: 3 }, schools: [], asOf: T } } }));
+      options: { state: 'READY', value: { planNames: ['Core', 'Complete'], features: ['crm.families_students_prospects'], countries: ['US'], regions: [{ country: 'US', region: 'CA' }], schoolCounts: { active: 12, paused: 3 }, schools: [], leadStages: stages, asOf: T } } }));
     for (const text of ['All schools (15)', 'Active schools (12)', 'Inactive schools (3)', 'Only schools I pick (1)', 'More filters', 'Save as template', 'Core', 'No plan yet', 'Founder schools', 'Free plan', 'Billing', 'Trial', 'Signed up', 'Country', 'CA', 'Cities (separate with commas)',
       'Plan includes', 'Plan does not include', 'Only schools where an owner can get texts', 'Pick or leave out schools', 'Synthetic Main', 'Owner first name', 'Write the message.',
       'Save your changes to check who gets it and send.'])
@@ -235,7 +237,7 @@ describe('HQ blasts page', () => {
   it('shows results per school with a link to each message, and the call-off ask', () => {
     const q = blast({ status: 'QUEUED', sendAt: T, queuedAt: T, schoolCount: 2, recipientCount: 3, version: 2 });
     const detail: HqBlastDetail = { blast: q, results: results(), schools: [{ schoolId: id(7), schoolDisplayName: 'Synthetic Main', outcome: 'QUEUED', ownerCount: 2, reachableCount: 1, messageId: id(30) },
-      { schoolId: id(8), schoolDisplayName: 'Synthetic East', outcome: 'NO_OWNERS', ownerCount: 0, reachableCount: 0, messageId: null }], asOf: T };
+      { schoolId: id(8), schoolDisplayName: 'Synthetic East', outcome: 'NO_OWNERS', ownerCount: 0, reachableCount: 0, messageId: null }], leads: [], asOf: T };
     const out = html(base({ screen: { mode: 'DETAIL', blastId: id(1) }, detail: { state: 'READY', value: detail } }));
     expect(out).toContain(`href="/hq/communications/${id(30)}"`);
     expect(out).toContain('Held back (unsubscribed or STOP)');
@@ -257,5 +259,47 @@ describe('HQ blasts page', () => {
     expect(readFileSync('src/components/hq-communications/inbox.tsx', 'utf8')).toContain('href="/hq/communications/blasts"');
     for (const f of ['src/components/hq-blasts/hq-blasts.tsx', 'src/components/hq-blasts/view.tsx'])
       expect(readFileSync(f, 'utf8')).not.toMatch(/addEventListener\(\s*'(blur|pagehide|visibilitychange)'/);
+  });
+});
+
+describe('HQ blasts to leads (0722)', () => {
+  it('the Leads button switches the audience to pipeline stages and back without losing the school filters', () => {
+    const d = draft({ filters: { ...NO_HQ_BLAST_FILTERS, countries: ['US'] } });
+    const leads = withHqBlastAudienceMode(d, 'LEADS');
+    expect(hqBlastAudienceMode(leads)).toBe('LEADS');
+    expect(hqBlastProblems(leads)).toEqual(['noStages']);
+    const picked = { ...leads, leadStages: [id(40)] };
+    expect(hqBlastAudienceOf(picked)).toEqual({ leadStages: [id(40)] });
+    expect(hqBlastSaveInput(picked)?.audience).toEqual({ leadStages: [id(40)] });
+    expect(hqBlastAudienceOf(withHqBlastAudienceMode(picked, 'ALL'))).toEqual({ countries: ['US'] });
+    const reopened = hqBlastDraftOf(blast({ audience: { leadStages: [id(41)] } }));
+    expect([hqBlastAudienceMode(reopened), reopened.leadStages]).toEqual(['LEADS', [id(41)]]);
+  });
+  it('the composer shows the stages with open counts, the lead footer, and no school filters', () => {
+    const d = { ...withHqBlastAudienceMode(draft(), 'LEADS'), leadStages: [id(40)] };
+    const out = html(base({ screen: { mode: 'EDIT' }, draft: d, dirty: true, options: { state: 'READY', value: { planNames: [], features: [], countries: [], regions: [],
+      schoolCounts: { active: 1, paused: 0 }, schools: [], leadStages: stages, asOf: T } } }));
+    for (const x of ['data-hq-blast-audience="LEADS"', 'Leads (4)', 'data-hq-blast-lead-stages="true"', 'New lead (4)', 'Lost (closed) (2)', 'agreed to hear from HON OS',
+      'You get this because you asked to hear from HON OS.'])
+      expect(out).toContain(x.replace(/"/g, '"'));
+    expect(out).not.toContain('More filters');
+    expect(out).not.toContain('Pick or leave out schools');
+  });
+  it('the preview counts leads and asks before sending to them; history and results show leads', () => {
+    const d = { ...withHqBlastAudienceMode(hqBlastDraftOf(blast({ audience: { leadStages: [id(40)] } })), 'LEADS') };
+    const lp: HqBlastAudiencePreview = { kind: 'LEADS', blastId: id(1), channel: 'EMAIL', leadsMatched: 3, leadsReached: 2, skipped: { notReachable: 1, recentlySent: 0 },
+      tooLarge: false, leads: [{ prospectId: id(50), fullName: 'Alex Kim', schoolName: 'Kim Karate', outcome: 'QUEUED' }],
+      sample: { schoolDisplayName: 'Kim Karate', subject: 'News', body: 'Hi Alex' }, asOf: T };
+    const out = html(base({ screen: { mode: 'EDIT' }, draft: d, preview: { state: 'READY', value: lp }, ask: { kind: 'SEND', sendAt: null } }));
+    for (const x of ['Leads in these stages', 'Leads who get it', 'Skipped: no address or not agreed', 'Alex Kim', 'Kim Karate', 'Send &quot;December news&quot; to 2 leads?'])
+      expect(out).toContain(x);
+    const q = blast({ audience: { leadStages: [id(40)] }, status: 'QUEUED', sendAt: T, queuedAt: T, schoolCount: null, recipientCount: 2, version: 2 });
+    const list = html(base({ list: { state: 'READY', list: { blasts: [{ ...q, results: results() }], sentToday: 1, dailyLimit: 10, asOf: T } } }));
+    expect(list).toContain('2 leads');
+    const detail: HqBlastDetail = { blast: q, results: { ...results(), leads: { queued: 2, notReachable: 1, recentlySent: 0 } }, schools: [],
+      leads: [{ prospectId: id(50), fullName: 'Alex Kim', schoolName: null, stageName: 'New lead', outcome: 'QUEUED', deliveryStatus: 'PENDING' }], asOf: T };
+    const dOut = html(base({ screen: { mode: 'DETAIL', blastId: id(1) }, detail: { state: 'READY', value: detail } }));
+    for (const x of ['Leads sent to', 'data-hq-blast-detail-leads="true"', 'Alex Kim', 'New lead']) expect(dOut).toContain(x);
+    expect(dOut).not.toContain('Schools sent to');
   });
 });

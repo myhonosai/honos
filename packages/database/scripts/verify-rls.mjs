@@ -473,6 +473,7 @@ const expectedRlsTables = [
   'hq_blast_requests',
   'hq_blast_events',
   'hq_blast_outbox', 'hq_blast_templates', 'hq_blast_template_requests', 'hq_blast_template_events', 'hq_blast_engagements',
+  'hq_prospect_deliveries', 'hq_prospect_delivery_events', 'hq_prospect_delivery_transitions', 'hq_blast_leads', 'hq_blast_lead_engagements',
   'hq_contact_requests',
   'hq_prospects',
   'hq_prospect_consents',
