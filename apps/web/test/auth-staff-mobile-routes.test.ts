@@ -33,7 +33,9 @@ describe('/auth/staff-mobile/start', () => {
 });
 
 describe('/auth/staff-mobile/finish', () => {
-  const both = (sessionIat?: number) => `${HON_SESSION_COOKIE}=${issueSession(identity, sessionConfig(), sessionIat)}; ${STAFF_MOBILE_START_COOKIE}=${issueStaffMobileStart(challenge, sessionConfig())}`;
+  // The start cookie is issued first so the session is never older than it across a second boundary.
+  const both = (sessionIat?: number) => { const start = issueStaffMobileStart(challenge, sessionConfig());
+    return `${HON_SESSION_COOKIE}=${issueSession(identity, sessionConfig(), sessionIat)}; ${STAFF_MOBILE_START_COOKIE}=${start}`; };
   const post = (cookie: string, headers: Record<string, string> = { origin: 'https://hon.example' }, path = '/auth/staff-mobile/finish') =>
     new NextRequest(`https://hon.example${path}`, { method: 'POST', headers: { host: 'hon.example', cookie, ...headers } });
 

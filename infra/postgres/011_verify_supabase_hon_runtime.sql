@@ -7848,3 +7848,162 @@ DO $$ DECLARE safe boolean; f record; BEGIN
   END LOOP;
 END $$;
 -- End open sign-up and trials exact verification.
+-- HQ blasts exact verification (0712): the runtime runs three HQ-owner commands and four reads, the communication worker
+-- claims HQ deliveries; the five blast tables are forced-RLS, policy-free and grant-free; hq_messages gains ANNOUNCEMENT and the blast shape.
+DO $$ DECLARE f text; t text; c text; d boolean; s text; r boolean; w boolean; tb text;
+BEGIN
+  FOR f,t,c,d,s,r,w IN SELECT * FROM (VALUES
+    ('hon.cancel_hq_blast(text,jsonb,uuid,uuid,uuid)','ed563529a8c410eb3b4566ee89d672eb','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.claim_hq_message_deliveries(text[],integer,integer)','ff8dfc30ad4e6bf8fb267439de5b68b1','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.guard_hq_blast()','7c8045d42f90ae062e09a9734971eb44','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.guard_hq_blast_template()','32b5e9039da7f0b18050be4d7454a876','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_blast_args_ok(uuid,uuid,uuid)','172c34bf00025f62d012fda59ca3835e','i',false,'search_path=pg_catalog',false,false),
+    ('hon.hq_blast_audience_ok(jsonb)','8d22c08dbaa5bf8e84ff7606842d2d62','i',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_blast_claim(uuid,uuid,text,text)','b69bf7be7a01762cc2174239de4e753c','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_blast_day_ok(jsonb)','a45aa83ecec700df377621eb8492b766','i',false,'search_path=pg_catalog',false,false),
+    ('hon.hq_blast_fill(text,text,text)','c275d232114ba7bb3f3f0673193a7e00','i',false,'search_path=pg_catalog',false,false),
+    ('hon.hq_blast_json(hon.hq_blasts)','450c5f67c05beb594aa43da36b4e49ec','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_blast_line_ok(jsonb,integer)','2b9beb7ba2da4156877940e71bf9240d','i',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_blast_record(uuid,uuid,uuid,uuid,text,text,text,hon.hq_blasts,jsonb,timestamp with time zone)','f6a2e4d971d691117cc61ed8c8e5aa1e','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_blast_resolve(jsonb,text)','a7232b1e6e9455b6d83672dd82aeea92','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_blast_results_json(uuid)','1ba11fa1b2bcf86e2cc01ba66a637031','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_blast_strings_ok(jsonb,integer,text)','bf888b8b1a137cd6f34307d84fd3c807','i',false,'search_path=pg_catalog',false,false),
+    ('hon.hq_blast_template_json(hon.hq_blast_templates)','8f06007c28927f742cde8ca2146efcf5','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_blast_text_ok(jsonb,integer,integer)','6d3729ab1cc4a3721763b3b8917486f2','i',false,'search_path=pg_catalog',false,false),
+    ('hon.hq_communication_is_owner(uuid)','b31d58fb31534fd6d1704f454081a31c','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_communication_purposes(uuid)','196be9bdacca39c7517517e16151de37','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_message_json(hon.hq_messages)','55434ef378f2525095e5d16337c9cbba','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.read_hq_blast(text,uuid)','c34c3ba924b4cf37594616516bb47728','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.read_hq_blast_audience(text,uuid)','690c0b6ce4aac23cc6d1d1c9ba99eaad','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.read_hq_blast_options(text,text)','016b8519a86772701cecdef080b07468','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.read_hq_blast_templates(text)','1134f72cee3343953abbc7e76b47267f','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.read_hq_blasts(text)','b6e91a131c0bd844325ebe587e72003e','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.record_hq_blast_engagement(text,text,text,uuid,text,timestamp with time zone)','1b855c81e0230c066c55287042bc3594','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.save_hq_blast(text,jsonb,uuid,uuid,uuid)','b27b25f73629618f88dba04fb7f0e113','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.save_hq_blast_template(text,jsonb,uuid,uuid,uuid)','5182071c253d4f843c6a15a1421c2ce7','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.send_hq_blast(text,jsonb,uuid,uuid,uuid)','8223b8584ee36c8ce07e495a949bfb02','v',true,'search_path=pg_catalog, hon',true,false)) x(f,t,c,d,s,r,w) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c AND p.prosecdef=d
+        AND p.proconfig IS NOT DISTINCT FROM ARRAY[s])
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
+      OR (EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_communication_worker') AND has_function_privilege('hon_communication_worker',f::regprocedure,'EXECUTE')<>w)
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee=0) THEN
+      RAISE EXCEPTION 'HQ blast function body/posture drift: %',f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('cancel_hq_blast','claim_hq_message_deliveries','guard_hq_blast','guard_hq_blast_template','hq_blast_args_ok','hq_blast_audience_ok','hq_blast_claim','hq_blast_day_ok','hq_blast_fill','hq_blast_json','hq_blast_line_ok','hq_blast_record','hq_blast_resolve','hq_blast_results_json','hq_blast_strings_ok','hq_blast_template_json','hq_blast_text_ok','hq_communication_is_owner','hq_communication_purposes','hq_message_json','read_hq_blast','read_hq_blast_audience','read_hq_blast_options','read_hq_blast_templates','read_hq_blasts','record_hq_blast_engagement','save_hq_blast','save_hq_blast_template','send_hq_blast'))<>29 THEN
+    RAISE EXCEPTION 'Unexpected HQ blast overload'; END IF;
+  FOREACH tb IN ARRAY ARRAY['hq_blasts','hq_blast_schools','hq_blast_requests','hq_blast_events','hq_blast_outbox','hq_blast_templates','hq_blast_template_requests','hq_blast_template_events','hq_blast_engagements'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=('hon.'||tb)::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='hon' AND tablename=tb)
+      OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid=('hon.'||tb)::regclass AND a.grantee<>c.relowner)
+      OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid=('hon.'||tb)::regclass AND tgname='no_truncate' AND tgenabled='O' AND NOT tgisinternal) THEN
+      RAISE EXCEPTION 'Unsafe HQ blast table: %',tb; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_trigger WHERE tgrelid IN ('hon.hq_blast_schools'::regclass,'hon.hq_blast_requests'::regclass,'hon.hq_blast_events'::regclass,'hon.hq_blast_outbox'::regclass)
+      AND tgname='immutable' AND tgfoid='hon.guard_hq_communication_evidence()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>4
+    OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.hq_blasts'::regclass AND tgname='guarded' AND tgfoid='hon.guard_hq_blast()'::regprocedure AND tgenabled='O') THEN
+    RAISE EXCEPTION 'HQ blast evidence triggers missing'; END IF;
+  IF (SELECT count(*) FROM pg_trigger WHERE tgrelid IN ('hon.hq_blast_template_requests'::regclass,'hon.hq_blast_template_events'::regclass,'hon.hq_blast_engagements'::regclass)
+      AND tgname='immutable' AND tgfoid='hon.guard_hq_communication_evidence()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>3
+    OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.hq_blast_templates'::regclass AND tgname='guarded' AND tgfoid='hon.guard_hq_blast_template()'::regprocedure AND tgenabled='O') THEN
+    RAISE EXCEPTION 'HQ blast template triggers missing'; END IF;
+  IF (SELECT count(*) FROM pg_constraint WHERE conrelid='hon.hq_messages'::regclass AND contype='c' AND convalidated AND (
+      (conname='hq_messages_blast_shape' AND md5(pg_get_constraintdef(oid))='59cb56621a67131fa4b48abf52f48979') OR
+      (conname='hq_messages_purpose_check' AND md5(pg_get_constraintdef(oid))='b0fb1e44c3c145ba089a838874edf5c2')))<>2 THEN
+    RAISE EXCEPTION 'HQ message purpose or blast shape check drift'; END IF;
+END $$;
+-- End HQ blasts exact verification.
+-- School help HQ replies and alerts exact verification (0713): two runtime entry points, SECURITY DEFINER, EXECUTE only
+-- for hon_runtime; the helpers stay private; the event kind and request operation checks include REPLY.
+DO $$ DECLARE f text;
+BEGIN
+  IF to_regprocedure('hon.reply_to_hq_support_case(text,uuid,jsonb,uuid)') IS NULL THEN RETURN; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.reply_to_hq_support_case(text,uuid,jsonb,uuid)','hon.read_hq_support_alerts(text)'] LOOP
+    IF NOT has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')
+      OR NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND p.prosecdef)
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure
+        AND a.grantee<>p.proowner AND a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime')) THEN
+      RAISE EXCEPTION 'Unsafe 0713 support entry point: %',f; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.hq_support_needs_reply(hon.hq_support_cases)','hon.hq_support_last_school_message_at(uuid)',
+      'hon.hq_support_last_reply_at(uuid)','hon.hq_support_last_message_from(uuid)'] LOOP
+    IF to_regprocedure(f) IS NOT NULL AND has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN
+      RAISE EXCEPTION 'Unsafe 0713 support helper: %',f; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='hon.hq_support_case_events'::regclass AND contype='c' AND pg_get_constraintdef(oid) LIKE '%REPLY%') THEN
+    RAISE EXCEPTION '0713 REPLY event kind missing'; END IF;
+END $$;
+-- End school help HQ replies and alerts exact verification.
+
+-- Family invitation email exact verification (0714)
+DO $$ BEGIN
+  IF to_regprocedure('hon.record_school_family_invitation_email(text,jsonb,uuid)') IS NULL
+    OR NOT has_function_privilege('hon_runtime','hon.record_school_family_invitation_email(text,jsonb,uuid)','EXECUTE')
+    OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+      WHERE p.oid='hon.record_school_family_invitation_email(text,jsonb,uuid)'::regprocedure
+        AND a.grantee<>p.proowner AND a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime')) THEN
+    RAISE EXCEPTION 'Unsafe family invitation email ACL'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid='hon.record_school_family_invitation_email(text,jsonb,uuid)'::regprocedure AND p.prosecdef
+      AND position('school_family_access_manager' IN p.prosrc)>0 AND position('token_hash IS DISTINCT FROM' IN p.prosrc)>0
+      AND position('ACCOUNT_EMAIL_LIMIT' IN p.prosrc)>0 AND position('school_family_account_record' IN p.prosrc)>0) THEN
+    RAISE EXCEPTION 'Family invitation email decision drift'; END IF;
+END $$;
+-- End family invitation email exact verification.
+
+-- HQ prospect pipeline exact verification (0715): the runtime runs one board read and two HQ marketing commands; the three
+-- board tables are forced-RLS, policy-free and grant-free; open prospects keep a stage and only closed ones carry an outcome.
+DO $$ DECLARE f text; t text; c text; d boolean; s text; r boolean; tb text;
+BEGIN
+  FOR f,t,c,d,s,r IN SELECT * FROM (VALUES
+    ('hon.guard_hq_prospect_pipeline()','c9bdcad99b8fab2326f66584cd61c33c','v',false,'search_path=pg_catalog, hon',false),
+    ('hon.guard_hq_prospect_stage()','c936ce50e0f5eb674a59c4d727a92021','v',false,'search_path=pg_catalog, hon',false),
+    ('hon.hq_prospect_board_claim(uuid,uuid,text,text)','b9f98e24c608928c6bc591571895019e','v',false,'search_path=pg_catalog, hon',false),
+    ('hon.hq_prospect_card_json(hon.hq_prospects)','2a0c6ac2c01049e3d64a1892deb967f2','s',false,'search_path=pg_catalog, hon',false),
+    ('hon.hq_prospect_stage_defaults()','5637bdc783cdb6cb9552686e42a218aa','v',false,'search_path=pg_catalog, hon',false),
+    ('hon.hq_prospect_stages_json()','6d7dc426a6f2da05d9cda12d8cbb7447','s',false,'search_path=pg_catalog, hon',false),
+    ('hon.move_hq_prospect_stage(text,uuid,jsonb,uuid)','7539475336f01b70bb43c07051df45e0','v',true,'search_path=pg_catalog, hon',true),
+    ('hon.read_hq_prospect_board(text)','c5c05ad2f9b0342fe108be6472e89023','v',true,'search_path=pg_catalog, hon',true),
+    ('hon.save_hq_prospect_stages(text,jsonb,uuid)','df5bc5dc3c99f17536298f7697921f40','v',true,'search_path=pg_catalog, hon',true)) x(f,t,c,d,s,r) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c AND p.prosecdef=d
+        AND p.proconfig IS NOT DISTINCT FROM ARRAY[s])
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
+      OR (EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_communication_worker') AND has_function_privilege('hon_communication_worker',f::regprocedure,'EXECUTE'))
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee=0) THEN
+      RAISE EXCEPTION 'HQ prospect pipeline function body/posture drift: %',f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('hq_prospect_stage_defaults','guard_hq_prospect_stage','guard_hq_prospect_pipeline','hq_prospect_board_claim','hq_prospect_stages_json','hq_prospect_card_json','read_hq_prospect_board','move_hq_prospect_stage','save_hq_prospect_stages'))<>9 THEN
+    RAISE EXCEPTION 'Unexpected HQ prospect pipeline overload'; END IF;
+  FOREACH tb IN ARRAY ARRAY['hq_prospect_pipeline','hq_prospect_stages','hq_prospect_board_requests'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=('hon.'||tb)::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='hon' AND tablename=tb)
+      OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid=('hon.'||tb)::regclass AND a.grantee<>c.relowner)
+      OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid=('hon.'||tb)::regclass AND tgname='no_truncate' AND tgenabled='O' AND NOT tgisinternal) THEN
+      RAISE EXCEPTION 'Unsafe HQ prospect pipeline table: %',tb; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.hq_prospect_board_requests'::regclass AND tgname='immutable' AND tgfoid='hon.guard_hq_communication_evidence()'::regprocedure AND tgenabled='O')
+    OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.hq_prospect_stages'::regclass AND tgname='guarded' AND tgfoid='hon.guard_hq_prospect_stage()'::regprocedure AND tgenabled='O')
+    OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.hq_prospect_pipeline'::regclass AND tgname='guarded' AND tgfoid='hon.guard_hq_prospect_pipeline()'::regprocedure AND tgenabled='O')
+    OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.hq_prospects'::regclass AND tgname='stage_defaults' AND tgfoid='hon.hq_prospect_stage_defaults()'::regprocedure AND tgenabled='O') THEN
+    RAISE EXCEPTION 'HQ prospect pipeline triggers missing'; END IF;
+  IF (SELECT count(*) FROM pg_constraint WHERE conrelid='hon.hq_prospects'::regclass AND contype='c' AND convalidated AND (
+      (conname='hq_prospects_closed_outcome_check' AND md5(pg_get_constraintdef(oid))='d2bd69e744e291706083f78bb7755734') OR
+      (conname='hq_prospects_outcome_closed' AND md5(pg_get_constraintdef(oid))='6fdff134e66630a0340ba30185d3b505') OR
+      (conname='hq_prospects_stage_open' AND md5(pg_get_constraintdef(oid))='f8d8c56cd7eb089d4cef9184041b3adc')))<>3 THEN
+    RAISE EXCEPTION 'HQ prospect stage/outcome check drift'; END IF;
+END $$;
+-- End HQ prospect pipeline exact verification.
+-- School blast recipients read exact verification (0716)
+DO $$ BEGIN
+  IF to_regprocedure('hon.read_school_blast_recipients(text,uuid)') IS NULL
+    OR NOT has_function_privilege('hon_runtime','hon.read_school_blast_recipients(text,uuid)','EXECUTE')
+    OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+      WHERE p.oid='hon.read_school_blast_recipients(text,uuid)'::regprocedure AND a.grantee<>p.proowner
+        AND (a.is_grantable OR a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime'))) THEN
+    RAISE EXCEPTION 'Unsafe school blast recipients ACL'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles o ON o.oid=p.proowner WHERE p.oid='hon.read_school_blast_recipients(text,uuid)'::regprocedure
+      AND p.prosecdef AND (o.rolsuper OR o.rolbypassrls)
+      AND (length(p.prosrc)-length(replace(p.prosrc,'require_school_blast_actor(subject,''marketing.blast.read'')','')))
+        /length('require_school_blast_actor(subject,''marketing.blast.read'')')=2
+      AND position('x.organization_id=org AND x.school_id=school' IN p.prosrc)>0 AND position('LIMIT 2000' IN p.prosrc)>0) THEN
+    RAISE EXCEPTION 'School blast recipients read drift'; END IF;
+END $$;
+-- End school blast recipients read exact verification.
