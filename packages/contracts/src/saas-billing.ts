@@ -134,6 +134,8 @@ export const SAAS_COMMANDS = {
   openSupportCase: 'hq-support-case-open',
   addSupportNote: 'hq-support-case-note',
   changeSupportCase: 'hq-support-case-change',
+  // 0713: HQ reply the school sees.
+  replySupportCase: 'hq-support-case-reply',
   // M1 (0252): HQ marketing campaigns; same values as HQ_MARKETING_COMMANDS.
   createMarketingCampaign: 'hq-marketing-campaign-create',
   updateMarketingCampaign: 'hq-marketing-campaign-update',
@@ -167,6 +169,11 @@ export const SAAS_COMMANDS = {
   createHqMessage: 'hq-message-create',
   queueHqMessage: 'hq-message-queue',
   cancelHqMessage: 'hq-message-cancel',
+  // HB1 (0712): HQ blasts; same values as HQ_BLAST_COMMANDS.
+  saveHqBlast: 'hq-blast-save',
+  sendHqBlast: 'hq-blast-send',
+  cancelHqBlast: 'hq-blast-cancel',
+  saveHqBlastTemplate: 'hq-blast-template-save',
   startMyHqPhone: 'hq-contact-phone-start',
   setMyHqTexting: 'hq-contact-texting',
   removeMyHqPhone: 'hq-contact-phone-remove',

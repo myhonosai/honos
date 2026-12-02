@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "6007bb12c5f695a07e2e008f4d720aae8df6a7017848a976841e9489e9f640b4",
+  "chainSha256": "2d651107c994c047c4c2f25c971d237fec4d32e52461ff6c1e7b9c5d846edb6c",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1117,6 +1117,18 @@
     {
       "file": "0710_hon_os_open_signup_and_trials.sql",
       "sha256": "09c50f7e5b93ed2b6074c3d3f5535994cfdff7e3521f272caf27a8f65d4a38d7"
+    },
+    {
+      "file": "0712_hq_blasts.sql",
+      "sha256": "c78a9d654a9337549ee3a5a3b4519da73fc6ae744aade685c89b838a9994a739"
+    },
+    {
+      "file": "0713_school_support_hq_replies.sql",
+      "sha256": "9da74910697e76c989409d4e64537107b9114035a0d9d0f3871561d246732a32"
+    },
+    {
+      "file": "0714_family_invitation_email.sql",
+      "sha256": "ed1a4a5de56591464f5e4adbb4ce075b8912c899ac94cc70de7b906de0f87310"
     },
     {
       "file": "0715_hq_prospect_pipeline.sql",
