@@ -6,6 +6,7 @@ Nothing here is deployed. Creating the service is a deploy and needs David's exp
 
 1. The site's domain (for example `honos.ai` or `www.…`), and the app's public address that "Start a new school" and "Sign in" should open (`HON_WEBSITE_APP_URL`).
 2. Whether to go live indexable (`HON_WEBSITE_INDEXABLE=1`) or keep a hidden preview first (leave it unset).
+   At launch, set `HON_WEBSITE_SIGNUP_OPEN=1` and redeploy so the buttons say "Start a new school" and open the app's sign-up page again (decided 2026-11-28: "See founder pricing" until then).
 3. OK to create the Render static site (check Render's current static-site pricing on the workspace plan).
 
 ## Render static site
@@ -31,6 +32,8 @@ Add to `render.yaml` under `services:` only with that OK, then turn Auto Sync ba
         sync: false          # the app's public origin, e.g. https://app.<domain>
       - key: HON_WEBSITE_INDEXABLE
         sync: false          # "1" only when David approves going live
+      - key: HON_WEBSITE_SIGNUP_OPEN
+        sync: false          # "1" at launch; until then sign-up buttons say "See founder pricing" (scripts/signup.mjs)
     headers:
       - path: /*
         name: Content-Security-Policy

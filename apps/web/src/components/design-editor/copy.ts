@@ -1,4 +1,5 @@
 import type { CreativeDesignFont, CreativeDesignSizeCode } from '@hon/contracts';
+import { DESIGN_FONTS } from './fonts';
 
 const en = {
   hqTitle: 'Designs for HON', hqIntro: 'Make flyers, posters and social graphics to market HON OS. Drag things around, click to change them, and download when you are done. Nothing here costs anything or uses AI.',
@@ -29,14 +30,18 @@ const en = {
   units: 'Sizes are in points (72 per inch).', pixels: 'Sizes are in pixels.',
   addQr: 'QR code', kindQr: 'QR code', qrData: 'Link or text in the code', qrHint: 'Up to 200 plain characters. Test-scan it with a phone before printing.', qrBackground: 'Light square behind the code',
   downloadPdf: 'Download print PDF', pdfNote: 'Print PDF: 300 dpi with 1/8 inch bleed and trim marks.', schoolColor: 'School color', addContact: 'Contact line',
-  startFrom: 'Start from', blank: 'Blank page', tplTrial: 'Free trial class', tplOpenHouse: 'Open house', tplCamp: 'Summer camp', tplPromotion: 'Belt promotion', tplSchedule: 'Class schedule',
-  tTrialHead: 'FREE TRIAL CLASS', tTrialSub: 'Kids, teens and adults. No experience needed.', tTrialCta: 'Book your first class today',
-  tOpenHead: 'OPEN HOUSE', tOpenSub: 'Saturday, 10 AM to 2 PM', tOpenBody: 'Free mini classes · Meet the instructors · Family fun',
-  tCampHead: 'SUMMER CAMP', tCampSub: 'Ages 6 to 12 · Weekly sessions', tCampBody: 'Martial arts · Games · Confidence · Friends',
-  tPromoHead: 'BELT PROMOTION', tPromoSub: 'Congratulations to every student testing this month!', tPromoBody: 'Date · Time · Place',
-  tSchedHead: 'CLASS SCHEDULE', tSchedBody: 'Mon & Wed  4:30 PM  Little Dragons\nMon & Wed  5:30 PM  Kids\nTue & Thu  6:30 PM  Teens & Adults\nSaturday  10:00 AM  Open mat',
-  tContact: 'Your school · phone · website', tBack: 'Thank you for training with us!',
+  aiTitle: 'Describe your design', aiIntro: 'Tell Marcus what it is for. He suggests up to three finished options from your words.',
+  aiPlaceholder: 'Summer camp, kids 5 to 12, July 7 to 11, $199 a week, sign up by June 20', aiAsk: 'Ask Marcus', aiWorking: 'Marcus is working…',
+  aiOptions: 'Options from Marcus', aiOff: 'AI design is not switched on yet. Nothing is sent. Pick a template below instead.',
+  aiForbidden: 'AI design needs design access and Marcus on your account, and the Complete plan. Pick a template below instead.',
+  aiStopped: 'AI help is paused or not available for this school right now. Nothing was sent.', aiInvalid: 'Describe the design in up to 600 characters.',
+  aiRejected: 'The answer was not a usable design, so nothing changed. Try saying it a little differently.',
+  aiFailed: 'Marcus could not make this. Try again, or pick a template below.', aiBusy: 'That request is still being handled. Wait a moment before trying again.',
+  aiCost: 'Each design uses {n} creative credits. You have {left}.', aiIncluded: 'Included in your plan\'s AI for now.', aiNoCredits: 'Not enough creative credits for an AI design. Nothing was sent.',
+  aiUnknown: 'The answer did not come back. It is held for HON to check and is never sent again.',
+  startFrom: 'Start from', blank: 'Blank page', checkOffers: 'Check dates, prices and offers before you print or post.',
   photosLoading: 'Photos are still loading. Try the download again in a moment.',
+  fontsFallback: 'A font could not load, so the download uses a similar standard font. Try again for the exact font.',
 };
 export type DesignKey = keyof typeof en;
 
@@ -69,14 +74,18 @@ const ko: Record<DesignKey, string> = {
   units: '크기 단위는 포인트(1인치 = 72)입니다.', pixels: '크기 단위는 픽셀입니다.',
   addQr: 'QR 코드', kindQr: 'QR 코드', qrData: '코드에 넣을 링크나 글', qrHint: '일반 문자 200자까지. 인쇄 전에 휴대폰으로 스캔해 보세요.', qrBackground: '코드 뒤 밝은 사각형',
   downloadPdf: '인쇄용 PDF 내려받기', pdfNote: '인쇄용 PDF: 300dpi, 1/8인치 재단 여백과 재단선 포함.', schoolColor: '학교 색상', addContact: '연락처 줄',
-  startFrom: '시작 방법', blank: '빈 페이지', tplTrial: '무료 체험 수업', tplOpenHouse: '오픈 하우스', tplCamp: '여름 캠프', tplPromotion: '띠 승급', tplSchedule: '수업 시간표',
-  tTrialHead: '무료 체험 수업', tTrialSub: '어린이, 청소년, 성인. 경험이 없어도 됩니다.', tTrialCta: '오늘 첫 수업을 예약하세요',
-  tOpenHead: '오픈 하우스', tOpenSub: '토요일 오전 10시 ~ 오후 2시', tOpenBody: '무료 미니 수업 · 사범님 만나기 · 가족 행사',
-  tCampHead: '여름 캠프', tCampSub: '6~12세 · 주간 프로그램', tCampBody: '무술 · 게임 · 자신감 · 친구',
-  tPromoHead: '띠 승급 심사', tPromoSub: '이번 달 심사를 보는 모든 수련생을 축하합니다!', tPromoBody: '날짜 · 시간 · 장소',
-  tSchedHead: '수업 시간표', tSchedBody: '월·수  오후 4:30  리틀 드래곤\n월·수  오후 5:30  어린이\n화·목  오후 6:30  청소년·성인\n토요일  오전 10:00  자유 수련',
-  tContact: '학교 이름 · 전화 · 웹사이트', tBack: '함께 수련해 주셔서 감사합니다!',
+  aiTitle: '디자인 설명하기', aiIntro: '무엇을 위한 디자인인지 Marcus에게 알려 주세요. 적어 주신 내용으로 완성된 안을 최대 세 개 제안합니다.',
+  aiPlaceholder: '여름 캠프, 5~12세, 7월 7일~11일, 주당 $199, 6월 20일까지 신청', aiAsk: 'Marcus에게 요청', aiWorking: 'Marcus가 만드는 중…',
+  aiOptions: 'Marcus의 제안', aiOff: 'AI 디자인이 아직 켜지지 않았습니다. 아무것도 보내지 않습니다. 아래에서 템플릿을 고르세요.',
+  aiForbidden: 'AI 디자인에는 디자인 권한, 계정의 Marcus, Complete 요금제가 필요합니다. 아래에서 템플릿을 고르세요.',
+  aiStopped: '지금은 이 학교에서 AI 도움이 일시 중지되었거나 사용할 수 없습니다. 아무것도 보내지 않았습니다.', aiInvalid: '디자인을 600자 이내로 설명해 주세요.',
+  aiRejected: '쓸 수 있는 디자인이 아니어서 아무것도 바뀌지 않았습니다. 조금 다르게 말해 보세요.',
+  aiFailed: 'Marcus가 만들지 못했습니다. 다시 시도하거나 아래에서 템플릿을 고르세요.', aiBusy: '요청을 아직 처리하고 있습니다. 잠시 후 다시 시도하세요.',
+  aiCost: '디자인 하나에 크리에이티브 크레딧 {n}개를 씁니다. 남은 크레딧: {left}개.', aiIncluded: '지금은 요금제의 AI에 포함되어 있습니다.', aiNoCredits: 'AI 디자인에 쓸 크리에이티브 크레딧이 부족합니다. 아무것도 보내지 않았습니다.',
+  aiUnknown: '답이 돌아오지 않았습니다. HON이 확인할 때까지 보관되며 다시 보내지 않습니다.',
+  startFrom: '시작 방법', blank: '빈 페이지', checkOffers: '인쇄하거나 게시하기 전에 날짜, 가격, 혜택을 확인하세요.',
   photosLoading: '사진을 아직 불러오는 중입니다. 잠시 후 다시 내려받으세요.',
+  fontsFallback: '글꼴을 불러오지 못해 비슷한 기본 글꼴로 내려받았습니다. 정확한 글꼴은 다시 시도하세요.',
 };
 const es: Record<DesignKey, string> = {
   hqTitle: 'Diseños para HON', hqIntro: 'Crea volantes, carteles y gráficos sociales para promocionar HON OS. Arrastra, haz clic para cambiar y descarga cuando termines. Aquí nada cuesta ni usa IA.',
@@ -107,14 +116,18 @@ const es: Record<DesignKey, string> = {
   units: 'Las medidas están en puntos (72 por pulgada).', pixels: 'Las medidas están en píxeles.',
   addQr: 'Código QR', kindQr: 'Código QR', qrData: 'Enlace o texto del código', qrHint: 'Hasta 200 caracteres simples. Escanéalo con un teléfono antes de imprimir.', qrBackground: 'Cuadro claro detrás del código',
   downloadPdf: 'Descargar PDF para imprenta', pdfNote: 'PDF para imprenta: 300 ppp con 1/8 de pulgada de sangrado y marcas de corte.', schoolColor: 'Color de la escuela', addContact: 'Línea de contacto',
-  startFrom: 'Empezar con', blank: 'Página en blanco', tplTrial: 'Clase de prueba gratis', tplOpenHouse: 'Puertas abiertas', tplCamp: 'Campamento de verano', tplPromotion: 'Promoción de cinturón', tplSchedule: 'Horario de clases',
-  tTrialHead: 'CLASE DE PRUEBA GRATIS', tTrialSub: 'Niños, adolescentes y adultos. No se necesita experiencia.', tTrialCta: 'Reserva tu primera clase hoy',
-  tOpenHead: 'PUERTAS ABIERTAS', tOpenSub: 'Sábado, de 10 AM a 2 PM', tOpenBody: 'Mini clases gratis · Conoce a los instructores · Diversión en familia',
-  tCampHead: 'CAMPAMENTO DE VERANO', tCampSub: 'De 6 a 12 años · Sesiones semanales', tCampBody: 'Artes marciales · Juegos · Confianza · Amigos',
-  tPromoHead: 'PROMOCIÓN DE CINTURÓN', tPromoSub: '¡Felicidades a todos los alumnos que presentan examen este mes!', tPromoBody: 'Fecha · Hora · Lugar',
-  tSchedHead: 'HORARIO DE CLASES', tSchedBody: 'Lun y Mié  4:30 PM  Pequeños dragones\nLun y Mié  5:30 PM  Niños\nMar y Jue  6:30 PM  Adolescentes y adultos\nSábado  10:00 AM  Práctica libre',
-  tContact: 'Tu escuela · teléfono · sitio web', tBack: '¡Gracias por entrenar con nosotros!',
+  aiTitle: 'Describe tu diseño', aiIntro: 'Dile a Marcus para qué es. Te sugiere hasta tres opciones terminadas con tus palabras.',
+  aiPlaceholder: 'Campamento de verano, niños de 5 a 12, del 7 al 11 de julio, $199 por semana, inscríbete antes del 20 de junio', aiAsk: 'Pedir a Marcus', aiWorking: 'Marcus está trabajando…',
+  aiOptions: 'Opciones de Marcus', aiOff: 'El diseño con IA aún no está activado. No se envía nada. Elige una plantilla abajo.',
+  aiForbidden: 'El diseño con IA necesita acceso a diseños y a Marcus en tu cuenta, y el plan Complete. Elige una plantilla abajo.',
+  aiStopped: 'La ayuda de IA está en pausa o no está disponible para esta escuela ahora. No se envió nada.', aiInvalid: 'Describe el diseño en 600 caracteres como máximo.',
+  aiRejected: 'La respuesta no era un diseño utilizable, así que nada cambió. Intenta decirlo de otra forma.',
+  aiFailed: 'Marcus no pudo hacerlo. Inténtalo de nuevo o elige una plantilla abajo.', aiBusy: 'Esa solicitud aún se está procesando. Espera un momento antes de volver a intentarlo.',
+  aiCost: 'Cada diseño usa {n} créditos creativos. Tienes {left}.', aiIncluded: 'Por ahora está incluido en la IA de tu plan.', aiNoCredits: 'No hay suficientes créditos creativos para un diseño con IA. No se envió nada.',
+  aiUnknown: 'La respuesta no volvió. Queda guardada para que HON la revise y nunca se vuelve a enviar.',
+  startFrom: 'Empezar con', blank: 'Página en blanco', checkOffers: 'Revisa fechas, precios y ofertas antes de imprimir o publicar.',
   photosLoading: 'Las fotos aún se están cargando. Intenta la descarga de nuevo en un momento.',
+  fontsFallback: 'Una fuente no se pudo cargar, así que la descarga usa una fuente estándar parecida. Inténtalo de nuevo para la fuente exacta.',
 };
 const ALL: Record<string, Record<DesignKey, string>> = { en, ko, es };
 
@@ -139,4 +152,6 @@ const SIZE_MEASURE: Record<CreativeDesignSizeCode, string> = {
 };
 export function sizeName(language: string, code: CreativeDesignSizeCode): string { return (SIZE_NAMES[language.slice(0, 2)] ?? SIZE_NAMES.en!)[code]; }
 export function sizeMeasure(code: CreativeDesignSizeCode): string { return SIZE_MEASURE[code]; }
-export const FONT_NAMES: Record<CreativeDesignFont, string> = { SANS: 'Sans', SERIF: 'Serif', DISPLAY: 'Display', ROUNDED: 'Rounded', HANDWRITING: 'Handwriting', MONO: 'Typewriter' };
+/** Font names are the fonts' own names, the same in every language. */
+export const FONT_NAMES: Readonly<Record<CreativeDesignFont, string>> =
+  Object.fromEntries(Object.entries(DESIGN_FONTS).map(([k, f]) => [k, f.name])) as Record<CreativeDesignFont, string>;

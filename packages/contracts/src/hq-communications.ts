@@ -4,7 +4,10 @@
 import { championsDrift as drift, championsExactKeys as exactKeys, championsInvalid as invalid, championsIsInt as isInt,
   championsIsTimestamp as isTimestamp, championsIsUuid as isUuid, championsNullable as nullable, championsRecord as record } from './champions-club.js';
 
-export const HQ_MESSAGE_PURPOSES = ['SUPPORT', 'BILLING', 'ONBOARDING', 'ACCOUNT'] as const;
+/** Every purpose an HQ message may carry. ANNOUNCEMENT (0712) is the HQ owner's, for blasts only. */
+export const HQ_MESSAGE_PURPOSES = ['SUPPORT', 'BILLING', 'ONBOARDING', 'ACCOUNT', 'ANNOUNCEMENT'] as const;
+/** The purposes a one-off HQ message (create_hq_message) may use. */
+export const HQ_ONE_OFF_PURPOSES = ['SUPPORT', 'BILLING', 'ONBOARDING', 'ACCOUNT'] as const;
 export const HQ_MESSAGE_CHANNELS = ['EMAIL', 'SMS'] as const;
 export const HQ_MESSAGE_STATUSES = ['DRAFT', 'QUEUED', 'CANCELLED'] as const;
 export const HQ_SENDER_A2P_STATES = ['NOT_REGISTERED', 'PENDING', 'REGISTERED_SERVICE', 'REGISTERED_MARKETING'] as const;
@@ -21,6 +24,7 @@ export const HQ_COMMUNICATION_COMMANDS = {
   queueMessage: 'hq-message-queue', cancelMessage: 'hq-message-cancel',
 } as const;
 export type HqMessagePurpose = typeof HQ_MESSAGE_PURPOSES[number];
+export type HqOneOffPurpose = typeof HQ_ONE_OFF_PURPOSES[number];
 export type HqMessageChannel = typeof HQ_MESSAGE_CHANNELS[number];
 export type HqMessageStatus = typeof HQ_MESSAGE_STATUSES[number];
 export type HqSenderA2pState = typeof HQ_SENDER_A2P_STATES[number];
@@ -49,7 +53,7 @@ export interface HqSenderSetInput {
   a2pState: HqSenderA2pState | null; mmsConverterConfirmed: true | null;
 }
 export interface HqMessageCreateInput {
-  organizationId: string; schoolId: string; purpose: HqMessagePurpose; channel: HqMessageChannel; content: string; supportCaseId: string | null;
+  organizationId: string; schoolId: string; purpose: HqOneOffPurpose; channel: HqMessageChannel; content: string; supportCaseId: string | null;
 }
 export interface HqMessageVersionInput { expectedVersion: number }
 
@@ -67,9 +71,9 @@ export function validateHqSenderSetInput(value: unknown): HqSenderSetInput {
 }
 export function validateHqMessageCreateInput(value: unknown): HqMessageCreateInput {
   const r = record(value, invalid); exactKeys(r, ['organizationId', 'schoolId', 'purpose', 'channel', 'content', 'supportCaseId'], invalid);
-  if (!has(HQ_MESSAGE_PURPOSES, r.purpose) || !has(HQ_MESSAGE_CHANNELS, r.channel)
+  if (!has(HQ_ONE_OFF_PURPOSES, r.purpose) || !has(HQ_MESSAGE_CHANNELS, r.channel)
     || !text(r.content, 1, hqMessageMaxLength(r.channel as HqMessageChannel))) invalid();
-  return { organizationId: uuid(r.organizationId), schoolId: uuid(r.schoolId), purpose: r.purpose as HqMessagePurpose,
+  return { organizationId: uuid(r.organizationId), schoolId: uuid(r.schoolId), purpose: r.purpose as HqOneOffPurpose,
     channel: r.channel as HqMessageChannel, content: r.content as string, supportCaseId: r.supportCaseId === null ? null : uuid(r.supportCaseId) };
 }
 export function validateHqMessageVersionInput(value: unknown): HqMessageVersionInput {
@@ -110,6 +114,8 @@ export interface HqMessage {
   purpose: HqMessagePurpose; channel: HqMessageChannel; content: string; supportCaseId: string | null; status: HqMessageStatus;
   recipientCount: number; createdBy: HqCommunicationPerson; createdAt: string; queuedAt: string | null; cancelledAt: string | null;
   updatedAt: string; version: number; deliverySummary: HqMessageDeliverySummary;
+  /** 0712: the email subject of a blast message (null for one-off messages and texts) and the blast it came from. */
+  subject: string | null; blastId: string | null;
 }
 export interface HqMessageDelivery {
   deliveryId: string; recipient: HqCommunicationPerson; status: typeof HQ_MESSAGE_DELIVERY_STATUSES[number];
@@ -149,14 +155,18 @@ function sender(value: unknown): HqCommunicationSender {
 function message(value: unknown): HqMessage {
   const m = record(value, drift);
   exactKeys(m, ['messageId', 'organizationId', 'organizationDisplayName', 'schoolId', 'schoolDisplayName', 'purpose', 'channel', 'content',
-    'supportCaseId', 'status', 'recipientCount', 'createdBy', 'createdAt', 'queuedAt', 'cancelledAt', 'updatedAt', 'version', 'deliverySummary'], drift);
+    'supportCaseId', 'status', 'recipientCount', 'createdBy', 'createdAt', 'queuedAt', 'cancelledAt', 'updatedAt', 'version', 'deliverySummary',
+    'subject', 'blastId'], drift);
   if (!isUuid(m.messageId) || !isUuid(m.organizationId) || !label(m.organizationDisplayName, 300) || !isUuid(m.schoolId) || !label(m.schoolDisplayName, 300)
     || !has(HQ_MESSAGE_PURPOSES, m.purpose) || !has(HQ_MESSAGE_CHANNELS, m.channel)
     || !text(m.content, 1, hqMessageMaxLength(m.channel as HqMessageChannel)) || !nullable(m.supportCaseId, isUuid)
     || !has(HQ_MESSAGE_STATUSES, m.status) || !isInt(m.recipientCount, 0, COUNT_MAX) || !isTimestamp(m.createdAt)
     || !nullable(m.queuedAt, isTimestamp) || !nullable(m.cancelledAt, isTimestamp) || !isTimestamp(m.updatedAt)
     || (m.status === 'CANCELLED') !== (m.cancelledAt !== null) || (m.status === 'QUEUED' && (m.queuedAt === null || (m.recipientCount as number) < 1))
-    || (m.status === 'DRAFT' && (m.queuedAt !== null || m.recipientCount !== 0)) || !isInt(m.version, 1, 999_999_999)) drift();
+    || (m.status === 'DRAFT' && (m.queuedAt !== null || m.recipientCount !== 0)) || !isInt(m.version, 1, 999_999_999)
+    || !nullable(m.blastId, isUuid) || (m.subject !== null && (!text(m.subject, 1, 300) || /[\t\n\r]/.test(m.subject as string)))
+    || (m.blastId === null && (m.subject !== null || m.purpose === 'ANNOUNCEMENT'))
+    || (m.blastId !== null && ((m.channel === 'EMAIL') !== (m.subject !== null) || !has(['ANNOUNCEMENT', 'SUPPORT', 'ONBOARDING'], m.purpose)))) drift();
   person(m.createdBy);
   const s = record(m.deliverySummary, drift); exactKeys(s, ['pending', 'accepted', 'delivered', 'suppressed', 'failed', 'unknown'], drift);
   if (Object.values(s).some((n) => !isInt(n, 0, COUNT_MAX))) drift();
@@ -344,4 +354,95 @@ export function validateHqRepliesView(value: unknown): HqRepliesView {
     if (a.receivedAt < b.receivedAt || (a.receivedAt === b.receivedAt && a.replyId <= b.replyId)) drift();
   }
   return r as unknown as HqRepliesView;
+}
+
+// ---------- 0704 HQ "Buy a number" (docs/architecture/HQ_TEXTING_NUMBER.md) ----------
+export const HQ_NUMBER_ORDER_STATUSES = ['BUYING', 'READY', 'FAILED'] as const;
+export type HqNumberOrderStatus = typeof HQ_NUMBER_ORDER_STATUSES[number];
+/** Human-command header values for the HQ number routes. */
+export const HQ_NUMBER_COMMANDS = { buy: 'hq-number-order-buy', finish: 'hq-number-order-finish' } as const;
+export interface HqAvailableNumber { phoneE164: string; locality: string | null; region: string | null; monthlyPriceMicrounits: number }
+export interface HqNumberSearchResult { status: 'READY' | 'SWITCHED_OFF'; numbers: HqAvailableNumber[] }
+export interface HqNumberOrder {
+  orderId: string; phoneE164: string; locality: string | null; region: string | null; monthlyPriceMicrounits: number; status: HqNumberOrderStatus;
+  numberSid: string | null; serviceSid: string | null; failureCode: string | null; senderId: string | null; requestedBy: HqCommunicationPerson;
+  requestedAt: string; finishedAt: string | null;
+  /** True while a run holds the order's lease (another Buy or Finish setup is refused until it ends). */
+  inProgress: boolean; version: number;
+}
+export interface HqNumberOrdersView { orders: HqNumberOrder[]; hasActiveSmsSender: boolean; provisioning: 'READY' | 'SWITCHED_OFF'; asOf: string }
+export interface HqNumberOrderReceipt { order: HqNumberOrder; replayed: boolean; sender: HqCommunicationSender | null }
+/** 0704 claim: the lease token for this run, or null when the order is already finished. */
+export interface HqNumberOrderClaim { order: HqNumberOrder; leaseToken: string | null }
+/** The buy body: the number and the monthly price the owner saw and confirmed (the API re-quotes it from Twilio). */
+export interface HqNumberBuyInput { phoneE164: string; monthlyPriceMicrounits: number }
+
+const NANP = /^\+1[2-9][0-9]{9}$/;
+const NUMBER_SID = /^PN[0-9a-f]{32}$/;
+const FAILURE = /^[A-Z_]{3,60}$/;
+const PRICE_MAX = 100_000_000;
+function availableNumber(value: unknown): HqAvailableNumber {
+  const n = record(value, drift); exactKeys(n, ['phoneE164', 'locality', 'region', 'monthlyPriceMicrounits'], drift);
+  if (typeof n.phoneE164 !== 'string' || !NANP.test(n.phoneE164) || !(n.locality === null || label(n.locality, 80))
+    || !(n.region === null || (typeof n.region === 'string' && /^[A-Z]{2}$/.test(n.region))) || !isInt(n.monthlyPriceMicrounits, 0, PRICE_MAX)) drift();
+  return n as unknown as HqAvailableNumber;
+}
+function numberOrder(value: unknown): HqNumberOrder {
+  const o = record(value, drift);
+  exactKeys(o, ['orderId', 'phoneE164', 'locality', 'region', 'monthlyPriceMicrounits', 'status', 'numberSid', 'serviceSid', 'failureCode', 'senderId',
+    'requestedBy', 'requestedAt', 'finishedAt', 'inProgress', 'version'], drift);
+  availableNumber({ phoneE164: o.phoneE164, locality: o.locality, region: o.region, monthlyPriceMicrounits: o.monthlyPriceMicrounits });
+  if (!isUuid(o.orderId) || !has(HQ_NUMBER_ORDER_STATUSES, o.status) || !isTimestamp(o.requestedAt) || !isInt(o.version, 1, 999_999_999)
+    || typeof o.inProgress !== 'boolean' || (o.inProgress && o.status !== 'BUYING')) drift();
+  const ready = o.status === 'READY', failed = o.status === 'FAILED', buying = o.status === 'BUYING';
+  if (ready && !(typeof o.numberSid === 'string' && NUMBER_SID.test(o.numberSid) && typeof o.serviceSid === 'string' && SERVICE_SID.test(o.serviceSid)
+    && o.failureCode === null && isUuid(o.senderId) && isTimestamp(o.finishedAt))) drift();
+  if (failed && !(o.numberSid === null && o.serviceSid === null && typeof o.failureCode === 'string' && FAILURE.test(o.failureCode)
+    && o.senderId === null && isTimestamp(o.finishedAt))) drift();
+  if (buying && !(o.numberSid === null && o.serviceSid === null && o.failureCode === null && o.senderId === null && o.finishedAt === null)) drift();
+  person(o.requestedBy);
+  return o as unknown as HqNumberOrder;
+}
+export function validateHqNumberSearchResult(value: unknown): HqNumberSearchResult {
+  const r = record(value, drift); exactKeys(r, ['status', 'numbers'], drift);
+  if (!has(['READY', 'SWITCHED_OFF'], r.status) || !Array.isArray(r.numbers) || r.numbers.length > 20 || (r.status === 'SWITCHED_OFF' && r.numbers.length)) drift();
+  (r.numbers as unknown[]).forEach(availableNumber);
+  return r as unknown as HqNumberSearchResult;
+}
+/** The database part of the orders view; the API adds `provisioning`. */
+export function validateHqNumberOrdersRead(value: unknown): Omit<HqNumberOrdersView, 'provisioning'> {
+  const r = record(value, drift); exactKeys(r, ['orders', 'hasActiveSmsSender', 'asOf'], drift);
+  if (!Array.isArray(r.orders) || r.orders.length > 10 || typeof r.hasActiveSmsSender !== 'boolean' || !isTimestamp(r.asOf)) drift();
+  const orders = (r.orders as unknown[]).map(numberOrder);
+  if (orders.filter((o) => o.status === 'BUYING').length > 1) drift();
+  return r as unknown as Omit<HqNumberOrdersView, 'provisioning'>;
+}
+export function validateHqNumberOrdersView(value: unknown): HqNumberOrdersView {
+  const r = record(value, drift);
+  if (!has(['READY', 'SWITCHED_OFF'], r.provisioning)) drift();
+  const { provisioning, ...rest } = r;
+  return { ...validateHqNumberOrdersRead(rest), provisioning } as HqNumberOrdersView;
+}
+export function validateHqNumberOrderReceipt(value: unknown): HqNumberOrderReceipt {
+  // start returns {order, replayed}; finish adds sender (null unless READY).
+  const r: Record<string, unknown> = { sender: null, ...record(value, drift) };
+  exactKeys(r, ['order', 'replayed', 'sender'], drift);
+  const order = numberOrder(r.order);
+  if (typeof r.replayed !== 'boolean') drift();
+  if (r.sender !== null) {
+    const s = sender(r.sender);
+    if (order.status !== 'READY' || s.channel !== 'SMS' || s.senderId !== order.senderId || s.smsServiceSid !== order.serviceSid || s.smsReplyNumber !== order.phoneE164) drift();
+  }
+  return r as unknown as HqNumberOrderReceipt;
+}
+export function validateHqNumberBuyInput(value: unknown): HqNumberBuyInput {
+  const r = record(value, invalid); exactKeys(r, ['phoneE164', 'monthlyPriceMicrounits'], invalid);
+  if (typeof r.phoneE164 !== 'string' || !NANP.test(r.phoneE164) || !isInt(r.monthlyPriceMicrounits, 0, PRICE_MAX)) invalid();
+  return r as unknown as HqNumberBuyInput;
+}
+export function validateHqNumberOrderClaim(value: unknown): HqNumberOrderClaim {
+  const r = record(value, drift); exactKeys(r, ['order', 'leaseToken'], drift);
+  const order = numberOrder(r.order);
+  if (order.status === 'BUYING' ? !(isUuid(r.leaseToken) && order.inProgress) : r.leaseToken !== null) drift();
+  return r as unknown as HqNumberOrderClaim;
 }

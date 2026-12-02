@@ -6179,7 +6179,8 @@ BEGIN
     ('hon.creative_design_color_ok(jsonb,boolean)','25562d81844c7b71eeb8ae2c8f5ff25b','i',false,'search_path=pg_catalog'),
     ('hon.creative_design_command_begin(text,text,jsonb,text,uuid,uuid)','02101624f41d5a8b7d5ee847311f1969','v',true,'search_path=pg_catalog, hon'),
     ('hon.creative_design_command_finish(uuid,text,text,uuid,integer,jsonb,jsonb,text,uuid,uuid,jsonb)','8865de247715009e8a7f5256c47c303b','v',true,'search_path=pg_catalog, hon'),
-    ('hon.creative_design_document_ok(jsonb,text)','be4157913744ee08dfb7585dc38433e0','i',false,'search_path=pg_catalog, hon'),
+    ('hon.creative_design_document_ok(jsonb,text)','2b26cb0c414b2cad8b47bd0d104827d5', -- 0703 designer fonts widen the font list
+    'i',false,'search_path=pg_catalog, hon'),
     ('hon.creative_design_name_ok(text)','ffebbe46ce672527f3c5c739cf0ff358','i',false,'search_path=pg_catalog'),
     ('hon.creative_design_num_ok(jsonb,numeric,numeric)','69805e649e72a08c1b5ecf39fdc38d3f','i',false,'search_path=pg_catalog'),
     ('hon.creative_design_room_check(uuid,uuid,text,uuid,boolean)','189b08c18cb7903e8177f617ab98a80e','v',true,'search_path=pg_catalog, hon'),
@@ -7524,7 +7525,8 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
       RAISE EXCEPTION 'Unsafe website AI creative credit table: %',t;
     END IF;
   END LOOP;
-  IF (SELECT array_agg(kind||'='||operation_code ORDER BY kind) FROM hon.ai_text_creative_billing) IS DISTINCT FROM ARRAY['WEBSITE_EDIT=website.edit'] THEN
+  -- 0706 adds DESIGN_DRAFT -> design.generate (owner decision 2026-11-28: AI designs on creative credits).
+  IF (SELECT array_agg(kind||'='||operation_code ORDER BY kind) FROM hon.ai_text_creative_billing) IS DISTINCT FROM ARRAY['DESIGN_DRAFT=design.generate','WEBSITE_EDIT=website.edit'] THEN
     RAISE EXCEPTION 'Website AI creative billing registry changed';
   END IF;
   IF (SELECT count(*) FROM pg_trigger t WHERE t.tgenabled='O' AND (t.tgrelid, t.tgname, t.tgfoid) IN (
@@ -7709,6 +7711,37 @@ BEGIN
     RAISE EXCEPTION 'HQ inbound text outcome check drift'; END IF;
 END $$;
 -- End HQ inbound owner replies exact verification.
+
+-- HQ number orders exact verification (0704): the runtime may run the HQ owner's read and three commands only; the worker
+-- none; the order table is forced-RLS, policy-free, grant-free, never deleted; only a BUYING row changes (lease or finish).
+DO $$ DECLARE f text; t text; c text; d boolean; r boolean;
+BEGIN
+  FOR f,t,c,d,r IN SELECT * FROM (VALUES
+    ('hon.guard_hq_number_order()','3c6c0369b3d52a0309aa0ca8723e80b2','v',false,false),
+    ('hon.hq_number_order_json(hon.hq_number_orders)','941e8b735f43b808929bab46c4ba5d2b','s',false,false),
+    ('hon.start_hq_number_order(text,jsonb,uuid)','ee66b575244bdc0b73b12990d431fc1e','v',true,true),
+    ('hon.claim_hq_number_order(text,uuid)','027693cbbe6196a177d5476e3400ef91','v',true,true),
+    ('hon.finish_hq_number_order(text,uuid,jsonb)','f9b2bc0db5541aad6652e2fea176e068','v',true,true),
+    ('hon.read_hq_number_orders(text)','3743bde21a96b88792f037f5e43034ed','v',true,true)) x(f,t,c,d,r) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c AND p.prosecdef=d
+        AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'])
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
+      OR (EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_communication_worker') AND has_function_privilege('hon_communication_worker',f::regprocedure,'EXECUTE'))
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee=0) THEN
+      RAISE EXCEPTION 'HQ number order function drift: %',f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace
+      AND proname IN ('guard_hq_number_order','hq_number_order_json','start_hq_number_order','claim_hq_number_order','finish_hq_number_order','read_hq_number_orders'))<>6 THEN
+    RAISE EXCEPTION 'Unexpected HQ number order overload'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid='hon.hq_number_orders'::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='hon' AND tablename='hq_number_orders')
+    OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid='hon.hq_number_orders'::regclass AND a.grantee<>c.relowner)
+    OR (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.hq_number_orders'::regclass AND tgfoid='hon.guard_hq_number_order()'::regprocedure
+      AND tgenabled='O' AND NOT tgisinternal AND tgname IN ('guarded','no_truncate'))<>2
+    OR NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='hon' AND indexname='hq_number_orders_one_buying') THEN
+    RAISE EXCEPTION 'Unsafe HQ number order table'; END IF;
+END $$;
+-- End HQ number orders exact verification.
 -- School plan features exact verification (0699)
 DO $$ BEGIN
   IF to_regprocedure('hon.read_school_plan_features(text,uuid)') IS NULL OR to_regprocedure('hon.school_plan_features(uuid,uuid)') IS NULL
@@ -7725,6 +7758,181 @@ DO $$ BEGIN
     RAISE EXCEPTION 'School plan features read drift'; END IF;
 END $$;
 -- End school plan features exact verification.
+
+-- Design AI draft exact verification (0705): the DESIGN_DRAFT kind row on the shared AI text proposals (0550), the closed
+-- brief, word and draft shapes, the private actor, facts and view helpers, and the seven runtime entry points.
+DO $$ DECLARE f record; safe boolean; BEGIN
+  FOR f IN SELECT * FROM (VALUES
+('hon.begin_design_draft(text,jsonb,uuid)',true,true,'search_path=pg_catalog, hon','c4ae16b981a132960344fba072dd6e38987ef69d3a5643c8aaaac7c6277f4402'),
+('hon.close_design_draft(text,uuid,text)',true,true,'search_path=pg_catalog, hon','aa68d2d0be492b81683b47538d3b5a69da385d258de61ca98e5fc3a7809570e8'),
+('hon.design_draft_ai_actor(text)',true,false,'search_path=pg_catalog, hon','d609e9b3381bdd7e0e4799564d3ec2b6b31865528268219effa00ce2a3ba5b7b'),
+('hon.design_draft_brief_ok(jsonb)',false,false,'search_path=pg_catalog, hon','37776a7f6c1b2ffd4c6a123acd8dbf27db2e05c05c08eb74cd7e08b0802cad7c'),
+('hon.design_draft_facts(jsonb)',true,false,'search_path=pg_catalog, hon','7fb871cd60f901872e7e23faad6b2b954472a7a261dfa6a5bad257a1241b4ac6'),
+('hon.design_draft_ok(jsonb)',false,false,'search_path=pg_catalog, hon','a3ac8db0cc260bf596bce31df7d3f209481a8488d24b5e6d2da4189d9039b0a0'),
+('hon.design_draft_view(uuid,uuid)',true,false,'search_path=pg_catalog, hon','d0cc3c3e8129d3267b323fb094345b7b7957dfc5ae02402867c49dcd9fe69c79'),
+('hon.design_draft_word_ok(jsonb,integer,integer,boolean)',false,false,'search_path=pg_catalog, hon','f60c69967e1ce11214acac305319117187662ca3f7c4b542cc7c1c1948c060b3'),
+('hon.fail_design_draft(text,uuid,text,text)',true,true,'search_path=pg_catalog, hon','7fe6b1ceb01a7252429bd97be3525fc75f15377bd2e02ff38723cfcedac6bdda'),
+('hon.plan_design_draft(text,uuid)',true,true,'search_path=pg_catalog, hon','8e2ab95e5dd0f3538c4df532d554361ce5f3c1223c332422c39a10acc1acdb8c'),
+('hon.prepare_design_draft(text,uuid,uuid,boolean)',true,true,'search_path=pg_catalog, hon','7d1653ab20956c647848b6df880b45769eed47561c90a920170114a56f853861'),
+('hon.read_design_drafts(text,uuid)',true,true,'search_path=pg_catalog, hon','16a204cfbea9945b56586dba9969c4c40d7beeb25f8a3cb01d90519795069530'),
+('hon.record_design_draft(text,uuid,jsonb)',true,true,'search_path=pg_catalog, hon','558537449e7176bd1b4e486eb5917e0d2c1de21f9b39a0b186ff2fd2c13b0b82'))
+ e(signature,definer,runtime_allowed,config,body_hash) LOOP
+    SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
+      AND (NOT f.definer OR owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
+      AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR NOT f.runtime_allowed OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure;
+    IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe design AI draft function: %',f.signature; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM hon.ai_text_kinds k WHERE k.kind='DESIGN_DRAFT' AND k.agent_key='marcus' AND k.task_class='DRAFT_MARKETING'
+      AND k.input_budget=6000 AND k.output_budget=3000 AND k.max_cost_microunits=40000 AND k.max_result_bytes=8192
+      AND k.caller='HUMAN_UI' AND k.subject_type='SCHOOL' AND k.usage_agent='DESIGN_DRAFT') THEN
+    RAISE EXCEPTION 'Design AI draft kind row missing or changed';
+  END IF;
+END $$;
+-- End design AI draft exact verification.
+
+-- Design AI creative credits exact verification (0706): the runtime read of the next AI design's price. The registry row
+-- (DESIGN_DRAFT -> design.generate) is checked in the 0690 section above.
+DO $$ DECLARE safe boolean; BEGIN
+  SELECT p.prosecdef AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)
+    AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')
+    AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')='14e208f0fcdaf966477465da35ada862cc17e516686af948fce96c0fe0139979'
+    AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+    AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+      WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+  INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid='hon.read_design_draft_price(text)'::regprocedure;
+  IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe design AI price read'; END IF;
+END $$;
+-- End design AI creative credits exact verification.
+
+-- School plan upgrade exact verification (0707)
+DO $$ BEGIN
+  IF to_regprocedure('hon.read_saas_school_price_schedules(text,uuid)') IS NULL
+    OR NOT has_function_privilege('hon_runtime','hon.read_saas_school_price_schedules(text,uuid)','EXECUTE')
+    OR has_function_privilege('hon_runtime','hon.saas_price_content(uuid,uuid)','EXECUTE')
+    OR has_function_privilege('hon_runtime','hon.school_plan_features(uuid,uuid)','EXECUTE')
+    OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+      WHERE p.oid IN ('hon.read_saas_school_price_schedules(text,uuid)'::regprocedure,'hon.saas_price_content(uuid,uuid)'::regprocedure,
+        'hon.school_plan_features(uuid,uuid)'::regprocedure)
+        AND a.grantee<>p.proowner AND a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime')) THEN
+    RAISE EXCEPTION 'Unsafe school plan upgrade ACL'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid='hon.read_saas_school_price_schedules(text,uuid)'::regprocedure AND p.prosecdef
+      AND position('require_saas_school_purchaser' IN p.prosrc)>0 AND position('''PUBLISHED''' IN p.prosrc)>0)
+    OR NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid='hon.school_plan_features(uuid,uuid)'::regprocedure AND NOT p.prosecdef
+      AND position('PAYMENT_ACTIVATED' IN p.prosrc)>0 AND position('hq_school_plan_current' IN p.prosrc)>0)
+    OR NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid='hon.saas_price_content(uuid,uuid)'::regprocedure AND NOT p.prosecdef
+      AND position('display_name=o.display_name' IN p.prosrc)>0) THEN
+    RAISE EXCEPTION 'School plan upgrade drift'; END IF;
+END $$;
+-- End school plan upgrade exact verification.
+
+-- Open sign-up and trials exact verification (0710): the HQ program switch and its read, plus the forced-RLS history table.
+DO $$ DECLARE safe boolean; f record; BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid='hon.hon_os_program_versions'::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+    OR has_table_privilege('hon_runtime','hon.hon_os_program_versions','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN
+    RAISE EXCEPTION 'Unsafe HON OS program versions table'; END IF;
+  FOR f IN SELECT * FROM (VALUES
+    ('hon.set_hon_os_programs(text,jsonb,uuid,uuid,uuid)','cfa6fa02d124f2df938eb72b2ca27aa1e945ff906159b9893efcc9d990da270b'),
+    ('hon.read_hon_os_programs(text)','6b7778d852581612f7c7e31fdebd9527f29b1d5d3be53d0490514d7136a278df')) e(signature,body_hash) LOOP
+    SELECT p.prosecdef AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)
+      AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
+      AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure;
+    IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe HON OS program function: %',f.signature; END IF;
+  END LOOP;
+END $$;
+-- End open sign-up and trials exact verification.
+-- HQ blasts exact verification (0712): the runtime runs three HQ-owner commands and four reads, the communication worker
+-- claims HQ deliveries; the five blast tables are forced-RLS, policy-free and grant-free; hq_messages gains ANNOUNCEMENT and the blast shape.
+DO $$ DECLARE f text; t text; c text; d boolean; s text; r boolean; w boolean; tb text;
+BEGIN
+  FOR f,t,c,d,s,r,w IN SELECT * FROM (VALUES
+    ('hon.cancel_hq_blast(text,jsonb,uuid,uuid,uuid)','ed563529a8c410eb3b4566ee89d672eb','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.claim_hq_message_deliveries(text[],integer,integer)','ff8dfc30ad4e6bf8fb267439de5b68b1','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.guard_hq_blast()','7c8045d42f90ae062e09a9734971eb44','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.guard_hq_blast_template()','32b5e9039da7f0b18050be4d7454a876','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_blast_args_ok(uuid,uuid,uuid)','172c34bf00025f62d012fda59ca3835e','i',false,'search_path=pg_catalog',false,false),
+    ('hon.hq_blast_audience_ok(jsonb)','8d22c08dbaa5bf8e84ff7606842d2d62','i',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_blast_claim(uuid,uuid,text,text)','b69bf7be7a01762cc2174239de4e753c','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_blast_day_ok(jsonb)','a45aa83ecec700df377621eb8492b766','i',false,'search_path=pg_catalog',false,false),
+    ('hon.hq_blast_fill(text,text,text)','c275d232114ba7bb3f3f0673193a7e00','i',false,'search_path=pg_catalog',false,false),
+    ('hon.hq_blast_json(hon.hq_blasts)','450c5f67c05beb594aa43da36b4e49ec','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_blast_line_ok(jsonb,integer)','2b9beb7ba2da4156877940e71bf9240d','i',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_blast_record(uuid,uuid,uuid,uuid,text,text,text,hon.hq_blasts,jsonb,timestamp with time zone)','f6a2e4d971d691117cc61ed8c8e5aa1e','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_blast_resolve(jsonb,text)','a7232b1e6e9455b6d83672dd82aeea92','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_blast_results_json(uuid)','1ba11fa1b2bcf86e2cc01ba66a637031','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_blast_strings_ok(jsonb,integer,text)','bf888b8b1a137cd6f34307d84fd3c807','i',false,'search_path=pg_catalog',false,false),
+    ('hon.hq_blast_template_json(hon.hq_blast_templates)','8f06007c28927f742cde8ca2146efcf5','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_blast_text_ok(jsonb,integer,integer)','6d3729ab1cc4a3721763b3b8917486f2','i',false,'search_path=pg_catalog',false,false),
+    ('hon.hq_communication_is_owner(uuid)','b31d58fb31534fd6d1704f454081a31c','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_communication_purposes(uuid)','196be9bdacca39c7517517e16151de37','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_message_json(hon.hq_messages)','55434ef378f2525095e5d16337c9cbba','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.read_hq_blast(text,uuid)','c34c3ba924b4cf37594616516bb47728','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.read_hq_blast_audience(text,uuid)','690c0b6ce4aac23cc6d1d1c9ba99eaad','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.read_hq_blast_options(text,text)','016b8519a86772701cecdef080b07468','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.read_hq_blast_templates(text)','1134f72cee3343953abbc7e76b47267f','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.read_hq_blasts(text)','b6e91a131c0bd844325ebe587e72003e','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.record_hq_blast_engagement(text,text,text,uuid,text,timestamp with time zone)','1b855c81e0230c066c55287042bc3594','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.save_hq_blast(text,jsonb,uuid,uuid,uuid)','b27b25f73629618f88dba04fb7f0e113','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.save_hq_blast_template(text,jsonb,uuid,uuid,uuid)','5182071c253d4f843c6a15a1421c2ce7','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.send_hq_blast(text,jsonb,uuid,uuid,uuid)','8223b8584ee36c8ce07e495a949bfb02','v',true,'search_path=pg_catalog, hon',true,false)) x(f,t,c,d,s,r,w) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c AND p.prosecdef=d
+        AND p.proconfig IS NOT DISTINCT FROM ARRAY[s])
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
+      OR (EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_communication_worker') AND has_function_privilege('hon_communication_worker',f::regprocedure,'EXECUTE')<>w)
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee=0) THEN
+      RAISE EXCEPTION 'HQ blast function body/posture drift: %',f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('cancel_hq_blast','claim_hq_message_deliveries','guard_hq_blast','guard_hq_blast_template','hq_blast_args_ok','hq_blast_audience_ok','hq_blast_claim','hq_blast_day_ok','hq_blast_fill','hq_blast_json','hq_blast_line_ok','hq_blast_record','hq_blast_resolve','hq_blast_results_json','hq_blast_strings_ok','hq_blast_template_json','hq_blast_text_ok','hq_communication_is_owner','hq_communication_purposes','hq_message_json','read_hq_blast','read_hq_blast_audience','read_hq_blast_options','read_hq_blast_templates','read_hq_blasts','record_hq_blast_engagement','save_hq_blast','save_hq_blast_template','send_hq_blast'))<>29 THEN
+    RAISE EXCEPTION 'Unexpected HQ blast overload'; END IF;
+  FOREACH tb IN ARRAY ARRAY['hq_blasts','hq_blast_schools','hq_blast_requests','hq_blast_events','hq_blast_outbox','hq_blast_templates','hq_blast_template_requests','hq_blast_template_events','hq_blast_engagements'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=('hon.'||tb)::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='hon' AND tablename=tb)
+      OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid=('hon.'||tb)::regclass AND a.grantee<>c.relowner)
+      OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid=('hon.'||tb)::regclass AND tgname='no_truncate' AND tgenabled='O' AND NOT tgisinternal) THEN
+      RAISE EXCEPTION 'Unsafe HQ blast table: %',tb; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_trigger WHERE tgrelid IN ('hon.hq_blast_schools'::regclass,'hon.hq_blast_requests'::regclass,'hon.hq_blast_events'::regclass,'hon.hq_blast_outbox'::regclass)
+      AND tgname='immutable' AND tgfoid='hon.guard_hq_communication_evidence()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>4
+    OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.hq_blasts'::regclass AND tgname='guarded' AND tgfoid='hon.guard_hq_blast()'::regprocedure AND tgenabled='O') THEN
+    RAISE EXCEPTION 'HQ blast evidence triggers missing'; END IF;
+  IF (SELECT count(*) FROM pg_trigger WHERE tgrelid IN ('hon.hq_blast_template_requests'::regclass,'hon.hq_blast_template_events'::regclass,'hon.hq_blast_engagements'::regclass)
+      AND tgname='immutable' AND tgfoid='hon.guard_hq_communication_evidence()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>3
+    OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.hq_blast_templates'::regclass AND tgname='guarded' AND tgfoid='hon.guard_hq_blast_template()'::regprocedure AND tgenabled='O') THEN
+    RAISE EXCEPTION 'HQ blast template triggers missing'; END IF;
+  IF (SELECT count(*) FROM pg_constraint WHERE conrelid='hon.hq_messages'::regclass AND contype='c' AND convalidated AND (
+      (conname='hq_messages_blast_shape' AND md5(pg_get_constraintdef(oid))='59cb56621a67131fa4b48abf52f48979') OR
+      (conname='hq_messages_purpose_check' AND md5(pg_get_constraintdef(oid))='b0fb1e44c3c145ba089a838874edf5c2')))<>2 THEN
+    RAISE EXCEPTION 'HQ message purpose or blast shape check drift'; END IF;
+END $$;
+-- End HQ blasts exact verification.
+-- School help HQ replies and alerts exact verification (0713): two runtime entry points, SECURITY DEFINER, EXECUTE only
+-- for hon_runtime; the helpers stay private; the event kind and request operation checks include REPLY.
+DO $$ DECLARE f text;
+BEGIN
+  IF to_regprocedure('hon.reply_to_hq_support_case(text,uuid,jsonb,uuid)') IS NULL THEN RETURN; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.reply_to_hq_support_case(text,uuid,jsonb,uuid)','hon.read_hq_support_alerts(text)'] LOOP
+    IF NOT has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')
+      OR NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND p.prosecdef)
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure
+        AND a.grantee<>p.proowner AND a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime')) THEN
+      RAISE EXCEPTION 'Unsafe 0713 support entry point: %',f; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.hq_support_needs_reply(hon.hq_support_cases)','hon.hq_support_last_school_message_at(uuid)',
+      'hon.hq_support_last_reply_at(uuid)','hon.hq_support_last_message_from(uuid)'] LOOP
+    IF to_regprocedure(f) IS NOT NULL AND has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN
+      RAISE EXCEPTION 'Unsafe 0713 support helper: %',f; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='hon.hq_support_case_events'::regclass AND contype='c' AND pg_get_constraintdef(oid) LIKE '%REPLY%') THEN
+    RAISE EXCEPTION '0713 REPLY event kind missing'; END IF;
+END $$;
+-- End school help HQ replies and alerts exact verification.
 
 -- Family invitation email exact verification (0714)
 DO $$ BEGIN

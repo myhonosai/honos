@@ -57,6 +57,8 @@ export const SAAS_COMMANDS = {
   startScheduleBinding: 'saas-schedule-binding-start',
   cancelScheduleBinding: 'saas-schedule-binding-cancel',
   retryScheduleAccess: 'saas-schedule-access-retry',
+  applyScheduleWelcomeCredit: 'saas-hon-os-welcome-credit-apply',
+  startLifetimeSwitch: 'saas-hon-os-lifetime-switch-start',
   resolvePaidReview: 'saas-paid-review-resolve',
   verifyPaidReviewRefund: 'saas-paid-review-verify-refund',
   recordPriceSchedule: 'saas-price-schedule-record',
@@ -132,6 +134,8 @@ export const SAAS_COMMANDS = {
   openSupportCase: 'hq-support-case-open',
   addSupportNote: 'hq-support-case-note',
   changeSupportCase: 'hq-support-case-change',
+  // 0713: HQ reply the school sees.
+  replySupportCase: 'hq-support-case-reply',
   // M1 (0252): HQ marketing campaigns; same values as HQ_MARKETING_COMMANDS.
   createMarketingCampaign: 'hq-marketing-campaign-create',
   updateMarketingCampaign: 'hq-marketing-campaign-update',
@@ -165,6 +169,11 @@ export const SAAS_COMMANDS = {
   createHqMessage: 'hq-message-create',
   queueHqMessage: 'hq-message-queue',
   cancelHqMessage: 'hq-message-cancel',
+  // HB1 (0712): HQ blasts; same values as HQ_BLAST_COMMANDS.
+  saveHqBlast: 'hq-blast-save',
+  sendHqBlast: 'hq-blast-send',
+  cancelHqBlast: 'hq-blast-cancel',
+  saveHqBlastTemplate: 'hq-blast-template-save',
   startMyHqPhone: 'hq-contact-phone-start',
   setMyHqTexting: 'hq-contact-texting',
   removeMyHqPhone: 'hq-contact-phone-remove',
@@ -173,6 +182,9 @@ export const SAAS_COMMANDS = {
   recordHqProspectConsent: 'hq-prospect-consent',
   // CL5 (0694): HQ calling on the HQ number; same values as HQ_CALL_COMMANDS.
   setHqCallingSettings: 'hq-call-settings',
+  // 0704: HQ buys its own texting number; same values as HQ_NUMBER_COMMANDS.
+  buyHqNumber: 'hq-number-order-buy',
+  finishHqNumberOrder: 'hq-number-order-finish',
   setMyHqCallRinging: 'hq-call-ring',
   startHqCall: 'hq-call-start',
   updateHqCall: 'hq-call-update',

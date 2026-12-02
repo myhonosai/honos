@@ -11,7 +11,7 @@ const { SaasBillingService } = require('../dist/saas-billing/saas-billing.servic
 const { SaasCommandGuard, SaasReadGuard } = require('../dist/saas-billing/saas-billing.guards.js');
 const { HonIdentityGuard } = require('../dist/foundation/hon-identity.guard.js');
 const { RuntimeDatabaseService } = require('../dist/foundation/runtime-database.service.js');
-const { CREATIVE_PROVIDER_RUNTIME, SyntheticCreativeProviderRuntime, UnconfiguredCreativeProviderRuntime } = require('../dist/creative-studio/creative-provider-runtime.js');
+const { CREATIVE_PROVIDER_RUNTIME, SyntheticCreativeProviderRuntime, SyntheticAsyncCreativeProviderRuntime, UnconfiguredCreativeProviderRuntime } = require('../dist/creative-studio/creative-provider-runtime.js');
 const contracts = require('@hon/contracts');
 
 // M2 HQ Creative Studio (0253): closed inputs and responses; routes forward only the verified subject, the path id and the
@@ -103,6 +103,20 @@ test('HTTP: production wiring has no provider: the studio says NOT_CONNECTED and
     const r = await send(`${base}/hq/marketing/creative/generations`, { method: 'POST', headers: command('hq-creative-generation-create'), body: JSON.stringify(ask()) });
     assert.deepEqual([r.status, JSON.parse(r.body).code], [503, 'CREATIVE_PROVIDER_NOT_CONNECTED']);
     assert.equal(calls.length, 1, 'nothing reserved or written');
+  } finally { await app.close(); }
+}));
+
+test('HTTP: a real (async-only) provider is NOT_CONNECTED for HQ until HQ has provider jobs; nothing is reserved', () => withOrigin(async () => {
+  const calls = [];
+  const asyncOnly = new SyntheticAsyncCreativeProviderRuntime();
+  assert.equal(asyncOnly.readiness(), 'READY');
+  const { app, base } = await appWith(async (operation, params) => { calls.push([operation, params]); return studio(); }, asyncOnly);
+  try {
+    const view = await send(`${base}/hq/marketing/creative`);
+    assert.equal(JSON.parse(view.body).data.provider, 'NOT_CONNECTED');
+    const r = await send(`${base}/hq/marketing/creative/generations`, { method: 'POST', headers: command('hq-creative-generation-create'), body: JSON.stringify(ask()) });
+    assert.deepEqual([r.status, JSON.parse(r.body).code], [503, 'CREATIVE_PROVIDER_NOT_CONNECTED']);
+    assert.equal(calls.length, 1, 'nothing reserved or written'); assert.equal(asyncOnly.submits.length, 0);
   } finally { await app.close(); }
 }));
 
