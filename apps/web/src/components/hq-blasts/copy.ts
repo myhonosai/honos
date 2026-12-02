@@ -62,7 +62,11 @@ const en = {
   startFrom: 'Start from a template', pickTemplate: 'Choose a template…',
   audience: 'Audience', a_ALL: 'All schools', a_ACTIVE: 'Active schools', a_INACTIVE: 'Inactive schools', a_PICKED: 'Only schools I pick',
   pickedHint: 'Only the schools you add below get it. Find each school by name.', pickSchools: 'Add schools', moreFilters: 'More filters: plan, trial, sign-up date, place, features',
-  leadsLater: 'Leads from the HQ prospects board come next.', openRate: 'Open rate', clickRate: 'Click rate', col_opened: 'Opened', col_clicked: 'Clicked',
+  a_LEADS: 'Leads', leadsHint: 'Leads on the HQ prospects board who agreed to hear from HON OS. Pick one or more stages. Leads without an email (or a US/Canada mobile for texts), or who never agreed, are skipped.',
+  stages: 'Stages', hiddenStage: '{name} (closed)', p_noStages: 'Pick at least one stage.', leadsMatched: 'Leads in these stages', leadsReached: 'Leads who get it',
+  skippedLeadNotReachable: 'Skipped: no address or not agreed', perLead: 'Leads', sentToLeads: '{n} leads', r_leadsQueued: 'Leads sent to',
+  r_leadsNotReachable: 'Skipped: no address or not agreed', confirmLeads: 'Send "{name}" to {n} leads?', confirmLeadsLater: 'Send "{name}" to {n} leads at {time}?',
+  leadFooter: 'Lead emails end with "You get this because you asked to hear from HON OS.", HON\'s mailing address and an unsubscribe link.', openRate: 'Open rate', clickRate: 'Click rate', col_opened: 'Opened', col_clicked: 'Clicked',
   d_opened: 'Opened (each email once)', d_clicked: 'Clicked a link (each email once)', p_noPicks: 'Add at least one school.',
 } as const;
 export type HqBlastKey = keyof typeof en;
@@ -123,7 +127,11 @@ const ko: Record<HqBlastKey, string> = {
   startFrom: '템플릿에서 시작', pickTemplate: '템플릿 선택…',
   audience: '대상', a_ALL: '모든 도장', a_ACTIVE: '활성 도장', a_INACTIVE: '비활성 도장', a_PICKED: '내가 고른 도장만',
   pickedHint: '아래에 추가한 도장만 받습니다. 이름으로 도장을 찾으세요.', pickSchools: '도장 추가', moreFilters: '추가 필터: 요금제, 체험, 가입일, 지역, 기능',
-  leadsLater: 'HQ 잠재 고객 보드의 리드는 다음에 추가됩니다.', openRate: '열람률', clickRate: '클릭률', col_opened: '열람', col_clicked: '클릭',
+  a_LEADS: '리드', leadsHint: 'HON OS 소식을 받겠다고 동의한 HQ 잠재 고객 보드의 리드입니다. 단계를 하나 이상 고르세요. 이메일(문자는 미국/캐나다 휴대폰 번호)이 없거나 동의하지 않은 리드는 건너뜁니다.',
+  stages: '단계', hiddenStage: '{name} (종료)', p_noStages: '단계를 하나 이상 고르세요.', leadsMatched: '이 단계의 리드', leadsReached: '받는 리드',
+  skippedLeadNotReachable: '건너뜀: 주소 없음 또는 미동의', perLead: '리드', sentToLeads: '리드 {n}명', r_leadsQueued: '보낸 리드',
+  r_leadsNotReachable: '건너뜀: 주소 없음 또는 미동의', confirmLeads: '"{name}"을(를) 리드 {n}명에게 보낼까요?', confirmLeadsLater: '"{name}"을(를) {time}에 리드 {n}명에게 보낼까요?',
+  leadFooter: '리드에게 가는 이메일은 "You get this because you asked to hear from HON OS." 문구, HON 우편 주소, 수신 거부 링크로 끝납니다.', openRate: '열람률', clickRate: '클릭률', col_opened: '열람', col_clicked: '클릭',
   d_opened: '열람 (이메일당 한 번)', d_clicked: '링크 클릭 (이메일당 한 번)', p_noPicks: '도장을 하나 이상 추가하세요.',
 };
 
@@ -183,7 +191,11 @@ const es: Record<HqBlastKey, string> = {
   startFrom: 'Empezar con una plantilla', pickTemplate: 'Elija una plantilla…',
   audience: 'Público', a_ALL: 'Todas las escuelas', a_ACTIVE: 'Escuelas activas', a_INACTIVE: 'Escuelas inactivas', a_PICKED: 'Solo las escuelas que elija',
   pickedHint: 'Solo lo reciben las escuelas que agregue abajo. Busque cada escuela por nombre.', pickSchools: 'Agregar escuelas', moreFilters: 'Más filtros: plan, prueba, fecha de alta, lugar, funciones',
-  leadsLater: 'Los prospectos del tablero de HQ vienen después.', openRate: 'Tasa de apertura', clickRate: 'Tasa de clics', col_opened: 'Abiertos', col_clicked: 'Clics',
+  a_LEADS: 'Prospectos', leadsHint: 'Prospectos del tablero de HQ que aceptaron recibir noticias de HON OS. Elija una o más etapas. Se omiten los que no tienen correo (o un móvil de EE. UU./Canadá para textos) o no aceptaron.',
+  stages: 'Etapas', hiddenStage: '{name} (cerrada)', p_noStages: 'Elija al menos una etapa.', leadsMatched: 'Prospectos en estas etapas', leadsReached: 'Prospectos que lo reciben',
+  skippedLeadNotReachable: 'Omitidos: sin dirección o sin aceptar', perLead: 'Prospectos', sentToLeads: '{n} prospectos', r_leadsQueued: 'Prospectos enviados',
+  r_leadsNotReachable: 'Omitidos: sin dirección o sin aceptar', confirmLeads: '¿Enviar "{name}" a {n} prospectos?', confirmLeadsLater: '¿Enviar "{name}" a {n} prospectos el {time}?',
+  leadFooter: 'Los correos a prospectos terminan con "You get this because you asked to hear from HON OS.", la dirección postal de HON y un enlace para darse de baja.', openRate: 'Tasa de apertura', clickRate: 'Tasa de clics', col_opened: 'Abiertos', col_clicked: 'Clics',
   d_opened: 'Abiertos (cada correo una vez)', d_clicked: 'Hicieron clic en un enlace (cada correo una vez)', p_noPicks: 'Agregue al menos una escuela.',
 };
 

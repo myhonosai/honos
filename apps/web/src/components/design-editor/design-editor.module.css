@@ -79,3 +79,11 @@
 .aiText { width: 100%; min-width: 0; box-sizing: border-box; min-height: 72px; padding: 8px 10px; border: 1px solid #3b5269; border-radius: 9px; background: #0a1625; color: #eef6fc; font: inherit; resize: vertical; }
 .aiText:focus-visible { outline: 3px solid var(--hon-accent, #8de3d8); outline-offset: 2px; }
 .aiRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+/* C1b Open in Canva */
+.canva { display: grid; gap: 8px; margin: 12px 0; padding: 12px; border: 1px solid #35506d; border-radius: 12px; background: #0c1c2e; justify-items: start; }
+.canvaTitle { margin: 0; font-size: 15px; }
+.canvaLinks { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
+.canvaLinks a { color: #9fd0ff; }
+.linkButton { padding: 0; border: 0; background: none; color: #9fd0ff; font: inherit; text-decoration: underline; cursor: pointer; }
+.linkButton:disabled { opacity: 0.5; cursor: default; }

@@ -28,6 +28,14 @@ export function paintPage(ctx: Ctx, page: CreativeDesignPage, size: CreativeDesi
   ctx.restore();
 }
 
+/** One photo or QR code alone, unrotated and fully opaque, filling a canvas of its box at `scale` (for the Canva file). */
+export function paintPicture(ctx: Ctx, e: Extract<CreativeDesignElement, { kind: 'image' | 'qr' }>, scale: number, images: ReadonlyMap<string, PhotoSource>): void {
+  ctx.save();
+  ctx.setTransform(scale, 0, 0, scale, -e.x * scale, -e.y * scale);
+  paintElement(ctx, { ...e, rotation: 0, opacity: 1 }, images);
+  ctx.restore();
+}
+
 function paintElement(ctx: Ctx, e: CreativeDesignElement, images: ReadonlyMap<string, PhotoSource>): void {
   ctx.save();
   ctx.globalAlpha = e.opacity;

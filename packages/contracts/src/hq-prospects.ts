@@ -217,6 +217,8 @@ function stage(value: unknown): HqProspectStage {
     || typeof s.hidden !== 'boolean' || !isInt(s.openCount, 0, 1_000_000_000)) drift();
   return { ...(s as unknown as HqProspectStage), stageId: lower(s.stageId as string) };
 }
+/** 0722: the stage list as HQ blast options carry it (same shape as the pipeline board). */
+export function verifyHqProspectStageList(value: unknown): HqProspectStage[] { return stages(value); }
 function stages(value: unknown): HqProspectStage[] {
   if (!Array.isArray(value) || value.length < 1 || value.length > HQ_STAGE_MAX) drift();
   const list = (value as unknown[]).map(stage);

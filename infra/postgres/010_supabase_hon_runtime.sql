@@ -6136,6 +6136,19 @@ BEGIN
   END IF;
 END $$;
 
+-- 0722 HQ blasts to leads: no table privileges and no new runtime entry point (the 0712 blast commands carry lead audiences).
+DO $$ DECLARE t text; r text; BEGIN
+  IF to_regprocedure('hon.claim_hq_prospect_deliveries(text[],integer,integer)') IS NULL THEN RAISE EXCEPTION 'Apply HQ lead blasts migration 0722 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['hq_prospect_deliveries','hq_prospect_delivery_events','hq_prospect_delivery_transitions','hq_blast_leads','hq_blast_lead_engagements'] LOOP
+    EXECUTE format('ALTER TABLE hon.%I ENABLE ROW LEVEL SECURITY',t); EXECUTE format('ALTER TABLE hon.%I FORCE ROW LEVEL SECURITY',t);
+    EXECUTE format('REVOKE ALL ON hon.%I FROM PUBLIC',t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role') LOOP EXECUTE format('REVOKE ALL ON hon.%I FROM %I',t,r); END LOOP;
+  END LOOP;
+  REVOKE ALL ON FUNCTION hon.claim_hq_prospect_deliveries(text[],integer,integer),
+    hon.record_hq_prospect_send_result(uuid,uuid,text,text,text,text,integer,text,text,integer),
+    hon.hq_prospect_provider_event(text,text,text,uuid,text,timestamptz,bigint), hon.hq_blast_lead_resolve(jsonb,text) FROM PUBLIC, hon_runtime;
+END $$;
+
 -- 0723 HQ creative avatars: two private forced-RLS tables, private helpers and the commit-time guard; four runtime entry points.
 DO $$ DECLARE r text; f text; t text; BEGIN
   IF to_regclass('hon.hq_creative_avatars') IS NULL THEN RAISE EXCEPTION 'Apply migration 0723 first'; END IF;

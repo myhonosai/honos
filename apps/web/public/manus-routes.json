@@ -105,6 +105,10 @@
       "title": "HON | Payment finished"
     },
     {
+      "path": "/canva-callback",
+      "title": "HON | Canva"
+    },
+    {
       "path": "/complete-mobile",
       "title": "HON Complete Mobile"
     },

@@ -118,10 +118,10 @@ passes `subject` and `blastId`; SendGrid uses the HQ subject when present and ad
 
 Laid out like the Manus CRM (owner, 2026-11-28): three tabs, **Compose**, **Templates** and **Campaign history**.
 Campaign history shows totals (sent, delivered, bounced, campaigns) and a table (campaign, audience, sent, delivered, bounced,
-status, when). Open and click rates (unique emails over emails accepted or delivered) show for emails; texts show "—".
+status, when). Open and click rates (unique emails over emails accepted or delivered) show for emails; texts show "—". Opens are approximate: some mail apps (Apple Mail privacy protection) open every email automatically.
 "Who gets it" starts with audience buttons with counts: All schools, Active schools, Inactive schools, Only schools I pick; the
-detailed filters sit under "More filters". Compose can start from a template and save the text as a template. Leads from the
-HQ prospects board (0715) are a later audience, keyed on stage ids.
+detailed filters sit under "More filters". Compose can start from a template and save the text as a template. A fifth button,
+**Leads**, reaches prospects on the HQ prospects board (0715) by pipeline stage (section 8).
 
 The Blasts tab: a list (name, channel, status, when, schools, delivered), New blast, and the composer in three steps on one page:
 Write (channel, purpose, subject, body, merge tag buttons, piece counter), Schools (the filters always visible as chips and
@@ -135,6 +135,7 @@ the tab loses focus; a session end hides everything.
 | --- | --- | --- |
 | HB1 | Records, resolver with all filters, save/send/cancel/results, ANNOUNCEMENT purpose, subject + first name in the claim, API, SendGrid subject and footer | 0712 |
 | HB2 | Blasts tab and composer on `/hq/communications` | none |
+| HB4 | Leads audience: prospects by pipeline stage, own lead send queue, consent at send and claim, lead footer, Leads button | 0722 |
 | HB3 (later) | Pictures/video from HQ Creative, HON offer links, prospects and staff audiences | owner allocates |
 
 ## 7. Proof
@@ -144,3 +145,24 @@ the tab loses focus; a session end hides everything.
   and cancel, first-name fill at claim, cross-org isolation, runtime has no table access, append-only evidence.
 - API tests for guards and response shapes; dispatcher/SendGrid tests for subject and footer, footer missing = retry.
 - Web tests for the composer (filters, counter, three languages). Fake provider only; no real sends.
+
+## 8. Leads audience (HB4, migration 0722)
+
+- **Who.** Audience `{ "leadStages": [stage ids] }` (1 to 20 ids, no other key). ACTIVE prospects in those stages. A lead is
+  reached only with an address for the channel (email, or a +1 mobile for texts) and a current MARKETING opt-in for that channel
+  in `hq_prospect_consents`. Otherwise NOT_REACHABLE. A lead sent a blast on the same channel in the last 24 hours is RECENTLY_SENT.
+  At most 2,000 leads per blast. School owners and leads are never mixed in one blast.
+- **Sending.** One row per lead in `hq_prospect_deliveries` (not `hq_message_deliveries`, which belongs to schools). The HQ
+  dispatcher claims school messages first, then leads in the room left. The address, consent and active status are checked again
+  at claim. Texts wait for 12:00 to 20:00 Eastern (Hawaii 808 and Alaska 907: 9:00 to 20:00 their own time; Pacific
+  territories 670/671/684 are never texted) and end with the STOP line. Emails end with "You get this because you asked to
+  hear from HON OS.", HON's mailing address and the unsubscribe link, with open and click tracking like school-owner blasts.
+- **Answers.** Receipts, opens and clicks arrive on the existing HQ entry points and fall through to lead deliveries. SendGrid
+  unsubscribe or spam report records a MARKETING opt-out (source RECIPIENT) for the address that email went to. STOP or START from a lead's
+  phone to the HQ number records SMS opt-out or opt-in.
+- **Results.** Campaign history shows "N leads". A lead blast's results list each lead (name, school, stage at send, outcome).
+  Cancel works as for schools: only while nothing has gone to the provider.
+- **Proof.** `test-hq-blast-leads.mjs` (140 checks); API dispatcher and SendGrid tests; web tests for the Leads button, stages,
+  preview and results.
+- **Deploy.** Apply 0722 before hon-api and hon-web. Nothing new to configure: lead emails use the same HQ sender,
+  HON_MAILING_ADDRESS and SendGrid Event Webhook (Opened, Clicked) as school-owner blasts. Live sending stays off until the owner OKs it.
