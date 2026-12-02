@@ -546,6 +546,7 @@
     ],
     "hq_creative_generations": [
       "guarded",
+      "hq_creative_generation_avatar_required",
       "no_truncate"
     ],
     "hq_hon_turns": [

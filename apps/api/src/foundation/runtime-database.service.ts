@@ -367,6 +367,11 @@ const SAAS_BILLING_CALLS = {
   deleteHqCreativeAsset: { sql: 'SELECT hon.delete_hq_creative_asset($1,$2::uuid) AS data', arity: 2, readOnly: false },
   confirmHqCreativeAssetRemoved: { sql: 'SELECT hon.confirm_hq_creative_asset_removed($1,$2::uuid) AS data', arity: 2, readOnly: false },
   reviewHqCreativeAsset: { sql: 'SELECT hon.review_hq_creative_asset($1,$2::uuid,$3) AS data', arity: 3, readOnly: false },
+  // 0723 HQ avatars.
+  readHqCreativeAvatars: { sql: 'SELECT hon.read_hq_creative_avatars($1) AS data', arity: 1, readOnly: true },
+  readHqCreativeAvatar: { sql: 'SELECT hon.read_hq_creative_avatar($1,$2::uuid) AS data', arity: 2, readOnly: true },
+  createHqCreativeAvatar: { sql: 'SELECT hon.create_hq_creative_avatar($1,$2::jsonb,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
+  createHqCreativeAvatarVideo: { sql: 'SELECT hon.create_hq_creative_avatar_video($1,$2::jsonb,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
   // 0678 HQ Creative designs.
   readHqCreativeDesigns: { sql: 'SELECT hon.read_hq_creative_designs($1,$2::jsonb) AS data', arity: 2, readOnly: true },
   readHqCreativeDesign: { sql: 'SELECT hon.read_hq_creative_design($1,$2::jsonb) AS data', arity: 2, readOnly: true },

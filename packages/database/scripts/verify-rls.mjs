@@ -453,6 +453,8 @@ const expectedRlsTables = [
   'hq_creative_provider_jobs',
   'hq_creative_stored_objects',
   'hq_creative_asset_reviews',
+  'hq_creative_avatars',
+  'hq_creative_avatar_videos',
   'hq_creative_design_requests',
   'hq_hon_budget_periods',
   'hq_hon_budget_changes',

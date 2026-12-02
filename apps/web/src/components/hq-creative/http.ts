@@ -3,7 +3,9 @@ import { SAAS_COMMANDS, saasUuid, validateCreativeAssetView, validateHqCreativeA
   validateHqCreativeGenerationReceipt, validateHqCreativeResolveInput, validateHqCreativeStudio,
   type HqCreativeBudgetInput, type HqCreativeBudgetReceipt, type HqCreativeGenerationInput, type HqCreativeGenerationReceipt,
   type CreativeAssetView, type HqCreativeAssetDeletion, type HqCreativeAssetReviewResult, type HqCreativeResolveInput,
-  type HqCreativeStudio } from '@hon/contracts';
+  type HqCreativeStudio, validateHqCreativeAvatarInput, validateHqCreativeAvatarList, validateHqCreativeAvatarReceipt,
+  validateHqCreativeAvatarVideoInput, validateHqCreativeAvatarVideoReceipt, type HqCreativeAvatarInput, type HqCreativeAvatarList,
+  type HqCreativeAvatarReceipt, type HqCreativeAvatarVideoInput, type HqCreativeAvatarVideoReceipt } from '@hon/contracts';
 import { MarketingError, marketingCommand, marketingRead, type Owned } from '../hq-marketing/http';
 
 /**
@@ -11,7 +13,8 @@ import { MarketingError, marketingCommand, marketingRead, type Owned } from '../
  * marker and an Idempotency-Key on every command. The database decides HQ authority, the cap and every rule. The server
  * chooses the provider; with none connected a request is refused before anything is reserved.
  */
-export type HqCreativeReceipt = HqCreativeGenerationReceipt | HqCreativeBudgetReceipt | HqCreativeAssetDeletion | HqCreativeAssetReviewResult;
+export type HqCreativeReceipt = HqCreativeGenerationReceipt | HqCreativeBudgetReceipt | HqCreativeAssetDeletion | HqCreativeAssetReviewResult
+  | HqCreativeAvatarReceipt | HqCreativeAvatarVideoReceipt;
 const id = (value: unknown): string => { try { return saasUuid(value); } catch { throw new MarketingError('INVALID'); } };
 
 export const creativeApi = {
@@ -68,6 +71,29 @@ export const creativeApi = {
     const r = await marketingCommand(`/api/v1/hq/marketing/creative/assets/${aid}/review`, SAAS_COMMANDS.reviewHqCreativeAsset, body, key, signal, owned,
       validateHqCreativeAssetReview);
     if (r.assetId.toLowerCase() !== aid || r.review !== decision) throw new MarketingError('UNKNOWN');
+    return r;
+  },
+  /** 0723: HON's own presenter looks and talking videos, newest first. */
+  avatars(signal: AbortSignal, owned: Owned): Promise<HqCreativeAvatarList> {
+    return marketingRead('/api/v1/hq/marketing/creative/avatars', signal, owned, validateHqCreativeAvatarList);
+  },
+  /** One look request. The server picks the operation, units and provider; the same key and body replay the saved answer. */
+  async createAvatar(input: HqCreativeAvatarInput, key: string, signal: AbortSignal, owned: Owned): Promise<HqCreativeAvatarReceipt> {
+    let body: HqCreativeAvatarInput;
+    try { body = validateHqCreativeAvatarInput(input); } catch { throw new MarketingError('INVALID'); }
+    const r = await marketingCommand('/api/v1/hq/marketing/creative/avatars', SAAS_COMMANDS.createHqCreativeAvatar, body, key, signal, owned,
+      validateHqCreativeAvatarReceipt);
+    if (r.avatar.name !== body.name || r.avatar.style !== body.style || r.avatar.description !== body.description) throw new MarketingError('UNKNOWN');
+    return r;
+  },
+  /** One talking video from a ready look, one unit per second. */
+  async createAvatarVideo(input: HqCreativeAvatarVideoInput, key: string, signal: AbortSignal, owned: Owned): Promise<HqCreativeAvatarVideoReceipt> {
+    let body: HqCreativeAvatarVideoInput;
+    try { body = validateHqCreativeAvatarVideoInput(input); } catch { throw new MarketingError('INVALID'); }
+    const r = await marketingCommand('/api/v1/hq/marketing/creative/avatar-videos', SAAS_COMMANDS.createHqCreativeAvatarVideo, body, key, signal, owned,
+      validateHqCreativeAvatarVideoReceipt), v = r.video;
+    if (v.avatarId.toLowerCase() !== body.avatarId.toLowerCase() || v.script !== body.script || v.seconds !== body.seconds || v.format !== body.format)
+      throw new MarketingError('UNKNOWN');
     return r;
   },
 };

@@ -23,7 +23,9 @@ const REFUSED = new Set(['HQ_CAMPAIGN_CODE_TAKEN', 'HQ_CAMPAIGN_NO_CHANGE', 'HQ_
   'HQ_CREATIVE_BUDGET_NO_CHANGE', 'HQ_CREATIVE_CAP_BELOW_USE', 'HQ_CREATIVE_PAUSED_BY_HQ', 'HQ_CREATIVE_PROVIDER_UNKNOWN', 'HQ_CREATIVE_OPERATION_NOT_PRICED',
   'HQ_CREATIVE_UNITS_EXCEEDED', 'HQ_CREATIVE_BUDGET_NOT_SET', 'HQ_CREATIVE_TOO_MANY_IN_PROGRESS', 'HQ_CREATIVE_BUDGET_EXHAUSTED', 'HQ_CREATIVE_FINAL_EXCEEDS_RESERVATION',
   // 0718: the daily provider limit the HQ owner set (or none set) refused the request before the provider was asked.
-  'CREATIVE_PROVIDER_DAILY_LIMIT', 'CREATIVE_PROVIDER_LIMIT_NOT_SET']);
+  'CREATIVE_PROVIDER_DAILY_LIMIT', 'CREATIVE_PROVIDER_LIMIT_NOT_SET',
+  // 0723: HQ avatars. Each is refused in one transaction before anything is kept.
+  'CREATIVE_AVATAR_LIMIT_REACHED', 'CREATIVE_AVATAR_RATE_INVALID', 'CREATIVE_AVATAR_NOT_READY']);
 
 export function marketingCampaignId(value: unknown): string | null {
   try { return saasUuid(value); } catch { return null; }

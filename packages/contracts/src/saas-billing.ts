@@ -153,6 +153,8 @@ export const SAAS_COMMANDS = {
   assignSchoolPlan: 'hq-school-plan-assign',
   removeSchoolPlan: 'hq-school-plan-remove',
   createHqCreativeGeneration: 'hq-creative-generation-create',
+  createHqCreativeAvatar: 'hq-creative-avatar-create',
+  createHqCreativeAvatarVideo: 'hq-creative-avatar-video-create',
   setHqCreativeBudget: 'hq-creative-budget-set',
   resolveHqCreativeGeneration: 'hq-creative-generation-resolve',
   // 0718: HQ provider results: delete a stored file, approve or reject a result.

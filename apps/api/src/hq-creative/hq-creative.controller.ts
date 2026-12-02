@@ -37,6 +37,19 @@ export class HqCreativeController {
   async budget(@Req() req: HonRequest, @Body() body: unknown, @Headers('idempotency-key') key: string | undefined) {
     return { data: await this.creative.setBudget(subject(req), body, key) };
   }
+  // 0723: HQ avatars (looks and talking videos).
+  @Get('avatars') @UseGuards(SaasReadGuard)
+  async avatars(@Req() req: HonRequest) { return { data: await this.creative.avatars(subject(req)) }; }
+  @Get('avatars/:avatarId') @UseGuards(SaasReadGuard)
+  async avatar(@Req() req: HonRequest, @Param('avatarId') id: string) { return { data: await this.creative.readAvatar(subject(req), id) }; }
+  @Post('avatars') @HttpCode(200) @UseGuards(SaasCommandGuard) @SaasCommandName(SAAS_COMMANDS.createHqCreativeAvatar)
+  async createAvatar(@Req() req: HonRequest, @Body() body: unknown, @Headers('idempotency-key') key: string | undefined) {
+    return { data: await this.creative.createAvatar(subject(req), body, key) };
+  }
+  @Post('avatar-videos') @HttpCode(200) @UseGuards(SaasCommandGuard) @SaasCommandName(SAAS_COMMANDS.createHqCreativeAvatarVideo)
+  async createAvatarVideo(@Req() req: HonRequest, @Body() body: unknown, @Headers('idempotency-key') key: string | undefined) {
+    return { data: await this.creative.createAvatarVideo(subject(req), body, key) };
+  }
   // 0718: stored provider results.
   @Get('assets/:assetId/view') @UseGuards(SaasReadGuard)
   async view(@Req() req: HonRequest, @Res({ passthrough: true }) res: { setHeader(name: string, value: string): void }, @Param('assetId') assetId: string) {
