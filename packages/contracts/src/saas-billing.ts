@@ -134,6 +134,8 @@ export const SAAS_COMMANDS = {
   openSupportCase: 'hq-support-case-open',
   addSupportNote: 'hq-support-case-note',
   changeSupportCase: 'hq-support-case-change',
+  // 0713: HQ reply the school sees.
+  replySupportCase: 'hq-support-case-reply',
   // M1 (0252): HQ marketing campaigns; same values as HQ_MARKETING_COMMANDS.
   createMarketingCampaign: 'hq-marketing-campaign-create',
   updateMarketingCampaign: 'hq-marketing-campaign-update',
@@ -153,6 +155,9 @@ export const SAAS_COMMANDS = {
   createHqCreativeGeneration: 'hq-creative-generation-create',
   setHqCreativeBudget: 'hq-creative-budget-set',
   resolveHqCreativeGeneration: 'hq-creative-generation-resolve',
+  // 0718: HQ provider results: delete a stored file, approve or reject a result.
+  deleteHqCreativeAsset: 'hq-creative-asset-delete',
+  reviewHqCreativeAsset: 'hq-creative-asset-review',
   // 0678: HQ Creative designs (flyers, posters, social graphics for HON's own marketing).
   saveHqCreativeDesign: 'hq-creative-design-save',
   setHqCreativeDesignStatus: 'hq-creative-design-status',
@@ -167,12 +172,20 @@ export const SAAS_COMMANDS = {
   createHqMessage: 'hq-message-create',
   queueHqMessage: 'hq-message-queue',
   cancelHqMessage: 'hq-message-cancel',
+  // HB1 (0712): HQ blasts; same values as HQ_BLAST_COMMANDS.
+  saveHqBlast: 'hq-blast-save',
+  sendHqBlast: 'hq-blast-send',
+  cancelHqBlast: 'hq-blast-cancel',
+  saveHqBlastTemplate: 'hq-blast-template-save',
   startMyHqPhone: 'hq-contact-phone-start',
   setMyHqTexting: 'hq-contact-texting',
   removeMyHqPhone: 'hq-contact-phone-remove',
   createHqProspect: 'hq-prospect-create',
   updateHqProspect: 'hq-prospect-update',
   recordHqProspectConsent: 'hq-prospect-consent',
+  // 0715 HQ prospects pipeline board; same values as HQ_PROSPECT_BOARD_COMMANDS.
+  moveHqProspectStage: 'hq-prospect-stage-move',
+  saveHqProspectStages: 'hq-prospect-stages-save',
   // CL5 (0694): HQ calling on the HQ number; same values as HQ_CALL_COMMANDS.
   setHqCallingSettings: 'hq-call-settings',
   // 0704: HQ buys its own texting number; same values as HQ_NUMBER_COMMANDS.

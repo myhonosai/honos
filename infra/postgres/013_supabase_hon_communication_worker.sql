@@ -70,6 +70,15 @@ BEGIN
 END;
 $$;
 
+-- HQ blasts 0712: blast email opens and clicks from the signed SendGrid event webhook, when 0712 is applied.
+DO $$
+BEGIN
+  IF to_regprocedure('hon.record_hq_blast_engagement(text,text,text,uuid,text,timestamptz)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION hon.record_hq_blast_engagement(text, text, text, uuid, text, timestamptz) TO hon_communication_worker;
+  END IF;
+END;
+$$;
+
 -- HQ-COMM 0282: inbound texts to the HQ number (confirmation codes, STOP / START / HELP), when 0282 is applied.
 DO $$
 BEGIN
@@ -249,6 +258,17 @@ BEGIN
       hon.complete_hq_voice_app(uuid, text, text, text), hon.read_hq_voice_app(), hon.connect_hq_client_call(uuid, text, text),
       hon.route_hq_incoming_call(text, text, text), hon.record_hq_call_status(text, text, text, integer, timestamptz),
       hon.record_hq_call_voicemail(text, text, integer), hon.read_hq_call_recordings_due(integer), hon.mark_hq_call_recording_deleted(uuid, text)
+      TO hon_communication_worker;
+  END IF;
+END;
+$$;
+
+-- 0718 HQ creative provider jobs: claim, poll and record HQ jobs (when applied).
+DO $$
+BEGIN
+  IF to_regprocedure('hon.claim_hq_creative_provider_jobs(integer,integer)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION hon.claim_hq_creative_provider_jobs(integer, integer), hon.record_hq_creative_provider_job_poll(uuid, uuid),
+      hon.record_hq_creative_provider_job_result(uuid, uuid, jsonb), hon.record_hq_creative_provider_job_stored_result(uuid, uuid, jsonb, jsonb)
       TO hon_communication_worker;
   END IF;
 END;

@@ -120,6 +120,7 @@ const SAAS_BILLING_CALLS = {
   startLifetimeSwitch: { sql: 'SELECT hon.start_saas_schedule_lifetime_switch($1,$2::uuid,$3::jsonb,$4::uuid,$5::uuid,$6::uuid) AS data', arity: 6, readOnly: false },
   readHqLifetimeSwitches: { sql: 'SELECT hon.read_saas_hq_lifetime_switches($1,$2::integer) AS data', arity: 2, readOnly: true },
   readScheduleBindingHq: { sql: 'SELECT hon.read_saas_schedule_binding_from_hq($1,$2::uuid) AS data', arity: 2, readOnly: true },
+  readScheduleBindingForProvider: { sql: 'SELECT hon.read_saas_schedule_binding_for_provider($1::uuid) AS data', arity: 1, readOnly: true },
   ingestScheduleEvidence: { sql: 'SELECT hon.ingest_saas_schedule_evidence($1::jsonb,$2) AS data', arity: 2, readOnly: false },
   recordPriceSchedule: { sql: 'SELECT hon.record_saas_price_schedule($1,$2::jsonb,$3::uuid,$4::uuid,$5::uuid) AS data', arity: 5, readOnly: false },
   readPriceSchedule: { sql: 'SELECT hon.read_saas_price_schedule($1,$2::uuid) AS data', arity: 2, readOnly: true },
@@ -299,6 +300,16 @@ const SAAS_BILLING_CALLS = {
   claimHqNumberOrder: { sql: 'SELECT hon.claim_hq_number_order($1,$2::uuid) AS data', arity: 2, readOnly: false },
   finishHqNumberOrder: { sql: 'SELECT hon.finish_hq_number_order($1,$2::uuid,$3::jsonb) AS data', arity: 3, readOnly: false },
   createHqMessage: { sql: 'SELECT hon.create_hq_message($1,$2::jsonb,$3::uuid) AS data', arity: 3, readOnly: false },
+  // HB1 (0712): HQ text and email blasts to school owners. HQ owner only; the reads are read-only.
+  readHqBlasts: { sql: 'SELECT hon.read_hq_blasts($1) AS data', arity: 1, readOnly: true },
+  readHqBlast: { sql: 'SELECT hon.read_hq_blast($1,$2::uuid) AS data', arity: 2, readOnly: true },
+  readHqBlastAudience: { sql: 'SELECT hon.read_hq_blast_audience($1,$2::uuid) AS data', arity: 2, readOnly: true },
+  readHqBlastOptions: { sql: 'SELECT hon.read_hq_blast_options($1,$2) AS data', arity: 2, readOnly: true },
+  saveHqBlast: { sql: 'SELECT hon.save_hq_blast($1,$2::jsonb,$3::uuid,$4::uuid,$5::uuid) AS data', arity: 5, readOnly: false },
+  sendHqBlast: { sql: 'SELECT hon.send_hq_blast($1,$2::jsonb,$3::uuid,$4::uuid,$5::uuid) AS data', arity: 5, readOnly: false },
+  cancelHqBlast: { sql: 'SELECT hon.cancel_hq_blast($1,$2::jsonb,$3::uuid,$4::uuid,$5::uuid) AS data', arity: 5, readOnly: false },
+  saveHqBlastTemplate: { sql: 'SELECT hon.save_hq_blast_template($1,$2::jsonb,$3::uuid,$4::uuid,$5::uuid) AS data', arity: 5, readOnly: false },
+  readHqBlastTemplates: { sql: 'SELECT hon.read_hq_blast_templates($1) AS data', arity: 1, readOnly: true },
   queueHqMessage: { sql: 'SELECT hon.queue_hq_message($1,$2::uuid,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
   cancelHqMessage: { sql: 'SELECT hon.cancel_hq_message($1,$2::uuid,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
   readMyHqContact: { sql: 'SELECT hon.read_my_hq_contact($1) AS data', arity: 1, readOnly: true },
@@ -310,8 +321,14 @@ const SAAS_BILLING_CALLS = {
   createHqProspect: { sql: 'SELECT hon.create_hq_prospect($1,$2::jsonb,$3::uuid) AS data', arity: 3, readOnly: false },
   updateHqProspect: { sql: 'SELECT hon.update_hq_prospect($1,$2::uuid,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
   recordHqProspectConsent: { sql: 'SELECT hon.record_hq_prospect_consent($1,$2::uuid,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
+  readHqProspectBoard: { sql: 'SELECT hon.read_hq_prospect_board($1) AS data', arity: 1, readOnly: true },
+  moveHqProspectStage: { sql: 'SELECT hon.move_hq_prospect_stage($1,$2::uuid,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
+  saveHqProspectStages: { sql: 'SELECT hon.save_hq_prospect_stages($1,$2::jsonb,$3::uuid) AS data', arity: 3, readOnly: false },
   addSupportNote: { sql: 'SELECT hon.add_hq_support_note($1,$2::uuid,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
   changeSupportCase: { sql: 'SELECT hon.change_hq_support_case($1,$2::uuid,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
+  // 0713: HQ replies the school sees, and the HQ alert summary (read-only).
+  replySupportCase: { sql: 'SELECT hon.reply_to_hq_support_case($1,$2::uuid,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
+  readSupportAlerts: { sql: 'SELECT hon.read_hq_support_alerts($1) AS data', arity: 1, readOnly: true },
   // M1 (0252): HQ marketing campaigns. Reads are read-only; the three commands write only HQ campaign rows.
   readMarketingCampaigns: { sql: 'SELECT hon.read_hq_marketing_campaigns($1,$2,$3::timestamptz,$4::uuid,$5::integer) AS data', arity: 5, readOnly: true },
   readMarketingCampaign: { sql: 'SELECT hon.read_hq_marketing_campaign($1,$2::uuid) AS data', arity: 2, readOnly: true },
@@ -343,6 +360,13 @@ const SAAS_BILLING_CALLS = {
   createHqCreativeGeneration: { sql: 'SELECT hon.create_hq_creative_generation($1,$2::jsonb,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
   recordHqCreativeGenerationResult: { sql: 'SELECT hon.record_hq_creative_generation_result($1,$2::uuid,$3::jsonb) AS data', arity: 3, readOnly: false },
   resolveHqCreativeGeneration: { sql: 'SELECT hon.resolve_hq_creative_generation($1,$2::uuid,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
+  // 0718: HQ provider jobs (permit under the shared platform daily limit, then the provider's job id), stored files, approval.
+  beginHqCreativeProviderSubmission: { sql: 'SELECT hon.begin_hq_creative_provider_submission($1,$2::uuid) AS data', arity: 2, readOnly: false },
+  recordHqCreativeProviderSubmission: { sql: 'SELECT hon.record_hq_creative_provider_submission($1,$2::uuid,$3) AS data', arity: 3, readOnly: false },
+  authorizeHqCreativeAssetRead: { sql: 'SELECT hon.authorize_hq_creative_asset_read($1,$2::uuid) AS data', arity: 2, readOnly: false },
+  deleteHqCreativeAsset: { sql: 'SELECT hon.delete_hq_creative_asset($1,$2::uuid) AS data', arity: 2, readOnly: false },
+  confirmHqCreativeAssetRemoved: { sql: 'SELECT hon.confirm_hq_creative_asset_removed($1,$2::uuid) AS data', arity: 2, readOnly: false },
+  reviewHqCreativeAsset: { sql: 'SELECT hon.review_hq_creative_asset($1,$2::uuid,$3) AS data', arity: 3, readOnly: false },
   // 0678 HQ Creative designs.
   readHqCreativeDesigns: { sql: 'SELECT hon.read_hq_creative_designs($1,$2::jsonb) AS data', arity: 2, readOnly: true },
   readHqCreativeDesign: { sql: 'SELECT hon.read_hq_creative_design($1,$2::jsonb) AS data', arity: 2, readOnly: true },
@@ -1722,13 +1746,15 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
     return this.callFixedSubjectFunction({sql:call.sql,readOnly:call.readOnly},params,'ADMISSION_UNAVAILABLE');
   }
 
-  async callSchoolFamilyAccount(operation: 'invite'|'revoke'|'end'|'accept'|'list', params: readonly (string|null)[]): Promise<unknown> {
+  async callSchoolFamilyAccount(operation: 'invite'|'revoke'|'end'|'accept'|'list'|'email', params: readonly (string|null)[]): Promise<unknown> {
     const calls = {
       invite: {sql: "SELECT hon.manage_school_family_access_invitation($1,'INVITE',$2::jsonb,$3::uuid) data",arity:3},
       revoke: {sql: "SELECT hon.manage_school_family_access_invitation($1,'REVOKE',$2::jsonb,$3::uuid) data",arity:3},
       end: {sql: "SELECT hon.manage_school_family_access_invitation($1,'END',$2::jsonb,$3::uuid) data",arity:3},
       accept: {sql: 'SELECT hon.accept_school_family_access_invitation($1,$2,$3::jsonb,$4::uuid) data',arity:4},
       list: {sql: 'SELECT hon.read_school_family_access_invitations($1,$2::uuid) data',arity:2},
+      // 0714: decides whether one invitation email may be sent and records it; returns the only address to send to.
+      email: {sql: 'SELECT hon.record_school_family_invitation_email($1,$2::jsonb,$3::uuid) data',arity:3},
     } as const;
     const call=calls[operation];
     if(!call||params.length!==call.arity) throw new Error('ACCOUNT_UNAVAILABLE');
