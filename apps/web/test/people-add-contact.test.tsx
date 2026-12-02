@@ -180,3 +180,34 @@ it('the invitation suggests the open contact email only when that person is a gu
   expect(guardianEmail(card(id(99), 'x@example.com'), family)).toBeNull();
   expect(guardianEmail({ state: 'LOADING' } as never, family)).toBeNull();
 });
+
+it('a student card suggests the family guardian (billing contact first); a guardian card or a family without a guardian reads nobody', async () => {
+  const { guardianToRead } = await import('../src/components/people/card-family-guardian');
+  const member = (n: number, role: string, billingContact = false) => ({ personId: id(n), givenName: 'X', familyName: 'Kim', role, billingContact });
+  const family = (...members: ReturnType<typeof member>[]) => ({ familyId: id(30), name: 'Kim family', members }) as never;
+  const card = (personId: string) => ({ state: 'READY', card: { person: { personId, email: null } } }) as never;
+  expect(guardianToRead(card(id(12)), family(member(11, 'GUARDIAN'), member(12, 'STUDENT')))).toBe(id(11));
+  expect(guardianToRead(card(id(12)), family(member(11, 'GUARDIAN'), member(13, 'GUARDIAN', true), member(12, 'STUDENT')))).toBe(id(13));
+  expect(guardianToRead(card(id(11)), family(member(11, 'GUARDIAN'), member(12, 'STUDENT')))).toBeNull();
+  expect(guardianToRead(card(id(11).toUpperCase()), family(member(11, 'GUARDIAN'), member(13, 'GUARDIAN')))).toBeNull();
+  expect(guardianToRead(card(id(12)), family(member(12, 'STUDENT')))).toBeNull();
+  expect(guardianToRead({ state: 'LOADING' } as never, family(member(11, 'GUARDIAN')))).toBeNull();
+});
+
+it('the guardian suggestion passes the open contact own email straight through and reads nothing then', async () => {
+  const { GuardianSuggestion } = await import('../src/components/people/card-family-guardian');
+  const read = vi.fn();
+  const family = { familyId: id(30), name: 'Kim family', members: [{ personId: id(11), givenName: 'D', familyName: 'Kim', role: 'GUARDIAN', billingContact: false }] } as never;
+  const html = renderToStaticMarkup(<GuardianSuggestion read={read} schoolId={scope.schoolId} card={{ state: 'READY', card: { person: { personId: id(11), email: 'd@example.com' } } } as never}
+    family={family} ownEmail="d@example.com" render={s => <i>{s ?? 'none'}</i>}/>);
+  expect(html).toContain('d@example.com'); expect(read).not.toHaveBeenCalled();
+});
+
+it('a guardian email read later fills the invitation box only while staff have not typed', async () => {
+  const { refillSuggestion } = await import('../src/components/people/card-family-access');
+  expect(refillSuggestion('', '', 'parent@example.com')).toBe('parent@example.com');
+  expect(refillSuggestion('  ', '', 'parent@example.com')).toBe('parent@example.com');
+  expect(refillSuggestion('old@example.com', 'old@example.com', 'parent@example.com')).toBe('parent@example.com');
+  expect(refillSuggestion('typed@example.com', '', 'parent@example.com')).toBe('typed@example.com');
+  expect(refillSuggestion('typed@example.com', 'old@example.com', '')).toBe('typed@example.com');
+});

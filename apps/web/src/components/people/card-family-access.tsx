@@ -14,6 +14,8 @@ export function familyInvitations<T extends Pick<FamilyAccessInvitation, 'family
   const id = familyId.toLowerCase();
   return invitations.filter(i => i.familyId.toLowerCase() === id);
 }
+/** A later suggestion replaces the box only while it is empty or still holds the previous suggestion: typed text is kept. */
+export const refillSuggestion = (current: string, before: string, next: string): string => current.trim() === '' || current === before ? next : current;
 type FKey = Parameters<typeof familyText>[1];
 const CODES = new Set(['ACCOUNT_INPUT_INVALID', 'ACCOUNT_FORBIDDEN', 'VERIFIED_EMAIL_REQUIRED', 'ACCOUNT_UNAVAILABLE', 'ACCOUNT_REVIEW_REQUIRED', 'ACCOUNT_CONFLICT',
   'ACCOUNT_RATE_LIMITED', 'ACCOUNT_BUSY']);
@@ -73,6 +75,13 @@ export function CardFamilyAccess({ language, scope, sessionSubject, familyId, su
     if (globalThis.document?.visibilityState === 'visible') void controller.load();
     return () => { off(); offPrivacy(); controller.dispose(); };
   }, [controller, familyId]);
+  // A suggestion that arrives after the box is shown (a guardian's email read for a student's card) fills it only while staff have not typed.
+  const shownSuggestion = useRef(suggestedEmail ?? '');
+  useEffect(() => {
+    const next = suggestedEmail ?? '', before = shownSuggestion.current;
+    shownSuggestion.current = next;
+    setEmail(current => refillSuggestion(current, before, next));
+  }, [suggestedEmail]);
   const busy = snap.active || snap.retained || snap.needsRefresh;
   const run = (step: () => Promise<void>) => { void step().catch(() => undefined); };
   const edit = (change: () => void) => { if (controller.review(snap.revision)) { setAction(null); change(); } };

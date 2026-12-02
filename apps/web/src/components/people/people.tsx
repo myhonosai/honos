@@ -21,6 +21,7 @@ import { NewMembershipTools } from './new-membership';
 import { initialCardTarget } from './card-link';
 import { cardUrl, readCardMode, writeCardMode, type CardMode } from './card-panel';
 import { CardFamilyAccess } from './card-family-access';
+import { GuardianSuggestion } from './card-family-guardian';
 import { CardFamilyMessages } from './card-family-messages';
 import { CardTexts } from './card-texts';
 
@@ -312,10 +313,12 @@ export function People({ api = peopleApi, consents = consentApi, contacts = cont
     <MembershipPanel key={`${lower(selection.schoolId)}:${m.membershipId}`} language={preferences.language}
       scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} item={m} onChanged={onMembershipChanged}/></> : null,
   [selection?.organizationId, selection?.schoolId, preferences.language, onMembershipChanged, shownDetails]); // eslint-disable-line react-hooks/exhaustive-deps
-  const familySlot = useCallback((family: FamilyItem) => selection && sessionSubject ? <CardFamilyAccess key={`${lower(selection.schoolId)}:${family.familyId}`}
-    language={preferences.language} scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} sessionSubject={sessionSubject} familyId={family.familyId}
-    suggestedEmail={guardianEmail(card, family)}/> : null,
-  [selection?.organizationId, selection?.schoolId, preferences.language, sessionSubject, card]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A student's card suggests the family guardian's saved email (owner, 2026-12-02); a guardian's card suggests their own.
+  const familySlot = useCallback((family: FamilyItem) => selection && sessionSubject ? <GuardianSuggestion key={`${lower(selection.schoolId)}:${family.familyId}`}
+    read={api.read} schoolId={selection.schoolId} card={card} family={family} ownEmail={guardianEmail(card, family)}
+    render={suggested => <CardFamilyAccess language={preferences.language} scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }}
+      sessionSubject={sessionSubject} familyId={family.familyId} suggestedEmail={suggested}/>}/> : null,
+  [selection?.organizationId, selection?.schoolId, preferences.language, sessionSubject, card, api]); // eslint-disable-line react-hooks/exhaustive-deps
   const messagesSlot = useCallback((c: SchoolContactCard) => selection ? <>
     <CardTexts key={`${lower(selection.schoolId)}:${c.person.personId}`} language={preferences.language}
       scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} personId={c.person.personId}/>
