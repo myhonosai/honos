@@ -222,8 +222,13 @@ try {
   eq(await engage('lead-open-3', 'fake-lead-c', cA.delivery_id, 'OPENED'), { outcome: 'IGNORED' }, 'a mismatched message id is ignored');
   const after = await call('read_hq_blast', [H('hqOwner'), e1.blast.blastId], ['', '::uuid']);
   eq([after.results.deliveries.delivered, after.results.deliveries.accepted, after.results.engagement], [1, 1, { opened: 1, clicked: 1 }], 'results count lead deliveries and opens');
-  // Ana unsubscribes: her MARKETING email opt-out for that address, as her own answer.
+  // Ana unsubscribes after HQ changed her email: the opt-out is for the address the blast went to, as her own answer.
+  eq((await one(admin, 'SELECT sent_address a FROM hon.hq_prospect_deliveries WHERE id=$1', [cA.delivery_id])).a, mail('ana'), 'the claim keeps the address it handed over');
+  await admin.query('UPDATE hon.hq_prospects SET email=$2, version=version+1, updated_at=clock_timestamp() WHERE id=$1', [L.ana, mail('ana-new')]);
   eq((await receipt('lead-ev-4', 'fake-lead-a', cA.delivery_id, 'UNSUBSCRIBED')).outcome, 'RECORDED', 'unsubscribe recorded');
+  eq((await one(admin, "SELECT address FROM hon.hq_prospect_consents WHERE prospect_id=$1 AND source='RECIPIENT' ORDER BY recorded_at DESC LIMIT 1", [L.ana])).address,
+    mail('ana'), 'opt-out recorded for the address the email went to, not the new one');
+  await admin.query('UPDATE hon.hq_prospects SET email=$2, version=version+1, updated_at=clock_timestamp() WHERE id=$1', [L.ana, mail('ana')]);
   eq((await one(admin, "SELECT hon.hq_prospect_consent_now(p,'EMAIL','MARKETING') c FROM hon.hq_prospects p WHERE id=$1", [L.ana])).c.status, 'OPTED_OUT', 'Ana is opted out');
   eq((await one(admin, "SELECT source FROM hon.hq_prospect_consents WHERE prospect_id=$1 ORDER BY recorded_at DESC LIMIT 1", [L.ana])).source, 'RECIPIENT', 'as her own answer');
 
@@ -250,6 +255,23 @@ try {
   eq([await smsNow('MARKETING'), await smsNow('SERVICE')], ['OPTED_IN', 'OPTED_OUT'], 'START is marketing only');
   eq((await one(worker, 'SELECT * FROM hon.record_hq_inbound_text($1,$2,$3,$4,$5,$6)', ['FAKE', `lead-in-3-${tag}`, '+15550139999', SID, 'STOP', new Date().toISOString()])).outcome,
     'NO_MATCH', 'an unknown number changes nothing');
+
+  // ---------- 7b. text windows by area code ----------
+  const zone = async (phone) => (await one(admin, 'SELECT hon.hq_lead_text_zone($1) z', [phone])).z;
+  eq([await zone('+15550130001'), await zone('+18085550101'), await zone('+19075550101'), await zone('+16715550101'), await zone('+16705550101'),
+    await zone('+16845550101'), await zone('+447700900123')], ['America/New_York', 'Pacific/Honolulu', 'America/Anchorage', null, null, null, null], 'text zone by area code');
+  const wake = async (phone, at) => (await one(admin, "SELECT to_char(hon.hq_lead_text_wake($1,$2::timestamptz) AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI') w", [phone, at])).w;
+  // 2026-12-02 is winter: Eastern = UTC-5, Hawaii = UTC-10, Alaska = UTC-9.
+  eq(await wake('+15550130001', '2026-12-02T18:00:00Z'), null, '13:00 Eastern: send');
+  eq(await wake('+15550130001', '2026-12-02T12:00:00Z'), '2026-12-02T17:00', '07:00 Eastern: wait for noon Eastern');
+  eq(await wake('+15550130001', '2026-12-03T02:00:00Z'), '2026-12-03T17:00', '21:00 Eastern: wait for noon tomorrow');
+  eq(await wake('+18085550101', '2026-12-02T17:00:00Z'), '2026-12-02T19:00', '07:00 in Hawaii (noon Eastern): wait for 9:00 Hawaii');
+  eq(await wake('+18085550101', '2026-12-02T20:00:00Z'), null, '10:00 in Hawaii: send');
+  eq(await wake('+19075550101', '2026-12-02T17:00:00Z'), '2026-12-02T18:00', '08:00 in Alaska: wait for 9:00 Alaska');
+  const kai = await lead('Kai Guam', null, stage.contacted, { phone: '+16715550101', consents: [['SMS', 'MARKETING', 'OPTED_IN', '+16715550101']] });
+  const sG = await save('hqOwner', draft({ name: 'Guam text', channel: 'SMS', subject: null, body: 'Hi {{first_name}}', audience: { leadStages: [stage.contacted] } }));
+  eq((await audience('hqOwner', sG.blast.blastId)).leads.find((l) => l.prospectId === kai)?.outcome, 'NOT_REACHABLE', 'a Pacific territory number is never texted');
+  await admin.query("UPDATE hon.hq_prospects SET status='ARCHIVED', stage_id=NULL, version=version+1, updated_at=clock_timestamp() WHERE id=$1", [kai]);
 
   // ---------- 8. cancel, and re-checks at claim ----------
   const ivy = await lead('Ivy Later', 'Ivy Kicks', stage.lead, { email: mail('ivy'), consents: [['EMAIL', 'MARKETING', 'OPTED_IN', mail('ivy')]] });

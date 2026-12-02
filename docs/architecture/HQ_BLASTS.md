@@ -154,13 +154,13 @@ the tab loses focus; a session end hides everything.
   At most 2,000 leads per blast. School owners and leads are never mixed in one blast.
 - **Sending.** One row per lead in `hq_prospect_deliveries` (not `hq_message_deliveries`, which belongs to schools). The HQ
   dispatcher claims school messages first, then leads in the room left. The address, consent and active status are checked again
-  at claim. Texts wait for 12:00 to 20:00 Eastern and end with the STOP line. Emails end with "You get this because you asked to
+  at claim. Texts wait for 12:00 to 20:00 Eastern (Hawaii 808 and Alaska 907: 9:00 to 20:00 their own time; Pacific
+  territories 670/671/684 are never texted) and end with the STOP line. Emails end with "You get this because you asked to
   hear from HON OS.", HON's mailing address and the unsubscribe link, with open and click tracking like school-owner blasts.
 - **Answers.** Receipts, opens and clicks arrive on the existing HQ entry points and fall through to lead deliveries. SendGrid
-  unsubscribe or spam report records a MARKETING opt-out (source RECIPIENT) for that lead's email. STOP or START from a lead's
+  unsubscribe or spam report records a MARKETING opt-out (source RECIPIENT) for the address that email went to. STOP or START from a lead's
   phone to the HQ number records SMS opt-out or opt-in.
 - **Results.** Campaign history shows "N leads". A lead blast's results list each lead (name, school, stage at send, outcome).
   Cancel works as for schools: only while nothing has gone to the provider.
-- **Proof.** `test-hq-blast-leads.mjs` (130 checks); API dispatcher and SendGrid tests; web tests for the Leads button, stages,
+- **Proof.** `test-hq-blast-leads.mjs` (140 checks); API dispatcher and SendGrid tests; web tests for the Leads button, stages,
   preview and results.
-

@@ -16,7 +16,9 @@ BEGIN;
 --        {{first_name}} (first word of the lead's name, 40 at most) is filled by the claim, in memory.
 --   HL4  The communication worker claims them with the same re-checks as 0281: the blast is still queued, the lead is still
 --        open, the address and its MARKETING opt-in still hold, an HQ sender is active, at most 5 attempts. Texts wait for
---        12:00-20:00 America/New_York (8:00-20:00 in every mainland US time zone), as a lead has no school time zone.
+--        12:00-20:00 America/New_York (8:00-20:00 in every mainland US time zone), as a lead has no school time zone;
+--        808 (Hawaii) and 907 (Alaska) numbers wait for 9:00-20:00 in their own zone, and 670/671/684 (Pacific
+--        territories) are never texted (hon.hq_lead_text_zone).
 --   HL5  Provider receipts and opens/clicks reach lead deliveries through the same 0281/0712 worker entry points, which
 --        fall through to the lead queue when no school-owner delivery matches. An unsubscribe or spam report records the
 --        lead's MARKETING opt-out for that address; STOP to the HQ number records the lead's text opt-out (both purposes)
@@ -100,6 +102,8 @@ CREATE TABLE hon.hq_prospect_deliveries (
     'INVALID_ADDRESS','RETRIES_EXHAUSTED','BOUNCED','DROPPED','UNDELIVERED','PROVIDER_FAILED')),
   accepted_at timestamptz,
   final_at timestamptz,
+  -- The address the last claim handed to the provider: an unsubscribe or spam report is that address's opt-out (HL5).
+  sent_address text CHECK (sent_address IS NULL OR (length(sent_address) BETWEEN 3 AND 320 AND sent_address !~ '[[:cntrl:][:space:]]')),
   version integer NOT NULL DEFAULT 1 CHECK (version >= 1),
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
@@ -186,6 +190,30 @@ DO $$ DECLARE t text; BEGIN
   END LOOP;
 END $$;
 
+-- The time zone a lead's text waits for, from the +1 area code; NULL = never texted (not +1 mobile, or a Pacific territory).
+CREATE FUNCTION hon.hq_lead_text_zone(p_phone text) RETURNS text
+LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, hon AS $$
+  SELECT CASE WHEN p_phone IS NULL OR p_phone !~ '^\+1[2-9][0-9]{9}$' THEN NULL
+    WHEN substr(p_phone, 3, 3) IN ('670','671','684') THEN NULL
+    WHEN substr(p_phone, 3, 3) = '808' THEN 'Pacific/Honolulu'
+    WHEN substr(p_phone, 3, 3) = '907' THEN 'America/Anchorage'
+    ELSE 'America/New_York' END
+$$;
+
+-- NULL when a text to this number may go at p_at; otherwise when its window next opens. Mainland: 12:00-20:00 Eastern
+-- (8:00-20:00 in every mainland zone); Hawaii and Alaska: 9:00-20:00 in their own zone.
+CREATE FUNCTION hon.hq_lead_text_wake(p_phone text, p_at timestamptz) RETURNS timestamptz
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, hon AS $$
+DECLARE zone text := hon.hq_lead_text_zone(p_phone); opens time; v_local timestamp;
+BEGIN
+  IF zone IS NULL THEN RETURN NULL; END IF;
+  opens := CASE zone WHEN 'America/New_York' THEN time '12:00' ELSE time '09:00' END;
+  v_local := p_at AT TIME ZONE zone;
+  IF v_local::time < time '20:00' AND v_local::time >= opens THEN RETURN NULL; END IF;
+  RETURN (date_trunc('day', v_local) + CASE WHEN v_local::time >= time '20:00' THEN interval '1 day' ELSE interval '0' END
+    + (opens - time '00:00')) AT TIME ZONE zone;
+END $$;
+
 CREATE FUNCTION hon.hq_prospect_delivery_evidence(d hon.hq_prospect_deliveries, p_prior text, p_action text) RETURNS void
 LANGUAGE sql VOLATILE SET search_path = pg_catalog, hon AS $$
   INSERT INTO hon.hq_prospect_delivery_transitions (delivery_id, action, prior_status, status, hold_reason, attempt, provider, failure_code, version)
@@ -222,7 +250,7 @@ BEGIN
   SELECT p.id, p.stage_id, p.full_name, p.school_name,
     CASE
       WHEN (CASE p_channel WHEN 'EMAIL' THEN p.email ELSE p.phone_e164 END) IS NULL
-        OR (p_channel = 'SMS' AND p.phone_e164 !~ '^\+1[2-9][0-9]{9}$')
+        OR (p_channel = 'SMS' AND hon.hq_lead_text_zone(p.phone_e164) IS NULL)
         OR coalesce(hon.hq_prospect_consent_now(p, p_channel, 'MARKETING')->>'status', '') <> 'OPTED_IN' THEN 'NOT_REACHABLE'
       WHEN EXISTS (SELECT 1 FROM hon.hq_prospect_deliveries d WHERE d.prospect_id = p.id AND d.channel = p_channel
         AND d.created_at > now_at - interval '24 hours') THEN 'RECENTLY_SENT'
@@ -594,7 +622,7 @@ BEGIN
     IF v_blast.status <> 'QUEUED' THEN v_fail := 'CANCELLED';
     ELSIF v_delivery.attempt_count >= 5 THEN v_fail := 'RETRIES_EXHAUSTED';
     ELSIF v_prospect.status <> 'ACTIVE' THEN v_fail := 'RECIPIENT_REMOVED';
-    ELSIF v_address IS NULL OR (v_delivery.channel = 'SMS' AND v_address !~ '^\+1[2-9][0-9]{9}$') THEN v_fail := 'ADDRESS_MISSING';
+    ELSIF v_address IS NULL OR (v_delivery.channel = 'SMS' AND hon.hq_lead_text_zone(v_address) IS NULL) THEN v_fail := 'ADDRESS_MISSING';
     ELSIF coalesce(hon.hq_prospect_consent_now(v_prospect, v_delivery.channel, 'MARKETING')->>'status', '') <> 'OPTED_IN' THEN v_fail := 'CONSENT_MISSING';
     END IF;
     IF v_fail IS NOT NULL THEN
@@ -619,10 +647,8 @@ BEGIN
     END IF;
 
     IF v_delivery.channel = 'SMS' THEN
-      v_local := now() AT TIME ZONE 'America/New_York';
-      IF v_local::time >= time '20:00' OR v_local::time < time '12:00' THEN
-        v_wake := (date_trunc('day', v_local) + CASE WHEN v_local::time >= time '20:00' THEN interval '1 day' ELSE interval '0' END
-          + interval '12 hours') AT TIME ZONE 'America/New_York';
+      v_wake := hon.hq_lead_text_wake(v_address, now());
+      IF v_wake IS NOT NULL THEN
         IF v_delivery.hold_reason IS DISTINCT FROM 'QUIET_HOURS' THEN
           UPDATE hon.hq_prospect_deliveries SET hold_reason = 'QUIET_HOURS', next_attempt_at = v_wake, version = version + 1, updated_at = now()
           WHERE id = v_delivery.id RETURNING * INTO v_delivery;
@@ -636,7 +662,7 @@ BEGIN
 
     v_token := gen_random_uuid();
     UPDATE hon.hq_prospect_deliveries SET status = 'SENDING', hold_reason = NULL, attempt_count = attempt_count + 1, lease_token = v_token,
-      lease_expires_at = now() + make_interval(secs => p_lease_seconds), sender_id = v_sender.id, version = version + 1, updated_at = now()
+      lease_expires_at = now() + make_interval(secs => p_lease_seconds), sender_id = v_sender.id, sent_address = v_address, version = version + 1, updated_at = now()
     WHERE id = v_delivery.id RETURNING * INTO v_delivery;
     PERFORM hon.hq_prospect_delivery_evidence(v_delivery, v_prior, 'hq.lead.delivery.leased');
     v_first := hon.hq_blast_lead_first_name(v_prospect.full_name);
@@ -709,7 +735,6 @@ RETURNS TABLE (outcome text, delivery_status text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, hon AS $$
 #variable_conflict use_column
 DECLARE v_row hon.hq_prospect_deliveries; v_prior text; v_next hon.communication_delivery_status; v_failure text; v_rank_prior integer; v_rank_next integer;
-  v_prospect hon.hq_prospects;
 BEGIN
   SELECT * INTO v_row FROM hon.hq_prospect_deliveries d WHERE d.provider = p_provider AND d.provider_message_id = p_provider_message_id FOR UPDATE;
   IF NOT FOUND AND p_hon_delivery_id IS NOT NULL THEN
@@ -739,10 +764,8 @@ BEGIN
     UPDATE hon.hq_prospect_deliveries SET provider_cost_microunits = p_provider_cost_microunits, updated_at = now() WHERE id = v_row.id RETURNING * INTO v_row;
   END IF;
   -- An unsubscribe or spam report is the person's MARKETING opt-out for the address the blast went to (HL5).
-  IF p_event_type IN ('UNSUBSCRIBED','SPAM_REPORT') THEN
-    SELECT * INTO v_prospect FROM hon.hq_prospects WHERE id = v_row.prospect_id;
-    PERFORM hon.hq_prospect_recipient_consent(v_prospect.id, v_row.channel, 'MARKETING', 'OPTED_OUT',
-      CASE v_row.channel WHEN 'EMAIL' THEN v_prospect.email ELSE v_prospect.phone_e164 END, p_occurred_at);
+  IF p_event_type IN ('UNSUBSCRIBED','SPAM_REPORT') AND v_row.sent_address IS NOT NULL THEN
+    PERFORM hon.hq_prospect_recipient_consent(v_row.prospect_id, v_row.channel, 'MARKETING', 'OPTED_OUT', v_row.sent_address, p_occurred_at);
   END IF;
   outcome := 'RECORDED'; delivery_status := v_row.status::text; RETURN NEXT;
 END $$;
@@ -967,6 +990,7 @@ DO $$ DECLARE r text; t text; f text; BEGIN
   END LOOP;
   FOREACH f IN ARRAY ARRAY['guard_hq_prospect_delivery()','hq_prospect_delivery_evidence(hon.hq_prospect_deliveries,text,text)',
     'hq_prospect_recipient_consent(uuid,text,text,text,text,timestamptz)','hq_blast_lead_resolve(jsonb,text)','hq_blast_lead_first_name(text)',
+    'hq_lead_text_zone(text)','hq_lead_text_wake(text,timestamptz)',
     'hq_blast_queue_leads(hon.hq_blasts,uuid,timestamptz,text,timestamptz)','reconcile_expired_hq_prospect_leases(integer)',
     'claim_hq_prospect_deliveries(text[],integer,integer)','record_hq_prospect_send_result(uuid,uuid,text,text,text,text,integer,text,text,integer)',
     'hq_prospect_provider_event(text,text,text,uuid,text,timestamptz,bigint)'] LOOP
