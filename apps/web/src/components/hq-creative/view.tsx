@@ -1,6 +1,7 @@
 import React from 'react';
 import { CREATIVE_GENERATION_FORMATS, HQ_CREATIVE_LIMITS, type CreativeAssetView, type HqCreativeAsset, type HqCreativeGeneration, type HqCreativeStudio, type HqMarketingCampaign } from '@hon/contracts';
 import { creativeText, isCreativeKey, type CreativeKey } from './copy';
+import { avatarText } from './avatars-copy';
 import type { HqCreativeReceipt } from './http';
 import { resolvable, type RequestDraft, type ResolveDraft } from './model';
 import type { MarketingOutcome } from '../hq-marketing/model';
@@ -155,6 +156,8 @@ export function HqCreativeView(props: CreativeViewProps): React.ReactElement {
     <p className={styles.meta}>{t('viewer', { name: v.viewer.displayName })}{v.viewer.canManage ? '' : ` ${t('readOnly')}`}</p>
     <aside className={styles.card} data-hq-designs-link="" aria-labelledby="hq-cs-designs"><h2 id="hq-cs-designs">{t('designsTitle')}</h2>
       <p className={styles.meta}>{t('designsBody')}</p><p><a className={styles.primary} style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }} href="/hq/marketing/creative/designs">{t('designsLink')}</a></p></aside>
+    <aside className={styles.card} data-hq-avatars-link="" aria-labelledby="hq-cs-avatars"><h2 id="hq-cs-avatars">{avatarText(language, 'linkTitle')}</h2>
+      <p className={styles.meta}>{avatarText(language, 'linkBody')}</p><p><a className={styles.primary} style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }} href="/hq/marketing/creative/avatars">{avatarText(language, 'link')}</a></p></aside>
     <p className={styles.notice} data-creative-provider={v.provider}>{t(v.provider === 'CONNECTED' ? 'providerOn' : 'providerOff')}</p>
     <h2>{t('budgetTitle', { month: formatMonth(loc, b.periodStart) })}</h2>
     <p className={styles.meta}>{t('budgetSeparate')}</p>

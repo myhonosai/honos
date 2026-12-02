@@ -1,17 +1,25 @@
-import { BadRequestException, ConflictException, HttpException, Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, Inject, Injectable, Optional, ServiceUnavailableException } from '@nestjs/common';
 import {
-  CREATIVE_GENERATION_LIMITS, CREATIVE_PROVIDER_JOB_ID, saasUuid, validateCreativeProviderJobReceipt, validateHqCreativeBudgetInput, validateHqCreativeBudgetReceipt,
+  CREATIVE_AVATAR_OPERATION, CREATIVE_AVATAR_VIDEO_OPERATION, CREATIVE_GENERATION_LIMITS, checkCreativePrompt, validateHqCreativeAssetReadGrant,
+  validateHqCreativeAvatar, validateHqCreativeAvatarInput, validateHqCreativeAvatarList, validateHqCreativeAvatarReceipt, validateHqCreativeAvatarRecords,
+  validateHqCreativeAvatarVideoInput, validateHqCreativeAvatarVideoReceipt, hqCreativeAvatarStatus,
+  type HqCreativeAvatar, type HqCreativeAvatarList, type HqCreativeAvatarReceipt, type HqCreativeAvatarVideoReceipt, CREATIVE_PROVIDER_JOB_ID, saasUuid, validateCreativeProviderJobReceipt, validateHqCreativeBudgetInput, validateHqCreativeBudgetReceipt,
   validateHqCreativeGeneration, validateHqCreativeGenerationInput, validateHqCreativeGenerationReceipt, validateHqCreativeResolveInput,
   validateHqCreativeStudio, validateHqCreativeStudioRecords,
   type HqCreativeGeneration, type HqCreativeGenerationReceipt, type HqCreativeStudio,
 } from '@hon/contracts';
 import { SaasBillingService } from '../saas-billing/saas-billing.service.js';
-import { CREATIVE_PROVIDER_RUNTIME, isAsyncCreativeProviderRuntime, type AsyncCreativeProviderRuntime, type CreativeInvocation, type CreativeProviderRoute, type CreativeProviderRuntime } from '../creative-studio/creative-provider-runtime.js';
+import { CREATIVE_PROVIDER_RUNTIME, isAsyncCreativeProviderRuntime, type AsyncCreativeProviderRuntime, type CreativeAvatarLook, type CreativeInvocation, type CreativeProviderRoute, type CreativeProviderRuntime } from '../creative-studio/creative-provider-runtime.js';
+import { CREATIVE_MEDIA_LIMITS, CREATIVE_MEDIA_STORE, type CreativeMediaStore } from '../creative-studio/media/creative-media-store.js';
 import { notSentOutcome, thrownOutcome, unknownOutcome, verifiedOutcome, type CreativeOutcome } from '../creative-studio/creative-outcome.js';
 import { emitTelemetry } from '../observability/telemetry.js';
 
 function parse<T>(work: () => T): T {
   try { return work(); } catch { throw new BadRequestException({ code: 'INVALID_SAAS_INPUT' }); }
+}
+/** The free prompt check (as schools, C4), before anything is reserved. */
+function allowedPrompt(text: string, realisticStyle = false): void {
+  if (!checkCreativePrompt(text, { realisticStyle }).allowed) throw new BadRequestException({ code: 'CREATIVE_PROMPT_NOT_ALLOWED' });
 }
 
 /**
@@ -32,6 +40,7 @@ export class HqCreativeService {
   constructor(
     private readonly billing: SaasBillingService,
     @Inject(CREATIVE_PROVIDER_RUNTIME) private readonly provider: CreativeProviderRuntime,
+    @Optional() @Inject(CREATIVE_MEDIA_STORE) private readonly media?: CreativeMediaStore,
   ) {}
 
   private connected(): boolean { return this.provider.readiness() === 'READY'; }
@@ -74,15 +83,92 @@ export class HqCreativeService {
     const created = await this.billing.call('createHqCreativeGeneration',
       [subject, JSON.stringify(input), JSON.stringify({ providerId: route.providerId, modelCode: route.modelCode }), idempotencyKey],
       validateHqCreativeGenerationReceipt);
+    return this.proceed(subject, created, route);
+  }
+
+  /** After a reservation: replay recovery, or one submit / one provider call and its record. */
+  private async proceed(subject: string, created: HqCreativeGenerationReceipt, route: CreativeProviderRoute, avatar?: CreativeAvatarLook): Promise<HqCreativeGenerationReceipt> {
     const g = created.generation;
     if (created.replayed) return g.status === 'GENERATING' ? this.recoverInterrupted(subject, created) : created;
     if (g.status !== 'GENERATING') return created;
-    if (isAsyncCreativeProviderRuntime(this.provider)) return this.submit(subject, created, route, this.provider);
-    return this.record(subject, g.generationId, await this.invoke(g, route));
+    if (isAsyncCreativeProviderRuntime(this.provider)) return this.submit(subject, created, route, this.provider, avatar);
+    return this.record(subject, g.generationId, await this.invoke(g, route, avatar));
   }
 
-  private invocation(g: HqCreativeGeneration, route: CreativeProviderRoute): CreativeInvocation {
-    return { ...route, providerRequestId: g.generationId, operationCode: g.operationCode, mediaKind: g.mediaKind, units: g.units, format: g.format, prompt: g.prompt };
+  // ---------- 0723 HQ avatars: one avatar.create generation per look, one avatar.video generation per talking video ----------
+  async avatars(subject: string): Promise<HqCreativeAvatarList> {
+    const records = await this.billing.call('readHqCreativeAvatars', [subject], validateHqCreativeAvatarRecords);
+    try { return validateHqCreativeAvatarList({ provider: this.connected() ? 'CONNECTED' : 'NOT_CONNECTED', ...records }); }
+    catch { throw new ServiceUnavailableException({ code: 'SAAS_UNAVAILABLE' }); }
+  }
+
+  async readAvatar(subject: string, id: unknown): Promise<HqCreativeAvatar> {
+    const avatarId = parse(() => saasUuid(id));
+    return this.billing.call('readHqCreativeAvatar', [subject, avatarId], (v) => {
+      const a = validateHqCreativeAvatar(v); if (a.avatarId.toLowerCase() !== avatarId.toLowerCase()) throw new Error('mismatch'); return a;
+    });
+  }
+
+  /** Reserve the look -> one provider call with the look -> record -> read the avatar back. Same key = same avatar. */
+  async createAvatar(subject: string, body: unknown, key: unknown): Promise<HqCreativeAvatarReceipt> {
+    const [input, idempotencyKey] = parse(() => [validateHqCreativeAvatarInput(body), saasUuid(key)] as const);
+    allowedPrompt(`${input.name}\n${input.description}`, input.style === 'REALISTIC');
+    const route = this.connected() ? this.provider.route(CREATIVE_AVATAR_OPERATION) : null;
+    if (!route) throw new ServiceUnavailableException({ code: 'CREATIVE_PROVIDER_NOT_CONNECTED' });
+    const created = await this.billing.call('createHqCreativeAvatar',
+      [subject, JSON.stringify(input), JSON.stringify({ providerId: route.providerId, modelCode: route.modelCode }), idempotencyKey], validateHqCreativeAvatarReceipt);
+    const receipt = await this.proceed(subject, this.asReceipt(created.avatar.generation, created.replayed), route,
+      { name: input.name, style: input.style });
+    if (receipt.generation.version === created.avatar.generation.version && receipt.generation.status === created.avatar.generation.status) return created;
+    return { avatar: await this.readAvatar(subject, created.avatar.avatarId), replayed: created.replayed };
+  }
+
+  /** Reserve the video for a READY HQ avatar -> one provider call with the look, its picture and the script -> record. */
+  async createAvatarVideo(subject: string, body: unknown, key: unknown): Promise<HqCreativeAvatarVideoReceipt> {
+    const [input, idempotencyKey] = parse(() => [validateHqCreativeAvatarVideoInput(body), saasUuid(key)] as const);
+    allowedPrompt(input.script);
+    const route = this.connected() ? this.provider.route(CREATIVE_AVATAR_VIDEO_OPERATION) : null;
+    if (!route) throw new ServiceUnavailableException({ code: 'CREATIVE_PROVIDER_NOT_CONNECTED' });
+    // The look, read under the requester's HQ authority before anything is reserved (avatars are immutable); the database
+    // create re-checks that the avatar is READY.
+    const avatar = await this.readAvatar(subject, input.avatarId);
+    const created = await this.billing.call('createHqCreativeAvatarVideo',
+      [subject, JSON.stringify(input), JSON.stringify({ providerId: route.providerId, modelCode: route.modelCode }), idempotencyKey], validateHqCreativeAvatarVideoReceipt);
+    const imageUrl = created.replayed ? undefined : await this.avatarImageUrl(subject, avatar);
+    const receipt = await this.proceed(subject, this.asReceipt(created.video.generation, created.replayed), route,
+      { name: avatar.name, style: avatar.style, description: avatar.description, ...(imageUrl ? { imageUrl } : {}) });
+    if (receipt.generation.version === created.video.generation.version && receipt.generation.status === created.video.generation.status) return created;
+    return validateHqCreativeAvatarVideoReceipt({ video: { ...created.video, generation: receipt.generation, status: hqCreativeAvatarStatus(receipt.generation.status) },
+      replayed: created.replayed });
+  }
+
+  /**
+   * Owner decision 2026-11-29: an avatar is saved once in HON and every model uses that picture. The HQ avatar's stored
+   * picture as a 5-minute signed link, read under the requester's HQ authority. None (the provider falls back to its
+   * configured presenter) when storage is off, or the picture is synthetic, not approved by a person, or deleted.
+   */
+  private async avatarImageUrl(subject: string, avatar: HqCreativeAvatar): Promise<string | undefined> {
+    if (!this.media || this.media.readiness() !== 'READY') return undefined;
+    const asset = avatar.generation.assets.find(a => a.origin === 'PROVIDER' && a.stored && a.mediaType.startsWith('image/') && a.review === 'APPROVED');
+    if (!asset) return undefined;
+    try {
+      const grant = await this.billing.call('authorizeHqCreativeAssetRead', [subject, asset.assetId], validateHqCreativeAssetReadGrant);
+      if (grant.assetId.toLowerCase() !== asset.assetId.toLowerCase() || !grant.mediaType.startsWith('image/')) return undefined;
+      return await this.media.signedReadUrl(grant.storageKey, CREATIVE_MEDIA_LIMITS.signedReadSeconds);
+    } catch {
+      emitTelemetry('warn', 'hq_creative.avatar_image_unavailable', { component: 'hq-creative' });
+      return undefined;
+    }
+  }
+
+  /** An avatar receipt's generation in the shape the shared create path takes (the budget is not part of an avatar receipt). */
+  private asReceipt(generation: HqCreativeGeneration, replayed: boolean): HqCreativeGenerationReceipt {
+    return { generation, replayed } as HqCreativeGenerationReceipt;
+  }
+
+  private invocation(g: HqCreativeGeneration, route: CreativeProviderRoute, avatar?: CreativeAvatarLook): CreativeInvocation {
+    return { ...route, providerRequestId: g.generationId, operationCode: g.operationCode, mediaKind: g.mediaKind, units: g.units, format: g.format, prompt: g.prompt,
+      ...(avatar ? { avatar } : {}) };
   }
 
   /**
@@ -90,7 +176,7 @@ export class HqCreativeService {
    * provider's job id; the worker records the result. A refused permit records NOT_SENT (the credits come back) and answers
    * with the refusal. Nothing is ever resent: a replay of the same key returns the generation as it is.
    */
-  private async submit(subject: string, created: HqCreativeGenerationReceipt, route: CreativeProviderRoute, provider: AsyncCreativeProviderRuntime): Promise<HqCreativeGenerationReceipt> {
+  private async submit(subject: string, created: HqCreativeGenerationReceipt, route: CreativeProviderRoute, provider: AsyncCreativeProviderRuntime, avatar?: CreativeAvatarLook): Promise<HqCreativeGenerationReceipt> {
     const g = created.generation;
     try {
       await this.billing.call('beginHqCreativeProviderSubmission', [subject, g.generationId], validateCreativeProviderJobReceipt);
@@ -102,7 +188,7 @@ export class HqCreativeService {
     }
     let providerJobId: string;
     try {
-      const answer = await provider.submit(this.invocation(g, route));
+      const answer = await provider.submit(this.invocation(g, route, avatar));
       if (typeof answer?.providerJobId !== 'string' || !CREATIVE_PROVIDER_JOB_ID.test(answer.providerJobId)) return this.record(subject, g.generationId, unknown('UNVERIFIED_RESULT'));
       providerJobId = answer.providerJobId;
     } catch (error) { return this.record(subject, g.generationId, thrownOutcome(error)); }
@@ -123,9 +209,9 @@ export class HqCreativeService {
     catch (error) { if (error instanceof ConflictException) return replay; throw error; }
   }
 
-  private async invoke(g: HqCreativeGeneration, route: CreativeProviderRoute): Promise<Outcome> {
+  private async invoke(g: HqCreativeGeneration, route: CreativeProviderRoute, avatar?: CreativeAvatarLook): Promise<Outcome> {
     try {
-      const result = await this.provider.generate(this.invocation(g, route));
+      const result = await this.provider.generate(this.invocation(g, route, avatar));
       return verifiedOutcome(result, g);
     } catch (error) {
       return thrownOutcome(error);

@@ -6148,3 +6148,26 @@ DO $$ DECLARE t text; r text; BEGIN
     hon.record_hq_prospect_send_result(uuid,uuid,text,text,text,text,integer,text,text,integer),
     hon.hq_prospect_provider_event(text,text,text,uuid,text,timestamptz,bigint), hon.hq_blast_lead_resolve(jsonb,text) FROM PUBLIC, hon_runtime;
 END $$;
+
+-- 0723 HQ creative avatars: two private forced-RLS tables, private helpers and the commit-time guard; four runtime entry points.
+DO $$ DECLARE r text; f text; t text; BEGIN
+  IF to_regclass('hon.hq_creative_avatars') IS NULL THEN RAISE EXCEPTION 'Apply migration 0723 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['hq_creative_avatars','hq_creative_avatar_videos'] LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM PUBLIC', t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM %I', t, r);
+    END LOOP;
+  END LOOP;
+  FOR f IN SELECT p.oid::regprocedure::text FROM pg_proc p WHERE p.pronamespace = 'hon'::regnamespace
+      AND p.proname IN ('guard_hq_creative_avatar_generation','hq_creative_avatar_status','hq_creative_avatar_json','hq_creative_avatar_video_json',
+        'create_hq_creative_avatar','create_hq_creative_avatar_video','read_hq_creative_avatars','read_hq_creative_avatar') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.create_hq_creative_avatar(text,jsonb,jsonb,uuid), hon.create_hq_creative_avatar_video(text,jsonb,jsonb,uuid),
+      hon.read_hq_creative_avatars(text), hon.read_hq_creative_avatar(text,uuid) TO hon_runtime;
+  END IF;
+END $$;

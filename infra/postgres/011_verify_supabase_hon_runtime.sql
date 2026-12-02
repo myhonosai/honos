@@ -8097,3 +8097,28 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
   IF (SELECT count(*) FROM pg_proc p WHERE p.pronamespace='hon'::regnamespace AND p.proname ~ 'canva')<>15 THEN RAISE EXCEPTION 'Unexpected Canva function'; END IF;
 END $$;
 -- End Open in Canva exact verification.
+-- HQ creative avatars exact verification (0723): two private forced-RLS tables the runtime cannot touch, four runtime entry
+-- points, private helpers and the commit-time guard not runnable by it.
+DO $$ DECLARE f text; t text;
+  entry text[]:=ARRAY['hon.create_hq_creative_avatar(text,jsonb,jsonb,uuid)','hon.create_hq_creative_avatar_video(text,jsonb,jsonb,uuid)',
+    'hon.read_hq_creative_avatars(text)','hon.read_hq_creative_avatar(text,uuid)'];
+  closed text[]:=ARRAY['hon.guard_hq_creative_avatar_generation()','hon.hq_creative_avatar_status(text)',
+    'hon.hq_creative_avatar_json(hon.hq_creative_avatars)','hon.hq_creative_avatar_video_json(hon.hq_creative_avatar_videos)'];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['hon.hq_creative_avatars','hon.hq_creative_avatar_videos'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=t::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=t::regclass)
+      OR has_table_privilege('hon_runtime',t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN
+      RAISE EXCEPTION 'Unsafe HQ creative avatar table posture: %',t; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY entry LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)) THEN
+      RAISE EXCEPTION 'Unsafe HQ creative avatar function: %',f; END IF;
+    IF NOT has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN RAISE EXCEPTION 'HQ creative avatar entry not runnable: %',f; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY closed LOOP
+    IF has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN RAISE EXCEPTION 'HQ creative avatar helper runnable by runtime: %',f; END IF;
+  END LOOP;
+END $$;
+-- End HQ creative avatars exact verification.

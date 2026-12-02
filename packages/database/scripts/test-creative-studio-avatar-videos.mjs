@@ -280,7 +280,7 @@ try{
   assert.deepEqual(p,{rls:true,forced:true,SELECT:false,INSERT:false,UPDATE:false,DELETE:false,TRUNCATE:false});
   const fns=(await admin.query(`SELECT p.oid::regprocedure::text s,has_function_privilege($1,p.oid,'EXECUTE') x,
     coalesce((SELECT bool_or(a.grantee=0) FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a),false) pub
-    FROM pg_proc p WHERE p.pronamespace='hon'::regnamespace AND p.proname ~ 'avatar_video' ORDER BY 1`,[CHAMPIONS_RUNTIME_ROLE])).rows;
+    FROM pg_proc p WHERE p.pronamespace='hon'::regnamespace AND p.proname ~ 'avatar_video' AND p.proname !~ '(^|_)hq_creative_' ORDER BY 1`,[CHAMPIONS_RUNTIME_ROLE])).rows;
   assert.equal(fns.length,5,JSON.stringify(fns));
   assert.deepEqual(fns.filter(f=>f.x).map(f=>f.s).sort(),['hon.create_creative_avatar_video(text,uuid,jsonb,jsonb,uuid,uuid,uuid)','hon.read_creative_avatar_video(text,uuid,uuid)','hon.read_creative_avatar_videos(text,uuid)']);
   assert.ok(fns.every(f=>!f.pub),'nothing is executable through PUBLIC');

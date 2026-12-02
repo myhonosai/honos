@@ -1128,6 +1128,7 @@ export * from './hq-plan-promotions.js';
 export * from './hq-school-plans.js';
 export * from './hq-prospects.js';
 export * from './hq-creative.js';
+export * from './hq-creative-avatars.js';
 export * from './student-imports.js';
 export * from './history-imports.js';
 export * from './paper-imports.js';
