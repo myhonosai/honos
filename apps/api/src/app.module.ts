@@ -380,6 +380,9 @@ import { CreativeDesignPhotoGuard, CreativeDesignSaveGuard, CreativeDesignStatus
 import { CreativeDesignsService } from './creative-studio/creative-designs.service.js';
 import { DesignDraftController, DesignDraftHumanUiGuard } from './creative-studio/design-draft.controller.js';
 import { DesignDraftService } from './creative-studio/design-draft.service.js';
+import { CanvaController, CanvaDisconnectGuard, CanvaExportGuard, CanvaFinishGuard, CanvaReadGuard, CanvaSendGuard, CanvaStartGuard } from './creative-studio/canva/canva.controller.js';
+import { CanvaService } from './creative-studio/canva/canva.service.js';
+import { CANVA_APP, canvaAppFromEnvironment } from './creative-studio/canva/canva-adapter.js';
 import { ConversationAiController, ConversationAiFileGuard, ConversationAiItemSaveGuard, ConversationAiItemStatusGuard, ConversationAiKnowledgeGuard, ConversationAiProgramHqController, ConversationAiReadGuard, ConversationAiSettingsGuard, ConversationAiUploadGuard } from './conversations/conversation-ai.controller.js';
 import { ConversationAiProgramService, ConversationAiService } from './conversations/conversation-ai.service.js';
 import { ParentMessageHistoryController, ParentMessageHistoryReadGuard } from './families/parent-message-history.controller.js';
@@ -669,6 +672,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolMessageTemplatesController,
     CreativeDesignsController,
     DesignDraftController,
+    CanvaController,
     ConversationAiController,
     ConversationAiProgramHqController,
     ParentMessageHistoryController,
@@ -1094,6 +1098,8 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     { provide: CHAD_LEAD_PLAN_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, CHAD_LEAD_PLAN_TEXT_PROFILE) },
     { provide: MAYA_CHECK_IN_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, MAYA_CHECK_IN_TEXT_PROFILE) },
     { provide: RANK_CHART_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, RANK_CHART_TEXT_PROFILE) },
+    CanvaService, CanvaReadGuard, CanvaStartGuard, CanvaFinishGuard, CanvaDisconnectGuard, CanvaSendGuard, CanvaExportGuard,
+    { provide: CANVA_APP, useFactory: () => canvaAppFromEnvironment(process.env) },
     { provide: DESIGN_DRAFT_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, DESIGN_DRAFT_TEXT_PROFILE) },
     ConversationAiTestService,
     { provide: CONVERSATION_TEST_PROVIDER_RUNTIME, useFactory: () => new OpenRouterConversationTestRuntime() },

@@ -167,3 +167,33 @@ Owner decisions 2026-11-28: "Upgrade ours now, Canva later" with AI; an AI desig
   "Included in your plan's AI for now." Someone who may not ask Marcus gets no price (the request re-checks everything).
 - Proof: W17 in `test-website-ai-creative-credits.mjs` (paid school pays 2, blocked when out, unpaid stays included) and the
   0706 section of 011.
+
+## C1a — Open in Canva: connections (0721)
+
+Owner request (David, 2026-12-01): "I do want canva api on it". A staff member with `creative.design.manage` connects their
+**own** Canva account (Canva Connect API, OAuth 2.0 authorization code with PKCE S256), sends a saved design to it as a new
+Canva design, edits it on canva.com, and brings the finished file back as Canva download links (24 hours). HON pays Canva
+nothing and uses no plan-gated Canva feature (no autofill, no brand templates). Storing the finished file in HON photos
+waits for media storage.
+
+- **Off by default.** The API offers Canva only with `HON_CANVA_APPROVED=true`, `HON_CANVA_CLIENT_ID`,
+  `HON_CANVA_CLIENT_SECRET`, `HON_CANVA_VAULT_KEY` (32 bytes base64) + `HON_CANVA_VAULT_KEY_ID` and `HON_PUBLIC_ORIGIN`.
+  The Canva redirect URL is `<HON_PUBLIC_ORIGIN>/canva-callback` (web page, C1b).
+- **Database (0721).** `canva_connect_intents` (SHA-256 of the state only, 10 minutes, claimed once then used once, 10 a
+  person an hour), `canva_connections` (one live row per person per school; reconnect ends the old row),
+  `canva_credentials` (sealed text only; CONNECTED ⇔ a sealed pair, checked at commit; every change names the generation it
+  replaces), `canva_design_links` (the exact saved version sent, `https://www.canva.com/` edit link, 60 sends a school an
+  hour, export count). Forced RLS, no table privilege, nothing deleted; nine runtime entry points; ids-only audit.
+- **API** (`apps/api/src/creative-studio/canva/`), `organizations/:o/schools/:s/creative-studio/canva`:
+  `GET` (status, `?designId=` for that design's links), `POST connect/start` (Canva sign-in link), `POST connect/finish`
+  `{code,state}`, `POST disconnect`, `POST designs/:id/send` (body: the PDF or PPTX file, at most 20 MiB, headers
+  `X-HON-Design-Version` and percent-encoded `X-HON-Design-Title`; own transport, two in flight),
+  `POST links/:id/export` `{format: pdf|png}`. Each POST has its own `X-HON-Human-Command` (`CANVA_COMMANDS`).
+- **Tokens.** AES-256-GCM in the API, bound to the connection id and the Canva user id; the PKCE verifier is
+  HMAC(vault key, state) so it is never stored. An access token with under two minutes left is refreshed and stored by
+  generation; a Canva refusal destroys the pair (NEEDS_RECONNECT).
+- **Proofs.** `apps/api/test/canva.test.cjs` (vault, sign-in link, HTTP adapter against a fake fetch, transport, guard,
+  contracts); `packages/database/scripts/test-canva-connections.mjs` (real service and runtime role, counted fake Canva).
+- **Before go-live (C1c).** canva.dev is not reachable from the build container: confirm Canva's field names
+  (`team_user.user_id`, `job.result.designs[].urls.edit_url`, export `job.urls`), the `s256` challenge method and
+  refresh-token rotation against the live docs on the first real test.

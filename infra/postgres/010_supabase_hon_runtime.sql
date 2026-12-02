@@ -6109,3 +6109,29 @@ DO $$ DECLARE r text; f text; t text; BEGIN
       hon.confirm_hq_creative_asset_removed(text,uuid), hon.review_hq_creative_asset(text,uuid,text) TO hon_runtime;
   END IF;
 END $$;
+
+-- 0721 Open in Canva (C1a): four private forced-RLS tables (connect attempts, connections, sealed credentials, design
+-- links); nine runtime entry points. The guard, the commit check and the helpers stay migration-owner only.
+DO $$ DECLARE r text; f text; t text;
+BEGIN
+  IF to_regprocedure('hon.begin_canva_export(text,uuid,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0721 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['hon.canva_connect_intents','hon.canva_connections','hon.canva_credentials','hon.canva_design_links'] LOOP
+    EXECUTE format('ALTER TABLE %s ENABLE ROW LEVEL SECURITY',t); EXECUTE format('ALTER TABLE %s FORCE ROW LEVEL SECURITY',t);
+    EXECUTE format('REVOKE ALL ON TABLE %s FROM PUBLIC',t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE %s FROM %I',t,r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_canva()','hon.canva_check_credential()','hon.canva_actor(text)','hon.canva_audit(uuid,text,uuid,jsonb,uuid)',
+      'hon.canva_live(uuid)','hon.canva_text_ok(jsonb,text)','hon.read_canva(text,jsonb)','hon.start_canva_connect(text,text)','hon.claim_canva_connect(text,text)',
+      'hon.record_canva_connection(text,jsonb,uuid)','hon.read_canva_credential(text)','hon.rotate_canva_credential(text,jsonb,uuid)',
+      'hon.disconnect_canva(text,uuid)','hon.record_canva_send(text,jsonb,uuid)','hon.begin_canva_export(text,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_canva(text,jsonb),hon.start_canva_connect(text,text),hon.claim_canva_connect(text,text),
+      hon.record_canva_connection(text,jsonb,uuid),hon.read_canva_credential(text),hon.rotate_canva_credential(text,jsonb,uuid),
+      hon.disconnect_canva(text,uuid),hon.record_canva_send(text,jsonb,uuid),hon.begin_canva_export(text,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;

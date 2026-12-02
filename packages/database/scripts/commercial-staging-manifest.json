@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "82eec594539958f961b17420b8027f19bd391e316cb66c77fa5cea8778b69cb5",
+  "chainSha256": "d01a9c33dc84e739a7bca8628f89e8f1a0190cb58e7c4590c2c5db0e56eef7c3",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1145,6 +1145,10 @@
     {
       "file": "0718_hq_creative_provider_jobs.sql",
       "sha256": "06baf25a5d40184cf09a83a483bf40840db1b459c16b0e7af3dc324931a55bb8"
+    },
+    {
+      "file": "0721_canva_connections.sql",
+      "sha256": "3312a803f6345e29bb1c2a07828e20e57d88d4ec7710004f4ff5e05255ef5e68"
     }
   ]
 }
