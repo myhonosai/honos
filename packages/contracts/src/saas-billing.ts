@@ -155,6 +155,8 @@ export const SAAS_COMMANDS = {
   createHqCreativeGeneration: 'hq-creative-generation-create',
   createHqCreativeAvatar: 'hq-creative-avatar-create',
   createHqCreativeAvatarVideo: 'hq-creative-avatar-video-create',
+  saveHqCreativeTwin: 'hq-creative-twin-save',
+  deleteHqCreativeTwin: 'hq-creative-twin-delete',
   setHqCreativeBudget: 'hq-creative-budget-set',
   resolveHqCreativeGeneration: 'hq-creative-generation-resolve',
   // 0718: HQ provider results: delete a stored file, approve or reject a result.

@@ -18,8 +18,8 @@ BEGIN;
 --        Saving a new twin replaces (and erases) the person's previous one.
 --   DT4  A twin is live only while its media is stored, it is not withdrawn and the person is still eligible HQ marketing
 --        staff. Leaving HQ marketing makes it INACTIVE; later pieces refuse new videos from a twin that is not live.
---   DT5  The voice is a WAV recording (RIFF/WAVE) of at most 3 MiB, the photo a JPEG, PNG or WebP of at most 1 MiB, both
---        checked by their magic bytes. Only the person may read their own stored photo and voice back.
+--   DT5  The voice is a WAV recording (RIFF/WAVE) of 16 KiB..900 KiB (about 25 seconds at 16 kHz mono), the photo a JPEG,
+--        PNG or WebP of at most 512 KiB, both checked by their magic bytes, so one save fits the API's 2 MB JSON limit. Only the person may read their own stored photo and voice back.
 -- Private forced-RLS tables; four runtime entry points.
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user AND (rolsuper OR rolbypassrls)
@@ -34,10 +34,10 @@ DO $$ BEGIN
   END IF;
 END $$;
 
--- The voice must really be a RIFF/WAVE file, 16 KiB..3 MiB (about 30..60 seconds of speech).
+-- The voice must really be a RIFF/WAVE file, 16 KiB..900 KiB.
 CREATE FUNCTION hon.hq_creative_twin_voice_ok(b bytea) RETURNS boolean
 LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, hon AS $$
-  SELECT b IS NOT NULL AND octet_length(b) BETWEEN 16384 AND 3145728
+  SELECT b IS NOT NULL AND octet_length(b) BETWEEN 16384 AND 921600
     AND substring(b FROM 1 FOR 4) = '\x52494646'::bytea AND substring(b FROM 9 FOR 4) = '\x57415645'::bytea
 $$;
 
@@ -54,9 +54,9 @@ CREATE TABLE hon.hq_creative_twin_consents (
   signature_name text NOT NULL CHECK (hon.creative_photo_signature_ok(signature_name)),
   name text NOT NULL CHECK (hon.creative_avatar_name_ok(name)),
   photo_content_type text NOT NULL CHECK (photo_content_type IN ('image/jpeg','image/png','image/webp')),
-  photo_byte_size integer NOT NULL CHECK (photo_byte_size BETWEEN 64 AND 1048576),
+  photo_byte_size integer NOT NULL CHECK (photo_byte_size BETWEEN 64 AND 524288),
   photo_sha256 text NOT NULL CHECK (photo_sha256 ~ '^[0-9a-f]{64}$'),
-  voice_byte_size integer NOT NULL CHECK (voice_byte_size BETWEEN 16384 AND 3145728),
+  voice_byte_size integer NOT NULL CHECK (voice_byte_size BETWEEN 16384 AND 921600),
   voice_sha256 text NOT NULL CHECK (voice_sha256 ~ '^[0-9a-f]{64}$'),
   voice_transcript text NOT NULL CHECK (hon.creative_prompt_ok(voice_transcript)),
   created_at timestamptz NOT NULL,
@@ -72,7 +72,7 @@ CREATE TABLE hon.hq_creative_twin_media (
   consent_id uuid PRIMARY KEY REFERENCES hon.hq_creative_twin_consents(id) ON DELETE RESTRICT,
   subject_principal_id uuid NOT NULL UNIQUE,
   photo_content_type text NOT NULL CHECK (photo_content_type IN ('image/jpeg','image/png','image/webp')),
-  photo bytea NOT NULL CHECK (hon.creative_photo_bytes_ok(photo_content_type, photo)),
+  photo bytea NOT NULL CHECK (octet_length(photo) <= 524288 AND hon.creative_photo_bytes_ok(photo_content_type, photo)),
   voice bytea NOT NULL CHECK (hon.hq_creative_twin_voice_ok(voice)),
   created_at timestamptz NOT NULL
 );
@@ -138,13 +138,13 @@ BEGIN
     OR coalesce(jsonb_typeof(p->'name'), '') <> 'string' OR NOT hon.creative_avatar_name_ok(p->>'name')
     OR coalesce(jsonb_typeof(p->'photoContentType'), '') <> 'string' OR (p->>'photoContentType') NOT IN ('image/jpeg','image/png','image/webp')
     OR coalesce(jsonb_typeof(p->'voiceTranscript'), '') <> 'string' OR NOT hon.creative_prompt_ok(p->>'voiceTranscript')
-    OR p_photo IS NULL OR length(p_photo) > 1400000 OR p_photo !~ '^[A-Za-z0-9+/]+={0,2}$' OR length(p_photo) % 4 <> 0
-    OR p_voice IS NULL OR length(p_voice) > 4194304 OR p_voice !~ '^[A-Za-z0-9+/]+={0,2}$' OR length(p_voice) % 4 <> 0 THEN
+    OR p_photo IS NULL OR length(p_photo) > 699052 OR p_photo !~ '^[A-Za-z0-9+/]+={0,2}$' OR length(p_photo) % 4 <> 0
+    OR p_voice IS NULL OR length(p_voice) > 1228800 OR p_voice !~ '^[A-Za-z0-9+/]+={0,2}$' OR length(p_voice) % 4 <> 0 THEN
     RAISE EXCEPTION 'INVALID_SAAS_INPUT' USING ERRCODE = '22023';
   END IF;
   ph := decode(p_photo, 'base64');
   vo := decode(p_voice, 'base64');
-  IF NOT hon.creative_photo_bytes_ok(p->>'photoContentType', ph) THEN RAISE EXCEPTION 'CREATIVE_AVATAR_PHOTO_INVALID' USING ERRCODE = '22023'; END IF;
+  IF octet_length(ph) > 524288 OR NOT hon.creative_photo_bytes_ok(p->>'photoContentType', ph) THEN RAISE EXCEPTION 'CREATIVE_AVATAR_PHOTO_INVALID' USING ERRCODE = '22023'; END IF;
   IF NOT hon.hq_creative_twin_voice_ok(vo) THEN RAISE EXCEPTION 'CREATIVE_TWIN_VOICE_INVALID' USING ERRCODE = '22023'; END IF;
   actor := hon.require_hq_marketing_actor(p_subject, true);
   ph_sha := encode(sha256(ph), 'hex');

@@ -90,7 +90,8 @@ try{
   await refuse(save('marketer2',consent({voiceTranscript:''})),'INVALID_SAAS_INPUT');
   const notWav=Buffer.alloc(20000,7);await refuse(save('marketer2',consent(),png(),notWav),'CREATIVE_TWIN_VOICE_INVALID');
   await refuse(save('marketer2',consent(),png(),wav(1000)),'CREATIVE_TWIN_VOICE_INVALID');
-  await refuse(save('marketer2',consent(),png(),wav(3145728+4)),'INVALID_SAAS_INPUT');
+  await refuse(save('marketer2',consent(),png(),wav(921600+4)),'INVALID_SAAS_INPUT');
+  await refuse(save('marketer2',consent(),png(600000)),'INVALID_SAAS_INPUT');
   await refuse(save('marketer2',consent({photoContentType:'image/jpeg'})),'CREATIVE_AVATAR_PHOTO_INVALID');
   await refuse(save('marketer2',consent(),'not base64!'),'INVALID_SAAS_INPUT');
   assert.equal((await row('SELECT count(*)::int n FROM hon.hq_creative_twin_consents WHERE subject_principal_id=$1',[P('marketer2')])).n,0);
