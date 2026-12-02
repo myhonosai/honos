@@ -56,6 +56,11 @@ export interface CommunicationSendRequest {
    * never bypasses unsubscribe handling; without HON_MAILING_ADDRESS the send waits and retries.
    */
   hqBlast?: boolean | undefined;
+  /**
+   * 0722: an HQ blast to a lead (a prospect who opted in to HON marketing), never a school owner. It is also an
+   * `hqBlast`; the email footer says why the lead gets it. There is no school: `organizationId` and `schoolId` are empty.
+   */
+  hqLead?: boolean | undefined;
 }
 
 export interface CommunicationSendAccepted {

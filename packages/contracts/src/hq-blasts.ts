@@ -5,6 +5,7 @@
 import { championsDrift as drift, championsExactKeys as exactKeys, championsInvalid as invalid, championsIsInt as isInt,
   championsIsTimestamp as isTimestamp, championsIsUuid as isUuid, championsNullable as nullable, championsRecord as record } from './champions-club.js';
 import { HON_OS_PLAN_CAPABILITIES } from './saas-offers.js';
+import { verifyHqProspectStageList, type HqProspectStage } from './hq-prospects.js';
 
 export const HQ_BLAST_CHANNELS = ['EMAIL', 'SMS'] as const;
 export const HQ_BLAST_PURPOSES = ['ANNOUNCEMENT', 'SUPPORT', 'ONBOARDING'] as const;
@@ -16,6 +17,9 @@ export const HQ_BLAST_TRIAL_STATES = ['ON_TRIAL', 'TRIAL_ENDED', 'NEVER'] as con
 export const HQ_BLAST_TRIAL_ENDS_DAYS = [7, 14, 30] as const;
 export const HQ_BLAST_JOINED_DAYS = [7, 30, 90] as const;
 export const HQ_BLAST_SCHOOL_OUTCOMES = ['QUEUED', 'NO_OWNERS', 'NOT_REACHABLE', 'RECENTLY_SENT'] as const;
+/** 0722: what happened to each lead (prospect) at send. NOT_REACHABLE = no address, not a +1 number, or no marketing opt-in. */
+export const HQ_BLAST_LEAD_OUTCOMES = ['QUEUED', 'NOT_REACHABLE', 'RECENTLY_SENT'] as const;
+export const HQ_BLAST_LEAD_STAGE_MAX = 20;
 /** Body limits leave room for filled-in tags so a queued message still fits the HQ limits (SMS 1,600, email 4,000). */
 export const HQ_BLAST_EMAIL_BODY_MAX = 3500;
 export const HQ_BLAST_SMS_BODY_MAX = 1400;
@@ -32,6 +36,7 @@ export type HqBlastChannel = typeof HQ_BLAST_CHANNELS[number];
 export type HqBlastPurpose = typeof HQ_BLAST_PURPOSES[number];
 export type HqBlastStatus = typeof HQ_BLAST_STATUSES[number];
 export type HqBlastSchoolOutcome = typeof HQ_BLAST_SCHOOL_OUTCOMES[number];
+export type HqBlastLeadOutcome = typeof HQ_BLAST_LEAD_OUTCOMES[number];
 
 export interface HqBlastAudience {
   statuses?: Array<typeof HQ_BLAST_SCHOOL_STATUSES[number]>;
@@ -47,10 +52,18 @@ export interface HqBlastAudience {
   excludeSchools?: string[];
   /** Only the picked schools: no filter may be set with it. */
   picksOnly?: true;
+  /**
+   * 0722: leads instead of schools. The prospects in these pipeline stages who opted in to HON marketing; no other key
+   * may be set with it.
+   */
+  leadStages?: string[];
 }
 export const HQ_BLAST_AUDIENCE_KEYS = ['statuses', 'planNames', 'noPlan', 'founder', 'billingIntervals', 'freePlan', 'trial', 'trialEndsWithinDays',
   'joinedWithinDays', 'joinedFrom', 'joinedTo', 'countries', 'regions', 'cities', 'featuresIncluded', 'featuresMissing', 'canGetTexts',
-  'schools', 'excludeSchools', 'picksOnly'] as const;
+  'schools', 'excludeSchools', 'picksOnly', 'leadStages'] as const;
+
+/** 0722: true when the audience is leads (prospects by pipeline stage), not schools. */
+export function hqBlastIsLeads(audience: HqBlastAudience): boolean { return Array.isArray(audience.leadStages); }
 
 export interface HqBlastSaveInput {
   blastId: string | null; expectedVersion: number; name: string; channel: HqBlastChannel; purpose: HqBlastPurpose;
@@ -112,7 +125,8 @@ export function hqBlastAudienceOk(value: unknown): value is HqBlastAudience {
     && (!('canGetTexts' in a) || a.canGetTexts === true)
     && (!('schools' in a) || ids(a.schools))
     && (!('excludeSchools' in a) || ids(a.excludeSchools))
-    && (!('picksOnly' in a) || (a.picksOnly === true && 'schools' in a && Object.keys(a).every((k) => k === 'picksOnly' || k === 'schools')));
+    && (!('picksOnly' in a) || (a.picksOnly === true && 'schools' in a && Object.keys(a).every((k) => k === 'picksOnly' || k === 'schools')))
+    && (!('leadStages' in a) || (stringsOk(a.leadStages, HQ_BLAST_LEAD_STAGE_MAX, DB_UUID) && Object.keys(a).length === 1));
 }
 
 const uuid = (v: unknown): string => (typeof v === 'string' && DB_UUID.test(v.toLowerCase()) ? v.toLowerCase() : invalid());
@@ -147,7 +161,9 @@ export interface HqBlastDeliveryCounts {
 }
 /** Unique blast emails opened and clicked at least once (owner, 2026-11-28). Always 0 for texts. */
 export interface HqBlastEngagement { opened: number; clicked: number }
-export interface HqBlastResults { schools: HqBlastSchoolCounts; deliveries: HqBlastDeliveryCounts; engagement: HqBlastEngagement }
+/** 0722: what happened to each lead at send (all 0 for a school blast). */
+export interface HqBlastLeadCounts { queued: number; notReachable: number; recentlySent: number }
+export interface HqBlastResults { schools: HqBlastSchoolCounts; leads: HqBlastLeadCounts; deliveries: HqBlastDeliveryCounts; engagement: HqBlastEngagement }
 export interface HqBlast {
   blastId: string; name: string; channel: HqBlastChannel; purpose: HqBlastPurpose; subject: string | null; body: string; audience: HqBlastAudience;
   status: HqBlastStatus; sendAt: string | null; queuedAt: string | null; cancelledAt: string | null; schoolCount: number | null;
@@ -156,9 +172,21 @@ export interface HqBlast {
 export interface HqBlastSummary extends HqBlast { results: HqBlastResults }
 export interface HqBlastList { blasts: HqBlastSummary[]; sentToday: number; dailyLimit: number; asOf: string }
 export interface HqBlastSchoolRow { schoolId: string; schoolDisplayName: string; outcome: HqBlastSchoolOutcome; ownerCount: number; reachableCount: number }
-export interface HqBlastDetail { blast: HqBlast; results: HqBlastResults; schools: Array<HqBlastSchoolRow & { messageId: string | null }>; asOf: string }
-export interface HqBlastAudiencePreview {
-  blastId: string; channel: HqBlastChannel; schoolsMatched: number; schoolsReached: number; ownersTotal: number; ownersReached: number;
+/** 0722: one lead in a lead blast: name, school and outcome, never an address. */
+export interface HqBlastLeadRow { prospectId: string; fullName: string; schoolName: string | null; outcome: HqBlastLeadOutcome }
+export interface HqBlastDetail {
+  blast: HqBlast; results: HqBlastResults; schools: Array<HqBlastSchoolRow & { messageId: string | null }>;
+  /** 0722: the leads of a lead blast (stage at send and delivery status); [] for a school blast. */
+  leads: Array<HqBlastLeadRow & { stageName: string | null; deliveryStatus: string | null }>; asOf: string;
+}
+export type HqBlastAudiencePreview = HqBlastSchoolAudiencePreview | HqBlastLeadAudiencePreview;
+export interface HqBlastLeadAudiencePreview {
+  kind: 'LEADS'; blastId: string; channel: HqBlastChannel; leadsMatched: number; leadsReached: number;
+  skipped: { notReachable: number; recentlySent: number }; tooLarge: boolean; leads: HqBlastLeadRow[];
+  sample: { schoolDisplayName: string; subject: string | null; body: string } | null; asOf: string;
+}
+export interface HqBlastSchoolAudiencePreview {
+  kind: 'SCHOOLS'; blastId: string; channel: HqBlastChannel; schoolsMatched: number; schoolsReached: number; ownersTotal: number; ownersReached: number;
   skipped: { noOwners: number; notReachable: number; recentlySent: number; ownersNotReachable: number }; tooLarge: boolean;
   schools: HqBlastSchoolRow[]; sample: { schoolDisplayName: string; subject: string | null; body: string } | null; asOf: string;
 }
@@ -166,7 +194,9 @@ export interface HqBlastOptions {
   planNames: string[]; features: string[]; countries: string[]; regions: Array<{ country: string; region: string }>;
   /** Schools that can get a blast now: active, and paused (shown as inactive). */
   schoolCounts: { active: number; paused: number };
-  schools: Array<{ schoolId: string; schoolDisplayName: string; organizationDisplayName: string; status: 'ACTIVE' | 'PAUSED' }>; asOf: string;
+  schools: Array<{ schoolId: string; schoolDisplayName: string; organizationDisplayName: string; status: 'ACTIVE' | 'PAUSED' }>;
+  /** 0722: the prospect pipeline stages with open counts, for the Leads audience. */
+  leadStages: HqProspectStage[]; asOf: string;
 }
 export interface HqBlastReceipt { operation: 'SAVE' | 'SEND' | 'CANCEL'; blast: HqBlast; results?: HqBlastResults; replayed: boolean }
 
@@ -183,10 +213,11 @@ function counts<T>(value: unknown, keys: readonly string[]): T {
   return c as T;
 }
 function results(value: unknown): HqBlastResults {
-  const r = record(value, drift); exactKeys(r, ['schools', 'deliveries', 'engagement'], drift);
+  const r = record(value, drift); exactKeys(r, ['schools', 'leads', 'deliveries', 'engagement'], drift);
   const deliveries = counts<HqBlastDeliveryCounts>(r.deliveries, ['waiting', 'pending', 'sending', 'accepted', 'delivered', 'bounced', 'failed', 'suppressed', 'unknown']);
   const engagement = counts<HqBlastEngagement>(r.engagement, ['opened', 'clicked']);
-  return { schools: counts(r.schools, ['queued', 'noOwners', 'notReachable', 'recentlySent']), deliveries, engagement };
+  return { schools: counts(r.schools, ['queued', 'noOwners', 'notReachable', 'recentlySent']),
+    leads: counts(r.leads, ['queued', 'notReachable', 'recentlySent']), deliveries, engagement };
 }
 function blast(value: unknown): HqBlast {
   const b = record(value, drift);
@@ -214,6 +245,19 @@ function schoolRow(value: unknown, withMessage: boolean): HqBlastSchoolRow & { m
   return s as unknown as HqBlastSchoolRow;
 }
 
+const DELIVERY_STATUS = /^[A-Z_]{1,20}$/;
+function leadRow(value: unknown, withDelivery: boolean): HqBlastLeadRow & { stageName?: string | null; deliveryStatus?: string | null } {
+  const s = record(value, drift);
+  exactKeys(s, withDelivery ? ['prospectId', 'fullName', 'schoolName', 'stageName', 'outcome', 'deliveryStatus']
+    : ['prospectId', 'fullName', 'schoolName', 'outcome'], drift);
+  if (!isUuid(s.prospectId) || !label(s.fullName, 120) || !nullable(s.schoolName, (v: unknown): v is string => label(v, 160))
+    || !has(HQ_BLAST_LEAD_OUTCOMES, s.outcome)
+    || (withDelivery && (!nullable(s.stageName, (v: unknown): v is string => label(v, 60))
+      || !nullable(s.deliveryStatus, (v: unknown): v is string => typeof v === 'string' && DELIVERY_STATUS.test(v))
+      || (s.outcome === 'QUEUED') !== (s.deliveryStatus !== null)))) drift();
+  return s as unknown as HqBlastLeadRow;
+}
+
 export function verifyHqBlastList(value: unknown): HqBlastList {
   const r = record(value, drift); exactKeys(r, ['blasts', 'sentToday', 'dailyLimit', 'asOf'], drift);
   if (!Array.isArray(r.blasts) || r.blasts.length > 200 || !isInt(r.sentToday, 0, BIG) || r.dailyLimit !== HQ_BLAST_DAILY_LIMIT || !isTimestamp(r.asOf)) drift();
@@ -224,32 +268,47 @@ export function verifyHqBlastList(value: unknown): HqBlastList {
   return { blasts, sentToday: r.sentToday as number, dailyLimit: HQ_BLAST_DAILY_LIMIT, asOf: r.asOf as string };
 }
 export function verifyHqBlastDetail(value: unknown, expected?: { blastId: string }): HqBlastDetail {
-  const r = record(value, drift); exactKeys(r, ['blast', 'results', 'schools', 'asOf'], drift);
+  const r = record(value, drift); exactKeys(r, ['blast', 'results', 'schools', 'leads', 'asOf'], drift);
   const b = blast(r.blast);
   if (expected && b.blastId !== expected.blastId.toLowerCase()) drift();
-  if (!Array.isArray(r.schools) || r.schools.length > HQ_BLAST_SCHOOL_LIMIT * 2 || !isTimestamp(r.asOf)) drift();
+  if (!Array.isArray(r.schools) || r.schools.length > HQ_BLAST_SCHOOL_LIMIT * 2 || !Array.isArray(r.leads) || r.leads.length > HQ_BLAST_SCHOOL_LIMIT
+    || (hqBlastIsLeads(b.audience) ? r.schools.length > 0 : r.leads.length > 0) || !isTimestamp(r.asOf)) drift();
   return { blast: b, results: results(r.results), schools: (r.schools as unknown[]).map((s) => schoolRow(s, true) as HqBlastSchoolRow & { messageId: string | null }),
-    asOf: r.asOf as string };
+    leads: (r.leads as unknown[]).map((s) => leadRow(s, true) as HqBlastDetail['leads'][number]), asOf: r.asOf as string };
 }
-export function verifyHqBlastAudience(value: unknown, expected: { blastId: string }): HqBlastAudiencePreview {
-  const r = record(value, drift);
-  exactKeys(r, ['blastId', 'channel', 'schoolsMatched', 'schoolsReached', 'ownersTotal', 'ownersReached', 'skipped', 'tooLarge', 'schools', 'sample', 'asOf'], drift);
-  if (r.blastId !== expected.blastId.toLowerCase() || !has(HQ_BLAST_CHANNELS, r.channel) || !isInt(r.schoolsMatched, 0, BIG)
-    || !isInt(r.schoolsReached, 0, r.schoolsMatched as number) || !isInt(r.ownersTotal, 0, BIG) || !isInt(r.ownersReached, 0, r.ownersTotal as number)
-    || typeof r.tooLarge !== 'boolean' || r.tooLarge !== ((r.schoolsReached as number) > HQ_BLAST_SCHOOL_LIMIT)
-    || !Array.isArray(r.schools) || r.schools.length > 50 || !isTimestamp(r.asOf)) drift();
-  counts(r.skipped, ['noOwners', 'notReachable', 'recentlySent', 'ownersNotReachable']);
-  (r.schools as unknown[]).forEach((s) => schoolRow(s, false));
+function sample(r: Record<string, unknown>, reached: number): void {
   if (r.sample !== null) {
     const s = record(r.sample, drift); exactKeys(s, ['schoolDisplayName', 'subject', 'body'], drift);
     if (!label(s.schoolDisplayName, 300) || (s.subject !== null && !label(s.subject, 1000)) || !label(s.body, 8000)
       || (r.channel === 'SMS') !== (s.subject === null)) drift();
   }
-  if ((r.sample === null) !== (r.schoolsReached === 0)) drift();
-  return r as unknown as HqBlastAudiencePreview;
+  if ((r.sample === null) !== (reached === 0)) drift();
+}
+export function verifyHqBlastAudience(value: unknown, expected: { blastId: string }): HqBlastAudiencePreview {
+  const r = record(value, drift);
+  if (r.kind === 'LEADS') {
+    exactKeys(r, ['kind', 'blastId', 'channel', 'leadsMatched', 'leadsReached', 'skipped', 'tooLarge', 'leads', 'sample', 'asOf'], drift);
+    if (r.blastId !== expected.blastId.toLowerCase() || !has(HQ_BLAST_CHANNELS, r.channel) || !isInt(r.leadsMatched, 0, BIG)
+      || !isInt(r.leadsReached, 0, r.leadsMatched as number) || typeof r.tooLarge !== 'boolean'
+      || r.tooLarge !== ((r.leadsReached as number) > HQ_BLAST_SCHOOL_LIMIT) || !Array.isArray(r.leads) || r.leads.length > 50 || !isTimestamp(r.asOf)) drift();
+    counts(r.skipped, ['notReachable', 'recentlySent']);
+    (r.leads as unknown[]).forEach((s) => leadRow(s, false));
+    sample(r, r.leadsReached as number);
+    return r as unknown as HqBlastLeadAudiencePreview;
+  }
+  exactKeys(r, ['kind', 'blastId', 'channel', 'schoolsMatched', 'schoolsReached', 'ownersTotal', 'ownersReached', 'skipped', 'tooLarge', 'schools', 'sample', 'asOf'], drift);
+  if (r.kind !== 'SCHOOLS' || r.blastId !== expected.blastId.toLowerCase() || !has(HQ_BLAST_CHANNELS, r.channel) || !isInt(r.schoolsMatched, 0, BIG)
+    || !isInt(r.schoolsReached, 0, r.schoolsMatched as number) || !isInt(r.ownersTotal, 0, BIG) || !isInt(r.ownersReached, 0, r.ownersTotal as number)
+    || typeof r.tooLarge !== 'boolean' || r.tooLarge !== ((r.schoolsReached as number) > HQ_BLAST_SCHOOL_LIMIT)
+    || !Array.isArray(r.schools) || r.schools.length > 50 || !isTimestamp(r.asOf)) drift();
+  counts(r.skipped, ['noOwners', 'notReachable', 'recentlySent', 'ownersNotReachable']);
+  (r.schools as unknown[]).forEach((s) => schoolRow(s, false));
+  sample(r, r.schoolsReached as number);
+  return r as unknown as HqBlastSchoolAudiencePreview;
 }
 export function verifyHqBlastOptions(value: unknown): HqBlastOptions {
-  const r = record(value, drift); exactKeys(r, ['planNames', 'features', 'countries', 'regions', 'schoolCounts', 'schools', 'asOf'], drift);
+  const r = record(value, drift); exactKeys(r, ['planNames', 'features', 'countries', 'regions', 'schoolCounts', 'schools', 'leadStages', 'asOf'], drift);
+  const leadStages = verifyHqProspectStageList(r.leadStages);
   counts(r.schoolCounts, ['active', 'paused']);
   if (!Array.isArray(r.planNames) || r.planNames.length > 500 || r.planNames.some((p) => !label(p, 80))
     || !Array.isArray(r.features) || r.features.some((f) => !HON_OS_PLAN_CAPABILITIES.includes(f as string))
@@ -263,7 +322,7 @@ export function verifyHqBlastOptions(value: unknown): HqBlastOptions {
     const o = record(s, drift); exactKeys(o, ['schoolId', 'schoolDisplayName', 'organizationDisplayName', 'status'], drift);
     if (!isUuid(o.schoolId) || !label(o.schoolDisplayName, 300) || !label(o.organizationDisplayName, 300) || !has(HQ_BLAST_SCHOOL_STATUSES, o.status)) drift();
   }
-  return r as unknown as HqBlastOptions;
+  return { ...(r as unknown as HqBlastOptions), leadStages };
 }
 export function verifyHqBlastReceipt(value: unknown, expected: { operation: 'SAVE' | 'SEND' | 'CANCEL'; blastId?: string | null; status: HqBlastStatus }): HqBlastReceipt {
   const r = record(value, drift);

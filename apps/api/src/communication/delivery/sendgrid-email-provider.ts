@@ -19,6 +19,8 @@ const BLAST_SUBJECT = /^(?=\S)[^\u0000-\u001f\u007f]{1,300}(?<=\S)$/;
 const MAILING_ADDRESS = /^(?=\S)[^\u0000-\u001f\u007f<>]{10,200}(?<=\S)$/;
 /** 0712: why a school owner gets an HQ blast; followed by HON's mailing address and SendGrid's unsubscribe link. */
 export const HQ_BLAST_EMAIL_REASON = 'You get this because you run a school on HON OS.';
+/** 0722: the footer reason on a blast email to a lead, who asked HON for news (MARKETING opt-in). */
+export const HQ_LEAD_EMAIL_REASON = 'You get this because you asked to hear from HON OS.';
 
 type Env = Record<string, string | undefined>;
 
@@ -83,7 +85,7 @@ export class SendGridEmailProvider implements CommunicationProviderAdapter {
       // Never sent without HON's mailing address: a missing or malformed setting waits and retries.
       const address = this.environment().HON_MAILING_ADDRESS?.trim() ?? '';
       if (!MAILING_ADDRESS.test(address)) throw new CommunicationProviderError('RETRYABLE', 'PROVIDER_FAILED', 900);
-      const text = `${request.content}\n\n--\n${HQ_BLAST_EMAIL_REASON}\nHON OS, ${address}`;
+      const text = `${request.content}\n\n--\n${request.hqLead === true ? HQ_LEAD_EMAIL_REASON : HQ_BLAST_EMAIL_REASON}\nHON OS, ${address}`;
       // The HTML part carries the same words; it is what lets SendGrid see opens and count link clicks (owner, 2026-11-28).
       content = [{ type: 'text/plain', value: text }, { type: 'text/html', value: hqBlastEmailHtml(text) }];
     }

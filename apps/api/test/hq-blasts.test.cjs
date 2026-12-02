@@ -8,7 +8,7 @@ const { json } = require('express');
 const { HqBlastsController } = require('../dist/hq-communications/hq-blasts.controller.js');
 const { HqBlastsService } = require('../dist/hq-communications/hq-blasts.service.js');
 const { HqMessageDispatcher, HQ_BLAST_SMS_STOP_LINE } = require('../dist/hq-communications/hq-message-dispatcher.js');
-const { SendGridEmailProvider, HQ_BLAST_EMAIL_REASON } = require('../dist/communication/delivery/sendgrid-email-provider.js');
+const { SendGridEmailProvider, HQ_BLAST_EMAIL_REASON, HQ_LEAD_EMAIL_REASON } = require('../dist/communication/delivery/sendgrid-email-provider.js');
 const { CommunicationProviderError } = require('../dist/communication/delivery/communication-provider.js');
 const { SaasBillingService } = require('../dist/saas-billing/saas-billing.service.js');
 const { SaasCommandGuard, SaasReadGuard } = require('../dist/saas-billing/saas-billing.guards.js');
@@ -21,7 +21,7 @@ const contracts = require('@hon/contracts');
 // SendGrid adds the blast footer, never bypasses unsubscribe for a blast, and waits without HON_MAILING_ADDRESS.
 const U = () => randomUUID(), T = '2026-11-01T00:00:00.000Z', T2 = '2026-11-02T00:00:00.000Z';
 const person = (n = 'HQ Owner') => ({ principalId: U(), displayName: n });
-const res = () => ({ schools: { queued: 0, noOwners: 0, notReachable: 0, recentlySent: 0 },
+const res = () => ({ schools: { queued: 0, noOwners: 0, notReachable: 0, recentlySent: 0 }, leads: { queued: 0, notReachable: 0, recentlySent: 0 },
   deliveries: { waiting: 0, pending: 0, sending: 0, accepted: 0, delivered: 0, bounced: 0, failed: 0, suppressed: 0, unknown: 0 }, engagement: { opened: 0, clicked: 0 } });
 const blast = (patch = {}) => ({ blastId: U(), name: 'December news', channel: 'EMAIL', purpose: 'ANNOUNCEMENT', subject: 'New in HON OS',
   body: 'Hi {{first_name}}, here is what is new for {{school_name}}.', audience: { statuses: ['ACTIVE'], trial: 'ON_TRIAL' }, status: 'DRAFT',
@@ -107,7 +107,7 @@ test('HTTP: blast reads and commands forward only the verified subject, the path
     const list = await send(`${base}/hq/communications/blasts`);
     assert.equal(list.status, 200, list.body); assert.equal(list.headers['cache-control'], 'private, no-store');
     assert.deepEqual(calls.at(-1), ['readHqBlasts', ['verified-human']]);
-    reply = () => ({ planNames: ['Core'], features: [], countries: ['US'], regions: [{ country: 'US', region: 'CA' }], schoolCounts: { active: 4, paused: 1 }, schools: [], asOf: T2 });
+    reply = () => ({ planNames: ['Core'], features: [], countries: ['US'], regions: [{ country: 'US', region: 'CA' }], schoolCounts: { active: 4, paused: 1 }, schools: [], leadStages: [{ stageId: U(), name: 'New lead', color: 'BLUE', position: 1, hidden: false, openCount: 0 }], asOf: T2 });
     assert.equal((await send(`${base}/hq/communications/blasts/options`)).status, 200);
     assert.deepEqual(calls.at(-1), ['readHqBlastOptions', ['verified-human', null]]);
     assert.equal((await send(`${base}/hq/communications/blasts/options?search=Dojo`)).status, 200);
@@ -118,11 +118,11 @@ test('HTTP: blast reads and commands forward only the verified subject, the path
     assert.equal(calls.length, n, 'refused requests never reach the database');
 
     const b = blast();
-    reply = () => ({ blast: b, results: res(), schools: [], asOf: T2 });
+    reply = () => ({ blast: b, results: res(), schools: [], leads: [], asOf: T2 });
     assert.equal((await send(`${base}/hq/communications/blasts/${b.blastId}`)).status, 200);
     assert.deepEqual(calls.at(-1), ['readHqBlast', ['verified-human', b.blastId]]);
     assert.equal((await send(`${base}/hq/communications/blasts/${U()}`)).status, 503, 'an answer about another blast is never shown');
-    reply = () => ({ blastId: b.blastId, channel: 'EMAIL', schoolsMatched: 2, schoolsReached: 1, ownersTotal: 3, ownersReached: 1,
+    reply = () => ({ kind: 'SCHOOLS', blastId: b.blastId, channel: 'EMAIL', schoolsMatched: 2, schoolsReached: 1, ownersTotal: 3, ownersReached: 1,
       skipped: { noOwners: 1, notReachable: 0, recentlySent: 0, ownersNotReachable: 1 }, tooLarge: false,
       schools: [{ schoolId: U(), schoolDisplayName: 'Main', outcome: 'QUEUED', ownerCount: 2, reachableCount: 1 }],
       sample: { schoolDisplayName: 'Main', subject: 'New in HON OS', body: 'Hi Alex!' }, asOf: T2 });
@@ -231,4 +231,69 @@ test('SendGrid: a blast email has HQ\'s subject, the footer with the mailing add
       (e) => e instanceof CommunicationProviderError && e.outcome === 'RETRYABLE', String(address));
     assert.doesNotThrow(() => p.requestBody({ ...base, hqPurpose: 'SUPPORT' }), 'a one-off HQ message needs no mailing address');
   }
+});
+
+// 0722: HQ blasts to leads (prospects by pipeline stage).
+test('contracts 0722: a lead audience is stage ids alone; previews, details and options carry leads', () => {
+  const stage = U();
+  assert.ok(contracts.hqBlastAudienceOk({ leadStages: [stage] }));
+  assert.ok(contracts.hqBlastIsLeads({ leadStages: [stage] }) && !contracts.hqBlastIsLeads({}));
+  for (const bad of [{ leadStages: [] }, { leadStages: [stage, stage] }, { leadStages: ['x'] }, { leadStages: [stage], statuses: ['ACTIVE'] },
+    { leadStages: [stage], schools: [U()], picksOnly: true }, { leadStages: Array.from({ length: 21 }, U) }])
+    assert.equal(contracts.hqBlastAudienceOk(bad), false, JSON.stringify(bad).slice(0, 60));
+  const blastId = U();
+  const lead = { prospectId: U(), fullName: 'Alex Kim', schoolName: null, outcome: 'QUEUED' };
+  const preview = { kind: 'LEADS', blastId, channel: 'EMAIL', leadsMatched: 2, leadsReached: 1, skipped: { notReachable: 1, recentlySent: 0 }, tooLarge: false,
+    leads: [lead, { ...lead, prospectId: U(), outcome: 'NOT_REACHABLE' }], sample: { schoolDisplayName: 'your school', subject: 'Hi', body: 'Hi Alex' }, asOf: T };
+  assert.equal(contracts.verifyHqBlastAudience(preview, { blastId }).kind, 'LEADS');
+  for (const bad of [{ ...preview, leadsReached: 3 }, { ...preview, sample: null }, { ...preview, leads: [{ ...lead, email: 'a@example.test' }] },
+    { ...preview, schoolsMatched: 0 }, { ...preview, kind: 'OTHER' }])
+    assert.throws(() => contracts.verifyHqBlastAudience(bad, { blastId }), JSON.stringify(bad).slice(0, 60));
+  const q = blast({ audience: { leadStages: [stage] }, status: 'QUEUED', sendAt: T2, queuedAt: T, schoolCount: null, recipientCount: 1, version: 2 });
+  const row = { ...lead, stageName: 'New lead', deliveryStatus: 'PENDING' };
+  assert.equal(contracts.verifyHqBlastDetail({ blast: q, results: res(), schools: [], leads: [row], asOf: T2 }).leads.length, 1);
+  assert.throws(() => contracts.verifyHqBlastDetail({ blast: q, results: res(), schools: [], leads: [{ ...row, deliveryStatus: null }], asOf: T2 }), 'queued has a delivery');
+  assert.throws(() => contracts.verifyHqBlastDetail({ blast: blast(), results: res(), schools: [], leads: [row], asOf: T2 }), 'a school blast has no leads');
+  const stages = [{ stageId: stage, name: 'New lead', color: 'BLUE', position: 1, hidden: false, openCount: 3 }];
+  const options = { planNames: [], features: [], countries: [], regions: [], schoolCounts: { active: 0, paused: 0 }, schools: [], leadStages: stages, asOf: T };
+  assert.equal(contracts.verifyHqBlastOptions(options).leadStages[0].openCount, 3);
+  assert.throws(() => contracts.verifyHqBlastOptions({ ...options, leadStages: undefined }));
+});
+
+test('HQ dispatcher 0722: lead deliveries share the run limit after school messages, carry the lead mark and the STOP line, and record on the lead queue', async () => {
+  const seen = [];
+  const s = store([lease()]);
+  const leadClaims = [];
+  s.calls.leadResults = [];
+  s.claimLeads = async (channels, limit) => { leadClaims.push(limit); return [
+    { deliveryId: U(), leaseToken: U(), blastId: U(), channel: 'EMAIL', recipientAddress: 'lead@example.test', content: 'Hi Alex', subject: 'News',
+      senderRef: 'hello@hon.example', senderName: 'HON OS', attempt: 1, purpose: 'ANNOUNCEMENT' },
+    { deliveryId: U(), leaseToken: U(), blastId: U(), channel: 'SMS', recipientAddress: '+15555550102', content: 'Hi Alex', subject: null,
+      senderRef: 'MG' + '0'.repeat(32), senderName: 'HON OS', attempt: 1, purpose: 'ANNOUNCEMENT' }]; };
+  s.recordLeadResult = async (id, token, result) => { s.calls.leadResults.push(result); return { status: 'ACCEPTED', accepted: true }; };
+  const summary = await new HqMessageDispatcher(s, [spy('EMAIL', seen), spy('SMS', seen)]).runOnce(5);
+  assert.deepEqual(leadClaims, [4], 'room left after the school claim');
+  assert.equal(summary.claimed, 3);
+  assert.equal(summary.accepted, 3);
+  assert.equal(s.calls.results.length, 1);
+  assert.equal(s.calls.leadResults.length, 2);
+  const [, email, sms] = seen;
+  assert.deepEqual([email.hqBlast, email.hqLead, email.subject, email.schoolId, email.organizationId, email.senderEmail], [true, true, 'News', '', '', 'hello@hon.example']);
+  assert.equal(sms.content, `Hi Alex\n\n${HQ_BLAST_SMS_STOP_LINE}`);
+  assert.equal(sms.senderServiceId, 'MG' + '0'.repeat(32));
+  // A full run leaves no room: leads wait for the next run.
+  leadClaims.length = 0;
+  await new HqMessageDispatcher(s, [spy('EMAIL', []), spy('SMS', [])]).runOnce(1);
+  assert.deepEqual(leadClaims, []);
+});
+
+test('SendGrid 0722: a lead blast email says the lead asked to hear from HON OS', () => {
+  const sg = new SendGridEmailProvider(() => ({ HON_MAILING_ADDRESS: '546 W. Las Tunas Dr. San Gabriel CA 91776' }));
+  const body = sg.requestBody({ deliveryId: U(), messageId: U(), organizationId: '', schoolId: '', channel: 'EMAIL', recipientAddress: 'lead@example.test',
+    content: 'Hi Alex!', schoolName: 'HON OS', attempt: 1, origin: 'HQ', senderEmail: 'hello@hon.example', senderName: 'HON OS',
+    hqPurpose: 'ANNOUNCEMENT', hqBlast: true, hqLead: true, subject: 'News' });
+  assert.equal(body.content[0].value, `Hi Alex!\n\n--\n${HQ_LEAD_EMAIL_REASON}\nHON OS, 546 W. Las Tunas Dr. San Gabriel CA 91776`);
+  assert.equal(body.personalizations[0].custom_args.hon_purpose, 'HQ');
+  assert.equal(body.tracking_settings.open_tracking.enable, true);
+  assert.equal(body.mail_settings.bypass_unsubscribe_management, undefined);
 });
