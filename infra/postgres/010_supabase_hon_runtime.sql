@@ -6133,6 +6133,9 @@ BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_canva(text,jsonb),hon.start_canva_connect(text,text),hon.claim_canva_connect(text,text),
       hon.record_canva_connection(text,jsonb,uuid),hon.read_canva_credential(text),hon.rotate_canva_credential(text,jsonb,uuid),
       hon.disconnect_canva(text,uuid),hon.record_canva_send(text,jsonb,uuid),hon.begin_canva_export(text,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;
+
 -- 0723 HQ creative avatars: two private forced-RLS tables, private helpers and the commit-time guard; four runtime entry points.
 DO $$ DECLARE r text; f text; t text; BEGIN
   IF to_regclass('hon.hq_creative_avatars') IS NULL THEN RAISE EXCEPTION 'Apply migration 0723 first'; END IF;
