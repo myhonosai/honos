@@ -164,3 +164,5 @@ the tab loses focus; a session end hides everything.
   Cancel works as for schools: only while nothing has gone to the provider.
 - **Proof.** `test-hq-blast-leads.mjs` (140 checks); API dispatcher and SendGrid tests; web tests for the Leads button, stages,
   preview and results.
+- **Deploy.** Apply 0722 before hon-api and hon-web. Nothing new to configure: lead emails use the same HQ sender,
+  HON_MAILING_ADDRESS and SendGrid Event Webhook (Opened, Clicked) as school-owner blasts. Live sending stays off until the owner OKs it.
