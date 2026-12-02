@@ -5,7 +5,9 @@ import { SAAS_COMMANDS, saasUuid, validateCreativeAssetView, validateHqCreativeA
   type CreativeAssetView, type HqCreativeAssetDeletion, type HqCreativeAssetReviewResult, type HqCreativeResolveInput,
   type HqCreativeStudio, validateHqCreativeAvatarInput, validateHqCreativeAvatarList, validateHqCreativeAvatarReceipt,
   validateHqCreativeAvatarVideoInput, validateHqCreativeAvatarVideoReceipt, type HqCreativeAvatarInput, type HqCreativeAvatarList,
-  type HqCreativeAvatarReceipt, type HqCreativeAvatarVideoInput, type HqCreativeAvatarVideoReceipt } from '@hon/contracts';
+  type HqCreativeAvatarReceipt, type HqCreativeAvatarVideoInput, type HqCreativeAvatarVideoReceipt, validateHqCreativeTwinDeleted,
+  validateHqCreativeTwinInput, validateHqCreativeTwinMedia, validateHqCreativeTwinReceipt, validateHqCreativeTwinRecords, type HqCreativeTwinDeleted,
+  type HqCreativeTwinInput, type HqCreativeTwinMedia, type HqCreativeTwinMediaKind, type HqCreativeTwinReceipt, type HqCreativeTwinRecords } from '@hon/contracts';
 import { MarketingError, marketingCommand, marketingRead, type Owned } from '../hq-marketing/http';
 
 /**
@@ -14,7 +16,7 @@ import { MarketingError, marketingCommand, marketingRead, type Owned } from '../
  * chooses the provider; with none connected a request is refused before anything is reserved.
  */
 export type HqCreativeReceipt = HqCreativeGenerationReceipt | HqCreativeBudgetReceipt | HqCreativeAssetDeletion | HqCreativeAssetReviewResult
-  | HqCreativeAvatarReceipt | HqCreativeAvatarVideoReceipt;
+  | HqCreativeAvatarReceipt | HqCreativeAvatarVideoReceipt | HqCreativeTwinReceipt | HqCreativeTwinDeleted;
 const id = (value: unknown): string => { try { return saasUuid(value); } catch { throw new MarketingError('INVALID'); } };
 
 export const creativeApi = {
@@ -94,6 +96,33 @@ export const creativeApi = {
       validateHqCreativeAvatarVideoReceipt), v = r.video;
     if (v.avatarId.toLowerCase() !== body.avatarId.toLowerCase() || v.script !== body.script || v.seconds !== body.seconds || v.format !== body.format)
       throw new MarketingError('UNKNOWN');
+    return r;
+  },
+  /** 0725: saved digital twins (never the bytes). */
+  twins(signal: AbortSignal, owned: Owned): Promise<HqCreativeTwinRecords> {
+    return marketingRead('/api/v1/hq/marketing/creative/twins', signal, owned, validateHqCreativeTwinRecords);
+  },
+  /** The person's own photo or recording back; the server refuses anybody else. */
+  async twinMedia(twinId: string, kind: HqCreativeTwinMediaKind, signal: AbortSignal, owned: Owned): Promise<HqCreativeTwinMedia> {
+    const tid = id(twinId);
+    const m = await marketingRead(`/api/v1/hq/marketing/creative/twins/${tid}/media/${kind}`, signal, owned, validateHqCreativeTwinMedia);
+    if (m.twinId.toLowerCase() !== tid || m.kind !== kind) throw new MarketingError('UNKNOWN');
+    return m;
+  },
+  /** Save the signer's own photo and recording with their consent; the same key and body replay the saved answer. */
+  async saveTwin(input: HqCreativeTwinInput, key: string, signal: AbortSignal, owned: Owned): Promise<HqCreativeTwinReceipt> {
+    let body: HqCreativeTwinInput;
+    try { body = validateHqCreativeTwinInput(input); } catch { throw new MarketingError('INVALID'); }
+    const r = await marketingCommand('/api/v1/hq/marketing/creative/twins', SAAS_COMMANDS.saveHqCreativeTwin, body, key, signal, owned, validateHqCreativeTwinReceipt);
+    if (r.twin.name !== body.name || r.twin.signatureName !== body.signatureName || r.twin.voiceTranscript !== body.voiceTranscript) throw new MarketingError('UNKNOWN');
+    return r;
+  },
+  /** Erase the photo and recording now; the signed consent stays as a record. */
+  async deleteTwin(twinId: string, key: string, signal: AbortSignal, owned: Owned): Promise<HqCreativeTwinDeleted> {
+    const tid = id(twinId);
+    const r = await marketingCommand(`/api/v1/hq/marketing/creative/twins/${tid}/delete`, SAAS_COMMANDS.deleteHqCreativeTwin, {}, key, signal, owned,
+      validateHqCreativeTwinDeleted);
+    if (r.twin.twinId.toLowerCase() !== tid) throw new MarketingError('UNKNOWN');
     return r;
   },
 };
