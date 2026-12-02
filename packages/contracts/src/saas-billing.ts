@@ -155,6 +155,9 @@ export const SAAS_COMMANDS = {
   createHqCreativeGeneration: 'hq-creative-generation-create',
   setHqCreativeBudget: 'hq-creative-budget-set',
   resolveHqCreativeGeneration: 'hq-creative-generation-resolve',
+  // 0718: HQ provider results: delete a stored file, approve or reject a result.
+  deleteHqCreativeAsset: 'hq-creative-asset-delete',
+  reviewHqCreativeAsset: 'hq-creative-asset-review',
   // 0678: HQ Creative designs (flyers, posters, social graphics for HON's own marketing).
   saveHqCreativeDesign: 'hq-creative-design-save',
   setHqCreativeDesignStatus: 'hq-creative-design-status',

@@ -8,7 +8,7 @@ export const CREATIVE_MEDIA_STORE = Symbol('CREATIVE_MEDIA_STORE');
 export const CREATIVE_MEDIA_INGEST = Symbol('CREATIVE_MEDIA_INGEST');
 export const CREATIVE_MEDIA_LIMITS = { imageBytes: 26_214_400, videoBytes: 209_715_200, signedReadSeconds: 300, redirects: 3 } as const;
 
-/** HON's private media bucket. Keys come from the database (creative/<jobId>/<ordinal>); reads are short-lived signed URLs. */
+/** HON's private media bucket. Keys come from the database (creative/<jobId>/<ordinal>, HQ: hq-creative/<jobId>/<ordinal>); reads are short-lived signed URLs. */
 export interface CreativeMediaStore {
   readiness(): 'READY' | 'CONFIGURATION_REQUIRED';
   put(key: string, bytes: Buffer, mediaType: string): Promise<void>;
@@ -135,7 +135,11 @@ export async function downloadCreativeFile(send: CreativeFetch, download: Creati
 }
 
 export interface StoredCreativeObject { byteSize: number; sha256: string }
-export interface CreativeIngestJob { jobId: string; mediaKind: SaasCreativeMediaKind }
+/** owner: whose job it is. The database fixes the key per owner: creative/<jobId>/<n> (school, 0691) or hq-creative/<jobId>/<n> (HQ, 0718). */
+export interface CreativeIngestJob { jobId: string; mediaKind: SaasCreativeMediaKind; owner?: CreativeJobOwner }
+export type CreativeJobOwner = 'SCHOOL' | 'HQ';
+export const creativeObjectKey = (owner: CreativeJobOwner, jobId: string, ordinal: number): string =>
+  `${owner === 'HQ' ? 'hq-creative' : 'creative'}/${jobId}/${ordinal}`;
 
 /**
  * C3 ingest for the worker: download, inspect, strip and store every file of a finished job under the database's key
@@ -155,7 +159,7 @@ export class CreativeMediaIngest {
     try {
       for (const [i, download] of downloads.entries()) {
         const media = inspectCreativeMedia(await downloadCreativeFile(this.send, download, max), job.mediaKind);
-        const key = `creative/${job.jobId}/${i + 1}`;
+        const key = creativeObjectKey(job.owner ?? 'SCHOOL', job.jobId, i + 1);
         await this.store.put(key, media.bytes, media.mediaType);
         stored.push(key);
         assets.push({ mediaType: media.mediaType, width: media.width, height: media.height, durationSeconds: media.durationSeconds,

@@ -450,6 +450,9 @@ const expectedRlsTables = [
   'hq_creative_requests',
   'hq_creative_designs',
   'hq_creative_design_photos',
+  'hq_creative_provider_jobs',
+  'hq_creative_stored_objects',
+  'hq_creative_asset_reviews',
   'hq_creative_design_requests',
   'hq_hon_budget_periods',
   'hq_hon_budget_changes',
@@ -545,6 +548,7 @@ const expectedRlsTables = [
   'testing_registration_interests',
   'promotion_decisions',
   'work_items',
+  'canva_connect_intents', 'canva_connections', 'canva_credentials', 'canva_design_links',
 ].sort();
 
 const curriculumPrivateTables = ['curriculum_requirement_versions', 'curriculum_enrollment_history', 'curriculum_progress_observations', 'curriculum_command_requests'];

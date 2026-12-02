@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "685b748ce1b793f60dc08ccb3af6864c3e8c781f038ba5e92a800307da4f8fad",
+  "chainSha256": "1e893200d56c7f879a6839823d4b9ef106ed0f9eaa9455b57a850001e8361fe9",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1133,6 +1133,22 @@
     {
       "file": "0715_hq_prospect_pipeline.sql",
       "sha256": "1e8330448f311e0dacbfc1b3bb4cddf4ef1cb308e7d48c862b0ec76c52aa7b18"
+    },
+    {
+      "file": "0716_school_blast_recipients_read.sql",
+      "sha256": "e155121b443286e5a76f0ffa19f6e3e1c84a8efd95dbd45469f166f400f73d47"
+    },
+    {
+      "file": "0717_hon_os_schedule_stripe_test_provider.sql",
+      "sha256": "bab1a0ff5599f41275c124d3174f085a2686f0e1503ce3dcc7fed2daa730bcd8"
+    },
+    {
+      "file": "0718_hq_creative_provider_jobs.sql",
+      "sha256": "06baf25a5d40184cf09a83a483bf40840db1b459c16b0e7af3dc324931a55bb8"
+    },
+    {
+      "file": "0721_canva_connections.sql",
+      "sha256": "3312a803f6345e29bb1c2a07828e20e57d88d4ec7710004f4ff5e05255ef5e68"
     },
     {
       "file": "0722_hq_blast_leads.sql",

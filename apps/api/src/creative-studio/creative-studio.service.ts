@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, HttpException, Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, Inject, Injectable, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
   checkCreativePrompt,
@@ -9,8 +9,9 @@ import {
   type CreativeAvatar, type CreativeAvatarReceipt, type CreativeGeneration, type CreativeGenerationReceipt, type CreativeStudioAvatarList,
   type CreativeStudioGenerationList, CREATIVE_PHOTO_LIMITS, validateCreativePhotoAvatarInput, validateCreativePhotoDeleted, validateCreativePhotoImage,
   validateCreativePhotoReceipt, validateCreativePhotoRecords, validateCreativePhotoUploadInput, type CreativePhotoDeleted, type CreativePhotoImage,
-  type CreativePhotoReceipt, type CreativePhotoRecords,
+  type CreativePhotoReceipt, type CreativePhotoRecords, CREATIVE_PHOTO_AVATAR_DESCRIPTION, validateCreativeAssetReadGrant,
 } from '@hon/contracts';
+import { CREATIVE_MEDIA_LIMITS, CREATIVE_MEDIA_STORE, type CreativeMediaStore } from './media/creative-media-store.js';
 import { PhotoMetadataError, stripPhotoMetadata } from './photo-metadata.js';
 import { SaasBillingService } from '../saas-billing/saas-billing.service.js';
 import {
@@ -39,6 +40,7 @@ export class CreativeStudioService {
   constructor(
     private readonly billing: SaasBillingService,
     @Inject(CREATIVE_PROVIDER_RUNTIME) private readonly provider: CreativeProviderRuntime,
+    @Optional() @Inject(CREATIVE_MEDIA_STORE) private readonly media?: Pick<CreativeMediaStore, 'readiness' | 'signedReadUrl'>,
   ) {}
 
   private connected(): boolean { return this.provider.readiness() === 'READY'; }
@@ -59,7 +61,7 @@ export class CreativeStudioService {
   async create(subject: string, schoolId: unknown, body: unknown, key: unknown): Promise<CreativeGenerationReceipt> {
     const [school, input, idempotencyKey] = parse(() => [saasUuid(schoolId), validateCreativeGenerationInput(body), saasUuid(key)] as const);
     allowedPrompt(input.prompt);
-    const route: CreativeProviderRoute | null = this.connected() ? this.provider.route(input.operationCode) : null;
+    const route: CreativeProviderRoute | null = this.connected() ? this.provider.route(input.operationCode, { prompt: input.prompt, format: input.format, units: input.units }) : null;
     if (!route) throw new ServiceUnavailableException({ code: 'CREATIVE_PROVIDER_NOT_CONNECTED' });
     const created = await this.billing.call('createCreativeGeneration',
       [subject, school, JSON.stringify(input), JSON.stringify({ providerId: route.providerId, modelCode: route.modelCode }), idempotencyKey, randomUUID(), randomUUID()],
@@ -138,7 +140,8 @@ export class CreativeStudioService {
       const settled = await this.recoverInterrupted(subject, { generation: g, balance: created.balance, replayed: true });
       return settled.generation.status === 'GENERATING' ? created : this.videoReceipt(subject, school, created.video.videoId, settled, true);
     }
-    const recorded = await this.run(subject, g, route, { name: avatar.name, style: avatar.style, description: avatar.description });
+    const imageUrl = await this.avatarImageUrl(subject, school, avatar);
+    const recorded = await this.run(subject, g, route, { name: avatar.name, style: avatar.style, description: avatar.description, ...(imageUrl ? { imageUrl } : {}) });
     return recorded ? this.videoReceipt(subject, school, created.video.videoId, recorded, false) : created;
   }
 
@@ -198,6 +201,27 @@ export class CreativeStudioService {
   private async avatarReceipt(subject: string, school: string, avatarId: string, recorded: CreativeGenerationReceipt, replayed: boolean): Promise<CreativeAvatarReceipt> {
     const avatar = await this.billing.call('readCreativeAvatar', [subject, school, avatarId], validateCreativeAvatar);
     return { avatar, balance: recorded.balance, replayed };
+  }
+
+  /**
+   * Owner decision 2026-11-29: an avatar is saved once in HON and every model uses that same picture. The avatar's stored
+   * picture, as a 5-minute signed link read under the requester's own exact-school authority. None (and the provider
+   * falls back to its configured presenter) when storage is off, the picture is synthetic, not yet approved by a person, or deleted, or the
+   * avatar was made from a staff member's own photo: a real person's likeness is not sent to a provider without its own
+   * owner decision.
+   */
+  private async avatarImageUrl(subject: string, school: string, avatar: CreativeAvatar): Promise<string | undefined> {
+    if (!this.media || this.media.readiness() !== 'READY' || avatar.description === CREATIVE_PHOTO_AVATAR_DESCRIPTION) return undefined;
+    const asset = avatar.generation.assets.find(a => a.origin === 'PROVIDER' && a.mediaType.startsWith('image/') && a.review === 'APPROVED');
+    if (!asset) return undefined;
+    try {
+      const grant = await this.billing.call('authorizeCreativeAssetRead', [subject, school, asset.assetId], validateCreativeAssetReadGrant);
+      if (grant.assetId.toLowerCase() !== asset.assetId.toLowerCase() || !grant.mediaType.startsWith('image/')) return undefined;
+      return await this.media.signedReadUrl(grant.storageKey, CREATIVE_MEDIA_LIMITS.signedReadSeconds);
+    } catch {
+      emitTelemetry('warn', 'creative.avatar_image_unavailable', { component: 'creative-studio' });
+      return undefined;
+    }
   }
 
   private invocation(g: CreativeGeneration, route: CreativeProviderRoute, avatar?: CreativeAvatarLook): CreativeInvocation {

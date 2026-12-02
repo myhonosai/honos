@@ -2636,6 +2636,23 @@ DO $$ DECLARE r text; f text; BEGIN
   END IF;
 END $$;
 
+-- 0717 schedule path on Stripe TEST mode: the provider and reference helpers and the paid-period reference check stay
+-- unreachable; the runtime may read one STRIPE binding for the signed webhook. The functions 0717 replaced keep their grants.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.saas_schedule_program_provider()') IS NULL THEN RAISE EXCEPTION 'Apply migration 0717 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['saas_schedule_provider_identity(text)','saas_schedule_references_valid(text,text,text,text,text)',
+    'saas_schedule_invoice_reference_valid(text,text,text)','verify_saas_schedule_paid_period_reference()','saas_schedule_program_provider()',
+    'read_saas_schedule_binding_for_provider(uuid)'] LOOP
+    EXECUTE 'REVOKE ALL ON FUNCTION hon.'||f||' FROM PUBLIC';
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+      EXECUTE 'REVOKE ALL ON FUNCTION hon.'||f||' FROM '||quote_ident(r);
+    END LOOP;
+  END LOOP;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_saas_schedule_binding_for_provider(uuid) TO hon_runtime;
+  END IF;
+END $$;
+
 -- B-HQ-2 0232 (proposed) HQ support records: no table privileges; three commands and three reads are the only runtime boundary.
 DO $$ DECLARE r text; t text; BEGIN
   FOREACH t IN ARRAY ARRAY['hq_support_cases','hq_support_case_events','hq_support_requests'] LOOP
@@ -6055,6 +6072,67 @@ DO $$ DECLARE t text; r text; BEGIN
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
     GRANT EXECUTE ON FUNCTION hon.read_hq_prospect_board(text), hon.move_hq_prospect_stage(text,uuid,jsonb,uuid),
       hon.save_hq_prospect_stages(text,jsonb,uuid) TO hon_runtime;
+  END IF;
+END $$;
+
+-- 0716 blast recipients read: one runtime entry point (who a sent blast went to, with each message's delivery state).
+DO $$ DECLARE r text; f text:='hon.read_school_blast_recipients(text,uuid)';
+BEGIN
+  IF to_regprocedure(f) IS NULL THEN RAISE EXCEPTION 'Apply migration 0716 first'; END IF;
+  EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO hon_runtime',f); END IF;
+END $$;
+-- 0718 HQ creative provider jobs: three private forced-RLS tables, private helpers, worker functions (013 grants them to
+-- hon_communication_worker only); seven runtime entry points (the HQ record keeps its 0253 grant).
+DO $$ DECLARE r text; f text; t text; BEGIN
+  IF to_regclass('hon.hq_creative_provider_jobs') IS NULL THEN RAISE EXCEPTION 'Apply migration 0718 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['hq_creative_provider_jobs','hq_creative_stored_objects','hq_creative_asset_reviews'] LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM PUBLIC', t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM %I', t, r);
+    END LOOP;
+  END LOOP;
+  FOR f IN SELECT p.oid::regprocedure::text FROM pg_proc p WHERE p.pronamespace = 'hon'::regnamespace
+      AND p.proname IN ('hq_creative_provider_job_json','hq_creative_record_result','hq_creative_close_provider_job','claim_hq_creative_provider_jobs',
+        'hq_creative_leased_job','record_hq_creative_provider_job_poll','record_hq_creative_provider_job_result','record_hq_creative_provider_job_stored_result',
+        'hq_creative_object','hq_creative_asset_review','creative_provider_committed_micros','hq_creative_generation_json') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.begin_hq_creative_provider_submission(text,uuid), hon.record_hq_creative_provider_submission(text,uuid,text),
+      hon.record_hq_creative_generation_result(text,uuid,jsonb), hon.authorize_hq_creative_asset_read(text,uuid), hon.delete_hq_creative_asset(text,uuid),
+      hon.confirm_hq_creative_asset_removed(text,uuid), hon.review_hq_creative_asset(text,uuid,text) TO hon_runtime;
+  END IF;
+END $$;
+
+-- 0721 Open in Canva (C1a): four private forced-RLS tables (connect attempts, connections, sealed credentials, design
+-- links); nine runtime entry points. The guard, the commit check and the helpers stay migration-owner only.
+DO $$ DECLARE r text; f text; t text;
+BEGIN
+  IF to_regprocedure('hon.begin_canva_export(text,uuid,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0721 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['hon.canva_connect_intents','hon.canva_connections','hon.canva_credentials','hon.canva_design_links'] LOOP
+    EXECUTE format('ALTER TABLE %s ENABLE ROW LEVEL SECURITY',t); EXECUTE format('ALTER TABLE %s FORCE ROW LEVEL SECURITY',t);
+    EXECUTE format('REVOKE ALL ON TABLE %s FROM PUBLIC',t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE %s FROM %I',t,r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_canva()','hon.canva_check_credential()','hon.canva_actor(text)','hon.canva_audit(uuid,text,uuid,jsonb,uuid)',
+      'hon.canva_live(uuid)','hon.canva_text_ok(jsonb,text)','hon.read_canva(text,jsonb)','hon.start_canva_connect(text,text)','hon.claim_canva_connect(text,text)',
+      'hon.record_canva_connection(text,jsonb,uuid)','hon.read_canva_credential(text)','hon.rotate_canva_credential(text,jsonb,uuid)',
+      'hon.disconnect_canva(text,uuid)','hon.record_canva_send(text,jsonb,uuid)','hon.begin_canva_export(text,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_canva(text,jsonb),hon.start_canva_connect(text,text),hon.claim_canva_connect(text,text),
+      hon.record_canva_connection(text,jsonb,uuid),hon.read_canva_credential(text),hon.rotate_canva_credential(text,jsonb,uuid),
+      hon.disconnect_canva(text,uuid),hon.record_canva_send(text,jsonb,uuid),hon.begin_canva_export(text,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
 

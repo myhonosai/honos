@@ -263,6 +263,17 @@ BEGIN
 END;
 $$;
 
+-- 0718 HQ creative provider jobs: claim, poll and record HQ jobs (when applied).
+DO $$
+BEGIN
+  IF to_regprocedure('hon.claim_hq_creative_provider_jobs(integer,integer)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION hon.claim_hq_creative_provider_jobs(integer, integer), hon.record_hq_creative_provider_job_poll(uuid, uuid),
+      hon.record_hq_creative_provider_job_result(uuid, uuid, jsonb), hon.record_hq_creative_provider_job_stored_result(uuid, uuid, jsonb, jsonb)
+      TO hon_communication_worker;
+  END IF;
+END;
+$$;
+
 -- HQ blasts to leads 0722: the worker claims lead deliveries and records their send results, when 0722 is applied.
 DO $$
 BEGIN
