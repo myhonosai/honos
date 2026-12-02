@@ -120,6 +120,7 @@ const SAAS_BILLING_CALLS = {
   startLifetimeSwitch: { sql: 'SELECT hon.start_saas_schedule_lifetime_switch($1,$2::uuid,$3::jsonb,$4::uuid,$5::uuid,$6::uuid) AS data', arity: 6, readOnly: false },
   readHqLifetimeSwitches: { sql: 'SELECT hon.read_saas_hq_lifetime_switches($1,$2::integer) AS data', arity: 2, readOnly: true },
   readScheduleBindingHq: { sql: 'SELECT hon.read_saas_schedule_binding_from_hq($1,$2::uuid) AS data', arity: 2, readOnly: true },
+  readScheduleBindingForProvider: { sql: 'SELECT hon.read_saas_schedule_binding_for_provider($1::uuid) AS data', arity: 1, readOnly: true },
   ingestScheduleEvidence: { sql: 'SELECT hon.ingest_saas_schedule_evidence($1::jsonb,$2) AS data', arity: 2, readOnly: false },
   recordPriceSchedule: { sql: 'SELECT hon.record_saas_price_schedule($1,$2::jsonb,$3::uuid,$4::uuid,$5::uuid) AS data', arity: 5, readOnly: false },
   readPriceSchedule: { sql: 'SELECT hon.read_saas_price_schedule($1,$2::uuid) AS data', arity: 2, readOnly: true },

@@ -60,7 +60,7 @@ export interface SaasScheduleBinding {
   organizationId: string;
   schoolId: string;
   requirements: SaasScheduleRequirements;
-  provider: 'STRIPE_SIMULATED';
+  provider: SaasScheduleProvider;
   mode: 'TEST';
   status: SaasScheduleBindingStatus;
   statusReason: SaasScheduleBindingReason;
@@ -108,6 +108,23 @@ const drift = (): never => { throw new Error('SAAS_CONTRACT_DRIFT'); };
 const digest = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
 const text = (v: unknown, min = 1, max = 1000): v is string => typeof v === 'string' && v.trim() === v && v.length >= min && v.length <= max;
 const fakeReference = (v: unknown): v is string => typeof v === 'string' && /^fake_[a-z0-9_-]{1,150}$/.test(v);
+/** 0717: the schedule path runs on the deterministic fake or on Stripe TEST mode; a binding keeps the provider it was opened on. */
+export type SaasScheduleProvider = 'STRIPE_SIMULATED' | 'STRIPE';
+export const SAAS_SCHEDULE_PROVIDERS: readonly SaasScheduleProvider[] = Object.freeze(['STRIPE_SIMULATED', 'STRIPE']);
+const stripeId = (prefix: string) => (v: unknown): v is string => typeof v === 'string' && new RegExp('^' + prefix + '_[A-Za-z0-9]{1,100}$').test(v);
+const anyReference = (v: unknown): v is string => fakeReference(v) || ['cus','sub','sub_sched','pi'].some(p => stripeId(p)(v));
+/**
+ * 0717, mirrors hon.saas_schedule_references_valid: fake_ references on STRIPE_SIMULATED; on STRIPE a cus_ customer and either
+ * a sub_ subscription with a sub_sched_ schedule (recurring) or one pi_ payment intent used as both (ONE_TIME).
+ */
+export function saasScheduleReferencesValid(provider: unknown, interval: unknown, account: unknown, subscription: unknown, schedule: unknown): boolean {
+  if (provider === 'STRIPE_SIMULATED') return [account, subscription, schedule].every(fakeReference);
+  if (provider !== 'STRIPE' || !stripeId('cus')(account)) return false;
+  if (interval === 'ONE_TIME') return stripeId('pi')(subscription) && schedule === subscription;
+  return (interval === 'MONTHLY' || interval === 'ANNUAL') && stripeId('sub')(subscription) && stripeId('sub_sched')(schedule);
+}
+const recurringReferences = (a: unknown, s: unknown, sc: unknown) =>
+  SAAS_SCHEDULE_PROVIDERS.some(p => saasScheduleReferencesValid(p, 'MONTHLY', a, s, sc));
 const status = (v: unknown): v is SaasScheduleBindingStatus => (SAAS_SCHEDULE_BINDING_STATUSES as readonly unknown[]).includes(v);
 const reason = (v: unknown): v is SaasScheduleBindingReason => (SAAS_SCHEDULE_BINDING_REASONS as readonly unknown[]).includes(v);
 
@@ -144,14 +161,14 @@ export function validateSaasScheduleBinding(value: unknown): SaasScheduleBinding
   const requirements = validateSaasScheduleRequirements(r.requirements);
   if (![r.bindingId,r.bindingKey,r.generationId,r.organizationId,r.schoolId].every(uuid) || !digest(r.generationDigest) || !digest(r.requirementsDigest)
     || requirements.generationId !== r.generationId || requirements.generationDigest !== r.generationDigest
-    || requirements.organizationId !== r.organizationId || requirements.schoolId !== r.schoolId || r.provider !== 'STRIPE_SIMULATED' || r.mode !== 'TEST'
-    || !status(r.status) || !reason(r.statusReason) || !nullable(r.providerAccountReference, fakeReference)
-    || !nullable(r.providerSubscriptionReference, fakeReference) || !nullable(r.providerScheduleReference, fakeReference)
+    || requirements.organizationId !== r.organizationId || requirements.schoolId !== r.schoolId || !(SAAS_SCHEDULE_PROVIDERS as readonly unknown[]).includes(r.provider) || r.mode !== 'TEST'
+    || !status(r.status) || !reason(r.statusReason) || !nullable(r.providerAccountReference, anyReference)
+    || !nullable(r.providerSubscriptionReference, anyReference) || !nullable(r.providerScheduleReference, anyReference)
     || !integer(r.qualifyingPaidPeriodCount, 0, 1000) || typeof r.unresolvedReconciliation !== 'boolean'
     || !integer(r.version, 1, 1000000) || r.accessDecidedSeparately !== true || r.checkoutAvailable !== false || r.billingEnabled !== false
     || !timestamp(r.createdAt) || !nullable(r.boundAt, timestamp) || !nullable(r.activatedAt, timestamp) || !nullable(r.terminalAt, timestamp)) drift();
   const bound = BOUND.includes(r.status as string);
-  if ((bound && (r.boundAt === null || ![r.providerAccountReference,r.providerSubscriptionReference,r.providerScheduleReference].every(fakeReference)))
+  if ((bound && (r.boundAt === null || !saasScheduleReferencesValid(r.provider,requirements.billingInterval,r.providerAccountReference,r.providerSubscriptionReference,r.providerScheduleReference)))
     || TERMINAL.includes(r.status as string) !== (r.terminalAt !== null) || (r.status === 'ACTIVE' && r.activatedAt === null)
     || (r.status === 'BOUND_TEST_ONLY' && r.activatedAt !== null)
     || (r.status === 'REFUNDED_ENDED' && (r.activatedAt === null || r.statusReason !== 'LIFETIME_REFUND_IN_WINDOW' || requirements.billingInterval !== 'ONE_TIME'))
@@ -176,7 +193,7 @@ export function validateSaasScheduleEvidenceReceipt(value: unknown): SaasSchedul
   if ('switchedFrom' in r) {
     const f = record(r.switchedFrom, drift);
     keys(f, ['bindingId','accountReference','subscriptionReference','scheduleReference','billingStatus','stopSchedule'], drift);
-    if (!uuid(f.bindingId) || f.bindingId === r.bindingId || ![f.accountReference,f.subscriptionReference,f.scheduleReference].every(fakeReference)
+    if (!uuid(f.bindingId) || f.bindingId === r.bindingId || !recurringReferences(f.accountReference,f.subscriptionReference,f.scheduleReference)
       || f.billingStatus !== 'SWITCHED_TO_LIFETIME' || f.stopSchedule !== 'NO_PRORATION_NO_REFUND'
       || r.outcome !== 'APPLIED' || r.billingStatus !== 'ACTIVE') drift();
   }
@@ -269,7 +286,7 @@ export function validateSaasScheduleWelcomeCreditReceipt(value: unknown): SaasSc
   keys(r, ['welcomeCreditId','rewardEntryId','bindingId','organizationId','amountMinor','providerAccountReference','providerCreditKey','appliedAt',
     'welcomeCredit','cashPayout','replayed'], drift);
   if (![r.welcomeCreditId,r.rewardEntryId,r.bindingId,r.organizationId,r.providerCreditKey].every(uuid) || !integer(r.amountMinor, 1, 100000)
-    || !fakeReference(r.providerAccountReference) || !timestamp(r.appliedAt) || r.cashPayout !== false || typeof r.replayed !== 'boolean') drift();
+    || !(fakeReference(r.providerAccountReference) || stripeId('cus')(r.providerAccountReference)) || !timestamp(r.appliedAt) || r.cashPayout !== false || typeof r.replayed !== 'boolean') drift();
   const credit = validateWelcomeCreditAmounts(r.welcomeCredit);
   if (credit.creditedMinor < (r.amountMinor as number)) drift();
   return { ...(r as object), welcomeCredit: credit } as SaasScheduleWelcomeCreditReceipt;
