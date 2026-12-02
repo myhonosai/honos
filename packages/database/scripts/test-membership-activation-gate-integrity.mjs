@@ -549,7 +549,7 @@ try {
     assertions += 7; }
   // Other zones end to end: a skipped midnight (Santiago) and a midnight DST change (Havana); an invalid zone fails closed.
   for (const [school, start, end, startsAt, endsAt] of [[ids.santiago, '2026-09-06', '2026-09-06', '2026-09-06T04:00:00.000Z', '2026-09-07T03:00:00.000Z'],
-    [ids.havana, '2027-03-14', '2027-03-14', '2027-03-14T05:00:00.000Z', '2027-03-15T04:00:00.000Z']]) {
+    [ids.havana, '2024-03-10', '2024-03-10', '2024-03-10T05:00:00.000Z', '2024-03-11T04:00:00.000Z']]) {
     const actor = OWNS[school], m = await generic({ by: actor });
     const p = await preview(actor, m.id, { startDate: start, endDate: end });
     assert.deepEqual(p.projection, { termStartedAt: startsAt, termEndsAt: endsAt }, school);
