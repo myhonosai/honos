@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CANVA_COMMANDS } from '@hon/contracts';
 import { CANVA_RETURN_KEY, CanvaError, PPTX_TYPE, canvaApi, readCanvaReturn } from '../src/components/design-editor/canva-http';
-import { CANVA_COPY, canvaErrorKey, canvaText } from '../src/components/design-editor/canva';
+import { CANVA_COPY, canvaErrorKey, canvaText, openBlankTab } from '../src/components/design-editor/canva';
 import { DESIGNS_API } from '../src/components/design-editor/designs';
 
 const scope = { organizationId: '11111111-1111-4111-8111-111111111111', schoolId: '22222222-2222-4222-8222-222222222222' };
@@ -77,5 +77,14 @@ describe('Open in Canva in the school design editor (C1b)', () => {
     expect(callback).not.toMatch(/localStorage|console\./);
     const page = readFileSync(resolve('src/app/canva-callback/page.tsx'), 'utf8');
     expect(page).toContain("referrer: 'no-referrer'"); expect(page).toContain('requireVerifiedWebSession');
+  });
+
+  it('opens the Canva tab during the click, cut off from this page, and copes with a blocked popup', () => {
+    const fake = { opener: {} as unknown, closed: false } as unknown as Window;
+    const seen: string[] = [];
+    expect(openBlankTab((u, t) => { seen.push(`${u} ${t}`); return fake; })).toBe(fake);
+    expect(seen).toEqual(['about:blank _blank']); expect(fake.opener).toBeNull();
+    expect(openBlankTab(() => null)).toBeNull();
+    expect(openBlankTab(() => { throw new Error('blocked'); })).toBeNull();
   });
 });

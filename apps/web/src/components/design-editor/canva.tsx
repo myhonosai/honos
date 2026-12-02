@@ -56,6 +56,15 @@ export function canvaErrorKey(error: unknown): Key {
   return 'failed';
 }
 
+/** A blank tab opened during the click, cut off from this page (no opener), or null when the browser blocks it. */
+export function openBlankTab(open: (url: string, target: string) => Window | null = (u, t) => window.open(u, t)): Window | null {
+  try {
+    const tab = open('about:blank', '_blank');
+    if (tab) tab.opener = null;
+    return tab;
+  } catch { return null; }
+}
+
 /**
  * The Canva box in a school's design editor. Hidden unless the server says Canva is switched on. Each person connects
  * their own Canva; HON never sees their Canva password, and the sign-in link is single use.
@@ -92,14 +101,17 @@ export function CanvaPanel({ api, scope, designId, version, saved, name, languag
   const send = async () => {
     if (!saved) { setMessage({ key: 'saveFirst', warn: true }); return; }
     setBusy('SEND'); setMessage(null); setFiles(null);
+    // Open the tab now, while the click still counts, so browsers do not block it; it is pointed at Canva once the
+    // design is sent. If the browser refuses, the "Edit in Canva" link below still works.
+    const tab = openBlankTab();
     try {
       const file = await build();
       const link = await api.send(scope, { designId, version, title: name, file });
-      if (!alive.current) return;
+      if (!alive.current) { tab?.close(); return; }
       setMessage({ key: 'sent', warn: false });
-      window.open(link.editUrl, '_blank', 'noopener,noreferrer');
+      if (tab && !tab.closed) tab.location.replace(link.editUrl);
       await refresh();
-    } catch (error) { fail(error); await refresh(); } finally { if (alive.current) setBusy(null); }
+    } catch (error) { tab?.close(); fail(error); await refresh(); } finally { if (alive.current) setBusy(null); }
   };
   const fetchFile = async (linkId: string, format: 'pdf' | 'png') => {
     setBusy('EXPORT'); setMessage({ key: 'getting', warn: false }); setFiles(null);
