@@ -451,6 +451,7 @@
     "0707_school_plan_upgrade.sql": "78dae4c83d7bded749ef2c3782efc717cfc5d72bb6255f5166341b39667b7804",
     "0708_hon_os_referral_welcome_credit.sql": "de0b7e30ba8007f0a2c97c0604ca88e2152c8db73f57d0368ea63cb3f61cec53",
     "0709_hon_os_lifetime_switch.sql": "61c94c61ce6513ed6dfab752b9f67ff1b7854cd411d72fb25856c93878b9e9cb",
-    "0710_hon_os_open_signup_and_trials.sql": "09c50f7e5b93ed2b6074c3d3f5535994cfdff7e3521f272caf27a8f65d4a38d7"
+    "0710_hon_os_open_signup_and_trials.sql": "09c50f7e5b93ed2b6074c3d3f5535994cfdff7e3521f272caf27a8f65d4a38d7",
+    "0712_hq_blasts.sql": "c78a9d654a9337549ee3a5a3b4519da73fc6ae744aade685c89b838a9994a739"
   }
 }
