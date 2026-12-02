@@ -197,3 +197,21 @@ waits for media storage.
 - **Before go-live (C1c).** canva.dev is not reachable from the build container: confirm Canva's field names
   (`team_user.user_id`, `job.result.designs[].urls.edit_url`, export `job.urls`), the `s256` challenge method and
   refresh-token rotation against the live docs on the first real test.
+
+## C1b — Open in Canva: the button (frontend only, 2026-12-02)
+
+- **Editable file.** `apps/web/src/components/design-editor/pptx.ts` turns each page into one PowerPoint slide at the
+  design size (12700 EMU a point for print, 9525 a pixel for screen). Text stays editable text boxes (font, size, bold,
+  italic, alignment, colour, line breaks); rectangles, ellipses and lines stay shapes (fill, stroke, rotation, opacity,
+  flips); pictures and QR codes are painted to PNG. A small stored zip writer (CRC-32, UTF-8 names), no dependency.
+  `PPTX_FONTS` maps every designer font to the name Canva knows.
+- **Canva box** (`canva.tsx`, `canva-http.ts`, en/ko/es) in the editor, only when the server says Canva is available
+  and the design is ACTIVE. Connect sends the person to Canva's sign-in page; Open in Canva needs the design saved,
+  builds the file only on press, opens the tab during the click (blank, no opener) and points it at Canva after the
+  send; each sent version lists Edit in Canva and Get PDF / Get PNG (links last 24 hours).
+- **Return page** `/canva-callback` (verified session, no referrer): clears `code` and `state` from the address bar,
+  finishes the connection, then reopens the design remembered in this tab for 15 minutes.
+- **Canva app** "Hon OS" (Users sign in with Canva, Anyone on Canva, REST APIs). Return navigation is on with return URL
+  `/staff/creative-studio/designs`; HON does not send `correlation_state` yet, so Canva shows no return button until a
+  follow-up. Canva requires one OAuth test before the app can be submitted for review.
+- **Tests.** `apps/web/test/design-canva-pptx.test.ts` (zip, XML, sizes, every template), `design-canva.test.ts`.
