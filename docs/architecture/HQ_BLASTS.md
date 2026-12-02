@@ -118,7 +118,7 @@ passes `subject` and `blastId`; SendGrid uses the HQ subject when present and ad
 
 Laid out like the Manus CRM (owner, 2026-11-28): three tabs, **Compose**, **Templates** and **Campaign history**.
 Campaign history shows totals (sent, delivered, bounced, campaigns) and a table (campaign, audience, sent, delivered, bounced,
-status, when). Open and click rates (unique emails over emails accepted or delivered) show for emails; texts show "—".
+status, when). Open and click rates (unique emails over emails accepted or delivered) show for emails; texts show "—". Opens are approximate: some mail apps (Apple Mail privacy protection) open every email automatically.
 "Who gets it" starts with audience buttons with counts: All schools, Active schools, Inactive schools, Only schools I pick; the
 detailed filters sit under "More filters". Compose can start from a template and save the text as a template. A fifth button,
 **Leads**, reaches prospects on the HQ prospects board (0715) by pipeline stage (section 8).
