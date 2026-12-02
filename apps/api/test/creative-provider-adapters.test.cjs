@@ -4,7 +4,7 @@ const { createServer } = require('node:http');
 const { randomUUID } = require('node:crypto');
 const { HiggsfieldCreativeRuntime, HIGGSFIELD_API } = require('../dist/creative-studio/providers/higgsfield-runtime.js');
 const { HeyGenCreativeRuntime } = require('../dist/creative-studio/providers/heygen-runtime.js');
-const { CreativeProviderRouter, createCreativeProviderRuntime } = require('../dist/creative-studio/providers/creative-provider-router.js');
+const { CreativeProviderRouter, createCreativeProviderRuntime, creativeProviderRuntimeForStore } = require('../dist/creative-studio/providers/creative-provider-router.js');
 const { allowedDownloadUrl } = require('../dist/creative-studio/providers/creative-provider-http.js');
 const { CreativeProviderRuntimeError, UnconfiguredCreativeProviderRuntime, isAsyncCreativeProviderRuntime } = require('../dist/creative-studio/creative-provider-runtime.js');
 const { verifiedOutcome, thrownOutcome } = require('../dist/creative-studio/creative-outcome.js');
@@ -211,6 +211,22 @@ test('router: server picks the adapter per operation, jobs go only to the provid
   await rejects(router.generate(), 'PRE_SEND');
 });
 
+test('production wiring follows the storage switch: providers can be READY only when HON storage is READY', () => {
+  const { SupabaseCreativeMediaStore } = require('../dist/creative-studio/media/creative-media-store.js');
+  const storage = { HON_CREATIVE_MEDIA_STORAGE_APPROVED: 'true', HON_CREATIVE_MEDIA_STORAGE_URL: 'https://project.supabase.example', HON_CREATIVE_MEDIA_STORAGE_KEY: 'service_role_key_000000000001' };
+  const keys = { ...HF_ENV, ...HG_ENV };
+  const withEnv = (env, fn) => { const saved = { ...process.env }; try { for (const k of Object.keys(process.env)) if (/^(HON_CREATIVE_|HIGGSFIELD_|HEYGEN_)/.test(k)) delete process.env[k]; Object.assign(process.env, env); return fn(); } finally { for (const k of Object.keys(process.env)) delete process.env[k]; Object.assign(process.env, saved); } };
+  // Storage off (switch missing or not exactly "true"): never connected, whatever provider keys and switches are set.
+  for (const off of [{}, { ...storage, HON_CREATIVE_MEDIA_STORAGE_APPROVED: 'TRUE' }, { ...storage, HON_CREATIVE_MEDIA_STORAGE_URL: 'http://plain.example' }]) {
+    withEnv({ ...keys, ...off }, () => { const r = creativeProviderRuntimeForStore(new SupabaseCreativeMediaStore()); assert.ok(r instanceof UnconfiguredCreativeProviderRuntime); assert.equal(r.readiness(), 'CONFIGURATION_REQUIRED'); });
+  }
+  // Storage on, but no provider switched on: the router exists and is not ready.
+  withEnv(storage, () => { const r = creativeProviderRuntimeForStore(new SupabaseCreativeMediaStore()); assert.ok(r instanceof CreativeProviderRouter); assert.equal(r.readiness(), 'CONFIGURATION_REQUIRED'); });
+  // Storage on and one provider on: READY, and only that provider takes its operations.
+  withEnv({ ...storage, ...HF_ENV }, () => { const r = creativeProviderRuntimeForStore(new SupabaseCreativeMediaStore()); assert.equal(r.readiness(), 'READY'); assert.equal(r.route('image.generate').providerId, 'HIGGSFIELD'); assert.equal(r.route('avatar.video'), null); });
+  withEnv({ ...storage, ...keys, HON_CREATIVE_HIGGSFIELD_APPROVED: 'yes' }, () => { const r = creativeProviderRuntimeForStore(new SupabaseCreativeMediaStore()); assert.equal(r.route('image.generate'), null); });
+});
+
 test('production wiring stays NOT_CONNECTED until HON storage exists, whatever keys and switches are set', () => {
   const all = () => ({ ...HF_ENV, ...HG_ENV });
   const off = createCreativeProviderRuntime({ mediaStorageReady: false, environment: all });
@@ -220,7 +236,7 @@ test('production wiring stays NOT_CONNECTED until HON storage exists, whatever k
   assert.ok(on instanceof CreativeProviderRouter); assert.equal(on.readiness(), 'READY');
   assert.equal(createCreativeProviderRuntime({ mediaStorageReady: true, environment: () => ({}) }).readiness(), 'CONFIGURATION_REQUIRED');
   const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/app.module.ts'), 'utf8');
-  assert.match(source, /provide: CREATIVE_PROVIDER_RUNTIME, useFactory: \(\) => createCreativeProviderRuntime\(\{ mediaStorageReady: false \}\)/);
+  assert.match(source, /provide: CREATIVE_PROVIDER_RUNTIME, useFactory: \(store: CreativeMediaStore\) => creativeProviderRuntimeForStore\(store\), inject: \[CREATIVE_MEDIA_STORE\]/);
   const adapters = ['higgsfield-runtime.ts', 'heygen-runtime.ts', 'creative-provider-router.ts', 'creative-provider-http.ts']
     .map(f => require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/creative-studio/providers', f), 'utf8')).join('\n');
   assert.doesNotMatch(adapters, /console\.|emitTelemetry|process\.env\.HON_CREATIVE_[A-Z_]*BASE_URL/, 'no logging of provider traffic, no environment-set base URL');
