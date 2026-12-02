@@ -7689,7 +7689,7 @@ BEGIN
   FOR f,t,c,d,s,r,w IN SELECT * FROM (VALUES
     ('hon.hq_inbound_reply_json(hon.hq_inbound_replies)','565b4f4f6e9024a8d45c7a208ba58381','s',false,'search_path=pg_catalog, hon',false,false),
     ('hon.read_hq_replies(text,uuid,integer)','b77b2a335ee2cefd684dc663db514770','v',true,'search_path=pg_catalog, hon',true,false),
-    ('hon.record_hq_inbound_text(text,text,text,text,text,timestamp with time zone)','db5eb39d156952eec65f27b94eabee44','v',true,'search_path=pg_catalog, hon',false,true)) x(f,t,c,d,s,r,w) LOOP
+    ('hon.record_hq_inbound_text(text,text,text,text,text,timestamp with time zone)','f56b0b775f225e0ee13f392aa9a205e9','v',true,'search_path=pg_catalog, hon',false,true)) x(f,t,c,d,s,r,w) LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c AND p.prosecdef=d
         AND p.proconfig IS NOT DISTINCT FROM ARRAY[s])
       OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
@@ -7849,39 +7849,50 @@ DO $$ DECLARE safe boolean; f record; BEGIN
 END $$;
 -- End open sign-up and trials exact verification.
 -- HQ blasts exact verification (0712): the runtime runs three HQ-owner commands and four reads, the communication worker
--- claims HQ deliveries; the five blast tables are forced-RLS, policy-free and grant-free; hq_messages gains ANNOUNCEMENT and the blast shape.
+-- claims HQ and (0722) lead deliveries; the five blast tables are forced-RLS, policy-free and grant-free; hq_messages gains ANNOUNCEMENT and the blast shape.
 DO $$ DECLARE f text; t text; c text; d boolean; s text; r boolean; w boolean; tb text;
 BEGIN
   FOR f,t,c,d,s,r,w IN SELECT * FROM (VALUES
-    ('hon.cancel_hq_blast(text,jsonb,uuid,uuid,uuid)','ed563529a8c410eb3b4566ee89d672eb','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.cancel_hq_blast(text,jsonb,uuid,uuid,uuid)','ee46de238b8ff8f113a92aa9e6a999f4','v',true,'search_path=pg_catalog, hon',true,false),
     ('hon.claim_hq_message_deliveries(text[],integer,integer)','ff8dfc30ad4e6bf8fb267439de5b68b1','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.claim_hq_prospect_deliveries(text[],integer,integer)','14a2460694758bdb753a0e1705c39121','v',true,'search_path=pg_catalog, hon',false,true),
     ('hon.guard_hq_blast()','7c8045d42f90ae062e09a9734971eb44','v',false,'search_path=pg_catalog, hon',false,false),
     ('hon.guard_hq_blast_template()','32b5e9039da7f0b18050be4d7454a876','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.guard_hq_prospect_delivery()','a6849443a1df0791f5f80f1be99f0341','v',false,'search_path=pg_catalog, hon',false,false),
     ('hon.hq_blast_args_ok(uuid,uuid,uuid)','172c34bf00025f62d012fda59ca3835e','i',false,'search_path=pg_catalog',false,false),
-    ('hon.hq_blast_audience_ok(jsonb)','8d22c08dbaa5bf8e84ff7606842d2d62','i',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_blast_audience_ok(jsonb)','a956323a473ea46718ab86471326f738','i',false,'search_path=pg_catalog, hon',false,false),
     ('hon.hq_blast_claim(uuid,uuid,text,text)','b69bf7be7a01762cc2174239de4e753c','v',false,'search_path=pg_catalog, hon',false,false),
     ('hon.hq_blast_day_ok(jsonb)','a45aa83ecec700df377621eb8492b766','i',false,'search_path=pg_catalog',false,false),
     ('hon.hq_blast_fill(text,text,text)','c275d232114ba7bb3f3f0673193a7e00','i',false,'search_path=pg_catalog',false,false),
     ('hon.hq_blast_json(hon.hq_blasts)','450c5f67c05beb594aa43da36b4e49ec','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_blast_lead_first_name(text)','f36f3f5d7b375202bd1a078c622b8a5b','i',false,'search_path=pg_catalog',false,false),
+    ('hon.hq_blast_lead_resolve(jsonb,text)','4feead69854848596a3540673e85f3a9','s',false,'search_path=pg_catalog, hon',false,false),
     ('hon.hq_blast_line_ok(jsonb,integer)','2b9beb7ba2da4156877940e71bf9240d','i',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_blast_queue_leads(hon.hq_blasts,uuid,timestamp with time zone,text,timestamp with time zone)','d9665de6d7fafaab98b0ff999bab4fe2','v',false,'search_path=pg_catalog, hon',false,false),
     ('hon.hq_blast_record(uuid,uuid,uuid,uuid,text,text,text,hon.hq_blasts,jsonb,timestamp with time zone)','f6a2e4d971d691117cc61ed8c8e5aa1e','v',false,'search_path=pg_catalog, hon',false,false),
     ('hon.hq_blast_resolve(jsonb,text)','a7232b1e6e9455b6d83672dd82aeea92','s',false,'search_path=pg_catalog, hon',false,false),
-    ('hon.hq_blast_results_json(uuid)','1ba11fa1b2bcf86e2cc01ba66a637031','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_blast_results_json(uuid)','1824a01c88a2afe76fe25c32de0049fa','s',false,'search_path=pg_catalog, hon',false,false),
     ('hon.hq_blast_strings_ok(jsonb,integer,text)','bf888b8b1a137cd6f34307d84fd3c807','i',false,'search_path=pg_catalog',false,false),
     ('hon.hq_blast_template_json(hon.hq_blast_templates)','8f06007c28927f742cde8ca2146efcf5','s',false,'search_path=pg_catalog, hon',false,false),
     ('hon.hq_blast_text_ok(jsonb,integer,integer)','6d3729ab1cc4a3721763b3b8917486f2','i',false,'search_path=pg_catalog',false,false),
     ('hon.hq_communication_is_owner(uuid)','b31d58fb31534fd6d1704f454081a31c','s',false,'search_path=pg_catalog, hon',false,false),
     ('hon.hq_communication_purposes(uuid)','196be9bdacca39c7517517e16151de37','s',false,'search_path=pg_catalog, hon',false,false),
     ('hon.hq_message_json(hon.hq_messages)','55434ef378f2525095e5d16337c9cbba','s',false,'search_path=pg_catalog, hon',false,false),
-    ('hon.read_hq_blast(text,uuid)','c34c3ba924b4cf37594616516bb47728','v',true,'search_path=pg_catalog, hon',true,false),
-    ('hon.read_hq_blast_audience(text,uuid)','690c0b6ce4aac23cc6d1d1c9ba99eaad','v',true,'search_path=pg_catalog, hon',true,false),
-    ('hon.read_hq_blast_options(text,text)','016b8519a86772701cecdef080b07468','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.hq_prospect_delivery_evidence(hon.hq_prospect_deliveries,text,text)','9ee8754b0fa0ca2da44cea82a04839c9','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_prospect_provider_event(text,text,text,uuid,text,timestamp with time zone,bigint)','7faa9332d4ea65a0187cd23523dba0b1','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_prospect_recipient_consent(uuid,text,text,text,text,timestamp with time zone)','fd8392327d8a345812e56cc5930fa675','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.read_hq_blast(text,uuid)','eba3109aa475035ab4d03315ae7951a8','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.read_hq_blast_audience(text,uuid)','8c23f8f2c001998b3a6d1f4af6a92a3c','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.read_hq_blast_options(text,text)','3364eba718238e8db2d60e220351f203','v',true,'search_path=pg_catalog, hon',true,false),
     ('hon.read_hq_blast_templates(text)','1134f72cee3343953abbc7e76b47267f','v',true,'search_path=pg_catalog, hon',true,false),
     ('hon.read_hq_blasts(text)','b6e91a131c0bd844325ebe587e72003e','v',true,'search_path=pg_catalog, hon',true,false),
-    ('hon.record_hq_blast_engagement(text,text,text,uuid,text,timestamp with time zone)','1b855c81e0230c066c55287042bc3594','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.reconcile_expired_hq_prospect_leases(integer)','ba7f0f8d5b4952e630cd558b8d53ace1','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.record_hq_blast_engagement(text,text,text,uuid,text,timestamp with time zone)','795dae9760d623c70c071f8fb62811f0','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.record_hq_message_provider_event(text,text,text,uuid,text,timestamp with time zone,bigint)','bc9f4f4995f9981753b2bf8b60151d2a','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.record_hq_prospect_send_result(uuid,uuid,text,text,text,text,integer,text,text,integer)','e198a1e57a3372b357e836276aeb8af0','v',true,'search_path=pg_catalog, hon',false,true),
     ('hon.save_hq_blast(text,jsonb,uuid,uuid,uuid)','b27b25f73629618f88dba04fb7f0e113','v',true,'search_path=pg_catalog, hon',true,false),
     ('hon.save_hq_blast_template(text,jsonb,uuid,uuid,uuid)','5182071c253d4f843c6a15a1421c2ce7','v',true,'search_path=pg_catalog, hon',true,false),
-    ('hon.send_hq_blast(text,jsonb,uuid,uuid,uuid)','8223b8584ee36c8ce07e495a949bfb02','v',true,'search_path=pg_catalog, hon',true,false)) x(f,t,c,d,s,r,w) LOOP
+    ('hon.send_hq_blast(text,jsonb,uuid,uuid,uuid)','5d96ee2533ea16528a2ca1c878c81040','v',true,'search_path=pg_catalog, hon',true,false)) x(f,t,c,d,s,r,w) LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c AND p.prosecdef=d
         AND p.proconfig IS NOT DISTINCT FROM ARRAY[s])
       OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
@@ -7889,9 +7900,10 @@ BEGIN
       OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee=0) THEN
       RAISE EXCEPTION 'HQ blast function body/posture drift: %',f; END IF;
   END LOOP;
-  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('cancel_hq_blast','claim_hq_message_deliveries','guard_hq_blast','guard_hq_blast_template','hq_blast_args_ok','hq_blast_audience_ok','hq_blast_claim','hq_blast_day_ok','hq_blast_fill','hq_blast_json','hq_blast_line_ok','hq_blast_record','hq_blast_resolve','hq_blast_results_json','hq_blast_strings_ok','hq_blast_template_json','hq_blast_text_ok','hq_communication_is_owner','hq_communication_purposes','hq_message_json','read_hq_blast','read_hq_blast_audience','read_hq_blast_options','read_hq_blast_templates','read_hq_blasts','record_hq_blast_engagement','save_hq_blast','save_hq_blast_template','send_hq_blast'))<>29 THEN
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('cancel_hq_blast','claim_hq_message_deliveries','claim_hq_prospect_deliveries','guard_hq_blast','guard_hq_blast_template','guard_hq_prospect_delivery','hq_blast_args_ok','hq_blast_audience_ok','hq_blast_claim','hq_blast_day_ok','hq_blast_fill','hq_blast_json','hq_blast_lead_first_name','hq_blast_lead_resolve','hq_blast_line_ok','hq_blast_queue_leads','hq_blast_record','hq_blast_resolve','hq_blast_results_json','hq_blast_strings_ok','hq_blast_template_json','hq_blast_text_ok','hq_communication_is_owner','hq_communication_purposes','hq_message_json','hq_prospect_delivery_evidence','hq_prospect_provider_event','hq_prospect_recipient_consent','read_hq_blast','read_hq_blast_audience','read_hq_blast_options','read_hq_blast_templates','read_hq_blasts','reconcile_expired_hq_prospect_leases','record_hq_blast_engagement','record_hq_message_provider_event','record_hq_prospect_send_result','save_hq_blast','save_hq_blast_template','send_hq_blast'))<>40 THEN
     RAISE EXCEPTION 'Unexpected HQ blast overload'; END IF;
-  FOREACH tb IN ARRAY ARRAY['hq_blasts','hq_blast_schools','hq_blast_requests','hq_blast_events','hq_blast_outbox','hq_blast_templates','hq_blast_template_requests','hq_blast_template_events','hq_blast_engagements'] LOOP
+  FOREACH tb IN ARRAY ARRAY['hq_blasts','hq_blast_schools','hq_blast_requests','hq_blast_events','hq_blast_outbox','hq_blast_templates','hq_blast_template_requests','hq_blast_template_events','hq_blast_engagements',
+    'hq_prospect_deliveries','hq_prospect_delivery_events','hq_prospect_delivery_transitions','hq_blast_leads','hq_blast_lead_engagements'] LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=('hon.'||tb)::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
       OR EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='hon' AND tablename=tb)
       OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid=('hon.'||tb)::regclass AND a.grantee<>c.relowner)
@@ -7906,6 +7918,10 @@ BEGIN
       AND tgname='immutable' AND tgfoid='hon.guard_hq_communication_evidence()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>3
     OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.hq_blast_templates'::regclass AND tgname='guarded' AND tgfoid='hon.guard_hq_blast_template()'::regprocedure AND tgenabled='O') THEN
     RAISE EXCEPTION 'HQ blast template triggers missing'; END IF;
+  IF (SELECT count(*) FROM pg_trigger WHERE tgrelid IN ('hon.hq_prospect_delivery_events'::regclass,'hon.hq_prospect_delivery_transitions'::regclass,'hon.hq_blast_leads'::regclass,'hon.hq_blast_lead_engagements'::regclass)
+      AND tgname='immutable' AND tgfoid='hon.guard_hq_communication_evidence()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>4
+    OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.hq_prospect_deliveries'::regclass AND tgname='guarded' AND tgfoid='hon.guard_hq_prospect_delivery()'::regprocedure AND tgenabled='O') THEN
+    RAISE EXCEPTION 'HQ lead delivery triggers missing'; END IF;
   IF (SELECT count(*) FROM pg_constraint WHERE conrelid='hon.hq_messages'::regclass AND contype='c' AND convalidated AND (
       (conname='hq_messages_blast_shape' AND md5(pg_get_constraintdef(oid))='59cb56621a67131fa4b48abf52f48979') OR
       (conname='hq_messages_purpose_check' AND md5(pg_get_constraintdef(oid))='b0fb1e44c3c145ba089a838874edf5c2')))<>2 THEN

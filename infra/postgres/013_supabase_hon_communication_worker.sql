@@ -263,4 +263,14 @@ BEGIN
 END;
 $$;
 
+-- HQ blasts to leads 0722: the worker claims lead deliveries and records their send results, when 0722 is applied.
+DO $$
+BEGIN
+  IF to_regprocedure('hon.claim_hq_prospect_deliveries(text[],integer,integer)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION hon.claim_hq_prospect_deliveries(text[], integer, integer),
+      hon.record_hq_prospect_send_result(uuid, uuid, text, text, text, text, integer, text, text, integer) TO hon_communication_worker;
+  END IF;
+END;
+$$;
+
 COMMIT;
