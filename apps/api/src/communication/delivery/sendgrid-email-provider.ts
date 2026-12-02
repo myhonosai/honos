@@ -77,6 +77,8 @@ export class SendGridEmailProvider implements CommunicationProviderAdapter {
       const parts = renderEmailWithPictures(request.content, request.pictures, origin);
       content = [{ type: 'text/plain', value: parts.text }, { type: 'text/html', value: parts.html }];
     }
+    // 0714: an account email (the family app invitation) brings its own HTML part with the button.
+    if (!hq && request.purpose === 'ACCOUNT' && request.html) content = [{ type: 'text/plain', value: request.content }, { type: 'text/html', value: request.html }];
     if (blast) {
       // Never sent without HON's mailing address: a missing or malformed setting waits and retries.
       const address = this.environment().HON_MAILING_ADDRESS?.trim() ?? '';
