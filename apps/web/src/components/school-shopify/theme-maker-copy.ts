@@ -28,6 +28,12 @@ const en = {
   tp_ship1: 'Apparel and accessories', tp_ship1d: 'Shipped directly to your home.', tp_ship2: 'Uniforms and sparring gear', tp_ship2d: 'Pick up at the school.',
   tp_tiles: 'Shop by category', tp_tile1: 'Apparel', tp_tile2: 'Uniforms', tp_tile3: 'Gear', tp_shopNow: 'Shop now', tp_photo: 'Photo',
   tp_featured: 'Featured products', tp_product: 'Sample product', tp_band1: 'New arrivals', tp_band2: 'School gear and apparel', tp_band3: 'Made for our students',
+  tm_label: 'Small label above the headline', tm_labelHint: 'Up to 30 characters, for example “Fall 2026”. Leave empty for no label.', tm_labelHint3d: 'Up to 30 characters. Leave empty to use “New drop”.',
+  tm_button: 'Button text', tm_buttonHint: 'Up to 24 characters. Leave empty to use “Shop all”.',
+  tm_shipNote: 'Shipping note', tm_shipNoteHint: 'Up to 60 characters, shown next to the price. Leave empty to use “Ships to your home”.',
+  tm_listTitle: 'Title of the product list', tm_listTitleHint: 'Up to 24 characters. Leave empty to use “The drop”.',
+  tm_photoNote: 'The hero photo is added in Shopify: after you upload the theme, press Customize and pick a photo for the banner.',
+  tp_kicker: 'New drop', tp_shipNote: 'Ships to your home', tp_listTitle: 'The drop',
   tm_e_other: 'HON could not build the theme. Try again.',
 };
 export type ThemeMakerKey = keyof typeof en;
@@ -60,6 +66,12 @@ const ko: Record<ThemeMakerKey, string> = {
   tp_ship1: '의류 및 액세서리', tp_ship1d: '집으로 바로 배송됩니다.', tp_ship2: '도복 및 겨루기 장비', tp_ship2d: '도장에서 수령하세요.',
   tp_tiles: '카테고리별 쇼핑', tp_tile1: '의류', tp_tile2: '도복', tp_tile3: '장비', tp_shopNow: '쇼핑하기', tp_photo: '사진',
   tp_featured: '추천 상품', tp_product: '샘플 상품', tp_band1: '신상품', tp_band2: '도장 장비와 의류', tp_band3: '우리 수련생을 위해',
+  tm_label: '제목 위 작은 문구', tm_labelHint: '최대 30자, 예: “2026 가을”. 비워 두면 표시하지 않습니다.', tm_labelHint3d: '최대 30자. 비워 두면 “New drop”을 사용합니다.',
+  tm_button: '버튼 문구', tm_buttonHint: '최대 24자. 비워 두면 “Shop all”을 사용합니다.',
+  tm_shipNote: '배송 안내', tm_shipNoteHint: '최대 60자, 가격 옆에 표시됩니다. 비워 두면 “Ships to your home”을 사용합니다.',
+  tm_listTitle: '상품 목록 제목', tm_listTitleHint: '최대 24자. 비워 두면 “The drop”을 사용합니다.',
+  tm_photoNote: '히어로 사진은 Shopify에서 넣습니다. 테마를 올린 뒤 사용자 지정을 눌러 배너 사진을 고르세요.',
+  tp_kicker: 'New drop', tp_shipNote: 'Ships to your home', tp_listTitle: 'The drop',
   tm_e_other: 'HON이 테마를 만들지 못했습니다. 다시 시도하세요.',
 };
 const es: Record<ThemeMakerKey, string> = {
@@ -91,6 +103,12 @@ const es: Record<ThemeMakerKey, string> = {
   tp_ship1: 'Ropa y accesorios', tp_ship1d: 'Enviado directamente a su casa.', tp_ship2: 'Uniformes y equipo de combate', tp_ship2d: 'Recoja en la escuela.',
   tp_tiles: 'Comprar por categoría', tp_tile1: 'Ropa', tp_tile2: 'Uniformes', tp_tile3: 'Equipo', tp_shopNow: 'Comprar', tp_photo: 'Foto',
   tp_featured: 'Productos destacados', tp_product: 'Producto de muestra', tp_band1: 'Novedades', tp_band2: 'Equipo y ropa de la escuela', tp_band3: 'Hecho para nuestros estudiantes',
+  tm_label: 'Etiqueta pequeña sobre el título', tm_labelHint: 'Hasta 30 caracteres, por ejemplo “Otoño 2026”. Déjelo vacío para no mostrar etiqueta.', tm_labelHint3d: 'Hasta 30 caracteres. Déjelo vacío para usar “New drop”.',
+  tm_button: 'Texto del botón', tm_buttonHint: 'Hasta 24 caracteres. Déjelo vacío para usar “Shop all”.',
+  tm_shipNote: 'Nota de envío', tm_shipNoteHint: 'Hasta 60 caracteres, junto al precio. Déjelo vacío para usar “Ships to your home”.',
+  tm_listTitle: 'Título de la lista de productos', tm_listTitleHint: 'Hasta 24 caracteres. Déjelo vacío para usar “The drop”.',
+  tm_photoNote: 'La foto principal se añade en Shopify: después de subir el tema, pulse Personalizar y elija una foto para el banner.',
+  tp_kicker: 'New drop', tp_shipNote: 'Ships to your home', tp_listTitle: 'The drop',
   tm_e_other: 'HON no pudo crear el tema. Inténtelo de nuevo.',
 };
 export function themeMakerText(language: string, key: ThemeMakerKey, vars: Record<string, string> = {}): string {

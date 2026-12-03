@@ -151,7 +151,7 @@ export const shopifyApi = {
    * TM1 (commerce.shopify.manage, a connected store): the school's theme as a zip. HON builds it from its own template;
    * nothing is sent to Shopify. A null color means the saved storefront color.
    */
-  async themeDownload(schoolId: string, options: Pick<ShopifyThemeDownload, 'primaryColor' | 'accentColor' | 'hero3d' | 'heroHeading' | 'heroText' | 'sections'>, signal: AbortSignal, owned: Owned): Promise<ShopifyThemeFile> {
+  async themeDownload(schoolId: string, options: Pick<ShopifyThemeDownload, 'primaryColor' | 'accentColor' | 'hero3d' | 'heroHeading' | 'heroText' | 'heroLabel' | 'heroButton' | 'heroShipNote' | 'heroListTitle' | 'sections'>, signal: AbortSignal, owned: Owned): Promise<ShopifyThemeFile> {
     const body = input(validateShopifyThemeDownload, { schoolId: school(schoolId), style: 'proshop', ...options });
     const out = await answer('/api/v1/school/shopify/theme/download', signal, owned, verifyShopifyThemeFile, JSON.stringify(body));
     if (out.schoolId.toLowerCase() !== body.schoolId || out.style !== body.style || out.hero3d !== body.hero3d) throw new ShopifyError('UNKNOWN');

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { SHOPIFY_THEME_HEADING_MAX, SHOPIFY_THEME_SECTIONS, SHOPIFY_THEME_TEXT_MAX, type ShopifyStorefront, type ShopifyThemeFile, type ShopifyThemeSection } from '@hon/contracts';
+import { SHOPIFY_THEME_BUTTON_MAX, SHOPIFY_THEME_HEADING_MAX, SHOPIFY_THEME_LABEL_MAX, SHOPIFY_THEME_NOTE_MAX, SHOPIFY_THEME_SECTIONS, SHOPIFY_THEME_TEXT_MAX, type ShopifyStorefront, type ShopifyThemeFile, type ShopifyThemeSection } from '@hon/contracts';
 import type { ShopifyErrorKind } from './http';
 import { storefrontColor } from './storefront';
 import { themeMakerText, type ThemeMakerKey } from './theme-maker-copy';
@@ -10,7 +10,8 @@ import styles from './shopify.module.css';
 
 /** The style's own colors, used until the school has saved storefront colors. */
 export const THEME_MAKER_DEFAULTS = { primary: '#0A2D6E', accent: '#0F8A2A' } as const;
-export type ThemeMakerOptions = Readonly<{ primaryColor: string; accentColor: string; hero3d: boolean; heroHeading: string | null; heroText: string | null; sections: readonly ShopifyThemeSection[] }>;
+export type ThemeMakerOptions = Readonly<{ primaryColor: string; accentColor: string; hero3d: boolean; heroHeading: string | null; heroText: string | null;
+  heroLabel: string | null; heroButton: string | null; heroShipNote: string | null; heroListTitle: string | null; sections: readonly ShopifyThemeSection[] }>;
 /** The last download: in flight, what was saved to the device, or why it was refused. */
 export type ThemeMakerState = null | Readonly<{ kind: 'SENDING' }
   | { kind: 'DONE'; fileName: string; bytes: number; asked: string; primaryColor: string }
@@ -45,6 +46,10 @@ export function ThemeMaker(p: ThemeMakerProps): React.ReactElement | null {
   const [hero3d, setHero3d] = useState(false);
   const [heading, setHeading] = useState('');
   const [text, setText] = useState('');
+  const [label, setLabel] = useState('');
+  const [button, setButton] = useState('');
+  const [shipNote, setShipNote] = useState('');
+  const [listTitle, setListTitle] = useState('');
   const [sections, setSections] = useState<readonly ShopifyThemeSection[]>(SHOPIFY_THEME_SECTIONS);
   // Newly saved storefront colors become the starting colors here.
   useEffect(() => { if (saved) { setPrimary(saved.primaryColor); if (saved.accentColor) setAccent(saved.accentColor); } }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -53,7 +58,8 @@ export function ThemeMaker(p: ThemeMakerProps): React.ReactElement | null {
   const s = p.state, sending = s?.kind === 'SENDING', valid = HEX.test(primary) && HEX.test(accent), off = p.locked || sending;
   // One line each: line breaks and tabs typed or pasted become spaces, as the server requires.
   const oneLine = (v: string) => { const c = v.replace(/\s+/g, ' ').trim(); return c.length ? c : null; };
-  const options: ThemeMakerOptions = { primaryColor: primary, accentColor: accent, hero3d, heroHeading: oneLine(heading), heroText: oneLine(text),
+  const options: ThemeMakerOptions = { primaryColor: primary, accentColor: accent, hero3d, heroHeading: oneLine(heading), heroText: hero3d ? null : oneLine(text),
+    heroLabel: oneLine(label), heroButton: oneLine(button), heroShipNote: hero3d ? oneLine(shipNote) : null, heroListTitle: hero3d ? oneLine(listTitle) : null,
     sections: SHOPIFY_THEME_SECTIONS.filter(k => sections.includes(k)) };
   let message: React.ReactNode = null;
   if (s?.kind === 'DONE') message = <div className={styles.notice} role="status" data-theme-maker-outcome="DONE">
@@ -79,12 +85,25 @@ export function ThemeMaker(p: ThemeMakerProps): React.ReactElement | null {
         <label className={styles.check}><input type="checkbox" checked={hero3d} onChange={(e) => setHero3d(e.target.checked)} disabled={off} data-theme-maker-input="hero3d" />{t('tm_hero3d')}</label>
         <p className={styles.meta}>{t('tm_hero3dHint')}</p>
         <h3>{t('tm_customize')}</h3>
+        <label className={styles.field}>{t('tm_label')}
+          <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={SHOPIFY_THEME_LABEL_MAX} disabled={off} data-theme-maker-input="label" />
+          <span className={styles.meta}>{t(hero3d ? 'tm_labelHint3d' : 'tm_labelHint')}</span></label>
         <label className={styles.field}>{t('tm_heading')}
           <input value={heading} onChange={(e) => setHeading(e.target.value)} maxLength={SHOPIFY_THEME_HEADING_MAX} disabled={off} data-theme-maker-input="heading" />
           <span className={styles.meta}>{t('tm_headingHint')}</span></label>
         {!hero3d && <label className={styles.field}>{t('tm_text')}
           <input value={text} onChange={(e) => setText(e.target.value)} maxLength={SHOPIFY_THEME_TEXT_MAX} disabled={off} data-theme-maker-input="text" />
           <span className={styles.meta}>{t('tm_textHint')}</span></label>}
+        <label className={styles.field}>{t('tm_button')}
+          <input value={button} onChange={(e) => setButton(e.target.value)} maxLength={SHOPIFY_THEME_BUTTON_MAX} disabled={off} data-theme-maker-input="button" />
+          <span className={styles.meta}>{t('tm_buttonHint')}</span></label>
+        {hero3d && <label className={styles.field}>{t('tm_shipNote')}
+          <input value={shipNote} onChange={(e) => setShipNote(e.target.value)} maxLength={SHOPIFY_THEME_NOTE_MAX} disabled={off} data-theme-maker-input="shipNote" />
+          <span className={styles.meta}>{t('tm_shipNoteHint')}</span></label>}
+        {hero3d && <label className={styles.field}>{t('tm_listTitle')}
+          <input value={listTitle} onChange={(e) => setListTitle(e.target.value)} maxLength={SHOPIFY_THEME_BUTTON_MAX} disabled={off} data-theme-maker-input="listTitle" />
+          <span className={styles.meta}>{t('tm_listTitleHint')}</span></label>}
+        <p className={styles.meta}>{t('tm_photoNote')}</p>
         <fieldset className={styles.form} style={{ border: 0, padding: 0, margin: 0 }}><legend className={styles.meta}>{t('tm_sections')}</legend>
           {SHOPIFY_THEME_SECTIONS.map(k => <label key={k} className={styles.check}><input type="checkbox" checked={sections.includes(k)} disabled={off} data-theme-maker-section={k}
             onChange={(e) => setSections(e.target.checked ? [...sections, k] : sections.filter(x => x !== k))} />{t(`tm_sec_${k}`)}</label>)}</fieldset>
@@ -97,7 +116,8 @@ export function ThemeMaker(p: ThemeMakerProps): React.ReactElement | null {
     <div className={styles.card} data-theme-maker-step="preview">
       <h2>{t('tm_previewTitle')}</h2>
       <ThemePreview language={p.language} shopName={p.shopName ?? p.storefront.shopDomain.replace(/\.myshopify\.com$/, '')} shopDomain={p.storefront.shopDomain}
-        primaryColor={primary} accentColor={accent} hero3d={hero3d} heroHeading={options.heroHeading} heroText={options.heroText} sections={options.sections} />
+        primaryColor={primary} accentColor={accent} hero3d={hero3d} heroHeading={options.heroHeading} heroText={options.heroText} heroLabel={options.heroLabel} heroButton={options.heroButton}
+        heroShipNote={options.heroShipNote} heroListTitle={options.heroListTitle} sections={options.sections} />
       <p className={styles.meta}>{t('tm_previewNote')}</p>
     </div>
     <div className={styles.card} data-theme-maker-step="upload">

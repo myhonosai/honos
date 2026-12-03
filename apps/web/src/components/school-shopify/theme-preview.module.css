@@ -35,3 +35,6 @@
   .grid4 { grid-template-columns: repeat(2, 1fr); }
   .hero h3 { font-size: 30px; }
 }
+.kicker { padding: 3px 8px; border-radius: 5px; background: #ffffff; color: var(--tp-ink); font-weight: 700; font-size: 12px; }
+.caption { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+.ghost { display: inline-block; padding: 8px 12px; border: 1px solid rgba(255, 255, 255, .6); border-radius: 6px; font-weight: 700; }

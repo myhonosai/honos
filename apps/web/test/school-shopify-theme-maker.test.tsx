@@ -32,7 +32,7 @@ const props = (over: Partial<ShopifyViewProps> = {}): ShopifyViewProps => ({ lan
 const render = (over: Partial<ShopifyViewProps> = {}) => renderToStaticMarkup(<ShopifyView {...props(over)} />);
 // A real zip holding one stored one-byte file.
 const ZIP = 'UEsDBBQAAAgAAAAAIVxDvrfoAQAAAAEAAAABAAAAYWFQSwECFAAUAAAIAAAAACFcQ7636AEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAYVBLBQYAAAAAAQABAC8AAAAgAAAAAAA=';
-const HOME = { heroHeading: null, heroText: null, sections: ['shipping', 'tiles', 'featured', 'band'] as const };
+const HOME = { heroHeading: null, heroText: null, heroLabel: null, heroButton: null, heroShipNote: null, heroListTitle: null, sections: ['shipping', 'tiles', 'featured', 'band'] as const };
 const file = (over: Partial<ShopifyThemeFile> = {}): ShopifyThemeFile => ({ schoolId: school, style: 'proshop', primaryColor: '#C8102E', accentColor: '#0F8A2A', hero3d: false,
   fileName: 'hon-pro-shop-theme.zip', bytes: atob(ZIP).length, zipBase64: ZIP, ...over });
 
@@ -45,7 +45,7 @@ it('asks for the theme once with the command header and distrusts answers that a
   expect(path).toBe('/api/v1/school/shopify/theme/download');
   expect(init.method).toBe('POST');
   expect((init.headers as Record<string, string>)['X-HON-Human-Command']).toBeTruthy();
-  expect(JSON.parse(init.body as string)).toEqual({ schoolId: school, style: 'proshop', primaryColor: '#C8102E', accentColor: null, hero3d: false, heroHeading: 'Tiger Dojo Shop', heroText: null, sections: ['shipping', 'band'] });
+  expect(JSON.parse(init.body as string)).toEqual({ schoolId: school, style: 'proshop', primaryColor: '#C8102E', accentColor: null, hero3d: false, heroHeading: 'Tiger Dojo Shop', heroText: null, heroLabel: null, heroButton: null, heroShipNote: null, heroListTitle: null, sections: ['shipping', 'band'] });
 
   const ask = (hero3d = false) => shopifyApi.themeDownload(school, { primaryColor: null, accentColor: null, hero3d, ...HOME }, signal(), () => true);
   stub(json({ data: file({ schoolId: id(3) }) })); expect((await fails(ask())).kind).toBe('UNKNOWN');
@@ -131,6 +131,15 @@ it('previews the home page with the chosen colors, text and sections, and says i
   const three = draw({ hero3d: true });
   expect(three).toContain('data-theme-preview-section="hero3d"');
   expect(three).not.toContain('data-theme-preview-section="hero"');
-  // With the 3D hero there is no line under the headline, so its field is not offered.
+  expect(three).toContain('Ships to your home');
+  // More of the hero: label and button text on the plain banner; shipping note and list title on the 3D hero.
+  const more = draw({ heroLabel: 'Fall 2026', heroButton: 'See the gear' });
+  expect(more).toContain('Fall 2026'); expect(more).toContain('>See the gear</span>');
+  const more3d = draw({ hero3d: true, heroLabel: 'Fall drop', heroShipNote: 'Ships in 2 weeks', heroListTitle: 'Pick one', heroButton: 'See all' });
+  for (const text of ['Fall drop', 'Ships in 2 weeks', 'Pick one', 'See all']) expect(more3d).toContain(text);
+  // The plain banner offers label, headline, line and button; the 3D-only fields appear only with the 3D hero.
+  for (const name of ['label', 'heading', 'text', 'button']) expect(html).toContain(`data-theme-maker-input="${name}"`);
+  expect(html).not.toContain('data-theme-maker-input="shipNote"');
+  expect(html).toContain('The hero photo is added in Shopify');
   expect(draw({ language: 'ko' })).toContain('추천 상품');
 });

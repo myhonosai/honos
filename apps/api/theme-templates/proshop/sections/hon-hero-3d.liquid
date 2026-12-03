@@ -27,8 +27,8 @@
   <div class="hon-hero__flakes" data-flakes-bg aria-hidden="true"></div>
   <div class="hon-hero__in page-width">
     <div class="hon-hero__copy">
-      {%- if section.settings.kicker != blank -%}<span class="hon-hero__kicker">{{ section.settings.kicker }}</span>{%- endif -%}
-      <h1 class="hon-hero__title">{{ section.settings.heading | newline_to_br }}</h1>
+      {%- if section.settings.kicker != blank -%}<span class="hon-hero__kicker">{{ section.settings.kicker | escape }}</span>{%- endif -%}
+      <h1 class="hon-hero__title">{{ section.settings.heading | escape | newline_to_br }}</h1>
       <span class="hon-hero__who" data-who></span>
       <p class="hon-hero__name" data-name></p>
       <p class="hon-hero__desc" data-desc></p>
@@ -36,10 +36,10 @@
         <span class="hon-hero__color-label" id="HonColor-{{ section.id }}">Color: <b data-color-name></b> <span data-color-count></span></span>
         <div class="hon-hero__swatches" data-swatches></div>
       </div>
-      <div class="hon-hero__price-row"><span class="hon-hero__price" data-price></span><span class="hon-hero__ship">{{ section.settings.ship_note }}</span></div>
+      <div class="hon-hero__price-row"><span class="hon-hero__price" data-price></span><span class="hon-hero__ship">{{ section.settings.ship_note | escape }}</span></div>
       <div class="hon-hero__btns">
         <a class="button hon-hero__go" data-go href="#">Choose size</a>
-        {%- if section.settings.button_label != blank -%}<a class="hon-hero__ghost" href="{{ section.settings.button_link }}">{{ section.settings.button_label }}</a>{%- endif -%}
+        {%- if section.settings.button_label != blank -%}<a class="hon-hero__ghost" href="{{ section.settings.button_link }}">{{ section.settings.button_label | escape }}</a>{%- endif -%}
       </div>
     </div>
 
@@ -57,7 +57,7 @@
     </div>
 
     <aside class="hon-hero__picker" aria-label="{{ section.settings.list_title | escape }}">
-      <h2 class="hon-hero__list-title">{{ section.settings.list_title }}</h2>
+      <h2 class="hon-hero__list-title">{{ section.settings.list_title | escape }}</h2>
       <div class="hon-hero__list" data-list></div>
       <div class="hon-hero__arrows">
         <button class="hon-hero__arrow" type="button" data-prev aria-label="Previous item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>

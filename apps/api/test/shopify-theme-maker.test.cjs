@@ -110,10 +110,10 @@ test('TM1 build: light colors stay readable; the 3D hero is only there when aske
 });
 
 test('TM1 contract: closed input, and a file that must be a zip of the stated size', () => {
-  const ok = { schoolId: SCHOOL, style: 'proshop', primaryColor: null, accentColor: '#FFD100', hero3d: false, heroHeading: null, heroText: 'Gear for our students', sections: ['shipping', 'band'] };
+  const ok = { schoolId: SCHOOL, style: 'proshop', primaryColor: null, accentColor: '#FFD100', hero3d: false, heroHeading: null, heroText: 'Gear for our students', heroLabel: 'New', heroButton: null, heroShipNote: null, heroListTitle: null, sections: ['shipping', 'band'] };
   assert.deepEqual(JSON.parse(JSON.stringify(contracts.validateShopifyThemeDownload(ok))), ok);
   assert.deepEqual([...contracts.validateShopifyThemeDownload({ ...ok, sections: ['band', 'tiles', 'shipping'] }).sections], ['shipping', 'tiles', 'band'], 'kept in the style\'s own order');
-  for (const bad of [{ heroHeading: 'x'.repeat(41) }, { heroText: 'x'.repeat(161) }, { heroHeading: '' }, { heroHeading: 'two\nlines' }, { sections: ['hero'] }, { sections: ['band', 'band'] }, { sections: 'band' }, { sections: undefined }])
+  for (const bad of [{ heroHeading: 'x'.repeat(41) }, { heroText: 'x'.repeat(161) }, { heroHeading: '' }, { heroHeading: 'two\nlines' }, { heroLabel: 'x'.repeat(31) }, { heroButton: 'x'.repeat(25) }, { heroShipNote: 'x'.repeat(61) }, { heroListTitle: 'x'.repeat(25) }, { sections: ['hero'] }, { sections: ['band', 'band'] }, { sections: 'band' }, { sections: undefined }])
     assert.throws(() => contracts.validateShopifyThemeDownload({ ...ok, ...bad }), /SHOPIFY_INPUT_INVALID/, JSON.stringify(bad).slice(0, 50));
   for (const bad of [{ style: 'dawn' }, { primaryColor: '#c8102e' }, { accentColor: 'gold' }, { hero3d: 'yes' }, { schoolId: 'x' }, { shopDomain: SHOP }])
     assert.throws(() => contracts.validateShopifyThemeDownload({ ...ok, ...bad }), /SHOPIFY_INPUT_INVALID/, JSON.stringify(bad));
@@ -131,7 +131,7 @@ test('TM1 service: the storefront read decides who may download; a connected sto
     settingsVersion: 1, savedAt: '2026-12-01T10:00:00.000Z', publishedVersion: null, publishedAt: null, publishStatus: 'NEVER', failureCode: null, busy: false, ...over });
   const calls = [];
   const service = raw => new ShopifyService({ async callShopify(op, params) { calls.push([op, params]); if (raw instanceof Error) throw raw; return raw; } }, null);
-  const body = { schoolId: SCHOOL, style: 'proshop', primaryColor: null, accentColor: null, hero3d: false, heroHeading: null, heroText: null, sections: ['shipping', 'tiles', 'featured', 'band'] };
+  const body = { schoolId: SCHOOL, style: 'proshop', primaryColor: null, accentColor: null, hero3d: false, heroHeading: null, heroText: null, heroLabel: null, heroButton: null, heroShipNote: null, heroListTitle: null, sections: ['shipping', 'tiles', 'featured', 'band'] };
 
   const file = await service(view()).themeDownload(req, body);
   assert.deepEqual(calls, [['storefront', ['owner-1', SCHOOL]]], 'one read, as the signed-in person, and no write');
@@ -170,10 +170,26 @@ test('TM2 home page: typed text is escaped, sections can be left out, and nothin
   assert.deepEqual(some.order, ['hero', 'tiles', 'band']); assert.deepEqual(Object.keys(some.sections), ['hero', 'tiles', 'band']);
   assert.deepEqual(home({ sections: [] }).order, ['hero'], 'the hero always stays');
 
-  // With the 3D hero the headline moves into it, still escaped; the line of text has no place there.
-  const hero = home({ hero3d: true, heroHeading: 'Tiger <Dojo>', heroText: 'ignored' }).sections.hero;
-  assert.equal(hero.type, 'hon-hero-3d'); assert.equal(hero.settings.heading, 'Tiger &lt;Dojo&gt;'); assert.equal(hero.blocks, undefined);
+  // More of the plain hero: a small label goes in as its own escaped block above the headline; the button text goes in as
+  // typed, because Dawn escapes it when it prints it.
+  const more = home({ heroLabel: 'Fall <2026>', heroButton: 'Shop "now" & save' }).sections.hero;
+  assert.deepEqual(more.block_order, ['label', 'heading', 'text', 'buttons']);
+  assert.deepEqual(more.blocks.label, { type: 'text', settings: { text: 'Fall &lt;2026&gt;', text_style: 'caption-with-letter-spacing' } });
+  assert.equal(more.blocks.buttons.settings.button_label_1, 'Shop "now" & save');
+  assert.match(readFileSync(join(TEMPLATE, 'sections/image-banner.liquid'), 'utf8'), /block\.settings\.button_label_1 \| escape/);
+
+  // With the 3D hero every field is plain text that the section itself escapes; the line of text has no place there.
+  const hero = home({ hero3d: true, heroHeading: 'Tiger <Dojo>', heroText: 'ignored', heroLabel: 'Fall drop', heroButton: 'See all', heroShipNote: 'Ships in <2> weeks', heroListTitle: 'Pick one' }).sections.hero;
+  assert.equal(hero.type, 'hon-hero-3d'); assert.equal(hero.blocks, undefined);
+  assert.deepEqual([hero.settings.heading, hero.settings.kicker, hero.settings.button_label, hero.settings.ship_note, hero.settings.list_title],
+    ['Tiger <Dojo>', 'Fall drop', 'See all', 'Ships in <2> weeks', 'Pick one']);
+  const liquid = readFileSync(join(TEMPLATE, 'sections/hon-hero-3d.liquid'), 'utf8');
+  for (const field of ['kicker', 'heading', 'ship_note', 'button_label', 'list_title']) {
+    const printed = [...liquid.matchAll(new RegExp(`\\{\\{-? section\\.settings\\.${field}([^}]*)\\}\\}`, 'g'))];
+    assert.ok(printed.length >= 1, field);
+    for (const m of printed) assert.match(m[1], /\| escape/, `${field} is escaped where the section prints it`);
+  }
   assert.doesNotMatch(JSON.stringify(template) + JSON.stringify(hero), /\d[–-]\d weeks|About 1 week/, 'no delivery-time promise by default');
 
-  for (const bad of [{ heroHeading: 'x'.repeat(41) }, { heroText: 'x'.repeat(161) }, { heroHeading: '   ' }, { sections: ['hero'] }]) assert.throws(() => build(bad), /THEME_OPTIONS_INVALID/);
+  for (const bad of [{ heroHeading: 'x'.repeat(41) }, { heroText: 'x'.repeat(161) }, { heroHeading: '   ' }, { heroLabel: 'x'.repeat(31) }, { heroButton: '' }, { sections: ['hero'] }]) assert.throws(() => build(bad), /THEME_OPTIONS_INVALID/);
 });
