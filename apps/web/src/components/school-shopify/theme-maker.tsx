@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { SHOPIFY_THEME_BUTTON_MAX, SHOPIFY_THEME_HEADING_MAX, SHOPIFY_THEME_LABEL_MAX, SHOPIFY_THEME_NOTE_MAX, SHOPIFY_THEME_SECTIONS, SHOPIFY_THEME_TEXT_MAX, type ShopifyStorefront, type ShopifyThemeFile, type ShopifyThemeSection } from '@hon/contracts';
+import { SHOPIFY_THEME_PHOTO_MAX_BYTES, SHOPIFY_THEME_BUTTON_MAX, SHOPIFY_THEME_HEADING_MAX, SHOPIFY_THEME_LABEL_MAX, SHOPIFY_THEME_NOTE_MAX, SHOPIFY_THEME_SECTIONS, SHOPIFY_THEME_TEXT_MAX, type ShopifyStorefront, type ShopifyThemeFile, type ShopifyThemeSection } from '@hon/contracts';
 import type { ShopifyErrorKind } from './http';
 import { storefrontColor } from './storefront';
 import { themeMakerText, type ThemeMakerKey } from './theme-maker-copy';
@@ -11,13 +11,39 @@ import styles from './shopify.module.css';
 /** The style's own colors, used until the school has saved storefront colors. */
 export const THEME_MAKER_DEFAULTS = { primary: '#0A2D6E', accent: '#0F8A2A' } as const;
 export type ThemeMakerOptions = Readonly<{ primaryColor: string; accentColor: string; hero3d: boolean; heroHeading: string | null; heroText: string | null;
-  heroLabel: string | null; heroButton: string | null; heroShipNote: string | null; heroListTitle: string | null; sections: readonly ShopifyThemeSection[] }>;
+  heroLabel: string | null; heroButton: string | null; heroShipNote: string | null; heroListTitle: string | null; heroPhoto: string | null; sections: readonly ShopifyThemeSection[] }>;
 /** The last download: in flight, what was saved to the device, or why it was refused. */
 export type ThemeMakerState = null | Readonly<{ kind: 'SENDING' }
   | { kind: 'DONE'; fileName: string; bytes: number; asked: string; primaryColor: string }
   | { kind: 'ERROR'; error: ShopifyErrorKind }>;
 
 const HEX = /^#[0-9A-F]{6}$/;
+
+/** A photo the owner picked, made ready to ship in the theme: base64 of a JPEG and the same picture as a data URL for the preview. */
+export type ThemeHeroPhoto = Readonly<{ base64: string; dataUrl: string; name: string }>;
+/**
+ * Re-draws the picked picture in the browser as a JPEG no wider than 2000 px and small enough to send. Re-drawing also
+ * drops everything else the file carried (location, camera details). Returns null when the browser cannot read the file
+ * as a picture or it cannot be made small enough.
+ */
+export async function prepareHeroPhoto(file: File): Promise<ThemeHeroPhoto | null> {
+  try {
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size > 30_000_000) return null;
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 2000 / bitmap.width), width = Math.round(bitmap.width * scale), height = Math.round(bitmap.height * scale);
+    if (width < 200 || height < 200) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = width; canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, width, height); ctx.drawImage(bitmap, 0, 0, width, height);
+    for (const quality of [0.82, 0.7, 0.58, 0.45]) {
+      const dataUrl = canvas.toDataURL('image/jpeg', quality), base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+      if (dataUrl.startsWith('data:image/jpeg;base64,') && base64.length <= Math.floor(SHOPIFY_THEME_PHOTO_MAX_BYTES / 3) * 4) return { base64, dataUrl, name: file.name.slice(0, 80) };
+    }
+    return null;
+  } catch { return null; }
+}
 
 /** Hands the verified zip to the browser as a file download. Returns false when the browser cannot do it. */
 export function saveThemeFile(file: Pick<ShopifyThemeFile, 'fileName' | 'zipBase64'>): boolean {
@@ -34,6 +60,8 @@ export function saveThemeFile(file: Pick<ShopifyThemeFile, 'fileName' | 'zipBase
 }
 
 export type ThemeMakerProps = Readonly<{
+  /** Test hook: a photo already picked. */
+  initialPhoto?: ThemeHeroPhoto | undefined;
   language: string; storefront: ShopifyStorefront; shopName: string | null; state: ThemeMakerState; locked: boolean; onDownload: (o: ThemeMakerOptions) => void;
 }>;
 
@@ -50,6 +78,8 @@ export function ThemeMaker(p: ThemeMakerProps): React.ReactElement | null {
   const [button, setButton] = useState('');
   const [shipNote, setShipNote] = useState('');
   const [listTitle, setListTitle] = useState('');
+  const [photo, setPhoto] = useState<ThemeHeroPhoto | null>(p.initialPhoto ?? null);
+  const [photoError, setPhotoError] = useState(false);
   const [sections, setSections] = useState<readonly ShopifyThemeSection[]>(SHOPIFY_THEME_SECTIONS);
   // Newly saved storefront colors become the starting colors here.
   useEffect(() => { if (saved) { setPrimary(saved.primaryColor); if (saved.accentColor) setAccent(saved.accentColor); } }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -59,7 +89,7 @@ export function ThemeMaker(p: ThemeMakerProps): React.ReactElement | null {
   // One line each: line breaks and tabs typed or pasted become spaces, as the server requires.
   const oneLine = (v: string) => { const c = v.replace(/\s+/g, ' ').trim(); return c.length ? c : null; };
   const options: ThemeMakerOptions = { primaryColor: primary, accentColor: accent, hero3d, heroHeading: oneLine(heading), heroText: hero3d ? null : oneLine(text),
-    heroLabel: oneLine(label), heroButton: oneLine(button), heroShipNote: hero3d ? oneLine(shipNote) : null, heroListTitle: hero3d ? oneLine(listTitle) : null,
+    heroLabel: oneLine(label), heroButton: oneLine(button), heroShipNote: hero3d ? oneLine(shipNote) : null, heroListTitle: hero3d ? oneLine(listTitle) : null, heroPhoto: hero3d ? null : photo?.base64 ?? null,
     sections: SHOPIFY_THEME_SECTIONS.filter(k => sections.includes(k)) };
   let message: React.ReactNode = null;
   if (s?.kind === 'DONE') message = <div className={styles.notice} role="status" data-theme-maker-outcome="DONE">
@@ -103,7 +133,14 @@ export function ThemeMaker(p: ThemeMakerProps): React.ReactElement | null {
         {hero3d && <label className={styles.field}>{t('tm_listTitle')}
           <input value={listTitle} onChange={(e) => setListTitle(e.target.value)} maxLength={SHOPIFY_THEME_BUTTON_MAX} disabled={off} data-theme-maker-input="listTitle" />
           <span className={styles.meta}>{t('tm_listTitleHint')}</span></label>}
-        <p className={styles.meta}>{t('tm_photoNote')}</p>
+        {!hero3d && <div className={styles.field}>{t('tm_photo')}
+          <input type="file" accept="image/jpeg,image/png,image/webp" disabled={off} aria-label={t('tm_photo')} data-theme-maker-input="photo"
+            onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
+              void prepareHeroPhoto(file).then((ready) => { setPhoto(ready); setPhotoError(ready === null); }); }} />
+          {photo && <span className={styles.row} data-theme-maker-photo=""><span className={styles.meta}>{t('tm_photoPicked', { name: photo.name })}</span>
+            <button type="button" className={styles.secondary} disabled={off} onClick={() => { setPhoto(null); setPhotoError(false); }}>{t('tm_photoRemove')}</button></span>}
+          {photoError && <span className={`${styles.meta} ${styles.warn}`} role="alert">{t('tm_photoError')}</span>}
+          <span className={styles.meta}>{t('tm_photoNote')}</span></div>}
         <fieldset className={styles.form} style={{ border: 0, padding: 0, margin: 0 }}><legend className={styles.meta}>{t('tm_sections')}</legend>
           {SHOPIFY_THEME_SECTIONS.map(k => <label key={k} className={styles.check}><input type="checkbox" checked={sections.includes(k)} disabled={off} data-theme-maker-section={k}
             onChange={(e) => setSections(e.target.checked ? [...sections, k] : sections.filter(x => x !== k))} />{t(`tm_sec_${k}`)}</label>)}</fieldset>
@@ -117,7 +154,7 @@ export function ThemeMaker(p: ThemeMakerProps): React.ReactElement | null {
       <h2>{t('tm_previewTitle')}</h2>
       <ThemePreview language={p.language} shopName={p.shopName ?? p.storefront.shopDomain.replace(/\.myshopify\.com$/, '')} shopDomain={p.storefront.shopDomain}
         primaryColor={primary} accentColor={accent} hero3d={hero3d} heroHeading={options.heroHeading} heroText={options.heroText} heroLabel={options.heroLabel} heroButton={options.heroButton}
-        heroShipNote={options.heroShipNote} heroListTitle={options.heroListTitle} sections={options.sections} />
+        heroShipNote={options.heroShipNote} heroListTitle={options.heroListTitle} heroPhotoUrl={hero3d ? null : photo?.dataUrl ?? null} sections={options.sections} />
       <p className={styles.meta}>{t('tm_previewNote')}</p>
     </div>
     <div className={styles.card} data-theme-maker-step="upload">

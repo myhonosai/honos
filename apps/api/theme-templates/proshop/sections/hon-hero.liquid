@@ -1,0 +1,51 @@
+{%- comment -%}
+  HON hero banner. Shows the image picked in the theme editor. When none is picked and "shipped photo" is on, it shows
+  assets/hon-hero-photo.jpg, the photo that came inside the theme file. With no photo it is a solid school-color banner.
+{%- endcomment -%}
+{{ 'hon-sections.css' | asset_url | stylesheet_tag }}
+{%- liquid
+  assign img = section.settings.image
+  assign shipped = false
+  if img == blank and section.settings.shipped_photo
+    assign shipped = true
+  endif
+  assign has_photo = false
+  if img != blank or shipped
+    assign has_photo = true
+  endif
+-%}
+<div class="hon-hb{% if has_photo %} hon-hb--photo{% endif %}">
+  {%- if img != blank -%}
+    {{ img | image_url: width: 2400 | image_tag: class: 'hon-hb__img', loading: 'eager', fetchpriority: 'high', sizes: '100vw', widths: '750, 1100, 1500, 2400', alt: img.alt }}
+  {%- elsif shipped -%}
+    <img class="hon-hb__img" src="{{ 'hon-hero-photo.jpg' | asset_url }}" alt="" loading="eager" fetchpriority="high" width="2000" height="1000">
+  {%- endif -%}
+  {%- if has_photo -%}<div class="hon-hb__shade" style="opacity: {{ section.settings.overlay | divided_by: 100.0 }}"></div>{%- endif -%}
+  <div class="hon-hb__in page-width">
+    {%- if section.settings.kicker != blank -%}<span class="hon-hb__kicker">{{ section.settings.kicker | escape }}</span>{%- endif -%}
+    {%- if section.settings.heading != blank -%}<h1 class="hon-hb__title">{{ section.settings.heading | escape | newline_to_br }}</h1>{%- endif -%}
+    {%- if section.settings.text != blank -%}<p class="hon-hb__text">{{ section.settings.text | escape }}</p>{%- endif -%}
+    {%- if section.settings.button_label != blank -%}
+      <a class="hon-hb__btn" href="{% if section.settings.button_link != blank %}{{ section.settings.button_link }}{% else %}{{ routes.all_products_collection_url }}{% endif %}">{{ section.settings.button_label | escape }}</a>
+    {%- endif -%}
+  </div>
+</div>
+
+{% schema %}
+{
+  "name": "Hero banner",
+  "tag": "div",
+  "class": "section",
+  "settings": [
+    { "type": "image_picker", "id": "image", "label": "Photo", "info": "Leave empty to use the photo that came with this theme, if there is one." },
+    { "type": "checkbox", "id": "shipped_photo", "label": "Use the photo that came with this theme", "info": "Only works when the theme file was made with a hero photo.", "default": false },
+    { "type": "range", "id": "overlay", "label": "Darken the photo", "min": 0, "max": 80, "step": 5, "unit": "%", "default": 40 },
+    { "type": "text", "id": "kicker", "label": "Small label" },
+    { "type": "textarea", "id": "heading", "label": "Heading", "default": "Pro Shop" },
+    { "type": "text", "id": "text", "label": "Text", "default": "Uniforms, gear and apparel for our students and families." },
+    { "type": "text", "id": "button_label", "label": "Button label", "default": "Shop all" },
+    { "type": "url", "id": "button_link", "label": "Button link" }
+  ],
+  "presets": [{ "name": "Hero banner" }]
+}
+{% endschema %}

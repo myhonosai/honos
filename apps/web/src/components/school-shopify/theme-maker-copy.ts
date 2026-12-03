@@ -32,7 +32,9 @@ const en = {
   tm_button: 'Button text', tm_buttonHint: 'Up to 24 characters. Leave empty to use “Shop all”.',
   tm_shipNote: 'Shipping note', tm_shipNoteHint: 'Up to 60 characters, shown next to the price. Leave empty to use “Ships to your home”.',
   tm_listTitle: 'Title of the product list', tm_listTitleHint: 'Up to 24 characters. Leave empty to use “The drop”.',
-  tm_photoNote: 'The hero photo is added in Shopify: after you upload the theme, press Customize and pick a photo for the banner.',
+  tm_photo: 'Hero photo (optional)', tm_photoPicked: 'Using {name}.', tm_photoRemove: 'Remove photo',
+  tm_photoError: 'HON could not use that picture. Choose a JPG, PNG or WebP photo at least 200 pixels wide and tall.',
+  tm_photoNote: 'The photo goes inside the theme file and shows as soon as the theme is installed. A wide photo works best. You can replace it later in Shopify’s Customize screen.',
   tp_kicker: 'New drop', tp_shipNote: 'Ships to your home', tp_listTitle: 'The drop',
   tm_e_other: 'HON could not build the theme. Try again.',
 };
@@ -70,7 +72,9 @@ const ko: Record<ThemeMakerKey, string> = {
   tm_button: '버튼 문구', tm_buttonHint: '최대 24자. 비워 두면 “Shop all”을 사용합니다.',
   tm_shipNote: '배송 안내', tm_shipNoteHint: '최대 60자, 가격 옆에 표시됩니다. 비워 두면 “Ships to your home”을 사용합니다.',
   tm_listTitle: '상품 목록 제목', tm_listTitleHint: '최대 24자. 비워 두면 “The drop”을 사용합니다.',
-  tm_photoNote: '히어로 사진은 Shopify에서 넣습니다. 테마를 올린 뒤 사용자 지정을 눌러 배너 사진을 고르세요.',
+  tm_photo: '히어로 사진 (선택)', tm_photoPicked: '{name} 사용 중.', tm_photoRemove: '사진 제거',
+  tm_photoError: 'HON이 이 사진을 사용할 수 없습니다. 가로세로 200픽셀 이상의 JPG, PNG 또는 WebP 사진을 고르세요.',
+  tm_photoNote: '사진은 테마 파일 안에 들어가며 테마를 설치하면 바로 표시됩니다. 가로로 넓은 사진이 좋습니다. 나중에 Shopify의 사용자 지정 화면에서 바꿀 수 있습니다.',
   tp_kicker: 'New drop', tp_shipNote: 'Ships to your home', tp_listTitle: 'The drop',
   tm_e_other: 'HON이 테마를 만들지 못했습니다. 다시 시도하세요.',
 };
@@ -107,7 +111,9 @@ const es: Record<ThemeMakerKey, string> = {
   tm_button: 'Texto del botón', tm_buttonHint: 'Hasta 24 caracteres. Déjelo vacío para usar “Shop all”.',
   tm_shipNote: 'Nota de envío', tm_shipNoteHint: 'Hasta 60 caracteres, junto al precio. Déjelo vacío para usar “Ships to your home”.',
   tm_listTitle: 'Título de la lista de productos', tm_listTitleHint: 'Hasta 24 caracteres. Déjelo vacío para usar “The drop”.',
-  tm_photoNote: 'La foto principal se añade en Shopify: después de subir el tema, pulse Personalizar y elija una foto para el banner.',
+  tm_photo: 'Foto principal (opcional)', tm_photoPicked: 'Usando {name}.', tm_photoRemove: 'Quitar foto',
+  tm_photoError: 'HON no pudo usar esa imagen. Elija una foto JPG, PNG o WebP de al menos 200 píxeles de ancho y alto.',
+  tm_photoNote: 'La foto va dentro del archivo del tema y aparece en cuanto se instala el tema. Una foto ancha funciona mejor. Puede cambiarla después en la pantalla Personalizar de Shopify.',
   tp_kicker: 'New drop', tp_shipNote: 'Ships to your home', tp_listTitle: 'The drop',
   tm_e_other: 'HON no pudo crear el tema. Inténtelo de nuevo.',
 };

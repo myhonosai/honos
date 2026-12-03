@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ShopifyConnection, ShopifyOverview, ShopifyStorefront, ShopifyThemeFile } from '@hon/contracts';
 import { ShopifyError, shopifyApi } from '../src/components/school-shopify/http';
-import { saveThemeFile } from '../src/components/school-shopify/theme-maker';
+import { prepareHeroPhoto, saveThemeFile } from '../src/components/school-shopify/theme-maker';
 import { ThemePreview, themeAccentIsLight, themeMainColor } from '../src/components/school-shopify/theme-preview';
 import { themeMakerText } from '../src/components/school-shopify/theme-maker-copy';
 import { ShopifyView, type ShopifyViewProps } from '../src/components/school-shopify/view';
@@ -32,7 +32,7 @@ const props = (over: Partial<ShopifyViewProps> = {}): ShopifyViewProps => ({ lan
 const render = (over: Partial<ShopifyViewProps> = {}) => renderToStaticMarkup(<ShopifyView {...props(over)} />);
 // A real zip holding one stored one-byte file.
 const ZIP = 'UEsDBBQAAAgAAAAAIVxDvrfoAQAAAAEAAAABAAAAYWFQSwECFAAUAAAIAAAAACFcQ7636AEAAAABAAAAAQAAAAAAAAAAAAAAAAAAAAAAYVBLBQYAAAAAAQABAC8AAAAgAAAAAAA=';
-const HOME = { heroHeading: null, heroText: null, heroLabel: null, heroButton: null, heroShipNote: null, heroListTitle: null, sections: ['shipping', 'tiles', 'featured', 'band'] as const };
+const HOME = { heroHeading: null, heroText: null, heroLabel: null, heroButton: null, heroShipNote: null, heroListTitle: null, heroPhoto: null, sections: ['shipping', 'tiles', 'featured', 'band'] as const };
 const file = (over: Partial<ShopifyThemeFile> = {}): ShopifyThemeFile => ({ schoolId: school, style: 'proshop', primaryColor: '#C8102E', accentColor: '#0F8A2A', hero3d: false,
   fileName: 'hon-pro-shop-theme.zip', bytes: atob(ZIP).length, zipBase64: ZIP, ...over });
 
@@ -45,7 +45,7 @@ it('asks for the theme once with the command header and distrusts answers that a
   expect(path).toBe('/api/v1/school/shopify/theme/download');
   expect(init.method).toBe('POST');
   expect((init.headers as Record<string, string>)['X-HON-Human-Command']).toBeTruthy();
-  expect(JSON.parse(init.body as string)).toEqual({ schoolId: school, style: 'proshop', primaryColor: '#C8102E', accentColor: null, hero3d: false, heroHeading: 'Tiger Dojo Shop', heroText: null, heroLabel: null, heroButton: null, heroShipNote: null, heroListTitle: null, sections: ['shipping', 'band'] });
+  expect(JSON.parse(init.body as string)).toEqual({ schoolId: school, style: 'proshop', primaryColor: '#C8102E', accentColor: null, hero3d: false, heroHeading: 'Tiger Dojo Shop', heroText: null, heroLabel: null, heroButton: null, heroShipNote: null, heroListTitle: null, heroPhoto: null, sections: ['shipping', 'band'] });
 
   const ask = (hero3d = false) => shopifyApi.themeDownload(school, { primaryColor: null, accentColor: null, hero3d, ...HOME }, signal(), () => true);
   stub(json({ data: file({ schoolId: id(3) }) })); expect((await fails(ask())).kind).toBe('UNKNOWN');
@@ -140,6 +140,35 @@ it('previews the home page with the chosen colors, text and sections, and says i
   // The plain banner offers label, headline, line and button; the 3D-only fields appear only with the 3D hero.
   for (const name of ['label', 'heading', 'text', 'button']) expect(html).toContain(`data-theme-maker-input="${name}"`);
   expect(html).not.toContain('data-theme-maker-input="shipNote"');
-  expect(html).toContain('The hero photo is added in Shopify');
+  expect(html).toContain('data-theme-maker-input="photo"');
+  expect(html).toContain('shows as soon as the theme is installed');
+  // A picked photo fills the preview hero; only a JPEG data URL made by the page is ever used as a background.
+  const url = 'data:image/jpeg;base64,/9j/AAAA';
+  expect(draw({ heroPhotoUrl: url })).toContain('data-theme-preview-photo="yes"');
+  expect(draw({ heroPhotoUrl: url })).toContain('url(&quot;data:image/jpeg;base64,/9j/AAAA&quot;)');
+  for (const bad of ['https://evil.test/x.jpg', 'data:image/svg+xml;base64,AAAA', 'data:image/jpeg;base64,AA"); x: url(//evil.test'])
+    expect(draw({ heroPhotoUrl: bad })).toContain('data-theme-preview-photo="no"');
+  expect(draw({ hero3d: true, heroPhotoUrl: url })).not.toContain('data-theme-preview-photo="yes"');
   expect(draw({ language: 'ko' })).toContain('추천 상품');
+});
+
+it('makes a picked photo ready in the browser, stepping the quality down until it fits, and refuses what it cannot read', async () => {
+  const drawn: unknown[][] = [], asked: number[] = [];
+  const big = 'A'.repeat(1_300_000), small = 'B'.repeat(400_000);
+  const canvas = { width: 0, height: 0, getContext: () => ({ fillStyle: '', fillRect: vi.fn(), drawImage: (...a: unknown[]) => { drawn.push(a); } }),
+    toDataURL: (_type: string, q: number) => { asked.push(q); return 'data:image/jpeg;base64,' + (q > 0.6 ? big : small); } };
+  vi.stubGlobal('document', { createElement: () => canvas });
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 4000, height: 3000 }));
+  const file = (type: string, size = 5_000_000) => ({ type, size, name: 'front desk.png' }) as unknown as File;
+  const ready = await prepareHeroPhoto(file('image/png'));
+  expect([canvas.width, canvas.height]).toEqual([2000, 1500]); // never wider than 2000 px
+  expect(asked).toEqual([0.82, 0.7, 0.58]); // too big twice, then it fits
+  expect(ready).toEqual({ base64: small, dataUrl: 'data:image/jpeg;base64,' + small, name: 'front desk.png' });
+  expect(drawn).toHaveLength(1);
+  expect(await prepareHeroPhoto(file('image/svg+xml'))).toBeNull();
+  expect(await prepareHeroPhoto(file('image/jpeg', 40_000_000))).toBeNull();
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 120, height: 90 }));
+  expect(await prepareHeroPhoto(file('image/jpeg'))).toBeNull();
+  vi.stubGlobal('createImageBitmap', async () => { throw new Error('not a picture'); });
+  expect(await prepareHeroPhoto(file('image/jpeg'))).toBeNull();
 });
