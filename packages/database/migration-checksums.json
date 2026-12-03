@@ -463,6 +463,7 @@
     "0722_hq_blast_leads.sql": "bfaaf506f0612faf2f02f640132310458700ce576f17116ee4542872b6c89b76",
     "0723_hq_creative_avatars.sql": "dbeceb58b5042a09f00337cc5b047f7e139bbead73b821bcbd17fac3f3927996",
     "0724_hq_creative_digital_twins.sql": "c93f3213fc648b9f94253cf91137c10511708bde469bf8d835ef4d848735fa3e",
+    "0725_hq_ca_sales_tax.sql": "0f880ebb2e06f9b42e42720c0bb3dfcc52412e292f3e321f040d30f5101ba947",
     "0733_school_website_chat.sql": "bfb662956c85e21f2d42e02120a1a9612d4344e6dc9458b2ec4cd745baa64600"
   }
 }
