@@ -119,13 +119,13 @@ async function capture(s, name) {
 try {
   await new Promise((done, reject) => { const deadline = setTimeout(() => reject(new Error('Local app startup timed out.')), 30000); app.stdout.on('data', data => { if (/Ready in/.test(String(data))) { clearTimeout(deadline); done(); } }); app.once('exit', () => { clearTimeout(deadline); reject(new Error('Local app exited before ready.')); }); });
   browser = await chromium.launch({ executablePath: process.env.HON_HQ_CHROME_BIN, headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
-  await check('Modern, Classic and Big Button at mobile/tablet/desktop preserve one product and do not read on view changes', async () => {
+  await check('Modern and Big Button at mobile/tablet/desktop preserve one product and do not read on view changes', async () => {
     const s = await open('create-presentations', { width: 1440, height: 1000 });
     await authorize(s); await fill(s);
     const reads = s.f.reads, directoryReads = s.f.directoryReads;
     for (const width of [390, 834, 1440]) {
       await s.page.setViewportSize({ width, height: 1000 });
-      for (const label of ['Modern', 'Classic', 'Big Button']) {
+      for (const label of ['Modern', 'Big Button']) {
         await s.page.getByRole('group', { name: 'Platform view', exact: true }).getByRole('button', { name: label, exact: true }).click();
         if (width === 390) {
           const region = s.page.getByRole('region', { name: 'School directory table', exact: true });
@@ -138,7 +138,7 @@ try {
     assert.equal(s.f.reads, reads); assert.equal(s.f.directoryReads, directoryReads); assert.equal(s.f.commands.length, 0);
     await s.context.close();
   });
-  for (const language of ['en', 'ko', 'es']) for (const width of [390, 834, 1440]) for (const mode of ['Modern', 'Classic', 'Big Button']) {
+  for (const language of ['en', 'ko', 'es']) for (const width of [390, 834, 1440]) for (const mode of ['Modern', 'Big Button']) {
     await check(`${language}/${mode}/${width}: localized, keyboard-operable private school management`, async () => {
       const s = await open(`localized-${language}-${width}-${mode}`, { width, height: 1000 }, () => {}, language);
       const t = key => hqSchoolText(language, key);

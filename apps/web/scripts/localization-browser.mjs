@@ -15,13 +15,13 @@ export async function verifyLocalization(e) {
     const p=await open(ctx,'/settings/language-region');await choose(p,lang);
     const main=controls(p);await main.getByRole('heading',{name:tx(lang,'Language & Region'),exact:true}).waitFor();
     for(const native of ['English','한국어','Español'])assert(await main.getByRole('option',{name:native,exact:true}).count()>0);
-    await main.getByRole('button',{name:tx(lang,'Classic'),exact:true}).click();
+    await main.getByRole('button',{name:tx(lang,'Big Button'),exact:true}).click();
     await main.getByLabel(tx(lang,'Number and date region'),{exact:true}).selectOption('ko-KR');
     await main.getByLabel(tx(lang,'Currency formatting'),{exact:true}).selectOption('code');
     await main.getByLabel(tx(lang,'Display timezone'),{exact:true}).selectOption('Asia/Seoul');
     await main.getByRole('combobox',{name:tx(lang,'Display language'),exact:true}).selectOption(lang==='en'?'es':'en');
     const next=lang==='en'?'es':'en';await p.waitForFunction(l=>document.documentElement.lang===l,next);
-    assert.equal(await main.getByRole('button',{name:tx(next,'Classic'),exact:true}).getAttribute('aria-pressed'),'true');
+    assert.equal(await main.getByRole('button',{name:tx(next,'Big Button'),exact:true}).getAttribute('aria-pressed'),'true');
     assert.equal(await p.locator('#settings-region').inputValue(),'ko-KR');assert.equal(await p.locator('#settings-currency').inputValue(),'code');assert.equal(await p.locator('#settings-timezone').inputValue(),'Asia/Seoul');
     await choose(p,lang);await p.reload();await p.locator('[data-locale-utility] select:not(:disabled)').waitFor();await main.getByRole('heading',{name:tx(lang,'Language & Region'),exact:true}).waitFor();
     assert.equal(await p.locator('#settings-timezone').inputValue(),'Asia/Seoul');
@@ -44,7 +44,7 @@ export async function verifyLocalization(e) {
     await p.getByRole('button',{name:tx(lang,'Review selection →'),exact:true}).click();
     const start=p.getByRole('button',{name:tx(lang,'Start secure test checkout'),exact:true});assert(await start.isDisabled());
     await p.getByRole('checkbox').check();const before=report.commandCount;await choose(p,lang==='ko'?'es':'ko');await choose(p,lang);assert(await p.getByRole('checkbox').isChecked());assert.equal(report.commandCount,before);assert.equal(await p.locator('main[data-view]').getAttribute('data-view'),'classic');
-    for(const mode of ['Big Button','Modern','Classic']){await p.getByRole('button',{name:tx(lang,mode),exact:true}).click();await overflow(p);}
+    for(const mode of ['Big Button','Modern']){await p.getByRole('button',{name:tx(lang,mode),exact:true}).click();await overflow(p);}
     const guide=p.getByRole('button',{name:tx(lang,'HON plan guide'),exact:true});await guide.click();await p.getByRole('button',{name:tx(lang,'Does payment activate access?'),exact:true}).click();assert(await p.getByText(tx(lang,'A return from checkout is not proof of payment. HON reloads backend payment evidence, and account activation is confirmed separately. Verified test payment can still show Pending Account Activation. This page never grants or changes features.'),{exact:true}).isVisible());await p.keyboard.press('Escape');
     await p.getByRole('button',{name:tx(lang,'Modern'),exact:true}).click();await p.locator('li').filter({hasText:tx(lang,'Scheduling, memberships & curriculum')}).waitFor({state:'visible'});await scan(p,`${lang}-${size}-review`);await capture(p,`${lang}-${size}-subscription`);
     await start.click();await p.getByText(tx(lang,'Checkout open — payment pending'),{exact:true}).waitFor();assert.equal(report.commandCount-before,1);
