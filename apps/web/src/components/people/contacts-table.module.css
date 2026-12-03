@@ -6,7 +6,7 @@
 .table thead th { position: sticky; top: 0; z-index: 1; background: #0d1d2e; color: var(--hon-muted, #9fb4c8); font-size: 12px; font-weight: 800; white-space: nowrap; }
 .table tbody tr:last-child > * { border-bottom: 0; }
 .table tbody tr:hover { background: #0f2236; }
-.table tbody tr[aria-current="true"] { background: #123047; box-shadow: inset 3px 0 0 var(--hon-accent, #8de3d8); }
+.table tbody tr[aria-current="true"] { background: #123047; box-shadow: inset 0 0 0 1px var(--hon-accent, #8de3d8); }
 .table tbody th { font-weight: 400; }
 .check { width: 36px; }
 .check input { width: 18px; height: 18px; margin: 0; accent-color: var(--hon-accent, #8de3d8); cursor: pointer; }
