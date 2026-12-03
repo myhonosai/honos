@@ -123,7 +123,7 @@ it('the page lists every count the server sends', async () => {
   for (const key of SCHOOL_DEMO_DATA_COUNT_KEYS) expect(page).toContain(`data-count="${key}"`);
 });
 
-// 0730: the demo can be reloaded so its dates line up with today; the banner says so once the demo is a week old.
+// 0729: the demo can be reloaded so its dates line up with today; the banner says so once the demo is a week old.
 it('loaded page offers Refresh dates and says how old the demo is', () => {
   const now = Date.parse('2026-11-27T08:00:00.000Z');
   const page = renderToStaticMarkup(<SchoolDemoDataSettingsView {...props({ now })} />);

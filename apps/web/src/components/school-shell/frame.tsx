@@ -31,7 +31,7 @@ export type SchoolShellFrameProps = {
   asleep?: boolean; onWake?: () => void;
   /** 0459: this school has demo data loaded (read for the verified school only). Presentation only. */
   demoLoaded?: boolean;
-  /** 0730: when the loaded demo set was loaded; a week or more on, the banner suggests refreshing its dates. */
+  /** 0729: when the loaded demo set was loaded; a week or more on, the banner suggests refreshing its dates. */
   demoLoadedAt?: string | null;
   /** The top-bar search (field + pop-up). Without it the bar links to the Search page. */
   search?: ReactNode;
@@ -218,7 +218,7 @@ export function SchoolScreensaver({ language, schoolName, onWake }: { language: 
   </div>;
 }
 
-/** 0459 demo banner; from 0730 it says how old the demo is once it is a week old, and links to Refresh dates. */
+/** 0459 demo banner; from 0729 it says how old the demo is once it is a week old, and links to Refresh dates. */
 function DemoBanner({ language, path, loadedAt }: { language: string; path: string; loadedAt: string | null }): React.ReactElement {
   const c = demoCopy(language), days = loadedAt ? demoAgeDays(loadedAt) : 0, stale = days >= DEMO_STALE_DAYS;
   return <p className={styles.demoBanner} role="status" data-demo-banner={stale ? 'stale' : ''}>

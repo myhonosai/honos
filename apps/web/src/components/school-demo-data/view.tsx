@@ -10,7 +10,7 @@ export type SchoolDemoDataSettingsViewProps = Readonly<{
   read: DemoReadState; outcome: DemoOutcome; locked: boolean; canRetry: boolean; confirming: boolean;
   onLoad?: (() => void) | undefined; onAskRemove?: (() => void) | undefined; onConfirmRemove?: (() => void) | undefined; onCancelRemove?: (() => void) | undefined;
   onRefresh?: (() => void) | undefined; onTryAgain?: (() => void) | undefined;
-  /** 0730: remove and load again so the demo dates line up with today. */
+  /** 0729: remove and load again so the demo dates line up with today. */
   onRefreshDates?: (() => void) | undefined; now?: number | undefined;
 }>;
 

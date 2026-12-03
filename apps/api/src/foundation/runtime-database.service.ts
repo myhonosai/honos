@@ -560,7 +560,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
     return { organizationId: scope.organizationId, schoolId: scope.schoolId };
   }
 
-  /** 0730: the name of the school the 0141 resolver gives this subject, for the home greeting. Null unless it is exactly `scope`. */
+  /** 0729: the name of the school the 0141 resolver gives this subject, for the home greeting. Null unless it is exactly `scope`. */
   async readCurrentStaffSchoolName(externalSubject: string, scope: ResolvedStaffReportingScope): Promise<string | null> {
     await this.assertRuntimePosture();
     const result = await this.getPool().query<{ organizationId: unknown; schoolId: unknown; schoolName: unknown }>(

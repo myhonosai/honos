@@ -146,7 +146,7 @@ function MountedSchoolShell({ sessionSubject, children }: { sessionSubject: stri
   useEffect(() => () => { claimShellSchool(null); }, [claimShellSchool]);
 
   // Name only: the existing closed choices read lists names for multi-school staff; single-school staff get their one
-  // school's name from the current-school read (0730), so the greeting never falls back to "your school" for them.
+  // school's name from the current-school read (0729), so the greeting never falls back to "your school" for them.
   useEffect(() => {
     if (!selection || schoolName) return;
     const abort = new AbortController();

@@ -1,4 +1,4 @@
-/** School demo data (0459, v2 0730): real signed HON sessions -> Nest/guards -> fixed runtime SQL -> marked disposable PostgreSQL. No provider,
+/** School demo data (0459, v2 0729): real signed HON sessions -> Nest/guards -> fixed runtime SQL -> marked disposable PostgreSQL. No provider,
  *  processor, charge, message or AI. Schools are SYNTHETIC sign-ups made through the 0241 runtime entry point; the sign-up program is
  *  opened to TEST_MODE and paid access is stood in by this proof's owner connection only. Synthetic names only. */
 import assert from 'node:assert/strict';
@@ -78,7 +78,7 @@ try{
  assert.equal((await q("SELECT count(*) n FROM hon.role_permissions rp JOIN hon.permissions p ON p.code=rp.permission_code WHERE p.code='school.demo_data.manage' AND NOT (p.is_sensitive AND p.is_staff_assignable)"))[0].n,'0');
  pass('forced deny-all RLS on two new tables; runtime executes exactly read, load, remove and the guard removal check');
 
- // 2. The 43 append-only guards (42 from 0459, guard_membership_plan from 0730) carry exactly one added removal line before their unchanged body.
+ // 2. The 43 append-only guards (42 from 0459, guard_membership_plan from 0729) carry exactly one added removal line before their unchanged body.
  const patched=await q("SELECT p.oid::regprocedure::text f,p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hon' AND p.prosrc LIKE '%0459 demo data removal%'");
  assert.equal(patched.length,43);
  for(const f of patched){assert.equal(f.prosrc.split('0459 demo data removal').length,2,f.f);assert.match(f.prosrc,/\bBEGIN\n {2}IF TG_OP='DELETE' AND hon\.demo_data_removal_allows\(TG_TABLE_NAME,to_jsonb\(OLD\)\) THEN RETURN OLD; END IF; -- 0459 demo data removal\n/,f.f);}
@@ -132,7 +132,7 @@ try{
  sameExceptBookkeeping(censusB,await census(b),'school B untouched by A load');
  pass('load: 28 families, 38 students, 15 leads, classes, memberships, invoices and attendance; replay, key reuse and a second load handled; fictional contacts; no outbox');
 
- // 4b. v2 (0730): the demo agrees with itself on every screen that reads it.
+ // 4b. v2 (0729): the demo agrees with itself on every screen that reads it.
  const contacts=await q(`SELECT f.* FROM hon.school_contact_facts($1,$2,clock_timestamp()) f JOIN hon.school_demo_data_rows r ON r.table_name='people' AND r.row_id=f.person_id WHERE r.set_id=$3`,[a.org,a.school,loaded.setId]);
  const studentsV2=contacts.filter(c=>c.segment==='STUDENT');
  assert.equal(studentsV2.length,38);
@@ -188,7 +188,7 @@ try{
  assert.equal((await read(a)).status,'LOADED');
  assert.equal((await q('SELECT count(*) n FROM hon.school_demo_data_rows WHERE set_id=$1',[loaded.setId]))[0].n,String((await q('SELECT count(*) n FROM hon.school_demo_data_rows WHERE set_id=$1 AND origin=$2',[loaded.setId,'LOADED']))[0].n));
  await q('DELETE FROM hon.class_bookings WHERE id=$1',[realBooking]);
- // 0730: a real membership that selected a demo plan stops removal too.
+ // 0729: a real membership that selected a demo plan stops removal too.
  const demoPlan=(await demoIds(loaded.setId,'membership_plans'))[0];
  const realAccount=(await q("INSERT INTO hon.billing_accounts(organization_id,school_id,responsible_person_id,currency,account_classification) VALUES($1,$2,$3,'USD','CANONICAL') RETURNING id",[a.org,a.school,realBefore.person]))[0].id;
  const ownerP=(await q("SELECT p.id FROM hon.principals p JOIN hon.users u ON u.id=p.user_id WHERE u.external_subject=$1",[a.externalSubject]))[0].id;

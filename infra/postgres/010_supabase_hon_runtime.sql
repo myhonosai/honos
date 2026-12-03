@@ -6172,10 +6172,10 @@ DO $$ DECLARE r text; f text; t text; BEGIN
   END IF;
 END $$;
 
--- 0730 school demo data v2: the loader, collect and plan guard stay migration-owner only; one runtime entry point, the
+-- 0729 school demo data v2: the loader, collect and plan guard stay migration-owner only; one runtime entry point, the
 -- current staff school's name for the home greeting (same identity rules as 0141's resolver).
 DO $$ DECLARE r text; f text; BEGIN
-  IF to_regprocedure('hon.read_current_staff_school_name(text)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0730 first'; END IF;
+  IF to_regprocedure('hon.read_current_staff_school_name(text)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0729 first'; END IF;
   FOREACH f IN ARRAY ARRAY['hon.read_current_staff_school_name(text)','hon.school_demo_data_write(uuid,uuid,uuid,uuid,uuid,uuid)',
       'hon.school_demo_data_collect(uuid,uuid,uuid)','hon.guard_membership_plan()'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);

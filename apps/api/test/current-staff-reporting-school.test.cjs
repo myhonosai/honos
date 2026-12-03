@@ -104,7 +104,7 @@ test('unsafe runtime roles and missing runtime configuration are 503 without pri
   finally { if (saved === undefined) delete process.env.HON_RUNTIME_DATABASE_URL; else process.env.HON_RUNTIME_DATABASE_URL = saved; }
 });
 
-test('0730: a resolved school carries its own name for the greeting; a failed or mismatched name read is no name', async () => {
+test('0729: a resolved school carries its own name for the greeting; a failed or mismatched name read is no name', async () => {
   const calls = [];
   const named = new CurrentStaffReportingSchoolController({ resolveCurrentStaffReportingScope: async () => scope,
     readCurrentStaffSchoolName: async (...args) => { calls.push(args); return 'Synthetic Dojo'; } });

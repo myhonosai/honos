@@ -62,7 +62,7 @@ Settings > Demo data (`/staff/settings/demo-data`): Load, or the counts and Remo
 - A "Demo" badge on each contact in lists (the Settings page and a staff banner say demo data is loaded).
 - Friendly messages in other screens when a command is refused for a demo person (the refusal code is returned).
 
-## v2 (0730, 2026-12-03): a demo school that agrees with itself
+## v2 (0729, 2026-12-03): a demo school that agrees with itself
 Owner audit (GoHighLevel bar, gap 4): the demo showed "No plan on file", no belts, no trial appointments, and once a few
 weeks old every unpaid invoice was overdue and the reports showed no income. Root cause: dates fixed at load, and no
 catalog plans, curricula or appointments in the loader.

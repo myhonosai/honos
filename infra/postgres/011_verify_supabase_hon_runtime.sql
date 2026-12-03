@@ -4682,7 +4682,7 @@ BEGIN
 END $$;
 -- End face check-in exact verification.
 -- School demo data exact verification (0459): two private forced-RLS tables, three staff runtime entry points (read, load,
--- remove), the removal check that the 43 patched append-only guards call (0730 added guard_membership_plan) (runtime and the three workers may run it), the
+-- remove), the removal check that the 43 patched append-only guards call (0729 added guard_membership_plan) (runtime and the three workers may run it), the
 -- refusal triggers that keep demo people from messages and school-pay, and every other helper migration-owner only.
 DO $$ DECLARE f record; safe boolean; t text; workers oid[]:=ARRAY(SELECT oid FROM pg_roles WHERE rolname IN ('hon_outbox_worker','hon_communication_worker','hon_automation_worker')); BEGIN
   IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hon' AND p.proname LIKE '%demo_data%')<>17 THEN
@@ -4700,7 +4700,7 @@ DO $$ DECLARE f record; safe boolean; t text; workers oid[]:=ARRAY(SELECT oid FR
 ('hon.require_demo_data_actor(text)',true,false,false,'search_path=pg_catalog, hon','b4ff1a5f44a6b1be96655e41884c3f1816102caea70852d2aeda9cda82090d64'),
 ('hon.school_demo_data_attendance(uuid,uuid,uuid,uuid,text,jsonb,uuid[],integer[],integer[])',true,false,false,'search_path=pg_catalog, hon','0669c55a5a5ba40d8281ceef5c064878ca7752b368a9034f626377665333427e'),
 ('hon.school_demo_data_begin(text,text,jsonb,text,uuid,uuid)',true,false,false,'search_path=pg_catalog, hon','d73fab306eafd34c8ad6340e1c6d3e833b185041a534848e23e1f18af6614574'),
-('hon.school_demo_data_collect(uuid,uuid,uuid)',true,false,false,'search_path=pg_catalog, hon','6171870d5f60a1416d550f1d6c6461b2c69643f3776c86d4da351bcccd560ca9'),
+('hon.school_demo_data_collect(uuid,uuid,uuid)',true,false,false,'search_path=pg_catalog, hon','2a6e18ee53ffbd760030ba69c5234b116599f4137c484e139b880df3f9ef8f0e'),
 ('hon.school_demo_data_delete(uuid)',true,false,false,'search_path=pg_catalog, hon','fe51977f55482eaa96325f0a8e898c1a5bb2dacee62c00c90b959e8bc885752c'),
 ('hon.school_demo_data_finish(text,uuid,text,jsonb)',true,false,false,'search_path=pg_catalog, hon','2db6dba17630bfcd60c5da56566743fce553eef9b9d95a7b0db7d594013fb9bf'),
 ('hon.school_demo_data_view(uuid,uuid)',true,false,false,'search_path=pg_catalog, hon','de29ae37237d85ab520b884e443fdfeee5c2a1628807faca2f7f39b8d5b48021'),
@@ -8122,7 +8122,7 @@ BEGIN
   END LOOP;
 END $$;
 -- End HQ creative avatars exact verification.
--- School demo data v2 / current staff school name exact verification (0730): one runtime entry point, a stable definer
+-- School demo data v2 / current staff school name exact verification (0729): one runtime entry point, a stable definer
 -- that only reads the 0141 resolver and the school's name.
 DO $$ BEGIN
   IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner

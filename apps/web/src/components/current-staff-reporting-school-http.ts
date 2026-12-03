@@ -22,7 +22,7 @@ export function verifyCurrentStaffReportingSchool(value: unknown): CurrentStaffR
     record(data, ['state']);
     return { state: 'MANUAL_ENTRY_REQUIRED' };
   }
-  // 0730: the server adds the school's own name (or null) for the greeting; older servers send the three keys only.
+  // 0729: the server adds the school's own name (or null) for the greeting; older servers send the three keys only.
   const named = Object.hasOwn(data, 'schoolName');
   const row = record(data, named ? ['state', 'organizationId', 'schoolId', 'schoolName'] : ['state', 'organizationId', 'schoolId']);
   if (row.state !== 'RESOLVED' || typeof row.organizationId !== 'string' || typeof row.schoolId !== 'string'

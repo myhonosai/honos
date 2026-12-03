@@ -39,7 +39,7 @@ export class CurrentStaffReportingSchoolController {
     try {
       const scope = await this.database.resolveCurrentStaffReportingScope(identity.externalSubject);
       if (!scope) return { data: { state: 'MANUAL_ENTRY_REQUIRED' } };
-      // 0730: the school's own name for the greeting, only when it is this very school; a failed name read is no name.
+      // 0729: the school's own name for the greeting, only when it is this very school; a failed name read is no name.
       const schoolName = await this.database.readCurrentStaffSchoolName(identity.externalSubject, scope).catch(() => null);
       // Never forward a principal, candidates, counts, or arbitrary database fields.
       return { data: { state: 'RESOLVED', organizationId: scope.organizationId, schoolId: scope.schoolId, schoolName } };

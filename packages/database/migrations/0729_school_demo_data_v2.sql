@@ -1,6 +1,6 @@
 BEGIN;
 
--- School demo data v2 (0730, allocated by the coordinator 2026-12-03). Owner audit answer (David, 2026-12-03): the demo school
+-- School demo data v2 (0729, allocated by the coordinator 2026-12-03). Owner audit answer (David, 2026-12-03): the demo school
 -- must look complete and agree with itself. Verified on main b627835: demo memberships had no catalog plan ("No plan on
 -- file"), no student held a rank, no trial appointment existed, and every payment sat 25 or 55 days before the load, so the
 -- default report range showed no income. Dates are still computed at load; the Settings page now offers "Refresh dates"
@@ -27,7 +27,7 @@ DO $$ BEGIN
   IF to_regprocedure('hon.school_demo_data_write(uuid,uuid,uuid,uuid,uuid,uuid)') IS NULL OR to_regprocedure('hon.demo_data_removal_allows(text,jsonb)') IS NULL
     OR to_regprocedure('hon.guard_membership_plan()') IS NULL OR to_regprocedure('hon.resolve_current_staff_reporting_scope(text)') IS NULL
     OR to_regclass('hon.membership_plan_selections') IS NULL OR to_regclass('hon.student_curriculum_enrollments') IS NULL OR to_regclass('hon.crm_appointments') IS NULL THEN
-    RAISE EXCEPTION '0730 requires 0459, 0175, 0133 and 0043'; END IF;
+    RAISE EXCEPTION '0729 requires 0459, 0175, 0133 and 0043'; END IF;
 END $$;
 
 -- ---------- V3: demo plans can be removed with their set ----------
@@ -323,7 +323,7 @@ BEGIN
       SELECT coalesce((SELECT a.attname::text FROM pg_attribute a WHERE a.attrelid=fk.child AND a.attname='id' AND a.atttypid='uuid'::regtype AND NOT a.attisdropped),
           (SELECT a.attname::text FROM pg_index i JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=i.indkey[0]
             WHERE i.indrelid=fk.child AND i.indisprimary AND i.indnatts=1 AND a.atttypid='uuid'::regtype),
-          -- 0730: a table the load registered under its own uuid key column (membership_plan_versions by plan_id).
+          -- 0729: a table the load registered under its own uuid key column (membership_plan_versions by plan_id).
           (SELECT min(x.key_column) FROM hon.school_demo_data_rows x WHERE x.set_id=p_set AND x.table_name=fk.child_name AND x.origin='LOADED'
             AND EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=fk.child AND a.attname=x.key_column AND a.atttypid='uuid'::regtype AND NOT a.attisdropped))),
         (SELECT count(*) FROM pg_attribute WHERE attrelid=fk.child AND attname IN ('organization_id','school_id') AND NOT attisdropped)=2

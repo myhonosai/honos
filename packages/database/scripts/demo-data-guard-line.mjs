@@ -1,5 +1,5 @@
 /**
- * 0459 adds one line after the top-level BEGIN of 42 append-only guards (0730 adds it to guard_membership_plan, the 43rd) so school demo data can be removed. Proofs that
+ * 0459 adds one line after the top-level BEGIN of 42 append-only guards (0729 adds it to guard_membership_plan, the 43rd) so school demo data can be removed. Proofs that
  * pin a guard body exactly expect the original body with that one line, byte for byte (0459's own proof and the
  * canonical 011 section check the line itself).
  */

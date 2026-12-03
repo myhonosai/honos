@@ -14,7 +14,7 @@ export type Pending = Readonly<{ kind: 'LOAD'; key: string; scope: DemoScope } |
 type Lock = 'NONE' | 'SENDING' | 'KEPT';
 
 /**
- * One command, or for Refresh dates (0730) Remove then Load with their own keys. Once the removal is known, `removed` hands
+ * One command, or for Refresh dates (0729) Remove then Load with their own keys. Once the removal is known, `removed` hands
  * the caller the load alone, so a kept retry never removes again. `owned(key)` says whether the answer for that key is still wanted.
  */
 export async function runDemoCommand(api: Pick<DemoDataApi, 'load' | 'remove'>, request: Pending, signal: AbortSignal, owned: (key: string) => boolean,
@@ -29,7 +29,7 @@ export async function runDemoCommand(api: Pick<DemoDataApi, 'load' | 'remove'>, 
 
 /**
  * Settings > Demo data (0459). Load and Remove are each one command with its own key; Remove asks once first. Refresh dates
- * (0730) is Remove then Load, each with its own key: once the removal is known, a kept retry is just the load. Every answer
+ * (0729) is Remove then Load, each with its own key: once the removal is known, a kept retry is just the load. Every answer
  * is followed by a fresh read and tells the staff banner to read again. A school change or session end drops a kept retry.
  */
 export function SchoolDemoDataSettings({ api = demoDataApi }: { api?: DemoDataApi }): React.ReactElement {

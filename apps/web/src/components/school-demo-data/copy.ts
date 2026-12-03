@@ -12,7 +12,7 @@ export interface DemoCopy {
   inUseTitle: string; inUseLead: string; table: (name: string) => string;
   outcomes: Record<DemoOutcomeKind, string>;
   banner: string; bannerLink: string; summaryTitle: string; summaryLine: string;
-  /** 0730: reload the demo so its dates line up with today. */
+  /** 0729: reload the demo so its dates line up with today. */
   refreshDates: string; refreshDatesLead: (days: number) => string; staleBanner: (days: number) => string; staleBannerLink: string;
 }
 
@@ -139,7 +139,7 @@ const es: DemoCopy = {
 export const DEMO_COPY: Record<DemoLanguage, DemoCopy> = { en, ko, es };
 export const demoCopy = (language: string): DemoCopy => DEMO_COPY[(language in DEMO_COPY ? language : 'en') as DemoLanguage];
 
-/** 0730: whole days since the demo was loaded, and when the banner starts suggesting a refresh. */
+/** 0729: whole days since the demo was loaded, and when the banner starts suggesting a refresh. */
 export const DEMO_STALE_DAYS = 7;
 export function demoAgeDays(loadedAt: string, now: number = Date.now()): number {
   const at = Date.parse(loadedAt);
