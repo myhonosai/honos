@@ -70,7 +70,10 @@ export function emailDesignLines(content: string, template: string | null | unde
   for (let i = 0; i < saved.length; i++) {
     if (!saved[i]!.includes('{{') && saved[i] !== mail[i]) return new Set();
     // A button whose saved link holds a merge tag is not drawn: a filled value must never choose where a button goes.
-    if (isEmailDesignLine(saved[i]!) && !/\]\([^)]*\{\{/.test(saved[i]!)) lines.add(i);
+    // The one exception is the personal checkout marker (MT3): /checkout/<publicId>?c={{contact}}, filled by the database
+    // with that contact's token (or dropped), which keeps the button on HON's own checkout page.
+    const link = saved[i]!.replace(/\/checkout\/[a-f0-9]{48}\?c=\{\{contact\}\}\)$/, '/checkout/)');
+    if (isEmailDesignLine(saved[i]!) && !/\]\([^)]*\{\{/.test(link)) lines.add(i);
   }
   return lines;
 }
@@ -82,7 +85,7 @@ export function renderEmailWithPictures(content: string, pictures: readonly Emai
   const blocks: string[] = [];
   let paragraph: string[] = [];
   // BL2: HON's own checkout and video page links written in the message become links in the HTML part (the text part keeps them as is).
-  const own = new RegExp(`${origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/(?:checkout/[a-f0-9]{48}|v/[A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])`, 'g');
+  const own = new RegExp(`${origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/(?:checkout/[a-f0-9]{48}(?:\\?c=[A-Za-z0-9_-]{32})?|v/[A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])`, 'g');
   const linked = (line: string) => escapeHtml(line).replace(own, url => `<a href="${url}" style="color:#1f2933">${url}</a>`);
   const close = () => { if (paragraph.length) { blocks.push(`<p style="margin:0 0 16px 0">${paragraph.join('<br>')}</p>`); paragraph = []; } };
   for (const [index, line] of content.replace(/\r\n?/g, '\n').split('\n').entries()) {

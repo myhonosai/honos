@@ -93,6 +93,13 @@ test('0731: only lines the saved blast body has as design lines are drawn; a fil
   // A merge tag inside a saved button link never fills a button's link: that line stays a paragraph.
   assert.equal(emailDesignLines('[Book](https://dojo.example/x)', '[Book](https://dojo.example/{{first_name}})').size, 0);
   assert.equal(emailDesignLines('[Hi Ada](https://dojo.example/b)', '[Hi {{first_name}}](https://dojo.example/b)').size, 1);
+  // MT3 personal checkout links: the ?c={{contact}} marker on a HON checkout link stays a button, filled or dropped.
+  const pid = 'a1'.repeat(24), token = 'Ab_-'.repeat(8);
+  assert.equal(emailDesignLines(`[Pay](https://app.example.test/checkout/${pid}?c=${token})`, `[Pay](https://app.example.test/checkout/${pid}?c={{contact}})`).size, 1);
+  assert.equal(emailDesignLines(`[Pay](https://app.example.test/checkout/${pid})`, `[Pay](https://app.example.test/checkout/${pid}?c={{contact}})`).size, 1);
+  assert.equal(emailDesignLines(`[Pay](https://evil.example/?c=x)`, `[Pay](https://evil.example/?c={{contact}}&x={{first_name}})`).size, 0);
+  // A personal checkout link written in a paragraph becomes a link with its token kept.
+  assert.ok(renderEmailWithPictures(`See ${ORIGIN}/checkout/${pid}?c=${token} soon`, [], ORIGIN).html.includes(`href="${ORIGIN}/checkout/${pid}?c=${token}"`));
   // A name filled into a button's words that tries to break out of it leaves the line a plain paragraph.
   const broke = emailDesignLines('[Hi x](https://evil.example)(https://dojo.example/book)', '[Hi {{first_name}}](https://dojo.example/book)');
   const out = renderEmailWithPictures('[Hi x](https://evil.example)(https://dojo.example/book)', [], ORIGIN, broke).html;
