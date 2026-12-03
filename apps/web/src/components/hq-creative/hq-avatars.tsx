@@ -9,6 +9,7 @@ import { useConcealment, useMarketingCommand, type MarketingOutcome } from '../h
 import { creativeApi, type CreativeApi } from './http';
 import { avatarText, isAvatarKey, type AvatarKey } from './avatars-copy';
 import { creativeText, isCreativeKey } from './copy';
+import { twinText } from './twins-copy';
 import styles from '../hq-access/hq-access.module.css';
 
 export type AvatarDraft = Readonly<{ name: string; style: string; description: string }>;
@@ -157,6 +158,8 @@ export function HqAvatarsView(props: AvatarsViewProps): React.ReactElement {
   const nameOf = (id: string) => list.avatars.find(a => a.avatarId === id)?.name ?? '';
   return <section className={styles.access} data-hq-avatars="ready">{head}
     <p className={styles.notice} data-avatar-provider={list.provider}>{t(off ? 'providerOff' : 'providerOn')}</p>
+    <aside className={styles.card} data-hq-twins-link="" aria-labelledby="hq-av-twin"><h2 id="hq-av-twin">{twinText(language, 'linkTitle')}</h2>
+      <p className={styles.meta}>{twinText(language, 'linkBody')}</p><p><a className={styles.secondary} style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }} href="/hq/marketing/creative/twins">{twinText(language, 'link')}</a></p></aside>
     <Outcome language={language} outcome={props.outcome} canRetry={props.canRetry} onTryAgain={props.onTryAgain}/>
     <form className={styles.form} onSubmit={createAvatar} aria-labelledby="hq-av-create" data-avatar-create-form="">
       <h2 id="hq-av-create">{t('createTitle')}</h2>
