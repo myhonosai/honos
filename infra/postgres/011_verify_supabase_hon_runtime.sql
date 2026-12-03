@@ -8147,6 +8147,31 @@ BEGIN
   END LOOP;
 END $$;
 -- End HQ creative digital twins exact verification.
+
+-- HQ California sales tax exact verification (0725): two private forced-RLS tables the runtime cannot touch, two runtime
+-- entry points, private helpers not runnable by it.
+DO $$ DECLARE f text; t text;
+  entry text[]:=ARRAY['hon.read_hq_ca_sales_tax(text,text,integer)','hon.add_hq_ca_tax_rate(text,jsonb,uuid)'];
+  closed text[]:=ARRAY['hon.hq_ca_tax_start()','hon.hq_ca_tax_postal(text)','hon.hq_ca_tax_city(text)','hon.hq_ca_tax_rate_for(text,text,date)',
+    'hon.hq_ca_tax_rate_json(hon.hq_ca_tax_rates)','hon.hq_ca_tax_lines(timestamptz,timestamptz)'];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['hon.hq_ca_tax_rates','hon.hq_ca_tax_rate_requests'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=t::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=t::regclass)
+      OR has_table_privilege('hon_runtime',t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN
+      RAISE EXCEPTION 'Unsafe HQ California sales tax table posture: %',t; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY entry LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)) THEN
+      RAISE EXCEPTION 'Unsafe HQ California sales tax function: %',f; END IF;
+    IF NOT has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN RAISE EXCEPTION 'HQ California sales tax entry not runnable: %',f; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY closed LOOP
+    IF has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN RAISE EXCEPTION 'HQ California sales tax helper runnable by runtime: %',f; END IF;
+  END LOOP;
+END $$;
+-- End HQ California sales tax exact verification.
 -- Contact notes and tasks exact verification (0730): two private forced-RLS tables the runtime cannot touch, three runtime
 -- entry points, private helpers not runnable by it.
 DO $$ DECLARE f text; t text;

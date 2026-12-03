@@ -44,6 +44,7 @@ export const HQ_REVENUE = [
   { path: '/hq/marketing/promotions', title: 'Plan promotions', icon: 'gift' },
   { path: '/hq/revenue', title: 'Subscriptions', icon: 'chart' },
   { path: '/hq/revenue/business-numbers', title: 'Business Numbers', icon: 'chart' },
+  { path: '/hq/revenue/sales-tax', title: 'California Sales Tax', icon: 'database' },
   { path: '/hq/revenue/invoices', title: 'Invoices', icon: 'database' },
   { path: '/hq/revenue/trials', title: 'Free Trials', icon: 'flag' },
   { path: '/hq/revenue/founder-billing', title: 'Founder Billing', icon: 'flag' },

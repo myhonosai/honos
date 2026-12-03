@@ -285,6 +285,9 @@ const SAAS_BILLING_CALLS = {
   readHqSchoolsNeedingAttention: { sql: 'SELECT hon.read_hq_schools_needing_attention($1,$2::integer) AS data', arity: 2, readOnly: true },
   // B-HQ-3 (0326): read-only HQ business numbers (list-price MRR, paying schools, sign-ups and trials per UTC month).
   readHqBusinessNumbers: { sql: 'SELECT hon.read_hq_business_numbers($1,$2::integer) AS data', arity: 2, readOnly: true },
+  // 0725: HQ California sales tax report (read only) and the HQ-owner rate add.
+  readHqCaSalesTax: { sql: 'SELECT hon.read_hq_ca_sales_tax($1,$2,$3::integer) AS data', arity: 3, readOnly: true },
+  addHqCaTaxRate: { sql: 'SELECT hon.add_hq_ca_tax_rate($1,$2::jsonb,$3::uuid) AS data', arity: 3, readOnly: false },
   // B-HQ-2 (0232): HQ support records. Reads are read-only; the three commands write only support rows.
   readSupportCases: { sql: 'SELECT hon.read_hq_support_cases($1,$2,$3::uuid,$4::timestamptz,$5::uuid,$6::integer) AS data', arity: 6, readOnly: true },
   readSupportCase: { sql: 'SELECT hon.read_hq_support_case($1,$2::uuid) AS data', arity: 2, readOnly: true },

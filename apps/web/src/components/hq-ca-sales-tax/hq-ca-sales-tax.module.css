@@ -1,0 +1,13 @@
+/* California sales tax: wide tables scroll inside their own region instead of breaking words on narrow screens. */
+.scroll { overflow-x: auto; min-width: 0; }
+.table { border-collapse: collapse; min-width: 100%; }
+.table th, .table td { padding: 6px 10px; white-space: nowrap; overflow-wrap: normal; text-align: right; font-variant-numeric: tabular-nums; }
+.table th[scope="row"], .table thead th:first-child, .table .text { text-align: left; }
+.table thead th { color: var(--hon-muted, #9fb4c8); font-size: 12px; font-weight: 700; border-bottom: 1px solid var(--hon-line, #24405a); }
+.total th, .total td { border-top: 1px solid var(--hon-line, #24405a); font-weight: 800; }
+.list { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.list a { color: #8de3d8; }
+.picker { display: grid; gap: 2px; font-size: 12px; color: var(--hon-muted, #9fb4c8); }
+.picker select { min-height: var(--hon-target, 44px); padding: 6px 10px; border: 1px solid #3b5269; border-radius: 10px; background: #0a1625; color: #eef6fc; font: inherit; font-size: 14px; color-scheme: dark; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.grid label { display: grid; gap: 4px; }

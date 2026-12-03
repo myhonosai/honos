@@ -6195,6 +6195,29 @@ DO $$ DECLARE r text; f text; t text; BEGIN
   END IF;
 END $$;
 
+-- 0725 HQ California sales tax: two private forced-RLS tables, private helpers; two runtime entry points (the HQ report
+-- read and the HQ-owner rate add).
+DO $$ DECLARE r text; f text; t text; BEGIN
+  IF to_regclass('hon.hq_ca_tax_rates') IS NULL THEN RAISE EXCEPTION 'Apply migration 0725 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['hq_ca_tax_rates','hq_ca_tax_rate_requests'] LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM PUBLIC', t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM %I', t, r);
+    END LOOP;
+  END LOOP;
+  FOR f IN SELECT p.oid::regprocedure::text FROM pg_proc p WHERE p.pronamespace = 'hon'::regnamespace
+      AND p.proname IN ('hq_ca_tax_start','hq_ca_tax_postal','hq_ca_tax_city','hq_ca_tax_rate_for','hq_ca_tax_rate_json','hq_ca_tax_lines',
+        'read_hq_ca_sales_tax','add_hq_ca_tax_rate') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_hq_ca_sales_tax(text,text,integer), hon.add_hq_ca_tax_rate(text,jsonb,uuid) TO hon_runtime;
+  END IF;
+END $$;
+
 -- 0730 contact notes and tasks: two private forced-RLS tables, private helpers; three runtime entry points.
 DO $$ DECLARE r text; f text; t text; BEGIN
   IF to_regclass('hon.contact_notes') IS NULL OR to_regprocedure('hon.change_school_contact_task(text,jsonb,uuid)') IS NULL THEN
