@@ -55,7 +55,8 @@ export async function loadStudentChoices(api: Pick<RosterApi, 'roster'>, scope: 
 
 export async function loadProgramChoices(api: Pick<ClassSeriesApi, 'list'>, scope: RosterScope, signal: AbortSignal, owned: Owned): Promise<Choices> {
   const read = await api.list(scope, signal, owned);
-  return { items: [...read.programs].sort((a, b) => a.name.localeCompare(b.name)).map((p) => ({ id: p.programId.toLowerCase(), label: p.name })), truncated: false };
+  // In the school's own program order (Calendar settings → Programs), as the server lists them.
+  return { items: read.programs.map((p) => ({ id: p.programId.toLowerCase(), label: p.name })), truncated: false };
 }
 
 const denied = (error: unknown) => (error instanceof RosterError || error instanceof SeriesError) && error.kind === 'DENIED';

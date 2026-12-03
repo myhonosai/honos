@@ -1,7 +1,7 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');
 const {ProgramManagementService,managedProgram}=require('../dist/programs/program-management.service.js');
-const {ProgramUpdateGuard,ProgramArchiveGuard}=require('../dist/programs/program-human-ui.guard.js');
-const {validateUpdateProgramInput,validateProgramVersionInput,verifyProgramList}=require('@hon/contracts');
+const {ProgramUpdateGuard,ProgramArchiveGuard,ProgramReorderGuard}=require('../dist/programs/program-human-ui.guard.js');
+const {validateUpdateProgramInput,validateProgramVersionInput,validateReorderProgramsInput,verifyProgramList}=require('@hon/contracts');
 const {ACTION_CATALOG}=require('@hon/config');
 const org='11111111-1111-4111-8111-111111111111',school='22222222-2222-4222-8222-222222222222',pid='33333333-3333-4333-8333-333333333333',key='44444444-4444-4444-8444-444444444444';
 const ctx={organizationId:org,schoolId:school,principalId:'55555555-5555-4555-8555-555555555555',principalType:'HUMAN_USER',requestId:key,correlationId:key,idempotencyKey:key,source:'HUMAN_UI'};
@@ -26,8 +26,8 @@ test('contracts: update input is closed, trimmed, and checks ages; version input
   assert.equal(verifyProgramList({programs:[managedProgram(row({status:'CANCELLED'}))]}).programs[0].status,'ARCHIVED');
 });
 
-test('program update/archive/restore are catalogued under program.manage',()=>{
-  for(const code of ['program.update','program.archive','program.restore'])assert.equal(ACTION_CATALOG.find(a=>a.code===code)?.requiredPermission,'program.manage');
+test('program update/archive/restore/reorder are catalogued under program.manage',()=>{
+  for(const code of ['program.update','program.archive','program.restore','program.reorder'])assert.equal(ACTION_CATALOG.find(a=>a.code===code)?.requiredPermission,'program.manage');
 });
 
 test('update writes the new details at the expected version, audits, emits an outbox event and completes the key',async()=>{
@@ -87,5 +87,63 @@ test('command guards require the fixed human command, a UUID key, no query, and 
     assert.throws(()=>new ProgramArchiveGuard().canActivate(http(req({body:{expectedVersion:1,status:'ACTIVE'}}))),e=>e.getStatus()===400);
     const r=req();r.headers['idempotency-key']='nope';assert.throws(()=>new ProgramArchiveGuard().canActivate(http(r)),e=>e.getStatus()===409);
     const o=req();o.headers.origin='https://evil.example';assert.throws(()=>new ProgramArchiveGuard().canActivate(http(o)),e=>e.getStatus()===403);
+  }finally{if(prev===undefined)delete process.env.HON_PUBLIC_ORIGIN;else process.env.HON_PUBLIC_ORIGIN=prev;}
+});
+
+const p2='66666666-6666-4666-8666-666666666666',p3='77777777-7777-4777-8777-777777777777';
+test('contracts: reorder input is a closed, non-empty list of distinct programs with versions',()=>{
+  assert.deepEqual(validateReorderProgramsInput({programs:[{programId:pid.toUpperCase(),expectedVersion:3}]}),{programs:[{programId:pid,expectedVersion:3}]});
+  for(const bad of [{programs:[]},{programs:[{programId:pid,expectedVersion:1},{programId:pid,expectedVersion:1}]},{programs:[{programId:'x',expectedVersion:1}]},
+    {programs:[{programId:pid,expectedVersion:0}]},{programs:[{programId:pid,expectedVersion:1,displayOrder:2}]},{programs:[{programId:pid,expectedVersion:1}],schoolId:org},{}])
+    assert.throws(()=>validateReorderProgramsInput(bad));
+});
+
+test('reorder sets every active program\'s place, keeps archived ones after them, audits, emits an outbox event and stores the list',async()=>{
+  const locked=[row({programId:pid,version:3}),row({programId:p2,version:1}),row({programId:p3,status:'CANCELLED',version:2})];
+  const after=[row({programId:p2,version:2}),row({programId:pid,version:4}),row({programId:p3,status:'CANCELLED',version:2})];
+  const {sql,db}=fakeDb((q)=>{
+    if(/INSERT INTO hon.idempotency_records/.test(q))return {rowCount:1,rows:[{id:'x'}]};
+    if(/FOR UPDATE/.test(q))return {rows:locked};
+    if(/SELECT .* FROM hon.programs/s.test(q))return {rows:after};
+    return {rowCount:1,rows:[]};});
+  const r=await new ProgramManagementService(db).reorder(ctx,{programs:[{programId:p2,expectedVersion:1},{programId:pid,expectedVersion:3}]});
+  assert.equal(r.replayed,false);assert.deepEqual(r.list.programs.map(p=>p.programId),[p2,pid,p3]);
+  const upd=sql.find(s=>/^\s*UPDATE hon.programs/.test(s.q));assert.deepEqual(upd.p,[org,school,[p2,pid,p3]]);assert.match(upd.q,/display_order <> n.place/);
+  assert(sql.some(s=>/audit_events/.test(s.q)&&/'program.reorder'/.test(s.q)&&s.p[1]===school));
+  assert(sql.some(s=>/outbox_events/.test(s.q)&&/'program.reordered'/.test(s.q)));
+  const done=sql.find(s=>/SET status = 'COMPLETED'/.test(s.q));assert.deepEqual(JSON.parse(done.p[4]).programs.map(p=>p.programId),[p2,pid,p3]);
+});
+
+test('reorder refuses a stale version, a missing active program, or an archived one, before any write',async()=>{
+  const locked=[row({programId:pid,version:3}),row({programId:p2,version:1}),row({programId:p3,status:'CANCELLED',version:2})];
+  for(const programs of [[{programId:pid,expectedVersion:2},{programId:p2,expectedVersion:1}],[{programId:pid,expectedVersion:3}],
+    [{programId:pid,expectedVersion:3},{programId:p3,expectedVersion:2}],[{programId:pid,expectedVersion:3},{programId:p2,expectedVersion:1},{programId:p3,expectedVersion:2}]]){
+    const {sql,db}=fakeDb((q)=>/INSERT INTO hon.idempotency_records/.test(q)?{rowCount:1,rows:[{id:'x'}]}:/FOR UPDATE/.test(q)?{rows:locked}:{rows:[]});
+    await assert.rejects(new ProgramManagementService(db).reorder(ctx,{programs}),e=>e.getStatus()===409&&e.getResponse().code==='VERSION_CONFLICT');
+    assert(!sql.some(s=>/^\s*UPDATE hon.programs|audit_events|outbox_events/.test(s.q)));
+  }
+});
+
+test('reorder replays the stored list under the same key',async()=>{
+  const stored={programs:[managedProgram(row())]},input={programs:[{programId:pid,expectedVersion:3}]};
+  const fp=require('node:crypto').createHash('sha256').update(JSON.stringify({action:'program.reorder',input})).digest('hex');
+  const {sql,db}=fakeDb(q=>/INSERT INTO hon.idempotency_records/.test(q)?{rowCount:0,rows:[]}:/FROM hon.idempotency_records/.test(q)?{rows:[{request_fingerprint:fp,status:'COMPLETED',response_body:stored}]}:{rows:[]});
+  const r=await new ProgramManagementService(db).reorder(ctx,input);
+  assert.equal(r.replayed,true);assert.deepEqual(r.list,stored);assert(!sql.some(s=>/^\s*UPDATE hon.programs/.test(s.q)));
+});
+
+test('list sorts by the school\'s display order within active and archived',async()=>{
+  const {sql,db}=fakeDb(()=>({rows:[]}));await new ProgramManagementService(db).list(ctx);
+  assert.match(sql[0].q,/ORDER BY \(status = 'CANCELLED'\), display_order, name, id/);
+});
+
+test('the reorder guard takes only the reorder command and a closed program list',()=>{
+  const prev=process.env.HON_PUBLIC_ORIGIN;process.env.HON_PUBLIC_ORIGIN='https://app.example.test';
+  const http=(req)=>({switchToHttp:()=>({getRequest:()=>req,getResponse:()=>({setHeader(){}})})});
+  const req=(o={})=>({method:'POST',query:{},originalUrl:'/x',body:{programs:[{programId:pid,expectedVersion:1}]},headers:{origin:'https://app.example.test','x-hon-human-command':'program.reorder','content-type':'application/json','idempotency-key':key,cookie:'s=1'},...o});
+  try{
+    assert.equal(new ProgramReorderGuard().canActivate(http(req())),true);
+    assert.throws(()=>new ProgramArchiveGuard().canActivate(http(req())),e=>e.getStatus()===403);
+    assert.throws(()=>new ProgramReorderGuard().canActivate(http(req({body:{programs:[]}}))),e=>e.getStatus()===400);
   }finally{if(prev===undefined)delete process.env.HON_PUBLIC_ORIGIN;else process.env.HON_PUBLIC_ORIGIN=prev;}
 });

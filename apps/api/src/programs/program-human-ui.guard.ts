@@ -1,12 +1,12 @@
 import { BadRequestException, ConflictException, Injectable, type ExecutionContext } from '@nestjs/common';
-import { PROGRAM_COMMANDS, validateProgramVersionInput, validateUpdateProgramInput } from '@hon/contracts';
+import { PROGRAM_COMMANDS, validateProgramVersionInput, validateReorderProgramsInput, validateUpdateProgramInput } from '@hon/contracts';
 import type { HonRequest } from '../foundation/hon-identity.service.js';
 import { CurriculumHumanUiGuard } from '../curriculum/curriculum-human-ui.guard.js';
 
 const KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Program update/archive/restore: a same-origin human command (fixed X-HON-Human-Command, JSON, Origin), a UUID
+ * Program update/archive/restore/reorder: a same-origin human command (fixed X-HON-Human-Command, JSON, Origin), a UUID
  * Idempotency-Key, no query selectors, and a closed body. Identity and school authority are checked by the controller.
  */
 abstract class ProgramCommandGuard extends CurriculumHumanUiGuard {
@@ -33,4 +33,8 @@ abstract class ProgramCommandGuard extends CurriculumHumanUiGuard {
 @Injectable() export class ProgramRestoreGuard extends ProgramCommandGuard {
   protected override readonly command = PROGRAM_COMMANDS.restore;
   protected validate(body: unknown): void { validateProgramVersionInput(body); }
+}
+@Injectable() export class ProgramReorderGuard extends ProgramCommandGuard {
+  protected override readonly command = PROGRAM_COMMANDS.reorder;
+  protected validate(body: unknown): void { validateReorderProgramsInput(body); }
 }
