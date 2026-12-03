@@ -82,7 +82,8 @@ export interface ProviderGoogleReview {
   providerReviewId: string; rating: number; reviewerName: string; body: string | null; reviewedAt: string; replyText: string | null; replyAt: string | null;
 }
 export interface ReplyToReviewInput { providerAccountId: string; providerReviewId: string; text: string; idempotencyKey: string }
-export const REVIEW_ID = /^[0-9A-Za-z_:./-]{1,200}$/;
+/** A provider review id; "." and ".." never pass, so an id can never step out of its URL path segment. */
+export const REVIEW_ID = /^(?!\.{1,2}$)(?!.*\.\.)[0-9A-Za-z_:./-]{1,200}$/;
 const REVIEW_PAGES = 4, REVIEW_PAGE_SIZE = 50;
 const STAR_WORDS: Record<string, number> = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
 // eslint-disable-next-line no-control-regex

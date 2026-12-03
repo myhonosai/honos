@@ -94,6 +94,7 @@ test('a Zernio review is read from either assumed field name and cleaned; one wi
   assert.equal(parseZernioReview({ id: 'r', rating: 5, createdAt: at, reply: { text: '   ' } }).replyText, null);
   assert.equal([...parseZernioReview({ id: 'r', rating: 5, createdAt: at, text: '\u{1F94B}'.repeat(5000) }).body].length, 4096);
   for (const bad of [null, 'x', { rating: 5, createdAt: at }, { id: 'bad id', rating: 5, createdAt: at }, { id: 'x'.repeat(201), rating: 5, createdAt: at },
+    { id: '..', rating: 5, createdAt: at }, { id: '.', rating: 5, createdAt: at }, { id: 'a/../b', rating: 5, createdAt: at },
     { id: 'r', rating: 6, createdAt: at }, { id: 'r', rating: 'SIX', createdAt: at }, { id: 'r', rating: 4.5, createdAt: at }, { id: 'r', rating: 5 }, { id: 'r', rating: 5, createdAt: 'yesterday' }]) {
     assert.equal(parseZernioReview(bad), null, JSON.stringify(bad));
   }

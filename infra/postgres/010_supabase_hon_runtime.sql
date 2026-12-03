@@ -6192,6 +6192,9 @@ DO $$ DECLARE r text; f text; t text; BEGIN
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
     GRANT EXECUTE ON FUNCTION hon.save_hq_creative_twin(text,jsonb,text,text,uuid), hon.read_hq_creative_twins(text),
       hon.read_hq_creative_twin_media(text,uuid,text), hon.delete_hq_creative_twin(text,uuid) TO hon_runtime;
+  END IF;
+END $$;
+
 -- 0734 Google reviews: three private forced-RLS tables, private helpers and the REVIEW_REPLY kind on the shared AI text
 -- proposals; thirteen runtime entry points, every helper closed.
 DO $$ DECLARE r text; f regprocedure; t text; BEGIN
