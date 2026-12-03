@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "d2949a092e0590db6de8ea7fd7780cb6e1c41d134360b890dc1c4b2fcc9fc996",
+  "chainSha256": "a646880ed201bad91f46e037abd3e7125483c6dfd1a7283781b9c6075329d748",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1160,7 +1160,7 @@
     },
     {
       "file": "0726_hq_ca_sales_tax.sql",
-      "sha256": "ceadf6a951b0df7ccaa502febb4a24f9b37533d29514d5026ae7cd64e5a7ef1d"
+      "sha256": "a68f9315a6bafe4362911f806f0ed775462c4805a15851fe92d35cd2e662cde6"
     }
   ]
 }

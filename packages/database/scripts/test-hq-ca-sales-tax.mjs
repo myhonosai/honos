@@ -209,6 +209,12 @@ try{
  assert.deepEqual(b,{...b,month:'2026-12',postalCode:'93721-1234',taxableMinor:bt,ratePpm:base,rateSource:'STATEWIDE',taxOnTopMinor:top(bt,base),taxIncludedMinor:inc(bt,base),
   flags:['STRADDLES_START','BASE_RATE_ONLY']});
  assert.deepEqual(dec.quarters.map(q=>[q.quarter,q.complete]),[['2026-Q4',false],['2027-Q1',true]]);
+ // Refund amounts are cumulative per invoice: each line is only the increase, a repeated amount adds nothing, never past the payment.
+ for(const[amount,at]of [[5000,'2027-05-10T18:00:00Z'],[5000,'2027-05-11T18:00:00Z'],[10000,'2027-05-12T18:00:00Z'],[30000,'2027-05-13T18:00:00Z'],[24900,'2027-05-14T18:00:00Z']])
+  await providerEvent('A',evt(),'charge.refunded',{relatedInvoiceReference:periods.A2.inv,amountMinor:amount},at);
+ const may=await read('2027-05',1),mayA=may.lines.filter(l=>l.schoolId===S.A&&l.kind==='REFUND');
+ assert.deepEqual(mayA.map(l=>[l.at,l.amountMinor,l.taxableMinor]),[['2027-05-10T18:00:00.000Z',-5000,-5000],['2027-05-12T18:00:00.000Z',-5000,-5000],['2027-05-13T18:00:00.000Z',-14900,-14900]]);
+ assert.equal(sum(mayA,'amountMinor'),-24900,'two partials and a full refund never exceed the payment');
  // A payment entirely before the start is not taxable.
  await paid('A',24900,'2026-11-05T18:00:00Z','2026-11-05T18:00:00Z','2026-12-05T18:00:00Z',{name:'A0'});
  const nov=(await read('2026-11',1)).lines.find(l=>l.schoolId===S.A);

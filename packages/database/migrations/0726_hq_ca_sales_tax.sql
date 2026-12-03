@@ -121,13 +121,22 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, hon AS $$
         WHEN p.ce <= hon.hq_ca_tax_start() THEN 0::numeric WHEN p.cs >= hon.hq_ca_tax_start() THEN 1::numeric
         ELSE extract(epoch FROM p.ce - hon.hq_ca_tax_start()) / extract(epoch FROM p.ce - p.cs) END AS share
     FROM pay p
+  ), refund_steps AS (
+    -- A charge.refunded amount is cumulative (Stripe amount_refunded), so each event adds only its increase over the
+    -- largest amount already refunded on that invoice, in provider order, never past the payment.
+    SELECT c.period_id, c.at, c.cum - coalesce(max(c.cum) OVER (PARTITION BY c.period_id ORDER BY c.at, c.event_id
+      ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS step
+    FROM (
+      SELECT s.period_id, e.provider_occurred_at AS at, e.provider_event_id AS event_id,
+        least((e.normalized->>'amountMinor')::bigint, s.amount) AS cum
+      FROM hon.saas_schedule_provider_events e
+      JOIN shared s ON s.binding_id = e.binding_id AND s.invoice_ref = e.normalized->>'relatedInvoiceReference'
+      WHERE e.event_type = 'charge.refunded' AND e.provider_occurred_at IS NOT NULL
+        AND coalesce(e.normalized->>'amountMinor', '') ~ '^[1-9][0-9]{0,8}$') c
   ), raw AS (
     SELECT 'PAYMENT'::text AS kind, s.paid_at AS at, s.amount AS line_amount, s.* FROM shared s
     UNION ALL
-    SELECT 'REFUND', e.provider_occurred_at, -((e.normalized->>'amountMinor')::bigint), s.*
-    FROM hon.saas_schedule_provider_events e
-    JOIN shared s ON s.binding_id = e.binding_id AND s.invoice_ref = e.normalized->>'relatedInvoiceReference'
-    WHERE e.event_type = 'charge.refunded' AND coalesce(e.normalized->>'amountMinor', '') ~ '^[1-9][0-9]{0,8}$'
+    SELECT 'REFUND', f.at, -f.step, s.* FROM refund_steps f JOIN shared s ON s.period_id = f.period_id WHERE f.step > 0
   ), located AS (
     SELECT r.*, sc.name AS school_name, v.location AS loc, coalesce(v.recorded_at > r.at, false) AS loc_after,
       CASE WHEN v.location IS NULL THEN 'MISSING' WHEN v.location->>'country' <> 'US' THEN 'OUTSIDE_US'
