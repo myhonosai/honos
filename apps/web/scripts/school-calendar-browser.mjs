@@ -107,6 +107,34 @@ const shares = [share(1, 'PROGRAM', 'Kids Karate', programs.kids, { ageMin: 4, a
   share(2, 'PROGRAM', 'Adult Kickboxing', programs.adults, { ageMin: 16, description: 'Evening kickboxing for teens and adults.' })];
 shares.push(share(3, 'GROUP', 'All classes', null, { memberIds: [shares[0].shareCalendarId, shares[1].shareCalendarId], description: 'Pick the calendar that fits your family.' }));
 const settingsCommands = [];
+// Calendar settings → Programs: the full program list (archived too) and the add/update/archive/restore commands.
+const managed = [{ ...programs.kids, description: 'After-school karate for kids.', minimumAgeMonths: 48, maximumAgeMonths: 144, status: 'ACTIVE', version: 2 },
+  { ...programs.adults, description: null, minimumAgeMonths: 192, maximumAgeMonths: null, status: 'ACTIVE', version: 1 },
+  { programId: id(4003), name: '2nd trial', description: null, minimumAgeMonths: null, maximumAgeMonths: null, status: 'ARCHIVED', version: 4 }];
+const programCommands = [];
+function programsApi(route, path, method) {
+  if (path === `${prefix}/programs` && method === 'GET') return json(route, 200, { data: { programs: managed }, meta: meta() });
+  const headers = route.request().headers(), body = method === 'POST' ? JSON.parse(route.request().postData() ?? '{}') : null;
+  if (path === `${prefix}/programs` && method === 'POST') {
+    programCommands.push({ command: headers['x-hon-human-command'], body, key: headers['idempotency-key'] });
+    const made = { programId: id(4010 + managed.length), name: body.name, description: null, minimumAgeMonths: null, maximumAgeMonths: null, status: 'ACTIVE', version: 1 };
+    managed.push(made); programs[`added${managed.length}`] = { programId: made.programId, name: made.name };
+    return json(route, 201, { data: { id: made.programId, name: made.name, status: 'DRAFT', version: 1, createdAt: '2026-11-16T18:00:00.000Z' }, meta: meta() });
+  }
+  const m = path.match(/\/programs\/([0-9a-f-]{36})\/(update|archive|restore)$/);
+  if (!m || method !== 'POST') return null;
+  programCommands.push({ command: headers['x-hon-human-command'], body, key: headers['idempotency-key'], programId: m[1] });
+  const g = managed.find((x) => x.programId === m[1]);
+  if (!g) return json(route, 404, { code: 'PROGRAM_NOT_FOUND' });
+  if (g.version !== body.expectedVersion) return json(route, 409, { code: 'VERSION_CONFLICT' });
+  if (m[2] === 'update') {
+    if (managed.some((x) => x !== g && x.name === body.name)) return json(route, 409, { code: 'PROGRAM_NAME_EXISTS' });
+    Object.assign(g, { name: body.name, description: body.description, minimumAgeMonths: body.minimumAgeMonths, maximumAgeMonths: body.maximumAgeMonths });
+    const kept = Object.values(programs).find((x) => x.programId === g.programId); if (kept) kept.name = g.name;
+  } else g.status = m[2] === 'archive' ? 'ARCHIVED' : 'ACTIVE';
+  g.version += 1;
+  return json(route, 200, { data: g, meta: meta() });
+}
 const blockedOn = (date) => blockOuts.some((b) => b.active && b.firstDate <= date && b.lastDate >= date);
 const dayAfter = (date, n) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 function publicTimes(c) {
@@ -224,7 +252,7 @@ function api(route) {
     });
     return json(route, 200, { data: { timezone: ZONE, localToday: TODAY, weekStart, weekEnd, truncated: false, sessions: inWeek }, meta: meta() });
   }
-  return settingsApi(route, url, path, method) ?? json(route, 403, { code: 'FORBIDDEN' });
+  return programsApi(route, path, method) ?? settingsApi(route, url, path, method) ?? json(route, 403, { code: 'FORBIDDEN' });
 }
 
 const probe = createServer(); await new Promise((done) => probe.listen(0, '127.0.0.1', done)); const port = probe.address().port; await new Promise((done) => probe.close(done));
@@ -564,10 +592,57 @@ await check('Settings tab: a group calendar, contact details, programs and QR co
   const href = await page.getByTestId('share-qr').first().getByRole('link').getAttribute('href');
   assert.match(decodeURIComponent(href), /^data:image\/svg\+xml;charset=utf-8,<svg xmlns="http:\/\/www.w3.org\/2000\/svg"/);
   await shot(page, 'settings-qr-desktop-1440', true);
-  await settingsTab(page, 'Programs');
-  await page.getByRole('button', { name: 'Manage programs' }).click();
-  await page.waitForFunction(() => location.search === '?tab=timetable');
   await ctx.close();
+});
+await check('Programs tab: add, edit, archive and restore programs right in Calendar settings', async () => {
+  const { ctx, page } = await open(viewports.desktop, '/staff/schedule?tab=settings');
+  await settingsTab(page, 'Programs');
+  const section = page.getByTestId('settings-programs');
+  await section.getByRole('button', { name: 'Edit: Kids Karate' }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Manage programs' }).count(), 0);
+  await section.getByRole('button', { name: 'Restore: 2nd trial' }).waitFor();
+  await shot(page, 'programs-list-desktop-1440', true);
+  await section.getByRole('button', { name: 'Add program' }).click();
+  await section.getByTestId('program-add-form').getByLabel('Program name').fill('Little Dragons');
+  await shot(page, 'programs-add-form-desktop-1440', true);
+  await section.getByTestId('program-add-form').getByRole('button', { name: 'Add program' }).click();
+  await page.getByTestId('programs-message').filter({ hasText: 'Little Dragons added.' }).waitFor();
+  assert.deepEqual([programCommands.at(-1).command, programCommands.at(-1).body], ['program.create', { name: 'Little Dragons' }]);
+  await section.getByRole('button', { name: 'Edit: Little Dragons' }).waitFor();
+  await section.getByRole('button', { name: 'Edit: Kids Karate' }).click();
+  const form = section.getByTestId('program-edit-form');
+  await form.getByLabel('Program name').fill('Kids Karate (ages 4-12)');
+  await form.getByLabel('Youngest age (years)').fill('5');
+  await shot(page, 'programs-edit-form-desktop-1440', true);
+  await form.getByRole('button', { name: 'Save changes' }).click();
+  await page.getByTestId('programs-message').filter({ hasText: 'Kids Karate (ages 4-12) saved.' }).waitFor();
+  assert.deepEqual([programCommands.at(-1).command, programCommands.at(-1).body], ['program.update',
+    { expectedVersion: 2, name: 'Kids Karate (ages 4-12)', description: 'After-school karate for kids.', minimumAgeMonths: 60, maximumAgeMonths: 144 }]);
+  assert.match(programCommands.at(-1).key, /^[0-9a-f-]{36}$/);
+  await section.getByText('Ages 5 to 12').first().waitFor();
+  await section.getByRole('button', { name: 'Archive: Adult Kickboxing' }).click();
+  await section.getByTestId('program-archive-ask').waitFor();
+  await shot(page, 'programs-archive-ask-desktop-1440', true);
+  await section.getByTestId('program-archive-ask').getByRole('button', { name: 'Archive' }).click();
+  await page.getByTestId('programs-message').filter({ hasText: 'Adult Kickboxing archived.' }).waitFor();
+  assert.deepEqual([programCommands.at(-1).command, programCommands.at(-1).body], ['program.archive', { expectedVersion: 1 }]);
+  await section.getByRole('button', { name: 'Restore: Adult Kickboxing' }).waitFor();
+  await section.getByRole('button', { name: 'Restore: 2nd trial' }).click();
+  await page.getByTestId('programs-message').filter({ hasText: '2nd trial restored.' }).waitFor();
+  assert.deepEqual([programCommands.at(-1).command, programCommands.at(-1).body], ['program.restore', { expectedVersion: 4 }]);
+  await section.getByRole('button', { name: 'Edit: 2nd trial' }).waitFor();
+  await section.getByRole('button', { name: 'Edit: Little Dragons' }).click();
+  await section.getByTestId('program-edit-form').getByLabel('Program name').fill('2nd trial');
+  await section.getByTestId('program-edit-form').getByRole('button', { name: 'Save changes' }).click();
+  await page.getByTestId('programs-message').filter({ hasText: 'already exists' }).waitFor();
+  await shot(page, 'programs-after-changes-desktop-1440', true);
+  await ctx.close();
+  const phone = await open(viewports.phone, '/staff/schedule?tab=settings');
+  await settingsTab(phone.page, 'Programs');
+  await phone.page.getByTestId('settings-programs').getByRole('button', { name: 'Edit: Kids Karate (ages 4-12)' }).click();
+  await noOverflow(phone.page);
+  await shot(phone.page, 'programs-edit-phone-390', true);
+  await phone.ctx.close();
 });
 await check('Block-out dates: add and remove; the calendar marks closed days and asks before adding on one', async () => {
   const { ctx, page } = await open(viewports.desktop, '/staff/schedule?tab=settings');
