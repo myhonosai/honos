@@ -411,6 +411,7 @@ const expectedRlsTables = [
   'parent_school_bookings',
   'school_conversations',
   'school_conversation_messages',
+  'school_web_chat_sessions',
   'school_contact_archives',
   'conversation_ai_program',
   'conversation_ai_program_changes',

@@ -38,6 +38,8 @@ export interface ConversationContact {
   lead: { leadId: string; status: string; pipeline: string; stage: string; source: string | null; createdAt: string } | null;
   nextAppointment: { appointmentId: string; type: string; startsAt: string } | null;
   peopleWithNumber: number; schoolCanText: boolean;
+  /** 0734: a website chat only. What the visitor typed when starting it, and whether the website chat is still on. */
+  visitor?: { name: string; email: string | null; phone: string | null; chatOn: boolean; lastVisitorAt: string };
 }
 export interface ConversationDetail { conversation: ConversationRow; contact: ConversationContact; messages: ConversationMessage[]; hasOlder: boolean; canManage: boolean }
 export interface ConversationListQuery {
@@ -151,6 +153,8 @@ export function verifyConversationRow(value: unknown): ConversationRow {
   const channel = oneOf(row.channel, CONVERSATION_CHANNELS);
   const address = text(row.contactAddress, 320);
   if (channel === 'SMS' && !E164.test(address)) invalid();
+  // 0734: a website chat's address is the visitor session, never a number.
+  if (channel === 'WEB_CHAT' && !/^web:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(address)) invalid();
   if (!conversationTagsOk(row.tags)) invalid();
   let assignedTo = null;
   if (row.assignedTo !== null) { const a = record(row.assignedTo, ['principalId', 'name']); assignedTo = { principalId: uuid(a.principalId), name: text(a.name) }; }
@@ -188,7 +192,7 @@ export function verifyConversationMessage(value: unknown): ConversationMessage {
   return { messageId: uuid(row.messageId), direction, author, staffName: nullableText(row.staffName), body: row.body as string, mediaCount, at: instant(row.at), delivery };
 }
 export function verifyConversationContact(value: unknown): ConversationContact {
-  const row = record(value, ['person', 'lead', 'nextAppointment', 'peopleWithNumber', 'schoolCanText']);
+  const row = record(value, ['person', 'lead', 'nextAppointment', 'peopleWithNumber', 'schoolCanText'], ['visitor']);
   let person = null;
   if (row.person !== null) {
     const p = record(row.person, ['personId', 'givenName', 'familyName', 'phone', 'email', 'smsConsent']);
@@ -205,7 +209,14 @@ export function verifyConversationContact(value: unknown): ConversationContact {
     const a = record(row.nextAppointment, ['appointmentId', 'type', 'startsAt']);
     nextAppointment = { appointmentId: uuid(a.appointmentId), type: text(a.type, 40), startsAt: instant(a.startsAt) };
   }
-  return { person, lead, nextAppointment, peopleWithNumber: count(row.peopleWithNumber), schoolCanText: bool(row.schoolCanText) };
+  const out: ConversationContact = { person, lead, nextAppointment, peopleWithNumber: count(row.peopleWithNumber), schoolCanText: bool(row.schoolCanText) };
+  if ('visitor' in row) {
+    const v = record(row.visitor, ['name', 'email', 'phone', 'chatOn', 'lastVisitorAt']);
+    const phone = nullableText(v.phone, 16);
+    if (phone !== null && !E164.test(phone)) invalid();
+    out.visitor = { name: text(v.name, 80), email: nullableText(v.email, 254), phone, chatOn: bool(v.chatOn), lastVisitorAt: instant(v.lastVisitorAt) };
+  }
+  return out;
 }
 export function verifyConversationDetail(value: unknown, conversationId: string): ConversationDetail {
   const row = record(value, ['conversation', 'contact', 'messages', 'hasOlder', 'canManage']);

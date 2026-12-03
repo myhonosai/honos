@@ -729,6 +729,28 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
     await this.assertRuntimePosture();
     return (await this.getPool().query<{ data: unknown }>('SELECT hon.read_published_school_website($1) data', [slug])).rows[0]!.data;
   }
+  /** 0734: the three public website chat calls. One short transaction each, no tenant settings; the token is passed only as its hash. */
+  private async schoolWebChat(sql: string, args: unknown[]): Promise<unknown> {
+    await this.assertRuntimePosture();
+    const client = await this.getPool().connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
+      const result = await client.query<{ data: unknown }>(sql, args);
+      await client.query('COMMIT');
+      return result.rows[0]!.data;
+    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    finally { client.release(); }
+  }
+  async startSchoolWebChat(slug: string, input: object, tokenHash: Buffer): Promise<unknown> {
+    return this.schoolWebChat('SELECT hon.start_school_web_chat($1,$2::jsonb,$3::bytea) data', [slug, JSON.stringify(input), tokenHash]);
+  }
+  async sendSchoolWebChat(slug: string, tokenHash: Buffer, input: object): Promise<unknown> {
+    return this.schoolWebChat('SELECT hon.send_school_web_chat($1,$2::bytea,$3::jsonb) data', [slug, tokenHash, JSON.stringify(input)]);
+  }
+  async readSchoolWebChat(slug: string, tokenHash: Buffer): Promise<unknown> {
+    return this.schoolWebChat('SELECT hon.read_school_web_chat($1,$2::bytea) data', [slug, tokenHash]);
+  }
   /** 0499: what one membership agreement signing link shows, or null. One fixed call, no tenant settings. */
   async readMembershipAgreementLink(token: string): Promise<unknown> {
     await this.assertRuntimePosture();
