@@ -37,9 +37,10 @@ export type DesignDraftPrice =
   | { paidWith: 'INCLUDED_AI'; creditsPerDesign: null; availableCredits: null };
 export function verifyDesignDraftPrice(value: unknown): DesignDraftPrice {
   if (!isObject(value) || !exactKeys(value, ['paidWith', 'creditsPerDesign', 'availableCredits'])) return fail('price');
+  // availableCredits has no 1e9 ceiling: a no-limit (HON_OWN, 0726) school holds 1e9 plus any HQ grants.
   const count = (n: unknown, min: number) => Number.isSafeInteger(n) && (n as number) >= min && (n as number) <= 1_000_000_000;
   if (value.paidWith === 'INCLUDED_AI' && value.creditsPerDesign === null && value.availableCredits === null) return { paidWith: 'INCLUDED_AI', creditsPerDesign: null, availableCredits: null };
-  if (value.paidWith === 'CREATIVE_CREDITS' && count(value.creditsPerDesign, 1) && count(value.availableCredits, 0))
+  if (value.paidWith === 'CREATIVE_CREDITS' && count(value.creditsPerDesign, 1) && Number.isSafeInteger(value.availableCredits) && (value.availableCredits as number) >= 0)
     return { paidWith: 'CREATIVE_CREDITS', creditsPerDesign: value.creditsPerDesign as number, availableCredits: value.availableCredits as number };
   return fail('price');
 }

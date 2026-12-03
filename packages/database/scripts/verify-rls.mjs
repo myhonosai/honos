@@ -118,6 +118,8 @@ const expectedRlsTables = [
   'ai_school_cost_limit_commands',
   'ai_exception_school_allowances',
   'ai_exception_school_allowance_commands',
+  'saas_creative_free_schools',
+  'saas_creative_free_school_commands',
   'ai_school_cost_alert_acknowledgements',
   'ai_invocation_plans',
   'chad_follow_up_invocations',

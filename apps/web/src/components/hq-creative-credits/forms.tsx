@@ -17,7 +17,7 @@ export const GRANT_REASONS = ['PROMOTION', 'GOODWILL', 'SERVICE_RECOVERY', 'BILL
 export const DEBIT_REASONS = ['BILLING_CORRECTION', 'RECORDED_IN_ERROR', 'OTHER'] as const;
 
 /** A lot HQ may remove credits from: not purchased, not expired, with unused credits. */
-export const debitable = (l: SaasCreativeLot) => l.kind !== 'PURCHASED_TOPUP' && !l.expired && l.availableCredits > 0;
+export const debitable = (l: SaasCreativeLot) => l.kind !== 'PURCHASED_TOPUP' && l.kind !== 'HON_OWN' && !l.expired && l.availableCredits > 0;
 /** A generation HQ may settle: its outcome is unknown or it is still held. */
 export const settleable = (r: SaasCreativeReservationInternal) => r.status === 'OUTCOME_UNKNOWN' || r.status === 'RESERVED';
 /** A released generation whose provider cost is still unknown. */

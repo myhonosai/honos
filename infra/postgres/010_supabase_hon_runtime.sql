@@ -180,6 +180,10 @@ GRANT UPDATE ON TABLE
   -- Durable human work-item transitions require no identity-directory access.
   hon.work_items
 TO hon_runtime;
+-- Calendar settings > Programs (PR #727, 0728): version-checked program details, archive and restore under forced RLS and
+-- program.manage. Only these columns; never the program id, organization, school or creation time.
+GRANT UPDATE (name, description, minimum_age_months, maximum_age_months, status, archived_from_status, version, updated_at)
+  ON TABLE hon.programs TO hon_runtime;
 GRANT USAGE ON TYPE
   hon.principal_type,
   hon.membership_status,
@@ -6230,5 +6234,42 @@ DO $$ DECLARE r text; f text; t text; BEGIN
   END LOOP;
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
     GRANT EXECUTE ON FUNCTION hon.read_hq_ca_sales_tax(text,text,integer), hon.add_hq_ca_tax_rate(text,jsonb,uuid) TO hon_runtime;
+  END IF;
+END $$;
+
+-- 0726 Creative Studio on free-access schools (HQ owner mode OFF / HQ_CREDITS / HON_OWN): two private forced-RLS tables,
+-- private helpers; only the HQ command and read reach the runtime.
+DO $$ DECLARE f text; r text; BEGIN
+  IF to_regprocedure('hon.command_saas_creative_free_school(text,jsonb,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0726 first'; END IF;
+  REVOKE ALL ON TABLE hon.saas_creative_free_schools, hon.saas_creative_free_school_commands FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.saas_creative_free_schools, hon.saas_creative_free_school_commands FROM %I', r);
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['guard_creative_free_school_commands()','guard_creative_free_schools()','saas_creative_free_exception(uuid)',
+    'saas_creative_free_mode(uuid)','ai_org_spend_allowed_for_school(uuid,uuid,timestamptz,text)','saas_creative_lot_available(hon.saas_creative_lots,timestamptz)',
+    'saas_creative_lot_rank(text)','saas_creative_balance_json(uuid,timestamptz)','saas_creative_eligibility(uuid,timestamptz)',
+    'command_saas_creative_free_school(text,jsonb,uuid)','read_saas_creative_free_schools_from_hq(text)'] LOOP
+    EXECUTE 'REVOKE ALL ON FUNCTION hon.'||f||' FROM PUBLIC';
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE 'REVOKE ALL ON FUNCTION hon.'||f||' FROM '||quote_ident(r);
+    END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.command_saas_creative_free_school(text,jsonb,uuid), hon.read_saas_creative_free_schools_from_hq(text) TO hon_runtime;
+  END IF;
+END $$;
+
+-- 0727 lead form text opt-in (TX1): one new runtime entry point (submit with the submitter's IP and browser for the
+-- text consent proof); the wording, policy link and consent helpers stay migration-owner only.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.submit_public_form_with_client(text,jsonb,text,jsonb)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0727 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.lead_form_text_wording(text,text)','hon.lead_form_policy_base(uuid,uuid,text)',
+      'hon.lead_form_text_consent(uuid,uuid,text,text)','hon.submit_public_form_with_client(text,jsonb,text,jsonb)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.submit_public_form_with_client(text,jsonb,text,jsonb) TO hon_runtime;
   END IF;
 END $$;

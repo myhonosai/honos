@@ -1,0 +1,70 @@
+/** Wording for Creative Studio on free-access schools (0726), en / ko / es. Labels only; nothing here is authority or an outcome. */
+const en = {
+  title: 'Creative Studio on free-access schools',
+  intro: 'A school on an access exception cannot make images, videos or avatars unless the HQ owner turns it on here. "HQ credits" lets the school spend only the creative credits HQ gives it, with no payment, and it stops at zero. "No credit limit" is for HON\'s own school. Daily dollar limits per provider and daily counts per school still apply.',
+  loading: 'Reading free-access schools…', unavailable: 'Free-access schools could not be read or checked. Nothing is shown.', denied: 'Your HQ access does not include Creative Studio settings.',
+  none: 'No school has an access exception right now.',
+  OFF: 'Off', HQ_CREDITS: 'HQ credits', HON_OWN: 'No credit limit', scheduled: 'Set, starts with the exception',
+  mode: 'Creative Studio', credits: 'Credits HQ gave, left', unlimited: 'No limit', ends: 'Exception ends {date}',
+  programOff: 'Creative Studio is switched off for everyone (Creative credits page). Nothing can be made until it is on.',
+  grantLink: 'Give credits', ownerOnly: 'Only the HQ owner can change this.',
+  setOpen_HQ_CREDITS: 'Use HQ credits', setOpen_HON_OWN: 'No credit limit (HON\'s own school)', setOpen_OFF: 'Turn off',
+  setTitle_HQ_CREDITS: 'Use HQ credits at {school}', setTitle_HON_OWN: 'No credit limit at {school}', setTitle_OFF: 'Turn off Creative Studio at {school}',
+  note_HQ_CREDITS: 'The school spends only credits HQ gives it. Give credits on the Creative credits page.',
+  note_HON_OWN: 'Only for a school HON owns. Every image and video still counts toward the daily limits.',
+  note_OFF: 'The school stops making images, videos and avatars at once. Credits it was given stay in its wallet.',
+  reason: 'Reason', reasonHelp: '10 to 500 characters. Saved in the audit record.', save: 'Save', cancel: 'Cancel',
+  sending: 'Sending… keep this tab open.', done: 'Saved. The list was read again.',
+  unknown: 'We could not confirm whether this went through. Try again sends the same request; it never applies twice.', tryAgain: 'Try again',
+  changed: 'This school changed since it was read (or its exception ended), so nothing was done. The list was read again.',
+  notAllowed: 'Only the HQ owner can do this. Nothing was changed.', invalid: 'This was not accepted. Check the details and try again.',
+  localInvalid: 'Give a reason of 10 to 500 characters.',
+};
+type Key = keyof typeof en;
+const ko: Record<Key, string> = {
+  title: '무료 접근 도장의 크리에이티브 스튜디오',
+  intro: '접근 예외 중인 도장은 HQ 소유자가 여기서 켜지 않으면 이미지, 동영상, 아바타를 만들 수 없습니다. "HQ 크레딧"은 HQ가 결제 없이 준 크리에이티브 크레딧만 쓰게 하며 0이 되면 멈춥니다. "크레딧 한도 없음"은 HON 소유 도장용입니다. 제공업체별 일일 달러 한도와 도장별 일일 개수 한도는 그대로 적용됩니다.',
+  loading: '무료 접근 도장을 읽는 중…', unavailable: '무료 접근 도장을 읽거나 확인할 수 없습니다. 아무것도 표시되지 않습니다.', denied: 'HQ 권한에 크리에이티브 스튜디오 설정이 포함되어 있지 않습니다.',
+  none: '지금 접근 예외 중인 도장이 없습니다.',
+  OFF: '꺼짐', HQ_CREDITS: 'HQ 크레딧', HON_OWN: '크레딧 한도 없음', scheduled: '설정됨, 예외 시작 시 적용',
+  mode: '크리에이티브 스튜디오', credits: 'HQ가 준 크레딧 잔여', unlimited: '한도 없음', ends: '예외 종료 {date}',
+  programOff: '크리에이티브 스튜디오가 모두에게 꺼져 있습니다(크리에이티브 크레딧 페이지). 켜기 전에는 아무것도 만들 수 없습니다.',
+  grantLink: '크레딧 주기', ownerOnly: 'HQ 소유자만 바꿀 수 있습니다.',
+  setOpen_HQ_CREDITS: 'HQ 크레딧 사용', setOpen_HON_OWN: '크레딧 한도 없음 (HON 소유 도장)', setOpen_OFF: '끄기',
+  setTitle_HQ_CREDITS: '{school}: HQ 크레딧 사용', setTitle_HON_OWN: '{school}: 크레딧 한도 없음', setTitle_OFF: '{school}의 크리에이티브 스튜디오 끄기',
+  note_HQ_CREDITS: '도장은 HQ가 준 크레딧만 씁니다. 크리에이티브 크레딧 페이지에서 크레딧을 주세요.',
+  note_HON_OWN: 'HON이 소유한 도장에만 쓰세요. 모든 이미지와 동영상은 일일 한도에 계속 포함됩니다.',
+  note_OFF: '도장은 이미지, 동영상, 아바타 만들기를 즉시 멈춥니다. 받은 크레딧은 지갑에 남습니다.',
+  reason: '사유', reasonHelp: '10~500자. 감사 기록에 저장됩니다.', save: '저장', cancel: '취소',
+  sending: '보내는 중… 이 탭을 열어 두세요.', done: '저장했습니다. 목록을 다시 읽었습니다.',
+  unknown: '처리되었는지 확인할 수 없습니다. 다시 시도하면 같은 요청을 보내며 두 번 적용되지 않습니다.', tryAgain: '다시 시도',
+  changed: '읽은 뒤 이 도장이 바뀌었거나 예외가 끝나 아무것도 하지 않았습니다. 목록을 다시 읽었습니다.',
+  notAllowed: 'HQ 소유자만 할 수 있습니다. 바뀐 것은 없습니다.', invalid: '받아들여지지 않았습니다. 세부 정보를 확인하고 다시 시도하세요.',
+  localInvalid: '10~500자의 사유를 입력하세요.',
+};
+const es: Record<Key, string> = {
+  title: 'Creative Studio en escuelas con acceso gratuito',
+  intro: 'Una escuela con una excepción de acceso no puede crear imágenes, videos ni avatares a menos que el dueño de HQ lo active aquí. "Créditos de HQ" deja que la escuela gaste solo los créditos creativos que HQ le da, sin pago, y se detiene en cero. "Sin límite de créditos" es para la escuela propia de HON. Los límites diarios en dólares por proveedor y los conteos diarios por escuela siguen aplicando.',
+  loading: 'Leyendo escuelas con acceso gratuito…', unavailable: 'No se pudieron leer ni comprobar las escuelas con acceso gratuito. No se muestra nada.', denied: 'Tu acceso de HQ no incluye la configuración de Creative Studio.',
+  none: 'Ninguna escuela tiene una excepción de acceso ahora.',
+  OFF: 'Desactivado', HQ_CREDITS: 'Créditos de HQ', HON_OWN: 'Sin límite de créditos', scheduled: 'Fijado, empieza con la excepción',
+  mode: 'Creative Studio', credits: 'Créditos de HQ restantes', unlimited: 'Sin límite', ends: 'La excepción termina el {date}',
+  programOff: 'Creative Studio está desactivado para todos (página de créditos creativos). No se puede crear nada hasta activarlo.',
+  grantLink: 'Dar créditos', ownerOnly: 'Solo el dueño de HQ puede cambiar esto.',
+  setOpen_HQ_CREDITS: 'Usar créditos de HQ', setOpen_HON_OWN: 'Sin límite de créditos (escuela propia de HON)', setOpen_OFF: 'Desactivar',
+  setTitle_HQ_CREDITS: 'Usar créditos de HQ en {school}', setTitle_HON_OWN: 'Sin límite de créditos en {school}', setTitle_OFF: 'Desactivar Creative Studio en {school}',
+  note_HQ_CREDITS: 'La escuela gasta solo los créditos que HQ le da. Da créditos en la página de créditos creativos.',
+  note_HON_OWN: 'Solo para una escuela que HON posee. Cada imagen y video sigue contando para los límites diarios.',
+  note_OFF: 'La escuela deja de crear imágenes, videos y avatares al instante. Los créditos que recibió se quedan en su billetera.',
+  reason: 'Motivo', reasonHelp: 'De 10 a 500 caracteres. Se guarda en el registro de auditoría.', save: 'Guardar', cancel: 'Cancelar',
+  sending: 'Enviando… mantén esta pestaña abierta.', done: 'Guardado. La lista se volvió a leer.',
+  unknown: 'No pudimos confirmar si se realizó. Reintentar envía la misma solicitud; nunca se aplica dos veces.', tryAgain: 'Reintentar',
+  changed: 'Esta escuela cambió desde que se leyó (o su excepción terminó), así que no se hizo nada. La lista se volvió a leer.',
+  notAllowed: 'Solo el dueño de HQ puede hacer esto. No se cambió nada.', invalid: 'No se aceptó. Revisa los datos e inténtalo de nuevo.',
+  localInvalid: 'Indica un motivo de 10 a 500 caracteres.',
+};
+export type CreativeFreeKey = Key;
+export function creativeFreeText(language: string, key: Key, vars: Record<string, string> = {}): string {
+  const text = (language === 'ko' ? ko : language === 'es' ? es : en)[key];
+  return text.replace(/\{(\w+)\}/g, (_, name: string) => vars[name] ?? '');
+}
