@@ -35,6 +35,10 @@ const en = {
   tm_photo: 'Hero photo (optional)', tm_photoPicked: 'Using {name}.', tm_photoRemove: 'Remove photo',
   tm_photoError: 'HON could not use that picture. Choose a JPG, PNG or WebP photo at least 200 pixels wide and tall.',
   tm_photoNote: 'The photo goes inside the theme file and shows as soon as the theme is installed. A wide photo works best. You can replace it later in Shopify’s Customize screen.',
+  tm_tex: '3D color pictures (optional)', tm_texProduct: 'Product page link', tm_texColor: 'Color name', tm_texRemove: 'Remove',
+  tm_texError: 'HON could not use one of those pictures. Choose JPG, PNG or WebP pictures at least 200 pixels wide and tall.',
+  tm_texMissing: 'Each picture needs its own product and color before you can download.',
+  tm_texNote: 'A color picture re-colors the 3D model when a shopper taps that color. For each picture, paste the product’s page link from your store and type the color exactly as Shopify shows it. Pictures already named like tex-product-color.jpg are matched for you. They are added to the theme file on this device and are not sent to HON.',
   tp_kicker: 'New drop', tp_shipNote: 'Ships to your home', tp_listTitle: 'The drop',
   tm_e_other: 'HON could not build the theme. Try again.',
 };
@@ -75,6 +79,10 @@ const ko: Record<ThemeMakerKey, string> = {
   tm_photo: '히어로 사진 (선택)', tm_photoPicked: '{name} 사용 중.', tm_photoRemove: '사진 제거',
   tm_photoError: 'HON이 이 사진을 사용할 수 없습니다. 가로세로 200픽셀 이상의 JPG, PNG 또는 WebP 사진을 고르세요.',
   tm_photoNote: '사진은 테마 파일 안에 들어가며 테마를 설치하면 바로 표시됩니다. 가로로 넓은 사진이 좋습니다. 나중에 Shopify의 사용자 지정 화면에서 바꿀 수 있습니다.',
+  tm_tex: '3D 색상 그림 (선택)', tm_texProduct: '상품 페이지 링크', tm_texColor: '색상 이름', tm_texRemove: '제거',
+  tm_texError: 'HON이 그림 중 하나를 사용할 수 없습니다. 가로세로 200픽셀 이상의 JPG, PNG 또는 WebP 그림을 고르세요.',
+  tm_texMissing: '내려받기 전에 그림마다 서로 다른 상품과 색상을 입력해야 합니다.',
+  tm_texNote: '색상 그림은 고객이 그 색상을 누르면 3D 모델의 색을 바꿉니다. 그림마다 스토어의 상품 페이지 링크를 붙여 넣고 색상 이름을 Shopify에 표시된 그대로 입력하세요. tex-상품-색상.jpg 형식으로 이름이 붙은 그림은 자동으로 연결됩니다. 그림은 이 기기에서 테마 파일에 추가되며 HON으로 전송되지 않습니다.',
   tp_kicker: 'New drop', tp_shipNote: 'Ships to your home', tp_listTitle: 'The drop',
   tm_e_other: 'HON이 테마를 만들지 못했습니다. 다시 시도하세요.',
 };
@@ -114,6 +122,10 @@ const es: Record<ThemeMakerKey, string> = {
   tm_photo: 'Foto principal (opcional)', tm_photoPicked: 'Usando {name}.', tm_photoRemove: 'Quitar foto',
   tm_photoError: 'HON no pudo usar esa imagen. Elija una foto JPG, PNG o WebP de al menos 200 píxeles de ancho y alto.',
   tm_photoNote: 'La foto va dentro del archivo del tema y aparece en cuanto se instala el tema. Una foto ancha funciona mejor. Puede cambiarla después en la pantalla Personalizar de Shopify.',
+  tm_tex: 'Imágenes de color 3D (opcional)', tm_texProduct: 'Enlace de la página del producto', tm_texColor: 'Nombre del color', tm_texRemove: 'Quitar',
+  tm_texError: 'HON no pudo usar una de esas imágenes. Elija imágenes JPG, PNG o WebP de al menos 200 píxeles de ancho y alto.',
+  tm_texMissing: 'Cada imagen necesita su propio producto y color antes de descargar.',
+  tm_texNote: 'Una imagen de color cambia el color del modelo 3D cuando el cliente toca ese color. Para cada imagen, pegue el enlace de la página del producto de su tienda y escriba el color tal como lo muestra Shopify. Las imágenes que ya se llaman tex-producto-color.jpg se asignan solas. Se añaden al archivo del tema en este dispositivo y no se envían a HON.',
   tp_kicker: 'New drop', tp_shipNote: 'Ships to your home', tp_listTitle: 'The drop',
   tm_e_other: 'HON no pudo crear el tema. Inténtelo de nuevo.',
 };

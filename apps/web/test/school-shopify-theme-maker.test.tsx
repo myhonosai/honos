@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ShopifyConnection, ShopifyOverview, ShopifyStorefront, ShopifyThemeFile } from '@hon/contracts';
 import { ShopifyError, shopifyApi } from '../src/components/school-shopify/http';
-import { prepareHeroPhoto, saveThemeFile } from '../src/components/school-shopify/theme-maker';
+import { prepareHeroPhoto, prepareTexture, saveThemeFile, ThemeMaker, themeTexturePath, type ThemeTexture } from '../src/components/school-shopify/theme-maker';
+import { addFilesToZip, crc32, themeProductHandle, themeTextureName } from '../src/components/school-shopify/theme-zip-add';
 import { ThemePreview, themeAccentIsLight, themeMainColor } from '../src/components/school-shopify/theme-preview';
 import { themeMakerText } from '../src/components/school-shopify/theme-maker-copy';
 import { ShopifyView, type ShopifyViewProps } from '../src/components/school-shopify/view';
@@ -96,12 +97,14 @@ it('saves the zip through a temporary link and reports a browser that cannot', (
   vi.stubGlobal('document', { createElement: () => a, body: { appendChild: vi.fn() } });
   const made: Blob[] = [];
   vi.stubGlobal('URL', { createObjectURL: (b: Blob) => { made.push(b); return 'blob:theme'; }, revokeObjectURL: vi.fn() });
-  expect(saveThemeFile(file())).toBe(true);
+  expect(saveThemeFile(file())).toBe(atob(ZIP).length);
   expect(clicked).toEqual([{ href: 'blob:theme', download: 'hon-pro-shop-theme.zip' }]);
   expect(made[0]!.type).toBe('application/zip');
   expect(made[0]!.size).toBe(atob(ZIP).length);
   vi.stubGlobal('document', { createElement: () => { throw new Error('no dom'); } });
-  expect(saveThemeFile(file())).toBe(false);
+  expect(saveThemeFile(file())).toBe(0);
+  // A picture that cannot be added safely stops the save instead of saving a theme without it.
+  expect(saveThemeFile(file(), [{ name: 'assets/evil.liquid', bytes: new Uint8Array([1]) }])).toBe(0);
 });
 
 it('previews the home page with the chosen colors, text and sections, and says it is a picture with sample products', () => {
@@ -171,4 +174,79 @@ it('makes a picked photo ready in the browser, stepping the quality down until i
   expect(await prepareHeroPhoto(file('image/jpeg'))).toBeNull();
   vi.stubGlobal('createImageBitmap', async () => { throw new Error('not a picture'); });
   expect(await prepareHeroPhoto(file('image/jpeg'))).toBeNull();
+});
+
+// TM4a: 3D color pictures are added to the zip in the browser; they are never sent to HON.
+const unzipNames = (zip: Uint8Array): string[] => {
+  const v = new DataView(zip.buffer, zip.byteOffset, zip.byteLength), end = zip.length - 22, names: string[] = [];
+  expect(v.getUint32(end, true)).toBe(0x06054b50);
+  const count = v.getUint16(end + 10, true);
+  expect(v.getUint32(end + 16, true) + v.getUint32(end + 12, true)).toBe(end);
+  for (let at = v.getUint32(end + 16, true), i = 0; i < count; i++) {
+    expect(v.getUint32(at, true)).toBe(0x02014b50);
+    const n = v.getUint16(at + 28, true), local = v.getUint32(at + 42, true), name = new TextDecoder().decode(zip.subarray(at + 46, at + 46 + n));
+    // The entry points at a local header that carries the same name, checksum and size.
+    expect(v.getUint32(local, true)).toBe(0x04034b50);
+    expect(new TextDecoder().decode(zip.subarray(local + 30, local + 30 + n))).toBe(name);
+    const size = v.getUint32(at + 20, true);
+    if (v.getUint16(at + 10, true) === 0) expect(crc32(zip.subarray(local + 30 + n, local + 30 + n + size))).toBe(v.getUint32(at + 16, true));
+    names.push(name); at += 46 + n + v.getUint16(at + 30, true) + v.getUint16(at + 32, true);
+  }
+  return names;
+};
+it('adds 3D color pictures to the zip on the device and refuses anything that is not one', () => {
+  const zip = Uint8Array.from(atob(ZIP), c => c.charCodeAt(0)), jpg = new Uint8Array([0xff, 0xd8, 1, 2, 3, 0xff, 0xd9]);
+  expect(crc32(new TextEncoder().encode('123456789'))).toBe(0xcbf43926);
+  expect(addFilesToZip(zip, [])).toBe(zip);
+  const out = addFilesToZip(zip, [{ name: 'assets/tex-team-jacket-navy-blue.jpg', bytes: jpg }, { name: 'assets/tex-team-jacket-red.jpg', bytes: jpg }])!;
+  expect(unzipNames(out)).toEqual(['a', 'assets/tex-team-jacket-navy-blue.jpg', 'assets/tex-team-jacket-red.jpg']);
+  expect(Array.from(out.subarray(0, 32))).toEqual(Array.from(zip.subarray(0, 32))); // the server's files are untouched
+  expect(unzipNames(addFilesToZip(out, [{ name: 'assets/tex-bag-green.jpg', bytes: jpg }])!)).toHaveLength(4);
+  for (const name of ['assets/evil.liquid', 'tex-a-b.jpg', 'assets/../tex-a-b.jpg', 'assets/tex-A-b.jpg', 'config/tex-a-b.jpg', 'assets/tex-a.jpg'])
+    expect(addFilesToZip(zip, [{ name, bytes: jpg }])).toBeNull();
+  expect(addFilesToZip(out, [{ name: 'assets/tex-team-jacket-red.jpg', bytes: jpg }])).toBeNull(); // already there
+  expect(addFilesToZip(zip, [{ name: 'assets/tex-a-b.jpg', bytes: new Uint8Array(0) }])).toBeNull();
+  expect(addFilesToZip(zip, [{ name: 'assets/tex-a-b.jpg', bytes: new Uint8Array(2_500_001) }])).toBeNull();
+  expect(addFilesToZip(zip.subarray(0, 40), [{ name: 'assets/tex-a-b.jpg', bytes: jpg }])).toBeNull(); // not a whole zip
+  // Names: a pasted product link or a handle, and the color as Shopify shows it.
+  expect(themeProductHandle('https://shop.example/products/team-jacket?variant=1')).toBe('team-jacket');
+  expect(themeTextureName('https://shop.example/collections/all/products/Team-Jacket', 'Navy Blue')).toBe('assets/tex-team-jacket-navy-blue.jpg');
+  expect(themeTextureName('team jacket', 'Café / Crème')).toBe('assets/tex-team-jacket-cafe-creme.jpg');
+  expect(themeTextureName('', 'Red')).toBeNull();
+  expect(themeTextureName('jacket', '  ')).toBeNull();
+  expect(themeTextureName('../../config/settings_data', 'x')).toBe('assets/tex-config-settings-data-x.jpg'); // only ever a file in assets
+});
+
+it('asks which product and color each 3D picture is for, and matches pictures that are already named', async () => {
+  const canvas = { width: 0, height: 0, getContext: () => ({ fillStyle: '', fillRect: vi.fn(), drawImage: vi.fn() }), toDataURL: () => 'data:image/jpeg;base64,/9j/2Q==' };
+  vi.stubGlobal('document', { createElement: () => canvas });
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 4096, height: 2048 }));
+  const named = await prepareTexture({ type: 'image/jpeg', size: 900_000, name: 'tex-Team-Jacket-navy-blue.JPG' } as unknown as File);
+  expect([canvas.width, canvas.height]).toEqual([2048, 1024]);
+  expect(named).toMatchObject({ fixed: 'assets/tex-team-jacket-navy-blue.jpg', label: 'tex-Team-Jacket-navy-blue.JPG' });
+  expect(Array.from(named!.bytes)).toEqual([0xff, 0xd8, 0xff, 0xd9]);
+  const loose = await prepareTexture({ type: 'image/png', size: 900_000, name: 'IMG_0042.png' } as unknown as File);
+  expect(loose!.fixed).toBeNull();
+  expect(themeTexturePath(loose!)).toBeNull();
+  expect(themeTexturePath({ ...loose!, product: 'https://x.example/products/team-jacket', color: 'Red' })).toBe('assets/tex-team-jacket-red.jpg');
+  expect(await prepareTexture({ type: 'image/gif', size: 10, name: 'tex-a-b.jpg' } as unknown as File)).toBeNull();
+
+  const draw = (textures: readonly ThemeTexture[], hero3d = true) => renderToStaticMarkup(<ThemeMaker language="en" storefront={storefront()} shopName="Synthetic Dojo Store" state={null} locked={false}
+    onDownload={() => undefined} initialHero3d={hero3d} initialTextures={textures} />);
+  const ready = draw([named!, { ...loose!, product: 'team-jacket', color: 'Red' }]);
+  expect(ready).toContain('data-theme-maker-texture="assets/tex-team-jacket-navy-blue.jpg"');
+  expect(ready).toContain('data-theme-maker-texture="assets/tex-team-jacket-red.jpg"');
+  expect(ready).not.toContain('data-theme-maker-textures-missing');
+  expect(ready).toContain('not sent to HON');
+  // A picture without a product and color, or two pictures for the same color, holds the download back.
+  for (const html of [draw([loose!]), draw([named!, { ...loose!, product: 'Team Jacket', color: 'navy blue' }])]) {
+    expect(html).toContain('data-theme-maker-textures-missing');
+    expect(html).toMatch(/<button type="submit"[^>]*disabled=""[^>]*data-theme-maker-action="download"/);
+  }
+  // Without the 3D hero the pictures are not asked for and do not hold anything back.
+  const flat = draw([loose!], false);
+  expect(flat).not.toContain('data-theme-maker-textures');
+  expect(flat).not.toMatch(/<button type="submit"[^>]*disabled=""/);
+  expect(themeMakerText('ko', 'tm_tex')).toContain('3D');
+  expect(themeMakerText('es', 'tm_texNote')).toContain('HON');
 });

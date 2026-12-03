@@ -597,4 +597,10 @@ in Shopify admin (Online Store > Themes > Add theme > Upload zip file) needs no 
   markers, a frame header, sides 200 to 4000 px), ships it as `assets/hon-hero-photo.jpg` and sets `shipped_photo: true`.
   The section shows a photo picked in Shopify's Customize first, else the shipped one, else a plain color band. The photo is
   not stored by HON and is ignored with the 3D hero.
-- **Still open.** As in TM2, plus per-color texture images for the 3D model.
+- **3D color pictures.** With the 3D hero on, the owner can add pictures that re-color a model per product color. The hero
+  looks for `assets/tex-{product-handle}-{color-handle}.jpg`. These files are about 1 MB each, so they are not sent to the
+  API: the browser re-draws each as a JPEG (long side at most 2048 px, at most 2.5 MB), and after the server's zip arrives
+  and is verified, `theme-zip-add.ts` appends them as stored entries on the device. Only names matching
+  `assets/tex-<handle>-<handle>.jpg` that are not already in the zip are accepted, at most 40; otherwise nothing is saved.
+  The name comes from a pasted product link (or handle) and the color name, or from a file already named `tex-….jpg`.
+- **Still open.** As in TM2 (the `model-viewer` script source, download throttling).
