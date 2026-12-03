@@ -1,0 +1,184 @@
+{
+  "sections": {
+    "hero": {
+      "type": "image-banner",
+      "blocks": {
+        "heading": {
+          "type": "heading",
+          "settings": {
+            "heading": "Pro Shop",
+            "heading_size": "h0"
+          }
+        },
+        "text": {
+          "type": "text",
+          "settings": {
+            "text": "Uniforms, gear and apparel for our students and families.",
+            "text_style": "body"
+          }
+        },
+        "buttons": {
+          "type": "buttons",
+          "settings": {
+            "button_label_1": "Shop all",
+            "button_link_1": "shopify://collections/all",
+            "button_style_secondary_1": false,
+            "button_label_2": "",
+            "button_link_2": "",
+            "button_style_secondary_2": false
+          }
+        }
+      },
+      "block_order": [
+        "heading",
+        "text",
+        "buttons"
+      ],
+      "settings": {
+        "image_overlay_opacity": 0,
+        "image_height": "medium",
+        "desktop_content_position": "middle-center",
+        "show_text_box": false,
+        "desktop_content_alignment": "center",
+        "color_scheme": "scheme-3",
+        "image_behavior": "none",
+        "mobile_content_alignment": "center",
+        "stack_images_on_mobile": true,
+        "show_text_below": false
+      }
+    },
+    "shipping": {
+      "type": "hon-shipping-info",
+      "blocks": {
+        "s1": {
+          "type": "card",
+          "settings": {
+            "icon": "ship",
+            "title": "Apparel and accessories",
+            "text": "Shipped directly to your home. Allow 1–2 weeks."
+          }
+        },
+        "s2": {
+          "type": "card",
+          "settings": {
+            "icon": "pickup",
+            "title": "Uniforms and sparring gear",
+            "text": "Pick up at the school. About 1 week."
+          }
+        }
+      },
+      "block_order": [
+        "s1",
+        "s2"
+      ],
+      "settings": {}
+    },
+    "tiles": {
+      "type": "hon-tiles",
+      "settings": {
+        "heading": "Shop by category",
+        "subheading": "Choose a collection for each tile in the theme editor.",
+        "style": "square"
+      },
+      "blocks": {
+        "t1": {
+          "type": "tile",
+          "settings": {
+            "label": "Apparel",
+            "count_text": "Shirts and hoodies"
+          }
+        },
+        "t2": {
+          "type": "tile",
+          "settings": {
+            "label": "Uniforms",
+            "count_text": "For class"
+          }
+        },
+        "t3": {
+          "type": "tile",
+          "settings": {
+            "label": "Gear",
+            "count_text": "Sparring and training"
+          }
+        }
+      },
+      "block_order": [
+        "t1",
+        "t2",
+        "t3"
+      ]
+    },
+    "featured": {
+      "type": "featured-collection",
+      "settings": {
+        "title": "Featured products",
+        "heading_size": "h1",
+        "description": "",
+        "show_description": false,
+        "description_style": "body",
+        "collection": "all",
+        "products_to_show": 8,
+        "columns_desktop": 4,
+        "full_width": false,
+        "show_view_all": true,
+        "view_all_style": "solid",
+        "enable_desktop_slider": false,
+        "color_scheme": "scheme-1",
+        "image_ratio": "square",
+        "image_shape": "default",
+        "show_secondary_image": true,
+        "show_vendor": false,
+        "show_rating": false,
+        "quick_add": "none",
+        "columns_mobile": "2",
+        "swipe_on_mobile": false,
+        "padding_top": 44,
+        "padding_bottom": 36
+      }
+    },
+    "band": {
+      "type": "hon-marquee",
+      "settings": {},
+      "blocks": {
+        "m1": {
+          "type": "text",
+          "settings": {
+            "text": "New arrivals"
+          }
+        },
+        "m2": {
+          "type": "text",
+          "settings": {
+            "text": "School gear and apparel"
+          }
+        },
+        "m3": {
+          "type": "text",
+          "settings": {
+            "text": "Made for our students"
+          }
+        },
+        "m4": {
+          "type": "text",
+          "settings": {
+            "text": "Pro Shop"
+          }
+        }
+      },
+      "block_order": [
+        "m1",
+        "m2",
+        "m3",
+        "m4"
+      ]
+    }
+  },
+  "order": [
+    "hero",
+    "shipping",
+    "tiles",
+    "featured",
+    "band"
+  ]
+}
