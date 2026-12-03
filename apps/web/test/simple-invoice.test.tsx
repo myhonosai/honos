@@ -1,9 +1,10 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { verifyInvoiceDetail, type InvoiceDetail } from '@hon/contracts';
 import {
-  addItemRow, buildCreateInput, emptyForm, formTotal, invoiceLines, invoiceMessage, lineTotal, parsePrice, parseQuantity, removeItemRow, updateItemRow, addDays,
+  addItemRow, buildCreateInput, emptyForm, formTotal, invoiceLines, invoiceMessage, lineTotal, parsePrice, parseQuantity, removeItemRow, updateItemRow, addDays, invoiceLabel,
 } from '../src/components/simple-invoice/simple-invoice-model';
 import { SimpleInvoiceError, simpleInvoiceApi, simpleInvoiceErrorFor } from '../src/components/simple-invoice/simple-invoice-http';
 import { InvoiceBuilderView, InvoiceDetailView, InvoicesListView, sendFailureText } from '../src/components/simple-invoice/simple-invoices';
@@ -75,14 +76,14 @@ it('builds the create command (trimmed, blanks left out) or names the first prob
 it('writes the email and the text from the saved invoice, with the parent app link only when the school takes card payments', () => {
   const d = detail();
   const email = invoiceMessage(d, 'EMAIL', 'https://app.example.test/parent/billing');
-  expect(email).toContain(`Here is invoice ${d.number} from Example Dojo.`);
+  expect(email).toContain(`Here is invoice INV-${d.number} from Example Dojo.`);
   expect(email).toContain('- Belt test fee (2 x $5.00): $10.00');
   expect(email).toContain('Balance due: $139.00 by Dec 3, 2026');
   expect(email).toContain('Pay online in the HON parent app: https://app.example.test/parent/billing');
   expect(email).toContain('Other ways to pay:\nCash or check at the front desk');
   expect(email.startsWith('Hi Jordan,')).toBe(true);
   const text = invoiceMessage(d, 'SMS', 'https://app.example.test/parent/billing');
-  expect(text).toBe(`Example Dojo: invoice ${d.number} for $139.00. Balance due $139.00 by Dec 3, 2026. Pay online in the HON parent app: https://app.example.test/parent/billing Other ways to pay: Cash or check at the front desk Questions: 555-0199 · front@example.test`);
+  expect(text).toBe(`Example Dojo: invoice INV-${d.number} for $139.00. Balance due $139.00 by Dec 3, 2026. Pay online in the HON parent app: https://app.example.test/parent/billing Other ways to pay: Cash or check at the front desk Questions: 555-0199 · front@example.test`);
   const offline = invoiceMessage(detail({ howToPay: { inApp: false, otherWays: null } }), 'SMS', 'https://app.example.test/parent/billing');
   expect(offline).not.toContain('parent app');
 });
@@ -150,7 +151,7 @@ it('lists invoices with number, payer, status, due date, total and balance', () 
   const read = { localToday: '2026-11-18', timezone: 'America/Los_Angeles', status: 'ALL' as const, canIssue: true, canRecord: false, nextAfter: null,
     items: [listed(), listed({ invoiceId: id(43), status: 'DRAFT', version: 1, overdue: false }), listed({ invoiceId: id(44), overdue: true })] };
   const html = renderToStaticMarkup(<InvoicesListView list={{ state: 'READY', read: read as never, items: read.items as never }} status="ALL"/>);
-  expect(html).toContain(`#${invoiceId.slice(0, 8).toUpperCase()}`); expect(html).toContain('Jordan Rivera'); expect(html).toContain('$139.00');
+  expect(html).toContain(`INV-${invoiceId.slice(0, 8).toUpperCase()}`); expect(html).not.toContain(`#${invoiceId.slice(0, 8).toUpperCase()}`); expect(html).toContain('Jordan Rivera'); expect(html).toContain('$139.00');
   expect(html).toContain('Draft'); expect(html).toContain('Overdue'); expect(html).toContain('+ New invoice');
   expect(renderToStaticMarkup(<InvoicesListView list={{ state: 'READY', read: { ...read, items: [] } as never, items: [] }} status="ALL"/>)).toContain('Create your first invoice');
 });
@@ -188,4 +189,11 @@ it('explains a refused message in plain words and allows a retry only when the r
     reason: 'Jordan Rivera has not agreed to receive texts from your school, or has no phone number on file. Nothing was sent.' });
   expect(sendFailureText(new ComposeRefusal('ACCESS'), 'EMAIL', null).retry).toBe(false);
   expect(sendFailureText(new ComposeUncertain('x'), 'EMAIL', null).retry).toBe(true);
+});
+
+it('shows invoice numbers as INV- numbers everywhere staff and families see them', () => {
+  expect(invoiceLabel('3A9F0C12')).toBe('INV-3A9F0C12');
+  const source = readFileSync('src/components/simple-invoice/simple-invoices.tsx', 'utf8');
+  expect(source).toContain('Invoice {invoiceLabel(detail.number)}');
+  expect(source).not.toMatch(/#\$\{data\.number\}|Invoice #\{/);
 });

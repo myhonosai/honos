@@ -54,7 +54,7 @@ describe('idle direct-human CRM intake', () => {
   tree = fill(view); submit(tree); await settle(); expect(f).not.toHaveBeenCalled(); tree = confirm(tree, view);
   expect(key).not.toHaveBeenCalled(); submit(tree); submit(tree); await settle(); tree = render(view);
   expect(f).toHaveBeenCalledTimes(1); expect(key).toHaveBeenCalledTimes(1); expect(text(tree)).toContain('Lead added.');
-  expect(text(tree)).not.toContain('ari@example.test'); expect(button(tree, 'Prepare CRM-only close')).toBeUndefined(); expect(elements(tree).filter(e => e.type === 'a')).toHaveLength(0);
+  expect(text(tree)).not.toContain('ari@example.test'); expect(button(tree, 'Mark won or lost')).toBeUndefined(); expect(elements(tree).filter(e => e.type === 'a')).toHaveLength(0);
   submit(tree); await settle(); expect(f).toHaveBeenCalledTimes(1); expect(button(tree, 'Try again')).toBeUndefined();
  });
  it('retains only an uncertain exact body/key, performs no automatic retry, and clears it/confirmation/receipt on editing', async () => {
@@ -87,10 +87,10 @@ describe('idle direct-human CRM intake', () => {
   let tree = render(view); const panel = () => elements(tree).find(e => e.type === CrmLeadCreatePanel)!;
   expect(f).not.toHaveBeenCalled(); const initialKey = panel().key; submit(tree); await settle(); tree = render(view);
   const loaded = hooks.values[3]; panel().props.onStarted(); tree = render(view);
-  expect(hooks.values[3]).toBe(loaded); expect(text(tree)).toContain('1 lead'); expect(button(tree, 'Prepare CRM-only close')!.props.disabled).toBe(true); expect(elements(tree).some(e => e.type === CrmLeadClosePanel)).toBe(false); expect(f).toHaveBeenCalledTimes(1);
-  const beforeReload = panel().key; submit(tree); await settle(); tree = render(view); expect(panel().key).not.toBe(beforeReload); expect(panel().key).not.toBe(initialKey); expect(button(tree, 'Prepare CRM-only close')!.props.disabled).toBe(false);
-  button(tree, 'Prepare CRM-only close')!.props.onClick(); tree = render(view); const oldClose = elements(tree).find(e => e.type === CrmLeadClosePanel)!;
-  elements(tree).find(e => e.type === 'input')!.props.onChange({ target: { value: school } }); tree = render(view); expect(text(tree)).toContain('No list loaded yet.'); expect(button(tree, 'Prepare CRM-only close')).toBeUndefined();
+  expect(hooks.values[3]).toBe(loaded); expect(text(tree)).toContain('1 lead'); expect(button(tree, 'Mark won or lost')!.props.disabled).toBe(true); expect(elements(tree).some(e => e.type === CrmLeadClosePanel)).toBe(false); expect(f).toHaveBeenCalledTimes(1);
+  const beforeReload = panel().key; submit(tree); await settle(); tree = render(view); expect(panel().key).not.toBe(beforeReload); expect(panel().key).not.toBe(initialKey); expect(button(tree, 'Mark won or lost')!.props.disabled).toBe(false);
+  button(tree, 'Mark won or lost')!.props.onClick(); tree = render(view); const oldClose = elements(tree).find(e => e.type === CrmLeadClosePanel)!;
+  elements(tree).find(e => e.type === 'input')!.props.onChange({ target: { value: school } }); tree = render(view); expect(text(tree)).toContain('No list loaded yet.'); expect(button(tree, 'Mark won or lost')).toBeUndefined();
   oldClose.props.onBusy(true); tree = render(view); expect(elements(tree).find(e => e.type === 'fieldset')!.props.disabled).toBe(false);
  });
  it('invalidates all local state on pagehide/hidden session view, suppresses stale list results, and keys server renders by session only', async () => {
