@@ -56,6 +56,7 @@ const OPEN_BY_DESIGN={
  'hon.read_my_hq_school_visits(text)':'own HQ school visits (0696): the signed-in person sees only their own live HQ visits (an empty list for anyone else, school owners included), read only, grants nothing; the school banner needs it, and every school page still decides access itself',
  'hon.read_school_language_default(text,uuid)':'interface setting; grants nothing',
  'hon.submit_public_form(text,jsonb,text)':'public intake route (owner: keep public routes available); B6B decides suspended-school intake',
+ 'hon.submit_public_form_with_client(text,jsonb,text,jsonb)':'public lead form submit with the submitter IP and browser for text consent proof (0727): only sets a transaction-local setting and calls the unchanged submit_public_form, so the same public intake rule applies; B6B decides suspended-school intake',
  'hon.submit_kiosk_handoff(text,text)':'public kiosk route; B6B decides suspended-school behaviour',
  'hon.book_public_school_event(text,jsonb,text)':'public event booking link (0261), same rule as submit_public_form; B6B decides suspended-school intake',
  'hon.cancel_public_school_event_booking(text,jsonb)':'family cancels their own event booking (0261); must keep working for a suspended school',

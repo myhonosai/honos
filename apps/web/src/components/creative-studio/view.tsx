@@ -73,7 +73,7 @@ function WalletCards({ wallet, language, t, number }: { wallet: StudioWallet; la
     <article className={styles.card} aria-labelledby="creative-credits-title">
       <h2 id="creative-credits-title">{t('creditsTitle')}</h2>
       <dl className={styles.stats}>
-        <div><dt>{t('available')}</dt><dd data-testid="creative-available">{number(wallet.available)}</dd></div>
+        <div><dt>{t('available')}</dt><dd data-testid="creative-available">{wallet.unlimited ? t('noLimit') : number(wallet.available)}</dd></div>
         <div><dt>{t('held')}</dt><dd>{number(wallet.held)}</dd></div>
         <div><dt>{t('monthly')}</dt><dd>{number(wallet.monthlyIncluded)}</dd></div>
       </dl>
