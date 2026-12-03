@@ -12,7 +12,7 @@ const { HonIdentityGuard } = require('../dist/foundation/hon-identity.guard.js')
 const { RuntimeDatabaseService } = require('../dist/foundation/runtime-database.service.js');
 const contracts = require('@hon/contracts');
 
-// 0726 HQ California sales tax: a closed report whose lines carry tax only for California addresses, and an HQ-owner rate
+// 0725 HQ California sales tax: a closed report whose lines carry tax only for California addresses, and an HQ-owner rate
 // add that forwards only the verified subject, the checked input and the idempotency key.
 const T = '2027-02-10T18:00:00.000Z', ID = '11111111-2222-4333-8444-555555555555';
 const rate = (patch = {}) => ({ id: ID, matchKind: 'STATEWIDE', matchValue: 'CA', label: 'California statewide base rate', ratePpm: 72500,

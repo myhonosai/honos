@@ -8122,8 +8122,33 @@ BEGIN
   END LOOP;
 END $$;
 -- End HQ creative avatars exact verification.
+-- HQ creative digital twins exact verification (0724): three private forced-RLS tables the runtime cannot touch, four
+-- runtime entry points, private helpers not runnable by it.
+DO $$ DECLARE f text; t text;
+  entry text[]:=ARRAY['hon.save_hq_creative_twin(text,jsonb,text,text,uuid)','hon.read_hq_creative_twins(text)',
+    'hon.read_hq_creative_twin_media(text,uuid,text)','hon.delete_hq_creative_twin(text,uuid)'];
+  closed text[]:=ARRAY['hon.hq_creative_twin_voice_ok(bytea)','hon.guard_hq_creative_twin_media()','hon.hq_creative_twin_live(uuid)',
+    'hon.hq_creative_twin_json(hon.hq_creative_twin_consents,uuid)'];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['hon.hq_creative_twin_consents','hon.hq_creative_twin_media','hon.hq_creative_twin_withdrawals'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=t::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=t::regclass)
+      OR has_table_privilege('hon_runtime',t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN
+      RAISE EXCEPTION 'Unsafe HQ creative twin table posture: %',t; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY entry LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)) THEN
+      RAISE EXCEPTION 'Unsafe HQ creative twin function: %',f; END IF;
+    IF NOT has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN RAISE EXCEPTION 'HQ creative twin entry not runnable: %',f; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY closed LOOP
+    IF has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN RAISE EXCEPTION 'HQ creative twin helper runnable by runtime: %',f; END IF;
+  END LOOP;
+END $$;
+-- End HQ creative digital twins exact verification.
 
--- HQ California sales tax exact verification (0726): two private forced-RLS tables the runtime cannot touch, two runtime
+-- HQ California sales tax exact verification (0725): two private forced-RLS tables the runtime cannot touch, two runtime
 -- entry points, private helpers not runnable by it.
 DO $$ DECLARE f text; t text;
   entry text[]:=ARRAY['hon.read_hq_ca_sales_tax(text,text,integer)','hon.add_hq_ca_tax_rate(text,jsonb,uuid)'];

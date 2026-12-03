@@ -3,7 +3,7 @@ import { SAAS_COMMANDS, HQ_CA_TAX_MONTHS_MAX, saasUuid, validateHqCaSalesTaxRepo
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
 /**
- * HQ California sales tax (0726). The report is one plain same-origin GET; adding a rate is one human command with an
+ * HQ California sales tax (0725). The report is one plain same-origin GET; adding a rate is one human command with an
  * idempotency key. The database decides who may read (HQ owner or hq.billing.manage) and who may add (HQ owner) every time.
  */
 export type TaxErrorKind =

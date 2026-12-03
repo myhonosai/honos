@@ -285,7 +285,7 @@ const SAAS_BILLING_CALLS = {
   readHqSchoolsNeedingAttention: { sql: 'SELECT hon.read_hq_schools_needing_attention($1,$2::integer) AS data', arity: 2, readOnly: true },
   // B-HQ-3 (0326): read-only HQ business numbers (list-price MRR, paying schools, sign-ups and trials per UTC month).
   readHqBusinessNumbers: { sql: 'SELECT hon.read_hq_business_numbers($1,$2::integer) AS data', arity: 2, readOnly: true },
-  // 0726: HQ California sales tax report (read only) and the HQ-owner rate add.
+  // 0725: HQ California sales tax report (read only) and the HQ-owner rate add.
   readHqCaSalesTax: { sql: 'SELECT hon.read_hq_ca_sales_tax($1,$2,$3::integer) AS data', arity: 3, readOnly: true },
   addHqCaTaxRate: { sql: 'SELECT hon.add_hq_ca_tax_rate($1,$2::jsonb,$3::uuid) AS data', arity: 3, readOnly: false },
   // B-HQ-2 (0232): HQ support records. Reads are read-only; the three commands write only support rows.
@@ -375,6 +375,10 @@ const SAAS_BILLING_CALLS = {
   readHqCreativeAvatar: { sql: 'SELECT hon.read_hq_creative_avatar($1,$2::uuid) AS data', arity: 2, readOnly: true },
   createHqCreativeAvatar: { sql: 'SELECT hon.create_hq_creative_avatar($1,$2::jsonb,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
   createHqCreativeAvatarVideo: { sql: 'SELECT hon.create_hq_creative_avatar_video($1,$2::jsonb,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
+  readHqCreativeTwins: { sql: 'SELECT hon.read_hq_creative_twins($1) AS data', arity: 1, readOnly: true },
+  readHqCreativeTwinMedia: { sql: 'SELECT hon.read_hq_creative_twin_media($1,$2::uuid,$3) AS data', arity: 3, readOnly: true },
+  saveHqCreativeTwin: { sql: 'SELECT hon.save_hq_creative_twin($1,$2::jsonb,$3,$4,$5::uuid) AS data', arity: 5, readOnly: false },
+  deleteHqCreativeTwin: { sql: 'SELECT hon.delete_hq_creative_twin($1,$2::uuid) AS data', arity: 2, readOnly: false },
   // 0678 HQ Creative designs.
   readHqCreativeDesigns: { sql: 'SELECT hon.read_hq_creative_designs($1,$2::jsonb) AS data', arity: 2, readOnly: true },
   readHqCreativeDesign: { sql: 'SELECT hon.read_hq_creative_design($1,$2::jsonb) AS data', arity: 2, readOnly: true },

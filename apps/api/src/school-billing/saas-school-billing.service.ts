@@ -88,7 +88,7 @@ export class SaasSchoolBillingService {
     if (view.monthsRequested !== q.months) throw new ServiceUnavailableException({ code: 'SAAS_UNAVAILABLE' });
     return view;
   }
-  /** 0726: California sales tax report (Pacific months) and the HQ-owner rate add. Nothing is charged or filed. */
+  /** 0725: California sales tax report (Pacific months) and the HQ-owner rate add. Nothing is charged or filed. */
   async readHqCaSalesTax(subject: string, query: unknown) {
     const q = parse(() => validateHqCaTaxQuery(query));
     const view = await this.billing.call('readHqCaSalesTax', [subject, q.from, String(q.months)], validateHqCaSalesTaxReport);

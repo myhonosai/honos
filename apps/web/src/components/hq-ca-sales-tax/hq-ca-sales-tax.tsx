@@ -65,7 +65,7 @@ function download(csv: string, name: string) {
 }
 
 /**
- * HQ California sales tax (0726). Reads one period at a time; a session end hides the report and retires the read. The
+ * HQ California sales tax (0725). Reads one period at a time; a session end hides the report and retires the read. The
  * HQ owner adds rates; the server decides who may read and who may add every time.
  */
 export function HqCaSalesTaxPage({ api = taxApi }: { api?: TaxApi }): React.ReactElement {

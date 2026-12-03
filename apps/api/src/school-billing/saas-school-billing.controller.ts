@@ -77,7 +77,7 @@ export class HqBusinessNumbersController {
 }
 
 /**
- * 0726 HQ California sales tax: where each paying school is, California taxable sales and the tax both ways (on top of the
+ * 0725 HQ California sales tax: where each paying school is, California taxable sales and the tax both ways (on top of the
  * price or included in it) per Pacific month and quarter; the HQ owner adds California rate rows. Nothing is charged or filed.
  */
 @Controller('hq/saas/ca-sales-tax')

@@ -2,7 +2,7 @@ import { CHAMPIONS_OWNER_ROLE, CHAMPIONS_RUNTIME_ROLE, championsProofTargets, ve
 import pg from 'pg';
 import assert from 'node:assert/strict';
 import { randomUUID, randomBytes } from 'node:crypto';
-// HQ California sales tax (0726) proof, TEST MODE, disposable database only. It proves: only an HQ owner or an HQ operator
+// HQ California sales tax (0725) proof, TEST MODE, disposable database only. It proves: only an HQ owner or an HQ operator
 // with hq.billing.manage reads the report, and only the HQ owner adds rates (replay, key reuse, duplicate rate, bad input);
 // the runtime holds the two entry points and no table access; the statewide base rate is seeded; tables are append-only;
 // payments and provider refunds land in their Pacific month; the address version in force at the sale decides the place;

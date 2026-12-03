@@ -1,4 +1,4 @@
-# HQ California sales tax report (migration 0726)
+# HQ California sales tax report (migration 0725)
 
 Owner request (David, 2026-12-03): CDTFA notice — from **January 1, 2027** California sales and use tax applies to
 prewritten software, including SaaS (SB 122, signed 2026-06-29; CDTFA emergency regulations still being drafted). HON OS is

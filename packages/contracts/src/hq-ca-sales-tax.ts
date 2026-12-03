@@ -1,4 +1,4 @@
-// HQ California sales tax report (migration 0726, docs/architecture/HQ_CA_SALES_TAX.md). From 2027-01-01 California taxes
+// HQ California sales tax report (migration 0725, docs/architecture/HQ_CA_SALES_TAX.md). From 2027-01-01 California taxes
 // SaaS (SB 122). One HQ read of verified HON OS payments and provider refunds by Pacific month, with each school's address,
 // the taxable share, the California rate in force and the tax both ways (added on top of the price, or included in it), and
 // one HQ-owner command to add a rate row. Nothing is charged, invoiced or filed. Not tax advice.

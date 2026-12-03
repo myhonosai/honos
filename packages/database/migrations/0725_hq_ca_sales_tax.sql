@@ -1,6 +1,6 @@
 BEGIN;
 
--- 0726 HQ California sales tax report (coordinator-allocated 2026-12-03). Spec: docs/architecture/HQ_CA_SALES_TAX.md.
+-- 0725 HQ California sales tax report (coordinator-allocated 2026-12-03). Spec: docs/architecture/HQ_CA_SALES_TAX.md.
 -- Owner request (David, 2026-12-03): CDTFA notice, California sales and use tax applies to SaaS from 2027-01-01 (SB 122).
 -- HQ needs where each purchasing school is located and what HON must report on its California return.
 --   * One HQ read: verified HON OS paid periods and provider refunds in a range of Pacific calendar months, with each
