@@ -49,6 +49,17 @@ export function publicClientAddress(header: string | string[] | undefined, hops:
   }
   return null;
 }
+/**
+ * TX1 (0728): the full client address for the text consent proof (an IPv6 address is kept whole, not as its /64), read at
+ * the same trusted position as publicClientAddress. Null when it cannot be known.
+ */
+export function publicClientEvidenceAddress(header: string | string[] | undefined, hops: number | null): string | null {
+  if (hops === null || typeof header !== 'string' || header.length > 2048) return null;
+  const parts = header.split(',').map(part => part.trim());
+  const entry = parts.length >= hops ? parts[parts.length - hops] : undefined;
+  if (!entry || !isIP(entry)) return null;
+  return /^::ffff:\d+\.\d+\.\d+\.\d+$/i.test(entry) ? entry.slice(7) : entry;
+}
 function expand(address: string): string[] | null {
   const [head, tail, extra] = address.toLowerCase().split('::');
   if (extra !== undefined) return null;

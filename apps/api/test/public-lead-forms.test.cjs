@@ -18,7 +18,8 @@ const context = (patch={}) => ({...scope,externalSubject:'verified',principalTyp
 const config = (patch={}) => ({expectedVersion:0,title:'School enquiries',description:'Enquiry only',optionalFields:['ageBand'],pipelineId:randomUUID(),pipelineStageId:randomUUID(),campaignId:null,...patch});
 const body = (patch={}) => ({name:'PRIVATE_NAME',email:'private@example.test',mobile:'',interest:'Private interest',source:'Referral',website:'',acknowledged:false,ageBand:'ADULT',...patch});
 const base4 = {publicId,title:'School enquiries',description:'Enquiry only',optionalFields:['ageBand']};
-const published = {...base4,schoolName:'Tiger Dojo'};
+const textConsent = {version:'TX1-2026-12-03',service:'I agree to receive text messages from Tiger Dojo about my enquiry. Reply HELP for help, STOP to opt out.',marketing:'I agree to receive marketing text messages from Tiger Dojo about offers. Reply HELP for help, STOP to opt out.',privacyUrl:`/forms/${publicId}/privacy`,termsUrl:`/forms/${publicId}/terms`};
+const published = {...base4,schoolName:'Tiger Dojo',textConsent};
 const staffForm = {id,...base4,version:1,status:'DRAFT',pipelineId:randomUUID(),pipelineStageId:randomUUID(),campaignId:null,acceptedCount:0,updatedAt:'2026-10-01T00:00:00.000Z'};
 const status = n => e => e.getStatus?.()===n;
 test('intake monitor response is a server-side minimal projection with no identifiers or private configuration',async()=>{
@@ -58,7 +59,9 @@ test('public service returns only generic results and never forwards invalid sch
 test('runtime ingress issues sequential fixed SQL only, rolls back safely and releases each dedicated pool client',async()=>{
  const db=new RuntimeDatabaseService(),calls=[];let broken=false,released=0;
  db.assertRuntimePosture=async()=>{};db.getPool=()=>({connect:async()=>({query:async(sql,args)=>{calls.push([sql,args]);if(broken&&sql.startsWith('SELECT hon.submit'))throw Error('private');return {rows:[{result:'ACCEPTED'}]};},release:()=>released++})});
- assert.equal(await db.submitPublishedLeadForm(publicId,body(),randomUUID()),'ACCEPTED');assert.deepEqual(calls.map(c=>c[0]),['BEGIN',"SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'",'SELECT hon.submit_public_form($1,$2::jsonb,$3) result','COMMIT']);assert.equal(released,1);
+ assert.equal(await db.submitPublishedLeadForm(publicId,body(),randomUUID()),'ACCEPTED');assert.deepEqual(calls.map(c=>c[0]),['BEGIN',"SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0",'SELECT hon.submit_public_form_with_client($1,$2::jsonb,$3,$4::jsonb) result','COMMIT']);assert.equal(released,1);
+ assert.equal(calls[2][1][3],JSON.stringify({ip:null,userAgent:null}),'no client facts unless the controller passes them');
+ calls.length=0;await db.submitPublishedLeadForm(publicId,body(),randomUUID(),{ip:'203.0.113.7',userAgent:'Browser/1'});assert.equal(calls[2][1][3],JSON.stringify({ip:'203.0.113.7',userAgent:'Browser/1'}));released--;
  calls.length=0;broken=true;await assert.rejects(()=>db.submitPublishedLeadForm(publicId,body(),randomUUID()));assert.equal(calls.at(-1)[0],'ROLLBACK');assert.equal(released,2);
 });
 test('staff controller derives exact permissions from verified identity and public guard fails closed on origin/command/revocation metadata',async()=>{
@@ -109,4 +112,29 @@ test('IC1: the lead may tick "Text me" (boolean only); the published form names 
  pub(published);
  for(const schoolName of [undefined,'',' ','x'.repeat(201),'Dojo‮',7])assert.throws(()=>pub({...published,schoolName}));
  assert.throws(()=>pub(base4),'the public read must name the school');assert.throws(()=>pub({...published,extra:'x'}));
+});
+test('TX1: two separate text ticks (booleans) and the wording version; the published form carries exact wording and same-site policy links',()=>{
+ const { validatePublicFormSubmission: sub, validatePublishedLeadForm: pub } = require('@hon/contracts');
+ sub(body({textServiceOptIn:true,textMarketingOptIn:false,textConsentVersion:'TX1-2026-12-03'}),['ageBand']);
+ for(const bad of [{textServiceOptIn:'true'},{textMarketingOptIn:1},{textConsentVersion:7},{textConsentVersion:''},{textConsentVersion:'x'.repeat(41)},{textMarketing:true}])assert.throws(()=>sub(body(bad),['ageBand']),JSON.stringify(bad));
+ pub(published);pub({...published,textConsent:{...textConsent,privacyUrl:'/sites/tiger-dojo/privacy',termsUrl:'/sites/tiger-dojo/terms'}});
+ for(const patch of [{version:'TX0'},{service:'Texts from someone else. STOP HELP'},{marketing:'Tiger Dojo offers'},{privacyUrl:'https://evil.test/privacy'},{privacyUrl:`/forms/${'b'.repeat(48)}/privacy`,termsUrl:`/forms/${'b'.repeat(48)}/terms`},{termsUrl:'/sites/other/terms'},{extra:'x'}])
+  assert.throws(()=>pub({...published,textConsent:{...textConsent,...patch}}),JSON.stringify(patch));
+ assert.throws(()=>pub({...published,textConsent:undefined}));
+});
+test('TX1: the controller hands the submitter IP (trusted proxy position only) and a cleaned browser line to the service',async()=>{
+ const { formSubmitter } = require('../dist/marketing/public-form.controller.js');
+ const { publicClientEvidenceAddress } = require('../dist/schedule/public-client-limit.js');
+ assert.equal(publicClientEvidenceAddress('198.51.100.1, 203.0.113.7, 10.0.0.1',2),'203.0.113.7');
+ assert.equal(publicClientEvidenceAddress('2001:db8::1, 10.0.0.1',2),'2001:db8::1','IPv6 kept whole');
+ assert.equal(publicClientEvidenceAddress('::ffff:203.0.113.7, 10.0.0.1',2),'203.0.113.7');
+ for(const [h,n] of [['203.0.113.7',null],['spoof',1],['203.0.113.7',2],[['203.0.113.7'],1],['x'.repeat(3000),1]])assert.equal(publicClientEvidenceAddress(h,n),null);
+ assert.deepEqual(formSubmitter({'x-forwarded-for':'203.0.113.7, 10.0.0.1','user-agent':'Browser\u0007/1'},{HON_PUBLIC_CLIENT_IP_HOPS:'2'}),{ip:'203.0.113.7',userAgent:'Browser/1'});
+ assert.deepEqual(formSubmitter({'x-forwarded-for':'203.0.113.7'},{}),{ip:null,userAgent:null},'no hops setting: no IP');
+ assert.equal(formSubmitter({'user-agent':'u'.repeat(900)},{}).userAgent.length,400);
+ const seen=[];const controller=new PublishedFormController({submit:async(...args)=>{seen.push(args);return 'accepted';}});
+ const res={status(){return this;},json(){return this;},setHeader(){}};
+ const old=process.env.HON_PUBLIC_CLIENT_IP_HOPS;process.env.HON_PUBLIC_CLIENT_IP_HOPS='1';
+ try{await controller.submit(publicId,body(),'k'.repeat(20),{headers:{'x-forwarded-for':'203.0.113.9','user-agent':'B/2'}},res);}finally{if(old===undefined)delete process.env.HON_PUBLIC_CLIENT_IP_HOPS;else process.env.HON_PUBLIC_CLIENT_IP_HOPS=old;}
+ assert.deepEqual(seen[0][3],{ip:'203.0.113.9',userAgent:'B/2'});
 });

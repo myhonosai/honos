@@ -7,6 +7,12 @@ import type { HonRequest } from '../foundation/hon-identity.service.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 import { CampaignHumanUiGuard } from './campaign-human-ui.guard.js';
 import { PublicFormService } from './public-form.service.js';
+import { publicClientEvidenceAddress, publicClientIpHops } from '../schedule/public-client-limit.js';
+/** TX1 (0728): the browser line for the text consent proof, cleaned and capped; the database cleans it again. */
+export function formSubmitter(headers: Record<string, string | string[] | undefined>, env: Record<string, string | undefined> = process.env): { ip: string | null; userAgent: string | null } {
+  const ua = typeof headers['user-agent'] === 'string' ? headers['user-agent'].replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '').slice(0, 400) : '';
+  return { ip: publicClientEvidenceAddress(headers['x-forwarded-for'], publicClientIpHops(env)), userAgent: ua || null };
+}
 @Injectable()
 export class PublicFormHumanUiGuard extends CampaignHumanUiGuard { protected readonly command: string = 'public-lead-form'; }
 @Controller('marketing/forms')
@@ -47,8 +53,8 @@ export class PublishedFormController {
   @Get(':publicId') @Header('Cache-Control', 'no-store')
   async published(@Param('publicId') id: string) { const data = await this.forms.published(id); if (!data) throw new NotFoundException({ result: 'invalid' }); return { data }; }
   @Post(':publicId/submissions') @Header('Cache-Control', 'no-store')
-  async submit(@Param('publicId') id: string, @Body() input: unknown, @Headers('idempotency-key') key: string, @Res() res: Response) {
-    const result = await this.forms.submit(id,input,key);
+  async submit(@Param('publicId') id: string, @Body() input: unknown, @Headers('idempotency-key') key: string, @Req() req: { headers: Record<string, string | string[] | undefined> }, @Res() res: Response) {
+    const result = await this.forms.submit(id,input,key,formSubmitter(req.headers));
     if (result === 'rate-limited') res.setHeader('Retry-After','3600');
     return res.status(result === 'accepted' ? 202 : result === 'invalid' ? 400 : result === 'rate-limited' ? 429 : 503).json({ result });
   }

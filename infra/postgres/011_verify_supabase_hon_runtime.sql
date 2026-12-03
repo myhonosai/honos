@@ -8122,3 +8122,21 @@ BEGIN
   END LOOP;
 END $$;
 -- End HQ creative avatars exact verification.
+-- Lead form text opt-in exact verification (0728): one runtime entry point, owner-only helpers, the marketing flag only
+-- on lead form text captures.
+DO $$ DECLARE f text; BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid='hon.submit_public_form_with_client(text,jsonb,text,jsonb)'::regprocedure
+      AND p.prosecdef AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)
+      AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE'))) THEN
+    RAISE EXCEPTION 'Unsafe lead form text opt-in entry point'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.lead_form_text_wording(text,text)','hon.lead_form_policy_base(uuid,uuid,text)','hon.lead_form_text_consent(uuid,uuid,text,text)'] LOOP
+    IF EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND (has_function_privilege('hon_runtime',p.oid,'EXECUTE')
+        OR EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee<>p.proowner))) THEN
+      RAISE EXCEPTION 'Lead form text opt-in helper runnable: %',f; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='hon.communication_consent_captures'::regclass AND conname='communication_consent_captures_text_marketing_sms') THEN
+    RAISE EXCEPTION 'Missing lead form text marketing check'; END IF;
+END $$;
+-- End lead form text opt-in exact verification.
