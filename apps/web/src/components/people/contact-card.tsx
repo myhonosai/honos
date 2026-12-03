@@ -4,6 +4,8 @@ import { cardText, codeLabel, type CardKey } from './contact-card-copy';
 import { contactsText } from './contacts-copy';
 import { endBadge } from './contacts-list';
 import { Fold } from './fold';
+import { cardPlanName, rowPlanLabel } from './plan-label';
+import { tableText } from './contacts-table-copy';
 import styles from './people.module.css';
 
 /** The contact card (C2, 0522) as read for the open person. */
@@ -39,7 +41,9 @@ export type FamilyItem = SchoolContactCard['family'] extends infer F ? F extends
 export type CardSlots = Readonly<{ membershipSlot?: MembershipSlot | undefined; membershipTools?: MembershipToolsSlot | undefined;
   familySlot?: ((family: FamilyItem) => React.ReactNode) | undefined; messagesSlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined;
   /** Send agreement in the membership tab (students only; the panel's own read decides access). */
-  agreementSlot?: AgreementSlot | undefined }>;
+  agreementSlot?: AgreementSlot | undefined;
+  /** This contact's tags under Overview (0416; their own read and commands). */
+  tagsSlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined }>;
 export function ContactCard({ language, card, initialTab = 'overview', tab: shownTab, onTab, onEditProfile, onOpenPerson, ...slots }: { language: string; card: CardState; initialTab?: CardTab;
   /** When given, the page owns the tab (it is kept in the address); otherwise the card keeps it. */
   tab?: CardTab | undefined; onTab?: ((tab: CardTab) => void) | undefined;
@@ -99,13 +103,14 @@ function Body({ language, c, tab, t, slots }: { language: string; c: SchoolConta
   switch (tab) {
     case 'overview': {
       const o = c.overview, badge = endBadge(language, o.membershipEndsAt);
-      return <Fold id="overview-details" title={t('foldDetails')}><dl className={styles.facts2}>
-        <div><dt>{t('plan')}</dt><dd>{o.planName ?? t('noPlan')}{o.programName ? ` · ${o.programName}` : ''}</dd></div>
+      return <><Fold id="overview-details" title={t('foldDetails')}><dl className={styles.facts2}>
+        <div><dt>{t('plan')}</dt><dd>{rowPlanLabel({ planName: cardPlanName(c), planCode: null, programName: o.programName }) ?? (o.segment === 'STUDENT' ? tableText(language, 'planMissing') : t('noPlan'))}</dd></div>
         <div><dt>{t('ends')}</dt><dd>{badge ? <span className={styles.ends} data-tone={badge.tone}>{badge.text}</span> : '—'}</dd></div>
         <div><dt>{t('belt')}</dt><dd>{o.ranks.length ? o.ranks.map((r, i) => <span key={i} className={styles.rank}>
           <span className={styles.swatch} style={r.color ? { background: r.color } : undefined} aria-hidden="true"/>{r.curriculum}: {r.rank}</span>) : t('noBelt')}</dd></div>
         <div><dt>{t('added')}</dt><dd>{t('addedOn', { date: day(language, c.person.createdAt) })}{o.openLead ? ` · ${t('openLead')}` : ''}</dd></div>
-      </dl></Fold>;
+      </dl></Fold>
+      {slots.tagsSlot?.(c) ?? null}</>;
     }
     case 'family':
       if (!c.family.allowed) return denied;

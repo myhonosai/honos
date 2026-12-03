@@ -8,6 +8,8 @@
  * 0654 adds video lines {{video:<assetId>}}: the text part gets the video page link /v/<token>, the HTML part the video's
  * poster (/m/<token>/poster) linking to that page. Only videos whose 720p copy is DONE are listed.
  */
+import { EMAIL_BUTTON_LINE, EMAIL_DIVIDER_LINE, EMAIL_HEADING_LINE } from '@hon/contracts';
+
 export interface EmailPicture {
   assetId: string;
   kind: 'IMAGE' | 'VIDEO';
@@ -50,7 +52,10 @@ export function pictureOrigin(value: string | undefined): string | null {
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
-/** The text and HTML parts of a message with pictures. */
+/**
+ * The text and HTML parts of a message with pictures. Email designer M1: heading (`# text`), button (`[Label](https://...)`)
+ * and divider (`---`) lines become a heading, a button and a rule; the text part shows the heading words and "Label: link".
+ */
 export function renderEmailWithPictures(content: string, pictures: readonly EmailPicture[], origin: string): { text: string; html: string } {
   const byId = new Map(pictures.map(p => [p.assetId, p]));
   const text: string[] = [];
@@ -79,6 +84,26 @@ export function renderEmailWithPictures(content: string, pictures: readonly Emai
       text.push(src);
       blocks.push(`<p style="margin:0 0 16px 0"><img src="${escapeHtml(src)}" alt="${escapeHtml(picture.title)}" width="${width}" height="${height}" `
         + `style="display:block;max-width:100%;height:auto;border:0"></p>`);
+      continue;
+    }
+    const heading = EMAIL_HEADING_LINE.exec(line), button = EMAIL_BUTTON_LINE.exec(line);
+    if (heading) {
+      close();
+      text.push(heading[1]!);
+      blocks.push(`<h2 style="margin:0 0 16px 0;font-size:24px;line-height:1.25;font-weight:bold;color:#1f2933">${escapeHtml(heading[1]!)}</h2>`);
+      continue;
+    }
+    if (button) {
+      close();
+      text.push(`${button[1]!}: ${button[2]!}`);
+      blocks.push(`<p style="margin:8px 0 24px 0"><a href="${escapeHtml(button[2]!)}" style="display:inline-block;padding:12px 24px;background:#1f2933;color:#ffffff;`
+        + `border-radius:6px;font-weight:bold;text-decoration:none">${escapeHtml(button[1]!)}</a></p>`);
+      continue;
+    }
+    if (EMAIL_DIVIDER_LINE.test(line)) {
+      close();
+      text.push(line);
+      blocks.push('<hr style="border:0;border-top:1px solid #d9dee3;margin:8px 0 24px 0">');
       continue;
     }
     text.push(line);

@@ -47,6 +47,7 @@ export const SAAS_PLAN_CAPABILITIES: Record<SaasPlanCode, readonly string[]> = {
 
 /** Human-command header values, one per command route. */
 export const SAAS_COMMANDS = {
+  addCaTaxRate: 'hq-ca-tax-rate-add',
   setSchoolTextSender: 'hq-school-text-sender-set',
   decideSchoolNumberOrder: 'hq-school-number-order-decide',
   settleSchoolNumberOrder: 'hq-school-number-order-settle',
@@ -109,6 +110,8 @@ export const SAAS_COMMANDS = {
   aiSpendPause: 'ai-spend-pause',
   aiSchoolCostLimit: 'ai-school-cost-limit',
   aiExceptionAllowance: 'ai-exception-allowance',
+  // 0726: the HQ owner sets Creative Studio on one free-access school (OFF, HQ_CREDITS, HON_OWN).
+  creativeFreeSchool: 'creative-free-school',
   aiSchoolCostAlertAck: 'ai-school-cost-alert-ack',
   aiUnknownResolve: 'ai-unknown-resolve',
   aiLateProviderExpense: 'ai-late-provider-expense',
@@ -155,6 +158,8 @@ export const SAAS_COMMANDS = {
   createHqCreativeGeneration: 'hq-creative-generation-create',
   createHqCreativeAvatar: 'hq-creative-avatar-create',
   createHqCreativeAvatarVideo: 'hq-creative-avatar-video-create',
+  saveHqCreativeTwin: 'hq-creative-twin-save',
+  deleteHqCreativeTwin: 'hq-creative-twin-delete',
   setHqCreativeBudget: 'hq-creative-budget-set',
   resolveHqCreativeGeneration: 'hq-creative-generation-resolve',
   // 0718: HQ provider results: delete a stored file, approve or reject a result.

@@ -109,7 +109,7 @@ function CreateForm({ language, wallet, disabled, onCreate }: { language: string
       aria-describedby={`${id}-help`} onChange={e => setPrompt(e.target.value)}/>
     <p id={`${id}-help`} className={styles.meta}>{t('createPromptHelp', { n: number(CREATIVE_GENERATION_LIMITS.promptCharacters) })}</p>
     <p id={`${id}-cost`} className={styles.meta} aria-live="polite">
-      {cost === null ? t('createChoose') : short ? t('createShort') : t('createCost', { cost: number(cost), available: number(wallet.available) })}
+      {cost === null ? t('createChoose') : short ? t('createShort') : wallet.unlimited ? t('createCostUnlimited', { cost: number(cost) }) : t('createCost', { cost: number(cost), available: number(wallet.available) })}
     </p>
     <div className={styles.actions}><button type="submit" disabled={!ready}>{t('createButton')}</button></div>
   </form>;
