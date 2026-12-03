@@ -13,8 +13,14 @@ export interface PublicFormConfigInput {
   pipelineId: string; pipelineStageId: string; campaignId: string | null;
 }
 export interface LeadFormBase { publicId: string; title: string; description: string; optionalFields: PublicFormOptionalField[] }
-/** IC1 (0634): the public read also names the school, for the consent wording next to submit. */
-export interface PublishedLeadForm extends LeadFormBase { schoolName: string }
+/**
+ * TX1 (0727): the two A2P text boxes. The database renders the exact wording (versioned); the form shows it verbatim and
+ * sends the version back with any tick, so the consent proof stores exactly what the person saw.
+ */
+export interface LeadFormTextConsent { version: string; service: string; marketing: string; privacyUrl: string; termsUrl: string }
+export const LEAD_FORM_TEXT_CONSENT_VERSION = 'TX1-2026-12-03';
+/** IC1 (0634): the public read also names the school, for the consent wording next to submit. TX1 (0727) adds textConsent. */
+export interface PublishedLeadForm extends LeadFormBase { schoolName: string; textConsent: LeadFormTextConsent }
 export interface StaffLeadForm extends LeadFormBase {
   id: string; version: number; status: 'DRAFT' | 'PUBLISHED' | 'DISABLED';
   pipelineId: string; pipelineStageId: string; campaignId: string | null; acceptedCount: number; updatedAt: string;
@@ -51,11 +57,13 @@ export function validatePublicFormSubmission(input: unknown, fields: readonly Pu
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('FORM_INVALID');
   const p = input as Record<string, unknown>;
   const caps = { name: 120, email: 254, mobile: 16, interest: 80, source: 80, website: 0, ageBand: 30, experience: 30, preferredTime: 30 };
-  if (Object.keys(p).some(k => k !== 'acknowledged' && k !== 'textOptIn' && !Object.hasOwn(caps, k)) || typeof p.acknowledged !== 'boolean' || p.website !== '') throw new Error('FORM_INVALID');
-  // IC1 (0634): the lead's own optional "Text me" tick.
-  if (Object.hasOwn(p, 'textOptIn') && typeof p.textOptIn !== 'boolean') throw new Error('FORM_INVALID');
+  const consentKeys = ['acknowledged', 'textOptIn', 'textServiceOptIn', 'textMarketingOptIn', 'textConsentVersion'];
+  if (Object.keys(p).some(k => !consentKeys.includes(k) && !Object.hasOwn(caps, k)) || typeof p.acknowledged !== 'boolean' || p.website !== '') throw new Error('FORM_INVALID');
+  // IC1 (0634): the lead's own optional "Text me" tick. TX1 (0727): two separate ticks and the wording version shown.
+  for (const k of ['textOptIn', 'textServiceOptIn', 'textMarketingOptIn']) if (Object.hasOwn(p, k) && typeof p[k] !== 'boolean') throw new Error('FORM_INVALID');
+  if (Object.hasOwn(p, 'textConsentVersion') && (typeof p.textConsentVersion !== 'string' || p.textConsentVersion.length < 1 || p.textConsentVersion.length > 40)) throw new Error('FORM_INVALID');
   for (const [key, value] of Object.entries(p)) {
-    if (key === 'acknowledged' || key === 'textOptIn') continue;
+    if (consentKeys.includes(key)) continue;
     if (typeof value !== 'string' || value.length > caps[key as keyof typeof caps] || /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/.test(value)) throw new Error('FORM_INVALID');
     const v = value.trim();
     if (key !== 'mobile' && /^[=+@-]/.test(v)) throw new Error('FORM_INVALID');
@@ -75,9 +83,24 @@ function validateLeadFormBase(input: unknown): asserts input is LeadFormBase {
 }
 export function validatePublishedLeadForm(input: unknown): asserts input is PublishedLeadForm {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('FORM_INVALID');
-  const { schoolName, ...base } = input as Record<string, unknown>;
+  const { schoolName, textConsent, ...base } = input as Record<string, unknown>;
   if (typeof schoolName !== 'string' || !schoolName.trim() || schoolName.length > 200 || /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f]/.test(schoolName)) throw new Error('FORM_INVALID');
+  validateLeadFormTextConsent(textConsent, schoolName, (base as { publicId?: unknown }).publicId);
   validateLeadFormBase(base);
+}
+
+/** Exact closure: the known version, wording that names the school, and same-site policy links only. */
+export function validateLeadFormTextConsent(input: unknown, schoolName: string, publicId: unknown): asserts input is LeadFormTextConsent {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('FORM_INVALID');
+  const t = input as Record<string, unknown>, keys = ['version', 'service', 'marketing', 'privacyUrl', 'termsUrl'];
+  if (Object.keys(t).length !== keys.length || Object.keys(t).some(k => !keys.includes(k)) || t.version !== LEAD_FORM_TEXT_CONSENT_VERSION) throw new Error('FORM_INVALID');
+  for (const k of ['service', 'marketing'] as const) {
+    const v = t[k];
+    if (typeof v !== 'string' || v.length > 700 || !v.includes(schoolName) || !v.includes('STOP') || !v.includes('HELP') || /[\u0000-\u001f\u007f-\u009f]/.test(v)) throw new Error('FORM_INVALID');
+  }
+  const base = typeof t.privacyUrl === 'string' ? t.privacyUrl.replace(/\/privacy$/, '') : '';
+  const allowed = base === `/forms/${String(publicId)}` || /^\/sites\/[a-z0-9][a-z0-9-]{1,46}[a-z0-9]$/.test(base);
+  if (!allowed || t.privacyUrl !== `${base}/privacy` || t.termsUrl !== `${base}/terms`) throw new Error('FORM_INVALID');
 }
 
 export function validateStaffLeadForm(input: unknown): asserts input is StaffLeadForm {

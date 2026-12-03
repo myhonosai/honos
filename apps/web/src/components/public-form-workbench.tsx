@@ -80,7 +80,10 @@ export function PublicFormWorkbench() {
   return <main className={styles.page}>
     <nav><a href="/staff/dashboard">School dashboard</a><a href="/staff/marketing/campaigns">Campaigns</a></nav>
     <header><p>Marketing</p><h1>Lead forms</h1><p>Publish a form for your website. Each new enquiry becomes a lead.</p></header>
-    <aside data-plain-note=""><strong>A form enquiry does not give permission to send marketing messages.</strong></aside>
+    <aside data-plain-note="" data-text-opt-in="TX1"><strong>Text opt-in is ready for carrier (A2P) review.</strong>
+      <p>Every form shows two optional boxes, both unticked: one for service texts (the enquiry, trial bookings, class reminders) and one for marketing texts (offers, events, new classes). Each names your school and says how often, that rates may apply, and to reply STOP or HELP.</p>
+      <p>Email agreement is recorded with each enquiry. Text agreement is recorded only when the person ticks a box, with the exact wording they saw, the time, their IP address and browser. People who tick only the service box are left out of text blasts.</p>
+      <p>Your privacy policy and terms are linked under the boxes. Publish your school website so those pages show your phone and email.</p></aside>
     {error && <p role="alert" className={styles.error}>{error}</p>}{notice && <p role="status">{notice}</p>}
     {!current && <p role="status">This list is out of date. Refresh to make changes.</p>}
     {retry.current && <button disabled={busy} onClick={() => { const pending = retry.current; if (pending) void run(() => mutate(pending.path, pending.input)); }}>Try again</button>}
