@@ -103,17 +103,17 @@ try{
  const hash=()=>createHash('sha256').update(K()).digest('hex');
  const intent=await asPerson(a,'SELECT hon.start_school_social_connect($1,$2::jsonb,$3,$4::uuid,$4::uuid) data',[a.externalSubject,JSON.stringify({platform:'GOOGLE_BUSINESS'}),hash(),'$request']);
  assert.equal(intent.platform,'GOOGLE_BUSINESS');
- for(const bad of [{inbox_enabled:true},{ads_enabled:true}])
-  await assert.rejects(q(`INSERT INTO hon.school_social_accounts(organization_id,school_id,platform,provider_account_id,display_name,status,${Object.keys(bad)[0]},connected_by_principal_id) VALUES($1,$2,'GOOGLE_BUSINESS',$3,'Synthetic bad','CONNECTED',true,$4)`,[a.org,a.school,'gbp_bad_'+K().slice(0,8),ownerA]),/school_social_accounts_google_business_only/);
+ // 0735: a Google Business Profile's inbox switch is its Reviews switch; its ads switch stays off by table check.
+ await assert.rejects(q(`INSERT INTO hon.school_social_accounts(organization_id,school_id,platform,provider_account_id,display_name,status,ads_enabled,connected_by_principal_id) VALUES($1,$2,'GOOGLE_BUSINESS',$3,'Synthetic bad','CONNECTED',true,$4)`,[a.org,a.school,'gbp_bad_'+K().slice(0,8),ownerA]),/school_social_accounts_google_business_no_ads/);
  const gbp=(await q("INSERT INTO hon.school_social_accounts(organization_id,school_id,platform,provider_account_id,display_name,status,connected_by_principal_id) VALUES($1,$2,'GOOGLE_BUSINESS',$3,'Synthetic Dojo (Google)','CONNECTED',$4) RETURNING *",[a.org,a.school,'gbp_'+a.school.slice(0,8),ownerA]))[0];
  const change=input=>asPerson(a,'SELECT hon.change_school_social_account($1,$2::uuid,$3::jsonb,$4,$5::uuid,$5::uuid) data',[a.externalSubject,gbp.id,JSON.stringify(input),K(),'$request']);
- for(const bad of [{expectedVersion:1,publishEnabled:true,inboxEnabled:true,adsEnabled:false},{expectedVersion:1,publishEnabled:true,inboxEnabled:false,adsEnabled:true}])
-  await assert.rejects(change(bad),/SOCIAL_INVALID/,JSON.stringify(bad));
+ await assert.rejects(change({expectedVersion:1,publishEnabled:true,inboxEnabled:false,adsEnabled:true}),/SOCIAL_INVALID/);
  assert.equal((await q('SELECT version v FROM hon.school_social_accounts WHERE id=$1',[gbp.id]))[0].v,1,'a refused change writes nothing');
  let acct=C.verifySocialAccount((await change({expectedVersion:1,publishEnabled:true,inboxEnabled:false,adsEnabled:false})).record);
  assert.deepEqual([acct.platform,acct.publishEnabled,acct.inboxEnabled,acct.adsEnabled],['GOOGLE_BUSINESS',true,false,false]);
- assert.throws(()=>C.verifySocialAccount({...acct,inboxEnabled:true}),/account/);
- pass('GOOGLE_BUSINESS can be connected; its inbox and ads switches stay off (table check, change command and contract) and posting can be turned on');
+ assert.throws(()=>C.verifySocialAccount({...acct,adsEnabled:true}),/account/);
+ assert.equal(C.verifySocialAccount({...acct,inboxEnabled:true}).inboxEnabled,true,'0735: Reviews on is a valid Google Business Profile');
+ pass('GOOGLE_BUSINESS can be connected; its ads switch stays off (table check, change command and contract), Reviews (0735) may be on, and posting can be turned on');
 
  // 3. Drafts: a Google Business Profile is a post target for text up to 1,500 characters; Google Ads never is.
  const long='Synthetic open house. '.repeat(70).slice(0,1501);

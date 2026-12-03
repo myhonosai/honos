@@ -461,6 +461,7 @@
     "0718_hq_creative_provider_jobs.sql": "06baf25a5d40184cf09a83a483bf40840db1b459c16b0e7af3dc324931a55bb8",
     "0721_canva_connections.sql": "3312a803f6345e29bb1c2a07828e20e57d88d4ec7710004f4ff5e05255ef5e68",
     "0722_hq_blast_leads.sql": "bfaaf506f0612faf2f02f640132310458700ce576f17116ee4542872b6c89b76",
-    "0723_hq_creative_avatars.sql": "dbeceb58b5042a09f00337cc5b047f7e139bbead73b821bcbd17fac3f3927996"
+    "0723_hq_creative_avatars.sql": "dbeceb58b5042a09f00337cc5b047f7e139bbead73b821bcbd17fac3f3927996",
+    "0735_school_google_reviews.sql": "2acf763ece3f47da4a0c3fe233bc359ab4daf38a3a417c7d9aac8c99bd7f99ab"
   }
 }

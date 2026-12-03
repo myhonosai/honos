@@ -8122,3 +8122,55 @@ BEGIN
   END LOOP;
 END $$;
 -- End HQ creative avatars exact verification.
+
+-- Google reviews exact verification (0735): the three private forced-RLS tables, the Google Business Profile no-ads check,
+-- the REVIEW_REPLY kind row on the shared AI text proposals (0550), every private helper and the thirteen runtime entry points.
+DO $$ DECLARE f record; safe boolean; t text; BEGIN
+  FOR f IN SELECT * FROM (VALUES
+('hon.begin_review_reply_draft(text,jsonb,uuid)',true,true,'search_path=pg_catalog, hon','d0023d133dcc918f58f4fbf7b309fdd21420f15645f8401a63455f903d67673f'),
+('hon.close_review_reply_draft(text,uuid,text)',true,true,'search_path=pg_catalog, hon','825b7fc240de73a69f611a09d663db4970dd52f3eada8e571dbfa61fc38a3ce2'),
+('hon.fail_review_reply_draft(text,uuid,text,text)',true,true,'search_path=pg_catalog, hon','ab2ee6698720f026b73d2778d5b0013c19cac93895a04dfe295ce62f79cdcb9b'),
+('hon.guard_school_google_reviews()',true,false,'search_path=pg_catalog, hon','637c5824cafdf01b449e316f0b6a9129a36126ccf6d2d4b3b30958c04625c6a9'),
+('hon.plan_review_reply_draft(text,uuid)',true,true,'search_path=pg_catalog, hon','46fea3eefef9ff4cca5f9ba051ed990be2203ed8b374fc452a1957c334a2d6ba'),
+('hon.prepare_review_reply_draft(text,uuid,uuid,boolean)',true,true,'search_path=pg_catalog, hon','4539fe3dd7db4e748a4bd2c39de9c7150f7559f33b886366422bb3c676e574ff'),
+('hon.read_review_reply_draft(text,uuid)',true,true,'search_path=pg_catalog, hon','7af0038d94bf8a96110bbe8c4b5e3dbf4247740131884467fc2bbd2d21cfac15'),
+('hon.read_school_google_reviews(text,jsonb)',true,true,'search_path=pg_catalog, hon','e7f0476607a5fea9f99ee4cb56b1ff77ccbfa4fc2edb00498506fff18e5c5a72'),
+('hon.record_review_reply_draft(text,uuid,jsonb)',true,true,'search_path=pg_catalog, hon','7267c785d19852885016c2d00853145a61ccc6ebc99fca9c926dc2dc0b2372a6'),
+('hon.record_school_google_review_reply_result(text,uuid,uuid,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','a53ed3fb9f3050b9862e0f8ae85e637460f9c918c76a6ca967d5a2f0a71afad8'),
+('hon.record_school_google_reviews(text,uuid,uuid,jsonb,uuid,uuid)',true,true,'search_path=pg_catalog, hon','3ee2a1d89f7736923b88620001a46763b756246ef95f012081d7fcceeb49906f'),
+('hon.resolve_school_google_review_reply(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','bf47e3d07f25a73eef64aa5205f3f46b71113c722bf17f20eb948a6d6cb7efdc'),
+('hon.review_reply_ai_actor(text)',true,false,'search_path=pg_catalog, hon','51bd2459840d9c3f21694d062cdf9997ac07eac1442e39c7e164eecfcc36c5fe'),
+('hon.review_reply_brief_ok(jsonb)',false,false,'search_path=pg_catalog, hon','d301ee42c9701a92696496d7beefd3fc93cf40f61e211ef8aed4b479f7234d42'),
+('hon.review_reply_draft_ok(jsonb)',false,false,'search_path=pg_catalog, hon','98c48d17df0e5d102f84bf23d0f427ad77d135d2c121ab2ee2d7e96a10a4b452'),
+('hon.review_reply_facts(jsonb)',true,false,'search_path=pg_catalog, hon','74bbfbfd5f9beadb0eed41c5d4c65a065773df144a03c3b6665a7306856b7946'),
+('hon.review_reply_view(uuid,uuid)',true,false,'search_path=pg_catalog, hon','054f1d5663f83e7a539cfc07913a9e2730f1d94f31a91f74df0d4dfd1baca195'),
+('hon.school_google_review_at(uuid,uuid,uuid)',false,false,'search_path=pg_catalog, hon','2050d3b5ae61c3fa77b4f3bd364292f5c013f3836d3ee9f847e7ce9d44804e43'),
+('hon.school_google_review_json(hon.school_google_reviews)',false,false,'search_path=pg_catalog, hon','753a484663d87be4d346a87d733bbb1f2a0b8495b07a29b47da6e57421bd5625'),
+('hon.school_google_review_reply_json(hon.school_google_review_replies)',false,false,'search_path=pg_catalog, hon','f1b4cfd81204ebd1261c4b42eb097ea2baaeef23e4255a9f05e22cd3c8620cb5'),
+('hon.start_school_google_review_reply(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','146de2afe93eab0b10988e5db9c06aa4a36638a40f68e01dc5d8e0cf8ffb25e2'),
+('hon.start_school_google_review_sync(text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','c383f67b4b65eb1dcbb791292715e346aff660755065aaa61ed1983bd41ddfa3'))
+ e(signature,definer,runtime_allowed,config,body_hash) LOOP
+    SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
+      AND (NOT f.definer OR owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
+      AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR NOT f.runtime_allowed OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure;
+    IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe Google reviews function: %',f.signature; END IF;
+  END LOOP;
+  FOREACH t IN ARRAY ARRAY['school_google_reviews','school_google_review_replies','school_google_review_syncs'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=('hon.'||t)::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid=('hon.'||t)::regclass AND a.grantee<>c.relowner) THEN
+      RAISE EXCEPTION 'Unsafe Google reviews table: %',t; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM pg_constraint c WHERE c.conrelid='hon.school_social_accounts'::regclass AND c.conname='school_social_accounts_google_business_no_ads')
+    OR EXISTS(SELECT 1 FROM pg_constraint c WHERE c.conrelid='hon.school_social_accounts'::regclass AND c.conname='school_social_accounts_google_business_only') THEN
+    RAISE EXCEPTION 'Google Business Profile account check drift'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM hon.ai_text_kinds k WHERE k.kind='REVIEW_REPLY' AND k.agent_key='marcus' AND k.task_class='DRAFT_MARKETING'
+      AND k.input_budget=6000 AND k.output_budget=1500 AND k.max_cost_microunits=30000 AND k.max_result_bytes=4096
+      AND k.caller='HUMAN_UI' AND k.subject_type='SCHOOL' AND k.usage_agent='MARKETING') THEN
+    RAISE EXCEPTION 'Google review reply kind row missing or changed';
+  END IF;
+END $$;
+-- End Google reviews exact verification.

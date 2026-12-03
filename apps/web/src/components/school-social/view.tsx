@@ -32,10 +32,11 @@ function AccountCard({ a, t, p }: { a: SocialAccount; t: T; p: SocialViewProps }
       <div className={styles.chips}><span className={styles.chip}>{t(`p_${a.platform}`)}</span><span className={styles.chip} data-state={a.status}>{t(`st_${a.status}`)}</span></div>
       <span className={styles.meta}>{live ? t('since', { time: when(p.locale, a.connectedAt) }) : t('ended', { time: when(p.locale, a.disconnectedAt ?? a.updatedAt) })}</span>
       {live && <fieldset className={styles.fieldset} disabled={p.locked || !p.canManage}>
-        {/* A Google Ads account only runs ads (0453); a Google Business Profile only posts (0455). */}
+        {/* A Google Ads account only runs ads (0453); a Google Business Profile posts (0455) and its inbox switch is Reviews (0735). */}
         <div className={styles.grid}>{SWITCHES.filter(([field]) => (a.platform !== 'GOOGLE_ADS' || field === 'adsEnabled')
-          && (a.platform !== 'GOOGLE_BUSINESS' || field === 'publishEnabled')).map(([field, label]) => <label key={field} className={styles.check}>
-          <input type="checkbox" checked={draft[field]} onChange={(e) => p.onEdit?.(a.accountId, { ...draft, [field]: e.target.checked })} />{t(label)}</label>)}</div>
+          && (a.platform !== 'GOOGLE_BUSINESS' || field !== 'adsEnabled')).map(([field, label]) => <label key={field} className={styles.check}>
+          <input type="checkbox" checked={draft[field]} onChange={(e) => p.onEdit?.(a.accountId, { ...draft, [field]: e.target.checked })} />
+          {t(a.platform === 'GOOGLE_BUSINESS' && field === 'inboxEnabled' ? 'sw_reviews' : label)}</label>)}</div>
       </fieldset>}
     </div>
     {live && p.canManage && <div className={styles.row}>

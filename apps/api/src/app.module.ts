@@ -160,7 +160,7 @@ import { WebsiteAiService } from './website/website-ai.service.js';
 import { WEBSITE_PROVIDER_RUNTIME, OpenRouterWebsiteRuntime } from './ai/website-provider-runtime.js';
 import { MerchAiController } from './commerce/shopify/merch-ai.controller.js';
 import { MerchAiService } from './commerce/shopify/merch-ai.service.js';
-import { COMMERCE_REVIEW_PROVIDER_RUNTIME, COMMERCE_REVIEW_TEXT_PROFILE, MERCH_PROVIDER_RUNTIME, OpenRouterMerchRuntime, RANK_CHART_PROVIDER_RUNTIME, RANK_CHART_TEXT_PROFILE, DESIGN_DRAFT_PROVIDER_RUNTIME, DESIGN_DRAFT_TEXT_PROFILE } from './commerce/shopify/merch-provider-runtime.js';
+import { COMMERCE_REVIEW_PROVIDER_RUNTIME, COMMERCE_REVIEW_TEXT_PROFILE, MERCH_PROVIDER_RUNTIME, OpenRouterMerchRuntime, RANK_CHART_PROVIDER_RUNTIME, RANK_CHART_TEXT_PROFILE, DESIGN_DRAFT_PROVIDER_RUNTIME, DESIGN_DRAFT_TEXT_PROFILE, REVIEW_REPLY_PROVIDER_RUNTIME, REVIEW_REPLY_TEXT_PROFILE } from './commerce/shopify/merch-provider-runtime.js';
 import { CommerceReviewController } from './commerce/shopify/commerce-review.controller.js';
 import { CommerceReviewService } from './commerce/shopify/commerce-review.service.js';
 import { AlexPlanController } from './alex-delegation/alex-plan.controller.js';
@@ -203,6 +203,8 @@ import { SchoolSocialPostsController } from './marketing/social/school-social-po
 import { SchoolSocialPostsService } from './marketing/social/school-social-posts.service.js';
 import { SchoolSocialInboxController } from './marketing/social/school-social-inbox.controller.js';
 import { SchoolSocialInboxService } from './marketing/social/school-social-inbox.service.js';
+import { SchoolReviewsController } from './marketing/social/school-reviews.controller.js';
+import { SchoolReviewsService } from './marketing/social/school-reviews.service.js';
 import { SchoolSocialAdsController } from './marketing/social/school-social-ads.controller.js';
 import { SchoolSocialAdsService } from './marketing/social/school-social-ads.service.js';
 import { SocialPostDispatcher } from './marketing/social/social-post-dispatcher.js';
@@ -761,6 +763,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolSocialController,
     SchoolSocialPostsController,
     SchoolSocialInboxController,
+    SchoolReviewsController,
     SchoolSocialAdsController,
     TuitionPaymentController,
     SimpleInvoiceController,
@@ -1101,6 +1104,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     CanvaService, CanvaReadGuard, CanvaStartGuard, CanvaFinishGuard, CanvaDisconnectGuard, CanvaSendGuard, CanvaExportGuard,
     { provide: CANVA_APP, useFactory: () => canvaAppFromEnvironment(process.env) },
     { provide: DESIGN_DRAFT_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, DESIGN_DRAFT_TEXT_PROFILE) },
+    { provide: REVIEW_REPLY_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, REVIEW_REPLY_TEXT_PROFILE) },
     ConversationAiTestService,
     { provide: CONVERSATION_TEST_PROVIDER_RUNTIME, useFactory: () => new OpenRouterConversationTestRuntime() },
     SchoolOnboardingService,
@@ -1112,6 +1116,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolSocialService,
     SchoolSocialPostsService,
     SchoolSocialInboxService,
+    SchoolReviewsService,
     SchoolSocialAdsService,
     SocialPostDispatcher,
     ClassSeriesService,

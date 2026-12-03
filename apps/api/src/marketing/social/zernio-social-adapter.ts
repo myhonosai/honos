@@ -65,6 +65,57 @@ export interface ZernioSocialAdapter {
   createGoogleSearchAd(input: CreateGoogleSearchAdInput): Promise<{ providerAdId: string }>;
   /** S4: turn one ad on (spends the school's money) or pause it. */
   setAdActive(input: { providerAdId: string; active: boolean; idempotencyKey: string }): Promise<void>;
+  /** 0735: reading Google reviews. Read-only, so it rides on the connect switch (or the fake outside production). */
+  reviewsReady(): boolean;
+  /** 0735: replying to a Google review needs its own switch, HON_ZERNIO_REVIEW_REPLY_APPROVED. */
+  reviewReplyReady(): boolean;
+  /**
+   * 0735: one account's Google reviews, newest first, at most 200 (4 pages of 50). A review without an id, rating or date
+   * is skipped; an answer with no list throws UNKNOWN, never "no reviews".
+   */
+  listReviews(providerAccountId: string): Promise<ProviderGoogleReview[]>;
+  /** 0735: post (or replace) the owner reply on one review, once. `idempotencyKey` is HON's reply id. */
+  replyToReview(input: ReplyToReviewInput): Promise<void>;
+}
+/** A Google review as HON records it (the record_school_google_reviews element shape). */
+export interface ProviderGoogleReview {
+  providerReviewId: string; rating: number; reviewerName: string; body: string | null; reviewedAt: string; replyText: string | null; replyAt: string | null;
+}
+export interface ReplyToReviewInput { providerAccountId: string; providerReviewId: string; text: string; idempotencyKey: string }
+export const REVIEW_ID = /^[0-9A-Za-z_:./-]{1,200}$/;
+const REVIEW_PAGES = 4, REVIEW_PAGE_SIZE = 50;
+const STAR_WORDS: Record<string, number> = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
+// eslint-disable-next-line no-control-regex
+const TEXT_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
+function reviewText(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const clean = [...value.replace(TEXT_CONTROL, ' ').trim()].slice(0, 4096).join('').trim();
+  return clean.length ? clean : null;
+}
+function reviewTime(value: unknown): string | null {
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const at = new Date(value);
+  return Number.isFinite(at.getTime()) ? at.toISOString() : null;
+}
+function reviewRating(value: unknown): number | null {
+  const n = typeof value === 'number' ? value : typeof value === 'string' ? (STAR_WORDS[value.toUpperCase()] ?? (/^[1-5]$/.test(value) ? Number(value) : NaN)) : NaN;
+  return Number.isInteger(n) && n >= 1 && n <= 5 ? n : null;
+}
+/**
+ * Reads one Zernio review into HON's shape (GOOGLE_REVIEWS.md §4.4, assumed field names). Null when the review has no
+ * usable id, rating or date. A reply needs text; a reply without its own time takes the review's time.
+ */
+export function parseZernioReview(item: unknown): ProviderGoogleReview | null {
+  if (!item || typeof item !== 'object') return null;
+  const r = item as Record<string, unknown>;
+  const id = r.id ?? r._id ?? r.reviewId, rating = reviewRating(r.rating ?? r.starRating), reviewedAt = reviewTime(r.createdAt ?? r.createTime);
+  if (typeof id !== 'string' || !REVIEW_ID.test(id) || rating === null || reviewedAt === null) return null;
+  const who = (r.reviewer ?? r.author) as Record<string, unknown> | null | undefined;
+  const reviewerName = displayName(who && typeof who === 'object' ? (who.name ?? who.displayName) : undefined) ?? 'Google user';
+  const reply = (r.reply ?? r.reviewReply) as Record<string, unknown> | null | undefined;
+  const replyText = reply && typeof reply === 'object' ? reviewText(reply.text ?? reply.comment) : null;
+  const replyAt = replyText === null ? null : (reviewTime(reply?.createdAt ?? reply?.updateTime) ?? reviewedAt);
+  return { providerReviewId: id, rating, reviewerName, body: reviewText(r.text ?? r.comment), reviewedAt, replyText, replyAt };
 }
 export interface CreateBoostInput {
   providerAccountId: string; providerPostId: string; budgetCents: number; currency: string; startsOn: string; endsOn: string; timezone: string;
@@ -100,6 +151,10 @@ export function zernioInboxApproved(env: Env): boolean {
   return KEY.test(env.ZERNIO_API_KEY ?? '') && env.HON_ZERNIO_INBOX_APPROVED === 'true';
 }
 /** S4: creating ads (always PAUSED) and turning them on. Turning on spends the school's own money at Meta. */
+/** 0735: posting a reply on a Google review. */
+export function zernioReviewReplyApproved(env: Env): boolean {
+  return KEY.test(env.ZERNIO_API_KEY ?? '') && env.HON_ZERNIO_REVIEW_REPLY_APPROVED === 'true';
+}
 export function zernioAdsApproved(env: Env): boolean {
   return KEY.test(env.ZERNIO_API_KEY ?? '') && env.HON_ZERNIO_ADS_APPROVED === 'true';
 }
@@ -155,6 +210,38 @@ export class ZernioHttpSocialAdapter implements ZernioSocialAdapter {
   inboxReady(): boolean { return zernioInboxApproved(this.environment()); }
   adsReady(): boolean { return zernioAdsApproved(this.environment()); }
   adsPauseReady(): boolean { return zernioAdsPauseReady(this.environment()); }
+  reviewsReady(): boolean { return zernioConnectApproved(this.environment()); }
+  reviewReplyReady(): boolean { return zernioReviewReplyApproved(this.environment()); }
+
+  /** Assumed shape (GOOGLE_REVIEWS.md §4.4, to confirm): GET /inbox/reviews?accountId&limit&cursor, newest first. */
+  async listReviews(providerAccountId: string): Promise<ProviderGoogleReview[]> {
+    if (!this.reviewsReady()) throw new SocialProviderError('NOT_ENABLED');
+    if (!ID.test(providerAccountId)) throw new SocialProviderError('REJECTED');
+    const out: ProviderGoogleReview[] = [], seen = new Set<string>();
+    let cursor: string | null = null;
+    for (let page = 0; page < REVIEW_PAGES; page += 1) {
+      const query = new URLSearchParams({ accountId: providerAccountId, limit: String(REVIEW_PAGE_SIZE), ...(cursor ? { cursor } : {}) });
+      const answer = await this.call('GET', `/inbox/reviews?${query}`, undefined, 'reviews') as Record<string, unknown> | null;
+      const list = Array.isArray(answer) ? answer : answer?.reviews ?? answer?.data;
+      if (!Array.isArray(list)) throw new SocialProviderError('UNKNOWN');
+      for (const item of list.slice(0, REVIEW_PAGE_SIZE)) {
+        const review = parseZernioReview(item);
+        if (review && !seen.has(review.providerReviewId)) { seen.add(review.providerReviewId); out.push(review); }
+      }
+      const next = Array.isArray(answer) ? undefined : answer?.nextCursor ?? (answer?.pagination as Record<string, unknown> | undefined)?.nextCursor;
+      if (typeof next !== 'string' || !next || next.length > 512 || next === cursor || list.length === 0) break;
+      cursor = next;
+    }
+    return out.slice(0, REVIEW_PAGES * REVIEW_PAGE_SIZE);
+  }
+
+  /** Assumed shape (GOOGLE_REVIEWS.md §4.4, to confirm): POST /inbox/reviews/{reviewId}/reply { accountId, message }; any 2xx is sent. */
+  async replyToReview(input: ReplyToReviewInput): Promise<void> {
+    if (!this.reviewReplyReady()) throw new SocialProviderError('NOT_ENABLED');
+    if (!ID.test(input.providerAccountId) || !REVIEW_ID.test(input.providerReviewId) || !input.text.trim() || [...input.text].length > 4000) throw new SocialProviderError('REJECTED');
+    await this.call('POST', `/inbox/reviews/${encodeURIComponent(input.providerReviewId)}/reply`,
+      { accountId: input.providerAccountId, message: input.text }, 'review-reply', input.idempotencyKey);
+  }
 
   /** Assumed shape (spec §5, to confirm): POST /ads/boost; answer { ad: { id|_id } }. Created PAUSED. */
   async createBoost(input: CreateBoostInput): Promise<{ providerAdId: string }> {
@@ -295,9 +382,11 @@ export class ZernioHttpSocialAdapter implements ZernioSocialAdapter {
     await this.call('DELETE', `/accounts/${providerAccountId}`);
   }
 
-  private async call(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, purpose: 'connect' | 'publish' | 'inbox' | 'ads' | 'ads-pause' = 'connect', idempotencyKey?: string): Promise<unknown> {
+  private async call(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, purpose: 'connect' | 'publish' | 'inbox' | 'ads' | 'ads-pause' | 'reviews' | 'review-reply' = 'connect', idempotencyKey?: string): Promise<unknown> {
     const env = this.environment(), key = env.ZERNIO_API_KEY;
-    if (!(purpose === 'publish' ? this.publishReady() : purpose === 'inbox' ? this.inboxReady() : purpose === 'ads' ? this.adsReady() : purpose === 'ads-pause' ? this.adsPauseReady() : this.ready()) || !key) throw new SocialProviderError('NOT_ENABLED');
+    const ready = { connect: () => this.ready(), publish: () => this.publishReady(), inbox: () => this.inboxReady(), ads: () => this.adsReady(),
+      'ads-pause': () => this.adsPauseReady(), reviews: () => this.reviewsReady(), 'review-reply': () => this.reviewReplyReady() }[purpose];
+    if (!ready() || !key) throw new SocialProviderError('NOT_ENABLED');
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), 8000);
     try {
@@ -309,7 +398,7 @@ export class ZernioHttpSocialAdapter implements ZernioSocialAdapter {
         await response.body?.cancel();
         if (response.status === 401 || response.status === 403) throw new SocialProviderError('REJECTED');
         if (response.status === 429) throw new SocialProviderError('RATE_LIMITED');
-        if (purpose !== 'connect' && response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 409) throw new SocialProviderError('REJECTED');
+        if (purpose !== 'connect' && purpose !== 'reviews' && response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 409) throw new SocialProviderError('REJECTED');
         // A 5xx on a write may still have happened: the caller treats it as unknown, never as "nothing happened".
         throw new SocialProviderError(method === 'GET' ? 'UNAVAILABLE' : 'UNKNOWN');
       }
@@ -345,7 +434,10 @@ export class FakeZernioSocialAdapter implements ZernioSocialAdapter {
   readonly connected = new Map<string, ProviderSocialAccount[]>();
   readonly removed: string[] = [];
   /** Test hooks: make the next call of a method fail. */
-  failNext: Partial<Record<'findOrCreateProfile' | 'connectUrl' | 'listAccounts' | 'removeAccount' | 'publishPost' | 'sendReply' | 'setCommentHidden' | 'createBoost' | 'createGoogleSearchAd' | 'setAdActive', SocialProviderFailure>> = {};
+  failNext: Partial<Record<'findOrCreateProfile' | 'connectUrl' | 'listAccounts' | 'removeAccount' | 'publishPost' | 'sendReply' | 'setCommentHidden' | 'createBoost' | 'createGoogleSearchAd' | 'setAdActive' | 'listReviews' | 'replyToReview', SocialProviderFailure>> = {};
+  /** 0735: reviews a test puts on an account, newest first, and every review reply the fake accepted. */
+  readonly reviews = new Map<string, ProviderGoogleReview[]>();
+  readonly reviewReplies: ReplyToReviewInput[] = [];
   /** Every reply and comment action the fake accepted, in order. */
   readonly replies: (SendReplyInput & { providerMessageId: string })[] = [];
   readonly commentActions: { providerCommentId: string; hidden: boolean; idempotencyKey: string }[] = [];
@@ -390,6 +482,20 @@ export class FakeZernioSocialAdapter implements ZernioSocialAdapter {
   inboxReady(): boolean { return this.ready(); }
   adsReady(): boolean { return this.ready(); }
   adsPauseReady(): boolean { return this.ready(); }
+  reviewsReady(): boolean { return this.ready(); }
+  reviewReplyReady(): boolean { return this.ready(); }
+  async listReviews(providerAccountId: string): Promise<ProviderGoogleReview[]> {
+    this.check('listReviews');
+    return (this.reviews.get(providerAccountId) ?? []).slice(0, REVIEW_PAGES * REVIEW_PAGE_SIZE).map(r => ({ ...r }));
+  }
+  async replyToReview(input: ReplyToReviewInput): Promise<void> {
+    this.check('replyToReview');
+    if (this.reviewReplies.some(r => r.idempotencyKey === input.idempotencyKey)) return;
+    this.reviewReplies.push({ ...input });
+    const list = this.reviews.get(input.providerAccountId) ?? [];
+    this.reviews.set(input.providerAccountId, list.map(r => r.providerReviewId === input.providerReviewId
+      ? { ...r, replyText: input.text, replyAt: new Date().toISOString() } : r));
+  }
   async createBoost(input: CreateBoostInput): Promise<{ providerAdId: string }> {
     this.check('createBoost');
     const prior = this.boosts.find(b => b.idempotencyKey === input.idempotencyKey);
@@ -442,11 +548,14 @@ export class FakeZernioSocialAdapter implements ZernioSocialAdapter {
 
 /** Chooses the real adapter when any piece is approved, else the fake when allowed, else the real adapter for pausing only when a key is set, else none. */
 export function zernioSocialAdapterFactory(env: Env = process.env): ZernioSocialAdapter {
-  if (zernioConnectApproved(env) || zernioPublishApproved(env) || zernioInboxApproved(env) || zernioAdsApproved(env)) return new ZernioHttpSocialAdapter();
+  if (zernioConnectApproved(env) || zernioPublishApproved(env) || zernioInboxApproved(env) || zernioAdsApproved(env) || zernioReviewReplyApproved(env)) return new ZernioHttpSocialAdapter();
   if (zernioFakeEnabled(env)) return new FakeZernioSocialAdapter();
   // A key with every switch off still lets a person pause an ad already running at Meta; nothing else is ready.
   if (zernioAdsPauseReady(env)) return new ZernioHttpSocialAdapter(() => env);
   return { kind: 'NONE', ready: () => false, publishReady: () => false, inboxReady: () => false, adsReady: () => false, adsPauseReady: () => false,
+    reviewsReady: () => false, reviewReplyReady: () => false,
+    listReviews: () => Promise.reject(new SocialProviderError('NOT_ENABLED')),
+    replyToReview: () => Promise.reject(new SocialProviderError('NOT_ENABLED')),
     createBoost: () => Promise.reject(new SocialProviderError('NOT_ENABLED')),
     createGoogleSearchAd: () => Promise.reject(new SocialProviderError('NOT_ENABLED')),
     setAdActive: () => Promise.reject(new SocialProviderError('NOT_ENABLED')),
