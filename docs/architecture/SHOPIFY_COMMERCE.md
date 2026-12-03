@@ -567,3 +567,18 @@ in Shopify admin (Online Store > Themes > Add theme > Upload zip file) needs no 
   colors, the 3D hero switch (off), Download theme, and the upload steps with a link to the store's own Themes page.
 - **Not in TM1.** A preview inside HON, editing text or sections before download, more styles, AI. Uploading and publishing the
   theme is always the owner's own action in Shopify.
+
+## TM2: Theme Maker choices and preview (no migration)
+
+- **Choices.** The download input gains `heroHeading` (one line, up to 40 characters), `heroText` (one line, up to 160) and
+  `sections` (which of `shipping`, `tiles`, `featured`, `band` stay on the home page; the hero always stays). Null text keeps
+  the template's. The builder writes them into `templates/index.json` only.
+- **Typed text is escaped.** Dawn's banner heading and text are rich text settings that Shopify reads as HTML, and the `hon-*`
+  sections print text settings as they are. The builder therefore escapes `& < > " ' { }` in everything a person typed, so
+  it can only ever show as text in the store. The contract also refuses line breaks and over-long values.
+- **Preview.** `theme-preview.tsx` draws the home page in HON with sample content from the chosen colors, text and sections,
+  using the same color rules as the builder (light main color darkened, light button color gets dark text). It is HON's own
+  picture, not Shopify's renderer, and the screen says so: real products, photos and menus appear once the theme is uploaded.
+- **Default wording.** The template no longer promises delivery times or describes one school's uniform line.
+- **Still open.** The 3D hero loads `model-viewer` from jsDelivr without an integrity hash (to be replaced by a
+  Shopify-hosted or vendored viewer in the 3D piece); downloads are not throttled.

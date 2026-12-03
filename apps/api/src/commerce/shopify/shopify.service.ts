@@ -267,7 +267,7 @@ export class ShopifyService {
     if (!storefront.connected) refuse('SHOPIFY_NOT_CONNECTED', 409);
     let built: BuiltTheme;
     try {
-      built = buildTheme({ style: input.style, hero3d: input.hero3d,
+      built = buildTheme({ style: input.style, hero3d: input.hero3d, heroHeading: input.heroHeading, heroText: input.heroText, sections: input.sections,
         primaryColor: input.primaryColor ?? storefront.settings?.primaryColor ?? THEME_TEMPLATE_COLORS.primary,
         accentColor: input.accentColor ?? storefront.settings?.accentColor ?? THEME_TEMPLATE_COLORS.accent });
     } catch { throw new ServiceUnavailableException({ code: 'SHOPIFY_UNAVAILABLE' }); }

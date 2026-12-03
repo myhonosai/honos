@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import type { ShopifyThemeStyle } from '@hon/contracts';
+import { SHOPIFY_THEME_SECTIONS, type ShopifyThemeSection, type ShopifyThemeStyle } from '@hon/contracts';
 import { buildZip, type ZipEntry } from './shopify-theme-zip.js';
 
 /**
@@ -9,7 +9,13 @@ import { buildZip, type ZipEntry } from './shopify-theme-zip.js';
  * The school uploads the zip in Shopify admin itself. HON never reads or writes a theme in a store, so this needs no
  * Shopify permission and makes no Shopify call.
  */
-export interface ThemeOptions { style: ShopifyThemeStyle; primaryColor: string; accentColor: string; hero3d: boolean }
+export interface ThemeOptions {
+  style: ShopifyThemeStyle; primaryColor: string; accentColor: string; hero3d: boolean;
+  /** Plain one-line text for the home page hero; null or absent keeps the template's. */
+  heroHeading?: string | null; heroText?: string | null;
+  /** The home page sections to keep; absent keeps them all. */
+  sections?: readonly ShopifyThemeSection[];
+}
 export interface BuiltTheme { fileName: string; zip: Buffer; primaryColor: string; accentColor: string }
 
 /** The colors the template itself is written in. Each is replaced, in the theme's color schemes, by the school's. */
@@ -68,6 +74,13 @@ function json(files: ReadonlyMap<string, Buffer>, name: string): Record<string, 
   if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('THEME_TEMPLATE_INVALID');
   return v as Record<string, unknown>;
 }
+/** Text a person typed, safe to sit in a theme setting that is read as HTML: one line, bounded, with HTML's special characters escaped. */
+function plain(v: string | null | undefined, max: number): string | null {
+  if (v === null || v === undefined) return null;
+  const t = v.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+  if (!t.length || t.length > max) throw new Error('THEME_OPTIONS_INVALID');
+  return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/\{/g, '&#123;').replace(/\}/g, '&#125;');
+}
 const pretty = (v: unknown) => Buffer.from(JSON.stringify(v, null, 2) + '\n', 'utf8');
 
 /** Builds the theme zip. Pure apart from reading the template from disk once; the same options give the same bytes. */
@@ -95,15 +108,26 @@ export function buildTheme(o: ThemeOptions, root = themeTemplateRoot()): BuiltTh
   settings.hon_primary = primary; settings.hon_accent = accent;
   out.set('config/settings_data.json', pretty(data));
 
+  // The home page. Shopify's rich text settings read their value as HTML and the hon-* sections print text settings as they
+  // are, so everything a person typed is escaped first: it can only ever show as text.
+  const index = json(files, 'templates/index.json'), sections = index.sections as Record<string, { type?: string; settings?: Record<string, unknown>; blocks?: Record<string, { settings?: Record<string, unknown> }> }> | undefined;
+  const order = index.order;
+  if (!sections || typeof sections !== 'object' || !Array.isArray(order) || !sections.hero?.blocks?.heading?.settings || !sections.hero.blocks.text?.settings
+    || SHOPIFY_THEME_SECTIONS.some(k => !(k in sections))) throw new Error('THEME_TEMPLATE_INVALID');
+  const heading = plain(o.heroHeading, 40), text = plain(o.heroText, 160);
+  if (heading !== null) sections.hero.blocks.heading.settings.heading = heading;
+  if (text !== null) sections.hero.blocks.text.settings.text = text;
   if (o.hero3d) {
-    // The 3D hero replaces the plain banner at the top of the home page. It shows the products of the collection the
-    // school picks in the theme editor; products without a 3D model show their photo.
-    const index = json(files, 'templates/index.json'), sections = index.sections as Record<string, unknown> | undefined;
-    if (!sections || typeof sections !== 'object' || !('hero' in sections)) throw new Error('THEME_TEMPLATE_INVALID');
-    sections.hero = { type: 'hon-hero-3d', settings: { kids_first: true, kicker: 'New drop', heading: 'Fresh\ngear',
-      ship_note: 'Ships to your home in 1–2 weeks', list_title: 'The drop', button_label: 'Shop all', button_link: 'shopify://collections/all', show_snow: false } };
-    out.set('templates/index.json', pretty(index));
+    // The 3D hero replaces the plain banner. It shows the products of the collection the school picks in the theme editor;
+    // products without a 3D model show their photo.
+    sections.hero = { type: 'hon-hero-3d', settings: { kids_first: true, kicker: 'New drop', heading: heading ?? 'Fresh\ngear',
+      ship_note: 'Ships to your home', list_title: 'The drop', button_label: 'Shop all', button_link: 'shopify://collections/all', show_snow: false } };
   }
+  const keep = o.sections ?? SHOPIFY_THEME_SECTIONS;
+  if (keep.some(k => !SHOPIFY_THEME_SECTIONS.includes(k))) throw new Error('THEME_OPTIONS_INVALID');
+  for (const k of SHOPIFY_THEME_SECTIONS) if (!keep.includes(k)) delete sections[k];
+  index.order = (order as unknown[]).filter(k => typeof k === 'string' && k in sections);
+  out.set('templates/index.json', pretty(index));
 
   const entries: ZipEntry[] = [...out].map(([name, data]) => ({ name, data }));
   return { fileName: FILE_NAMES[o.style], zip: buildZip(entries), primaryColor: primary, accentColor: accent };

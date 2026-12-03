@@ -55,7 +55,7 @@
           "settings": {
             "icon": "ship",
             "title": "Apparel and accessories",
-            "text": "Shipped directly to your home. Allow 1–2 weeks."
+            "text": "Shipped directly to your home."
           }
         },
         "s2": {
@@ -63,7 +63,7 @@
           "settings": {
             "icon": "pickup",
             "title": "Uniforms and sparring gear",
-            "text": "Pick up at the school. About 1 week."
+            "text": "Pick up at the school."
           }
         }
       },
