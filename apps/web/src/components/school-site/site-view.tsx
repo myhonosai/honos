@@ -2,6 +2,8 @@ import React, { type CSSProperties, type ReactNode } from 'react';
 import type { WebsiteDocument, WebsitePage, WebsiteSection } from '@hon/contracts';
 import { siteHref, siteImage, siteParagraphs, siteVideoUrl, type SiteLink } from './site-links';
 import { SiteLeadForm } from './site-lead-form';
+import { SiteChat } from './site-chat';
+import chatStyles from './site-chat.module.css';
 import styles from './school-site.module.css';
 
 /**
@@ -167,8 +169,8 @@ function Section({ section, base, mode, pageSlug, ctx, place = NO_PLACE }: { sec
     case 'PROMO_BANNER':
       return str(p.text) ? <aside id={section.id} data-section="PROMO_BANNER" className={styles.banner}><span>{str(p.text)}</span><Action link={siteHref(p.ctaHref, base)} label={str(p.ctaLabel)} primary={false} /></aside> : null;
     case 'CHAT':
-      // Website chat comes from the Conversation AI web-chat channel; until it is connected nothing is shown to visitors.
-      return mode === 'preview' ? <section id={section.id} data-section="CHAT" className={styles.block}><p className={styles.note}>Website chat will appear here once Conversation AI is connected.</p></section> : null;
+      // 0734: a Chat section turns on the chat bubble on every page of the live site (rendered by SiteView, not here).
+      return mode === 'preview' ? <section id={section.id} data-section="CHAT" className={styles.block}><p className={styles.note}>Website chat is on: visitors see a chat button at the bottom right of every page of the live site, and their messages arrive in your Texts inbox.</p></section> : null;
   }
   return null;
 }
@@ -205,7 +207,7 @@ export function SiteView({ schoolName, document, pageSlug, base, mode, onNavigat
   // In a demo, page links switch the shown page in place instead of leaving the picker.
   const go = (slug: string) => (onNavigate ? { onClick: (e: React.MouseEvent) => { e.preventDefault(); onNavigate(slug); } } : {});
   const render = (i: number) => <Section key={sections[i]!.id} section={sections[i]!} base={base} mode={mode} pageSlug={page.slug} ctx={ctx} place={placeOf(i)} />;
-  return <div className={styles.site} style={theme} data-template={document.theme.template} data-mode={mode}>
+  const site = <div className={styles.site} style={theme} data-template={document.theme.template} data-mode={mode}>
     {sections.slice(0, lead).map((_, i) => render(i))}
     <header className={styles.header}>
       <a className={styles.brand} href={base}>{logo ? <img src={logo} alt="" referrerPolicy="no-referrer" /> : <span className={styles.monogram} aria-hidden="true">{initial(schoolName)}</span>}<span>{schoolName}</span></a>
@@ -224,4 +226,15 @@ export function SiteView({ schoolName, document, pageSlug, base, mode, onNavigat
     </footer>
     {main && <div className={styles.stickyAction}><Action link={main.link} label={main.label} /></div>}
   </div>;
+  // 0734: any CHAT section on the published site puts the chat bubble on every page. It sits outside the site container,
+  // whose container query would otherwise trap its fixed position.
+  const chat = mode === 'public' && base.startsWith('/sites/') ? siteChatSection(document) : null;
+  if (!chat) return site;
+  return <>{site}<div className={chatStyles.theme} style={theme}><SiteChat slug={base.slice('/sites/'.length)} schoolName={schoolName} heading={str(chat.props.heading)} greeting={str(chat.props.body)} /></div></>;
+}
+
+/** The first CHAT section of the site, on any page, or null when website chat is off. */
+export function siteChatSection(document: WebsiteDocument): WebsiteSection | null {
+  for (const page of document.pages) for (const section of page.sections) if (section.type === 'CHAT') return section;
+  return null;
 }

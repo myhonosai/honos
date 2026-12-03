@@ -54,9 +54,11 @@ it('renders every section type as escaped text with site links, theme variables 
   // Nav lists in-nav pages only; the promotion page is reachable by link, not the menu.
   expect(html).toContain('href="/sites/tiger-dojo/black-belt"');
   expect(html).not.toContain('>Halloween</a>');
-  // Unconnected form and the chat placeholder are invisible to visitors.
+  // Unconnected forms are invisible to visitors; a Chat section shows no block but turns on the chat bubble (0734).
   expect(html).not.toContain('Not connected');
   expect(html).not.toContain('data-section="CHAT"');
+  expect(html).toContain('data-site-chat="true"');
+  expect(html).toContain('aria-label="Chat with us"');
   // Empty list or contact sections are hidden from visitors but stay visible to the owner in preview.
   const empty = doc(); const home = empty.pages[0]!.sections;
   (home.find(s => s.id === 'quotes')!.props as Record<string, unknown>).items = [];
@@ -94,7 +96,8 @@ it('preview shows owner notes and never loads the live form; other pages render 
   const html = render('preview');
   expect(html).toContain('Choose a published form to show it here.');
   expect(html).toContain('data-preview-form="true"');
-  expect(html).toContain('Website chat will appear here once Conversation AI is connected.');
+  expect(html).toContain('Website chat is on: visitors see a chat button');
+  expect(html).not.toContain('data-site-chat="true"');
   const page = render('public', 'black-belt');
   expect(page).toContain('Black Belt Program');
   expect(page).toContain('aria-current="page"');
