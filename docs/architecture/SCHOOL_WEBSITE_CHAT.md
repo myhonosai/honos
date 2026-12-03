@@ -25,8 +25,12 @@ in the school's inbox. Surveys and quizzes are not wanted now. This is piece **C
   started this chat and the reply goes only to it). Assign, tag, close, link and **Create lead** work as for texts; a lead
   created from a chat uses the visitor's email and mobile and the source `WEBSITE_CHAT`, and records no automatic
   marketing consent.
-- **Matching.** When exactly one person of the school has the visitor's email (case-insensitive) or, failing that,
-  exactly one has the visitor's mobile, the chat links that person and their newest open lead, the same rule as texts.
+- **Matching (never automatic).** The visitor's email and mobile are typed, not verified, so a chat always starts
+  unlinked (unlike texts, where the carrier vouches for the number). When exactly one person of the school has the
+  visitor's email (case-insensitive) or, failing that, exactly one has the visitor's mobile, the staff contact panel shows
+  that person and their newest open lead as a *possible match*; staff link it with the existing link command. The visitor
+  never sees the match. (Independent review, 2026-12-03: auto-linking would let anyone who knows a parent's email chat
+  as that parent.)
 
 Not in this piece: AI (Chad) answering chats (needs the AI turn engine CA2b/CA3, not built yet), a copy-paste snippet for
 schools' own non-HON websites, file uploads, typing indicators, email notifications to staff.
@@ -67,7 +71,7 @@ schools' own non-HON websites, file uploads, typing indicators, email notificati
 ## 4. Tests
 
 DB proof: switch off (no CHAT section, unpublished, lapsed school) refuses with nothing written; start creates one
-session, conversation and message; matching by email then phone, two matches link nobody; token reads only its chat;
+session, conversation and message; nothing links automatically, possible match by email then phone (none for two people or another school) shown to staff only, staff link it; token reads only its chat;
 wrong or expired token refused; replay by client id; every rate limit; staff list shows the chat; staff reply lands in
 the visitor read and needs conversation.manage; reply refused after the section is removed; create lead from a chat;
 append-only; exact runtime ACL; 011 section. API: transport refusals, token header shape, token never logged, results

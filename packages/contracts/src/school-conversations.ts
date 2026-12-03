@@ -39,7 +39,7 @@ export interface ConversationContact {
   nextAppointment: { appointmentId: string; type: string; startsAt: string } | null;
   peopleWithNumber: number; schoolCanText: boolean;
   /** 0734: a website chat only. What the visitor typed when starting it, and whether the website chat is still on. */
-  visitor?: { name: string; email: string | null; phone: string | null; chatOn: boolean; lastVisitorAt: string };
+  visitor?: { name: string; email: string | null; phone: string | null; chatOn: boolean; lastVisitorAt: string; possibleMatch: WebChatPossibleMatch | null };
 }
 export interface ConversationDetail { conversation: ConversationRow; contact: ConversationContact; messages: ConversationMessage[]; hasOlder: boolean; canManage: boolean }
 export interface ConversationListQuery {
@@ -191,6 +191,11 @@ export function verifyConversationMessage(value: unknown): ConversationMessage {
   if ((direction === 'INBOUND') !== (author === 'CONTACT') || (direction === 'OUTBOUND') !== (delivery !== null)) invalid();
   return { messageId: uuid(row.messageId), direction, author, staffName: nullableText(row.staffName), body: row.body as string, mediaCount, at: instant(row.at), delivery };
 }
+/**
+ * A website chat that is not linked yet: the one person of the school whose email (else mobile) equals what the visitor
+ * typed. The visitor's details are unverified, so staff decide whether to link it; it is never linked automatically.
+ */
+export interface WebChatPossibleMatch { personId: string; name: string | null; matchedBy: 'EMAIL' | 'MOBILE'; leadId: string | null }
 export function verifyConversationContact(value: unknown): ConversationContact {
   const row = record(value, ['person', 'lead', 'nextAppointment', 'peopleWithNumber', 'schoolCanText'], ['visitor']);
   let person = null;
@@ -211,10 +216,16 @@ export function verifyConversationContact(value: unknown): ConversationContact {
   }
   const out: ConversationContact = { person, lead, nextAppointment, peopleWithNumber: count(row.peopleWithNumber), schoolCanText: bool(row.schoolCanText) };
   if ('visitor' in row) {
-    const v = record(row.visitor, ['name', 'email', 'phone', 'chatOn', 'lastVisitorAt']);
+    const v = record(row.visitor, ['name', 'email', 'phone', 'chatOn', 'lastVisitorAt', 'possibleMatch']);
     const phone = nullableText(v.phone, 16);
     if (phone !== null && !E164.test(phone)) invalid();
-    out.visitor = { name: text(v.name, 80), email: nullableText(v.email, 254), phone, chatOn: bool(v.chatOn), lastVisitorAt: instant(v.lastVisitorAt) };
+    let possibleMatch: WebChatPossibleMatch | null = null;
+    if (v.possibleMatch !== null) {
+      const m = record(v.possibleMatch, ['personId', 'name', 'matchedBy', 'leadId']);
+      if (person !== null) invalid();
+      possibleMatch = { personId: uuid(m.personId), name: nullableText(m.name), matchedBy: oneOf(m.matchedBy, ['EMAIL', 'MOBILE'] as const), leadId: nullableUuid(m.leadId) };
+    }
+    out.visitor = { name: text(v.name, 80), email: nullableText(v.email, 254), phone, chatOn: bool(v.chatOn), lastVisitorAt: instant(v.lastVisitorAt), possibleMatch };
   }
   return out;
 }

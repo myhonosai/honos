@@ -94,7 +94,12 @@ test('contracts: start/send validators and the visitor view', () => {
   // The staff contact panel accepts the visitor block for a web chat only in its exact shape.
   const contact = { person: null, lead: null, nextAppointment: null, peopleWithNumber: 0, schoolCanText: false };
   assert.equal(contracts.verifyConversationContact(contact).visitor, undefined);
-  const visitor = { name: 'Sam', email: 'sam@example.invalid', phone: null, chatOn: true, lastVisitorAt: '2026-12-03T05:00:00.000Z' };
+  const visitor = { name: 'Sam', email: 'sam@example.invalid', phone: null, chatOn: true, lastVisitorAt: '2026-12-03T05:00:00.000Z', possibleMatch: null };
   assert.deepEqual(contracts.verifyConversationContact({ ...contact, visitor }).visitor, visitor);
   assert.throws(() => contracts.verifyConversationContact({ ...contact, visitor: { ...visitor, extra: 1 } }));
+  const { possibleMatch: _omit, ...noMatchKey } = visitor;
+  assert.throws(() => contracts.verifyConversationContact({ ...contact, visitor: noMatchKey }));
+  const match = { personId: randomUUID(), name: 'Ada Parent', matchedBy: 'EMAIL', leadId: null };
+  assert.deepEqual(contracts.verifyConversationContact({ ...contact, visitor: { ...visitor, possibleMatch: match } }).visitor.possibleMatch, match);
+  assert.throws(() => contracts.verifyConversationContact({ ...contact, visitor: { ...visitor, possibleMatch: { ...match, matchedBy: 'NAME' } } }));
 });

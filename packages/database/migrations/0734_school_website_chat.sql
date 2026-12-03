@@ -183,23 +183,10 @@ BEGIN
       AND x.created_at>clock_timestamp()-interval '1 hour')>=300 THEN
     RETURN jsonb_build_object('result','RATE_LIMITED');
   END IF;
-  -- Match: exactly one person of this school with the email, else exactly one with the mobile; their newest OPEN lead.
-  IF v_email IS NOT NULL THEN
-    SELECT count(*), min(x.id::text)::uuid INTO v_n, v_person FROM hon.people x
-      WHERE x.organization_id=w.organization_id AND x.school_id=w.school_id AND lower(x.email::text)=v_email;
-    IF v_n<>1 THEN v_person:=NULL; END IF;
-  END IF;
-  IF v_person IS NULL AND v_phone IS NOT NULL THEN
-    SELECT count(*), min(x.id::text)::uuid INTO v_n, v_person FROM hon.people x
-      WHERE x.organization_id=w.organization_id AND x.school_id=w.school_id AND x.phone_e164=v_phone;
-    IF v_n<>1 THEN v_person:=NULL; END IF;
-  END IF;
-  IF v_person IS NOT NULL THEN
-    SELECT l.id INTO v_lead FROM hon.crm_leads l WHERE l.organization_id=w.organization_id AND l.school_id=w.school_id
-      AND l.primary_person_id=v_person AND l.status='OPEN' ORDER BY l.created_at DESC, l.id DESC LIMIT 1;
-  END IF;
-  INSERT INTO hon.school_conversations(organization_id,school_id,channel,contact_address,person_id,lead_id,last_message_at)
-    VALUES(w.organization_id,w.school_id,'WEB_CHAT','web:'||v_session::text,v_person,v_lead,clock_timestamp()) RETURNING * INTO c;
+  -- No automatic link: the email and mobile are typed by the visitor and unverified, so a chat starts unlinked. Staff
+  -- see a possible match in the contact panel and link it with the 0364 link command.
+  INSERT INTO hon.school_conversations(organization_id,school_id,channel,contact_address,last_message_at)
+    VALUES(w.organization_id,w.school_id,'WEB_CHAT','web:'||v_session::text,clock_timestamp()) RETURNING * INTO c;
   INSERT INTO hon.school_web_chat_sessions(id,organization_id,school_id,website_id,conversation_id,token_hash,visitor_name,visitor_email,visitor_phone,last_visitor_at)
     VALUES(v_session,w.organization_id,w.school_id,w.id,c.id,p_token_hash,v_name,v_email,v_phone,clock_timestamp()) RETURNING * INTO s;
   PERFORM hon.school_web_chat_record(s,v_body,'WC'||md5(v_session::text||':'||(p->>'clientMessageId')),true);
@@ -290,6 +277,23 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
       (SELECT CASE cm.lifecycle WHEN 'CANCELLED' THEN 'CANCELLED' ELSE 'QUEUED' END FROM hon.communication_messages cm WHERE cm.id=m.communication_message_id)) END)
 $$;
 
+-- Staff only, while the chat is unlinked: the one person of this school whose email (else mobile) equals what the
+-- visitor typed, and their newest OPEN lead. The visitor's details are unverified, so this is shown as a possible match
+-- for staff to link with the 0364 link command; it is never linked automatically. NULL when none or more than one.
+CREATE FUNCTION hon.school_web_chat_possible_match(c hon.school_conversations, w hon.school_web_chat_sessions) RETURNS jsonb
+LANGUAGE sql STABLE SET search_path=pg_catalog,hon AS $$
+  WITH e AS (SELECT p.id FROM hon.people p WHERE w.visitor_email IS NOT NULL AND p.organization_id=c.organization_id
+      AND p.school_id=c.school_id AND lower(p.email::text)=w.visitor_email),
+    m AS (SELECT p.id FROM hon.people p WHERE w.visitor_phone IS NOT NULL AND p.organization_id=c.organization_id
+      AND p.school_id=c.school_id AND p.phone_e164=w.visitor_phone),
+    pick AS (SELECT (SELECT min(id::text)::uuid FROM e) AS id,'EMAIL' AS by WHERE (SELECT count(*) FROM e)=1
+      UNION ALL SELECT (SELECT min(id::text)::uuid FROM m),'MOBILE' WHERE (SELECT count(*) FROM e)<>1 AND (SELECT count(*) FROM m)=1)
+  SELECT jsonb_build_object('personId',p.id,'name',nullif(btrim(p.given_name||' '||p.family_name),''),'matchedBy',pick.by,
+      'leadId',(SELECT l.id FROM hon.crm_leads l WHERE l.organization_id=c.organization_id AND l.school_id=c.school_id
+        AND l.primary_person_id=p.id AND l.status='OPEN' ORDER BY l.created_at DESC, l.id DESC LIMIT 1))
+    FROM pick JOIN hon.people p ON p.id=pick.id WHERE c.person_id IS NULL
+$$;
+
 -- The contact panel of a web chat also shows what the visitor typed and whether the chat is still on.
 CREATE OR REPLACE FUNCTION hon.conversation_contact_json(c hon.school_conversations) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
@@ -307,7 +311,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
   ||coalesce((SELECT jsonb_build_object('visitor',jsonb_build_object('name',w.visitor_name,'email',w.visitor_email,'phone',w.visitor_phone,
       'chatOn',EXISTS(SELECT 1 FROM hon.school_websites x JOIN hon.school_website_versions v ON v.website_id=x.id AND v.version=x.published_version,
         jsonb_array_elements(v.document->'pages') pg, jsonb_array_elements(pg->'sections') sec WHERE x.id=w.website_id AND x.status='PUBLISHED' AND sec->>'type'='CHAT'),
-      'lastVisitorAt',hon.conversation_time(date_trunc('milliseconds',w.last_visitor_at))))
+      'lastVisitorAt',hon.conversation_time(date_trunc('milliseconds',w.last_visitor_at)),
+      'possibleMatch',hon.school_web_chat_possible_match(c,w)))
     FROM hon.school_web_chat_sessions w WHERE w.conversation_id=c.id AND c.channel='WEB_CHAT'),'{}'::jsonb)
 $$;
 
@@ -428,14 +433,15 @@ DO $$ DECLARE r text; f text;
   entry text[]:=ARRAY['hon.start_school_web_chat(text,jsonb,bytea)','hon.send_school_web_chat(text,bytea,jsonb)','hon.read_school_web_chat(text,bytea)'];
   fns text[]:=ARRAY['hon.guard_school_web_chat_message()','hon.guard_school_web_chat_session()','hon.school_web_chat_live(uuid)',
     'hon.school_web_chat_text(jsonb)','hon.school_web_chat_view(hon.school_web_chat_sessions)','hon.school_web_chat_session_for(uuid,bytea)',
-    'hon.school_web_chat_record(hon.school_web_chat_sessions,text,text,boolean)']||entry; BEGIN
+    'hon.school_web_chat_record(hon.school_web_chat_sessions,text,text,boolean)',
+    'hon.school_web_chat_possible_match(hon.school_conversations,hon.school_web_chat_sessions)']||entry; BEGIN
   FOREACH f IN ARRAY fns LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
-    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
       EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
   END LOOP;
   EXECUTE 'REVOKE ALL ON TABLE hon.school_web_chat_sessions FROM PUBLIC';
-  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
     EXECUTE format('REVOKE ALL ON TABLE hon.school_web_chat_sessions FROM %I',r); END LOOP;
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
     FOREACH f IN ARRAY entry LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO hon_runtime',f); END LOOP;

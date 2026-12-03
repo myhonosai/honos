@@ -146,20 +146,31 @@ try{
   const au=(await q("SELECT next_state FROM hon.audit_events WHERE entity_id=$1 AND action_code='conversation.message.receive'",[cA.id]));assert.equal(au.length,1);assert(!JSON.stringify(au[0]).includes('Hi there'));}
  pass('starting stores one session (token kept only as its SHA-256), one WEB_CHAT conversation and the cleaned first message with a WC id and no 0047 message; ids-only audit and outbox');
 
- // 4. Matching: exactly one person by email, else exactly one by mobile; two people link nobody; never another school.
+ // 4. Never linked automatically: the visitor's email and mobile are typed, not verified. Staff see one possible match
+ //    (one person with the email, else one with the mobile; two people or another school: none) and link it themselves.
  {const ada=K(),lead=K(),twin1=K(),twin2=K();
   await q("INSERT INTO hon.people(id,organization_id,school_id,given_name,family_name,email,phone_e164) VALUES($1,$2,$3,'Ada','Parent','ada@example.invalid','+15125552001'),($4,$2,$3,'Twin','One','twin@example.invalid','+15125552002'),($5,$2,$3,'Twin','Two','twin@example.invalid','+15125552003')",[ada,a.org,a.school,twin1,twin2]);
   await q("INSERT INTO hon.crm_leads(id,organization_id,school_id,primary_person_id,pipeline_id,pipeline_stage_id,status) VALUES($1,$2,$3,$4,$5,$6,'OPEN')",[lead,a.org,a.school,ada,pipeline,stage]);
   await q("INSERT INTO hon.people(organization_id,school_id,given_name,family_name,email) VALUES($1,$2,'Other','School','other@example.invalid')",[b.org,b.school]);
-  const byEmail=await start(a.slug,startBody({email:'ADA@example.invalid'}));const c1=await conv((await sessionOf(byEmail.body.token)).conversation_id);
-  assert.deepEqual([c1.person_id,c1.lead_id],[ada,lead]);
-  const byPhone=await start(a.slug,{name:'Ada',mobile:'+15125552001',message:'Hello',clientMessageId:K()});const c2=await conv((await sessionOf(byPhone.body.token)).conversation_id);
-  assert.deepEqual([c2.person_id,c2.lead_id],[ada,lead]);
-  const twins=await start(a.slug,startBody({email:'twin@example.invalid'}));assert.equal((await conv((await sessionOf(twins.body.token)).conversation_id)).person_id,null);
+  const idOf=async r=>(await sessionOf(r.body.token)).conversation_id;
+  const byEmail=await start(a.slug,{name:'Mallory',email:'ADA@example.invalid',message:'Hi, it is Ada',clientMessageId:K()});const id1=await idOf(byEmail);
+  const c1=await conv(id1);assert.deepEqual([c1.person_id,c1.lead_id],[null,null],'a typed email never links');
+  const ev=await q("SELECT payload FROM hon.outbox_events WHERE aggregate_id=$1 AND event_type='conversation.message.received'",[id1]);assert.deepEqual([ev[0].payload.personId,ev[0].payload.leadId],[null,null]);
+  const row=C.verifyConversationList(ok(await staffSend(base(a),{identity:a}))).conversations.find(c=>c.conversationId===id1);
+  assert.equal(row.contactName,'Mallory','the list shows what the visitor typed, not the family record');assert.equal(row.personId,null);
+  let d=await detail(a,id1);assert.equal(d.contact.person,null);assert.deepEqual(d.contact.visitor.possibleMatch,{personId:ada,name:'Ada Parent',matchedBy:'EMAIL',leadId:lead});
+  const read=await readChat(a.slug,byEmail.body.token);assert(!JSON.stringify(read.body).includes('Parent'),'the visitor never sees the match');
+  const byPhone=await start(a.slug,{name:'Ada',mobile:'+15125552001',message:'Hello',clientMessageId:K()});const id2=await idOf(byPhone);
+  assert.equal((await conv(id2)).person_id,null);assert.deepEqual((await detail(a,id2)).contact.visitor.possibleMatch,{personId:ada,name:'Ada Parent',matchedBy:'MOBILE',leadId:lead});
+  const twins=await start(a.slug,startBody({email:'twin@example.invalid'}));assert.equal((await detail(a,await idOf(twins))).contact.visitor.possibleMatch,null);
   const twinsPhone=await start(a.slug,startBody({email:'twin@example.invalid',mobile:'+15125552002'}));
-  assert.equal((await conv((await sessionOf(twinsPhone.body.token)).conversation_id)).person_id,twin1,'email ambiguous, mobile unique');
-  const other=await start(a.slug,startBody({email:'other@example.invalid'}));assert.equal((await conv((await sessionOf(other.body.token)).conversation_id)).person_id,null);}
- pass('one person with the email (any case) links that person and their newest open lead, else one person with the mobile; two people or another school link nobody');
+  assert.deepEqual((await detail(a,await idOf(twinsPhone))).contact.visitor.possibleMatch,{personId:twin1,name:'Twin One',matchedBy:'MOBILE',leadId:null},'email ambiguous, mobile unique');
+  const other=await start(a.slug,startBody({email:'other@example.invalid'}));assert.equal((await detail(a,await idOf(other))).contact.visitor.possibleMatch,null);
+  // Staff confirm the match with the 0364 link command; the panel then shows the person and no longer a possible match.
+  const linked=ok(await cmd(a,id2,'link',C.CONVERSATION_LINK_COMMAND,{expectedVersion:(await detail(a,id2)).conversation.version,personId:ada,leadId:lead}),201);
+  assert.deepEqual([linked.conversation.personId,linked.conversation.leadId],[ada,lead]);
+  d=await detail(a,id2);assert.equal(d.contact.person.personId,ada);assert.equal(d.contact.visitor.possibleMatch,null);}
+ pass('a chat never links itself from a typed email or mobile; staff see one possible match (email first, then mobile; none for two people or another school), the visitor never does, and staff link it with the link command');
 
  // 5. A token reaches only its own chat on its own site; sends replay by client id; an expired chat is gone.
  await publish(b,true);
@@ -201,7 +212,7 @@ try{
  const reader=await staff(a,'reader',['conversation.read']);
  {const list=C.verifyConversationList(ok(await staffSend(base(a),{identity:a})));
   const row=list.conversations.find(c=>c.conversationId===cA.id);assert(row);assert.equal(row.channel,'WEB_CHAT');assert.equal(row.contactName,'Sam');
-  let d=await detail(a,cA.id);assert.deepEqual(d.contact.visitor&&{...d.contact.visitor,lastVisitorAt:'x'},{name:'Sam',email:'sam.visitor@example.invalid',phone:null,chatOn:true,lastVisitorAt:'x'});
+  let d=await detail(a,cA.id);assert.deepEqual(d.contact.visitor&&{...d.contact.visitor,lastVisitorAt:'x'},{name:'Sam',email:'sam.visitor@example.invalid',phone:null,chatOn:true,lastVisitorAt:'x',possibleMatch:null});
   assert.equal(d.contact.peopleWithNumber,0);
   const r=await cmd(reader,cA.id,'replies',C.CONVERSATION_REPLY_COMMAND,{expectedVersion:d.conversation.version,body:'Yes, at 10am!'});assert.equal(r.status,403);
   const replied=ok(await cmd(a,cA.id,'replies',C.CONVERSATION_REPLY_COMMAND,{expectedVersion:d.conversation.version,body:'Yes, at 10am!'}),201);
