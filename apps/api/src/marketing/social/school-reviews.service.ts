@@ -57,7 +57,7 @@ interface SyncAccount { accountId: string; providerAccountId: string }
 interface ReplySend { replyId: string; leaseToken: string; providerAccountId: string; providerReviewId: string }
 
 /**
- * Google reviews (0735, GOOGLE_REVIEWS.md). Every database call is one protected definer function that re-proves the
+ * Google reviews (0734, GOOGLE_REVIEWS.md). Every database call is one protected definer function that re-proves the
  * direct human with marketing.social.inbox at the session school. Zernio is called only between transactions:
  * reading reviews rides on the connect switch, and a reply needs HON_ZERNIO_REVIEW_REPLY_APPROVED. A reply is recorded
  * first (SENDING under a 60-second lease), sent once with HON's reply id as the idempotency key, and its answer recorded

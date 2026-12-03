@@ -23,9 +23,9 @@ Nothing here posts a reply on Google or sends a text or email until David turns 
 
 | PR | Piece | Migration |
 |---|---|---|
-| R1 | Google reviews: the Reviews switch on a Google Business Profile, review sync from Zernio, Marcus reply drafts, staff-sent replies | 0735 |
+| R1 | Google reviews: the Reviews switch on a Google Business Profile, review sync from Zernio, Marcus reply drafts, staff-sent replies | 0734 |
 | R1-web | Marketing > Reviews page (list, filters, reply, Write with Marcus) and the Reviews switch on Social accounts; 3 languages | none |
-| R2 | Review requests: review link and message, "ready to ask" after promotions and classes, staff-sent requests through the communication queue | 0736 |
+| R2 | Review requests: review link and message, "ready to ask" after promotions and classes, staff-sent requests through the communication queue | 0735 |
 | R2-web | Ask for reviews tab | none |
 
 ## 3. Rules for every piece
@@ -46,12 +46,12 @@ Nothing here posts a reply on Google or sends a text or email until David turns 
 - **Minimal data.** No Google user id is stored. Review text is public on Google, but HON keeps it school-private and
   never writes it to audit or outbox.
 
-## 4. R1 design (0735): Google reviews
+## 4. R1 design (0734): Google reviews
 
 ### 4.1 The Reviews switch
 
 A Google Business Profile's `inbox_enabled` switch becomes its **Reviews** switch (0455 kept it off by table check).
-0735 replaces the table check: a Google Business Profile may have `inbox_enabled`, never `ads_enabled`. The inbox webhook
+0734 replaces the table check: a Google Business Profile may have `inbox_enabled`, never `ads_enabled`. The inbox webhook
 (0435) accepts only FACEBOOK and INSTAGRAM, so the switch never lets DMs in on a Google account. The contract and the
 Social accounts page show it as "Reviews".
 
@@ -108,7 +108,7 @@ adapter isolates them:
 - `review.new` webhook to show new reviews without pressing Check now (needs the event added in Zernio).
 - Delete a reply; a review Google removed.
 
-## 5. R2 design (0736): review requests
+## 5. R2 design (0735): review requests
 
 - **Settings** (one row per school, `marketing.social.manage`): `review_link` (https on `g.page`, `google.com`,
   `search.google.com` or `maps.app.goo.gl`), the text (≤320 with `[First name]` and `[Review link]`), the email subject

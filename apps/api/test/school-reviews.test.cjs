@@ -6,7 +6,7 @@ const { FakeZernioSocialAdapter, ZernioHttpSocialAdapter, SocialProviderError, p
 const { OpenRouterMerchRuntime, REVIEW_REPLY_SYSTEM_PROMPT, REVIEW_REPLY_TEXT_PROFILE } = require('../dist/commerce/shopify/merch-provider-runtime.js');
 const { REVIEW_REPLY_AI_LIMITS, validateReviewDraftInput, validateReviewDraftReply, verifyReviewList } = require('@hon/contracts');
 
-// Mocked boundary tests for the 0735 Google reviews API, the Zernio review calls and Write with Marcus. Authority,
+// Mocked boundary tests for the 0734 Google reviews API, the Zernio review calls and Write with Marcus. Authority,
 // leases, the rate limit and evidence are proven against PostgreSQL by test-school-google-reviews.mjs. Nothing reaches
 // Zernio or OpenRouter: the HTTP adapter gets a stub fetch and the service gets the deterministic fake or a stub.
 const KEY = 'sk_' + 'c'.repeat(64);
@@ -326,7 +326,7 @@ test('the review reply runtime uses its own prompt and budgets, and the fullest 
     outputBudget: REVIEW_REPLY_AI_LIMITS.outputTokens, maxCostMicrounits: REVIEW_REPLY_AI_LIMITS.maxProviderCostMicrounits });
   assert.deepEqual(got.proposal, { reply: 'Thank you!' });
   assert.equal(body.messages[0].content, REVIEW_REPLY_SYSTEM_PROMPT); assert.equal(body.max_tokens, REVIEW_REPLY_AI_LIMITS.outputTokens);
-  // The most the database hands over (0735 review_reply_facts): 3,000 bytes of review, a 60-byte first name, a 120-byte school name, a 300-character note.
+  // The most the database hands over (0734 review_reply_facts): 3,000 bytes of review, a 60-byte first name, a 120-byte school name, a 300-character note.
   const fullest = JSON.stringify({ stars: 5, review: '"'.repeat(1500), reviewerFirstName: '\u{1F94B}'.repeat(15), schoolName: 'x'.repeat(120), note: '\u{1F94B}'.repeat(300) });
   assert(Buffer.byteLength(REVIEW_REPLY_SYSTEM_PROMPT) + Buffer.byteLength(fullest) + 128 <= REVIEW_REPLY_AI_LIMITS.inputTokens,
     `prompt ${Buffer.byteLength(REVIEW_REPLY_SYSTEM_PROMPT)} + request ${Buffer.byteLength(fullest)}`);

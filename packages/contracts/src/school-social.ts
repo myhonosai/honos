@@ -6,7 +6,7 @@
 export const SOCIAL_PLATFORMS = ['FACEBOOK', 'INSTAGRAM'] as const;
 /**
  * Platforms a school can connect. 0453 adds Google Ads, which only runs ads (never posts or an inbox); 0455 adds the
- * school's Google Business Profile, which publishes posts and (0735) reads and answers its Google reviews with its inbox
+ * school's Google Business Profile, which publishes posts and (0734) reads and answers its Google reviews with its inbox
  * switch, shown as Reviews (never ads).
  */
 export const SOCIAL_ACCOUNT_PLATFORMS = ['FACEBOOK', 'INSTAGRAM', 'GOOGLE_ADS', 'GOOGLE_BUSINESS'] as const;
@@ -77,7 +77,7 @@ export function verifySocialAccount(v: unknown): SocialAccount {
   if ((o.status === 'DISCONNECTED') !== (disconnectedAt !== null)
     || (o.status === 'DISCONNECTED' && (o.publishEnabled || o.inboxEnabled || o.adsEnabled))
     || (o.platform === 'GOOGLE_ADS' && (o.publishEnabled || o.inboxEnabled))
-    // 0735: a Google Business Profile's inbox switch is its Reviews switch; it never runs ads.
+    // 0734: a Google Business Profile's inbox switch is its Reviews switch; it never runs ads.
     || (o.platform === 'GOOGLE_BUSINESS' && o.adsEnabled)) fail('account');
   return {
     accountId: o.accountId, platform: o.platform as SocialAccountPlatform, displayName: o.displayName, status: o.status as SocialAccountStatus,

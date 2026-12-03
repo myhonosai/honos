@@ -93,7 +93,7 @@ export class SchoolSocialAdResolveHumanUiGuard extends MembershipActivationHuman
   protected override readonly command: string = SOCIAL_AD_RESOLVE_COMMAND;
 }
 
-/** 0735 Google reviews: the list and a draft read are same-origin GETs (the 0347 read command); each change is its own browser command. */
+/** 0734 Google reviews: the list and a draft read are same-origin GETs (the 0347 read command); each change is its own browser command. */
 @Injectable()
 export class SchoolReviewSyncHumanUiGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = REVIEW_SYNC_COMMAND;

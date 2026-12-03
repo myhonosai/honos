@@ -12,7 +12,7 @@ import type { SchoolSocialContext } from './school-social.service.js';
 const INBOX = 'marketing.social.inbox';
 
 /**
- * Google reviews (0735), under Marketing. Route ids are never authority: scope comes from the verified session and every
+ * Google reviews (0734), under Marketing. Route ids are never authority: scope comes from the verified session and every
  * database call re-proves the person with marketing.social.inbox at the session school.
  */
 @Controller('organizations/:organizationId/schools/:schoolId/marketing/reviews')

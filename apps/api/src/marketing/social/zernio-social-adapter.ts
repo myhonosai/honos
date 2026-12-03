@@ -65,16 +65,16 @@ export interface ZernioSocialAdapter {
   createGoogleSearchAd(input: CreateGoogleSearchAdInput): Promise<{ providerAdId: string }>;
   /** S4: turn one ad on (spends the school's money) or pause it. */
   setAdActive(input: { providerAdId: string; active: boolean; idempotencyKey: string }): Promise<void>;
-  /** 0735: reading Google reviews. Read-only, so it rides on the connect switch (or the fake outside production). */
+  /** 0734: reading Google reviews. Read-only, so it rides on the connect switch (or the fake outside production). */
   reviewsReady(): boolean;
-  /** 0735: replying to a Google review needs its own switch, HON_ZERNIO_REVIEW_REPLY_APPROVED. */
+  /** 0734: replying to a Google review needs its own switch, HON_ZERNIO_REVIEW_REPLY_APPROVED. */
   reviewReplyReady(): boolean;
   /**
-   * 0735: one account's Google reviews, newest first, at most 200 (4 pages of 50). A review without an id, rating or date
+   * 0734: one account's Google reviews, newest first, at most 200 (4 pages of 50). A review without an id, rating or date
    * is skipped; an answer with no list throws UNKNOWN, never "no reviews".
    */
   listReviews(providerAccountId: string): Promise<ProviderGoogleReview[]>;
-  /** 0735: post (or replace) the owner reply on one review, once. `idempotencyKey` is HON's reply id. */
+  /** 0734: post (or replace) the owner reply on one review, once. `idempotencyKey` is HON's reply id. */
   replyToReview(input: ReplyToReviewInput): Promise<void>;
 }
 /** A Google review as HON records it (the record_school_google_reviews element shape). */
@@ -151,7 +151,7 @@ export function zernioInboxApproved(env: Env): boolean {
   return KEY.test(env.ZERNIO_API_KEY ?? '') && env.HON_ZERNIO_INBOX_APPROVED === 'true';
 }
 /** S4: creating ads (always PAUSED) and turning them on. Turning on spends the school's own money at Meta. */
-/** 0735: posting a reply on a Google review. */
+/** 0734: posting a reply on a Google review. */
 export function zernioReviewReplyApproved(env: Env): boolean {
   return KEY.test(env.ZERNIO_API_KEY ?? '') && env.HON_ZERNIO_REVIEW_REPLY_APPROVED === 'true';
 }
@@ -435,7 +435,7 @@ export class FakeZernioSocialAdapter implements ZernioSocialAdapter {
   readonly removed: string[] = [];
   /** Test hooks: make the next call of a method fail. */
   failNext: Partial<Record<'findOrCreateProfile' | 'connectUrl' | 'listAccounts' | 'removeAccount' | 'publishPost' | 'sendReply' | 'setCommentHidden' | 'createBoost' | 'createGoogleSearchAd' | 'setAdActive' | 'listReviews' | 'replyToReview', SocialProviderFailure>> = {};
-  /** 0735: reviews a test puts on an account, newest first, and every review reply the fake accepted. */
+  /** 0734: reviews a test puts on an account, newest first, and every review reply the fake accepted. */
   readonly reviews = new Map<string, ProviderGoogleReview[]>();
   readonly reviewReplies: ReplyToReviewInput[] = [];
   /** Every reply and comment action the fake accepted, in order. */

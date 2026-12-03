@@ -1,6 +1,6 @@
 BEGIN;
 
--- Google reviews through Zernio, R1 (0735). Owner request 2026-12-03 (David): "review would be great. i believe zernio provide
+-- Google reviews through Zernio, R1 (0734). Owner request 2026-12-03 (David): "review would be great. i believe zernio provide
 -- this". Spec: docs/architecture/GOOGLE_REVIEWS.md §4. Builds on the 0455 Google Business Profile connection, the 0435 inbox
 -- send pattern and the shared AI text proposals (0550).
 -- - A Google Business Profile's inbox switch becomes its Reviews switch (0455 kept it off by table check). Ads stay off. The
@@ -27,7 +27,7 @@ DO $$ BEGIN
     OR to_regprocedure('hon.shopify_review_clip(text,integer)') IS NULL OR to_regprocedure('hon.school_social_command_begin(uuid,uuid,uuid,text,text,text)') IS NULL
     OR NOT EXISTS(SELECT 1 FROM hon.permissions WHERE code='ai.agent.marcus.use') OR NOT EXISTS(SELECT 1 FROM hon.permissions WHERE code='marketing.social.inbox')
     OR to_regclass('hon.school_google_reviews') IS NOT NULL THEN
-    RAISE EXCEPTION '0735 requires migrations 0435, 0455, 0550, 0596, 0615 and 0635 and must apply once'; END IF;
+    RAISE EXCEPTION '0734 requires migrations 0435, 0455, 0550, 0596, 0615 and 0635 and must apply once'; END IF;
 END $$;
 
 -- 4.1 The Reviews switch: a Google Business Profile may have its inbox (Reviews) switch on; never ads.
@@ -40,7 +40,7 @@ ALTER TABLE hon.school_social_commands ADD CONSTRAINT school_social_commands_ope
     'INBOX_REPLY','INBOX_CHANGE','INBOX_RESOLVE','INBOX_COMMENT','AD_BUDGET','AD_CREATE','AD_CANCEL','AD_START','AD_RESOLVE','AD_GOOGLE_CREATE',
     'REVIEW_REPLY','REVIEW_RESOLVE'));
 
--- 0735: a Google Business Profile's inbox switch is its Reviews switch; ads stay off (otherwise the 0455 version).
+-- 0734: a Google Business Profile's inbox switch is its Reviews switch; ads stay off (otherwise the 0455 version).
 CREATE OR REPLACE FUNCTION hon.change_school_social_account(p_subject text,p_account uuid,p_input jsonb,p_key text,p_request uuid,p_correlation uuid) RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 DECLARE org uuid:=hon.current_organization_id(); school uuid:=hon.current_school_id(); actor uuid; prior hon.school_social_commands%ROWTYPE;
@@ -74,7 +74,7 @@ BEGIN
   -- 0453: a Google Ads account only runs ads; it never publishes or reads an inbox.
   IF a.platform='GOOGLE_ADS' AND NOT disconnecting AND ((p_input->>'publishEnabled')::boolean OR (p_input->>'inboxEnabled')::boolean) THEN
     RAISE EXCEPTION 'SOCIAL_INVALID' USING ERRCODE='22023'; END IF;
-  -- 0735: a Google Business Profile publishes posts and, with its inbox switch (shown as Reviews), reads and answers its
+  -- 0734: a Google Business Profile publishes posts and, with its inbox switch (shown as Reviews), reads and answers its
   -- Google reviews; it never runs ads.
   IF a.platform='GOOGLE_BUSINESS' AND NOT disconnecting AND (p_input->>'adsEnabled')::boolean THEN
     RAISE EXCEPTION 'SOCIAL_INVALID' USING ERRCODE='22023'; END IF;

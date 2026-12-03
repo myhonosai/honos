@@ -1,7 +1,7 @@
 import { MERCH_AI_REASONS, MERCH_AI_STATUSES, type MerchAiReason, type MerchAiStatus } from './shopify-merch-ai.js';
 
 /**
- * Google reviews through Zernio, R1 (0735, docs/architecture/GOOGLE_REVIEWS.md §4). A school's connected Google Business
+ * Google reviews through Zernio, R1 (0734, docs/architecture/GOOGLE_REVIEWS.md §4). A school's connected Google Business
  * Profile with its Reviews switch on (the account's inbox switch) shows its Google reviews in HON. Staff with
  * marketing.social.inbox check for new reviews, ask Marcus for a reply draft and send a reply. Reading needs only the
  * connect switch already on; posting a reply needs HON_ZERNIO_REVIEW_REPLY_APPROVED on the API server.
@@ -13,7 +13,7 @@ export const REVIEW_DRAFT_COMMAND = 'marketing.reviews.draft';
 export const REVIEW_FILTERS = ['ALL', 'NEEDS_REPLY', 'LOW'] as const;
 export const REVIEW_REPLY_STATUSES = ['SENDING', 'SENT', 'FAILED', 'UNKNOWN'] as const;
 export const REVIEW_LIMITS = { reviewText: 4096, replyText: 4000, draftReply: 1000, note: 300, pageSize: 50, perAccount: 200 } as const;
-/** The REVIEW_REPLY kind row (0735): Marcus, DRAFT_MARKETING. */
+/** The REVIEW_REPLY kind row (0734): Marcus, DRAFT_MARKETING. */
 export const REVIEW_REPLY_AI_LIMITS = { inputTokens: 6000, outputTokens: 1500, maxProviderCostMicrounits: 30000, maxResultBytes: 4096 } as const;
 
 export type ReviewFilter = typeof REVIEW_FILTERS[number];
@@ -142,14 +142,14 @@ export function validateReviewReplyResolveInput(v: unknown): ReviewReplyResolveI
   if (o.outcome !== 'SENT' && o.outcome !== 'NOT_SENT') fail('resolve input');
   return { outcome: o.outcome, expectedVersion: whole(o.expectedVersion, 'resolve input', 1, 999_999_999) };
 }
-/** A staff note for Marcus, exactly as 0735 hon.review_reply_brief_ok takes it (safe text, trimmed, up to 300). */
+/** A staff note for Marcus, exactly as 0734 hon.review_reply_brief_ok takes it (safe text, trimmed, up to 300). */
 export function validateReviewDraftInput(v: unknown): ReviewDraftInput {
   if (v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 0) return {};
   const o = record(v, ['note'], 'draft input');
   if (typeof o.note !== 'string' || o.note !== o.note.trim() || chars(o.note) < 1 || chars(o.note) > REVIEW_LIMITS.note || TEXT_CONTROL.test(o.note) || SECRETISH.test(o.note)) fail('draft input');
   return { note: o.note };
 }
-/** Marcus's answer, exactly as 0735 hon.review_reply_draft_ok stores it. */
+/** Marcus's answer, exactly as 0734 hon.review_reply_draft_ok stores it. */
 export function validateReviewDraftReply(v: unknown): { reply: string } {
   const o = record(v, ['reply'], 'draft');
   if (typeof o.reply !== 'string' || o.reply !== o.reply.trim() || chars(o.reply) < 1 || chars(o.reply) > REVIEW_LIMITS.draftReply

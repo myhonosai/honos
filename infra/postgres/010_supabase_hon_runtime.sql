@@ -6172,10 +6172,10 @@ DO $$ DECLARE r text; f text; t text; BEGIN
   END IF;
 END $$;
 
--- 0735 Google reviews: three private forced-RLS tables, private helpers and the REVIEW_REPLY kind on the shared AI text
+-- 0734 Google reviews: three private forced-RLS tables, private helpers and the REVIEW_REPLY kind on the shared AI text
 -- proposals; thirteen runtime entry points, every helper closed.
 DO $$ DECLARE r text; f regprocedure; t text; BEGIN
-  IF to_regclass('hon.school_google_reviews') IS NULL THEN RAISE EXCEPTION 'Apply migration 0735 first'; END IF;
+  IF to_regclass('hon.school_google_reviews') IS NULL THEN RAISE EXCEPTION 'Apply migration 0734 first'; END IF;
   FOREACH t IN ARRAY ARRAY['school_google_reviews','school_google_review_replies','school_google_review_syncs'] LOOP
     EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM PUBLIC',t);
     FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP

@@ -134,7 +134,7 @@ it('a Google Ads account (0453) shows only its ads switch, never publishing or i
   await expect(socialApi.list(scope, signal(), () => true)).rejects.toBeInstanceOf(SocialError);
 });
 
-it('a Google Business Profile shows its posting switch (0455) and its Reviews switch (0735), never inbox or ads, can be connected here in every language, and the contract refuses one with ads on', async () => {
+it('a Google Business Profile shows its posting switch (0455) and its Reviews switch (0734), never inbox or ads, can be connected here in every language, and the contract refuses one with ads on', async () => {
   const gbp = account({ accountId: id(43), platform: 'GOOGLE_BUSINESS', displayName: 'Synthetic Dojo (Google)', publishEnabled: true });
   const html = renderToStaticMarkup(<SocialView {...props({ list: { state: 'READY', list: list({ accounts: [account(), gbp] }) } })} />);
   const own = html.slice(html.indexOf(`data-account="${id(43)}"`)).split('</li>')[0];

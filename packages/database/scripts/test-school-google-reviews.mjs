@@ -1,5 +1,5 @@
 /**
- * Google reviews (0735) through the real API service, the restricted runtime role and the S4 spend controls on a fresh
+ * Google reviews (0734) through the real API service, the restricted runtime role and the S4 spend controls on a fresh
  * disposable AI-0 fixture. Zernio is the deterministic in-process fake adapter and the AI provider a counted in-process
  * fake: nothing leaves the machine, and fetch is refused. Synthetic names and review words only.
  */
@@ -311,12 +311,12 @@ try {
   pass(`evidence: ${evidence.length} audit and outbox rows carry identifiers and states only, never review words, names or reply text`);
 
   { const verify = await (await import('node:fs/promises')).readFile(new URL('../../../infra/postgres/011_verify_supabase_hon_runtime.sql', import.meta.url), 'utf8');
-    const section = verify.split('-- Google reviews exact verification (0735)')[1]?.split('-- End Google reviews exact verification.')[0];
-    assert.ok(section, '0735 verify section present');
+    const section = verify.split('-- Google reviews exact verification (0734)')[1]?.split('-- End Google reviews exact verification.')[0];
+    assert.ok(section, '0734 verify section present');
     await admin.query(section.slice(section.indexOf('\nDO $$')).replaceAll('hon_runtime', runtimeRole));
     await admin.query(verify.replaceAll('hon_runtime', runtimeRole)); }
   assert.equal(networkCalls, 0);
-  pass('011: the 0735 exact verification (bodies, definer, ACLs, kind row, tables) and the whole canonical 011 pass');
+  pass('011: the 0734 exact verification (bodies, definer, ACLs, kind row, tables) and the whole canonical 011 pass');
   console.log(`GR1 Google reviews: ${groups} groups passed, ${zernio.reviewReplies.length} fake Zernio replies, ${ai.calls} fake provider calls, 0 network calls`);
 } finally {
   await admin.end().catch(() => {});

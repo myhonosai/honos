@@ -8123,7 +8123,7 @@ BEGIN
 END $$;
 -- End HQ creative avatars exact verification.
 
--- Google reviews exact verification (0735): the three private forced-RLS tables, the Google Business Profile no-ads check,
+-- Google reviews exact verification (0734): the three private forced-RLS tables, the Google Business Profile no-ads check,
 -- the REVIEW_REPLY kind row on the shared AI text proposals (0550), every private helper and the thirteen runtime entry points.
 DO $$ DECLARE f record; safe boolean; t text; BEGIN
   FOR f IN SELECT * FROM (VALUES
