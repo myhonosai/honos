@@ -203,7 +203,7 @@ export function MembershipActivationWorkbench({ shellScope: shellSchool = null, 
     onManageDates(Object.freeze({ organizationId: scope.organizationId, schoolId: scope.schoolId, membershipId: scope.membershipId }));
   }
   return <main className={`${styles.page} ${styles[`mode_${presentation}`]}`} data-membership-activation>
-    <label>{t('Presentation')}<select aria-label={t('Presentation')} value={presentation} onChange={event => setPresentation(event.target.value as typeof presentation)}><option value="modern">{t('Modern')}</option><option value="classic">{t('Classic')}</option><option value="big">{t('Big Button')}</option></select></label>
+    <label>{t('Presentation')}<select aria-label={t('Presentation')} value={presentation} onChange={event => setPresentation(event.target.value as typeof presentation)}><option value="modern">{t('Modern')}</option><option value="big">{t('Big Button')}</option></select></label>
     <div role="status" aria-live="polite" aria-atomic="true" className={`${styles.status} ${notice ? styles.notice : ''}`}>{commandBusy ? t('Activation request in progress') : reading ? t('Verifying current session, school access and membership facts…') : hidden ? t('Membership information hidden') : notice ? t(notice) : ''}</div>
     <nav aria-label={t("Membership navigation")}><a href="/staff/dashboard">{t("Staff dashboard")}</a><a href="/staff/crm/leads">{t("CRM enrollment")}</a><a href="/staff/billing/membership-dates">{t("Membership dates and history")}</a></nav>
     {onReturn && <button type="button" disabled={locked || reading} onClick={() => { if (!activeCommand.current && !retained.current && !reading) onReturn(); }}>{onReturnLabel ?? t("Return to CRM registration")}</button>}

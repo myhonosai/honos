@@ -42,7 +42,7 @@ export function SchoolEntry({ sessionSubject }: { sessionSubject: string }): Rea
   const locked = snapshot.phase === 'LOADING' || snapshot.phase === 'SESSION' || snapshot.phase === 'IDENTITY';
   return <main className={`${styles.page} ${styles[mode]}`} data-testid="school-entry" data-interface-theme={mode}>
     <header><p>HON OS</p><h1>{t('title')}</h1><p>{t('intro')}</p></header>
-    <fieldset className={styles.modes}><legend>{t('mode')}</legend>{(['modern', 'classic', 'big'] as const).map(value => <button key={value} type="button" aria-pressed={mode === value} onClick={() => setMode(value)}>{t(value)}</button>)}</fieldset>
+    <fieldset className={styles.modes}><legend>{t('mode')}</legend>{(['modern', 'big'] as const).map(value => <button key={value} type="button" aria-pressed={mode === value} onClick={() => setMode(value)}>{t(value)}</button>)}</fieldset>
     <p className={styles.help}>{t('modeHelp')}</p>
     <p className={styles.status} role="status" aria-live="polite" aria-atomic="true" data-testid="entry-status">{t(snapshot.phase)}</p>
     <div className={styles.actions}>

@@ -78,7 +78,7 @@ export const en = {
   "Backend pool availability for your authorized tier: monthly": "Backend pool availability for your authorized tier: monthly",
   "Belt testing & curriculum progress": "Belt testing & curriculum progress",
   "Big Button": "Big Button",
-  "Big Button, Modern & Classic views": "Big Button, Modern & Classic views",
+  "Big Button & Modern views": "Big Button & Modern views",
   "Billed monthly": "Billed monthly",
   "Billing": "Billing",
   "Built for the way you run your school.": "Built for the way you run your school.",

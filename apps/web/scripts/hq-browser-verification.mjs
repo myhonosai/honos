@@ -298,7 +298,7 @@ try {
       assert.equal(boundaries.length, 2);
       assert(boundaries.every((box) => box.border >= 1 && box.radius >= 8), 'Each appearance group needs its own visible rounded boundary');
       assert(boundaries[0].right <= boundaries[1].x || boundaries[0].bottom <= boundaries[1].y, 'View and AI Style groups must not overlap');
-      for (const [name, key] of [['Big Button', 'big-button'], ['Classic', 'classic'], ['Modern', 'modern']]) {
+      for (const [name, key] of [['Big Button', 'big-button'], ['Modern', 'modern']]) {
         await views.getByRole('button', { name, exact: true }).click();
         assert.equal(await views.getByRole('button', { name, exact: true }).getAttribute('aria-pressed'), 'true');
         assert.equal(await page.locator('[data-view]').getAttribute('data-view'), key);

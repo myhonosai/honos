@@ -34,8 +34,8 @@ export async function verifyLocalization(e) {
   });
   await check(`${lang}/${size}: translated Core/Complete review, HON, confirmation and verified payment without access grant`,async()=>{
    reset();const ctx=await context(viewport);try{
-    const p=await open(ctx);await ready(p);await p.getByRole('button',{name:'Classic',exact:true}).click();await choose(p,lang);
-    assert.equal(await p.locator('main[data-view]').getAttribute('data-view'),'classic');
+    const p=await open(ctx);await ready(p);await p.getByRole('button',{name:'Big Button',exact:true}).click();await choose(p,lang);
+    assert.equal(await p.locator('main[data-view]').getAttribute('data-view'),'big-button');
     await p.getByRole('heading',{name:tx(lang,'Built for the way you run your school.'),exact:true}).waitFor();
     const notice=p.getByRole('note');if(size==='desktop'){const strong=await notice.locator('strong').boundingBox(),body=await notice.locator('span').first().boundingBox();assert(strong.x+strong.width<=body.x,'Translated notice label must not overlap its body');}
     if(size==='mobile')assert((await p.getByRole('button',{name:tx(lang,'HON plan guide'),exact:true}).boundingBox()).width<120,'Mobile HON guide must stay compact');

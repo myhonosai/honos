@@ -240,7 +240,7 @@ try {
   }
   pass('real billing/standing200, independent permission and suspended-entitlement wallet403, foreign-school/parent/HQ403 and forged-session401');
   stage = 'mounted-native-matrix'; browser = await chromium.launch({ executablePath: config.chrome, headless: true, args: ['--no-sandbox'] });
-  for (const language of ['en', 'ko', 'es']) for (const mode of ['modern', 'classic', 'big']) for (const width of [390, 834, 1440]) {
+  for (const language of ['en', 'ko', 'es']) for (const mode of ['modern', 'big']) for (const width of [390, 834, 1440]) {
     const who = matrices[language], ui = await open(who, { language, width }); const { page } = ui; stage = `mounted-${language}-${mode}-${width}`;
     assert.equal(await page.getByTestId('account-school').inputValue(), who.school); assert.equal(await page.getByTestId('account-org').inputValue(), who.org); assert.equal(ui.reads(), 0, 'URL selectors are inert.');
     await page.getByRole('button', { name: t(language, mode), exact: true }).click(); assert.equal(await page.getByTestId('school-account-status').getAttribute('data-interface-theme'), mode); assert.equal(ui.reads(), 0);

@@ -54,7 +54,7 @@ function PlatformViewSelector({
     <div>
       <p className={styles.eyebrow}>PRESENTATION ONLY / VERIFIED REVIEWER</p>
       <h2 id="approval-platform-view-heading">Platform View</h2>
-      <p>Big-Button / Phone, Modern HON, and Classic CRM change touch targets and density only. They preserve the exact proposal queue, immutable payload, reviewer permission, approval binding, idempotency, decision controls, and no-execution posture.</p>
+      <p>Big-Button / Phone and Modern HON change touch targets and density only. They preserve the exact proposal queue, immutable payload, reviewer permission, approval binding, idempotency, decision controls, and no-execution posture.</p>
     </div>
     <InterfaceThemePicker
       current={interfaceTheme}

@@ -320,7 +320,7 @@ async function noOverflow(page) {
 }
 const viewports = { desktop: { width: 1440, height: 900 }, tablet: { width: 834, height: 1112 }, phone: { width: 390, height: 844 } };
 
-for (const mode of ['modern', 'classic', 'big-button']) for (const [size, viewport] of Object.entries(viewports)) {
+for (const mode of ['modern', 'big-button']) for (const [size, viewport] of Object.entries(viewports)) {
   await check(`dashboard ${mode} ${size}`, async () => {
     theme = mode; multi = false;
     const { ctx, page } = await open(viewport, '/staff/dashboard');
@@ -367,12 +367,12 @@ await check('art style chip redraws the team without changing availability, and 
   await ctx.close();
 });
 await check('HON waits in the corner on other pages', async () => {
-  theme = 'classic'; multi = false; const { ctx, page } = await open(viewports.desktop, '/staff/work');
+  theme = 'modern'; multi = false; const { ctx, page } = await open(viewports.desktop, '/staff/work');
   await page.waitForFunction(() => document.querySelector('[data-phase]')?.getAttribute('data-phase') === 'READY');
   assert.equal(await page.locator('button[data-hon-corner][aria-haspopup="dialog"]').isVisible(), true);
-  await page.waitForTimeout(500); await shot(page, 'u2-hon-corner-classic-desktop'); await ctx.close();
+  await page.waitForTimeout(500); await shot(page, 'u2-hon-corner-modern-desktop'); await ctx.close();
 });
-for (const [mode, size] of [['modern', 'desktop'], ['classic', 'desktop'], ['big-button', 'desktop'], ['modern', 'phone'], ['big-button', 'phone']]) {
+for (const [mode, size] of [['modern', 'desktop'], ['big-button', 'desktop'], ['modern', 'phone'], ['big-button', 'phone']]) {
   await check(`corner HON opens a pop-up over the page and expands to the same conversation (${mode} ${size})`, async () => {
     theme = mode; multi = false; const { ctx, page } = await open(viewports[size], '/staff/work');
     await page.waitForFunction(() => document.querySelector('[data-phase]')?.getAttribute('data-phase') === 'READY');
@@ -449,15 +449,16 @@ for (const mode of ['modern', 'big-button']) {
     await page.waitForTimeout(300); await shot(page, `p1-bottom-bar-${mode}-phone`); await ctx.close();
   });
 }
-await check('classic sidebar shows the owner menu headings with their pages, and the current page', async () => {
+await check('a saved Classic view opens as Modern with the school in the top bar (Classic retired 2026-12-03)', async () => {
   theme = 'classic'; multi = false; const { ctx, page } = await open(viewports.desktop, '/staff/billing/invoices');
   await page.waitForFunction(() => document.querySelector('[data-phase]')?.getAttribute('data-phase') === 'READY');
-  const nav = page.locator('nav[aria-label="School navigation"]');
-  assert.equal(await nav.locator('[data-nav-section]').count(), 12);
-  assert.equal(await nav.locator('a[data-nav="invoices"]').getAttribute('aria-current'), 'page');
-  assert.equal(await page.locator('[data-shell-groups]').count(), 0, 'no third level');
-  await page.waitForTimeout(250); await axeScan(page, 'sidebar-classic'); await shot(page, 'l1-sidebar-classic-desktop');
-  await page.setViewportSize({ width: 1440, height: 1600 }); await page.waitForTimeout(150); await shot(page, 'l1-sidebar-classic-desktop-tall');
+  assert.equal(await page.locator('[data-hon-ui="school"]').getAttribute('data-hon-mode'), 'modern');
+  assert.equal(await page.locator('[data-hon-ui="school"]').getAttribute('data-hon-layout'), 'topnav');
+  assert.equal(await page.getByRole('button', { name: 'Platform view: Classic', exact: true }).count(), 0);
+  assert.equal(await page.locator('header [aria-label="Current school"][data-phase="READY"]').count(), 1);
+  assert.equal(await page.getByText('Saved for you at this school').isVisible(), false, 'saved note is read out, not printed');
+  assert.equal(theme, 'classic', 'opening the page does not rewrite the saved row');
+  await page.waitForTimeout(250); await axeScan(page, 'legacy-classic-opens-modern'); await shot(page, 'l1-legacy-classic-opens-modern-desktop');
   await ctx.close();
 });
 await check('modern top bar shows the everyday pages and More', async () => {
@@ -545,7 +546,7 @@ await check('quiet re-check after the screensaver moves an ended session to sign
   await phaseIs(page, 'SESSION'); sessionEnded = false;
   assert.equal(await page.locator('[data-home="ready"]').count(), 0); await ctx.close();
 });
-for (const mode of ['modern', 'big-button', 'classic']) await check(`screensaver on a phone (${mode})`, async () => {
+for (const mode of ['modern', 'big-button']) await check(`screensaver on a phone (${mode})`, async () => {
   theme = mode; multi = false; const { ctx, page } = await open(viewports.phone, '/staff/dashboard');
   await phaseIs(page, 'READY'); await saverNow(page, 'hidden');
   await page.waitForTimeout(400); await noOverflow(page); await shot(page, `screensaver-${mode}-phone`); await ctx.close();
@@ -596,7 +597,7 @@ await check('section tabs on follow-ups (desktop)', async () => {
   assert.equal(await page.locator('a[data-nav="crm"]').getAttribute('aria-current'), 'page');
   await shot(page, 'u1-follow-ups-tabs-desktop'); await ctx.close();
 });
-for (const mode of ['modern', 'classic', 'big-button']) for (const size of ['desktop', 'phone']) await check(`Tests shows six numbered steps, not tabs (${mode} ${size})`, async () => {
+for (const mode of ['modern', 'big-button']) for (const size of ['desktop', 'phone']) await check(`Tests shows six numbered steps, not tabs (${mode} ${size})`, async () => {
   theme = mode; const { ctx, page } = await open(viewports[size], '/staff/testing/candidates/grade');
   await page.waitForFunction(() => document.querySelector('[data-phase]')?.getAttribute('data-phase') === 'READY');
   assert.deepEqual(await page.locator('nav[data-shell-steps] a').evaluateAll(links => links.map(a => a.textContent)),
@@ -849,7 +850,7 @@ await check('Texts > Send starts from a template picked on Templates (TE3b)', as
   assert.equal(report.apiRequests.some(r => r.startsWith('POST') && r.includes('communications/messages')), false);
   await shot(page, 'te3b-texts-send-from-template-desktop'); await ctx.close();
 });
-for (const mode of ['modern', 'classic', 'big-button']) for (const size of ['desktop', 'phone']) await check(`Staff opens on names; a name opens its card (${mode} ${size})`, async () => {
+for (const mode of ['modern', 'big-button']) for (const size of ['desktop', 'phone']) await check(`Staff opens on names; a name opens its card (${mode} ${size})`, async () => {
   theme = mode; const { ctx, page } = await open(viewports[size], '/staff/team/invitations');
   await page.waitForFunction(() => document.querySelector('[data-phase]')?.getAttribute('data-phase') === 'READY');
   await page.getByRole('heading', { name: 'Your staff (3)' }).waitFor();
@@ -870,7 +871,7 @@ for (const mode of ['modern', 'classic', 'big-button']) for (const size of ['des
   assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Rowan Example', 'focus returns to the name');
   await ctx.close();
 });
-for (const mode of ['modern', 'classic', 'big-button']) for (const size of ['desktop', 'phone']) await check(`Roles & permissions shows a checklist by area, not typed codes (${mode} ${size})`, async () => {
+for (const mode of ['modern', 'big-button']) for (const size of ['desktop', 'phone']) await check(`Roles & permissions shows a checklist by area, not typed codes (${mode} ${size})`, async () => {
   theme = mode; const { ctx, page } = await open(viewports[size], '/staff/roles');
   await page.waitForFunction(() => document.querySelector('[data-phase]')?.getAttribute('data-phase') === 'READY');
   await page.getByRole('heading', { name: 'Roles & permissions', level: 1 }).waitFor();
@@ -885,20 +886,11 @@ for (const mode of ['modern', 'classic', 'big-button']) for (const size of ['des
   await noOverflow(page); await shot(page, `perm-checklist-${mode}-${size}`); await ctx.close();
 });
 for (const size of ['desktop', 'phone']) await check(`Settings tabs wrap instead of scrolling (${size})`, async () => {
-  theme = 'classic'; const { ctx, page } = await open(viewports[size], '/staff/settings/branding');
+  theme = 'modern'; const { ctx, page } = await open(viewports[size], '/staff/settings/branding');
   await page.waitForFunction(() => document.querySelector('[data-phase]')?.getAttribute('data-phase') === 'READY');
   const row = page.locator('nav[data-shell-tabs][data-wrap="true"]');
   assert.equal(await row.evaluate(nav => nav.scrollWidth <= nav.clientWidth + 1), true, 'no sideways scroll');
   await noOverflow(page); await shot(page, `l4-settings-tabs-${size}`); await ctx.close();
-});
-await check('Classic drawer opens and closes with Escape (phone)', async () => {
-  theme = 'classic'; const { ctx, page } = await open(viewports.phone, '/staff/crm/leads');
-  await page.waitForFunction(() => document.querySelector('[data-phase]')?.getAttribute('data-phase') === 'READY');
-  await page.getByRole('button', { name: 'Open navigation' }).click();
-  await page.waitForSelector('[data-drawer="open"]'); await page.waitForTimeout(250);
-  await shot(page, 'u1-drawer-open-phone');
-  await page.keyboard.press('Escape'); await page.waitForSelector('[data-drawer="closed"]', { state: 'attached' });
-  await ctx.close();
 });
 await check('multi-school staff choose a named school; the dashboard reloads for that school', async () => {
   theme = 'modern'; multi = true; const { ctx, page } = await open(viewports.desktop, '/staff/work');
@@ -927,7 +919,7 @@ for (const [mode, size] of [['modern', 'desktop'], ['big-button', 'desktop'], ['
     await ctx.close();
   });
 }
-for (const [mode, size] of [['modern', 'desktop'], ['classic', 'desktop'], ['big-button', 'desktop'], ['modern', 'phone']]) {
+for (const [mode, size] of [['modern', 'desktop'], ['big-button', 'desktop'], ['modern', 'phone']]) {
   await check(`top-bar search finds contacts, leads, classes and pages (${mode} ${size})`, async () => {
     theme = mode; multi = false; const { ctx, page } = await open(viewports[size], '/staff/work');
     await page.waitForFunction(() => document.querySelector('[data-phase]')?.getAttribute('data-phase') === 'READY');
@@ -963,10 +955,10 @@ for (const [mode, size] of [['modern', 'desktop'], ['classic', 'desktop'], ['big
 await check('view switch saves the personal preference', async () => {
   theme = 'modern'; multi = false; const { ctx, page } = await open(viewports.desktop, '/staff/work');
   await page.waitForFunction(() => document.querySelector('[data-phase]')?.getAttribute('data-phase') === 'READY');
-  await page.getByRole('button', { name: 'Platform view: Classic', exact: true }).click();
-  await page.waitForFunction(() => document.querySelector('[data-hon-ui="school"]')?.getAttribute('data-hon-mode') === 'classic');
-  await page.getByText('Saved for you at this school').waitFor();
-  assert.equal(theme, 'classic'); await ctx.close();
+  await page.getByRole('button', { name: 'Platform view: Big Button', exact: true }).click();
+  await page.waitForFunction(() => document.querySelector('[data-hon-ui="school"]')?.getAttribute('data-hon-mode') === 'big-button');
+  await page.waitForFunction(() => document.querySelector('[data-view-state="SAVED"]') !== null);
+  assert.equal(theme, 'big-button'); await ctx.close();
 });
 await check('session invalidation conceals the school and removes prefill', async () => {
   theme = 'modern'; multi = false; const { ctx, page } = await open(viewports.desktop, '/staff/work');
