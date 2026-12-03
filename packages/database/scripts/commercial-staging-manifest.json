@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "2529b1799e0a5d8b2a09a6310d46baf1c7024479502f03991c453b6914c7b231",
+  "chainSha256": "8fbdd52511e141c177457fbdd594480d90f0e8d1031a8af20b348720076bd15c",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1161,6 +1161,10 @@
     {
       "file": "0724_hq_creative_digital_twins.sql",
       "sha256": "c93f3213fc648b9f94253cf91137c10511708bde469bf8d835ef4d848735fa3e"
+    },
+    {
+      "file": "0725_hq_ca_sales_tax.sql",
+      "sha256": "0f880ebb2e06f9b42e42720c0bb3dfcc52412e292f3e321f040d30f5101ba947"
     }
   ]
 }

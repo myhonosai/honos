@@ -6,7 +6,7 @@ import {
   validateSaasAccessExceptionRevokeReceipt, validateSaasAccessExceptionsView, validateSaasAccessAwaitReceipt, validateSaasAccessReadiness, validateSaasAccessRetryInput,
   validateSaasAccessRetryReceipt, validateSaasOrganizationAccessView, validateSaasSchoolAccessStanding, validateSaasSchoolBillingAccount, validateSaasSchoolInvoiceDetail, validateSaasSchoolInvoicePage,
   validateSaasSchoolInvoiceQuery,
-  validateSaasExceptionPolicyDecisionInput, validateSaasAccessOverview, validateSaasAccessOverviewQuery, validateHqSchoolDetail, validateHqBusinessNumbers, validateHqBusinessQuery, validateHqSchoolHealth, validateHqSchoolsNeedingAttention, validateHqAttentionQuery, validateSaasExceptionPolicyReceipt, validateSaasExceptionPolicyView,
+  validateSaasExceptionPolicyDecisionInput, validateSaasAccessOverview, validateSaasAccessOverviewQuery, validateHqSchoolDetail, validateHqBusinessNumbers, validateHqBusinessQuery, validateHqCaSalesTaxReport, validateHqCaTaxQuery, validateHqCaTaxRateInput, validateHqCaTaxRateReceipt, validateHqSchoolHealth, validateHqSchoolsNeedingAttention, validateHqAttentionQuery, validateSaasExceptionPolicyReceipt, validateSaasExceptionPolicyView,
 } from '@hon/contracts';
 import { SaasBillingService } from '../saas-billing/saas-billing.service.js';
 
@@ -87,6 +87,17 @@ export class SaasSchoolBillingService {
     const view = await this.billing.call('readHqBusinessNumbers', [subject, String(q.months)], validateHqBusinessNumbers);
     if (view.monthsRequested !== q.months) throw new ServiceUnavailableException({ code: 'SAAS_UNAVAILABLE' });
     return view;
+  }
+  /** 0725: California sales tax report (Pacific months) and the HQ-owner rate add. Nothing is charged or filed. */
+  async readHqCaSalesTax(subject: string, query: unknown) {
+    const q = parse(() => validateHqCaTaxQuery(query));
+    const view = await this.billing.call('readHqCaSalesTax', [subject, q.from, String(q.months)], validateHqCaSalesTaxReport);
+    if (view.range.from !== q.from || view.range.months !== q.months) throw new ServiceUnavailableException({ code: 'SAAS_UNAVAILABLE' });
+    return view;
+  }
+  async addHqCaTaxRate(subject: string, body: unknown, key: unknown) {
+    const [input, idempotencyKey] = parse(() => [validateHqCaTaxRateInput(body), saasUuid(key)] as const);
+    return this.billing.call('addHqCaTaxRate', [subject, JSON.stringify(input), idempotencyKey], validateHqCaTaxRateReceipt);
   }
   // D9: HQ-owner access exceptions. The database enforces the HQ-owner authority, eligibility and window cap.
   async readExceptionPolicy(subject: string) {
