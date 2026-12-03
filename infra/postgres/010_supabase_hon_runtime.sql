@@ -6194,3 +6194,30 @@ DO $$ DECLARE r text; f text; t text; BEGIN
       hon.read_hq_creative_twin_media(text,uuid,text), hon.delete_hq_creative_twin(text,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0731 email AI draft: the EMAIL_DRAFT kind on the shared AI text proposals (creative-billed as email.generate); eight runtime
+-- entry points (seven draft commands and reads plus the price read), every helper closed.
+DO $$ DECLARE r text; f regprocedure; BEGIN
+  IF to_regprocedure('hon.begin_email_draft(text,jsonb,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0731 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.email_draft_text_ok(jsonb,integer,integer,boolean)','hon.email_draft_ok(jsonb)','hon.email_draft_brief_ok(jsonb)',
+    'hon.email_draft_ai_actor(text)','hon.email_draft_facts(jsonb)','hon.email_draft_view(uuid,uuid)',
+    'hon.begin_email_draft(text,jsonb,uuid)','hon.plan_email_draft(text,uuid)','hon.prepare_email_draft(text,uuid,uuid,boolean)',
+    'hon.fail_email_draft(text,uuid,text,text)','hon.record_email_draft(text,uuid,jsonb)','hon.read_email_drafts(text,uuid)',
+    'hon.close_email_draft(text,uuid,text)','hon.read_email_draft_price(text)']::regprocedure[] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.begin_email_draft(text,jsonb,uuid), hon.plan_email_draft(text,uuid),
+      hon.prepare_email_draft(text,uuid,uuid,boolean), hon.fail_email_draft(text,uuid,text,text),
+      hon.record_email_draft(text,uuid,jsonb), hon.read_email_drafts(text,uuid), hon.close_email_draft(text,uuid,text),
+      hon.read_email_draft_price(text) TO hon_runtime;
+  END IF;
+END $$;
+-- 0731 email designer: the designed-email lookup is runnable only by the communication worker (013), never the runtime.
+DO $$ DECLARE r text; f text:='hon.communication_email_designed(uuid,uuid)'; BEGIN
+  IF to_regprocedure(f) IS NULL THEN RAISE EXCEPTION 'Apply migration 0731 first'; END IF;
+  EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+END $$;

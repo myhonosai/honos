@@ -192,6 +192,8 @@ async function picture(title, { school = ids.schoolA, org = ids.organization, st
 const draft = (patch = {}) => ({ blastId: null, expectedVersion: 0, name: 'Open house with pictures', channel: 'EMAIL', subject: 'Hi {{first_name}}',
   body: 'Hello {{first_name}},', audience: { groups: ['ACTIVE_STUDENTS'], tags: [] }, ...patch });
 const pictures = async (delivery, lease) => (await sql('SELECT hon.communication_email_pictures($1,$2) v', [delivery, lease])).rows[0].v;
+// 0731 email designer: only a sent campaign email blast is drawn as designed blocks.
+const designed = async (delivery, lease) => (await sql('SELECT hon.communication_email_designed($1,$2) v', [delivery, lease])).rows[0].v;
 
 let OWN, SENDER, OWN_B, PIC = {}, P = {};
 async function seed() {
@@ -269,12 +271,16 @@ try {
   ok(await pictures(mine[0].delivery_id, UUIDV()) === null, 'a wrong lease reads nothing');
   ok(await pictures(mine[0].delivery_id, null) === null, 'no lease reads nothing');
   ok(await pictures(UUIDV(), mine[0].lease_token) === null, 'an unknown delivery reads nothing');
+  ok(await designed(mine[0].delivery_id, mine[0].lease_token) === true, '0731: the lease holder of a blast email reads designed');
+  ok(await designed(mine[0].delivery_id, UUIDV()) === false && await designed(mine[0].delivery_id, null) === false && await designed(UUIDV(), mine[0].lease_token) === false,
+    '0731: a wrong, missing or unknown lease is never designed');
   // A picture deleted after sending is left out of emails not yet delivered.
   await sql("UPDATE hon.school_media_assets SET state='DELETED',deleted_at=clock_timestamp(),deleted_by_principal_id=$2,version=version+1,updated_at=clock_timestamp() WHERE id=$1", [PIC.two.id, OWN.principal]);
   ok((await pictures(mine[1].delivery_id, mine[1].lease_token)).map((x) => x.assetId).join() === PIC.one.id, 'a deleted picture is left out');
   // Once the delivery has a result, nothing more is read.
   await sql("SELECT * FROM hon.record_communication_send_result($1,$2,'ACCEPTED','FAKE','fake-1','EMAIL',NULL,NULL,NULL,NULL)", [mine[0].delivery_id, mine[0].lease_token]);
   ok(await pictures(mine[0].delivery_id, mine[0].lease_token) === null, 'a finished delivery reads nothing');
+  ok(await designed(mine[0].delivery_id, mine[0].lease_token) === false, '0731: a finished delivery is not designed');
 
   // 5. A blast without pictures, and a non-blast email, read nothing (text only).
   const plain = (await success(() => save(SENDER, draft({ name: 'Plain', body: 'Hello {{first_name}}' })), 'plain draft')).data;
@@ -285,8 +291,10 @@ try {
   const plainOnes = again.filter((c) => c.message_id !== staffMsg);
   ok(plainOnes.length === 2, `plain blast claimed ${plainOnes.length}`);
   for (const c of plainOnes) ok(await pictures(c.delivery_id, c.lease_token) === null, 'a blast without pictures reads nothing');
+  for (const c of plainOnes) ok(await designed(c.delivery_id, c.lease_token) === true, '0731: a blast without pictures is still designed');
   const staffClaim = again.find((c) => c.message_id === staffMsg);
   ok(staffClaim && await pictures(staffClaim.delivery_id, staffClaim.lease_token) === null, 'a staff email with a picture-looking line reads nothing');
+  ok(staffClaim && await designed(staffClaim.delivery_id, staffClaim.lease_token) === false, '0731: a non-blast school email is never designed (stays plain text)');
 
   // 6. School B: its own picture works there and only there.
   const bDraft = (await success(() => save(OWN_B, draft({ body: `Hi\n${line(PIC.schoolB.id)}` }), { school: ids.schoolB }), 'school-B picture')).data;
@@ -294,7 +302,7 @@ try {
   await refused(() => save(OWN_B, draft({ body: `Hi\n${line(PIC.one.id)}` }), { school: ids.schoolB }), 409, 'BLAST_PICTURE_NOT_READY', 'school B cannot use school A\'s picture');
 
   // 7. Grants and the 011 section.
-  for (const fn of ['school_blast_picture_ids(text)', 'school_blast_body_ok(jsonb,text)', 'school_blast_pictures_ready(uuid,uuid,text)', 'communication_email_pictures(uuid,uuid)']) {
+  for (const fn of ['school_blast_picture_ids(text)', 'school_blast_body_ok(jsonb,text)', 'school_blast_pictures_ready(uuid,uuid,text)', 'communication_email_pictures(uuid,uuid)', 'communication_email_designed(uuid,uuid)']) {
     const r = (await sql(`SELECT has_function_privilege($1,p.oid,'EXECUTE') runtime, EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0) public,
       p.prosecdef, (SELECT array_agg(a.grantee::regrole::text) FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee<>p.proowner) grantees
       FROM pg_proc p WHERE p.oid=$2::regprocedure`, [CRM_CLOSE_RUNTIME_ROLE, `hon.${fn}`])).rows[0];
@@ -302,13 +310,15 @@ try {
     ok((r.grantees ?? []).every((g) => g === 'hon_communication_worker') && (fn.startsWith('communication_') ? r.prosecdef : true), `${fn}: only the worker may run it ${r.grantees}`);
   }
   await assert.rejects(runtime.query('SELECT hon.communication_email_pictures($1,$2)', [UUIDV(), UUIDV()]), /permission denied/); checks += 1;
+  await assert.rejects(runtime.query('SELECT hon.communication_email_designed($1,$2)', [UUIDV(), UUIDV()]), /permission denied/); checks += 1;
   for (const fn of ['save_school_blast(text,jsonb,text,uuid,uuid)', 'send_school_blast(text,jsonb,text,uuid,uuid)']) {
     const r = (await sql(`SELECT has_function_privilege($1,$2,'EXECUTE') runtime, p.prosecdef FROM pg_proc p WHERE p.oid=$2::regprocedure`, [CRM_CLOSE_RUNTIME_ROLE, `hon.${fn}`])).rows[0];
     ok(r.runtime && r.prosecdef, `${fn} keeps its runtime grant`);
   }
   { const verify = await readFile(resolve(repo, 'infra/postgres/011_verify_supabase_hon_runtime.sql'), 'utf8');
     for (const [begin, end] of [['-- School blasts exact verification (0621)', '-- End school blasts exact verification.'],
-      ['-- Blast pictures exact verification (0653)', '-- End blast pictures exact verification.']]) {
+      ['-- Blast pictures exact verification (0653)', '-- End blast pictures exact verification.'],
+      ['-- Email designer blast-only lookup exact verification (0731)', '-- End email designer blast-only lookup exact verification.']]) {
       const section = verify.split(begin)[1]?.split(end)[0];
       ok(section, begin);
       await sql(section.replaceAll('hon_runtime', CRM_CLOSE_RUNTIME_ROLE)); checks += 1;

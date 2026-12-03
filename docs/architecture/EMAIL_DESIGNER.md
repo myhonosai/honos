@@ -37,10 +37,27 @@ only send in blasts; a blast can go to one picked person via BL4).
 
 ## M1 as built (2026-12-03)
 - Owner decision 2026-12-03 05:22Z: an AI email design uses 2 creative credits (same as AI designs); included AI until HQ
-  publishes the `email.generate` price. M2 = migration 0732.
+  publishes the `email.generate` price. M2 = migration 0731.
 - `packages/contracts/src/email-design.ts`: line grammar, parseEmailBlocks / serializeEmailBlocks / emailBodyHasDesign.
 - `apps/web/src/components/email-designer/`: block editor + preview, mounted in the blast composer for email (Design is
   the default, Plain text shows the old box and pickers). Merge tag buttons insert into the focused block field.
-- `email-pictures.ts` renders heading/button/divider; `sendgrid-email-provider.ts` adds the HTML part to any school email
+- `email-pictures.ts` renders heading/button/divider; `sendgrid-email-provider.ts` adds the HTML part to any school email (M2 narrows this to blasts, below)
   with a design line (one-person emails too; their picture lines are still only listed for blasts, so they are dropped
   from HTML). A button may link to any https address; the link is HTML-escaped.
+
+## M2 as built (migration 0731, 2026-12-03)
+- 0731 adds the EMAIL_DRAFT kind on the shared AI text proposals (0550): Marcus, DRAFT_MARKETING, 6,000 in / 6,000 out,
+  60,000 micro-USD, 16,384 bytes. Billed as `email.generate` on the 0690 creative-credit path (2 credits once HQ publishes
+  it; included AI until then). Eight runtime entry points (begin, plan, prepare, fail, record, read, close, price read);
+  every helper closed. Who may ask: blast sending (`marketing.blast.send`), AI planning, Marcus on the person, Complete.
+- The answer is closed: 1–3 options of a subject (≤150, one line) and 1–12 blocks of `{kind, text}`. Marcus never picks a
+  picture, a video or a link: PICTURE/VIDEO text is a short note of what to show, BUTTON text is only its words, DIVIDER is
+  empty. Only the four merge tags are allowed. The database checks the same shape (`hon.email_draft_ok`).
+- Web: "Describe your email" sits at the top of the designer (`email-designer/ai-draft.tsx`, `draft-http.ts`). Using an
+  option replaces the subject and blocks; picture and video blocks wait as dashed placeholders with Marcus's note until the
+  person picks from the library, a button waits for its link. Nothing is saved until the ordinary blast save.
+- Reviewer follow-up on M1: only a sent email blast is drawn as a designed (HTML) email. The worker asks
+  `hon.communication_email_designed(delivery, lease)` (worker-only, 013) and passes `designed`; every other school email
+  stays plain text, so outside text on a line of its own can never become a styled button.
+- Proofs: `test-email-ai-draft.mjs` (ED1), W18 in `test-website-ai-creative-credits.mjs`, the designed lookup in
+  `test-school-blast-pictures-integrity.mjs`, and the 0731 sections of 011.

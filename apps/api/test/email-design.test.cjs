@@ -55,11 +55,20 @@ test('heading, divider and button lines become HTML; the text part reads natural
   assert.match(renderEmailWithPictures(`# Hi\n{{picture:${A}}}`, [picture], ORIGIN).html, /<h2 [\s\S]*<img src=/);
 });
 
-test('a school email with design lines gets an HTML part even without pictures; a plain one stays text only', () => {
+test('a school email blast with design lines gets an HTML part even without pictures; a plain one stays text only', () => {
   const provider = new SendGridEmailProvider(() => approved, async () => { throw new Error('no network'); });
-  const designed = provider.requestBody(request());
+  const designed = provider.requestBody(request({ designed: true }));
   assert.deepEqual(designed.content.map(c => c.type), ['text/plain', 'text/html']);
   assert.match(designed.content[1].value, /<h2 /);
-  const plain = provider.requestBody(request({ content: 'Hi Ada,\nSee you.' }));
+  const plain = provider.requestBody(request({ designed: true, content: 'Hi Ada,\nSee you.' }));
   assert.deepEqual(plain.content, [{ type: 'text/plain', value: 'Hi Ada,\nSee you.' }]);
+});
+
+test('0731: any other school email stays plain text, so outside text on its own line never becomes a styled button', () => {
+  const provider = new SendGridEmailProvider(() => approved, async () => { throw new Error('no network'); });
+  const pasted = '# Urgent\n\n[Pay now](https://evil.example/pay)\n\n---';
+  for (const over of [{}, { designed: false }, { designed: 'true' }]) {
+    const body = provider.requestBody(request({ ...over, content: pasted }));
+    assert.deepEqual(body.content, [{ type: 'text/plain', value: pasted }], JSON.stringify(over));
+  }
 });

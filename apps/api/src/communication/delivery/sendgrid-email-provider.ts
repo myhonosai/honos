@@ -73,9 +73,10 @@ export class SendGridEmailProvider implements CommunicationProviderAdapter {
     const blast = hq && request.hqBlast === true;
     const requiredNotice = hq && !blast && (request.hqPurpose === 'BILLING' || request.hqPurpose === 'ACCOUNT');
     // 0653: a blast email with pictures gets an HTML part; the picture links point at the HON site's /m/<token>.
-    // Email designer M1: so does any school email with a heading, button or divider line (pictures need the blast list).
+    // Email designer: so does a school email blast with a heading, button or divider line (0731: only a blast; every other
+    // school email stays plain text, so outside text on a line of its own never becomes a styled button).
     let content: { type: string; value: string }[] = [{ type: 'text/plain', value: request.content }];
-    if (!hq && (request.pictures || emailBodyHasDesign(request.content))) {
+    if (!hq && (request.pictures || (request.designed === true && emailBodyHasDesign(request.content)))) {
       const origin = pictureOrigin(this.environment().HON_PUBLIC_ORIGIN);
       if (!origin) throw new CommunicationProviderError('RETRYABLE', 'PROVIDER_FAILED', 900);
       const parts = renderEmailWithPictures(request.content, request.pictures ?? [], origin);

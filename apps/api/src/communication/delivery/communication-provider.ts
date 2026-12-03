@@ -28,6 +28,11 @@ export interface CommunicationSendRequest {
    */
   pictures?: readonly EmailPicture[] | undefined;
   /**
+   * 0731 email designer: true only for a sent school email blast. Only then are heading, button and divider lines drawn as
+   * an HTML email; any other school email stays plain text, so outside text can never become a styled button.
+   */
+  designed?: boolean | undefined;
+  /**
    * Who the mail is for. Omitted or SCHOOL: a 0243 school delivery. INTERNAL (staff notices such as the weekly
    * briefing) and HQ (HQ messages) are tagged so the school receipt webhooks acknowledge and ignore them.
    */
