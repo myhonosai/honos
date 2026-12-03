@@ -136,3 +136,4 @@ fieldset.field { border: 0; padding: 0; margin: 0; min-width: 0; }
 .colorRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .field .swatch { width: 64px; padding: 3px; cursor: pointer; }
 .field .hex { width: 12ch; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; text-transform: uppercase; }
+.steps { display: grid; gap: 6px; margin: 0; padding-left: 22px; font-size: 14px; }

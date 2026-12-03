@@ -14,6 +14,7 @@ import { rememberGrant, shopifyGrantUrl, takeGrant } from './grant';
 import type { ShopifyCatalog, ShopifyChangeResult, ShopifyFinanceView, ShopifyOrders, ShopifyProductChange, ShopifyProductChanges } from '@hon/contracts';
 import type { ProposeRequest } from './editor';
 import type { StorefrontCommand, StorefrontOutcome, StorefrontState } from './storefront';
+import { saveThemeFile, type ThemeMakerOptions, type ThemeMakerState } from './theme-maker';
 import { SHOPIFY_SECTIONS, ShopifyReturnView, ShopifyView, type ListState, type OverviewState, type ReturnState, type ShopifyAction, type ShopifyOutcome, type ShopifySection } from './view';
 
 const kindOf = (error: unknown) => error instanceof ShopifyError && error.kind !== 'SESSION' ? error.kind : 'UNKNOWN';
@@ -40,6 +41,8 @@ export function SchoolShopify({ api = shopifyApi, branding = brandingApi, merchA
   const [finance, setFinance] = useState<ListState<ShopifyFinanceView>>({ state: 'LOADING' });
   const [storefront, setStorefront] = useState<StorefrontState>({ state: 'LOADING' });
   const [storefrontOutcome, setStorefrontOutcome] = useState<StorefrontOutcome>(null);
+  const [themeMaker, setThemeMaker] = useState<ThemeMakerState>(null);
+  const building = useRef(false);
   const [shop, setShop] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [outcome, setOutcome] = useState<ShopifyOutcome>(null);
@@ -59,7 +62,7 @@ export function SchoolShopify({ api = shopifyApi, branding = brandingApi, merchA
 
   useEffect(() => onShellPrivacyEvent(() => {
     concealShellPrivateNow(); gen.current++; privacy.current++;
-    setOutcome(null); setConfirming(false); setOverview({ state: 'LOADING' }); setCatalog({ state: 'LOADING' }); setOrders({ state: 'LOADING' }); setChanges({ state: 'LOADING' }); setFinance({ state: 'LOADING' }); setStorefront({ state: 'LOADING' }); setStorefrontOutcome(null); setBrand({ state: 'LOADING' });
+    setOutcome(null); setConfirming(false); setOverview({ state: 'LOADING' }); setCatalog({ state: 'LOADING' }); setOrders({ state: 'LOADING' }); setChanges({ state: 'LOADING' }); setFinance({ state: 'LOADING' }); setStorefront({ state: 'LOADING' }); setStorefrontOutcome(null); setThemeMaker(null); setBrand({ state: 'LOADING' });
   }, [HON_SESSION_INVALIDATED_EVENT, HON_SCHOOL_CONTEXT_CHANGED_EVENT]), []);
 
   useEffect(() => {
@@ -156,6 +159,22 @@ export function SchoolShopify({ api = shopifyApi, branding = brandingApi, merchA
     setStorefrontOutcome(next);
   }, [api, schoolId, storefront]);
 
+  /** TM1: builds the theme on the server and saves the zip on this device. One at a time; nothing reaches Shopify. */
+  const onThemeDownload = useCallback(async (options: ThemeMakerOptions) => {
+    if (building.current || !schoolId) return;
+    building.current = true; const shown = privacy.current;
+    setThemeMaker({ kind: 'SENDING' });
+    let next: ThemeMakerState;
+    try {
+      const file = await api.themeDownload(schoolId, options, AbortSignal.timeout(60000), () => mounted.current && shown === privacy.current);
+      if (shown !== privacy.current || !mounted.current) return;
+      next = saveThemeFile(file) ? { kind: 'DONE', fileName: file.fileName, bytes: file.bytes, asked: options.primaryColor, primaryColor: file.primaryColor } : { kind: 'ERROR', error: 'UNKNOWN' };
+    } catch (error) { next = { kind: 'ERROR', error: kindOf(error) }; }
+    finally { building.current = false; }
+    if (shown !== privacy.current || !mounted.current) return;
+    setThemeMaker(next);
+  }, [api, schoolId]);
+
   /**
    * One edit command at a time, never replayed. An approval re-reads everything (Shopify and the mirror changed);
    * a new edit or a cancel re-reads only the change list. A lost approval answer shows as "not sure" with Check again.
@@ -250,6 +269,7 @@ export function SchoolShopify({ api = shopifyApi, branding = brandingApi, merchA
       changes={changes} onPropose={onPropose} onApprove={onApprove} onCancelChange={onCancelChange} onAllowEditing={() => { void onConnect('allowEditing'); }}
       finance={finance} onAllowFinance={() => { void onConnect('allowFinance'); }} onAllowOrders={() => { void onConnect('allowOrders'); }} onAllowStock={() => { void onConnect('allowStock'); }}
       storefront={storefront} storefrontOutcome={storefrontOutcome} onStorefrontCommand={(c) => { void onStorefrontCommand(c); }}
+      themeMaker={themeMaker} onThemeDownload={(o) => { void onThemeDownload(o); }}
       schoolName={shell.schoolName} brand={brand} merchAi={marcus} review={reviewer} />
   </div>;
 }
