@@ -69,3 +69,48 @@ it('each template says what it is built for, in every language', () => {
   expect(websiteText('en', 'fo_CONVERSION')).toBe('Conversion focus');
   expect(websiteText('en', 'fo_DESIGN')).toBe('Design focus');
 });
+
+// v2 (0737): commercial-quality templates.
+it('BENEFITS and HERO_POINTS are closed section types: drawn icons from a fixed list, short proof points', () => {
+  const demo = buildWebsiteTemplateDemo('HIGH_CONVERSION');
+  const home = demo.pages[0]!;
+  const benefits = home.sections.find(s => s.type === 'BENEFITS')!;
+  expect((benefits.props.items as unknown[]).length).toBe(6);
+  const bad = structuredClone(demo);
+  (bad.pages[0]!.sections.find(s => s.type === 'BENEFITS')!.props.items as { icon: string }[])[0]!.icon = '<svg>';
+  expect(() => validateWebsiteDocument(bad)).toThrow(/Invalid website/);
+  const points = home.sections.find(s => s.type === 'HERO_POINTS')!;
+  expect(home.sections[home.sections.indexOf(points) - 1]!.type).toBe('HERO');
+  const long = structuredClone(demo);
+  (long.pages[0]!.sections.find(s => s.type === 'HERO_POINTS')!.props.items as unknown[]).push({ text: 'a' }, { text: 'b' });
+  expect(() => validateWebsiteDocument(long)).toThrow(/Invalid website/);
+});
+
+it('every template home page has the full reference-site structure and claims no ratings', () => {
+  for (const template of WEBSITE_TEMPLATES) {
+    const types = buildWebsiteTemplateDemo(template).pages[0]!.sections.map(s => s.type);
+    for (const t of ['HERO', 'HERO_POINTS', 'PROGRAMS', 'BENEFITS', 'TESTIMONIALS', 'SCHEDULE', 'INSTRUCTORS', 'FAQ', 'TRIAL_CTA', 'CONTACT'] as const)
+      expect(types, `${template} ${t}`).toContain(t);
+    expect(types.length, template).toBeGreaterThanOrEqual(11);
+    const text = JSON.stringify(buildWebsiteTemplateDemo(template).pages);
+    expect(text).not.toMatch(/★|\b\d(\.\d)? ?(stars?|rating)\b|#1 |number one|best in/i);
+  }
+});
+
+it('starter art is photographs only: no template uses the old illustrated art', () => {
+  for (const template of WEBSITE_TEMPLATES) {
+    const text = JSON.stringify(buildWebsiteTemplateDemo(template));
+    for (const old of ['hero-family.webp', 'program-little.webp', 'program-kids.webp']) expect(text, template).not.toContain(old);
+    for (const url of text.match(/\/site-art\/[a-z-]+\.webp/g) ?? []) expect(existsSync(join(__dirname, '..', 'public', url)), url).toBe(true);
+  }
+});
+
+it('renders a contact bar, phone call bar, grouped schedule and benefit icons without document HTML', () => {
+  const html = renderToStaticMarkup(<SiteView schoolName={WEBSITE_DEMO_SCHOOL} document={buildWebsiteTemplateDemo('BOLD_POWERFUL')} pageSlug="home" base="#demo" mode="demo" />);
+  expect(html).toContain('data-contact-bar="true"');
+  expect(html).toContain('data-call-bar="true"');
+  expect(html).toContain('href="tel:5550100199"');
+  expect(html.match(/data-day=/g)?.length).toBeGreaterThanOrEqual(4);
+  expect(html).toContain('data-icon="SHIELD"');
+  expect(html).toContain('data-section="HERO_POINTS"');
+});
