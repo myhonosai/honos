@@ -3972,11 +3972,11 @@ BEGIN
     FOREACH f IN ARRAY entry LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO hon_runtime',f); END LOOP;
   END IF;
 END $$;
--- 0734 school website chat: one private table; the runtime gets exactly three public entry points (start, send, read).
+-- 0733 school website chat: one private table; the runtime gets exactly three public entry points (start, send, read).
 DO $$ DECLARE r text; f text;
   entry text[]:=ARRAY['hon.start_school_web_chat(text,jsonb,bytea)','hon.send_school_web_chat(text,bytea,jsonb)','hon.read_school_web_chat(text,bytea)'];
 BEGIN
-  IF to_regprocedure('hon.read_school_web_chat(text,bytea)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0734 first'; END IF;
+  IF to_regprocedure('hon.read_school_web_chat(text,bytea)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0733 first'; END IF;
   FOREACH f IN ARRAY ARRAY['hon.guard_school_web_chat_message()','hon.guard_school_web_chat_session()','hon.school_web_chat_live(uuid)','hon.school_web_chat_text(jsonb)','hon.school_web_chat_view(hon.school_web_chat_sessions)','hon.school_web_chat_session_for(uuid,bytea)','hon.school_web_chat_record(hon.school_web_chat_sessions,text,text,boolean)']||entry LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
     FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
@@ -6184,5 +6184,28 @@ DO $$ DECLARE r text; f text; t text; BEGIN
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
     GRANT EXECUTE ON FUNCTION hon.create_hq_creative_avatar(text,jsonb,jsonb,uuid), hon.create_hq_creative_avatar_video(text,jsonb,jsonb,uuid),
       hon.read_hq_creative_avatars(text), hon.read_hq_creative_avatar(text,uuid) TO hon_runtime;
+  END IF;
+END $$;
+
+-- 0724 HQ creative digital twins: three private forced-RLS tables, private helpers; four runtime entry points.
+DO $$ DECLARE r text; f text; t text; BEGIN
+  IF to_regclass('hon.hq_creative_twin_consents') IS NULL THEN RAISE EXCEPTION 'Apply migration 0724 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['hq_creative_twin_consents','hq_creative_twin_media','hq_creative_twin_withdrawals'] LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM PUBLIC', t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM %I', t, r);
+    END LOOP;
+  END LOOP;
+  FOR f IN SELECT p.oid::regprocedure::text FROM pg_proc p WHERE p.pronamespace = 'hon'::regnamespace
+      AND p.proname IN ('hq_creative_twin_voice_ok','guard_hq_creative_twin_media','hq_creative_twin_live','hq_creative_twin_json',
+        'save_hq_creative_twin','read_hq_creative_twins','read_hq_creative_twin_media','delete_hq_creative_twin') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.save_hq_creative_twin(text,jsonb,text,text,uuid), hon.read_hq_creative_twins(text),
+      hon.read_hq_creative_twin_media(text,uuid,text), hon.delete_hq_creative_twin(text,uuid) TO hon_runtime;
   END IF;
 END $$;

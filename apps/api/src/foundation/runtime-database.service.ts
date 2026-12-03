@@ -372,6 +372,10 @@ const SAAS_BILLING_CALLS = {
   readHqCreativeAvatar: { sql: 'SELECT hon.read_hq_creative_avatar($1,$2::uuid) AS data', arity: 2, readOnly: true },
   createHqCreativeAvatar: { sql: 'SELECT hon.create_hq_creative_avatar($1,$2::jsonb,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
   createHqCreativeAvatarVideo: { sql: 'SELECT hon.create_hq_creative_avatar_video($1,$2::jsonb,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
+  readHqCreativeTwins: { sql: 'SELECT hon.read_hq_creative_twins($1) AS data', arity: 1, readOnly: true },
+  readHqCreativeTwinMedia: { sql: 'SELECT hon.read_hq_creative_twin_media($1,$2::uuid,$3) AS data', arity: 3, readOnly: true },
+  saveHqCreativeTwin: { sql: 'SELECT hon.save_hq_creative_twin($1,$2::jsonb,$3,$4,$5::uuid) AS data', arity: 5, readOnly: false },
+  deleteHqCreativeTwin: { sql: 'SELECT hon.delete_hq_creative_twin($1,$2::uuid) AS data', arity: 2, readOnly: false },
   // 0678 HQ Creative designs.
   readHqCreativeDesigns: { sql: 'SELECT hon.read_hq_creative_designs($1,$2::jsonb) AS data', arity: 2, readOnly: true },
   readHqCreativeDesign: { sql: 'SELECT hon.read_hq_creative_design($1,$2::jsonb) AS data', arity: 2, readOnly: true },
@@ -729,7 +733,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
     await this.assertRuntimePosture();
     return (await this.getPool().query<{ data: unknown }>('SELECT hon.read_published_school_website($1) data', [slug])).rows[0]!.data;
   }
-  /** 0734: the three public website chat calls. One short transaction each, no tenant settings; the token is passed only as its hash. */
+  /** 0733: the three public website chat calls. One short transaction each, no tenant settings; the token is passed only as its hash. */
   private async schoolWebChat(sql: string, args: unknown[]): Promise<unknown> {
     await this.assertRuntimePosture();
     const client = await this.getPool().connect();

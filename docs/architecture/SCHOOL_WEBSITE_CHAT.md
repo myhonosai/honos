@@ -1,4 +1,4 @@
-# School website chat bubble (CA4, migration 0734)
+# School website chat bubble (CA4, migration 0733)
 
 Owner request (David, 2026-12-03, GHL audit follow-up): a simple chat widget on the school website whose messages land
 in the school's inbox. Surveys and quizzes are not wanted now. This is piece **CA4** of `CONVERSATION_AI.md` and
@@ -62,7 +62,7 @@ schools' own non-HON websites, file uploads, typing indicators, email notificati
 
 ## 3. Pieces
 
-1. **0734 backend PR**: migration (table, three public functions, WEB_CHAT in reply / create lead / row and contact
+1. **0733 backend PR**: migration (table, three public functions, WEB_CHAT in reply / create lead / row and contact
    JSON, constraint change so a web chat reply has no 0047 message), API public controller + transport + service,
    contracts, DB proof `test-school-web-chat.mjs`, API tests, 010/011 pins.
 2. **Bubble PR** (frontend only): the bubble on `/sites/<slug>`, builder copy for the Chat section, inbox reply box open

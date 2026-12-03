@@ -7,12 +7,16 @@ import {
   validateHqCreativeGeneration, validateHqCreativeGenerationInput, validateHqCreativeGenerationReceipt, validateHqCreativeResolveInput,
   validateHqCreativeStudio, validateHqCreativeStudioRecords,
   type HqCreativeGeneration, type HqCreativeGenerationReceipt, type HqCreativeStudio,
+  HQ_CREATIVE_TWIN_LIMITS, HQ_CREATIVE_TWIN_MEDIA_KINDS, isHqCreativeTwinWav, validateHqCreativeTwinDeleted, validateHqCreativeTwinInput,
+  validateHqCreativeTwinMedia, validateHqCreativeTwinReceipt, validateHqCreativeTwinRecords,
+  type HqCreativeTwinDeleted, type HqCreativeTwinMedia, type HqCreativeTwinReceipt, type HqCreativeTwinRecords,
 } from '@hon/contracts';
 import { SaasBillingService } from '../saas-billing/saas-billing.service.js';
 import { CREATIVE_PROVIDER_RUNTIME, isAsyncCreativeProviderRuntime, type AsyncCreativeProviderRuntime, type CreativeAvatarLook, type CreativeInvocation, type CreativeProviderRoute, type CreativeProviderRuntime } from '../creative-studio/creative-provider-runtime.js';
 import { CREATIVE_MEDIA_LIMITS, CREATIVE_MEDIA_STORE, type CreativeMediaStore } from '../creative-studio/media/creative-media-store.js';
 import { notSentOutcome, thrownOutcome, unknownOutcome, verifiedOutcome, type CreativeOutcome } from '../creative-studio/creative-outcome.js';
 import { emitTelemetry } from '../observability/telemetry.js';
+import { PhotoMetadataError, stripPhotoMetadata } from '../creative-studio/photo-metadata.js';
 
 function parse<T>(work: () => T): T {
   try { return work(); } catch { throw new BadRequestException({ code: 'INVALID_SAAS_INPUT' }); }
@@ -159,6 +163,40 @@ export class HqCreativeService {
       emitTelemetry('warn', 'hq_creative.avatar_image_unavailable', { component: 'hq-creative' });
       return undefined;
     }
+  }
+
+  // ---------- 0724 HQ digital twins piece 1: own photo + own voice with signed consent; provider-free ----------
+  async twins(subject: string): Promise<HqCreativeTwinRecords> {
+    return this.billing.call('readHqCreativeTwins', [subject], validateHqCreativeTwinRecords);
+  }
+
+  /** The bytes back, for the person in the twin only (the database refuses anybody else). */
+  async twinMedia(subject: string, id: unknown, kind: unknown): Promise<HqCreativeTwinMedia> {
+    const twinId = parse(() => saasUuid(id));
+    if (!(HQ_CREATIVE_TWIN_MEDIA_KINDS as readonly unknown[]).includes(kind)) throw new BadRequestException({ code: 'INVALID_SAAS_INPUT' });
+    return this.billing.call('readHqCreativeTwinMedia', [subject, twinId, kind as string], (v) => {
+      const m = validateHqCreativeTwinMedia(v); if (m.twinId.toLowerCase() !== twinId.toLowerCase() || m.kind !== kind) throw new Error('mismatch'); return m;
+    });
+  }
+
+  /** Validate the signed consent, strip the photo's embedded metadata (location, camera, comments), check the WAV, store both. */
+  async saveTwin(subject: string, body: unknown, key: unknown): Promise<HqCreativeTwinReceipt> {
+    const [input, idempotencyKey] = parse(() => [validateHqCreativeTwinInput(body), saasUuid(key)] as const);
+    let photo: Buffer;
+    try { photo = stripPhotoMetadata(input.photoContentType, Buffer.from(input.photo, 'base64')); }
+    catch (error) { if (error instanceof PhotoMetadataError) throw new BadRequestException({ code: 'INVALID_SAAS_INPUT' }); throw error; }
+    if (photo.length < HQ_CREATIVE_TWIN_LIMITS.photoMinBytes || photo.length > HQ_CREATIVE_TWIN_LIMITS.photoMaxBytes) throw new BadRequestException({ code: 'INVALID_SAAS_INPUT' });
+    if (!isHqCreativeTwinWav(Buffer.from(input.voice, 'base64'))) throw new BadRequestException({ code: 'CREATIVE_TWIN_VOICE_INVALID' });
+    const { photo: _photo, voice, ...consent } = input;
+    return this.billing.call('saveHqCreativeTwin', [subject, JSON.stringify(consent), photo.toString('base64'), voice, idempotencyKey],
+      validateHqCreativeTwinReceipt);
+  }
+
+  async deleteTwin(subject: string, id: unknown): Promise<HqCreativeTwinDeleted> {
+    const twinId = parse(() => saasUuid(id));
+    return this.billing.call('deleteHqCreativeTwin', [subject, twinId], (v) => {
+      const d = validateHqCreativeTwinDeleted(v); if (d.twin.twinId.toLowerCase() !== twinId.toLowerCase()) throw new Error('mismatch'); return d;
+    });
   }
 
   /** An avatar receipt's generation in the shape the shared create path takes (the budget is not part of an avatar receipt). */

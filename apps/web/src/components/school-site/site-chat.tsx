@@ -5,7 +5,7 @@ import { chatTokenStore, readSiteChat, sendSiteChat, startSiteChat } from './sit
 import styles from './site-chat.module.css';
 
 /**
- * 0734: the chat bubble on a school's published website (docs/architecture/SCHOOL_WEBSITE_CHAT.md). Shown on every page
+ * 0733: the chat bubble on a school's published website (docs/architecture/SCHOOL_WEBSITE_CHAT.md). Shown on every page
  * when the published site has a CHAT section. The visitor gives a first name, an email or a mobile and a message; the
  * school answers from its inbox and the answer appears here. Replies are checked every 5 seconds while the panel is open
  * and the page is visible, every 60 seconds while it is closed, and not at all after 30 quiet minutes.

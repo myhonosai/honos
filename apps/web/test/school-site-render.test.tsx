@@ -54,7 +54,7 @@ it('renders every section type as escaped text with site links, theme variables 
   // Nav lists in-nav pages only; the promotion page is reachable by link, not the menu.
   expect(html).toContain('href="/sites/tiger-dojo/black-belt"');
   expect(html).not.toContain('>Halloween</a>');
-  // Unconnected forms are invisible to visitors; a Chat section shows no block but turns on the chat bubble (0734).
+  // Unconnected forms are invisible to visitors; a Chat section shows no block but turns on the chat bubble (0733).
   expect(html).not.toContain('Not connected');
   expect(html).not.toContain('data-section="CHAT"');
   expect(html).toContain('data-site-chat="true"');

@@ -4,7 +4,7 @@ const { randomUUID, createHash } = require('node:crypto');
 const { PublicSiteChatService, publicSiteChatTransport } = require('../dist/website/public-site-chat.js');
 const contracts = require('@hon/contracts');
 
-// Mocked boundary tests for the 0734 website chat API. The database behaviour (switch, token scope, matching, limits,
+// Mocked boundary tests for the 0733 website chat API. The database behaviour (switch, token scope, matching, limits,
 // staff replies) is proven against PostgreSQL by packages/database/scripts/test-school-web-chat.mjs.
 const view = { visitorName: 'Sam', messages: [{ id: randomUUID(), from: 'VISITOR', body: 'Hi', at: '2026-12-03T05:00:00.000Z' }] };
 const startBody = (patch = {}) => ({ name: 'Sam', email: 'sam@example.invalid', message: 'Hi', clientMessageId: randomUUID(), ...patch });

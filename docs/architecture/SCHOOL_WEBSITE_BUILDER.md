@@ -22,7 +22,7 @@ Status: SPEC. Nothing here is deployed. Custom domains, paid hosting, real AI pr
 | Owner workspace (Websites & Landing Pages), desktop/mobile preview, manual editing | **Absent** | — |
 | Conversational editing ("make the hero more exciting") | **Absent** | — |
 | Landing pages tied to campaigns, page analytics, conversion counts | **Absent** (attribution exists, page analytics do not) | — |
-| Website chat (Conversation AI on the site) | **0734 backend + bubble** (SCHOOL_WEBSITE_CHAT.md); staff answer, AI later | this repo |
+| Website chat (Conversation AI on the site) | **0733 backend + bubble** (SCHOOL_WEBSITE_CHAT.md); staff answer, AI later | this repo |
 | Custom domains, SSL, managed hosting per school | **Absent**; needs David's OK (Render custom domains, DNS, cost) | — |
 
 Reusable: public-form intake and attribution (the only way a site creates leads, no second customer database), public booking types, campaigns, knowledge, creative wallet + 0344 WEBSITE rate, C3 media storage, the school shell/catalog, the existing tenant/permission/entitlement/idempotency/audit patterns.

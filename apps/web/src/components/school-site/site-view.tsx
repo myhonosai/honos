@@ -169,7 +169,7 @@ function Section({ section, base, mode, pageSlug, ctx, place = NO_PLACE }: { sec
     case 'PROMO_BANNER':
       return str(p.text) ? <aside id={section.id} data-section="PROMO_BANNER" className={styles.banner}><span>{str(p.text)}</span><Action link={siteHref(p.ctaHref, base)} label={str(p.ctaLabel)} primary={false} /></aside> : null;
     case 'CHAT':
-      // 0734: a Chat section turns on the chat bubble on every page of the live site (rendered by SiteView, not here).
+      // 0733: a Chat section turns on the chat bubble on every page of the live site (rendered by SiteView, not here).
       return mode === 'preview' ? <section id={section.id} data-section="CHAT" className={styles.block}><p className={styles.note}>Website chat is on: visitors see a chat button at the bottom right of every page of the live site, and their messages arrive in your Texts inbox.</p></section> : null;
   }
   return null;
@@ -226,7 +226,7 @@ export function SiteView({ schoolName, document, pageSlug, base, mode, onNavigat
     </footer>
     {main && <div className={styles.stickyAction}><Action link={main.link} label={main.label} /></div>}
   </div>;
-  // 0734: any CHAT section on the published site puts the chat bubble on every page. It sits outside the site container,
+  // 0733: any CHAT section on the published site puts the chat bubble on every page. It sits outside the site container,
   // whose container query would otherwise trap its fixed position.
   const chat = mode === 'public' && base.startsWith('/sites/') ? siteChatSection(document) : null;
   if (!chat) return site;

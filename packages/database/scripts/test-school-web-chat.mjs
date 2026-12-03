@@ -1,4 +1,4 @@
-/** School website chat (0734, CA4): public visitor calls through the real transport -> Nest -> fixed runtime SQL, and real
+/** School website chat (0733, CA4): public visitor calls through the real transport -> Nest -> fixed runtime SQL, and real
  *  signed HON staff sessions for the inbox side, on the marked disposable communication delivery database. Schools are
  *  SYNTHETIC sign-ups made through the 0241 runtime entry point; websites are stood in by the owner connection. Nothing is
  *  sent anywhere: a web chat reply is only stored for the visitor's panel. Synthetic names only. */
@@ -90,12 +90,13 @@ try{
    assert.equal((await q("SELECT has_table_privilege($1,'hon.school_web_chat_sessions',$2) ok",[role,p]))[0].ok,false,role+':'+p);
   const entry=['start_school_web_chat','send_school_web_chat','read_school_web_chat'];
   const fns=await q("SELECT p.oid,p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hon' AND p.proname LIKE '%web_chat%'");
-  assert.equal(fns.length,10,fns.map(f=>f.proname).join());
+  assert.equal(fns.length,11,fns.map(f=>f.proname).join());
   for(const f of fns){
    assert.equal((await q("SELECT has_function_privilege($1,$2,'EXECUTE') ok",[runtime.username,f.oid]))[0].ok,entry.includes(f.proname),'runtime '+f.proname);
    assert.equal((await q("SELECT has_function_privilege($1,$2,'EXECUTE') ok",[workerUrl.username,f.oid]))[0].ok,false,'worker '+f.proname);
   }
-  await assert.rejects(restricted.query('SELECT hon.school_web_chat_live($1)',[K()]),/permission denied/);}
+  await assert.rejects(restricted.query('SELECT hon.school_web_chat_live($1)',[K()]),/permission denied/);
+  await assert.rejects(restricted.query('SELECT hon.school_web_chat_possible_match(NULL::hon.school_conversations,NULL::hon.school_web_chat_sessions)'),/permission denied/);}
  pass('forced deny-all RLS on the session table with no client privilege; the runtime executes exactly the three public entry points and the worker none');
 
  const module=await Test.createTestingModule({controllers:[CC.SchoolConversationsController,PublicSiteChatController],providers:[SchoolConversationsService,PublicSiteChatService,CC.ConversationReadGuard,CC.ConversationReplyGuard,CC.ConversationUpdateGuard,CC.ConversationMarkReadGuard,CC.ConversationLinkGuard,CC.ConversationCreateLeadGuard,HonIdentityService,{provide:RuntimeDatabaseService,useValue:database}]}).compile();
@@ -167,7 +168,7 @@ try{
   assert.deepEqual((await detail(a,await idOf(twinsPhone))).contact.visitor.possibleMatch,{personId:twin1,name:'Twin One',matchedBy:'MOBILE',leadId:null},'email ambiguous, mobile unique');
   const other=await start(a.slug,startBody({email:'other@example.invalid'}));assert.equal((await detail(a,await idOf(other))).contact.visitor.possibleMatch,null);
   // Staff confirm the match with the 0364 link command; the panel then shows the person and no longer a possible match.
-  const linked=ok(await cmd(a,id2,'link',C.CONVERSATION_LINK_COMMAND,{expectedVersion:(await detail(a,id2)).conversation.version,personId:ada,leadId:lead}),201);
+  const linked=ok(await cmd(a,id2,'link',C.CONVERSATION_LINK_COMMAND,{expectedVersion:(await detail(a,id2)).conversation.version,personId:ada,leadId:lead}),200);
   assert.deepEqual([linked.conversation.personId,linked.conversation.leadId],[ada,lead]);
   d=await detail(a,id2);assert.equal(d.contact.person.personId,ada);assert.equal(d.contact.visitor.possibleMatch,null);}
  pass('a chat never links itself from a typed email or mobile; staff see one possible match (email first, then mobile; none for two people or another school), the visitor never does, and staff link it with the link command');
@@ -256,15 +257,15 @@ try{
 
  // 10. The canonical 011 section passes with the fixture's roles and catches an extra grant.
  {const verify=await readFile(new URL('../../../infra/postgres/011_verify_supabase_hon_runtime.sql',import.meta.url),'utf8');
-  for(const [startMark,endMark,msg,fn] of [['-- School website chat exact verification (0734)','-- End school website chat exact verification.',/Unsafe school website chat function: hon.school_web_chat_live/,'hon.school_web_chat_live(uuid)'],
+  for(const [startMark,endMark,msg,fn] of [['-- School website chat exact verification (0733)','-- End school website chat exact verification.',/Unsafe school website chat function: hon.school_web_chat_live/,'hon.school_web_chat_live(uuid)'],
    ['-- School conversations exact verification (0364)','-- End school conversations exact verification.',/Unsafe school conversation function: hon.conversation_lock/,'hon.conversation_lock(uuid,integer)']]){
    const section=verify.split(startMark)[1]?.split(endMark)[0];assert(section,'011 section');
    const body=section.replace(/^[^\n]*\n[^\n]*\n/,'').replaceAll('hon_communication_worker',workerUrl.username).replaceAll('hon_runtime',runtime.username);
    await q(body);
    await q(`GRANT EXECUTE ON FUNCTION ${fn} TO ${runtime.username}`);await assert.rejects(q(body),msg);await q(`REVOKE EXECUTE ON FUNCTION ${fn} FROM ${runtime.username}`);
    await q(body);}}
- pass('the canonical 011 verification of 0734 and of the extended 0364 functions passes and refuses an extra runtime grant');
- console.log(`School website chat (0734): ${groups} proof groups passed.`);
+ pass('the canonical 011 verification of 0733 and of the extended 0364 functions passes and refuses an extra runtime grant');
+ console.log(`School website chat (0733): ${groups} proof groups passed.`);
 }finally{
  if(app)await app.close().catch(()=>{});else await database.onModuleDestroy?.()?.catch?.(()=>{});
  await Promise.allSettled([admin.end(),restricted.end()]);

@@ -38,7 +38,7 @@ export interface ConversationContact {
   lead: { leadId: string; status: string; pipeline: string; stage: string; source: string | null; createdAt: string } | null;
   nextAppointment: { appointmentId: string; type: string; startsAt: string } | null;
   peopleWithNumber: number; schoolCanText: boolean;
-  /** 0734: a website chat only. What the visitor typed when starting it, and whether the website chat is still on. */
+  /** 0733: a website chat only. What the visitor typed when starting it, and whether the website chat is still on. */
   visitor?: { name: string; email: string | null; phone: string | null; chatOn: boolean; lastVisitorAt: string; possibleMatch: WebChatPossibleMatch | null };
 }
 export interface ConversationDetail { conversation: ConversationRow; contact: ConversationContact; messages: ConversationMessage[]; hasOlder: boolean; canManage: boolean }
@@ -153,7 +153,7 @@ export function verifyConversationRow(value: unknown): ConversationRow {
   const channel = oneOf(row.channel, CONVERSATION_CHANNELS);
   const address = text(row.contactAddress, 320);
   if (channel === 'SMS' && !E164.test(address)) invalid();
-  // 0734: a website chat's address is the visitor session, never a number.
+  // 0733: a website chat's address is the visitor session, never a number.
   if (channel === 'WEB_CHAT' && !/^web:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(address)) invalid();
   if (!conversationTagsOk(row.tags)) invalid();
   let assignedTo = null;

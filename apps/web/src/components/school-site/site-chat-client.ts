@@ -1,7 +1,7 @@
 import { verifyWebsiteChatResult, WEBSITE_CHAT_TOKEN, websiteSlugOk, type WebsiteChatResult, type WebsiteChatSendInput, type WebsiteChatStartInput } from '@hon/contracts';
 
 /**
- * 0734: the visitor side of a school website chat. Same-origin calls only (no cookies, no redirects), answers read through
+ * 0733: the visitor side of a school website chat. Same-origin calls only (no cookies, no redirects), answers read through
  * a byte cap and checked against the contract; anything unexpected is 'unavailable', never server text.
  */
 const CAP = 256 * 1024;

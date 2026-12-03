@@ -1,5 +1,5 @@
 /**
- * School website chat bubble (0734, CA4; docs/architecture/SCHOOL_WEBSITE_CHAT.md). A visitor of a published school
+ * School website chat bubble (0733, CA4; docs/architecture/SCHOOL_WEBSITE_CHAT.md). A visitor of a published school
  * website starts a chat with a first name, an email or a mobile and a message; the chat is a WEB_CHAT conversation in the
  * school's inbox and staff replies show in the visitor's panel. The visitor holds a token that reaches only that chat.
  */

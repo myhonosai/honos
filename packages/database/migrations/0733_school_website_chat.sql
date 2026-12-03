@@ -1,6 +1,6 @@
 BEGIN;
 
--- 0734 school website chat bubble (CA4 / WB7; docs/architecture/SCHOOL_WEBSITE_CHAT.md; David, 2026-12-03).
+-- 0733 school website chat bubble (CA4 / WB7; docs/architecture/SCHOOL_WEBSITE_CHAT.md; David, 2026-12-03).
 -- A visitor of a school's published HON website starts a chat (first name, an email or a mobile, a message). The chat is a
 -- 0364 conversation with channel WEB_CHAT, so it appears in the school's inbox; staff reply through the 0364 reply command
 -- and the reply is shown in the visitor's chat panel (no text, no email). The switch is the published website itself:

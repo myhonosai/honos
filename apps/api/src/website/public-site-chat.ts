@@ -6,7 +6,7 @@ import { parsePublicFormJson } from '../marketing/public-form-transport.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 
 /**
- * 0734 website chat bubble (docs/architecture/SCHOOL_WEBSITE_CHAT.md). Three public calls, no session, no cookies:
+ * 0733 website chat bubble (docs/architecture/SCHOOL_WEBSITE_CHAT.md). Three public calls, no session, no cookies:
  *   POST /v1/public/site-chat/<slug>/start      {name, email?, mobile?, message, clientMessageId}  -> started + token
  *   POST /v1/public/site-chat/<slug>/messages   {message, clientMessageId}  with X-Hon-Chat-Token
  *   GET  /v1/public/site-chat/<slug>/messages   with X-Hon-Chat-Token

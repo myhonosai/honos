@@ -3989,7 +3989,7 @@ DO $$ DECLARE f record; safe boolean; t text; worker_oid oid:=(SELECT oid FROM p
 ('hon.conversation_time(timestamp with time zone)',false,false,false,'search_path=pg_catalog','e4a86c6f3c7e0d57791518a05be7b1552ebb4b274f34c42dc0e8b86bf6a93d46'),
 ('hon.conversation_row_json(hon.school_conversations)',true,false,false,'search_path=pg_catalog, hon','ac4347b3ee48e5bc5ba6bd38923170e6a973cc670c3b5c764e9b8a0ed1245288'),
 ('hon.conversation_message_json(hon.school_conversation_messages)',true,false,false,'search_path=pg_catalog, hon','569b27fe19dd449cc4ae47767cbec234911323ebdf35c7b7c7e4b92be48d1ec6'),
-('hon.conversation_contact_json(hon.school_conversations)',true,false,false,'search_path=pg_catalog, hon','61d171d3f3d54f7f84eaeefcb44589a83751b3cb3f54fbf6c4ba4e297c8563d4'),
+('hon.conversation_contact_json(hon.school_conversations)',true,false,false,'search_path=pg_catalog, hon','7208a15f6a0cc84059fe07eb03d0b78f958b07776350954edf4196069cf238ce'),
 ('hon.conversation_command_begin(uuid,text,text)',true,false,false,'search_path=pg_catalog, hon','ab1a5d9b6f613a0882b3d242846da5cbaa3f5c5487410b76e0969d02494762d6'),
 ('hon.conversation_command_finish(uuid,text,hon.school_conversations,text,jsonb,jsonb,text,jsonb,uuid,uuid)',true,false,false,'search_path=pg_catalog, hon','282f93a23aee60b82021287a1e749c262feb4be4b64f62e20dd7b73657cb1060'),
 ('hon.conversation_lock(uuid,integer)',true,false,false,'search_path=pg_catalog, hon','5ce2e4cbe2ea3b846812129706723a12869189503758c7f3753238d61cdc9f91'),
@@ -4024,7 +4024,7 @@ DO $$ DECLARE f record; safe boolean; t text; worker_oid oid:=(SELECT oid FROM p
   END LOOP;
 END $$;
 -- End school conversations exact verification.
--- School website chat exact verification (0734): private helpers and guards, one private forced-RLS table, three public
+-- School website chat exact verification (0733): private helpers and guards, one private forced-RLS table, three public
 -- runtime entry points; the five 0364 staff functions it extends are pinned in the section above.
 DO $$ DECLARE f record; safe boolean; BEGIN
   FOR f IN SELECT * FROM (VALUES
@@ -4035,7 +4035,8 @@ DO $$ DECLARE f record; safe boolean; BEGIN
 ('hon.school_web_chat_view(hon.school_web_chat_sessions)',true,false,'search_path=pg_catalog, hon','9d6fa554a4b234139b8a957569921a15590d3dafda89954d622667052ec62974'),
 ('hon.school_web_chat_session_for(uuid,bytea)',true,false,'search_path=pg_catalog, hon','063a121152c0df18304239be12e80a764694f5047aa040bfa09a8c4745ed73c8'),
 ('hon.school_web_chat_record(hon.school_web_chat_sessions,text,text,boolean)',true,false,'search_path=pg_catalog, hon','026387a27e390fab2d845bf11cb2b020dbd0ca80d0af4c0d1b2d041097b16d1c'),
-('hon.start_school_web_chat(text,jsonb,bytea)',true,true,'search_path=pg_catalog, hon','465c7f7397f60f897f3580326db78b7bcffedbd5cfea8c77e5f86f88f9229937'),
+('hon.school_web_chat_possible_match(hon.school_conversations,hon.school_web_chat_sessions)',false,false,'search_path=pg_catalog, hon','ce8efa1abf9e0809578c43c5cf1a65eba9ee63a89d789cc83a5269b3a99834a9'),
+('hon.start_school_web_chat(text,jsonb,bytea)',true,true,'search_path=pg_catalog, hon','28d3a7d2ab4b13914149d9363106c342cbaa0419ed4e4811fe391ae29e6abc17'),
 ('hon.send_school_web_chat(text,bytea,jsonb)',true,true,'search_path=pg_catalog, hon','c5292bdee23baeaf63196f17b8a72c76adbaed46999e1362a80f088c32ff57af'),
 ('hon.read_school_web_chat(text,bytea)',true,true,'search_path=pg_catalog, hon','6f4ead030f9ee5b28ee8cc93392709816ddd2af719121683acb1d558c13093a3')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
@@ -8154,3 +8155,28 @@ BEGIN
   END LOOP;
 END $$;
 -- End HQ creative avatars exact verification.
+-- HQ creative digital twins exact verification (0724): three private forced-RLS tables the runtime cannot touch, four
+-- runtime entry points, private helpers not runnable by it.
+DO $$ DECLARE f text; t text;
+  entry text[]:=ARRAY['hon.save_hq_creative_twin(text,jsonb,text,text,uuid)','hon.read_hq_creative_twins(text)',
+    'hon.read_hq_creative_twin_media(text,uuid,text)','hon.delete_hq_creative_twin(text,uuid)'];
+  closed text[]:=ARRAY['hon.hq_creative_twin_voice_ok(bytea)','hon.guard_hq_creative_twin_media()','hon.hq_creative_twin_live(uuid)',
+    'hon.hq_creative_twin_json(hon.hq_creative_twin_consents,uuid)'];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['hon.hq_creative_twin_consents','hon.hq_creative_twin_media','hon.hq_creative_twin_withdrawals'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=t::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=t::regclass)
+      OR has_table_privilege('hon_runtime',t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN
+      RAISE EXCEPTION 'Unsafe HQ creative twin table posture: %',t; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY entry LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)) THEN
+      RAISE EXCEPTION 'Unsafe HQ creative twin function: %',f; END IF;
+    IF NOT has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN RAISE EXCEPTION 'HQ creative twin entry not runnable: %',f; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY closed LOOP
+    IF has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN RAISE EXCEPTION 'HQ creative twin helper runnable by runtime: %',f; END IF;
+  END LOOP;
+END $$;
+-- End HQ creative digital twins exact verification.

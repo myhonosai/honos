@@ -7,7 +7,7 @@
   --site-font-tech: "Space Grotesk", "Eurostile", "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif;
   --site-font-editorial: "Didot", "Bodoni 72", "Playfair Display", "Times New Roman", Georgia, serif;
 }
-/* 0734 website chat bubble. Sits outside the site's container (container-type would trap position: fixed) and reads the
+/* 0733 website chat bubble. Sits outside the site's container (container-type would trap position: fixed) and reads the
    site's palette and font variables from its wrapper. */
 .chat { position: fixed; right: 18px; bottom: 18px; z-index: 40; display: grid; justify-items: end; gap: 12px;
   font-family: var(--site-font, system-ui, sans-serif); color: var(--site-text, #111); }
