@@ -303,7 +303,9 @@ try {
   ok(await filled('STAFF', 'Hi {{belt}}') === 'Hi {{belt}}', 'a staff message is never rewritten');
   ok(await filled('AUTOMATION', 'Your belt: {{ belt }}', P.gina) === 'Your belt: Yellow', 'automation messages are filled (space inside the braces allowed)');
   ok(await filled('AUTOMATION', '{{belt}}') === 'belt', 'a message of only empty tags keeps their words, never blank');
-  ok(await filled('CAMPAIGN', `${'x'.repeat(3990)}{{child_name}}`, P.gina) === `${'x'.repeat(3990)}Mia and Leo`.slice(0, 4000), 'capped at 4,000 characters');
+  ok(await filled('CAMPAIGN', `${'x'.repeat(3989)}{{child_name}}`, P.gina) === `${'x'.repeat(3989)}Mia and Leo`, 'a filled message of exactly 4,000 characters goes as written');
+  ok(await filled('CAMPAIGN', `${'x'.repeat(3990)}{{child_name}}`, P.gina).then(() => false, (e) => e.code === '22023' && /BLAST_TEXT_TOO_LONG/.test(e.message)),
+    'a filled message over 4,000 characters is refused, never cut (#738 review P3)');
   ok(await filled('AUTOMATION', 'a\\1 {{belt}} b', P.gina) === 'a\\1 Yellow b', 'backslashes in the text stay as written');
 
   // M3b: an automation task (0423 CREATE_TASK, written by the engine principal for a run) is filled for the run's contact;

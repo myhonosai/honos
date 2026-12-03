@@ -127,11 +127,15 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 DECLARE filled text;
 BEGIN
   IF NEW.origin_kind IN ('CAMPAIGN','AUTOMATION') THEN
-    filled:=left(hon.school_merge_fill(NEW.content,NEW.organization_id,NEW.school_id,NEW.recipient_person_id),4000);
+    filled:=hon.school_merge_fill(NEW.content,NEW.organization_id,NEW.school_id,NEW.recipient_person_id);
+    -- A filled message never gets cut silently (a cut could break a link): too long refuses the send, as 0621 does.
+    IF char_length(filled)>4000 THEN RAISE EXCEPTION 'BLAST_TEXT_TOO_LONG' USING ERRCODE='22023'; END IF;
     -- A message that was only empty tags keeps the words of its tags rather than going out blank.
-    NEW.content:=CASE WHEN btrim(filled,E' \t\n\r')='' THEN left(btrim(regexp_replace(NEW.content,'[{}]','','g')),4000) ELSE filled END;
+    NEW.content:=CASE WHEN btrim(filled,E' \t\n\r')='' THEN btrim(regexp_replace(NEW.content,'[{}]','','g')) ELSE filled END;
     IF NEW.email_subject IS NOT NULL THEN
-      NEW.email_subject:=left(hon.school_merge_fill(NEW.email_subject,NEW.organization_id,NEW.school_id,NEW.recipient_person_id),150);
+      filled:=hon.school_merge_fill(NEW.email_subject,NEW.organization_id,NEW.school_id,NEW.recipient_person_id);
+      IF char_length(filled)>150 THEN RAISE EXCEPTION 'BLAST_TEXT_TOO_LONG' USING ERRCODE='22023'; END IF;
+      NEW.email_subject:=filled;
     END IF;
   END IF;
   RETURN NEW;
