@@ -110,8 +110,11 @@ test('TM1 build: light colors stay readable; the 3D hero is only there when aske
 });
 
 test('TM1 contract: closed input, and a file that must be a zip of the stated size', () => {
-  const ok = { schoolId: SCHOOL, style: 'proshop', primaryColor: null, accentColor: '#FFD100', hero3d: false };
-  assert.deepEqual({ ...contracts.validateShopifyThemeDownload(ok) }, ok);
+  const ok = { schoolId: SCHOOL, style: 'proshop', primaryColor: null, accentColor: '#FFD100', hero3d: false, heroHeading: null, heroText: 'Gear for our students', sections: ['shipping', 'band'] };
+  assert.deepEqual(JSON.parse(JSON.stringify(contracts.validateShopifyThemeDownload(ok))), ok);
+  assert.deepEqual([...contracts.validateShopifyThemeDownload({ ...ok, sections: ['band', 'tiles', 'shipping'] }).sections], ['shipping', 'tiles', 'band'], 'kept in the style\'s own order');
+  for (const bad of [{ heroHeading: 'x'.repeat(41) }, { heroText: 'x'.repeat(161) }, { heroHeading: '' }, { heroHeading: 'two\nlines' }, { sections: ['hero'] }, { sections: ['band', 'band'] }, { sections: 'band' }, { sections: undefined }])
+    assert.throws(() => contracts.validateShopifyThemeDownload({ ...ok, ...bad }), /SHOPIFY_INPUT_INVALID/, JSON.stringify(bad).slice(0, 50));
   for (const bad of [{ style: 'dawn' }, { primaryColor: '#c8102e' }, { accentColor: 'gold' }, { hero3d: 'yes' }, { schoolId: 'x' }, { shopDomain: SHOP }])
     assert.throws(() => contracts.validateShopifyThemeDownload({ ...ok, ...bad }), /SHOPIFY_INPUT_INVALID/, JSON.stringify(bad));
   const zip = buildZip([{ name: 'a.txt', data: Buffer.from('a') }]);
@@ -128,7 +131,7 @@ test('TM1 service: the storefront read decides who may download; a connected sto
     settingsVersion: 1, savedAt: '2026-12-01T10:00:00.000Z', publishedVersion: null, publishedAt: null, publishStatus: 'NEVER', failureCode: null, busy: false, ...over });
   const calls = [];
   const service = raw => new ShopifyService({ async callShopify(op, params) { calls.push([op, params]); if (raw instanceof Error) throw raw; return raw; } }, null);
-  const body = { schoolId: SCHOOL, style: 'proshop', primaryColor: null, accentColor: null, hero3d: false };
+  const body = { schoolId: SCHOOL, style: 'proshop', primaryColor: null, accentColor: null, hero3d: false, heroHeading: null, heroText: null, sections: ['shipping', 'tiles', 'featured', 'band'] };
 
   const file = await service(view()).themeDownload(req, body);
   assert.deepEqual(calls, [['storefront', ['owner-1', SCHOOL]]], 'one read, as the signed-in person, and no write');
@@ -136,6 +139,10 @@ test('TM1 service: the storefront read decides who may download; a connected sto
   const zip = Buffer.from(file.zipBase64, 'base64');
   assert.equal(zip.length, file.bytes);
   assert.equal(jsonOf(unzip(zip), 'config/settings_data.json').current.hon_primary, '#C8102E');
+  // What the person typed reaches the theme; sections they left out do not.
+  const custom = await service(view()).themeDownload(req, { ...body, heroHeading: 'Tiger Dojo Shop', sections: ['featured'] });
+  const home = jsonOf(unzip(Buffer.from(custom.zipBase64, 'base64')), 'templates/index.json');
+  assert.equal(home.sections.hero.blocks.heading.settings.heading, 'Tiger Dojo Shop'); assert.deepEqual(home.order, ['hero', 'featured']);
   // Colors typed on the page win over the saved ones.
   assert.equal((await service(view()).themeDownload(req, { ...body, primaryColor: '#111111', accentColor: '#FFD100' })).primaryColor, '#111111');
 
@@ -145,4 +152,28 @@ test('TM1 service: the storefront read decides who may download; a connected sto
   await refused(service(view()), { ...body, style: 'x' }, 400, 'SHOPIFY_INVALID');
   await refused(service(view()), { ...body, extra: true }, 400, 'SHOPIFY_INVALID');
   await assert.rejects(() => service(view()).themeDownload({}, body), e => e.getStatus() === 403, 'no signed-in person');
+});
+
+test('TM2 home page: typed text is escaped, sections can be left out, and nothing changes unless asked', () => {
+  const template = JSON.parse(readFileSync(join(TEMPLATE, 'templates/index.json'), 'utf8'));
+  const home = o => jsonOf(unzip(build(o).zip), 'templates/index.json');
+  assert.deepEqual(home({}), template, 'no choices: the template home page');
+  assert.deepEqual(home({ heroHeading: null, heroText: null, sections: ['shipping', 'tiles', 'featured', 'band'] }), template);
+
+  const typed = home({ heroHeading: '<script>alert(1)</script> & "Co"', heroText: "Kids' gear {{ shop.name }} <b>bold</b>" });
+  const heading = typed.sections.hero.blocks.heading.settings.heading, text = typed.sections.hero.blocks.text.settings.text;
+  assert.equal(heading, '&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;Co&quot;');
+  assert.equal(text, 'Kids&#39; gear &#123;&#123; shop.name &#125;&#125; &lt;b&gt;bold&lt;/b&gt;');
+  for (const v of [heading, text]) assert.doesNotMatch(v, /[<>{}"']/, 'nothing that HTML or Liquid could read as markup');
+
+  const some = home({ sections: ['tiles', 'band'] });
+  assert.deepEqual(some.order, ['hero', 'tiles', 'band']); assert.deepEqual(Object.keys(some.sections), ['hero', 'tiles', 'band']);
+  assert.deepEqual(home({ sections: [] }).order, ['hero'], 'the hero always stays');
+
+  // With the 3D hero the headline moves into it, still escaped; the line of text has no place there.
+  const hero = home({ hero3d: true, heroHeading: 'Tiger <Dojo>', heroText: 'ignored' }).sections.hero;
+  assert.equal(hero.type, 'hon-hero-3d'); assert.equal(hero.settings.heading, 'Tiger &lt;Dojo&gt;'); assert.equal(hero.blocks, undefined);
+  assert.doesNotMatch(JSON.stringify(template) + JSON.stringify(hero), /\d[–-]\d weeks|About 1 week/, 'no delivery-time promise by default');
+
+  for (const bad of [{ heroHeading: 'x'.repeat(41) }, { heroText: 'x'.repeat(161) }, { heroHeading: '   ' }, { sections: ['hero'] }]) assert.throws(() => build(bad), /THEME_OPTIONS_INVALID/);
 });

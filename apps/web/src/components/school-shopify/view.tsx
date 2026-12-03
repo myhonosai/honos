@@ -564,7 +564,7 @@ export function ShopifyView(p: ShopifyViewProps): React.ReactElement {
       : section === 'finance' ? <Finance ctx={ctx} read={read} c={c} finance={p.finance ?? { state: 'LOADING' }} locked={p.locked}
         busy={p.locked && o?.action === 'allowFinance'} onAllowFinance={p.onAllowFinance} />
       : section === 'theme' ? <>
-        {read.canManage && p.storefront?.state === 'READY' && <ThemeMaker language={p.language} storefront={p.storefront.value}
+        {read.canManage && p.storefront?.state === 'READY' && <ThemeMaker language={p.language} storefront={p.storefront.value} shopName={c.shopName ?? null}
           state={p.themeMaker ?? null} locked={p.locked} onDownload={(o) => p.onThemeDownload?.(o)} />}
         <StorefrontBlocks language={p.language} canManage={read.canManage}
           storefront={p.storefront ?? { state: 'LOADING' }} outcome={p.storefrontOutcome ?? null} locked={p.locked}

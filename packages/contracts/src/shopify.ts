@@ -498,7 +498,17 @@ export function validateShopifyStorefrontPublish(v: unknown): ShopifyStorefrontP
 export const SHOPIFY_THEME_STYLES = ['proshop'] as const;
 export type ShopifyThemeStyle = typeof SHOPIFY_THEME_STYLES[number];
 /** A null color means "use the school's saved storefront color, or the style's own". */
-export interface ShopifyThemeDownload { schoolId: string; style: ShopifyThemeStyle; primaryColor: string | null; accentColor: string | null; hero3d: boolean }
+/** The home page sections a school can leave out. The hero is always there. */
+export const SHOPIFY_THEME_SECTIONS = ['shipping', 'tiles', 'featured', 'band'] as const;
+export type ShopifyThemeSection = typeof SHOPIFY_THEME_SECTIONS[number];
+export const SHOPIFY_THEME_HEADING_MAX = 40, SHOPIFY_THEME_TEXT_MAX = 160;
+export interface ShopifyThemeDownload {
+  schoolId: string; style: ShopifyThemeStyle; primaryColor: string | null; accentColor: string | null; hero3d: boolean;
+  /** The home page headline and the line under it; null keeps the style's own. Plain text, one line each. */
+  heroHeading: string | null; heroText: string | null;
+  /** The sections to keep, in the style's own order. */
+  sections: readonly ShopifyThemeSection[];
+}
 /** The finished theme. primaryColor and accentColor are the colors actually written into it. */
 export interface ShopifyThemeFile {
   schoolId: string; style: ShopifyThemeStyle; primaryColor: string; accentColor: string; hero3d: boolean;
@@ -514,10 +524,14 @@ function maybeColor(v: unknown, response: boolean): string | null {
   return v;
 }
 export function validateShopifyThemeDownload(v: unknown): ShopifyThemeDownload {
-  const o = closed(v, ['schoolId', 'style', 'primaryColor', 'accentColor', 'hero3d'], false);
-  if (typeof o.hero3d !== 'boolean') fail(false);
+  const o = closed(v, ['schoolId', 'style', 'primaryColor', 'accentColor', 'hero3d', 'heroHeading', 'heroText', 'sections'], false);
+  if (typeof o.hero3d !== 'boolean' || !Array.isArray(o.sections) || o.sections.length > SHOPIFY_THEME_SECTIONS.length
+    || new Set(o.sections).size !== o.sections.length) fail(false);
+  const asked = (o.sections as unknown[]).map(x => oneOf(x, SHOPIFY_THEME_SECTIONS, false));
   return Object.freeze({ schoolId: id(o.schoolId, false), style: oneOf(o.style, SHOPIFY_THEME_STYLES, false),
-    primaryColor: maybeColor(o.primaryColor, false), accentColor: maybeColor(o.accentColor, false), hero3d: o.hero3d });
+    primaryColor: maybeColor(o.primaryColor, false), accentColor: maybeColor(o.accentColor, false), hero3d: o.hero3d,
+    heroHeading: maybeEditText(o.heroHeading, SHOPIFY_THEME_HEADING_MAX, false), heroText: maybeEditText(o.heroText, SHOPIFY_THEME_TEXT_MAX, false),
+    sections: Object.freeze(SHOPIFY_THEME_SECTIONS.filter(x => asked.includes(x))) });
 }
 export function verifyShopifyThemeFile(v: unknown): ShopifyThemeFile {
   const o = closed(v, ['schoolId', 'style', 'primaryColor', 'accentColor', 'hero3d', 'fileName', 'bytes', 'zipBase64'], true);
