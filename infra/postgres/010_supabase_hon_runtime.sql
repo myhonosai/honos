@@ -6194,3 +6194,25 @@ DO $$ DECLARE r text; f text; t text; BEGIN
       hon.read_hq_creative_twin_media(text,uuid,text), hon.delete_hq_creative_twin(text,uuid) TO hon_runtime;
   END IF;
 END $$;
+
+-- 0726 Creative Studio on free-access schools (HQ owner mode OFF / HQ_CREDITS / HON_OWN): two private forced-RLS tables,
+-- private helpers; only the HQ command and read reach the runtime.
+DO $$ DECLARE f text; r text; BEGIN
+  IF to_regprocedure('hon.command_saas_creative_free_school(text,jsonb,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0726 first'; END IF;
+  REVOKE ALL ON TABLE hon.saas_creative_free_schools, hon.saas_creative_free_school_commands FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.saas_creative_free_schools, hon.saas_creative_free_school_commands FROM %I', r);
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['guard_creative_free_school_commands()','guard_creative_free_schools()','saas_creative_free_exception(uuid)',
+    'saas_creative_free_mode(uuid)','ai_org_spend_allowed_for_school(uuid,uuid,timestamptz,text)','saas_creative_lot_available(hon.saas_creative_lots,timestamptz)',
+    'saas_creative_lot_rank(text)','saas_creative_balance_json(uuid,timestamptz)','saas_creative_eligibility(uuid,timestamptz)',
+    'command_saas_creative_free_school(text,jsonb,uuid)','read_saas_creative_free_schools_from_hq(text)'] LOOP
+    EXECUTE 'REVOKE ALL ON FUNCTION hon.'||f||' FROM PUBLIC';
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE 'REVOKE ALL ON FUNCTION hon.'||f||' FROM '||quote_ident(r);
+    END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.command_saas_creative_free_school(text,jsonb,uuid), hon.read_saas_creative_free_schools_from_hq(text) TO hon_runtime;
+  END IF;
+END $$;

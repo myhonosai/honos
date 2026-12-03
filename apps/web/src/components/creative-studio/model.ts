@@ -11,6 +11,8 @@ export type StudioPackage = Readonly<{ packageCode: string; totalCredits: number
 export type StudioWallet = Readonly<{
   programActive: boolean; eligible: boolean; reason: string | null; window: Readonly<{ startsAt: string; endsAt: string }> | null;
   available: number; held: number; monthlyIncluded: number; rates: readonly StudioRate[] | null;
+  /** HON's own school (0726): spends from its HON_OWN lot, so there is no credit limit to show. */
+  unlimited: boolean;
   history: readonly StudioEntry[]; packages: readonly StudioPackage[];
 }>;
 export type StudioState =
@@ -29,6 +31,7 @@ export function studioWallet(data: SaasCreativeSchoolWallet): StudioWallet {
     programActive: data.program.status === 'ACTIVE', eligible: data.eligibility.eligible, reason: data.eligibility.reason,
     window: data.eligibility.window && { startsAt: data.eligibility.window.startsAt, endsAt: data.eligibility.window.endsAt },
     available: data.balance.availableCredits, held: data.balance.heldCredits, monthlyIncluded: data.program.monthlyIncludedCredits,
+    unlimited: data.balance.byKind.some(k => k.kind === 'HON_OWN' && k.availableCredits > 0),
     rates: data.rates && data.rates.rates.filter(isMediaRate).map(rate => ({ operationCode: rate.operationCode, mediaKind: rate.mediaKind, displayName: rate.displayName,
       billingUnit: rate.billingUnit, creditsPerUnit: rate.creditsPerUnit, maxUnitsPerRequest: rate.maxUnitsPerRequest, provisional: rate.rateBasis === 'PROVISIONAL' })),
     history: [...data.history].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)).slice(0, STUDIO_HISTORY_LIMIT)

@@ -244,6 +244,9 @@ const SAAS_BILLING_CALLS = {
   commandAiSchoolCostLimit: { sql: 'SELECT hon.command_ai_school_cost_limit($1,$2::jsonb,$3::uuid) AS data', arity: 3, readOnly: false },
   readAiExceptionAllowances: { sql: 'SELECT hon.read_ai_exception_school_allowances_from_hq($1) AS data', arity: 1, readOnly: true },
   commandAiExceptionAllowance: { sql: 'SELECT hon.command_ai_exception_school_allowance($1,$2::jsonb,$3::uuid) AS data', arity: 3, readOnly: false },
+  // 0726: Creative Studio on free-access schools (HQ owner mode OFF / HQ_CREDITS / HON_OWN).
+  readCreativeFreeSchools: { sql: 'SELECT hon.read_saas_creative_free_schools_from_hq($1) AS data', arity: 1, readOnly: true },
+  commandCreativeFreeSchool: { sql: 'SELECT hon.command_saas_creative_free_school($1,$2::jsonb,$3::uuid) AS data', arity: 3, readOnly: false },
   // CA2a (0420): the Conversation AI program switch (HQ readers read; a human HQ owner changes it).
   readConversationAiProgram: { sql: 'SELECT hon.read_conversation_ai_program_from_hq($1) AS data', arity: 1, readOnly: true },
   commandConversationAiProgram: { sql: 'SELECT hon.command_conversation_ai_program($1,$2::jsonb,$3::uuid) AS data', arity: 3, readOnly: false },

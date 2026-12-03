@@ -109,6 +109,8 @@ export const SAAS_COMMANDS = {
   aiSpendPause: 'ai-spend-pause',
   aiSchoolCostLimit: 'ai-school-cost-limit',
   aiExceptionAllowance: 'ai-exception-allowance',
+  // 0726: the HQ owner sets Creative Studio on one free-access school (OFF, HQ_CREDITS, HON_OWN).
+  creativeFreeSchool: 'creative-free-school',
   aiSchoolCostAlertAck: 'ai-school-cost-alert-ack',
   aiUnknownResolve: 'ai-unknown-resolve',
   aiLateProviderExpense: 'ai-late-provider-expense',
