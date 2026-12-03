@@ -43,7 +43,7 @@ export function SchoolSchedulePage({ initialTab = 'calendar', initialView = 'wee
     </div>
     <div className={styles.panel} id="schedule-panel" role="tabpanel" aria-labelledby={`schedule-tab-${tab}`}>
       {tab === 'calendar' ? <main aria-labelledby="schedule-title"><SchoolCalendar initialView={initialView} onManageEvent={() => choose('events')} addSignal={addSignal}/></main> : tab === 'timetable' ? <ClassSeriesPage/>
-        : tab === 'events' ? <SchoolEventsPage/> : <main aria-labelledby="schedule-title"><CalendarSettingsPage onManagePrograms={() => choose('timetable')}/></main>}
+        : tab === 'events' ? <SchoolEventsPage/> : <main aria-labelledby="schedule-title"><CalendarSettingsPage/></main>}
     </div>
   </div>;
 }

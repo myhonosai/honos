@@ -8,6 +8,8 @@ import { HON_SCHOOL_CONTEXT_CHANGED_EVENT, HON_SESSION_INVALIDATED_EVENT } from 
 import { qrModules } from '../walk-in-kiosk/card';
 import { CardError, type CardScope } from './cards-http';
 import { calendarSettingsApi, type CalendarSettingsApi } from './settings-http';
+import { ProgramsManager } from './programs-manager';
+import type { ProgramsApi } from './programs-http';
 import { agesText, settingsText, type SettingsKey } from './settings-copy';
 export { agesText };
 import styles from './school-calendar.module.css';
@@ -40,8 +42,8 @@ const errorText = (t: T, error: unknown) => t(`err${error instanceof CardError ?
 const signalFor = (abort: AbortController) => AbortSignal.any([abort.signal, AbortSignal.timeout(20000)]);
 
 /** Calendar settings tab (0583). Every read and write goes through the protected API; the page decides nothing on its own. */
-export function CalendarSettingsPage({ api = calendarSettingsApi, onManagePrograms, origin }: {
-  api?: CalendarSettingsApi; onManagePrograms?: () => void; origin?: string;
+export function CalendarSettingsPage({ api = calendarSettingsApi, programsApi, origin }: {
+  api?: CalendarSettingsApi; programsApi?: ProgramsApi; origin?: string;
 }): React.ReactElement {
   const { preferences } = useLocale();
   const t: T = (key, vars) => settingsText(preferences.language, key, vars);
@@ -86,7 +88,9 @@ export function CalendarSettingsPage({ api = calendarSettingsApi, onManageProgra
   const linkOrigin = origin ?? (typeof window === 'undefined' ? '' : window.location.origin);
   return <main aria-labelledby="calendar-settings-title" data-testid="calendar-settings">
     <CalendarSettingsView language={preferences.language} read={read} section={section} onSection={setSection} busy={busy} message={message} origin={linkOrigin}
-      onRetry={() => setRefresh((n) => n + 1)} onManagePrograms={onManagePrograms}
+      onRetry={() => setRefresh((n) => n + 1)}
+      programsPanel={scope && read.state === 'READY' ? <ProgramsManager key={school ?? ''} language={preferences.language} scope={scope} settings={read.settings}
+        onChanged={() => setRefresh((n) => n + 1)} {...(programsApi ? { api: programsApi } : {})}/> : undefined}
       onSaveContact={(address, phone, version) => run((s, key, signal, owned) => api.saveProfile(s, { expectedVersion: version, address, phone }, key, signal, owned), () => t('contactSaved'))}
       onAddBlockOut={(label, firstDate, lastDate) => run((s, key, signal, owned) => api.addBlockOut(s, { label, firstDate, lastDate }, key, signal, owned), () => t('blockAdded'))}
       onRemoveBlockOut={(b) => run((s, key, signal, owned) => api.removeBlockOut(s, b.blockOutId, b.version, key, signal, owned), () => t('blockRemoved'))}
@@ -98,7 +102,9 @@ export function CalendarSettingsPage({ api = calendarSettingsApi, onManageProgra
 
 export type CalendarSettingsViewProps = Readonly<{
   language: string; read: SettingsRead; section: SettingsSection; onSection: (s: SettingsSection) => void; busy: boolean;
-  message: { text: string; error?: boolean } | null; origin: string; onRetry?: () => void; onManagePrograms?: (() => void) | undefined;
+  message: { text: string; error?: boolean } | null; origin: string; onRetry?: () => void;
+  /** Calendar settings → Programs: add, edit, archive and restore (programs-manager.tsx). Without it the tab lists names only. */
+  programsPanel?: React.ReactNode;
   onSaveContact?: (address: string, phone: string, version: number | null) => Promise<boolean>;
   onAddBlockOut?: (label: string, firstDate: string, lastDate: string) => Promise<boolean>;
   onRemoveBlockOut?: (b: CalendarBlockOut) => Promise<boolean>;
@@ -124,7 +130,7 @@ export function CalendarSettingsView(p: CalendarSettingsViewProps): React.ReactE
     </div>
     {p.message ? <p className={styles.notice} role={p.message.error ? 'alert' : 'status'} data-testid="settings-message">{p.message.text}</p> : null}
     <section id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${p.section}`} className={styles.settingsPanel}>
-      {p.section === 'programs' ? <ProgramsSection t={t} s={s} onManage={p.onManagePrograms}/>
+      {p.section === 'programs' ? (p.programsPanel ?? <ProgramsSection t={t} s={s}/>)
         : p.section === 'blockOuts' ? <BlockOutsSection t={t} s={s} busy={p.busy} onAdd={p.onAddBlockOut} onRemove={p.onRemoveBlockOut}/>
         : p.section === 'share' ? <ShareSection t={t} s={s} busy={p.busy} origin={p.origin} onSaveContact={p.onSaveContact} onSave={p.onSaveShare} onDelete={p.onDeleteShare}
           initialDraft={p.initialDraft ?? null}/>
@@ -133,7 +139,7 @@ export function CalendarSettingsView(p: CalendarSettingsViewProps): React.ReactE
   </div>;
 }
 
-function ProgramsSection({ t, s, onManage }: { t: T; s: CalendarSettings; onManage?: (() => void) | undefined }) {
+function ProgramsSection({ t, s }: { t: T; s: CalendarSettings }) {
   const shared = (programId: string) => s.shareCalendars.filter((c) => c.programId === programId);
   return <div className={styles.settingsSection} data-testid="settings-programs">
     <p className={styles.intro}>{t('programsIntro')}</p>
@@ -141,7 +147,6 @@ function ProgramsSection({ t, s, onManage }: { t: T; s: CalendarSettings; onMana
       <strong>{g.name}</strong>
       <span className={styles.meta}>{shared(g.programId).map((c) => `${c.name}: ${t('upcoming', { n: c.upcomingCount ?? 0 })}`).join(' · ')}</span></li>)}</ul>
       : <p className={styles.notice}>{t('programsNone')}</p>}
-    {onManage ? <div><button type="button" className={styles.secondary} onClick={onManage}>{t('programsManage')}</button></div> : null}
   </div>;
 }
 

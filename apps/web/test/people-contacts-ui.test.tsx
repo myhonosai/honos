@@ -62,7 +62,7 @@ it('shows segment chips with counts, row facts for students only and a Show more
   for (const [label, n] of [['All', 62], ['Students', 2], ['Trial', 1], ['Prospects', 2], ['Inactive', 1]]) expect(html).toMatch(new RegExp(`${label}<span[^>]*>${n}</span>`));
   expect(html).toMatch(/aria-pressed="true"[^>]*data-segment="ALL"/);
   expect(html).toContain('Kids monthly · Little Tigers'); expect(html).toContain('data-tone="soon"'); expect(html).toContain('data-tone="later"');
-  expect(html).toContain('Trial booked'); expect(html).toContain('No plan on file');
+  expect(html).toContain('Trial booked'); expect(html).not.toContain('No plan on file'); expect(html).toContain('>Kids</td>');
   expect(html).toContain('background:#ffffff');
   expect(html).toContain('Showing 3 of 62'); expect(html).toContain('Show more');
 });

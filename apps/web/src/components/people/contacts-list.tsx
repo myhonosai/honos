@@ -1,9 +1,10 @@
 import React, { useId, useState } from 'react';
 import { SCHOOL_CONTACT_ENDS_WITHIN, SCHOOL_CONTACT_MEMBERSHIP_FILTERS, SCHOOL_CONTACT_SEGMENTS, SCHOOL_CONTACT_SORTS, SCHOOL_CONTACT_TYPES, type SchoolContactOptions,
-  type SchoolContactRow, type SchoolContactSort } from '@hon/contracts';
+  type SchoolContactSort } from '@hon/contracts';
 import { CONTACT_QUERY_MAX, NO_BELT, NO_CONTACT_FILTERS, contactFiltersOk, type ContactFilters } from './contacts-http';
 import { contactsText, type ContactsKey } from './contacts-copy';
 import type { ListState } from './model';
+import { ContactsTable, type ContactTags } from './contacts-table';
 import styles from './people.module.css';
 import own from './contacts-list.module.css';
 
@@ -11,6 +12,8 @@ type PeopleT = (key: 'searchLabel' | 'searchButton' | 'listLoading' | 'listDenie
 export type ContactsListProps = Readonly<{
   language: string; list: ListState; filters: ContactFilters; options: SchoolContactOptions | null; selectedId: string | null; pt: PeopleT;
   onOpen?: ((personId: string) => void) | undefined; onFilters?: ((filters: ContactFilters) => void) | undefined; onMore?: (() => void) | undefined;
+  /** Tags on the table and the select-many tag actions (0416); without it the table shows no tags column. */
+  tags?: ContactTags | undefined; onTagsChanged?: (() => void) | undefined;
 }>;
 const SOON_DAYS = 30;
 const DAY = 86_400_000;
@@ -145,14 +148,15 @@ function AgeField({ id, label, value, disabled, onCommit }: { id: string; label:
   </div>;
 }
 
-function Rows({ language, list, filters, selectedId, pt, onOpen, onMore, t }: ContactsListProps & { t: (key: ContactsKey, vars?: Readonly<Record<string, string | number>>) => string }) {
+function Rows({ language, list, filters, selectedId, pt, onOpen, onMore, tags, onTagsChanged, t }: ContactsListProps & { t: (key: ContactsKey, vars?: Readonly<Record<string, string | number>>) => string }) {
   if (list.state === 'LOADING') return <p className={styles.meta} role="status">{pt('listLoading')}</p>;
   if (list.state === 'DENIED') return <p className={styles.meta} role="status">{pt('listDenied')}</p>;
   if (list.state === 'UNAVAILABLE') return <p className={styles.meta} role="status">{pt('listUnavailable')}</p>;
   if (!list.rows.length) return <p className={styles.meta} data-testid="people-list-empty">{t('none')}</p>;
   const total = list.counts[filters.segment];
   return <>
-    <ul className={styles.list} data-testid="people-list">{list.rows.map(p => <li key={p.personId}><Row language={language} p={p} selected={p.personId === selectedId} pt={pt} t={t} onOpen={onOpen}/></li>)}</ul>
+    <ContactsTable language={language} rows={list.rows} selectedId={selectedId} noEmail={pt('noEmail')} noPhone={pt('noPhone')} onOpen={onOpen}
+      tags={tags} onTagsChanged={onTagsChanged}/>
     <p className={styles.meta} role="status">{t('shown', { shown: list.rows.length, total })}</p>
     {list.nextCursor ? <div className={styles.actions}>
       {list.more === 'FAILED' ? <p className={styles.meta} role="status">{t('moreFailed')}</p> : null}
@@ -161,27 +165,4 @@ function Rows({ language, list, filters, selectedId, pt, onOpen, onMore, t }: Co
       </button>
     </div> : null}
   </>;
-}
-
-function Row({ language, p, selected, pt, t, onOpen }: { language: string; p: SchoolContactRow; selected: boolean; pt: PeopleT;
-  t: (key: ContactsKey, vars?: Readonly<Record<string, string | number>>) => string; onOpen?: ((id: string) => void) | undefined }) {
-  const badge = endBadge(language, p.membershipEndsAt);
-  const plan = [p.planName, p.programName].filter(Boolean).join(' · ');
-  return <button type="button" className={styles.person} aria-current={selected ? 'true' : undefined} onClick={() => onOpen?.(p.personId)} data-segment={p.segment}>
-    <span className={styles.personHead}>
-      <strong>{p.givenName} {p.familyName}</strong>
-      {p.age !== null ? <span className={own.age}>{t('rowAge', { n: p.age })}</span> : null}
-      <span className={styles.segment} data-segment={p.segment}>{t(`row${p.segment}`)}</span>
-      {p.membershipState === 'PAUSED' || p.membershipState === 'CANCELLING'
-        ? <span className={own.state} data-state={p.membershipState}>{t(`state${p.membershipState}`)}</span> : null}
-    </span>
-    {p.segment === 'STUDENT' ? <span className={styles.facts}>
-      <span>{plan || t('noPlan')}</span>
-      {p.ranks.map((r, i) => <span key={`${r.rank}-${i}`} className={styles.rank}>
-        <span className={styles.swatch} style={r.color ? { background: r.color } : undefined} aria-hidden="true"/>{r.rank}
-      </span>)}
-      {badge ? <span className={styles.ends} data-tone={badge.tone}>{badge.text}</span> : null}
-    </span> : null}
-    <small>{p.email ?? pt('noEmail')} · {p.phoneE164 ?? pt('noPhone')}</small>
-  </button>;
 }
