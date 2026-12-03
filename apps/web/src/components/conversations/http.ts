@@ -1,8 +1,8 @@
 import {
-  CONVERSATION_MARK_READ_COMMAND, CONVERSATION_REPLY_COMMAND, CONVERSATION_UPDATE_COMMAND,
-  validateConversationListQuery, validateMarkConversationReadInput, validateReplyConversationInput, validateUpdateConversationInput,
-  verifyConversationDetail, verifyConversationList, verifyConversationReadMark, verifyConversationReplyReceipt, verifyConversationUpdateReceipt,
-  type ConversationDetail, type ConversationList, type ConversationListQuery, type ConversationReadMark, type ConversationReplyReceipt,
+  CONVERSATION_LINK_COMMAND, CONVERSATION_MARK_READ_COMMAND, CONVERSATION_REPLY_COMMAND, CONVERSATION_UPDATE_COMMAND,
+  validateConversationListQuery, validateLinkConversationInput, validateMarkConversationReadInput, validateReplyConversationInput, validateUpdateConversationInput,
+  verifyConversationDetail, verifyConversationLinkReceipt, verifyConversationList, verifyConversationReadMark, verifyConversationReplyReceipt, verifyConversationUpdateReceipt,
+  type ConversationDetail, type ConversationLinkReceipt, type ConversationList, type ConversationListQuery, type ConversationReadMark, type ConversationReplyReceipt,
   type ConversationStatus, type ConversationUpdateReceipt,
 } from '@hon/contracts';
 
@@ -24,6 +24,7 @@ export const CONVERSATION_REFUSALS = [
   'VALIDATION_FAILED', 'CONVERSATION_NOT_FOUND', 'CONVERSATION_VERSION_CONFLICT', 'IDEMPOTENCY_KEY_REUSED', 'CONVERSATION_NOT_LINKED',
   'CONVERSATION_ADDRESS_MISMATCH', 'CONVERSATION_NO_SENDER', 'CONVERSATION_CONSENT_REQUIRED', 'CONVERSATION_CHANNEL_UNSUPPORTED',
   'CONVERSATION_ASSIGNEE_INVALID', 'CONVERSATION_LINK_INVALID', 'CONVERSATION_ALREADY_LINKED', 'CONVERSATION_PIPELINE_INVALID',
+  'CONVERSATION_CHAT_OFF',
 ] as const;
 const REFUSAL = new Set<string>(CONVERSATION_REFUSALS);
 function invalid(): never { throw new ConversationsUnknown('unverified'); }
@@ -96,6 +97,17 @@ export async function updateConversation(scope: ConversationsScope, conversation
   const { conversationId: cid, ...body } = input;
   const out = await call(`${base(scope)}/${cid}/update`, 'POST', CONVERSATION_UPDATE_COMMAND, body, key);
   return { receipt: verifyConversationUpdateReceipt(out.data, cid), replayed: replayed(out.meta) };
+}
+/**
+ * 0733: link a conversation to a person (and optionally their lead). For a website chat staff confirm the possible match
+ * the panel shows; the server checks again that the person and lead belong to this school.
+ */
+export async function linkConversation(scope: ConversationsScope, conversationId: string, expectedVersion: number, personId: string, leadId: string | null, key: string):
+  Promise<{ receipt: ConversationLinkReceipt; replayed: boolean }> {
+  const input = validateLinkConversationInput({ conversationId: id(conversationId), expectedVersion, personId: id(personId), leadId: leadId === null ? null : id(leadId) });
+  const { conversationId: cid, ...body } = input;
+  const out = await call(`${base(scope)}/${cid}/link`, 'POST', CONVERSATION_LINK_COMMAND, body, key);
+  return { receipt: verifyConversationLinkReceipt(out.data, cid), replayed: replayed(out.meta) };
 }
 
 /** Keep the idempotency key only while the same command is retried; any change starts a new command. */

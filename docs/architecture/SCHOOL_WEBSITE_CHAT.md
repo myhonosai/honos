@@ -65,8 +65,9 @@ schools' own non-HON websites, file uploads, typing indicators, email notificati
 1. **0733 backend PR**: migration (table, three public functions, WEB_CHAT in reply / create lead / row and contact
    JSON, constraint change so a web chat reply has no 0047 message), API public controller + transport + service,
    contracts, DB proof `test-school-web-chat.mjs`, API tests, 010/011 pins.
-2. **Bubble PR** (frontend only): the bubble on `/sites/<slug>`, builder copy for the Chat section, inbox reply box open
-   for `WEB_CHAT` and the visitor details in the contact panel (after the combined inbox PR merges).
+2. **Bubble and inbox** (same PR after review): the bubble on `/sites/<slug>`, the preview note for the Chat section, the
+   inbox reply box open for `WEB_CHAT` while the chat is on, the visitor details in the contact panel, and a
+   "Link to this person" button for the possible match (after the combined inbox PR #730 merged).
 
 ## 4. Tests
 
