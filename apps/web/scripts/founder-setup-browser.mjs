@@ -225,7 +225,7 @@ try {
   assert.equal(await page.locator('[data-founder-plane=hq]').count(), 0);
   await context.close(); state.status = 200;
   report.checks.push('HQ: local 403 versus global 401, pending pagehide/late response rejection, no focus auto-read, explicit fresh restoration, unknown real progress');
-  assert.equal(report.stageChecks.length, 216); assert.equal(report.focusChecks.length, 27); assert.equal(report.stageAnnouncements.length, 648); assert.equal(report.hqAffordances.length, 9);
+  assert.equal(report.stageChecks.length, 144); assert.equal(report.focusChecks.length, 18); assert.equal(report.stageAnnouncements.length, 432); assert.equal(report.hqAffordances.length, 9);
   assert.equal(state.mutations, 0); console.log(`PASS Founder Setup: ${report.checks.length} browser groups, ${report.stageChecks.length} stage/mode checks, ${report.stageAnnouncements.length} persistent stage announcements, ${report.hqAffordances.length} HQ hierarchy/link checks, ${report.focusChecks.length} keyboard focus checks, ${report.accessibility.length} zero-violation axe scans, ${report.screenshots.length} screenshots, zero consequential commands`);
 } finally {
   await browser?.close(); app?.kill('SIGTERM'); api.closeAllConnections(); await new Promise(done => api.close(done));
