@@ -266,6 +266,29 @@ try {
   await sql('UPDATE hon.principal_role_grants SET effective_until=NULL WHERE id=$1', [EDITOR.grant]);
   await sql('UPDATE hon.organization_entitlements SET effective_until=clock_timestamp() WHERE organization_id=$1', [ids.organization]);
   await refused(() => read(EDITOR, people.ana), 403, 'PERSON_FORBIDDEN', 'paid access ended');
+  // 10. Sample data removal (0459 D4): notes and tasks on a sample contact go with it inside the removal transaction (the same
+  // collect and delete steps remove_school_demo_data runs); a real contact's rows still refuse DELETE, and TRUNCATE stays refused.
+  await sql('UPDATE hon.organization_entitlements SET effective_until=NULL WHERE organization_id=$1', [ids.organization]);
+  people.sample = await person('Sample');
+  const sampleNote = (await success(() => noteCmd(EDITOR, note(people.sample, 'ADD', { body: 'Test note on a sample student.' })), 'note on a sample contact')).noteId;
+  const sampleTask = (await success(() => taskCmd(EDITOR, task(people.sample, 'ADD', { title: 'Test task on a sample student', priority: 'LOW' })), 'task on a sample contact')).taskId;
+  const set = randomUUID();
+  await sql("INSERT INTO hon.school_demo_data_sets(id,organization_id,school_id,status,counts,loaded_by_principal_id) VALUES($1,$2,$3,'LOADED','{}'::jsonb,$4)", [set, ids.organization, ids.schoolA, EDITOR.principal]);
+  await sql("INSERT INTO hon.school_demo_data_rows(table_name,row_id,set_id,organization_id,school_id,origin) VALUES('people',$1,$2,$3,$4,'LOADED')", [people.sample, set, ids.organization, ids.schoolA]);
+  await sql('BEGIN');
+  try {
+    await sql("UPDATE hon.school_demo_data_sets SET status='REMOVING',version=version+1,removing_xact=pg_current_xact_id()::text WHERE id=$1", [set]);
+    const dependents = (await sql('SELECT hon.school_demo_data_collect($1,$2,$3) n', [set, ids.organization, ids.schoolA])).rows[0].n;
+    const deleted = (await sql('SELECT hon.school_demo_data_delete($1) d', [set])).rows[0].d;
+    ok(dependents >= 2 && deleted.contact_notes === 1 && deleted.contact_tasks === 1 && deleted.people === 1, `sample removal took the note and task: ${dependents} ${JSON.stringify(deleted)}`);
+    await sql('DELETE FROM hon.school_demo_data_rows WHERE set_id=$1', [set]);
+    await sql("UPDATE hon.school_demo_data_sets SET status='REMOVED',version=version+1,removing_xact=NULL,removed_at=clock_timestamp(),removed_by_principal_id=$2,removed_counts='{}'::jsonb WHERE id=$1", [set, EDITOR.principal]);
+    await sql('COMMIT');
+  } catch (error) { await sql('ROLLBACK'); throw error; }
+  ok((await sql('SELECT (SELECT count(*) FROM hon.contact_notes WHERE id=$1)+(SELECT count(*) FROM hon.contact_tasks WHERE id=$2) n', [sampleNote, sampleTask])).rows[0].n === '0', 'sample note and task are gone');
+  ok((await sql('SELECT count(*)::int n FROM hon.contact_notes WHERE id=$1', [n2.noteId])).rows[0].n === 1, 'real notes untouched');
+  await sql('BEGIN'); await assert.rejects(sql('DELETE FROM hon.contact_notes WHERE id=$1', [n2.noteId]), /CONTACT_WORK_ROWS_ARE_KEPT/); await sql('ROLLBACK'); checks += 1;
+  await sql('BEGIN'); await assert.rejects(sql('TRUNCATE hon.contact_tasks'), /CONTACT_WORK_ROWS_ARE_KEPT/); await sql('ROLLBACK'); checks += 1;
   console.log(`PASS: contact notes and tasks (0730), ${checks} checks.`);
 } finally {
   await app?.close();

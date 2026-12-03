@@ -52,8 +52,13 @@ CREATE INDEX contact_tasks_person ON hon.contact_tasks(organization_id,school_id
 ALTER TABLE hon.contact_notes ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.contact_notes FORCE ROW LEVEL SECURITY;
 ALTER TABLE hon.contact_tasks ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.contact_tasks FORCE ROW LEVEL SECURITY;
 -- No policies: the definer functions below are the only data boundary. Rows are never deleted.
+-- The one exception is 0459 sample data removal (D4): notes and tasks on a sample contact go with that contact, only inside the
+-- removal transaction. Truncate and every real row stay refused.
 CREATE FUNCTION hon.guard_contact_work_rows() RETURNS trigger LANGUAGE plpgsql VOLATILE SET search_path=pg_catalog,hon AS $$
-BEGIN RAISE EXCEPTION 'CONTACT_WORK_ROWS_ARE_KEPT' USING ERRCODE='42501'; END $$;
+BEGIN
+  IF TG_OP='DELETE' AND hon.demo_data_removal_allows(TG_TABLE_NAME,to_jsonb(OLD)) THEN RETURN OLD; END IF; -- 0459 demo data removal
+  RAISE EXCEPTION 'CONTACT_WORK_ROWS_ARE_KEPT' USING ERRCODE='42501';
+END $$;
 CREATE TRIGGER contact_notes_no_delete BEFORE DELETE ON hon.contact_notes FOR EACH ROW EXECUTE FUNCTION hon.guard_contact_work_rows();
 CREATE TRIGGER contact_notes_no_truncate BEFORE TRUNCATE ON hon.contact_notes FOR EACH STATEMENT EXECUTE FUNCTION hon.guard_contact_work_rows();
 CREATE TRIGGER contact_tasks_no_delete BEFORE DELETE ON hon.contact_tasks FOR EACH ROW EXECUTE FUNCTION hon.guard_contact_work_rows();
