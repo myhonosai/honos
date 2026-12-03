@@ -1,4 +1,4 @@
-// HQ Creative Studio digital twins (migration 0725) closed contracts. An HQ marketing staff member saves THEIR OWN photo and
+// HQ Creative Studio digital twins (migration 0724) closed contracts. An HQ marketing staff member saves THEIR OWN photo and
 // voice recording once, after signing the likeness + voice consent below (owner decisions 2026-11-30 and 2026-12-02). Later
 // pieces speak typed scripts in that copied voice. The database ties the consent, the photo and the voice to the signed-in
 // person: there is no subject field. The person (or an HQ marketing manager) can delete it at any time, which erases both.
@@ -17,7 +17,7 @@ export type HqCreativeTwinWithdrawnReason = typeof HQ_CREATIVE_TWIN_WITHDRAWN_RE
 export const HQ_CREATIVE_TWIN_MEDIA_KINDS = ['PHOTO', 'VOICE'] as const;
 export type HqCreativeTwinMediaKind = typeof HQ_CREATIVE_TWIN_MEDIA_KINDS[number];
 /**
- * Limits shared by the database (0725), the API and the web recorder. One save (photo + voice as base64 JSON) fits the API's
+ * Limits shared by the database (0724), the API and the web recorder. One save (photo + voice as base64 JSON) fits the API's
  * 2 MB JSON limit. The recorder makes 16 kHz mono 16-bit WAV, so 900 KiB is about 28 seconds.
  */
 export const HQ_CREATIVE_TWIN_LIMITS = {

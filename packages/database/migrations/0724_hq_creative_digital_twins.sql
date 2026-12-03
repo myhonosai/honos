@@ -1,6 +1,6 @@
 BEGIN;
 
--- 0725 HQ Creative Studio digital twins, piece 1: consent, recording and delete. Provider-free: nothing here calls a
+-- 0724 HQ Creative Studio digital twins, piece 1: consent, recording and delete. Provider-free: nothing here calls a
 -- provider, charges anything, changes a school wallet or activates a program. The photo and voice never leave this
 -- database in this piece.
 --
@@ -30,7 +30,7 @@ DO $$ BEGIN
     OR to_regprocedure('hon.hq_marketing_principal_eligible(uuid,boolean)') IS NULL
     OR to_regprocedure('hon.creative_photo_principal(text)') IS NULL OR to_regprocedure('hon.creative_photo_signature_ok(text)') IS NULL
     OR to_regprocedure('hon.creative_photo_bytes_ok(text,bytea)') IS NULL OR to_regclass('hon.hq_creative_avatars') IS NULL THEN
-    RAISE EXCEPTION '0725 requires 0252, 0684 and 0723';
+    RAISE EXCEPTION '0724 requires 0252, 0684 and 0723';
   END IF;
 END $$;
 
@@ -70,7 +70,7 @@ CREATE TRIGGER no_truncate BEFORE TRUNCATE ON hon.hq_creative_twin_consents FOR 
 -- The photo and voice bytes. One stored twin per person. Rows may be DELETED (erasure) but never changed.
 CREATE TABLE hon.hq_creative_twin_media (
   consent_id uuid PRIMARY KEY REFERENCES hon.hq_creative_twin_consents(id) ON DELETE RESTRICT,
-  subject_principal_id uuid NOT NULL UNIQUE,
+  subject_principal_id uuid NOT NULL UNIQUE REFERENCES hon.principals(id) ON DELETE RESTRICT,
   photo_content_type text NOT NULL CHECK (photo_content_type IN ('image/jpeg','image/png','image/webp')),
   photo bytea NOT NULL CHECK (octet_length(photo) <= 524288 AND hon.creative_photo_bytes_ok(photo_content_type, photo)),
   voice bytea NOT NULL CHECK (hon.hq_creative_twin_voice_ok(voice)),
@@ -238,7 +238,7 @@ DO $$ DECLARE t text; r text; col text; f text; BEGIN
     EXECUTE format('ALTER TABLE hon.%I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('ALTER TABLE hon.%I FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM PUBLIC CASCADE', t);
-    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
       EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM %I CASCADE', t, r);
     END LOOP;
     FOR col IN SELECT attname FROM pg_attribute WHERE attrelid = ('hon.'||t)::regclass AND attnum > 0 AND NOT attisdropped LOOP
@@ -249,7 +249,7 @@ DO $$ DECLARE t text; r text; col text; f text; BEGIN
       AND p.proname IN ('hq_creative_twin_voice_ok','guard_hq_creative_twin_media','hq_creative_twin_live','hq_creative_twin_json',
         'save_hq_creative_twin','read_hq_creative_twins','read_hq_creative_twin_media','delete_hq_creative_twin') LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
-    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
       EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
     END LOOP;
   END LOOP;

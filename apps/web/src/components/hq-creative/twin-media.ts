@@ -1,6 +1,6 @@
 import { HQ_CREATIVE_TWIN_LIMITS } from '@hon/contracts';
 
-/** The recorder's output rate: 16 kHz mono 16-bit, so 25 seconds fits the 900 KiB voice limit (0725). */
+/** The recorder's output rate: 16 kHz mono 16-bit, so 25 seconds fits the 900 KiB voice limit (0724). */
 export const TWIN_WAV_RATE = 16_000;
 
 /** Resample mono samples to 16 kHz (linear) and write a 16-bit PCM WAV file. Samples are clamped to [-1, 1]. */

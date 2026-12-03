@@ -47,12 +47,13 @@ type RecorderState = { state: 'IDLE' } | { state: 'RECORDING'; seconds: number }
 /** Microphone -> MediaRecorder -> decoded -> 16 kHz mono WAV. Stops by itself at the recording limit. */
 function useTwinRecorder(onDone: (r: TwinRecording) => void) {
   const [state, setState] = useState<RecorderState>({ state: 'IDLE' });
-  const stopRef = useRef<() => void>(() => {});
-  useEffect(() => () => stopRef.current(), []);
+  const stopRef = useRef<() => void>(() => {}), discard = useRef(false);
+  useEffect(() => () => { discard.current = true; stopRef.current(); }, []);
   const start = useCallback(async () => {
     let stream: MediaStream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); }
     catch { setState({ state: 'FAILED' }); return; }
+    discard.current = false;
     const chunks: Blob[] = [], recorder = new MediaRecorder(stream), began = Date.now();
     const tick = setInterval(() => setState({ state: 'RECORDING', seconds: Math.floor((Date.now() - began) / 1000) }), 250);
     const limit = setTimeout(() => recorder.state !== 'inactive' && recorder.stop(), HQ_CREATIVE_TWIN_LIMITS.recordSeconds * 1000);
@@ -60,6 +61,7 @@ function useTwinRecorder(onDone: (r: TwinRecording) => void) {
     recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     recorder.onstop = async () => {
       clearInterval(tick); clearTimeout(limit); stream.getTracks().forEach(t => t.stop()); stopRef.current = () => {};
+      if (discard.current) { setState({ state: 'IDLE' }); return; }
       try {
         const context = new AudioContext();
         const audio = await context.decodeAudioData(await new Blob(chunks, { type: recorder.mimeType }).arrayBuffer());
@@ -73,7 +75,9 @@ function useTwinRecorder(onDone: (r: TwinRecording) => void) {
     };
     recorder.start(); setState({ state: 'RECORDING', seconds: 0 });
   }, [onDone]);
-  return { state, start, stop: () => stopRef.current() };
+  /** Hiding the page stops the microphone and throws the take away (it is never kept or sent). */
+  const cancel = useCallback(() => { discard.current = true; stopRef.current(); }, []);
+  return { state, start, stop: () => stopRef.current(), cancel };
 }
 
 export type TwinsState = { state: 'LOADING' } | { state: 'DENIED' } | { state: 'UNAVAILABLE' } | { state: 'READY'; records: HqCreativeTwinRecords; asOf: string };
@@ -82,7 +86,7 @@ export type TwinCommandReceipt = { done: TwinDone; receipt: HqCreativeTwinReceip
 export type TwinViewing = null | { twinId: string; kind: HqCreativeTwinMediaKind; state: 'LOADING' | 'FAILED' } | { twinId: string; kind: HqCreativeTwinMediaKind; state: 'READY'; url: string };
 
 /**
- * 0725 HQ digital twins piece 1: record your own photo and voice once, with signed consent. Nothing here calls a provider.
+ * 0724 HQ digital twins piece 1: record your own photo and voice once, with signed consent. Nothing here calls a provider.
  * The server decides HQ marketing authority, that the signer is the person, and who may read or delete.
  */
 export function HqTwins({ api = creativeApi }: { api?: CreativeApi }): React.ReactElement {
@@ -93,12 +97,13 @@ export function HqTwins({ api = creativeApi }: { api?: CreativeApi }): React.Rea
   const [photo, setPhoto] = useState<TwinPhoto | null | 'FAILED'>(null);
   const [recording, setRecording] = useState<TwinRecording | null>(null);
   const [viewing, setViewing] = useState<TwinViewing>(null);
-  const generation = useRef(0), mounted = useRef(false), dropRef = useRef<() => void>(() => {}), viewAbort = useRef<AbortController | null>(null);
+  const generation = useRef(0), mounted = useRef(false), dropRef = useRef<() => void>(() => {}), cancelRecording = useRef<() => void>(() => {}), viewAbort = useRef<AbortController | null>(null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; generation.current++; viewAbort.current?.abort(); }; }, []);
-  const { concealed, privacy, reveal } = useConcealment(() => { generation.current++; dropRef.current(); viewAbort.current?.abort(); setViewing(null); setState({ state: 'LOADING' }); });
+  const { concealed, privacy, reveal } = useConcealment(() => { generation.current++; cancelRecording.current(); dropRef.current(); viewAbort.current?.abort(); setViewing(null); setState({ state: 'LOADING' }); });
   const command = useMarketingCommand<TwinCommandReceipt>(privacy, useCallback(() => setRefresh(r => r + 1), []));
   dropRef.current = command.drop;
   const recorder = useTwinRecorder(useCallback((r: TwinRecording) => setRecording(prior => { if (prior) URL.revokeObjectURL(prior.url); return r; }), []));
+  cancelRecording.current = recorder.cancel;
 
   useEffect(() => {
     if (concealed) return;

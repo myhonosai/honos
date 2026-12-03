@@ -8122,7 +8122,7 @@ BEGIN
   END LOOP;
 END $$;
 -- End HQ creative avatars exact verification.
--- HQ creative digital twins exact verification (0725): three private forced-RLS tables the runtime cannot touch, four
+-- HQ creative digital twins exact verification (0724): three private forced-RLS tables the runtime cannot touch, four
 -- runtime entry points, private helpers not runnable by it.
 DO $$ DECLARE f text; t text;
   entry text[]:=ARRAY['hon.save_hq_creative_twin(text,jsonb,text,text,uuid)','hon.read_hq_creative_twins(text)',

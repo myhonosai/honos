@@ -1,4 +1,4 @@
-// 0725 HQ digital twins: words for recording your own face and voice once, with consent. Kept apart from the studio copy.
+// 0724 HQ digital twins: words for recording your own face and voice once, with consent. Kept apart from the studio copy.
 const en = {
   linkTitle: 'Your digital twin', linkBody: 'Record your own photo and voice once, with your consent. Talking videos in your own voice come next.',
   link: 'Open digital twin', title: 'Digital twin', intro: 'Save your own photo and a short voice recording once. HON keeps them private; later, scripts you type can be spoken in your copied voice by your own face. Only you can save a twin of yourself, and you can delete it at any time.',

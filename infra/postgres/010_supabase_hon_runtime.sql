@@ -6172,9 +6172,9 @@ DO $$ DECLARE r text; f text; t text; BEGIN
   END IF;
 END $$;
 
--- 0725 HQ creative digital twins: three private forced-RLS tables, private helpers; four runtime entry points.
+-- 0724 HQ creative digital twins: three private forced-RLS tables, private helpers; four runtime entry points.
 DO $$ DECLARE r text; f text; t text; BEGIN
-  IF to_regclass('hon.hq_creative_twin_consents') IS NULL THEN RAISE EXCEPTION 'Apply migration 0725 first'; END IF;
+  IF to_regclass('hon.hq_creative_twin_consents') IS NULL THEN RAISE EXCEPTION 'Apply migration 0724 first'; END IF;
   FOREACH t IN ARRAY ARRAY['hq_creative_twin_consents','hq_creative_twin_media','hq_creative_twin_withdrawals'] LOOP
     EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM PUBLIC', t);
     FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP

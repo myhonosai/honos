@@ -16,7 +16,7 @@ const { generalJsonTransport } = require('../dist/foundation/general-json-transp
 const { CREATIVE_PROVIDER_RUNTIME, UnconfiguredCreativeProviderRuntime } = require('../dist/creative-studio/creative-provider-runtime.js');
 const contracts = require('@hon/contracts');
 
-// 0725 HQ digital twins piece 1: the signed own-likeness + own-voice consent is closed; the photo's metadata is stripped and
+// 0724 HQ digital twins piece 1: the signed own-likeness + own-voice consent is closed; the photo's metadata is stripped and
 // the voice must be WAV before the database is asked; routes forward only the verified subject; no provider is involved; a
 // full-size save fits the API's general 2 MB JSON limit.
 const U = () => randomUUID(), T = '2026-12-02T12:00:00.000Z';

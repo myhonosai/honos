@@ -50,7 +50,7 @@ export class HqCreativeController {
   async createAvatarVideo(@Req() req: HonRequest, @Body() body: unknown, @Headers('idempotency-key') key: string | undefined) {
     return { data: await this.creative.createAvatarVideo(subject(req), body, key) };
   }
-  // 0725: digital twins (own photo + own voice with signed consent; only the person reads their media back; delete erases).
+  // 0724: digital twins (own photo + own voice with signed consent; only the person reads their media back; delete erases).
   @Get('twins') @UseGuards(SaasReadGuard)
   async twins(@Req() req: HonRequest) { return { data: await this.creative.twins(subject(req)) }; }
   @Get('twins/:twinId/media/:kind') @UseGuards(SaasReadGuard)

@@ -2,7 +2,7 @@ import { CHAMPIONS_OWNER_ROLE, CHAMPIONS_RUNTIME_ROLE, championsProofTargets, ve
 import pg from 'pg';
 import assert from 'node:assert/strict';
 import { randomUUID, createHash } from 'node:crypto';
-// 0725 HQ Creative Studio digital twins piece 1: own-likeness and own-voice consent, stored photo + voice, read back and
+// 0724 HQ Creative Studio digital twins piece 1: own-likeness and own-voice consent, stored photo + voice, read back and
 // delete. Real database, restricted runtime role, synthetic bytes only (no network, no provider, no payment).
 // DISPOSABLE DATABASE ONLY. Each check runs on its own so one failure never hides another.
 await import('./test-champions-proof-target.mjs');
@@ -144,7 +144,7 @@ try{
  });
 
  const bad=results.filter(r=>r[1]!=='PASS');
- console.log(`${bad.length?'FAIL':'PASS'}: 0725 HQ creative digital twins ${results.length-bad.length}/${results.length} (${results.map(r=>r.join(' ')).join(', ')})`);
+ console.log(`${bad.length?'FAIL':'PASS'}: 0724 HQ creative digital twins ${results.length-bad.length}/${results.length} (${results.map(r=>r.join(' ')).join(', ')})`);
  if(bad.length)process.exitCode=1;
 }finally{
  await cleanup().catch(e=>console.error('cleanup failed',e));

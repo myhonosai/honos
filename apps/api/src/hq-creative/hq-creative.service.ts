@@ -165,7 +165,7 @@ export class HqCreativeService {
     }
   }
 
-  // ---------- 0725 HQ digital twins piece 1: own photo + own voice with signed consent; provider-free ----------
+  // ---------- 0724 HQ digital twins piece 1: own photo + own voice with signed consent; provider-free ----------
   async twins(subject: string): Promise<HqCreativeTwinRecords> {
     return this.billing.call('readHqCreativeTwins', [subject], validateHqCreativeTwinRecords);
   }

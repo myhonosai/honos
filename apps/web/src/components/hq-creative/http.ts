@@ -98,7 +98,7 @@ export const creativeApi = {
       throw new MarketingError('UNKNOWN');
     return r;
   },
-  /** 0725: saved digital twins (never the bytes). */
+  /** 0724: saved digital twins (never the bytes). */
   twins(signal: AbortSignal, owned: Owned): Promise<HqCreativeTwinRecords> {
     return marketingRead('/api/v1/hq/marketing/creative/twins', signal, owned, validateHqCreativeTwinRecords);
   },
