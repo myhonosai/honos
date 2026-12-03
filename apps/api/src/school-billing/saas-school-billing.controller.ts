@@ -76,6 +76,24 @@ export class HqBusinessNumbersController {
   }
 }
 
+/**
+ * 0726 HQ California sales tax: where each paying school is, California taxable sales and the tax both ways (on top of the
+ * price or included in it) per Pacific month and quarter; the HQ owner adds California rate rows. Nothing is charged or filed.
+ */
+@Controller('hq/saas/ca-sales-tax')
+@UseGuards(HonIdentityGuard)
+export class HqCaSalesTaxController {
+  constructor(private readonly reads: SaasSchoolBillingService) {}
+  @Get() @UseGuards(SaasReadGuard) @SaasReadQuery(['from', 'months'])
+  async report(@Req() req: HonRequest, @Query() query: Record<string, unknown>) {
+    return { data: await this.reads.readHqCaSalesTax(subject(req), query) };
+  }
+  @Post('rates') @HttpCode(200) @UseGuards(SaasCommandGuard) @SaasCommandName(SAAS_COMMANDS.addCaTaxRate)
+  async addRate(@Req() req: HonRequest, @Body() body: unknown, @Headers('idempotency-key') key: string | undefined) {
+    return { data: await this.reads.addHqCaTaxRate(subject(req), body, key) };
+  }
+}
+
 /** C-HQ-3 HQ school detail: one school's access standing, ownership summary and counts. Read only; names no people. */
 @Controller('hq/saas/schools')
 @UseGuards(HonIdentityGuard)

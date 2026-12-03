@@ -813,6 +813,10 @@
       "title": "HON HQ | Business numbers"
     },
     {
+      "path": "/hq/revenue/sales-tax",
+      "title": "HON HQ | California sales tax"
+    },
+    {
       "path": "/hq/revenue/invoices",
       "title": "HON HQ | Invoices"
     },
