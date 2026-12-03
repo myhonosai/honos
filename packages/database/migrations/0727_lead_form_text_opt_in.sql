@@ -1,6 +1,6 @@
 BEGIN;
 
--- Lead form text opt-in to A2P 10DLC standard (TX1, 0728, assigned by the coordinator 2026-12-03).
+-- Lead form text opt-in to A2P 10DLC standard (TX1, 0727, assigned by the coordinator 2026-12-03).
 -- Owner ask 2026-12-03 "make lead form able to make it to a2p standard for opt in". Spec:
 -- docs/architecture/LEAD_FORM_TEXT_OPT_IN.md. Carriers reject an opt-in that mixes marketing and non-marketing consent
 -- in one box (GoHighLevel A2P guide 2026, Twilio 30913), so the published lead form now shows two separate, unticked,
@@ -348,7 +348,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
     SELECT DISTINCT r.person_id,hon.school_blast_address(p.phone_e164,p.email::text,chan) AS address,
       EXISTS(SELECT 1 FROM hon.communication_consents k WHERE k.organization_id=org AND k.school_id=school AND k.person_id=r.person_id
         AND k.channel::text=chan AND k.status='OPTED_IN'
-        -- TX1 (0728): a lead form text agreement without the marketing tick is service texts only.
+        -- TX1 (0727): a lead form text agreement without the marketing tick is service texts only.
         AND NOT (chan='SMS' AND EXISTS(SELECT 1 FROM hon.communication_consent_captures cc WHERE cc.consent_id=k.id AND cc.text_marketing IS FALSE))) AS consent
     FROM reach r JOIN hon.people p ON p.id=r.person_id AND p.organization_id=org AND p.school_id=school
   ),

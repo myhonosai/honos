@@ -8,7 +8,7 @@ import { RuntimeDatabaseService } from '../foundation/runtime-database.service.j
 import { CampaignHumanUiGuard } from './campaign-human-ui.guard.js';
 import { PublicFormService } from './public-form.service.js';
 import { publicClientEvidenceAddress, publicClientIpHops } from '../schedule/public-client-limit.js';
-/** TX1 (0728): the browser line for the text consent proof, cleaned and capped; the database cleans it again. */
+/** TX1 (0727): the browser line for the text consent proof, cleaned and capped; the database cleans it again. */
 export function formSubmitter(headers: Record<string, string | string[] | undefined>, env: Record<string, string | undefined> = process.env): { ip: string | null; userAgent: string | null } {
   const ua = typeof headers['user-agent'] === 'string' ? headers['user-agent'].replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '').slice(0, 400) : '';
   return { ip: publicClientEvidenceAddress(headers['x-forwarded-for'], publicClientIpHops(env)), userAgent: ua || null };

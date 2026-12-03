@@ -60,7 +60,7 @@ export function buildSchoolSitePolicy(kind: SchoolSitePolicyKind, facts: { schoo
       { heading: 'Text messages', paragraphs: [
         ...TEXTING_CORE(name),
         'We do not sell or share your mobile phone number or your text message consent with third parties or affiliates for marketing or promotional purposes. Mobile information and text message opt-in data are never shared with anyone except the service providers that deliver our messages for us.',
-        // TX1 (0728): the carrier clause in the wording carriers check for (GoHighLevel A2P guide 2026).
+        // TX1 (0727): the carrier clause in the wording carriers check for (GoHighLevel A2P guide 2026).
         'No mobile information will be shared with third parties/affiliates for marketing/promotional purposes. Information sharing to subcontractors in support services, such as customer service, is permitted. All other use case categories exclude text messaging originator opt-in data and consent; this information will not be shared with any third parties.'] },
       { heading: 'Who we share information with', paragraphs: [
         'We use service providers to run the school, such as our school management software (HON OS), payment processors and message delivery providers. They use your information only to provide their services to us.',

@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, Headers, HttpCode, Param, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, HttpCode, Param, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { SAAS_COMMANDS } from '@hon/contracts';
 import { HonIdentityGuard } from '../foundation/hon-identity.guard.js';
 import type { HonRequest } from '../foundation/hon-identity.service.js';
@@ -49,6 +49,23 @@ export class HqCreativeController {
   @Post('avatar-videos') @HttpCode(200) @UseGuards(SaasCommandGuard) @SaasCommandName(SAAS_COMMANDS.createHqCreativeAvatarVideo)
   async createAvatarVideo(@Req() req: HonRequest, @Body() body: unknown, @Headers('idempotency-key') key: string | undefined) {
     return { data: await this.creative.createAvatarVideo(subject(req), body, key) };
+  }
+  // 0724: digital twins (own photo + own voice with signed consent; only the person reads their media back; delete erases).
+  @Get('twins') @UseGuards(SaasReadGuard)
+  async twins(@Req() req: HonRequest) { return { data: await this.creative.twins(subject(req)) }; }
+  @Get('twins/:twinId/media/:kind') @UseGuards(SaasReadGuard)
+  async twinMedia(@Req() req: HonRequest, @Res({ passthrough: true }) res: { setHeader(name: string, value: string): void }, @Param('twinId') id: string, @Param('kind') kind: string) {
+    res.setHeader('Cache-Control', 'private, no-store');
+    return { data: await this.creative.twinMedia(subject(req), id, kind) };
+  }
+  @Post('twins') @HttpCode(200) @UseGuards(SaasCommandGuard) @SaasCommandName(SAAS_COMMANDS.saveHqCreativeTwin)
+  async saveTwin(@Req() req: HonRequest, @Body() body: unknown, @Headers('idempotency-key') key: string | undefined) {
+    return { data: await this.creative.saveTwin(subject(req), body, key) };
+  }
+  @Post('twins/:twinId/delete') @HttpCode(200) @UseGuards(SaasCommandGuard) @SaasCommandName(SAAS_COMMANDS.deleteHqCreativeTwin)
+  async deleteTwin(@Req() req: HonRequest, @Param('twinId') id: string, @Body() body: unknown) {
+    if (body === null || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length) throw new BadRequestException({ code: 'INVALID_SAAS_INPUT' });
+    return { data: await this.creative.deleteTwin(subject(req), id) };
   }
   // 0718: stored provider results.
   @Get('assets/:assetId/view') @UseGuards(SaasReadGuard)

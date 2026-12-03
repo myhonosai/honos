@@ -5,7 +5,7 @@ import { loadPublicLeadForm } from './public-form-client';
 import styles from './campaign-workbench.module.css';
 
 /**
- * TX1 (0728): the privacy policy and terms a lead form links to when its school has no published website. Same words as
+ * TX1 (0727): the privacy policy and terms a lead form links to when its school has no published website. Same words as
  * the website policy pages (buildSchoolSitePolicy), named for the form's school. Carriers read these before approving
  * texting, so the form's text boxes always link to a page that exists.
  */

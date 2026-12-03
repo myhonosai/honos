@@ -1,5 +1,5 @@
 /**
- * Lead form text opt-in to A2P 10DLC standard (TX1, 0728) on the guarded disposable CRM-close fixture only.
+ * Lead form text opt-in to A2P 10DLC standard (TX1, 0727) on the guarded disposable CRM-close fixture only.
  *   - the published form returns the versioned wording of two separate boxes (service, marketing) naming the school,
  *     with privacy and terms links (the school's published website, else HON's page for the form);
  *   - each tick counts only with a mobile and the current wording version; ticks are booleans;
@@ -196,7 +196,7 @@ try {
   // A runtime transaction that sets the client facts itself only affects its own submission and still needs a real form.
   ok(await submit('f'.repeat(48), { name: 'Nobody', email: 'nobody@example.test', mobile: '+15555550212', textServiceOptIn: true, ...both }) === 'INVALID', 'unknown form refused');
 
-  console.log(`PASS: lead form text opt-in (TX1 0728): ${checks} checks.`);
+  console.log(`PASS: lead form text opt-in (TX1 0727): ${checks} checks.`);
 } finally {
   await cleanup().catch((error) => console.error('cleanup failed', error.message));
   await admin.end(); await runtime.end();

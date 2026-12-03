@@ -50,7 +50,7 @@ export function publicClientAddress(header: string | string[] | undefined, hops:
   return null;
 }
 /**
- * TX1 (0728): the full client address for the text consent proof (an IPv6 address is kept whole, not as its /64), read at
+ * TX1 (0727): the full client address for the text consent proof (an IPv6 address is kept whole, not as its /64), read at
  * the same trusted position as publicClientAddress. Null when it cannot be known.
  */
 export function publicClientEvidenceAddress(header: string | string[] | undefined, hops: number | null): string | null {

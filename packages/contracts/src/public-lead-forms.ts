@@ -14,12 +14,12 @@ export interface PublicFormConfigInput {
 }
 export interface LeadFormBase { publicId: string; title: string; description: string; optionalFields: PublicFormOptionalField[] }
 /**
- * TX1 (0728): the two A2P text boxes. The database renders the exact wording (versioned); the form shows it verbatim and
+ * TX1 (0727): the two A2P text boxes. The database renders the exact wording (versioned); the form shows it verbatim and
  * sends the version back with any tick, so the consent proof stores exactly what the person saw.
  */
 export interface LeadFormTextConsent { version: string; service: string; marketing: string; privacyUrl: string; termsUrl: string }
 export const LEAD_FORM_TEXT_CONSENT_VERSION = 'TX1-2026-12-03';
-/** IC1 (0634): the public read also names the school, for the consent wording next to submit. TX1 (0728) adds textConsent. */
+/** IC1 (0634): the public read also names the school, for the consent wording next to submit. TX1 (0727) adds textConsent. */
 export interface PublishedLeadForm extends LeadFormBase { schoolName: string; textConsent: LeadFormTextConsent }
 export interface StaffLeadForm extends LeadFormBase {
   id: string; version: number; status: 'DRAFT' | 'PUBLISHED' | 'DISABLED';
@@ -59,7 +59,7 @@ export function validatePublicFormSubmission(input: unknown, fields: readonly Pu
   const caps = { name: 120, email: 254, mobile: 16, interest: 80, source: 80, website: 0, ageBand: 30, experience: 30, preferredTime: 30 };
   const consentKeys = ['acknowledged', 'textOptIn', 'textServiceOptIn', 'textMarketingOptIn', 'textConsentVersion'];
   if (Object.keys(p).some(k => !consentKeys.includes(k) && !Object.hasOwn(caps, k)) || typeof p.acknowledged !== 'boolean' || p.website !== '') throw new Error('FORM_INVALID');
-  // IC1 (0634): the lead's own optional "Text me" tick. TX1 (0728): two separate ticks and the wording version shown.
+  // IC1 (0634): the lead's own optional "Text me" tick. TX1 (0727): two separate ticks and the wording version shown.
   for (const k of ['textOptIn', 'textServiceOptIn', 'textMarketingOptIn']) if (Object.hasOwn(p, k) && typeof p[k] !== 'boolean') throw new Error('FORM_INVALID');
   if (Object.hasOwn(p, 'textConsentVersion') && (typeof p.textConsentVersion !== 'string' || p.textConsentVersion.length < 1 || p.textConsentVersion.length > 40)) throw new Error('FORM_INVALID');
   for (const [key, value] of Object.entries(p)) {

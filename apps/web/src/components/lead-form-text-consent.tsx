@@ -2,7 +2,7 @@ import React from 'react';
 import type { LeadFormTextConsent } from '@hon/contracts';
 
 /**
- * TX1 (0728): the two A2P 10DLC text boxes on every published lead form (the HON form page and the school website form).
+ * TX1 (0727): the two A2P 10DLC text boxes on every published lead form (the HON form page and the school website form).
  * Carriers reject one box that mixes marketing and non-marketing texts, so there are two, both unticked and optional. The
  * wording comes from the database exactly as it is recorded in the consent proof; it is shown verbatim, never rewritten.
  * Privacy policy and terms links sit right under the boxes so they can be read before submitting.

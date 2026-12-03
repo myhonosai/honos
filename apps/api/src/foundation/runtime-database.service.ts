@@ -372,6 +372,10 @@ const SAAS_BILLING_CALLS = {
   readHqCreativeAvatar: { sql: 'SELECT hon.read_hq_creative_avatar($1,$2::uuid) AS data', arity: 2, readOnly: true },
   createHqCreativeAvatar: { sql: 'SELECT hon.create_hq_creative_avatar($1,$2::jsonb,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
   createHqCreativeAvatarVideo: { sql: 'SELECT hon.create_hq_creative_avatar_video($1,$2::jsonb,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
+  readHqCreativeTwins: { sql: 'SELECT hon.read_hq_creative_twins($1) AS data', arity: 1, readOnly: true },
+  readHqCreativeTwinMedia: { sql: 'SELECT hon.read_hq_creative_twin_media($1,$2::uuid,$3) AS data', arity: 3, readOnly: true },
+  saveHqCreativeTwin: { sql: 'SELECT hon.save_hq_creative_twin($1,$2::jsonb,$3,$4,$5::uuid) AS data', arity: 5, readOnly: false },
+  deleteHqCreativeTwin: { sql: 'SELECT hon.delete_hq_creative_twin($1,$2::uuid) AS data', arity: 2, readOnly: false },
   // 0678 HQ Creative designs.
   readHqCreativeDesigns: { sql: 'SELECT hon.read_hq_creative_designs($1,$2::jsonb) AS data', arity: 2, readOnly: true },
   readHqCreativeDesign: { sql: 'SELECT hon.read_hq_creative_design($1,$2::jsonb) AS data', arity: 2, readOnly: true },
@@ -747,7 +751,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
     } catch (error) { await client.query('ROLLBACK'); throw error; }
     finally { client.release(); }
   }
-  /** TX1 (0728): the submitter's IP address and browser travel only into the text consent proof (owner decision 2026-12-03). */
+  /** TX1 (0727): the submitter's IP address and browser travel only into the text consent proof (owner decision 2026-12-03). */
   async submitPublishedLeadForm(publicId: string, input: object, key: string, submitter: { ip: string | null; userAgent: string | null } = { ip: null, userAgent: null }): Promise<string> {
     await this.assertRuntimePosture();
     const client = await this.getPool().connect();

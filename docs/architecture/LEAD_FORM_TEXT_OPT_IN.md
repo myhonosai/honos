@@ -1,6 +1,6 @@
 # Lead form text opt-in to A2P 10DLC standard (TX1)
 
-Status: built, 2026-12-03 (migration 0728). Owner ask (David, 2026-12-03): "make lead form able to make it to a2p standard for opt in",
+Status: built, 2026-12-03 (migration 0727). Owner ask (David, 2026-12-03): "make lead form able to make it to a2p standard for opt in",
 pointing at GoHighLevel's guide. Builds on IC1 (0634, `INTAKE_CONTACT_CONSENT.md`) and A2P step 2 (school privacy
 and terms pages, `school-site-policies.ts`).
 

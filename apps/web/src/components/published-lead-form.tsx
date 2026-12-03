@@ -6,7 +6,7 @@ import { LeadFormTextConsentBoxes, textConsentInput } from './lead-form-text-con
 import styles from './campaign-workbench.module.css';
 export { sendPublicLeadForm } from './public-form-client';
 /** IC1 (0634) consent wording, version IC1-2026-11-19 (spec docs/architecture/INTAKE_CONTACT_CONSENT.md). The lead form
- * now shows the TX1 (0728) two-box text wording from the database instead; textConsentWording stays for the family
+ * now shows the TX1 (0727) two-box text wording from the database instead; textConsentWording stays for the family
  * referral page until it moves to the same two boxes. */
 export const emailConsentWording = (school: string) => `By submitting, you agree that ${school} may email you about your enquiry and classes. You can unsubscribe at any time.`;
 export const textConsentWording = (school: string) => `Text me about my enquiry and classes from ${school}. Message and data rates may apply. Message frequency varies. Reply STOP to opt out, HELP for help. Consent is not a condition of purchase. (Optional)`;
@@ -28,7 +28,7 @@ export function PublishedLeadFormView({ publicId }: { publicId: string }) {
   },[publicId]);
   async function submit(event: FormEvent) {
     event.preventDefault(); if (gate.current || !form || form.publicId !== publicId) return;
-    // TX1 (0728): each text tick is the lead's own choice; sent only when ticked, with the wording version they saw.
+    // TX1 (0727): each text tick is the lead's own choice; sent only when ticked, with the wording version they saw.
     const input = { ...values, acknowledged, ...textConsentInput(form.textConsent, textService, textMarketing) }, fingerprint = JSON.stringify(input);
     if (retry.current?.fingerprint !== fingerprint) retry.current = { fingerprint, key:crypto.randomUUID() };
     gate.current = true; setBusy(true); const result = await sendPublicLeadForm(publicId,input,retry.current.key); gate.current = false; setBusy(false);
