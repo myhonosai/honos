@@ -180,6 +180,10 @@ GRANT UPDATE ON TABLE
   -- Durable human work-item transitions require no identity-directory access.
   hon.work_items
 TO hon_runtime;
+-- Calendar settings > Programs (PR #727, 0728): version-checked program details, archive and restore under forced RLS and
+-- program.manage. Only these columns; never the program id, organization, school or creation time.
+GRANT UPDATE (name, description, minimum_age_months, maximum_age_months, status, archived_from_status, version, updated_at)
+  ON TABLE hon.programs TO hon_runtime;
 GRANT USAGE ON TYPE
   hon.principal_type,
   hon.membership_status,

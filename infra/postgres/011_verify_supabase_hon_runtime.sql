@@ -67,6 +67,14 @@ SELECT
   has_table_privilege('hon_runtime', 'hon.work_items', 'UPDATE') AS can_transition_work_items,
   has_table_privilege('hon_runtime', 'hon.work_items', 'DELETE') AS can_delete_work_items;
 
+-- Calendar settings > Programs (0728): program details, archive and restore only. Expected: true, true, false, false, false.
+SELECT
+  has_column_privilege('hon_runtime', 'hon.programs', 'name', 'UPDATE') AS can_update_program_details,
+  has_column_privilege('hon_runtime', 'hon.programs', 'archived_from_status', 'UPDATE') AS can_archive_and_restore_programs,
+  has_column_privilege('hon_runtime', 'hon.programs', 'school_id', 'UPDATE') AS can_move_program_school,
+  has_column_privilege('hon_runtime', 'hon.programs', 'organization_id', 'UPDATE') AS can_move_program_organization,
+  has_table_privilege('hon_runtime', 'hon.programs', 'DELETE') AS can_delete_programs;
+
 -- AI usage economics is a tenant-scoped, aggregate read. Ledger writes, credit
 -- charging/reset, and provider execution remain unavailable to the runtime role.
 SELECT
