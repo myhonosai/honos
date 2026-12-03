@@ -9,11 +9,27 @@ import { DemoError, HON_DEMO_DATA_CHANGED_EVENT, demoDataApi, keepForRetry, type
 import { SchoolDemoDataSettingsView, type DemoOutcome, type DemoReadState } from './view';
 
 /** A command whose outcome is not known: the exact request and key, in memory only, so Try again replays it (the server returns the first receipt). */
-type Pending = Readonly<{ kind: 'LOAD'; key: string; scope: DemoScope } | { kind: 'REMOVE'; key: string; scope: DemoScope; input: RemoveSchoolDemoDataInput }>;
+export type Pending = Readonly<{ kind: 'LOAD'; key: string; scope: DemoScope } | { kind: 'REMOVE'; key: string; scope: DemoScope; input: RemoveSchoolDemoDataInput }
+  | { kind: 'REFRESH'; key: string; loadKey: string; scope: DemoScope; input: RemoveSchoolDemoDataInput }>;
 type Lock = 'NONE' | 'SENDING' | 'KEPT';
 
 /**
- * Settings > Demo data (0459). Load and Remove are each one command with its own key; Remove asks once first. Every answer
+ * One command, or for Refresh dates (0730) Remove then Load with their own keys. Once the removal is known, `removed` hands
+ * the caller the load alone, so a kept retry never removes again. `owned(key)` says whether the answer for that key is still wanted.
+ */
+export async function runDemoCommand(api: Pick<DemoDataApi, 'load' | 'remove'>, request: Pending, signal: AbortSignal, owned: (key: string) => boolean,
+  removed: (load: Pending) => void): Promise<'LOADED' | 'REMOVED' | 'REFRESHED'> {
+  if (request.kind === 'LOAD') { await api.load(request.scope, request.key, signal, () => owned(request.key)); return 'LOADED'; }
+  await api.remove(request.scope, request.input, request.key, signal, () => owned(request.key));
+  if (request.kind === 'REMOVE') return 'REMOVED';
+  removed({ kind: 'LOAD', key: request.loadKey, scope: request.scope });
+  await api.load(request.scope, request.loadKey, signal, () => owned(request.loadKey));
+  return 'REFRESHED';
+}
+
+/**
+ * Settings > Demo data (0459). Load and Remove are each one command with its own key; Remove asks once first. Refresh dates
+ * (0730) is Remove then Load, each with its own key: once the removal is known, a kept retry is just the load. Every answer
  * is followed by a fresh read and tells the staff banner to read again. A school change or session end drops a kept retry.
  */
 export function SchoolDemoDataSettings({ api = demoDataApi }: { api?: DemoDataApi }): React.ReactElement {
@@ -51,20 +67,19 @@ export function SchoolDemoDataSettings({ api = demoDataApi }: { api?: DemoDataAp
     const request = pending.current;
     if (!request || sending.current) return;
     sending.current = true; const shown = privacy.current;
-    setLock('SENDING'); setOutcome({ kind: request.kind === 'LOAD' ? 'LOADING' : 'REMOVING' });
+    setLock('SENDING'); setOutcome({ kind: request.kind === 'LOAD' ? 'LOADING' : request.kind === 'REFRESH' ? 'REFRESHING' : 'REMOVING' });
     let next: DemoOutcome, keep = false;
     try {
-      const owned = () => mounted.current && shown === privacy.current && pending.current?.key === request.key;
       // Load writes a whole demo school; give it longer than an ordinary save.
       const signal = AbortSignal.timeout(90000);
-      if (request.kind === 'LOAD') await api.load(request.scope, request.key, signal, owned);
-      else await api.remove(request.scope, request.input, request.key, signal, owned);
-      next = { kind: request.kind === 'LOAD' ? 'LOADED' : 'REMOVED' };
+      next = { kind: await runDemoCommand(api, request, signal, (k) => mounted.current && shown === privacy.current && pending.current?.key === k,
+        (load) => { if (pending.current?.key === request.key) pending.current = load; }) };
     } catch (error) {
       keep = keepForRetry(error);
       next = error instanceof DemoError && error.kind !== 'SESSION' ? { kind: error.kind, tables: error.tables } : { kind: error instanceof DemoError ? 'SESSION' : 'UNKNOWN' };
     } finally { sending.current = false; }
     if (pending.current?.key === request.key) pending.current = keep ? request : null;
+    else if (request.kind === 'REFRESH' && pending.current?.key === request.loadKey && !keep) pending.current = null;
     setLock(pending.current ? 'KEPT' : 'NONE');
     if (typeof window !== 'undefined') window.dispatchEvent(new Event(HON_DEMO_DATA_CHANGED_EVENT));
     if (shown !== privacy.current || !mounted.current) return;
@@ -88,6 +103,12 @@ export function SchoolDemoDataSettings({ api = demoDataApi }: { api?: DemoDataAp
       input: { setId: current.setId, expectedVersion: current.version } };
     void send();
   }, [ready, current, orgId, schoolId, send]);
+  const onRefreshDates = useCallback(() => {
+    if (!ready || current?.status !== 'LOADED') return;
+    pending.current = { kind: 'REFRESH', key: globalThis.crypto.randomUUID(), loadKey: globalThis.crypto.randomUUID(),
+      scope: { organizationId: orgId!, schoolId: schoolId! }, input: { setId: current.setId, expectedVersion: current.version } };
+    void send();
+  }, [ready, current, orgId, schoolId, send]);
   const onRefresh = useCallback(() => { setConfirming(false); setRefresh(n => n + 1); }, []);
   const onTryAgain = useCallback(() => { void send(); }, [send]);
 
@@ -95,6 +116,7 @@ export function SchoolDemoDataSettings({ api = demoDataApi }: { api?: DemoDataAp
   return <div key={shell.phase} data-shell-private="">
     <SchoolDemoDataSettingsView language={preferences.language} waiting={shell.phase === 'IDLE' || shell.phase === 'LOADING'} concealed={shell.phase === 'CONCEALED'}
       hasSchool={!!schoolId} read={read} outcome={outcome} locked={lock !== 'NONE'} canRetry={lock === 'KEPT'} confirming={confirming}
-      onLoad={onLoad} onAskRemove={onAskRemove} onConfirmRemove={onConfirmRemove} onCancelRemove={onCancelRemove} onRefresh={onRefresh} onTryAgain={onTryAgain} />
+      onLoad={onLoad} onAskRemove={onAskRemove} onConfirmRemove={onConfirmRemove} onCancelRemove={onCancelRemove} onRefresh={onRefresh} onTryAgain={onTryAgain}
+      onRefreshDates={onRefreshDates} />
   </div>;
 }

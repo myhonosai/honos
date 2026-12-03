@@ -13,6 +13,13 @@ describe('selector-free current staff reporting school transport', () => {
     for (const invalid of [null, [], {}, { data: null }, { data: [] }, { data: { state: 'UNKNOWN' } }, { data: { ...scope, schoolId: 'bad' } }, { data: { ...scope, organizationId: null } }, { data: { state: 'RESOLVED' } }, { data: scope, meta: {} }, { data: { ...scope, principalId: 'PRIVATE' } }, { data: { ...scope, role: 'OWNER' } }, { data: { ...scope, tier: 'COMPLETE' } }, { data: { state: 'MANUAL_ENTRY_REQUIRED', schoolId: scope.schoolId } }, { data: { state: 'MANUAL_ENTRY_REQUIRED', candidates: [] } }, { data: { state: 'MANUAL_ENTRY_REQUIRED', count: 0 } }]) expect(() => verifyCurrentStaffReportingSchool(invalid)).toThrow();
   });
 
+  it('0730: carries the school name (or null) for the greeting, and refuses an unsafe name', () => {
+    expect(verifyCurrentStaffReportingSchool({ data: { ...scope, schoolName: 'Ideal Dojo' } })).toEqual({ ...scope, schoolName: 'Ideal Dojo' });
+    expect(verifyCurrentStaffReportingSchool({ data: { ...scope, schoolName: null } })).toEqual({ ...scope, schoolName: null });
+    for (const schoolName of ['', ' Padded', 'x'.repeat(121), 'Bad\u202Ename', 7, {}]) expect(() => verifyCurrentStaffReportingSchool({ data: { ...scope, schoolName } })).toThrow();
+    expect(() => verifyCurrentStaffReportingSchool({ data: { state: 'MANUAL_ENTRY_REQUIRED', schoolName: 'x' } })).toThrow();
+  });
+
   it('makes a single fixed credentialed same-origin no-store read without arguments or command input', async () => {
     const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(reply({ data: scope }));
     await expect(loadCurrentStaffReportingSchool()).resolves.toEqual(scope);

@@ -122,3 +122,46 @@ it('the page lists every count the server sends', async () => {
   const page = renderToStaticMarkup(<SchoolDemoDataSettingsView {...props()} />);
   for (const key of SCHOOL_DEMO_DATA_COUNT_KEYS) expect(page).toContain(`data-count="${key}"`);
 });
+
+// 0730: the demo can be reloaded so its dates line up with today; the banner says so once the demo is a week old.
+it('loaded page offers Refresh dates and says how old the demo is', () => {
+  const now = Date.parse('2026-11-27T08:00:00.000Z');
+  const page = renderToStaticMarkup(<SchoolDemoDataSettingsView {...props({ now })} />);
+  expect(page).toContain('data-demo-action="refresh-dates"'); expect(page).toContain('Refresh dates');
+  expect(page).toContain('loaded 10 days ago');
+  const fresh = renderToStaticMarkup(<SchoolDemoDataSettingsView {...props({ now: Date.parse('2026-11-17T09:00:00.000Z') })} />);
+  expect(fresh).not.toContain('data-testid="demo-age"');
+  expect(renderToStaticMarkup(<SchoolDemoDataSettingsView {...props({ outcome: { kind: 'REFRESHED' } })} />)).toContain('line up with today');
+  expect(renderToStaticMarkup(<SchoolDemoDataSettingsView {...props({ locked: true, now })} />)).toMatch(/disabled=""[^>]*data-demo-action="refresh-dates"/);
+  const empty = renderToStaticMarkup(<SchoolDemoDataSettingsView {...props({ read: { state: 'READY', read: none as never } })} />);
+  expect(empty).not.toContain('refresh-dates'); expect(empty).toContain('Belt ranks'); expect(empty).toContain('the next 6');
+  for (const language of ['ko', 'es']) expect(renderToStaticMarkup(<SchoolDemoDataSettingsView {...props({ language, now })} />)).toContain(DEMO_COPY[language as 'ko'].refreshDates);
+});
+
+it('the banner turns into a refresh nudge once the demo is a week old', () => {
+  const frame = (over: Record<string, unknown>) => renderToStaticMarkup(<SchoolShellFrame path="/staff/contacts" language="en" phase="READY" selection={scope as never} schoolName="Synthetic School"
+    choices={[]} mode="modern" viewState="LOCAL" menuOpen={false} onMode={() => {}} onMenu={() => {}} onSwitch={() => {}} onChoose={() => {}} onRestore={() => {}} {...over} />);
+  const old = new Date(Date.now() - 9 * 86_400_000).toISOString(), recent = new Date(Date.now() - 2 * 86_400_000).toISOString();
+  const stale = frame({ demoLoaded: true, demoLoadedAt: old });
+  expect(stale).toContain('data-demo-banner="stale"'); expect(stale).toContain('9 days old'); expect(stale).toContain('Refresh dates');
+  const ok = frame({ demoLoaded: true, demoLoadedAt: recent });
+  expect(ok).toContain('data-demo-banner=""'); expect(ok).toContain('Remove demo data'); expect(ok).not.toContain('days old');
+});
+
+it('Refresh dates removes, hands back the load alone, then loads with its own key; a failed removal never loads', async () => {
+  const { runDemoCommand } = await import('../src/components/school-demo-data/school-demo-data');
+  const calls: string[] = [];
+  const api = { remove: vi.fn(async (_s: unknown, _i: unknown, k: string) => { calls.push('remove:' + k); return none as never; }),
+    load: vi.fn(async (_s: unknown, k: string) => { calls.push('load:' + k); return loaded() as never; }) };
+  const handed: unknown[] = [];
+  const refresh = { kind: 'REFRESH', key: id(81), loadKey: id(82), scope, input: { setId, expectedVersion: 1 } } as const;
+  expect(await runDemoCommand(api, refresh, signal(), () => true, (l) => handed.push(l))).toBe('REFRESHED');
+  expect(calls).toEqual(['remove:' + id(81), 'load:' + id(82)]);
+  expect(handed).toEqual([{ kind: 'LOAD', key: id(82), scope }]);
+  calls.length = 0; handed.length = 0;
+  api.remove.mockImplementationOnce(async () => { throw new DemoError('IN_USE'); });
+  await expect(runDemoCommand(api, refresh, signal(), () => true, (l) => handed.push(l))).rejects.toBeInstanceOf(DemoError);
+  expect(api.load).toHaveBeenCalledTimes(1); expect(handed).toEqual([]);
+  expect(await runDemoCommand(api, { kind: 'LOAD', key: id(83), scope }, signal(), () => true, () => {})).toBe('LOADED');
+  expect(await runDemoCommand(api, { kind: 'REMOVE', key: id(84), scope, input: { setId, expectedVersion: 1 } }, signal(), () => true, () => {})).toBe('REMOVED');
+});

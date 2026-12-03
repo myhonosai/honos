@@ -53,7 +53,7 @@ Refusals: 403 `DEMO_DATA_FORBIDDEN`, 409 `DEMO_DATA_ALREADY_LOADED`, 404 `DEMO_D
 with `tables`, 409 `VERSION_CONFLICT`, 409 `IDEMPOTENCY_KEY_REUSED`, 400 `VALIDATION_FAILED`.
 
 ## Evidence
-`packages/database/scripts/test-school-demo-data-integrity.mjs` (10 groups) and `apps/api/test/school-demo-data.test.cjs`.
+`packages/database/scripts/test-school-demo-data-integrity.mjs` (11 groups) and `apps/api/test/school-demo-data.test.cjs`.
 
 ## Screen
 Settings > Demo data (`/staff/settings/demo-data`): Load, or the counts and Remove with one confirm step; a DEMO_DATA_IN_USE answer lists the tables to fix first. A card on the Settings summary links to it, and the staff shell shows a banner while demo data is loaded (read with the same permission, so only staff who can manage demo data see it).
@@ -61,3 +61,21 @@ Settings > Demo data (`/staff/settings/demo-data`): Load, or the counts and Remo
 ## Not in this version
 - A "Demo" badge on each contact in lists (the Settings page and a staff banner say demo data is loaded).
 - Friendly messages in other screens when a command is refused for a demo person (the refusal code is returned).
+
+## v2 (0730, 2026-12-03): a demo school that agrees with itself
+Owner audit (GoHighLevel bar, gap 4): the demo showed "No plan on file", no belts, no trial appointments, and once a few
+weeks old every unpaid invoice was overdue and the reports showed no income. Root cause: dates fixed at load, and no
+catalog plans, curricula or appointments in the loader.
+- `hon.school_demo_data_write` (same signature and counts keys) now also writes one monthly catalog plan per demo program
+  and a `membership_plan_selections` row per membership (plan names show in Contacts and the contact card); one published
+  "Karate belts" curriculum with 8 coloured ranks and an enrollment per student in their program at a rank that follows
+  their time at the school; TRIAL `crm_appointments` (completed in the past, scheduled ahead) for some leads; monthly
+  invoices on each member's own billing day (last three past days paid on or before the day except three recent ones,
+  plus the next one once within 7 days); classes 4 weeks back and 6 weeks ahead.
+- `membership_plan_versions` are registered by `plan_id` (`key_column`), and `school_demo_data_collect` also uses a key
+  column the load registered for a table. `guard_membership_plan` carries the removal line (43 patched guards). A real
+  membership on a demo plan stops removal with `DEMO_DATA_IN_USE` (`membership_plan_selections`).
+- Settings > Demo data has **Refresh dates** (Remove, then Load, each with its own key; once the removal is known a kept
+  retry is only the load). The staff banner says how old the demo is once it is 7 days old and links to it.
+- `GET /v1/staff/current-reporting-school` adds `schoolName` (from `hon.read_current_staff_school_name`, same 0141
+  resolver, null on any mismatch) so single-school staff see their school's name in the home greeting.

@@ -145,16 +145,26 @@ function MountedSchoolShell({ sessionSubject, children }: { sessionSubject: stri
   useEffect(() => { claimShellSchool(selection?.schoolId ?? null); }, [selection?.schoolId, claimShellSchool]);
   useEffect(() => () => { claimShellSchool(null); }, [claimShellSchool]);
 
-  // Name only: the existing closed choices read lists names for multi-school staff. Single-school staff see a generic label.
+  // Name only: the existing closed choices read lists names for multi-school staff; single-school staff get their one
+  // school's name from the current-school read (0730), so the greeting never falls back to "your school" for them.
   useEffect(() => {
     if (!selection || schoolName) return;
     const abort = new AbortController();
-    schoolEntryApi.choices(AbortSignal.any([abort.signal, AbortSignal.timeout(8000)])).then(result => {
-      if (abort.signal.aborted || result.state !== 'SELECTION_REQUIRED') return;
+    const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(8000)]);
+    const stillSelected = (schoolId: string) => entry.snapshot().phase === 'READY' && entry.snapshot().selection?.schoolId === schoolId;
+    const fromCurrent = async () => {
+      const current = await schoolEntryApi.current(signal);
+      if (abort.signal.aborted || current.state !== 'RESOLVED' || !current.schoolName) return;
+      if (current.schoolId === selection.schoolId && current.organizationId === selection.organizationId && stillSelected(current.schoolId)) setSchoolName(current.schoolName);
+    };
+    void (async () => {
+      const result = await schoolEntryApi.choices(signal).catch(() => null);
+      if (abort.signal.aborted) return;
+      if (result?.state !== 'SELECTION_REQUIRED') return fromCurrent();
       setSchoolChoices(result.schools); // the account switcher reuses this list; it reads nothing itself
       const match = result.schools.find(choice => choice.schoolId === selection.schoolId && choice.organizationId === selection.organizationId);
-      if (match && entry.snapshot().phase === 'READY' && entry.snapshot().selection?.schoolId === match.schoolId) setSchoolName(match.schoolName);
-    }, () => {});
+      if (match && stillSelected(match.schoolId)) setSchoolName(match.schoolName);
+    })().catch(() => {});
     return () => abort.abort();
   }, [selection?.organizationId, selection?.schoolId, schoolName]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -162,15 +172,16 @@ function MountedSchoolShell({ sessionSubject, children }: { sessionSubject: stri
   // 0459: a banner while this school has demo data loaded. Read for the verified school only; any refusal (a staff member
   // without the demo data permission included) shows no banner. A load or remove on the Settings page reads it again.
   const [demoLoaded, setDemoLoaded] = useState(false);
+  const [demoLoadedAt, setDemoLoadedAt] = useState<string | null>(null);
   const [demoCheck, setDemoCheck] = useState(0);
   useEffect(() => { const again = () => setDemoCheck(n => n + 1); window.addEventListener(HON_DEMO_DATA_CHANGED_EVENT, again); return () => window.removeEventListener(HON_DEMO_DATA_CHANGED_EVENT, again); }, []);
   useEffect(() => {
-    setDemoLoaded(false);
+    setDemoLoaded(false); setDemoLoadedAt(null);
     if (!selection) return;
     const abort = new AbortController();
     const owned = () => !abort.signal.aborted;
     demoDataApi.read({ organizationId: selection.organizationId, schoolId: selection.schoolId }, AbortSignal.any([abort.signal, AbortSignal.timeout(8000)]), owned)
-      .then(view => { if (owned()) setDemoLoaded(view.status === 'LOADED'); }, () => {});
+      .then(view => { if (owned()) { setDemoLoaded(view.status === 'LOADED'); setDemoLoadedAt(view.status === 'LOADED' ? view.loadedAt : null); } }, () => {});
     return () => abort.abort();
   }, [selection?.organizationId, selection?.schoolId, demoCheck]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -330,7 +341,7 @@ function MountedSchoolShell({ sessionSubject, children }: { sessionSubject: stri
       <HqVisitBanner language={preferences.language} schoolId={snapshot.phase === 'READY' ? snapshot.selection?.schoolId ?? null : null} /></>}
     phone={selection ? <SchoolPhone key={`${selection.organizationId}/${selection.schoolId}`} scope={selection} language={preferences.language} /> : undefined}
     search={<GlobalSearch language={preferences.language} selection={snapshot.phase === 'READY' ? snapshot.selection : null} onOpening={closeMenu} />}
-    tourStep={tourStep} onTour={tour} asleep={asleep} onWake={wake} demoLoaded={demoLoaded} lockedPages={planLocks} planName={planFeatures?.planName ?? null} onMode={chooseMode} onMenu={openMenu} onSwitch={() => void entry.load()} onChoose={choose} onRestore={() => void entry.load()}>
+    tourStep={tourStep} onTour={tour} asleep={asleep} onWake={wake} demoLoaded={demoLoaded} demoLoadedAt={demoLoadedAt} lockedPages={planLocks} planName={planFeatures?.planName ?? null} onMode={chooseMode} onMenu={openMenu} onSwitch={() => void entry.load()} onChoose={choose} onRestore={() => void entry.load()}>
     <SchoolShellProvider value={shared}>{children}</SchoolShellProvider>
   </SchoolShellFrame>;
 }

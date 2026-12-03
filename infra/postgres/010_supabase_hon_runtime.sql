@@ -6171,3 +6171,19 @@ DO $$ DECLARE r text; f text; t text; BEGIN
       hon.read_hq_creative_avatars(text), hon.read_hq_creative_avatar(text,uuid) TO hon_runtime;
   END IF;
 END $$;
+
+-- 0730 school demo data v2: the loader, collect and plan guard stay migration-owner only; one runtime entry point, the
+-- current staff school's name for the home greeting (same identity rules as 0141's resolver).
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.read_current_staff_school_name(text)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0730 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.read_current_staff_school_name(text)','hon.school_demo_data_write(uuid,uuid,uuid,uuid,uuid,uuid)',
+      'hon.school_demo_data_collect(uuid,uuid,uuid)','hon.guard_membership_plan()'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_current_staff_school_name(text) TO hon_runtime;
+  END IF;
+END $$;
