@@ -20,13 +20,13 @@ You can turn texts off on the same page at any time, or remove your number.
 
 ## What we send
 
-Texts about your HON OS account, billing and trial reminders, replies to your support cases, setup help, and occasional updates about HON OS features. Message frequency varies. Message and data rates may apply.
+Account and support texts: notices about your HON OS account, billing and trial reminders, replies to your support cases and setup help. Message frequency varies. Message and data rates may apply.
 
 ## Stop and help
 
 - Reply **STOP** to stop all texts from HON HQ. HON replies: "HON OS: You will no longer get texts from HON HQ. Reply START to turn them back on."
 - Reply **START** to turn them back on.
-- Reply **HELP** for help, or email myhonosai@gmail.com.
+- Reply **HELP** for help. HON replies: "HON OS: account and support texts from HON HQ. Msg frequency varies. Msg & data rates may apply. Reply STOP to stop. Help: myhonosai@gmail.com". You can also email myhonosai@gmail.com.
 
 Carriers are not liable for delayed or undelivered messages.
 

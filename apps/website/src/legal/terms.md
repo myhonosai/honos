@@ -59,7 +59,7 @@ We may pause messaging from an account that breaks these rules or that a carrier
 
 These SMS Terms cover texts that HON OS Labs LLC sends from HON HQ's own number (the "HON HQ texting program"). Texts a School sends to its own students, families and leads are covered by "Texting and messaging" above.
 
-- **What you get**: texts about your HON OS account, billing and trial reminders, replies to your support cases, setup help, and occasional updates about HON OS features.
+- **What you get**: account and support texts: notices about your HON OS account, billing and trial reminders, replies to your support cases and setup help.
 - **How you join**: sign in to HON OS, open Settings > Texts from HON, enter your own mobile number, and text the code shown on screen from that phone to HON HQ. Texting the code is your agreement to receive these texts. See [Texts from HON](/sms/) for each step. Joining is never required to use HON OS.
 - **How often**: message frequency varies with your account and support activity.
 - **Cost**: message and data rates may apply. HON does not charge for these texts.

@@ -176,6 +176,6 @@ test('privacy, SMS Terms and the Texts from HON page meet the carrier texting ru
     assert.match(sms, re, `SMS Terms say ${re}`);
   const page = visible(read('sms/index.html'));
   for (const re of [/HON OS Labs LLC/, /Settings (>|&gt;) Texts from HON/, /\+1 626-248-7597/, /Msg & data rates may apply\. Reply STOP to stop, HELP for help\./,
-    /never required/, /HON never adds a number for anyone else/, /Reply STOP/, /Reply HELP/, OPT_IN_DATA])
+    /never required/, /HON never adds a number for anyone else/, /Reply STOP/, /Reply HELP/, /Help: myhonosai@gmail\.com/, OPT_IN_DATA])
     assert.match(page, re, `Texts from HON page says ${re}`);
 });
