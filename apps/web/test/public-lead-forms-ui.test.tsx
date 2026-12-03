@@ -181,7 +181,7 @@ describe('public UI lifecycle and non-consent facts',()=>{
   });
   it('TX1: the HON policy page for a form names its school and carries the carrier clauses',async()=>{
     vi.spyOn(globalThis,'fetch').mockResolvedValueOnce(response({data:projection}));render(FormPolicyView,{publicId,kind:'privacy'});await effect();let tree=render(FormPolicyView,{publicId,kind:'privacy'});
-    expect(text(tree)).toContain('Example Dojo');expect(text(tree)).toContain('No mobile information will be shared with third parties/affiliates for marketing/promotional purposes.');
+    expect(text(tree)).toContain('Example Dojo');expect(text(tree)).toContain('No mobile information will be shared with third parties/affiliates for marketing/promotional purposes.');expect(text(tree)).toContain("the time, and your device's IP address and browser");
     vi.spyOn(globalThis,'fetch').mockResolvedValueOnce(response({data:projection}));hooks.slots=[];render(FormPolicyView,{publicId,kind:'terms'});await effect();tree=render(FormPolicyView,{publicId,kind:'terms'});
     expect(text(tree)).toContain('Carriers are not liable for delayed or undelivered messages.');expect(text(tree)).toContain('not a condition of any purchase');
   });

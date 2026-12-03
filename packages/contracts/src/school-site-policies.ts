@@ -52,7 +52,8 @@ export function buildSchoolSitePolicy(kind: SchoolSitePolicyKind, facts: { schoo
       { heading: 'Information we collect', paragraphs: [
         'Information you give us in our forms and booking pages, such as your name, phone number, email address, the student\'s name and age, and anything you write in a message.',
         'Records of the classes you book or attend, your membership and your messages with us.',
-        'Basic technical information your browser sends when you visit, such as the page you opened.'] },
+        'Basic technical information your browser sends when you visit, such as the page you opened.',
+        'When you agree to receive text messages on one of our forms, we keep a record of that agreement as proof: the words you agreed to, the time, and your device\'s IP address and browser.'] },
       { heading: 'How we use it', paragraphs: [
         'To answer your enquiry, arrange trial classes and bookings, run memberships and classes, and keep you informed about them.',
         'To send you emails and text messages you agreed to receive. You can stop them at any time.'] },
