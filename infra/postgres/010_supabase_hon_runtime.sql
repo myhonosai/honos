@@ -6239,3 +6239,18 @@ DO $$ DECLARE f text; r text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.command_saas_creative_free_school(text,jsonb,uuid), hon.read_saas_creative_free_schools_from_hq(text) TO hon_runtime;
   END IF;
 END $$;
+
+-- 0727 lead form text opt-in (TX1): one new runtime entry point (submit with the submitter's IP and browser for the
+-- text consent proof); the wording, policy link and consent helpers stay migration-owner only.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.submit_public_form_with_client(text,jsonb,text,jsonb)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0727 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.lead_form_text_wording(text,text)','hon.lead_form_policy_base(uuid,uuid,text)',
+      'hon.lead_form_text_consent(uuid,uuid,text,text)','hon.submit_public_form_with_client(text,jsonb,text,jsonb)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.submit_public_form_with_client(text,jsonb,text,jsonb) TO hon_runtime;
+  END IF;
+END $$;

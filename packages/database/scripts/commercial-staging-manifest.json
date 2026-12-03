@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "5337f41ae9cb33ab1141b5dfd7177336da0c63175b4387474c6014093707a4b9",
+  "chainSha256": "edd04151a811712655bb6424dc8acc78fe86b70a5dd31fd18840224fb7bcdabb",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1169,6 +1169,10 @@
     {
       "file": "0726_creative_free_school_modes.sql",
       "sha256": "bd8703e7897993aff7a528bb041a0066c2935e40c894649fedfdf166f002d51f"
+    },
+    {
+      "file": "0727_lead_form_text_opt_in.sql",
+      "sha256": "58f0f71124b89e01abaca2cab934d1b7ffe9c1792049865ac5b6954b03c28fa3"
     }
   ]
 }
