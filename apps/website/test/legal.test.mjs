@@ -163,3 +163,19 @@ test('terms cover the school agreement and data processing', () => {
     ['contact', /contact/i],
   ]) assert.match(text, re, `terms cover ${topic}`);
 });
+
+// Carrier (A2P 10DLC) campaign review reads these three pages for HON HQ's own texting number.
+test('privacy, SMS Terms and the Texts from HON page meet the carrier texting rules', () => {
+  const OPT_IN_DATA = /We do not sell or share your SMS opt-in data or personal information with third parties for marketing purposes\./;
+  assert.match(privacy(), OPT_IN_DATA, 'privacy policy has the exact opt-in data statement');
+  assert.match(privacy(), /HON OS Labs LLC/, 'privacy policy names the registered brand');
+  const t = terms();
+  assert.match(read('terms/index.html'), /<h2 id="sms-terms">SMS Terms<\/h2>/, 'terms have an SMS Terms section');
+  const sms = t.slice(t.indexOf('SMS Terms These SMS Terms'));
+  for (const re of [/HON OS Labs LLC/, /[Mm]essage and data rates may apply/, /frequency varies/i, /STOP/, /HELP/, /carriers are not liable/i, OPT_IN_DATA])
+    assert.match(sms, re, `SMS Terms say ${re}`);
+  const page = visible(read('sms/index.html'));
+  for (const re of [/HON OS Labs LLC/, /Settings (>|&gt;) Texts from HON/, /\+1 626-248-7597/, /Msg & data rates may apply\. Reply STOP to stop, HELP for help\./,
+    /never required/, /HON never adds a number for anyone else/, /Reply STOP/, /Reply HELP/, OPT_IN_DATA])
+    assert.match(page, re, `Texts from HON page says ${re}`);
+});

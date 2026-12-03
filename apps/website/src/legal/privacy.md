@@ -1,7 +1,7 @@
 ---
 title: Privacy Policy
 description: What information HON OS collects for martial arts schools, staff, students and families, why we use it, who we share it with, and the choices you have.
-updated: 2026-11-18
+updated: 2026-12-03
 ---
 This Privacy Policy explains how HON OS Labs LLC ("HON", "we", "us") handles personal information in HON OS, the HON Family parent app, HON HQ, the HON Shopify app and this website (together, the "Services").
 
@@ -115,6 +115,10 @@ We use the following kinds of providers. Each only receives the information it n
 ## Texting
 
 Schools use HON OS to text their students, families and leads, and must have the person's permission to do so. Anyone can reply **STOP** to stop texts from that school and **HELP** for help. HON records opt-outs and stops texts to that number from that school until the person opts back in. Message and data rates may apply. We do not share mobile numbers or texting consent with third parties for their own marketing.
+
+HON OS Labs LLC also texts school owners and staff from HON HQ's own number about their HON OS account, billing, support cases and product updates. These texts go only to people who added their own mobile number in HON OS and confirmed it by texting a code to HON HQ, as described on [Texts from HON](/sms/). Reply **STOP** to stop them or **HELP** for help.
+
+**We do not sell or share your SMS opt-in data or personal information with third parties for marketing purposes.** Mobile numbers and texting consent are shared only with the texting provider that delivers the messages (Twilio), and only to send them.
 
 ## How long we keep information
 
