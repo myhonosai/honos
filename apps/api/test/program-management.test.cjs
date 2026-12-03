@@ -108,7 +108,7 @@ test('reorder sets every active program\'s place, keeps archived ones after them
     return {rowCount:1,rows:[]};});
   const r=await new ProgramManagementService(db).reorder(ctx,{programs:[{programId:p2,expectedVersion:1},{programId:pid,expectedVersion:3}]});
   assert.equal(r.replayed,false);assert.deepEqual(r.list.programs.map(p=>p.programId),[p2,pid,p3]);
-  const upd=sql.find(s=>/^\s*UPDATE hon.programs/.test(s.q));assert.deepEqual(upd.p,[org,school,[p2,pid,p3]]);assert.match(upd.q,/display_order <> n.place/);
+  const upd=sql.find(s=>/^\s*UPDATE hon.programs/.test(s.q));assert.deepEqual(upd.p,[org,school,[p2,pid,p3]]);assert.match(upd.q,/display_order IS DISTINCT FROM n.place/);
   assert(sql.some(s=>/audit_events/.test(s.q)&&/'program.reorder'/.test(s.q)&&s.p[1]===school));
   assert(sql.some(s=>/outbox_events/.test(s.q)&&/'program.reordered'/.test(s.q)));
   const done=sql.find(s=>/SET status = 'COMPLETED'/.test(s.q));assert.deepEqual(JSON.parse(done.p[4]).programs.map(p=>p.programId),[p2,pid,p3]);

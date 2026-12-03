@@ -3,7 +3,7 @@ BEGIN;
 -- 0738 Program display order. David chose (2026-12-03) that a school arranges its programs in Calendar settings > Programs
 -- and every program list and picker follows that order. hon.programs.display_order holds the place (1 = first) within
 -- one school. Existing programs are numbered in today's order (name, id), so nothing moves until someone rearranges;
--- a new program from any path goes to the end. The runtime role may update display_order only through the version-checked
+-- a new program from any path goes to the end (insert trigger; ascending order puts any NULL last). The runtime role may update display_order only through the version-checked
 -- program.reorder command (forced RLS + program.manage in the API). The six reads that list programs for pickers sort by
 -- display_order, then name, then id; their bodies are otherwise unchanged from their current definitions (0538, 0567,
 -- 0583, 0251, 0701, 0175). No policy, message, provider, payment or entitlement changes.
@@ -23,10 +23,10 @@ ALTER TABLE hon.programs ADD COLUMN display_order integer;
 UPDATE hon.programs p SET display_order = r.n
   FROM (SELECT id, row_number() OVER (PARTITION BY organization_id, school_id ORDER BY name, id) AS n FROM hon.programs) r
   WHERE r.id = p.id;
-ALTER TABLE hon.programs ALTER COLUMN display_order SET NOT NULL;
 ALTER TABLE hon.programs ADD CONSTRAINT programs_display_order_check CHECK (display_order > 0);
 COMMENT ON COLUMN hon.programs.display_order IS
-  'Place of the program in its school''s program lists and pickers (1 = first), set in Calendar settings > Programs. Ties sort by name, then id.';
+  'Place of the program in its school''s program lists and pickers (1 = first), set in Calendar settings > Programs. Ties sort by name, then id. '
+  'The insert trigger always sets it; a row written with user triggers paused (disposable fixtures only) has NULL and sorts last.';
 
 -- A program created without a place (every existing create path) goes after the school's last program. Runs as the
 -- inserting role, so under forced RLS it only ever sees that school's programs.

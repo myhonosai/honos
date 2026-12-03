@@ -118,7 +118,7 @@ export class ProgramManagementService {
       await client.query(
         `UPDATE hon.programs p SET display_order = n.place::integer, version = p.version + 1, updated_at = now()
          FROM unnest($3::uuid[]) WITH ORDINALITY AS n(id, place)
-         WHERE p.organization_id = $1 AND p.school_id = $2 AND p.id = n.id AND p.display_order <> n.place`,
+         WHERE p.organization_id = $1 AND p.school_id = $2 AND p.id = n.id AND p.display_order IS DISTINCT FROM n.place::integer`,
         [context.organizationId, context.schoolId, order],
       );
       const list = await this.list(context, client);

@@ -30,16 +30,14 @@ try {
   };
   const places = async (sid) => (await admin.query('SELECT id, display_order FROM hon.programs WHERE school_id = $1 ORDER BY display_order, name, id', [sid])).rows;
 
-  await check('PDO1', 'display_order is required and positive; the runtime role may update it but never the program id, organization or school', async () => {
-    const c = (await admin.query("SELECT is_nullable FROM information_schema.columns WHERE table_schema='hon' AND table_name='programs' AND column_name='display_order'")).rows[0];
-    assert.equal(c?.is_nullable, 'NO');
+  await check('PDO1', 'display_order is positive; the runtime role may update it but never the program id, organization or school', async () => {
     const [org, sid] = await school(); const id = await program(org, sid, 'PDO check');
+    assert.equal((await places(sid))[0].display_order, 1);
     await assert.rejects(admin.query('UPDATE hon.programs SET display_order = 0 WHERE id = $1', [id]), (e) => e.code === '23514');
     const p = (await runtime.query(`SELECT has_column_privilege(current_user, 'hon.programs', 'display_order', 'UPDATE') AS ord,
       has_column_privilege(current_user, 'hon.programs', 'school_id', 'UPDATE') AS school, has_column_privilege(current_user, 'hon.programs', 'organization_id', 'UPDATE') AS org,
       has_column_privilege(current_user, 'hon.programs', 'id', 'UPDATE') AS id, has_table_privilege(current_user, 'hon.programs', 'DELETE') AS del`)).rows[0];
     assert.deepEqual(p, { ord: true, school: false, org: false, id: false, del: false });
-    assert.equal(Number((await admin.query('SELECT count(*) FROM hon.programs WHERE display_order IS NULL')).rows[0].count), 0);
   });
 
   await check('PDO2', 'a new program goes to the end of its own school, whatever its name; other schools do not affect it', async () => {
@@ -88,6 +86,24 @@ try {
       assert.equal((await runtime.query('UPDATE hon.programs SET display_order = 9 WHERE id = ANY($1::uuid[])', [[a, b]])).rowCount, 0);
     } finally { await runtime.query('ROLLBACK'); }
     assert.deepEqual((await places(sid)).map((p) => p.display_order), [1, 2]);
+  });
+
+  await check('PDO6', 'a program written with user triggers paused (fixtures only) has no place, lists last, and the next reorder gives it one', async () => {
+    const [org, sid] = await school();
+    const user = randomUUID(), principal = randomUUID();
+    await admin.query("INSERT INTO hon.users(id, external_subject, email, display_name) VALUES($1, $2, $3, 'PDO Synthetic Owner')", [user, `pdo-${user}`, `${user}@example.test`]);
+    await admin.query("INSERT INTO hon.principals(id, user_id, principal_type, display_name) VALUES($1, $2, 'HUMAN_USER', 'PDO Synthetic Owner')", [principal, user]);
+    const svc = new ProgramManagementService(new RuntimeDatabaseService());
+    const ctx = () => ({ organizationId: org, schoolId: sid, principalId: principal, principalType: 'HUMAN_USER', requestId: randomUUID(),
+      correlationId: randomUUID(), idempotencyKey: randomUUID(), source: 'HUMAN_UI' });
+    const b = await program(org, sid, 'Beta');
+    const a = randomUUID();
+    await admin.query('ALTER TABLE hon.programs DISABLE TRIGGER programs_display_order_default');
+    try { await admin.query("INSERT INTO hon.programs (id, organization_id, school_id, name, status) VALUES ($1, $2, $3, 'Alpha', 'SCHEDULED')", [a, org, sid]); }
+    finally { await admin.query('ALTER TABLE hon.programs ENABLE TRIGGER programs_display_order_default'); }
+    assert.deepEqual((await svc.list(ctx())).programs.map((p) => p.programId), [b, a]);
+    await svc.reorder(ctx(), { programs: [{ programId: a, expectedVersion: 1 }, { programId: b, expectedVersion: 1 }] });
+    assert.deepEqual((await places(sid)).map((p) => [p.id, p.display_order]), [[a, 1], [b, 2]]);
   });
 
   await check('PDO5', 'every program picker read sorts programs by the school order first', async () => {

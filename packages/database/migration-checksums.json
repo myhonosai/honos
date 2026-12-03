@@ -467,6 +467,6 @@
     "0726_creative_free_school_modes.sql": "bd8703e7897993aff7a528bb041a0066c2935e40c894649fedfdf166f002d51f",
     "0727_lead_form_text_opt_in.sql": "58f0f71124b89e01abaca2cab934d1b7ffe9c1792049865ac5b6954b03c28fa3",
     "0728_program_archive_status.sql": "89ca62a5baef52ec58a26d2d414748f80135487b4e7881a88bd2e4ab2bb80776",
-    "0738_program_display_order.sql": "ebdfb4487aaa0a77b601f3c3dc10a27520ac4461428511096a541adff414240d"
+    "0738_program_display_order.sql": "d40ab22d64e5c9eebd2c7bed48b5d895894d62b96524e209ae9a97edd6fb4347"
   }
 }
