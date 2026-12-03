@@ -7496,7 +7496,8 @@ END $$;
 -- AI website edits on creative credits exact verification (0690): the billing registry (exactly WEBSITE_EDIT -> website.edit)
 -- and the proposal-to-reservation link, both deny-all with forced RLS; the private reserve and settle helpers and the two
 -- guards; the CW1 functions it re-created; the runtime read of the website price; the triggers and the WEBSITE catalog
--- rule. ai_text_prepare and ai_text_record are pinned in the 0550 section above with their 0690 bodies.
+-- rule. ai_text_prepare and ai_text_record are pinned in the 0550 section above with their 0690 bodies. The website price
+-- read is pinned with its 0726 body (available credits summed as bigint); so is the 0706 design price read below.
 DO $$ DECLARE f record; safe boolean; t text; BEGIN
   FOR f IN SELECT * FROM (VALUES
 ('hon.ai_text_creative_applies(hon.ai_text_proposals,timestamptz)',true,false,'search_path=pg_catalog, hon','0d82ad6f95132caba978fcfcbc07f93f69d550078976fd95457246541c45522e'),
@@ -7505,7 +7506,7 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
 ('hon.guard_ai_text_creative()',false,false,'search_path=pg_catalog, hon','7ab0272cdad7ca16d51de0e31f3909fe7068e98fc6698fa136cce5f364b0373e'),
 ('hon.guard_website_creative_reservation()',false,false,'search_path=pg_catalog, hon','ad6f745fb6ac071dc44ced7f1afc5150e9f54bb9f420ac16804f57475bbc28e9'),
 ('hon.publish_saas_creative_rates(text,jsonb,uuid,uuid,uuid)',true,true,'search_path=pg_catalog, hon','36ad727f1afee92526332e68db3559ab9d13033c5181dd182cec683b2fd4a20b'),
-('hon.read_school_website_ai_price(text)',true,true,'search_path=pg_catalog, hon','153efc69b051846eb51cc20345ad68a393da697c3cdb8a0d22d3be684d0c62c4'),
+('hon.read_school_website_ai_price(text)',true,true,'search_path=pg_catalog, hon','11438ba64fe18a67090d56dde7f9153210c549b41ae4b490e4201ef593b6a41b'),
 ('hon.saas_creative_record_usage(hon.saas_creative_reservations,uuid,bigint,integer)',true,false,'search_path=pg_catalog, hon','40161eb555fa2eea3e8169f54e85246bec47c32b0ce828314dea98a7b644304b'))
  e(signature,definer,runtime_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
@@ -7799,7 +7800,7 @@ END $$;
 DO $$ DECLARE safe boolean; BEGIN
   SELECT p.prosecdef AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)
     AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')
-    AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')='14e208f0fcdaf966477465da35ada862cc17e516686af948fce96c0fe0139979'
+    AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')='7593f5fa78cd56bdc64c2dedd1e4e07e7188bc6d10341f8381da9da5a5f88874'
     AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
     AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
       WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
@@ -8172,3 +8173,32 @@ BEGIN
   END LOOP;
 END $$;
 -- End HQ California sales tax exact verification.
+
+-- Creative Studio on free-access schools exact verification (0726): two private forced-RLS tables the runtime cannot
+-- touch, the HQ command and read runnable by it, the mode helpers and replaced decision functions not.
+DO $$ DECLARE f text; t text;
+  entry text[]:=ARRAY['hon.command_saas_creative_free_school(text,jsonb,uuid)','hon.read_saas_creative_free_schools_from_hq(text)'];
+  closed text[]:=ARRAY['hon.guard_creative_free_school_commands()','hon.guard_creative_free_schools()','hon.saas_creative_free_exception(uuid)',
+    'hon.saas_creative_free_mode(uuid)','hon.ai_org_spend_allowed_for_school(uuid,uuid,timestamptz,text)',
+    'hon.saas_creative_lot_available(hon.saas_creative_lots,timestamptz)','hon.saas_creative_lot_rank(text)',
+    'hon.saas_creative_balance_json(uuid,timestamptz)','hon.saas_creative_eligibility(uuid,timestamptz)'];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['hon.saas_creative_free_schools','hon.saas_creative_free_school_commands'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=t::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=t::regclass)
+      OR has_table_privilege('hon_runtime',t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN
+      RAISE EXCEPTION 'Unsafe creative free-school table posture: %',t; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY entry || ARRAY['hon.saas_creative_free_exception(uuid)','hon.saas_creative_free_mode(uuid)'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)) THEN
+      RAISE EXCEPTION 'Unsafe creative free-school function: %',f; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY entry LOOP
+    IF NOT has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN RAISE EXCEPTION 'Creative free-school entry not runnable: %',f; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY closed LOOP
+    IF has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN RAISE EXCEPTION 'Creative free-school helper runnable by runtime: %',f; END IF;
+  END LOOP;
+END $$;
+-- End creative free-school exact verification.
