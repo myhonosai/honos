@@ -8,7 +8,7 @@
  * 0654 adds video lines {{video:<assetId>}}: the text part gets the video page link /v/<token>, the HTML part the video's
  * poster (/m/<token>/poster) linking to that page. Only videos whose 720p copy is DONE are listed.
  */
-import { EMAIL_BUTTON_LINE, EMAIL_DIVIDER_LINE, EMAIL_HEADING_LINE } from '@hon/contracts';
+import { EMAIL_BUTTON_LINE, EMAIL_DIVIDER_LINE, EMAIL_HEADING_LINE, isEmailDesignLine } from '@hon/contracts';
 
 export interface EmailPicture {
   assetId: string;
@@ -56,7 +56,26 @@ const escapeHtml = (text: string) => text.replace(/[&<>"']/g, c => ({ '&': '&amp
  * The text and HTML parts of a message with pictures. Email designer M1: heading (`# text`), button (`[Label](https://...)`)
  * and divider (`---`) lines become a heading, a button and a rule; the text part shows the heading words and "Label: link".
  */
-export function renderEmailWithPictures(content: string, pictures: readonly EmailPicture[], origin: string): { text: string; html: string } {
+/**
+ * 0731: which lines of a filled email may be drawn as a heading, button or divider. Only the lines the author wrote as design
+ * lines in the saved blast body (the template, before merge tags were filled). Filling a tag never adds a line, so line i of
+ * the email is line i of the template; when a line written without tags differs, the lines no longer match and nothing is
+ * drawn as design. A filled value (a stored name such as "[Pay](https://...)") therefore never becomes a button.
+ */
+export function emailDesignLines(content: string, template: string | null | undefined): ReadonlySet<number> {
+  if (typeof template !== 'string') return new Set();
+  const mail = content.replace(/\r\n?/g, '\n').split('\n'), saved = template.replace(/\r\n?/g, '\n').split('\n');
+  if (mail.length !== saved.length) return new Set();
+  const lines = new Set<number>();
+  for (let i = 0; i < saved.length; i++) {
+    if (!saved[i]!.includes('{{') && saved[i] !== mail[i]) return new Set();
+    if (isEmailDesignLine(saved[i]!)) lines.add(i);
+  }
+  return lines;
+}
+
+export function renderEmailWithPictures(content: string, pictures: readonly EmailPicture[], origin: string,
+  designLines: ReadonlySet<number> = new Set()): { text: string; html: string } {
   const byId = new Map(pictures.map(p => [p.assetId, p]));
   const text: string[] = [];
   const blocks: string[] = [];
@@ -65,7 +84,7 @@ export function renderEmailWithPictures(content: string, pictures: readonly Emai
   const own = new RegExp(`${origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/(?:checkout/[a-f0-9]{48}|v/[A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])`, 'g');
   const linked = (line: string) => escapeHtml(line).replace(own, url => `<a href="${url}" style="color:#1f2933">${url}</a>`);
   const close = () => { if (paragraph.length) { blocks.push(`<p style="margin:0 0 16px 0">${paragraph.join('<br>')}</p>`); paragraph = []; } };
-  for (const line of content.replace(/\r\n?/g, '\n').split('\n')) {
+  for (const [index, line] of content.replace(/\r\n?/g, '\n').split('\n').entries()) {
     const match = LINE.exec(line);
     if (match) {
       const picture = byId.get(match[2]!);
@@ -86,7 +105,8 @@ export function renderEmailWithPictures(content: string, pictures: readonly Emai
         + `style="display:block;max-width:100%;height:auto;border:0"></p>`);
       continue;
     }
-    const heading = EMAIL_HEADING_LINE.exec(line), button = EMAIL_BUTTON_LINE.exec(line);
+    const design = designLines.has(index);
+    const heading = design ? EMAIL_HEADING_LINE.exec(line) : null, button = design ? EMAIL_BUTTON_LINE.exec(line) : null;
     if (heading) {
       close();
       text.push(heading[1]!);
@@ -100,7 +120,7 @@ export function renderEmailWithPictures(content: string, pictures: readonly Emai
         + `border-radius:6px;font-weight:bold;text-decoration:none">${escapeHtml(button[1]!)}</a></p>`);
       continue;
     }
-    if (EMAIL_DIVIDER_LINE.test(line)) {
+    if (design && EMAIL_DIVIDER_LINE.test(line)) {
       close();
       text.push(line);
       blocks.push('<hr style="border:0;border-top:1px solid #d9dee3;margin:8px 0 24px 0">');

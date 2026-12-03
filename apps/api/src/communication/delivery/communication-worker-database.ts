@@ -22,8 +22,8 @@ export interface ClaimedCommunicationDelivery {
   subject?: string | undefined;
   /** 0653: the READY pictures of a blast email (absent: none). */
   pictures?: EmailPicture[] | undefined;
-  /** 0731: the email is a sent school email blast, the only email drawn as designed blocks. */
-  designed?: boolean | undefined;
+  /** 0731: the saved body of the sent school email blast this is (absent: any other email, plain text only). */
+  designTemplate?: string | undefined;
   senderAddress?: string | undefined;
   senderServiceId?: string | undefined;
 }
@@ -200,10 +200,10 @@ export class CommunicationWorkerDatabase implements CommunicationWorkerStore, Tw
     const rows = await this.query<{
       delivery_id: string; lease_token: string; organization_id: string; school_id: string; message_id: string; channel: DeliverableChannel;
       recipient_address: string; content: string; school_name: string; attempt: number;
-      sender_address: string | null; sender_service_id: string | null; email_subject: string | null; email_pictures: unknown; email_designed: boolean | null;
+      sender_address: string | null; sender_service_id: string | null; email_subject: string | null; email_pictures: unknown; email_design_template: string | null;
     }>(`SELECT c.*, CASE WHEN c.channel = 'EMAIL' THEN hon.communication_email_subject(c.delivery_id, c.lease_token) END AS email_subject,
         CASE WHEN c.channel = 'EMAIL' THEN hon.communication_email_pictures(c.delivery_id, c.lease_token) END AS email_pictures,
-        CASE WHEN c.channel = 'EMAIL' THEN hon.communication_email_designed(c.delivery_id, c.lease_token) END AS email_designed
+        CASE WHEN c.channel = 'EMAIL' THEN hon.communication_email_design_template(c.delivery_id, c.lease_token) END AS email_design_template
       FROM hon.claim_communication_deliveries($1::text[], $2, $3) c`, [channels, limit, leaseSeconds]);
     return rows.map((row) => {
       const pictures = row.channel === 'EMAIL' ? verifyEmailPictures(row.email_pictures) : null;
@@ -213,7 +213,7 @@ export class CommunicationWorkerDatabase implements CommunicationWorkerStore, Tw
       schoolName: row.school_name, attempt: row.attempt,
       ...(row.channel === 'EMAIL' && row.email_subject ? { subject: row.email_subject } : {}),
       ...(pictures ? { pictures } : {}),
-      ...(row.channel === 'EMAIL' && row.email_designed === true ? { designed: true } : {}),
+      ...(row.channel === 'EMAIL' && typeof row.email_design_template === 'string' ? { designTemplate: row.email_design_template } : {}),
       ...(row.sender_address ? { senderAddress: row.sender_address } : {}),
       ...(row.sender_service_id ? { senderServiceId: row.sender_service_id } : {}),
       };

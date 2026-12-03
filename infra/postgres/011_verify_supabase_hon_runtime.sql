@@ -8191,16 +8191,17 @@ END $$;
 -- End email AI draft exact verification.
 
 -- Email designer blast-only lookup exact verification (0731)
--- The delivery worker's question "is the email this lease is sending a sent email blast?" (only then are heading, button
--- and divider lines drawn as HTML). Definer, exact body, runnable only by hon_communication_worker (013), never by the runtime.
+-- The delivery worker's read of the saved body of the sent email blast a lease is sending (NULL for any other email); a
+-- heading, button or divider is drawn as HTML only on a line the saved body has as one. Definer, exact body, runnable
+-- only by hon_communication_worker (013), never by the runtime.
 DO $$ DECLARE safe boolean; worker_oid oid:=(SELECT oid FROM pg_roles WHERE rolname='hon_communication_worker'); BEGIN
   SELECT p.prosecdef AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)
     AND NOT has_function_privilege('hon_runtime',p.oid,'EXECUTE')
-    AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')='93d4295e5043f767490650f5e3aefdee999bf3d71d79cfabb9d93ce663de0244'
+    AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')='1c3f2390d51691cff9d67294093d50729fcff8c799bcfd33b8a55206a18c0eab'
     AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
     AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
       WHERE a.grantee<>p.proowner AND (a.grantee IS DISTINCT FROM worker_oid OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
-  INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid='hon.communication_email_designed(uuid,uuid)'::regprocedure;
+  INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid='hon.communication_email_design_template(uuid,uuid)'::regprocedure;
   IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe designed-email lookup'; END IF;
 END $$;
 -- End email designer blast-only lookup exact verification.

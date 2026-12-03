@@ -108,10 +108,10 @@ test('production configuration refuses the fake provider and a worker login reus
   assert.equal(dev.failures.includes('COMMUNICATION_FAKE_PROVIDER_FORBIDDEN'), false);
 });
 
-test('0731: the dispatcher passes designed only for a lease the database marked as an email blast', async () => {
+test('0731: the dispatcher passes the design template only for a lease the database read one for (an email blast)', async () => {
   const seen = [];
-  const s = store([lease({ designed: true }), lease()]);
+  const s = store([lease({ designTemplate: '# Hi {{first_name}}' }), lease()]);
   await new CommunicationDispatcher(s, [adapter('EMAIL', async (request) => { seen.push(request); return { providerMessageId: 'sg', sentAs: 'EMAIL' }; })]).runOnce();
-  assert.equal(seen[0].designed, true);
-  assert.equal(Object.hasOwn(seen[1], 'designed'), false);
+  assert.equal(seen[0].designTemplate, '# Hi {{first_name}}');
+  assert.equal(Object.hasOwn(seen[1], 'designTemplate'), false);
 });

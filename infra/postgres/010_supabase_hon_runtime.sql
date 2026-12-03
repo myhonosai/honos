@@ -6214,8 +6214,8 @@ DO $$ DECLARE r text; f regprocedure; BEGIN
       hon.read_email_draft_price(text) TO hon_runtime;
   END IF;
 END $$;
--- 0731 email designer: the designed-email lookup is runnable only by the communication worker (013), never the runtime.
-DO $$ DECLARE r text; f text:='hon.communication_email_designed(uuid,uuid)'; BEGIN
+-- 0731 email designer: the blast design template lookup is runnable only by the communication worker (013), never the runtime.
+DO $$ DECLARE r text; f text:='hon.communication_email_design_template(uuid,uuid)'; BEGIN
   IF to_regprocedure(f) IS NULL THEN RAISE EXCEPTION 'Apply migration 0731 first'; END IF;
   EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
   FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_automation_worker') LOOP

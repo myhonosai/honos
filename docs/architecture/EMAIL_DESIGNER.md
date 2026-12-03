@@ -56,8 +56,11 @@ only send in blasts; a blast can go to one picked person via BL4).
 - Web: "Describe your email" sits at the top of the designer (`email-designer/ai-draft.tsx`, `draft-http.ts`). Using an
   option replaces the subject and blocks; picture and video blocks wait as dashed placeholders with Marcus's note until the
   person picks from the library, a button waits for its link. Nothing is saved until the ordinary blast save.
-- Reviewer follow-up on M1: only a sent email blast is drawn as a designed (HTML) email. The worker asks
-  `hon.communication_email_designed(delivery, lease)` (worker-only, 013) and passes `designed`; every other school email
-  stays plain text, so outside text on a line of its own can never become a styled button.
-- Proofs: `test-email-ai-draft.mjs` (ED1), W18 in `test-website-ai-creative-credits.mjs`, the designed lookup in
+- Reviewer follow-ups on M1 and M2: only a sent email blast is drawn as a designed (HTML) email, and only on the lines its
+  saved body has as design lines. The worker reads `hon.communication_email_design_template(delivery, lease)` (worker-only,
+  013: the saved blast body before merge tags are filled, NULL for any other email) and passes `designTemplate`;
+  `emailDesignLines` (email-pictures.ts) marks line i as design only when template line i is a heading, button or divider,
+  and gives up (plain text) when a tag-free line differs or the line counts differ. So a filled merge value (a stored name
+  such as "[Pay](https://...)") or outside text on its own line can never become a styled button or heading.
+- Proofs: `test-email-ai-draft.mjs` (ED1), W18 in `test-website-ai-creative-credits.mjs`, the template lookup in
   `test-school-blast-pictures-integrity.mjs`, and the 0731 sections of 011.

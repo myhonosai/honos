@@ -28,10 +28,11 @@ export interface CommunicationSendRequest {
    */
   pictures?: readonly EmailPicture[] | undefined;
   /**
-   * 0731 email designer: true only for a sent school email blast. Only then are heading, button and divider lines drawn as
-   * an HTML email; any other school email stays plain text, so outside text can never become a styled button.
+   * 0731 email designer: the saved body of a sent school email blast (before merge tags were filled). Only then, and only
+   * on the lines the author wrote as heading, button or divider lines, is the email drawn as designed HTML; any other school
+   * email stays plain text, and a filled value or outside text can never become a styled button.
    */
-  designed?: boolean | undefined;
+  designTemplate?: string | undefined;
   /**
    * Who the mail is for. Omitted or SCHOOL: a 0243 school delivery. INTERNAL (staff notices such as the weekly
    * briefing) and HQ (HQ messages) are tagged so the school receipt webhooks acknowledge and ignore them.

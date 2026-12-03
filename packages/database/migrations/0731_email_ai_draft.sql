@@ -209,18 +209,20 @@ BEGIN
 END $$;
 
 -- Privileges: deny first, then exactly the eight entry points for the runtime role.
--- Only an email blast is drawn as designed blocks. The delivery worker asks, for the email a lease is sending, whether it
--- is a sent campaign email blast; every other school email (an automation, a one-person message, a form answer pasted
--- into a template) stays plain text, so outside text on a line of its own can never become a styled button or heading.
-CREATE FUNCTION hon.communication_email_designed(p_delivery uuid,p_lease uuid) RETURNS boolean
+-- Only an email blast is drawn as designed blocks, and only on the lines its author wrote as design lines. The delivery
+-- worker reads, for the email a lease is sending, the saved body of its sent campaign email blast (the text before merge
+-- tags were filled); NULL for every other school email (an automation, a one-person message), which stays plain text.
+-- The adapter draws a heading, button or divider only where the saved body has one on the same line, so a filled value
+-- (a stored name such as "[Pay](https://...)") or outside text can never become a styled button or heading.
+CREATE FUNCTION hon.communication_email_design_template(p_delivery uuid,p_lease uuid) RETURNS text
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
-  SELECT EXISTS(SELECT 1 FROM hon.communication_deliveries d
+  SELECT b.body FROM hon.communication_deliveries d
     JOIN hon.communication_messages m ON m.id=d.message_id AND m.organization_id=d.organization_id AND m.school_id=d.school_id
     JOIN hon.school_blasts b ON b.id=m.origin_id AND b.organization_id=m.organization_id AND b.school_id=m.school_id
    WHERE d.id=p_delivery AND p_lease IS NOT NULL AND d.lease_token=p_lease AND d.status='SENDING' AND d.channel='EMAIL'
-     AND m.channel='EMAIL' AND m.origin_kind='CAMPAIGN' AND b.channel='EMAIL' AND b.status<>'DRAFT')
+     AND m.channel='EMAIL' AND m.origin_kind='CAMPAIGN' AND b.channel='EMAIL' AND b.status<>'DRAFT'
 $$;
-DO $$ DECLARE r text; f text:='hon.communication_email_designed(uuid,uuid)'; BEGIN
+DO $$ DECLARE r text; f text:='hon.communication_email_design_template(uuid,uuid)'; BEGIN
   EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
   FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r);
