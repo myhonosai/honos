@@ -218,8 +218,9 @@ try {
   await refused(() => readBlockOuts(NONE, today, addDays(today, 6)), 403, undefined, 'block-out read refused without schedule read');
   await refused(() => readSettings(MANAGER, { headers: { 'Idempotency-Key': 'x' } }), 409, 'IDEMPOTENCY_KEY_NOT_ACCEPTED', 'a read takes no key');
   let s = (await success(() => readSettings(MANAGER), 'manager reads settings')).data;
+  // Programs follow the school's own order (0738 display_order; new programs go to the end), not A to Z.
   ok(s.settings.version === null && s.settings.address === '' && s.blockOuts.length === 0 && s.shareCalendars.length === 0
-    && s.programs.map((g) => g.name).join() === 'Adult Kickboxing,Kids Karate' && s.schoolName === 'Settings a', 'empty settings with this school\'s programs only');
+    && s.programs.map((g) => g.name).join() === 'Kids Karate,Adult Kickboxing' && s.schoolName === 'Settings a', 'empty settings with this school\'s programs only, in the school\'s order');
 
   // 2. Address and phone: first save, versioned edit, stale version, validation, replay, audit.
   for (const [label, body] of [['missing version', { address: '1 Main St', phone: '' }], ['letters in phone', { expectedVersion: null, address: '', phone: 'call me' }],
