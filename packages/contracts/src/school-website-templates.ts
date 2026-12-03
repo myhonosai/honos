@@ -86,12 +86,12 @@ const STATEMENT: Record<WebsiteTemplate, { heading: string; body: string }> = {
   BENTO: { heading: 'Everything in one place', body: 'See the week, book a spot, and keep track of every class and belt from your phone.' },
 };
 /** v2 (0737): proof points under the hero and the why-choose-us list. Every line is true of any school that teaches beginners. */
-const POINTS = [{ text: 'Beginners welcome' }, { text: 'Kids, teens and adults' }, { text: 'First class free' }];
+const POINTS = [{ text: 'Beginners welcome' }, { text: 'Kids, teens and adults' }, { text: 'Try a class first' }];
 const BENEFITS = [
   { icon: 'SHIELD', title: 'Real self-defense', text: 'Practical skills built on timing and leverage, not size.' },
   { icon: 'LEVELS', title: 'Every level welcome', text: 'Beginners train beside experienced students, with an instructor watching.' },
   { icon: 'COMMUNITY', title: 'A friendly community', text: 'Families and students who know each other by name and cheer at every belt test.' },
-  { icon: 'CALENDAR', title: 'Classes that fit your week', text: 'Afternoon, evening and weekend times for busy families.' },
+  { icon: 'CALENDAR', title: 'Classes that fit your week', text: 'A weekly schedule built around school and work.' },
   { icon: 'BELT', title: 'Clear belt goals', text: 'Students always know what they are working on next.' },
   { icon: 'FOCUS', title: 'Focus that carries over', text: 'Habits from the mat show up at school, at work and at home.' },
 ];
