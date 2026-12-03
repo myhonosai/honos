@@ -168,6 +168,8 @@
 .settingsRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--hon-line, #24405a); border-radius: 12px; background: #0d1d2e; }
 .settingsForm { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-items: end; gap: 10px; padding: 12px; border: 1px solid #2b4a66; border-radius: 12px; background: #0d1d2e; }
 .settingsForm > h3, .settingsForm > p { grid-column: 1 / -1; }
+.settingsRow > .settingsForm { flex: 1 1 100%; }
+.settingsForm > .actions[data-wide="true"] { grid-column: 1 / -1; }
 .settingsForm textarea { min-height: 72px; box-sizing: border-box; width: 100%; padding: 6px 10px; border: 1px solid var(--hon-line, #24405a); border-radius: 10px; background: #0b1828; color: #eef6fc; font: inherit; font-size: 15px; font-weight: 400; }
 .shareGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
 .shareGrid > li { display: grid; align-content: start; gap: 10px; min-width: 0; padding: 14px; border: 1px solid var(--hon-line, #24405a); border-radius: 14px; background: #0d1d2e; }

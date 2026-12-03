@@ -3,6 +3,7 @@ import type { PersonRecord, SchoolContactCard, SchoolContactOptions } from '@hon
 import { accountValue } from '../account-status/copy';
 import { peopleText, type PeopleKey } from './copy';
 import { ContactsList } from './contacts-list';
+import type { ContactTags } from './contacts-table';
 import { ContactCard as ContactCardTabs, type CardSlots, type CardState, type CardTab, type AgreementSlot, type MembershipSlot, type MembershipToolsSlot } from './contact-card';
 import type { CardMode } from './card-panel';
 import { panelText, type PanelKey } from './panel-copy';
@@ -29,6 +30,8 @@ export type PeopleViewProps = Readonly<{
   onCardTab?: ((tab: CardTab) => void) | undefined;
   /** Each family's app access and this person's messages, placed inside the card. */
   familySlot?: CardSlots['familySlot']; messagesSlot?: CardSlots['messagesSlot'];
+  /** Tags (0416): on the table with select-many tag actions, and under the card's Overview. */
+  tags?: ContactTags | undefined; onTagsChanged?: (() => void) | undefined; tagsSlot?: CardSlots['tagsSlot'];
   /** C3 (0523): delete, restore and merge for the open contact (its own reads and commands), and what the last one did. */
   actionsSlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined; actionNotice?: string | null | undefined;
   /** Add contact (owner, 2026-11-27): the button and its form, shown only once the school is verified. */
@@ -69,7 +72,7 @@ export function PeopleView(props: PeopleViewProps): React.ReactElement {
   const notice = waiting ? t('waiting') : concealed ? t('concealed') : !hasSchool ? t('noSchool') : null;
   const visible = notice === null;
   // Edit profile pop-up (owner, 2026-11-21) lives in the panel: the record forms open from the button beside the name.
-  return <section className={styles.people} aria-labelledby="people-title" data-hon-native="">
+  return <section className={styles.people} aria-labelledby="people-title" data-hon-native="" data-hon-page-width="full">
     <header className={styles.head}>
       <div><h1 id="people-title">{t('title')}</h1><p className={styles.intro}>{t('intro')}</p></div>
       {/* The shared inboxes stay for working through unanswered messages across every contact. */}
@@ -84,7 +87,7 @@ export function PeopleView(props: PeopleViewProps): React.ReactElement {
       <article className={styles.card} aria-labelledby="people-list-title" data-testid="people-list" hidden={Boolean(selectedId) && props.cardMode === 'FULL'}>
         <h2 id="people-list-title">{t('listTitle')}</h2>
         <ContactsList language={language} list={list} filters={props.filters} options={props.options} selectedId={selectedId} pt={t}
-          onOpen={onOpen} onFilters={props.onFilters} onMore={props.onMore}/>
+          onOpen={onOpen} onFilters={props.onFilters} onMore={props.onMore} tags={props.tags} onTagsChanged={props.onTagsChanged}/>
       </article>
       {selectedId ? <ContactPanel key={selectedId} {...props} t={t}/> : null}
     </div> : null}
@@ -149,7 +152,7 @@ function ContactPanel(props: PeopleViewProps & { t: T }): React.ReactElement {
     </div>
     {props.actionNotice ? <p className={styles.notice} role="status" data-testid="contact-action-done">{props.actionNotice}</p> : null}
     <ContactCardTabs language={language} card={card} initialTab={props.cardTab ?? 'overview'} tab={props.onCardTab ? props.cardTab : undefined} onTab={props.onCardTab}
-      membershipSlot={props.membershipSlot} membershipTools={props.membershipTools} agreementSlot={props.agreementSlot} familySlot={props.familySlot} messagesSlot={props.messagesSlot}
+      membershipSlot={props.membershipSlot} membershipTools={props.membershipTools} agreementSlot={props.agreementSlot} familySlot={props.familySlot} messagesSlot={props.messagesSlot} tagsSlot={props.tagsSlot}
       onEditProfile={canOpenProfile ? () => setProfileOpen(true) : undefined} onOpenPerson={props.onOpen}/>
     {cardReady && props.actionsSlot ? props.actionsSlot(card.card) : null}
     {props.record.state === 'NONE' || (!cardReady && !cardLoading) ? <div data-testid="person-details">{recordPanel}</div> : null}

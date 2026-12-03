@@ -23,7 +23,7 @@ const picture = (assetId: string) => ({ assetId, kind: 'IMAGE', mediaType: 'imag
 const draft = (body: string, channel: 'EMAIL' | 'SMS' = 'EMAIL') => ({ ...newBlastDraft(channel), name: 'Open house', subject: channel === 'EMAIL' ? 'Hi' : '', body });
 function props(over: Partial<SchoolBlastsViewProps> = {}): SchoolBlastsViewProps {
   return { language: 'en', waiting: false, concealed: false, hasSchool: true, list: { state: 'READY', blasts: [] }, selected: null, draft: draft(`Hello\n${vline(V)}`),
-    dirty: true, problems: [], preview: null, scheduleLocal: '', scheduleValid: false, ask: null, outcome: null, locked: false, canRetry: false,
+    dirty: true, problems: [], preview: null, scheduleLocal: '', scheduleValid: false, ask: null, outcome: null, locked: false, canRetry: false, emailMode: 'PLAIN',
     pictures: { state: 'READY', assets: [video(V), picture(P), video(W, { copyState: 'WORKING', linkToken: null, width: null, height: null, durationMs: null })] },
     pickerOpen: false, videoPickerOpen: false, ...over };
 }

@@ -53,6 +53,9 @@ export const INCLUDED_AI_CREDITS: Record<HonTier, number> = {
 export const ACTION_CATALOG: readonly RegisteredAction[] = [
   { code: 'ai.invocation.plan', requiredPermission: 'ai.invocation.plan', minimumTier: 'COMPLETE', platformAuthorityFloor: 'RESTRICTED', riskClass: 'MODERATE' },
   { code: 'program.create', requiredPermission: 'program.manage', minimumTier: 'ESSENTIAL', platformAuthorityFloor: 'CONFIRM', riskClass: 'MODERATE' },
+  { code: 'program.update', requiredPermission: 'program.manage', minimumTier: 'ESSENTIAL', platformAuthorityFloor: 'CONFIRM', riskClass: 'MODERATE' },
+  { code: 'program.archive', requiredPermission: 'program.manage', minimumTier: 'ESSENTIAL', platformAuthorityFloor: 'CONFIRM', riskClass: 'MODERATE' },
+  { code: 'program.restore', requiredPermission: 'program.manage', minimumTier: 'ESSENTIAL', platformAuthorityFloor: 'CONFIRM', riskClass: 'MODERATE' },
   { code: 'schedule.session.create', requiredPermission: 'schedule.session.manage', minimumTier: 'ESSENTIAL', platformAuthorityFloor: 'CONFIRM', riskClass: 'MODERATE' },
   { code: 'attendance.record', requiredPermission: 'attendance.record', minimumTier: 'ESSENTIAL', platformAuthorityFloor: 'AUTO', riskClass: 'SENSITIVE' },
   {

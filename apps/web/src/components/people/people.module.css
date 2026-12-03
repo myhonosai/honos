@@ -1,5 +1,5 @@
 /* People. Uses the HON workspace tokens (--hon-*) with legible fallbacks, like Creative Studio. */
-.people { display: grid; gap: 14px; min-width: 0; max-width: 1080px; margin: 0 auto; padding: 20px; border-radius: var(--hon-radius, 16px); background: #08121f; color: #eaf4fb; }
+.people { display: grid; gap: 14px; min-width: 0; margin: 0 auto; padding: 20px; border-radius: var(--hon-radius, 16px); background: #08121f; color: #eaf4fb; }
 .head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .head h1 { margin: 0 0 4px; font-size: 24px; }
 .intro { max-width: 64ch; margin: 0; color: #b6c8da; font-size: 15px; line-height: 1.5; }
@@ -126,7 +126,7 @@
 .inboxes { display: flex; flex-wrap: wrap; gap: 8px; }
 .inboxes a { display: inline-flex; align-items: center; text-decoration: none; }
 .layout[data-card-mode="CLOSED"] { grid-template-columns: minmax(0, 1fr); }
-.layout[data-card-mode="SIDE"] { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.layout[data-card-mode="SIDE"] { grid-template-columns: minmax(0, 3fr) minmax(420px, 2fr); }
 .layout[data-card-mode="FULL"] { grid-template-columns: minmax(0, 1fr); }
 .layout > [hidden] { display: none; }
 .panel { display: grid; align-content: start; gap: 12px; min-width: 0; padding: 12px; border: 1px solid var(--hon-accent, #8de3d8); border-radius: var(--hon-radius, 16px); background: #08121f; box-shadow: -12px 0 32px rgba(0, 0, 0, 0.35); animation: panelIn 180ms ease-out; }

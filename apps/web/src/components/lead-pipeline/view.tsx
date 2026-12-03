@@ -48,7 +48,7 @@ export function PipelineView(props: PipelineViewProps): React.ReactElement {
   const notice = waiting ? t('waiting') : concealed ? t('concealed') : !scope ? t('noSchool') : null;
   const ready = board.state === 'READY' ? board.board : null;
   const stats = ready ? boardStats(ready.totals) : null;
-  return <section className={styles.page} aria-labelledby="pipeline-title" data-hon-native="" data-testid="lead-pipeline">
+  return <section className={styles.page} aria-labelledby="pipeline-title" data-hon-native="" data-hon-page-width="full" data-testid="lead-pipeline">
     <header className={styles.head}>
       <div>
         <p className={styles.eyebrow}>{t('eyebrow')}</p>
