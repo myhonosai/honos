@@ -50,7 +50,7 @@ export function CrmLeadClosePanel({ row, currentRow = row, organizationId, schoo
     {busy && <p role="status">Saving…</p>}
     {error && <p role="alert">{error}</p>}
     {retry && <div><button disabled={busy} type="button" onClick={() => void send(retry)}>Try saving again</button><CrmEnrollmentDiscard label="Discard" disabled={busy} onDiscard={() => { if (active.current) return; setRetry(null); onCancel(); }} /></div>}
-    {result && <section aria-label="Saved outcome"><h3>Saved</h3><p>{row.givenName} {row.familyName} is now marked {leadStatusLabel(result.receipt.status).toLowerCase()}.</p><p>Note: {result.receipt.closeNote ?? 'None'}</p></section>}
+    {result && <section aria-label="Saved outcome"><h3>Saved</h3><p>{row.givenName} {row.familyName} is now marked {leadStatusLabel(result.receipt.status).toLowerCase()}.{result.replayed ? ' This was already saved.' : ''}</p><p>Note: {result.receipt.closeNote ?? 'None'}</p></section>}
     {attempted && <p>The list above doesn't update by itself. Press Refresh list to see the change. If saving didn't finish, try again or discard it before closing this panel. Reloading the page can't undo a saved outcome.</p>}
   </section>;
 }
