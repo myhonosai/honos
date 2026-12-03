@@ -81,7 +81,7 @@ describe('social inbox http (0435)', () => {
       .mockResolvedValueOnce(json(429, {})).mockResolvedValueOnce(json(502, { code: 'SOCIAL_PROVIDER_UNAVAILABLE' })).mockRejectedValueOnce(new TypeError('offline'))
       .mockResolvedValueOnce(new Response('<html>', { status: 200, headers: { 'content-type': 'text/html' } }));
     const kinds: Array<[string, string | null]> = [];
-    for (let i = 0; i < 9; i++) { const e = await replySocial(scope, C, 'Hi', 'key-00001').catch(x => x as SocialInboxError); kinds.push([e.kind, e.code]); }
+    for (let i = 0; i < 9; i++) { const e = (await replySocial(scope, C, 'Hi', 'key-00001').catch(x => x)) as SocialInboxError; kinds.push([e.kind, e.code]); }
     expect(kinds).toEqual([['REFUSED', 'SOCIAL_REPLY_WINDOW_CLOSED'], ['REFUSED', 'SOCIAL_INBOX_NOT_ENABLED'], ['UNKNOWN', null], ['DENIED', null], ['SESSION', null],
       ['LIMIT', null], ['UNKNOWN', null], ['UNKNOWN', null], ['UNKNOWN', null]]);
   });
@@ -174,6 +174,7 @@ describe('inbox page', () => {
     expect(source).not.toContain('copy.refresh');
     expect(source).toContain("channelChip('FACEBOOK', social.chFacebook)"); expect(source).toContain("channelChip('INSTAGRAM', social.chInstagram)");
     expect(source).toContain('useLiveRefresh(');
+    expect(source).toContain("socialDenied.current ? Promise.resolve<SocialRead>({ state: 'NONE' }) : readSocial(");
   });
   it('never stores, injects HTML or calls a provider from the browser', () => {
     for (const file of ['social-inbox/http.ts', 'social-inbox/social-thread.tsx', 'conversations/live.ts', 'conversations/staff-conversations.tsx']) {

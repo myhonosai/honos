@@ -78,7 +78,7 @@ export function StaffConversations(): React.ReactElement {
   const [busy, setBusy] = useState(false), [acting, setActing] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [denied, setDenied] = useState(false), [hidden, setHidden] = useState(false), [side, setSide] = useState(true);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const generation = useRef(0), polling = useRef(false);
+  const generation = useRef(0), polling = useRef(false), socialDenied = useRef(false);
   // One retry key per command kind, so an update never replaces the key an unconfirmed reply must retry with.
   const attempt = useRef<{ fingerprint: string; key: string } | null>(null), updateAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
 
@@ -89,7 +89,7 @@ export function StaffConversations(): React.ReactElement {
   const searchTimerStop = () => { if (searchTimer.current) { clearTimeout(searchTimer.current); searchTimer.current = null; } };
   // A pending search must never land after a privacy hide or a school change: clearing stops it.
   const clear = useCallback(() => {
-    searchTimerStop(); ++generation.current; setList(null); setOpen(null); setOpenSocial(null); setSocialRead({ state: 'NONE' });
+    searchTimerStop(); ++generation.current; socialDenied.current = false; setList(null); setOpen(null); setOpenSocial(null); setSocialRead({ state: 'NONE' });
     setText(''); setTagText(''); attempt.current = null; updateAttempt.current = null;
   }, []);
   /** Reads the texts page, the social page and whichever conversation is open. `socialId` opens a social conversation instead. */
@@ -103,6 +103,7 @@ export function StaffConversations(): React.ReactElement {
         conversationId ? loadConversation(scope, conversationId) : Promise.resolve(null), readSocial(scope, f.unreadOnly), readSocialDetail(scope, socialId)]);
       if (generation.current !== token) return;
       setList(inbox); setOpen(detail); setTagText(detail ? detail.conversation.tags.join(', ') : ''); setError(''); setHidden(false);
+      socialDenied.current = socialPage.state === 'NONE';
       setSocialRead(socialPage); setOpenSocial(socialDetail === 'ERROR' ? null : socialDetail);
       if (socialDetail === 'ERROR') setError(social.unavailable);
     } catch (problem) {
@@ -124,7 +125,9 @@ export function StaffConversations(): React.ReactElement {
     polling.current = true;
     try {
       const [inbox, detail, socialPage, socialDetail] = await Promise.all([loadConversations(scope, query(f)),
-        smsId ? loadConversation(scope, smsId) : Promise.resolve(null), readSocial(scope, f.unreadOnly), readSocialDetail(scope, socialId)]);
+        smsId ? loadConversation(scope, smsId) : Promise.resolve(null),
+        // Someone without the social inbox permission is not asked again every 15 seconds; a full reload asks once more.
+        socialDenied.current ? Promise.resolve<SocialRead>({ state: 'NONE' }) : readSocial(scope, f.unreadOnly), readSocialDetail(scope, socialId)]);
       if (generation.current !== token) return;
       setList(prev => prev ? { ...inbox, nextCursor: prev.nextCursor && inbox.nextCursor ? prev.nextCursor : inbox.nextCursor,
         conversations: mergeLive(inbox.conversations, prev.conversations, r => r.conversationId, r => r.lastMessageAt, !inbox.nextCursor) } : inbox);
