@@ -69,7 +69,8 @@ export function emailDesignLines(content: string, template: string | null | unde
   const lines = new Set<number>();
   for (let i = 0; i < saved.length; i++) {
     if (!saved[i]!.includes('{{') && saved[i] !== mail[i]) return new Set();
-    if (isEmailDesignLine(saved[i]!)) lines.add(i);
+    // A button whose saved link holds a merge tag is not drawn: a filled value must never choose where a button goes.
+    if (isEmailDesignLine(saved[i]!) && !/\]\([^)]*\{\{/.test(saved[i]!)) lines.add(i);
   }
   return lines;
 }

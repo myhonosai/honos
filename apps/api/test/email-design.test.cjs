@@ -90,6 +90,9 @@ test('0731: only lines the saved blast body has as design lines are drawn; a fil
   assert.equal(emailDesignLines('# Hi Ada\n# Boss\n\n[Book a class](https://dojo.example/book)', '# Hi {{first_name}}\n\n[Book a class](https://dojo.example/book)').size, 0);
   assert.equal(emailDesignLines('# Hi\n[Book](https://evil.example)', '# Hi\n[Book](https://dojo.example)').size, 0);
   assert.equal(emailDesignLines(content, undefined).size, 0);
+  // A merge tag inside a saved button link never fills a button's link: that line stays a paragraph.
+  assert.equal(emailDesignLines('[Book](https://dojo.example/x)', '[Book](https://dojo.example/{{first_name}})').size, 0);
+  assert.equal(emailDesignLines('[Hi Ada](https://dojo.example/b)', '[Hi {{first_name}}](https://dojo.example/b)').size, 1);
   // A name filled into a button's words that tries to break out of it leaves the line a plain paragraph.
   const broke = emailDesignLines('[Hi x](https://evil.example)(https://dojo.example/book)', '[Hi {{first_name}}](https://dojo.example/book)');
   const out = renderEmailWithPictures('[Hi x](https://evil.example)(https://dojo.example/book)', [], ORIGIN, broke).html;

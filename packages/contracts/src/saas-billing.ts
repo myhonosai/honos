@@ -47,6 +47,7 @@ export const SAAS_PLAN_CAPABILITIES: Record<SaasPlanCode, readonly string[]> = {
 
 /** Human-command header values, one per command route. */
 export const SAAS_COMMANDS = {
+  addCaTaxRate: 'hq-ca-tax-rate-add',
   setSchoolTextSender: 'hq-school-text-sender-set',
   decideSchoolNumberOrder: 'hq-school-number-order-decide',
   settleSchoolNumberOrder: 'hq-school-number-order-settle',

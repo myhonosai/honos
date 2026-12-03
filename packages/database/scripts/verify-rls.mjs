@@ -470,6 +470,7 @@ const expectedRlsTables = [
   'hq_message_delivery_events',
   'hq_contact_preferences',
   'hq_communication_requests',
+  'hq_ca_tax_rates', 'hq_ca_tax_rate_requests',
   'hq_contact_phones',
   'hq_inbound_texts',
   'hq_inbound_replies',

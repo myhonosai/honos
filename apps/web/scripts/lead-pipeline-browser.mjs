@@ -352,7 +352,7 @@ await check('new pipeline from a school template: pick Adult program, the editor
   await dialog.getByRole('button', { name: 'Save pipeline' }).click();
   await page.getByText('Pipeline saved.').waitFor();
   assert.equal(state.extra[0].stages[2].name, 'Free intro booked');
-  assert.equal(await page.getByLabel('Pipeline').inputValue(), state.extra[0].id, 'the board stays on the new pipeline');
+  assert.equal(await page.getByLabel('Pipeline', { exact: true }).inputValue(), state.extra[0].id, 'the board stays on the new pipeline');
   await page.getByRole('heading', { name: 'Free intro booked', level: 2, exact: true }).waitFor();
   await shot(page, 'pipeline-template-board-modern-en', true);
   await page.getByRole('button', { name: 'New pipeline' }).click();
@@ -371,6 +371,16 @@ for (const [mode, language] of [['classic', 'ko'], ['big-button', 'es'], ['moder
     await ctx.close();
   });
 }
+
+await check('wide screen: the board uses the whole page width, not a centred column (owner audit 2026-12-03)', async () => {
+  reset();
+  // Big Button caps the page column at 1100px; a work page marked full width must pass that.
+  const { ctx, page } = await open({ width: 1600, height: 960 }, { mode: 'big-button' });
+  const width = await page.getByTestId('lead-pipeline').evaluate((el) => el.getBoundingClientRect().width);
+  assert.ok(width > 1150, `board is only ${width}px wide at 1600px`);
+  await shot(page, 'pipeline-board-big-button-en-wide', true);
+  await ctx.close();
+});
 
 await check('phone width: no sideways page scroll; the board scrolls inside itself; Move-to works by touch', async () => {
   reset();
