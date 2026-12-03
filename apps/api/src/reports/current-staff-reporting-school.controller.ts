@@ -4,7 +4,10 @@ import { HonIdentityGuard } from '../foundation/hon-identity.guard.js';
 import type { HonRequest } from '../foundation/hon-identity.service.js';
 import { RuntimeDatabaseService, type ResolvedStaffReportingScope } from '../foundation/runtime-database.service.js';
 
-export type CurrentStaffReportingSchool = { state: 'RESOLVED'; schoolName: string | null } & ResolvedStaffReportingScope
+export type CurrentStaffReportingSchool = { state: 'RESOLVED' } & ResolvedStaffReportingScope
+  | { state: 'MANUAL_ENTRY_REQUIRED' };
+/** 0729: a separate read, so the closed three-key answer above (verified by the web app, post-login routing and the staff app) never changes. */
+export type CurrentStaffSchoolName = { state: 'RESOLVED'; schoolName: string | null } & ResolvedStaffReportingScope
   | { state: 'MANUAL_ENTRY_REQUIRED' };
 
 /** Runs before authentication so denied/unconfigured session responses cannot cache. */
@@ -23,6 +26,18 @@ export class CurrentStaffReportingSchoolController {
 
   @Get()
   async read(@Req() request: HonRequest, @Res({ passthrough: true }) response: Response): Promise<{ data: CurrentStaffReportingSchool }> {
+    return this.resolve(request, response, async (scope) => ({ state: 'RESOLVED', organizationId: scope.organizationId, schoolId: scope.schoolId }));
+  }
+
+  /** 0729: the same resolution plus the school's own name for the home greeting; a failed name read is no name. */
+  @Get('name')
+  async name(@Req() request: HonRequest, @Res({ passthrough: true }) response: Response): Promise<{ data: CurrentStaffSchoolName }> {
+    return this.resolve(request, response, async (scope, subject) => ({ state: 'RESOLVED', organizationId: scope.organizationId, schoolId: scope.schoolId,
+      schoolName: await this.database.readCurrentStaffSchoolName(subject, scope).catch(() => null) }));
+  }
+
+  private async resolve<T extends { state: 'RESOLVED' }>(request: HonRequest, response: Response,
+    resolved: (scope: ResolvedStaffReportingScope, subject: string) => Promise<T>): Promise<{ data: T | { state: 'MANUAL_ENTRY_REQUIRED' } }> {
     response.setHeader('Cache-Control', 'private, no-store');
     const identity = request.honIdentity;
     if (!identity) throw new ForbiddenException('HON identity context is missing.');
@@ -39,10 +54,8 @@ export class CurrentStaffReportingSchoolController {
     try {
       const scope = await this.database.resolveCurrentStaffReportingScope(identity.externalSubject);
       if (!scope) return { data: { state: 'MANUAL_ENTRY_REQUIRED' } };
-      // 0729: the school's own name for the greeting, only when it is this very school; a failed name read is no name.
-      const schoolName = await this.database.readCurrentStaffSchoolName(identity.externalSubject, scope).catch(() => null);
       // Never forward a principal, candidates, counts, or arbitrary database fields.
-      return { data: { state: 'RESOLVED', organizationId: scope.organizationId, schoolId: scope.schoolId, schoolName } };
+      return { data: await resolved(scope, identity.externalSubject) };
     } catch (error) {
       if (error instanceof ServiceUnavailableException) throw error;
       if (typeof error === 'object' && error !== null && 'code' in error && error.code === '42501') {

@@ -17,7 +17,7 @@ test('current reporting school binds the identity guard and accepts only its ver
   assert.deepEqual(Reflect.getMetadata(GUARDS_METADATA, CurrentStaffReportingSchoolController), [CurrentStaffReportingSchoolNoStoreGuard, HonIdentityGuard]);
   const calls = [];
   const controller = new CurrentStaffReportingSchoolController({ readCurrentStaffSchoolName: async () => null, resolveCurrentStaffReportingScope: async (...args) => { calls.push(args); return { ...scope, principalId: 'PRIVATE_PRINCIPAL' }; } });
-  assert.deepEqual(await controller.read({ ...request(), principalId: 'forged', tier: 'COMPLETE', organizationId: 'forged' }, response()), { data: { state: 'RESOLVED', ...scope, schoolName: null } });
+  assert.deepEqual(await controller.read({ ...request(), principalId: 'forged', tier: 'COMPLETE', organizationId: 'forged' }, response()), { data: { state: 'RESOLVED', ...scope } });
   assert.deepEqual(calls, [['verified-staff']]);
 });
 
@@ -31,7 +31,7 @@ test('zero, multiple, mixed, owner without reporting, family/HQ and unauthorized
 test('eligible single staff and single owner use the same reporting resolver, never owner-launch authority', async () => {
   const calls = [];
   const controller = new CurrentStaffReportingSchoolController({ readCurrentStaffSchoolName: async () => null, resolveCurrentStaffReportingScope: async (subject) => { calls.push(subject); return scope; }, resolveOwnerLaunchScope: async () => { throw new Error('owner launch must not be used'); } });
-  for (const subject of ['single-staff', 'single-owner-with-existing-staff-reporting-permission']) assert.deepEqual(await controller.read(request(subject), response()), { data: { state: 'RESOLVED', ...scope, schoolName: null } });
+  for (const subject of ['single-staff', 'single-owner-with-existing-staff-reporting-permission']) assert.deepEqual(await controller.read(request(subject), response()), { data: { state: 'RESOLVED', ...scope } });
   assert.equal(calls.length, 2);
 });
 
@@ -67,7 +67,7 @@ test('anonymous and forged sessions are 401 at HonIdentityGuard; verified signed
     const identity = { externalSubject: 'verified-staff', displayName: 'Test', email: 'test@example.invalid' };
     const req = { headers: { cookie: `${HON_SESSION_COOKIE}=${issueSession(identity, sessionConfig())}` }, query: {} };
     guard.canActivate({ switchToHttp: () => ({ getRequest: () => req }) });
-    assert.deepEqual(await new CurrentStaffReportingSchoolController({ readCurrentStaffSchoolName: async () => null, resolveCurrentStaffReportingScope: async (subject) => { assert.equal(subject, identity.externalSubject); return scope; } }).read(req, response()), { data: { state: 'RESOLVED', ...scope, schoolName: null } });
+    assert.deepEqual(await new CurrentStaffReportingSchoolController({ readCurrentStaffSchoolName: async () => null, resolveCurrentStaffReportingScope: async (subject) => { assert.equal(subject, identity.externalSubject); return scope; } }).read(req, response()), { data: { state: 'RESOLVED', ...scope } });
   } finally { process.env = saved; }
 });
 
@@ -104,18 +104,22 @@ test('unsafe runtime roles and missing runtime configuration are 503 without pri
   finally { if (saved === undefined) delete process.env.HON_RUNTIME_DATABASE_URL; else process.env.HON_RUNTIME_DATABASE_URL = saved; }
 });
 
-test('0729: a resolved school carries its own name for the greeting; a failed or mismatched name read is no name', async () => {
+test('0729: the separate name read carries the school own name for the greeting; a failed or mismatched name read is no name, and the closed read never changes', async () => {
   const calls = [];
   const named = new CurrentStaffReportingSchoolController({ resolveCurrentStaffReportingScope: async () => scope,
     readCurrentStaffSchoolName: async (...args) => { calls.push(args); return 'Synthetic Dojo'; } });
-  assert.deepEqual(await named.read(request(), response()), { data: { state: 'RESOLVED', ...scope, schoolName: 'Synthetic Dojo' } });
+  assert.deepEqual(await named.name(request(), response()), { data: { state: 'RESOLVED', ...scope, schoolName: 'Synthetic Dojo' } });
   assert.deepEqual(calls, [['verified-staff', scope]]);
+  assert.deepEqual(await named.read(request(), response()), { data: { state: 'RESOLVED', ...scope } });
+  assert.equal(calls.length, 1);
+  await assert.rejects(() => named.name({ ...request(), query: { schoolId: 'forged' } }, response()), status(400));
+  assert.equal(calls.length, 1);
   const failing = new CurrentStaffReportingSchoolController({ resolveCurrentStaffReportingScope: async () => scope,
     readCurrentStaffSchoolName: async () => { throw { code: 'XX000', detail: 'PRIVATE_DATABASE' }; } });
-  assert.deepEqual(await failing.read(request(), response()), { data: { state: 'RESOLVED', ...scope, schoolName: null } });
+  assert.deepEqual(await failing.read(request(), response()), { data: { state: 'RESOLVED', ...scope } });
   let asked = 0;
   const none = new CurrentStaffReportingSchoolController({ resolveCurrentStaffReportingScope: async () => undefined, readCurrentStaffSchoolName: async () => { asked++; return 'x'; } });
-  assert.deepEqual(await none.read(request(), response()), { data: { state: 'MANUAL_ENTRY_REQUIRED' } });
+  assert.deepEqual(await none.name(request(), response()), { data: { state: 'MANUAL_ENTRY_REQUIRED' } });
   assert.equal(asked, 0);
 
   const database = new RuntimeDatabaseService();

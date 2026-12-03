@@ -77,5 +77,8 @@ catalog plans, curricula or appointments in the loader.
   membership on a demo plan stops removal with `DEMO_DATA_IN_USE` (`membership_plan_selections`).
 - Settings > Demo data has **Refresh dates** (Remove, then Load, each with its own key; once the removal is known a kept
   retry is only the load). The staff banner says how old the demo is once it is 7 days old and links to it.
-- `GET /v1/staff/current-reporting-school` adds `schoolName` (from `hon.read_current_staff_school_name`, same 0141
-  resolver, null on any mismatch) so single-school staff see their school's name in the home greeting.
+- New `GET /v1/staff/current-reporting-school/name` (same guards, same 0141 resolver) returns the resolved ids plus
+  `schoolName` (from `hon.read_current_staff_school_name`, null on any mismatch) so single-school staff see their
+  school's name in the home greeting. The closed three-key `GET /v1/staff/current-reporting-school` answer is unchanged,
+  because post-login routing, the web app and the HON Staff app verify it exactly; the name route is not on the staff
+  mobile bearer allowlist.

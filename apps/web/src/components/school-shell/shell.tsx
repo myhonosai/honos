@@ -153,8 +153,8 @@ function MountedSchoolShell({ sessionSubject, children }: { sessionSubject: stri
     const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(8000)]);
     const stillSelected = (schoolId: string) => entry.snapshot().phase === 'READY' && entry.snapshot().selection?.schoolId === schoolId;
     const fromCurrent = async () => {
-      const current = await schoolEntryApi.current(signal);
-      if (abort.signal.aborted || current.state !== 'RESOLVED' || !current.schoolName) return;
+      const current = await schoolEntryApi.currentName(signal);
+      if (abort.signal.aborted || !current?.schoolName) return;
       if (current.schoolId === selection.schoolId && current.organizationId === selection.organizationId && stillSelected(current.schoolId)) setSchoolName(current.schoolName);
     };
     void (async () => {
