@@ -5,7 +5,9 @@ import {
   type SchoolMediaAsset, SCHOOL_BLAST_ENDS_WITHIN_DAYS, SCHOOL_BLAST_MEMBERSHIP_FILTERS, SCHOOL_BLAST_LIMITS, type SchoolContactOptions,
 } from '@hon/contracts';
 import { blastCopy, type BlastCopy, type BlastOutcomeKind } from './copy';
-import { NO_BELT, filterCount, tagList, pictureIdsOf, videoIdsOf, type BlastDraft, type BlastField, type BlastFilterForm, type BlastProblem, type PickedPerson } from './format';
+import { EmailDesigner } from '../email-designer/designer';
+import { emailDesignerCopy } from '../email-designer/copy';
+import { NO_BELT, checkoutPageLink, filterCount, tagList, pictureIdsOf, videoIdsOf, type BlastDraft, type BlastField, type BlastFilterForm, type BlastProblem, type PickedPerson } from './format';
 import page from '../membership-changes/membership-changes.module.css';
 import styles from './school-blasts.module.css';
 
@@ -53,6 +55,8 @@ export type SchoolBlastsViewProps = Readonly<{
   onScheduleLocal?: ((value: string) => void) | undefined; onAsk?: ((mode: 'NOW' | 'AT') => void) | undefined;
   onConfirm?: (() => void) | undefined; onBack?: (() => void) | undefined; onCancelBlast?: (() => void) | undefined;
   onRefresh?: (() => void) | undefined; onTryAgain?: (() => void) | undefined;
+  /** Email designer M1: how an email draft opens (blocks by default; plain text shows the body lines). */
+  emailMode?: 'DESIGN' | 'PLAIN' | undefined;
   /** 0716: View recipients of a sent blast (the container's stateful list). */
   recipients?: React.ReactNode;
 }>;
@@ -258,7 +262,13 @@ function List({ p, c, blasts, current }: { p: SchoolBlastsViewProps; c: BlastCop
 function Composer({ p, c, draft }: { p: SchoolBlastsViewProps; c: BlastCopy; draft: BlastDraft }): React.ReactElement {
   const subject = useRef<HTMLInputElement>(null), body = useRef<HTMLTextAreaElement>(null), target = useRef<'subject' | 'body'>('body');
   const max = schoolBlastBodyMax(draft.channel), used = draft.body.trim().length;
+  // Email designer M1: an email is written as blocks by default; "Plain text" shows the body lines as before.
+  const [design, setDesign] = useState(p.emailMode !== 'PLAIN');
+  const designing = draft.channel === 'EMAIL' && design;
+  const tagSink = useRef<((field: SchoolBlastMergeField) => boolean) | null>(null);
+  const d = emailDesignerCopy(p.language);
   const insert = (field: SchoolBlastMergeField) => {
+    if (designing && target.current === 'body' && tagSink.current?.(field)) return;
     const el = target.current === 'subject' && draft.channel === 'EMAIL' ? subject.current : body.current;
     const text = target.current === 'subject' && draft.channel === 'EMAIL' ? draft.subject : draft.body;
     p.onInsert?.(target.current === 'subject' && draft.channel === 'EMAIL' ? 'subject' : 'body', field, el?.selectionStart ?? text.length, el?.selectionEnd ?? text.length);
@@ -280,6 +290,17 @@ function Composer({ p, c, draft }: { p: SchoolBlastsViewProps; c: BlastCopy; dra
           onClick={() => insert(f)} data-merge={f}>{c.mergeFields[f]}</button>)}</span>
       <span className={page.meta}>{c.mergeHint}</span>
     </div>
+    {draft.channel === 'EMAIL' ? <div className={page.row} role="group" aria-label={d.modeLabel} data-email-modes="">
+      {([true, false] as const).map(on => <button key={String(on)} type="button" className={page.tab} aria-pressed={design === on} disabled={p.locked}
+        onClick={() => setDesign(on)} data-email-mode={on ? 'DESIGN' : 'PLAIN'}>{on ? d.design : d.plain}</button>)}
+    </div> : null}
+    {designing ? <div className={page.field} onFocus={() => { target.current = 'body'; }}>
+      <EmailDesigner language={p.language} body={draft.body} subject={draft.subject} locked={p.locked} pictures={p.pictures} checkouts={p.checkouts}
+        checkoutsOpen={!!p.checkoutPickerOpen} onOpenCheckouts={() => p.onToggleCheckoutPicker?.()} onBody={(value) => p.onEdit?.('body', value)}
+        checkoutLink={(publicId) => checkoutPageLink(globalThis.location?.origin ?? '', publicId)} tagSink={tagSink}/>
+      <p className={styles.counter} data-over={used > max ? 'true' : undefined} aria-live="polite">{c.characters(used, max)}</p>
+    </div> : <>
+    {draft.channel === 'EMAIL' ? <p className={page.meta}>{d.plainHint}</p> : null}
     <label className={page.field}>{c.fieldBody}
       <textarea ref={body} rows={draft.channel === 'EMAIL' ? 10 : 5} value={draft.body} disabled={p.locked} onFocus={() => { target.current = 'body'; }}
         onChange={(e) => p.onEdit?.('body', e.target.value)} data-field="body"/>
@@ -287,6 +308,7 @@ function Composer({ p, c, draft }: { p: SchoolBlastsViewProps; c: BlastCopy; dra
     {draft.channel === 'EMAIL' ? <Pictures p={p} c={c} draft={draft} body={body}/> : <p className={page.meta}>{c.smsNote}</p>}
     <Videos p={p} c={c} draft={draft} body={body}/>
     <Checkouts p={p} c={c} draft={draft} body={body}/>
+    </>}
     <fieldset className={page.form} disabled={p.locked}>
       <legend>{c.audienceTitle}</legend>
       <div className={styles.tags} role="group" aria-label={c.audienceTitle}>{SCHOOL_BLAST_AUDIENCE_GROUPS.map(g =>

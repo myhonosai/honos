@@ -1,0 +1,19 @@
+/* Inbox channel marks (IN1): a small coloured tag so texts, Facebook and Instagram read apart at a glance. HON tokens first. */
+.channel { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 999px; font-size: var(--hon-text-xs, 12px); font-weight: 700;
+  background: var(--hon-surface-2, #13263a); color: var(--hon-text-muted, #a9b8d6); white-space: nowrap; }
+.channel[data-channel='SMS'] { color: var(--hon-success, #2fd28a); background: color-mix(in srgb, var(--hon-success, #2fd28a) 14%, transparent); }
+.channel[data-channel='WEB_CHAT'], .channel[data-channel='EMAIL'] { color: var(--hon-accent-2, #34d6e8); background: color-mix(in srgb, var(--hon-accent-2, #34d6e8) 14%, transparent); }
+.channel[data-channel='FACEBOOK'] { color: #7fb2ff; background: color-mix(in srgb, #1877f2 22%, transparent); }
+.channel[data-channel='INSTAGRAM'] { color: #ff8cc6; background: color-mix(in srgb, #e1306c 20%, transparent); }
+.avatarWrap { position: relative; display: inline-grid; }
+.avatarMark { position: absolute; right: -3px; bottom: -3px; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--hon-surface-solid, #0d1a38); background: var(--hon-success, #2fd28a); }
+.avatarMark[data-channel='WEB_CHAT'], .avatarMark[data-channel='EMAIL'] { background: var(--hon-accent-2, #34d6e8); }
+.avatarMark[data-channel='FACEBOOK'] { background: #1877f2; }
+.avatarMark[data-channel='INSTAGRAM'] { background: linear-gradient(135deg, #f58529, #dd2a7b 55%, #8134af); }
+.live { display: inline-flex; align-items: center; gap: 6px; color: var(--hon-text-muted, #a9b8d6); font-size: var(--hon-text-xs, 12px); }
+.live::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--hon-success, #2fd28a); }
+.live[data-paused='true']::before { background: var(--hon-text-subtle, #7486aa); }
+.note { margin: 0; padding: 8px 12px; color: var(--hon-text-muted, #a9b8d6); font-size: var(--hon-text-xs, 12px); line-height: 1.45; border-bottom: 1px solid var(--hon-border, #24405a); }
+.note a { color: var(--hon-accent-2, #34d6e8); }
+.closedNote { margin: 0; padding: 12px 16px; border-top: 1px solid var(--hon-border, #24405a); color: var(--hon-text-muted, #a9b8d6); font-size: var(--hon-text-sm, 13px); line-height: 1.5; }
+.closedNote a { color: var(--hon-accent-2, #34d6e8); }
