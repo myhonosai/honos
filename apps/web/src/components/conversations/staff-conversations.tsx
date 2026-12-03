@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CONVERSATION_LIMITS, conversationBodyOk, conversationTagsOk,
-  type ConversationDetail, type ConversationList, type ConversationListQuery, type ConversationRow,
+  type ConversationDetail, type ConversationList, type ConversationListQuery, type ConversationRow, type SocialConversation, type SocialConversationDetail,
 } from '@hon/contracts';
 import { useSchoolShell } from '../school-shell/context';
 import { onShellPrivacyEvent } from '../school-shell/privacy';
@@ -17,6 +17,11 @@ import s from '../comms-kit/comms.module.css';
 import { initials } from '../comms-kit/initials';
 import { smsSegments } from '../comms-kit/sms-segments';
 import { shortWhen } from '../comms-kit/short-when';
+import { mergeInbox, mergeLive, useLiveRefresh, type InboxChannel } from './live';
+import { SocialInboxError, loadSocialConversation, loadSocialInbox } from '../social-inbox/http';
+import { socialInboxCopy } from '../social-inbox/copy';
+import { SocialThread, socialKindLabel } from '../social-inbox/social-thread';
+import m from '../social-inbox/inbox.module.css';
 
 type Filters = { status: 'OPEN' | 'CLOSED' | 'ALL'; unreadOnly: boolean; search: string };
 const START: Filters = { status: 'OPEN', unreadOnly: false, search: '' };
@@ -28,6 +33,18 @@ function query(filters: Filters, before?: { at: string; id: string }): Conversat
   if (search) q.search = search.slice(0, CONVERSATION_LIMITS.searchMax);
   if (before) q.before = before;
   return q;
+}
+/** The social half of the inbox reads on its own: a refusal or failure there never blanks the texts. */
+type SocialRead = { state: 'OK'; rows: SocialConversation[]; more: boolean; enabled: boolean } | { state: 'NONE' } | { state: 'ERROR' };
+async function readSocial(scope: ConversationsScope, unreadOnly: boolean, before?: string): Promise<SocialRead> {
+  try {
+    const list = await loadSocialInbox(scope, before ? { unreadOnly, before } : { unreadOnly });
+    return { state: 'OK', rows: list.conversations, more: list.conversations.length >= 50, enabled: list.inboxEnabled };
+  } catch (problem) { return problem instanceof SocialInboxError && problem.kind === 'DENIED' ? { state: 'NONE' } : { state: 'ERROR' }; }
+}
+async function readSocialDetail(scope: ConversationsScope, id: string | undefined): Promise<SocialConversationDetail | null | 'ERROR'> {
+  if (!id) return null;
+  try { return await loadSocialConversation(scope, id); } catch { return 'ERROR'; }
 }
 function name(row: ConversationRow, copy: ConversationsCopy): string { return row.contactName ?? `${copy.unknownContact} ${row.contactAddress}`; }
 function message(problem: unknown, copy: ConversationsCopy): string {
@@ -41,23 +58,27 @@ export function parseTags(text: string): string[] | null {
 }
 
 /**
- * 0364 staff inbox. Every call carries the shell's school scope, which the server re-checks with conversation.read (reading)
- * or conversation.manage (changing). Opening a conversation does not mark it read; "Mark read" moves the mark only to the
- * newest message on screen. A reply only queues a text; delivery re-checks consent, quiet hours and the number.
+ * School inbox (0364 texts + 0435 Facebook/Instagram, docs/architecture/SCHOOL_UNIFIED_INBOX.md). Every call carries the
+ * shell's school scope, which the server re-checks (conversation.read/manage for texts, marketing.social.inbox for social).
+ * Opening a conversation does not mark it read. A text reply only queues a text; delivery re-checks consent, quiet hours
+ * and the number. The list and the open conversation read again on their own every 15 seconds while the tab is visible.
  */
 export function StaffConversations(): React.ReactElement {
   const shell = useSchoolShell();
   const { preferences, date, formattingLocale } = useLocale();
   const copy = conversationsCopy(preferences.language);
+  const social = socialInboxCopy(preferences.language);
   const selection = shell.phase === 'READY' ? shell.selection : null;
   const scopeKey = selection ? `${selection.organizationId}/${selection.schoolId}` : '';
   const [list, setList] = useState<ConversationList | null>(null), [open, setOpen] = useState<ConversationDetail | null>(null);
+  const [socialRead, setSocialRead] = useState<SocialRead>({ state: 'NONE' }), [openSocial, setOpenSocial] = useState<SocialConversationDetail | null>(null);
+  const [channel, setChannel] = useState<InboxChannel>('ALL');
   const [filters, setFilters] = useState<Filters>(START), [draft, setDraft] = useState<Filters>(START);
   const [text, setText] = useState(''), [tagText, setTagText] = useState('');
   const [busy, setBusy] = useState(false), [acting, setActing] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [denied, setDenied] = useState(false), [hidden, setHidden] = useState(false), [side, setSide] = useState(true);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const generation = useRef(0);
+  const generation = useRef(0), polling = useRef(false), socialDenied = useRef(false);
   // One retry key per command kind, so an update never replaces the key an unconfirmed reply must retry with.
   const attempt = useRef<{ fingerprint: string; key: string } | null>(null), updateAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
 
@@ -67,33 +88,75 @@ export function StaffConversations(): React.ReactElement {
   }, [scopeKey]);
   const searchTimerStop = () => { if (searchTimer.current) { clearTimeout(searchTimer.current); searchTimer.current = null; } };
   // A pending search must never land after a privacy hide or a school change: clearing stops it.
-  const clear = useCallback(() => { searchTimerStop(); ++generation.current; setList(null); setOpen(null); setText(''); setTagText(''); attempt.current = null; updateAttempt.current = null; }, []);
-  const refresh = useCallback(async (conversationId?: string, nextFilters?: Filters) => {
+  const clear = useCallback(() => {
+    searchTimerStop(); ++generation.current; socialDenied.current = false; setList(null); setOpen(null); setOpenSocial(null); setSocialRead({ state: 'NONE' });
+    setText(''); setTagText(''); attempt.current = null; updateAttempt.current = null;
+  }, []);
+  /** Reads the texts page, the social page and whichever conversation is open. `socialId` opens a social conversation instead. */
+  const refresh = useCallback(async (conversationId?: string, nextFilters?: Filters, socialId?: string) => {
     const scope = scopeOf();
     if (!scope) return;
-    const token = ++generation.current;
+    const token = ++generation.current, f = nextFilters ?? filters;
     setBusy(true); setDenied(false);
     try {
-      const [inbox, detail] = await Promise.all([loadConversations(scope, query(nextFilters ?? filters)),
-        conversationId ? loadConversation(scope, conversationId) : Promise.resolve(null)]);
+      const [inbox, detail, socialPage, socialDetail] = await Promise.all([loadConversations(scope, query(f)),
+        conversationId ? loadConversation(scope, conversationId) : Promise.resolve(null), readSocial(scope, f.unreadOnly), readSocialDetail(scope, socialId)]);
       if (generation.current !== token) return;
       setList(inbox); setOpen(detail); setTagText(detail ? detail.conversation.tags.join(', ') : ''); setError(''); setHidden(false);
+      socialDenied.current = socialPage.state === 'NONE';
+      setSocialRead(socialPage); setOpenSocial(socialDetail === 'ERROR' ? null : socialDetail);
+      if (socialDetail === 'ERROR') setError(social.unavailable);
     } catch (problem) {
       if (generation.current !== token) return;
-      setList(null); setOpen(null); setError(message(problem, copy)); setDenied(problem instanceof ConversationsAccessError);
+      setList(null); setOpen(null); setOpenSocial(null); setError(message(problem, copy)); setDenied(problem instanceof ConversationsAccessError);
     } finally { if (generation.current === token) setBusy(false); }
-  }, [scopeOf, filters, copy]);
+  }, [scopeOf, filters, copy, social]);
   useEffect(() => { clear(); void refresh(); }, [scopeKey]); // eslint-disable-line react-hooks/exhaustive-deps -- reload on a new school only
   useEffect(() => onShellPrivacyEvent(() => { clear(); setError(''); setNotice(''); setHidden(true); }), [clear]);
 
+  /**
+   * Live update: the same reads, quietly. Rows paged in with "Show more" and earlier messages stay; anything the person
+   * did meanwhile (a command, a filter, a pick, a privacy hide) moves the generation on and this answer is dropped.
+   */
+  const poll = useCallback(async () => {
+    const scope = scopeOf();
+    if (!scope || !list || polling.current || busy || acting || searchTimer.current) return;
+    const token = generation.current, f = filters, smsId = open?.conversation.conversationId, socialId = openSocial?.conversation.conversationId;
+    polling.current = true;
+    try {
+      const [inbox, detail, socialPage, socialDetail] = await Promise.all([loadConversations(scope, query(f)),
+        smsId ? loadConversation(scope, smsId) : Promise.resolve(null),
+        // Someone without the social inbox permission is not asked again every 15 seconds; a full reload asks once more.
+        socialDenied.current ? Promise.resolve<SocialRead>({ state: 'NONE' }) : readSocial(scope, f.unreadOnly), readSocialDetail(scope, socialId)]);
+      if (generation.current !== token) return;
+      setList(prev => prev ? { ...inbox, nextCursor: prev.nextCursor && inbox.nextCursor ? prev.nextCursor : inbox.nextCursor,
+        conversations: mergeLive(inbox.conversations, prev.conversations, r => r.conversationId, r => r.lastMessageAt, !inbox.nextCursor) } : inbox);
+      if (detail) setOpen(prev => prev && prev.conversation.conversationId === detail.conversation.conversationId
+        ? { ...detail, hasOlder: prev.messages.length > detail.messages.length ? prev.hasOlder : detail.hasOlder,
+          messages: [...prev.messages.filter(x => !detail.messages.some(y => y.messageId === x.messageId) && Date.parse(x.at) < Date.parse(detail.messages[0]?.at ?? x.at)), ...detail.messages] }
+        : prev);
+      setSocialRead(prev => socialPage.state !== 'OK' || prev.state !== 'OK' ? socialPage
+        : { ...socialPage, more: prev.more || socialPage.more, rows: mergeLive(socialPage.rows, prev.rows, r => r.conversationId, r => r.lastMessageAt, !socialPage.more) });
+      if (socialDetail && socialDetail !== 'ERROR') setOpenSocial(prev => prev && prev.conversation.conversationId === socialDetail.conversation.conversationId ? socialDetail : prev);
+    } catch (problem) {
+      // A failed live read changes nothing on screen, except that an ended session or lost permission is shown at once.
+      if (generation.current === token && problem instanceof ConversationsAccessError) { clear(); setError(message(problem, copy)); setDenied(true); }
+    } finally { polling.current = false; }
+  }, [scopeOf, list, busy, acting, filters, open, openSocial, clear, copy]);
+  useLiveRefresh(() => { void poll(); }, Boolean(selection && list && !hidden && !denied));
+
   async function more() {
     const scope = scopeOf();
-    if (!scope || !list?.nextCursor) return;
+    if (!scope || !list) return;
     const token = generation.current;
+    const lastSocial = socialRead.state === 'OK' && socialRead.more ? socialRead.rows.at(-1)?.lastMessageAt : undefined;
     try {
-      const page = await loadConversations(scope, query(filters, list.nextCursor));
+      const [page, socialPage] = await Promise.all([list.nextCursor ? loadConversations(scope, query(filters, list.nextCursor)) : Promise.resolve(null),
+        lastSocial ? readSocial(scope, filters.unreadOnly, lastSocial) : Promise.resolve(null)]);
       if (generation.current !== token) return;
-      setList({ ...page, conversations: [...list.conversations, ...page.conversations.filter(c => !list.conversations.some(x => x.conversationId === c.conversationId))] });
+      if (page) setList({ ...page, conversations: [...list.conversations, ...page.conversations.filter(c => !list.conversations.some(x => x.conversationId === c.conversationId))] });
+      if (socialPage?.state === 'OK') setSocialRead(prev => prev.state === 'OK'
+        ? { ...socialPage, rows: [...prev.rows, ...socialPage.rows.filter(c => !prev.rows.some(x => x.conversationId === c.conversationId))] } : socialPage);
     } catch (problem) { if (generation.current === token) setError(message(problem, copy)); }
   }
   async function older() {
@@ -142,18 +205,24 @@ export function StaffConversations(): React.ReactElement {
   function filter(next: Filters, wait = 0) {
     setDraft(next);
     searchTimerStop();
-    const run = () => { searchTimer.current = null; setFilters(next); void refresh(open?.conversation.conversationId, next); };
+    const run = () => { searchTimer.current = null; setFilters(next); void refresh(open?.conversation.conversationId, next, openSocial?.conversation.conversationId); };
     if (wait) searchTimer.current = setTimeout(run, wait); else run();
   }
   useEffect(() => searchTimerStop, []);
-  function pick(conversationId: string | null) {
+  /** Open and Closed are for texts only; leaving Texts goes back to open texts so All never mixes in closed ones. */
+  function pickChannel(next: InboxChannel) {
+    setChannel(next);
+    if (next !== 'SMS' && draft.status !== 'OPEN') filter({ ...draft, status: 'OPEN' });
+  }
+  function pick(conversationId: string | null, socialId?: string) {
     // A search still waiting to run is applied now, with the thread just picked.
     const pending = searchTimer.current !== null;
     searchTimerStop();
     if (pending) setFilters(draft);
     const next = pending ? draft : undefined;
     setText(''); attempt.current = null;
-    if (conversationId) void refresh(conversationId, next); else { ++generation.current; setOpen(null); void refresh(undefined, next); }
+    if (conversationId || socialId) void refresh(conversationId ?? undefined, next, socialId);
+    else { ++generation.current; setOpen(null); setOpenSocial(null); void refresh(undefined, next); }
   }
 
   if (!selection) return <p role="status">{copy.chooseSchool}</p>;
@@ -162,41 +231,67 @@ export function StaffConversations(): React.ReactElement {
   const canReply = Boolean(open && canManage && open.conversation.channel === 'SMS' && open.contact.person && consent === 'OPTED_IN' && open.contact.schoolCanText);
   const tags = parseTags(tagText);
   const parts = smsSegments(text).segments;
+  const socialRows = socialRead.state === 'OK' ? socialRead.rows : [];
+  const items = list ? mergeInbox(list.conversations, socialRows, channel, filters.search) : [];
+  const hasMore = Boolean(list?.nextCursor && channel !== 'FACEBOOK' && channel !== 'INSTAGRAM') || (socialRead.state === 'OK' && socialRead.more && channel !== 'SMS');
+  const unreadTotal = (list?.unreadConversations ?? 0) + socialRows.filter(r => r.unread > 0).length;
   const statusChip = (value: Filters['status'], label: string) =>
     <li key={value}><button type="button" className={s.chip} aria-pressed={draft.status === value} onClick={() => filter({ ...draft, status: value })}>{label}</button></li>;
-  return <main className={s.page} data-texts-conversations="">
+  const channelChip = (value: InboxChannel, label: string) =>
+    <li key={value}><button type="button" className={s.chip} aria-pressed={channel === value} onClick={() => pickChannel(value)}>{label}</button></li>;
+  const channelLabel = (row: ConversationRow) => row.channel === 'WEB_CHAT' ? social.chWebChat : row.channel === 'EMAIL' ? social.chEmail : social.chTexts;
+  const anyOpen = Boolean(open || openSocial);
+  const emptyText = channel === 'FACEBOOK' || channel === 'INSTAGRAM'
+    ? (socialRead.state === 'ERROR' ? social.socialUnavailable : socialRows.length === 0 && !filters.search && !filters.unreadOnly ? social.socialNone : copy.emptyFiltered)
+    : JSON.stringify(filters) === JSON.stringify(START) ? copy.empty : copy.emptyFiltered;
+  return <main className={s.page} data-texts-conversations="" data-inbox="">
     <header className={s.head}><div><h1>{copy.title}</h1><p>{copy.intro}</p></div>
-      <button type="button" className={s.ghost} disabled={busy} onClick={() => void refresh(open?.conversation.conversationId)}>{copy.refresh}</button></header>
+      {list && <span className={m.live} data-live="">{social.live}</span>}</header>
     {hidden && !list && <p className={s.actions}><span className={s.muted}>{copy.hidden}</span> <button type="button" className={s.button} onClick={() => void refresh()}>{copy.show}</button></p>}
     <div aria-live="polite">{busy && !list && <p className={s.muted} role="status">{copy.loading}</p>}
       {error && <div className={s.flash} data-tone="bad" role="alert"><strong>{denied ? copy.deniedTitle : copy.title}</strong><p>{error}</p></div>}
       {notice && <p className={s.flash} data-tone="ok" role="status">{notice}</p>}</div>
-    {list && <div className={s.split} data-open={open ? 'true' : undefined} data-side={open && side ? 'open' : undefined}>
+    {list && <div className={s.split} data-open={anyOpen ? 'true' : undefined} data-side={open && side ? 'open' : undefined}>
       <section className={s.listPane} aria-label={copy.inbox}>
         <div className={s.listTools}>
           <input className={s.field} type="search" aria-label={copy.search} value={draft.search} maxLength={CONVERSATION_LIMITS.searchMax} placeholder={copy.searchHint}
             onChange={e => filter({ ...draft, search: e.target.value }, 350)} />
+          <ul className={s.chips} aria-label={social.channels} data-inbox-channels="">
+            {channelChip('ALL', social.chAll)}{channelChip('SMS', social.chTexts)}{channelChip('FACEBOOK', social.chFacebook)}{channelChip('INSTAGRAM', social.chInstagram)}
+          </ul>
           <ul className={s.chips} aria-label={copy.filterStatus}>
-            {statusChip('OPEN', copy.statusOpen)}{statusChip('CLOSED', copy.statusClosed)}{statusChip('ALL', copy.statusAll)}
+            {channel === 'SMS' && <>{statusChip('OPEN', copy.statusOpen)}{statusChip('CLOSED', copy.statusClosed)}{statusChip('ALL', copy.statusAll)}</>}
             <li><button type="button" className={s.chip} aria-pressed={draft.unreadOnly} onClick={() => filter({ ...draft, unreadOnly: !draft.unreadOnly })}>
-              {copy.unreadOnly}{list.unreadConversations ? ` (${list.unreadConversations})` : ''}</button></li>
+              {copy.unreadOnly}{unreadTotal ? ` (${unreadTotal})` : ''}</button></li>
           </ul>
         </div>
-        {list.conversations.length === 0 ? <p className={s.empty}>{JSON.stringify(filters) === JSON.stringify(START) ? copy.empty : copy.emptyFiltered}</p> : <ul className={s.rows}>
-          {list.conversations.map(c => <li key={c.conversationId}>
-            <button type="button" className={s.row} aria-current={open?.conversation.conversationId === c.conversationId ? 'true' : undefined} onClick={() => pick(c.conversationId)}>
-              <span className={s.avatar} aria-hidden="true">{initials(c.contactName ?? '#')}</span>
-              <span className={s.rowMain}><span className={s.rowName}>{name(c, copy)}</span>
-                {c.contactName && <span className={s.rowSub}>{c.contactAddress}</span>}
-                {c.lastMessage && <span className={s.rowPreview}>{c.lastMessage.direction === 'INBOUND' ? '' : `${copy.you}: `}{c.lastMessage.preview}{c.lastMessage.mediaCount ? ` (${copy.media(c.lastMessage.mediaCount)})` : ''}</span>}
-                {(c.status === 'CLOSED' || c.tags.length > 0) && <span className={s.rowSub}>{[c.status === 'CLOSED' ? copy.closedBadge : '', ...c.tags].filter(Boolean).join(' · ')}</span>}</span>
-              <span className={s.rowSide}><time dateTime={c.lastMessageAt} title={date(c.lastMessageAt)}>{shortWhen(c.lastMessageAt, { locale: formattingLocale, timeZone: preferences.timeZone })}</time>{c.unread ? <span className={s.badge} data-tone="accent">{copy.newBadge(c.unread)}</span> : null}</span>
+        {socialRead.state === 'ERROR' && channel === 'ALL' && <p className={m.note} role="status">{social.socialUnavailable}</p>}
+        {items.length === 0 ? <p className={s.empty}>{emptyText}{emptyText === social.socialNone && <a className={s.ghost} href="/staff/marketing/social">{social.socialOpen}</a>}</p> : <ul className={s.rows}>
+          {items.map(item => item.kind === 'SMS' ? <li key={`sms:${item.id}`}>
+            <button type="button" className={s.row} data-channel={item.row.channel} aria-current={open?.conversation.conversationId === item.id ? 'true' : undefined} onClick={() => pick(item.id)}>
+              <span className={m.avatarWrap}><span className={s.avatar} aria-hidden="true">{initials(item.row.contactName ?? '#')}</span><span className={m.avatarMark} data-channel={item.row.channel} aria-hidden="true" /></span>
+              <span className={s.rowMain}><span className={s.rowName}>{name(item.row, copy)}</span>
+                <span className={s.rowSub}><span className={m.channel} data-channel={item.row.channel}>{channelLabel(item.row)}</span>{item.row.contactName && item.row.channel !== 'WEB_CHAT' ? ` ${item.row.contactAddress}` : ''}</span>
+                {item.row.lastMessage && <span className={s.rowPreview}>{item.row.lastMessage.direction === 'INBOUND' ? '' : `${copy.you}: `}{item.row.lastMessage.preview}{item.row.lastMessage.mediaCount ? ` (${copy.media(item.row.lastMessage.mediaCount)})` : ''}</span>}
+                {(item.row.status === 'CLOSED' || item.row.tags.length > 0) && <span className={s.rowSub}>{[item.row.status === 'CLOSED' ? copy.closedBadge : '', ...item.row.tags].filter(Boolean).join(' · ')}</span>}</span>
+              <span className={s.rowSide}><time dateTime={item.at} title={date(item.at)}>{shortWhen(item.at, { locale: formattingLocale, timeZone: preferences.timeZone })}</time>{item.row.unread ? <span className={s.badge} data-tone="accent">{copy.newBadge(item.row.unread)}</span> : null}</span>
+            </button>
+          </li> : <li key={`social:${item.id}`}>
+            <button type="button" className={s.row} data-channel={item.row.platform} aria-current={openSocial?.conversation.conversationId === item.id ? 'true' : undefined} onClick={() => pick(null, item.id)}>
+              <span className={m.avatarWrap}><span className={s.avatar} aria-hidden="true">{initials(item.row.participantName)}</span><span className={m.avatarMark} data-channel={item.row.platform} aria-hidden="true" /></span>
+              <span className={s.rowMain}><span className={s.rowName}>{item.row.participantName}</span>
+                <span className={s.rowSub}><span className={m.channel} data-channel={item.row.platform}>{socialKindLabel(item.row, social)}</span> {social.onAccount(item.row.accountName)}{item.row.commentHidden ? ` · ${social.hiddenBadge}` : ''}</span>
+                {item.row.preview && <span className={s.rowPreview}>{item.row.preview}</span>}</span>
+              <span className={s.rowSide}><time dateTime={item.at} title={date(item.at)}>{shortWhen(item.at, { locale: formattingLocale, timeZone: preferences.timeZone })}</time>{item.row.unread ? <span className={s.badge} data-tone="accent">{copy.newBadge(item.row.unread)}</span> : null}</span>
             </button>
           </li>)}
         </ul>}
-        {list.nextCursor && <p className={s.more}><button type="button" className={s.ghost} disabled={busy} onClick={() => void more()}>{copy.more}</button></p>}
+        {hasMore && <p className={s.more}><button type="button" className={s.ghost} disabled={busy} onClick={() => void more()}>{copy.more}</button></p>}
       </section>
-      {open ? <section className={s.thread} aria-label={copy.thread(name(open.conversation, copy))}>
+      {openSocial ? <SocialThread key={openSocial.conversation.conversationId} scope={scopeOf()!} detail={openSocial} copy={social} date={date} backLabel={copy.back}
+        onBack={() => pick(null)} onReload={() => refresh(undefined, undefined, openSocial.conversation.conversationId)}
+        onAccess={kind => { clear(); setDenied(true); setError(kind === 'SESSION' ? copy.sessionEnded : social.denied); }} />
+      : open ? <section className={s.thread} aria-label={copy.thread(name(open.conversation, copy))}>
         <header className={s.threadHead}>
           <div className={s.actions}><button type="button" className={`${s.ghost} ${s.back}`} onClick={() => pick(null)}>{copy.back}</button>
             <div><h2>{name(open.conversation, copy)}</h2><p>{open.conversation.contactAddress}</p></div></div>
