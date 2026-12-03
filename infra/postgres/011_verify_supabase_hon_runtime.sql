@@ -2517,7 +2517,7 @@ DO $$ DECLARE f record; safe boolean; t text; expected record; BEGIN
 ('hon.require_membership_plan_manager(text)',true,false,'41895c5c0c21215afd60652f39ef07e6bd131470cb2f3368e8b268a8c5184a2f'),
 ('hon.membership_plan_validated_terms(jsonb)',true,false,'b108ba63c4c2da714d076a085895bfb2cadbb0b97b7db06d74901693472d3874'),
 ('hon.membership_plan_version_summary(uuid,integer)',true,false,'a0af232d46adc9230ea2c5df1db23c9e9ca4029edfaaa1507b1aba20e24eb92c'),
-('hon.read_school_membership_plan_catalog(text)',true,true,'5cc7728519fdd3e0ad77d0c0186037557a7213e31724e03c8bfa3978ec1fbc35'),
+('hon.read_school_membership_plan_catalog(text)',true,true,'a22b17aa7f5eb36f3b7d2c06adfb8f2ebce5e5efe137b52466e58df96f1850a4'),
 ('hon.create_school_membership_plan(text,jsonb,uuid,uuid,uuid)',true,true,'31ecdbf8ff1323a7984d0058cd84aa9a52d12caa7ae73a4e07c9f8d3433e907f'),
 ('hon.revise_school_membership_plan(text,uuid,jsonb,uuid,uuid,uuid)',true,true,'9f7aec2b0ddc75389a31de58c236839f7a3f03ce0eb805c89ae23727d78cf90b'),
 ('hon.read_crm_adult_membership_plan_options(text)',true,true,'8575e3f29e4789bee79392277fdce335983f7d7a10db6943a387bbc12a0b6d12'),
@@ -3062,7 +3062,7 @@ DO $$ DECLARE f record; safe boolean; t text; expected record; BEGIN
 ('hon.revise_class_series(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','59d84e1b8134dc6d6d2d637f64128640f91cb56d6c0f5013fcbb324366cf20d4'),
 ('hon.end_class_series(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','874b8ab2922b59f0bca68e24a7dd87bb1955d023c790f1a8ec6ae5e4f9d6422c'),
 ('hon.fill_class_series(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','e06f110fa778c3c253a5a3e2b9451c5f70d4b114149cd74f252fb9d8a1935194'),
-('hon.read_school_class_series(text)',true,true,'search_path=pg_catalog, hon','12784704f06184407d4ebbfc478d84b769de7ec4683316ff57c8caa35ad4d4ea'),
+('hon.read_school_class_series(text)',true,true,'search_path=pg_catalog, hon','884030895a4c898cb68b989ddbc829b098d1bff9260b65540d0c445b92e20ce5'),
 ('hon.read_school_weekly_timetable(text,jsonb)',true,true,'search_path=pg_catalog, hon','2ff7caf2c9a791b2d6a037be4a01c75016b564c197935add272f296fba936351')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
       AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
@@ -3854,7 +3854,7 @@ DO $$ DECLARE f record; safe boolean; BEGIN
   FOR f IN SELECT * FROM (VALUES
 ('hon.require_school_contacts_actor(text)',true,false,'search_path=pg_catalog, hon','da51077efd0d9cf23610403472c6551e6f51d935b672b762b633974e5a300be0'),
 ('hon.school_contact_facts(uuid,uuid,timestamp with time zone)',true,false,'search_path=pg_catalog, hon','f481befbcea6c9e50078c3e0cddd8d26561814a339a7a8617152c109f0cd48dd'),
-('hon.read_school_contact_list(text,jsonb)',true,true,'search_path=pg_catalog, hon','931e224a24fe99c033ef083a6046647d2f90b333957dfa81e9e20f52d0a354fe')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
+('hon.read_school_contact_list(text,jsonb)',true,true,'search_path=pg_catalog, hon','7069a8096e4e851a7be049641aebf2379bd4c979ac5029f054d772f785117b85')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config] AND p.provolatile='s'
       AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
       AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
@@ -5304,7 +5304,7 @@ DO $$ DECLARE f record; safe boolean; BEGIN
 ('hon.calendar_card_command_finish(text,text,uuid,jsonb,text,text,uuid,jsonb,jsonb,text,integer,uuid,uuid)',true,false,'search_path=pg_catalog, hon','afe49b9fbbd604a62f4c994f9aa6d67cdf57f9c70e9a6684aaf0f4e9c6db41e7'),
 ('hon.create_calendar_card(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','813f6ae96dca73dd9a8e82da08b2582f4bf458c9d94d0c7d1c4ee4e183b9fd71'),
 ('hon.move_calendar_card(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','9486c99871157f5e84f9611d70b141bbacdf91be2dbdb6176db5704094aa6eea'),
-('hon.read_school_calendar_cards(text,jsonb)',true,true,'search_path=pg_catalog, hon','8b60a8a66eb9214df14669446158c6ac36f78a922e807fda2d3efb6f676b8da8')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
+('hon.read_school_calendar_cards(text,jsonb)',true,true,'search_path=pg_catalog, hon','31c40b4369c278a0306dd07c615287682a47df47218ba58ee60916bfde7a682f')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
       AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
       AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
@@ -5427,7 +5427,7 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
 ('hon.remove_calendar_block_out(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','335460d212eae52ec95289c49f290b51a2ce5c8122f4277462c945213ce9d997'),
 ('hon.save_share_calendar(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','d656cf26febb4ed559fe076c3332aab4dbdb1ea2f511470e6ef19c92717542e2'),
 ('hon.delete_share_calendar(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','01d82a6257c31df540c6e6c6d93008ff3fef25bcfe83ba16afbef829a78e41e4'),
-('hon.read_calendar_settings(text)',true,true,'search_path=pg_catalog, hon','3465be4b189ba9b5ee283e22d7f6b469b74ef215aff7e3740b5b0907199f9d1c'),
+('hon.read_calendar_settings(text)',true,true,'search_path=pg_catalog, hon','9573f163ecc86ce8c0f2dc5e4b7cd166eb1bd6df5ef31e96393fd583ab2644a8'),
 ('hon.read_school_calendar_block_outs(text,jsonb)',true,true,'search_path=pg_catalog, hon','02bdb87849deda7c91271d9b1dc3452263315915700845c59e40af747d929d8a'),
 ('hon.read_public_share_calendar(text)',true,true,'search_path=pg_catalog, hon','0848b8e246deae8c4226860e58958ba586b288d7ea066c345e9258839aee3528')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
