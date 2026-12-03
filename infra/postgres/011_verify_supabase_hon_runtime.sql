@@ -8147,3 +8147,27 @@ BEGIN
   END LOOP;
 END $$;
 -- End HQ creative digital twins exact verification.
+-- Contact notes and tasks exact verification (0730): two private forced-RLS tables the runtime cannot touch, three runtime
+-- entry points, private helpers not runnable by it.
+DO $$ DECLARE f text; t text;
+  entry text[]:=ARRAY['hon.read_school_contact_work(text,uuid,uuid)','hon.change_school_contact_note(text,jsonb,uuid)',
+    'hon.change_school_contact_task(text,jsonb,uuid)'];
+  closed text[]:=ARRAY['hon.guard_contact_work_rows()','hon.contact_work_json(uuid,uuid,uuid,uuid,boolean)','hon.contact_work_begin(text,uuid,uuid,text,text)'];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['hon.contact_notes','hon.contact_tasks'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=t::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=t::regclass)
+      OR has_table_privilege('hon_runtime',t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN
+      RAISE EXCEPTION 'Unsafe contact work table posture: %',t; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY entry LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)) THEN
+      RAISE EXCEPTION 'Unsafe contact work function: %',f; END IF;
+    IF NOT has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN RAISE EXCEPTION 'Contact work entry not runnable: %',f; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY closed LOOP
+    IF has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN RAISE EXCEPTION 'Contact work helper runnable by runtime: %',f; END IF;
+  END LOOP;
+END $$;
+-- End contact notes and tasks exact verification.
