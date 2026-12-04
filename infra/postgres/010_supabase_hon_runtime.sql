@@ -6447,3 +6447,27 @@ DO $$ DECLARE r text; f regprocedure; t text; BEGIN
       hon.send_school_review_requests(text,jsonb,text,uuid,uuid),hon.skip_school_review_request(text,jsonb,text,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0743 school number transfers ("bring my number"): seven runtime entry points (owner request/cancel/filed/read, HQ
+-- decide/update/read), no table privilege; claim/record are worker-only (013); the guard, JSON and audit helpers are private.
+DO $$ DECLARE r text; f regprocedure; BEGIN
+  IF to_regclass('hon.school_number_transfers') IS NULL THEN RAISE EXCEPTION 'Apply migration 0743 first'; END IF;
+  REVOKE ALL ON TABLE hon.school_number_transfers FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.school_number_transfers FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_school_number_transfer()','hon.school_number_transfer_json(hon.school_number_transfers)',
+    'hon.audit_school_number_transfer(hon.school_number_transfers,uuid,text,text,jsonb)','hon.request_school_number_transfer(text,jsonb,text)',
+    'hon.cancel_school_number_transfer(text,uuid,integer)','hon.mark_school_number_transfer_filed(text,uuid,integer)','hon.read_school_number_transfers(text)',
+    'hon.decide_school_number_transfer_from_hq(text,uuid,text,text,integer)','hon.update_school_number_transfer_from_hq(text,uuid,text,text,integer)',
+    'hon.read_hq_school_number_transfers(text,text)','hon.claim_school_number_transfers(integer,integer)',
+    'hon.record_school_number_transfer(uuid,uuid,text,text,text,text,text,integer)']::regprocedure[] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.request_school_number_transfer(text,jsonb,text), hon.cancel_school_number_transfer(text,uuid,integer),
+      hon.mark_school_number_transfer_filed(text,uuid,integer), hon.read_school_number_transfers(text),
+      hon.decide_school_number_transfer_from_hq(text,uuid,text,text,integer), hon.update_school_number_transfer_from_hq(text,uuid,text,text,integer),
+      hon.read_hq_school_number_transfers(text,text) TO hon_runtime;
+  END IF;
+END $$;

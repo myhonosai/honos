@@ -8528,3 +8528,30 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
   END IF;
 END $$;
 -- End Google review requests exact verification.
+-- School number transfers exact verification (0743): private forced-RLS table with its guard triggers and one-open
+-- indexes, seven runtime entry points, worker-only claim/record, private guard/JSON/audit helpers.
+DO $$ DECLARE f record; BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid='hon.school_number_transfers'::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+    OR has_table_privilege('hon_runtime','hon.school_number_transfers','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR (SELECT count(*) FROM pg_trigger t WHERE NOT t.tgisinternal AND t.tgenabled='O' AND t.tgname IN ('guarded','no_truncate')
+      AND t.tgrelid='hon.school_number_transfers'::regclass) <> 2
+    OR (SELECT count(*) FROM pg_indexes WHERE schemaname='hon' AND tablename='school_number_transfers'
+      AND indexname IN ('school_number_transfers_one_open','school_number_transfers_one_number')) <> 2
+    OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='school_number_transfers_connected' AND conrelid='hon.school_number_transfers'::regclass) THEN
+    RAISE EXCEPTION 'Unsafe school number transfer table posture'; END IF;
+  FOR f IN SELECT * FROM (VALUES
+    ('hon.request_school_number_transfer(text,jsonb,text)',true),('hon.cancel_school_number_transfer(text,uuid,integer)',true),
+    ('hon.mark_school_number_transfer_filed(text,uuid,integer)',true),('hon.read_school_number_transfers(text)',true),
+    ('hon.decide_school_number_transfer_from_hq(text,uuid,text,text,integer)',true),('hon.update_school_number_transfer_from_hq(text,uuid,text,text,integer)',true),
+    ('hon.read_hq_school_number_transfers(text,text)',true),('hon.claim_school_number_transfers(integer,integer)',false),
+    ('hon.record_school_number_transfer(uuid,uuid,text,text,text,text,text,integer)',false),('hon.guard_school_number_transfer()',false),
+    ('hon.audit_school_number_transfer(hon.school_number_transfers,uuid,text,text,jsonb)',false)) e(signature,runtime_allowed) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure AND p.prosecdef
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
+      OR has_function_privilege('hon_runtime',f.signature::regprocedure,'EXECUTE') IS DISTINCT FROM f.runtime_allowed THEN
+      RAISE EXCEPTION 'Unsafe school number transfer function: %',f.signature; END IF;
+  END LOOP;
+  IF has_function_privilege('hon_runtime','hon.school_number_transfer_json(hon.school_number_transfers)','EXECUTE') THEN
+    RAISE EXCEPTION 'School number transfer helper runnable by runtime'; END IF;
+END $$;
+-- End school number transfers exact verification.

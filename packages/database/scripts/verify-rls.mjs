@@ -156,6 +156,7 @@ const expectedRlsTables = [
   'hq_voice_app',
   'hq_call_events',
   'school_number_orders',
+  'school_number_transfers',
   'school_a2p_registrations',
   'creative_provider_daily_limits',
   'creative_school_daily_caps',
