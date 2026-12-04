@@ -67,3 +67,10 @@ only send in blasts; a blast can go to one picked person via BL4).
   text, so a contact's token is never carried to another site.
 - Proofs: `test-email-ai-draft.mjs` (ED1), W18 in `test-website-ai-creative-credits.mjs`, the template lookup in
   `test-school-blast-pictures-integrity.mjs`, and the 0731 sections of 011.
+
+## Personal checkout button (after MT3, 0738)
+
+- A button whose link is a checkout page (`<site>/checkout/<publicId>`) shows "Personal link for each person". Ticking it
+  adds `?c={{contact}}`; unticking removes it; picking another checkout page keeps the choice. Frontend only
+  (`checkoutButtonPersonal` / `withPersonalCheckout` in `designer.tsx`); the blast body checks already accept the marker
+  (`stripCheckoutContactMarkers`) and the sender draws it as a button only on HON's own origin (0731).

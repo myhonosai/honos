@@ -8,7 +8,7 @@ export interface EmailDesignerCopy {
   headingField: string; textField: string; labelField: string; linkField: string; linkHint: string; linkBad: string;
   pickPicture: string; pickVideo: string; noPictures: string; noVideos: string; libraryDenied: string; libraryUnavailable: string; reading: string;
   missingPicture: string; missingVideo: string; videoNote: string;
-  useCheckout: string; noCheckouts: string; checkoutsDenied: string; checkoutsUnavailable: string;
+  useCheckout: string; personalLink: string; personalLinkHint: string; noCheckouts: string; checkoutsDenied: string; checkoutsUnavailable: string;
   subjectPreview: string; noSubject: string; previewNote: string;
   /** "Describe your email" (0731). {n} and {left} are filled in. */
   ai: {
@@ -31,6 +31,7 @@ const en: EmailDesignerCopy = {
   libraryUnavailable: 'The picture library isn’t available right now.', reading: 'Loading…',
   missingPicture: 'Choose a picture for this block.', missingVideo: 'Choose a video for this block.',
   videoNote: 'The email shows the video’s picture. Tapping it opens the video.',
+  personalLink: 'Personal link for each person', personalLinkHint: 'Fills in their name and email on the page and puts the order on their contact. People without an email get the plain link.',
   useCheckout: 'Use a checkout page', noCheckouts: 'No live checkout pages yet.', checkoutsDenied: 'You can’t see checkout pages.',
   checkoutsUnavailable: 'Checkout pages aren’t available right now.',
   subjectPreview: 'Subject', noSubject: '(no subject yet)', previewNote: 'Tags like {{first_name}} fill in for each person when it’s sent.',
@@ -63,6 +64,7 @@ const ko: EmailDesignerCopy = {
   libraryUnavailable: '지금은 사진 보관함을 쓸 수 없습니다.', reading: '불러오는 중…',
   missingPicture: '이 블록에 넣을 사진을 고르세요.', missingVideo: '이 블록에 넣을 동영상을 고르세요.',
   videoNote: '이메일에는 동영상 사진이 보이고, 누르면 동영상이 열립니다.',
+  personalLink: '받는 사람마다 개인 링크', personalLinkHint: '페이지에 이름과 이메일을 미리 채우고 주문을 해당 연락처에 연결합니다. 이메일이 없는 사람은 일반 링크를 받습니다.',
   useCheckout: '결제 페이지 사용', noCheckouts: '아직 공개된 결제 페이지가 없습니다.', checkoutsDenied: '결제 페이지를 볼 권한이 없습니다.',
   checkoutsUnavailable: '지금은 결제 페이지를 쓸 수 없습니다.',
   subjectPreview: '제목', noSubject: '(아직 제목 없음)', previewNote: '{{first_name}} 같은 태그는 보낼 때 사람마다 채워집니다.',
@@ -95,6 +97,7 @@ const es: EmailDesignerCopy = {
   libraryUnavailable: 'La biblioteca de fotos no está disponible ahora.', reading: 'Cargando…',
   missingPicture: 'Elige una foto para este bloque.', missingVideo: 'Elige un video para este bloque.',
   videoNote: 'El correo muestra la imagen del video. Al tocarla se abre el video.',
+  personalLink: 'Enlace personal para cada persona', personalLinkHint: 'Completa su nombre y correo en la página y vincula el pedido a su contacto. Quien no tenga correo recibe el enlace normal.',
   useCheckout: 'Usar una página de pago', noCheckouts: 'Aún no hay páginas de pago publicadas.', checkoutsDenied: 'No puedes ver las páginas de pago.',
   checkoutsUnavailable: 'Las páginas de pago no están disponibles ahora.',
   subjectPreview: 'Asunto', noSubject: '(sin asunto aún)', previewNote: 'Etiquetas como {{first_name}} se llenan para cada persona al enviar.',
