@@ -51,6 +51,17 @@ States: `REQUESTED → APPROVED → WORKING ⇄ WAITING → CONNECTED`; `REJECTE
 - Audit rows for every state change. Nothing is charged; the number's monthly price is Twilio's, billed to HON like a
   bought number.
 
+## API
+
+- Owner (`communication.sender.manage`, browser commands `communication.number_transfer.request|cancel|filed`):
+  `GET/POST /v1/organizations/:org/schools/:school/communications/numbers/transfers`,
+  `POST …/transfers/:id/cancel`, `POST …/transfers/:id/filed` (body `{ expectedVersion }`).
+- HQ: `GET /v1/hq/saas/school-number-transfers?status=`, `POST …/:id/decision` (`APPROVE`/`REJECT` + note),
+  `POST …/:id/update` (`FILED` + ticket, or `GIVE_UP` + reason).
+- Worker: `SchoolNumberTransferWorker` with `HON_SCHOOL_NUMBER_TRANSFER_INTERVAL_SECONDS` (60-3600) and the worker
+  database URL; same readiness as the purchase worker. Checks every 3 hours while waiting, 15 minutes after a retry.
+- The request text the owner sends Twilio Support is `schoolNumberTransferSupportText` in `@hon/contracts`.
+
 ## Not built
 
 - Connecting a school's own Twilio login (BYO account).
