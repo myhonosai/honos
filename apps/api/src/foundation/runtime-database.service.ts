@@ -830,6 +830,8 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       'SELECT hon.read_public_school_checkout($1) AS data',
       'SELECT hon.open_public_checkout_order($1,$2::jsonb,$3,$4::boolean) AS data',
       'SELECT hon.read_public_checkout_order($1,$2) AS data',
+      'SELECT hon.read_public_school_checkout_contact($1,$2) AS data',
+      'SELECT hon.open_public_checkout_order_contact($1,$2::jsonb,$3,$4::boolean,$5) AS data',
       'SELECT hon.resolve_school_media_link($1) AS data',
       'SELECT hon.resolve_school_video_poster($1) AS data',
       'SELECT hon.resolve_school_video_page($1) AS data',
@@ -1604,6 +1606,25 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
     const provisioned = result.rows[0]?.data;
     if (!provisioned) throw new Error('HON HQ tenant provisioning did not return a result.');
     return provisioned;
+  }
+
+  /** 0737: add a location to an existing organization. Authority and the expected-principal binding are decided in the database. */
+  async addSchoolLocationFromHq(command: { externalSubject: string; expectedPrincipalId: string; organizationId: string;
+    input: { schoolName: string; schoolSlug: string; timezone: string }; idempotencyKey: string; requestId: string; correlationId: string }): Promise<unknown> {
+    await this.assertRuntimePosture();
+    const client = await this.getPool().connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SET LOCAL statement_timeout='10s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
+      const result = await client.query<{ data: unknown }>('SELECT hon.add_school_location_from_hq_human($1,$2::uuid,$3::uuid,$4::jsonb,$5,$6::uuid,$7::uuid) AS data',
+        [command.externalSubject, command.expectedPrincipalId, command.organizationId, JSON.stringify(command.input), command.idempotencyKey, command.requestId, command.correlationId]);
+      await client.query('COMMIT');
+      if (result.rows.length !== 1) throw new Error('HON HQ location did not return a result.');
+      return result.rows[0]!.data;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally { client.release(); }
   }
 
   async readAiControlPlaneFromHq(externalSubject: string): Promise<AiControlPlaneSnapshot> {

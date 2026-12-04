@@ -8,6 +8,7 @@ import { HON_SCHOOL_CONTEXT_CHANGED_EVENT, HON_SESSION_INVALIDATED_EVENT } from 
 import { BlastError, blastApi, keepForRetry, type BlastApi, type BlastScope } from './http';
 import { MediaError, mediaApi, videoPageLink, type MediaApi } from '../school-media/http';
 import { CheckoutError, checkoutApi, type CheckoutApi } from '../school-checkout/http';
+import { personalCheckoutLink } from '../comms-kit/insert-links';
 import { NO_CONTACT_FILTERS, contactsApi, type ContactsApi } from '../people/contacts-http';
 import { PersonRecordError } from '../people/http';
 import { blastCopy, type BlastOutcomeKind } from './copy';
@@ -227,8 +228,9 @@ export function SchoolBlasts({ api = blastApi, media = mediaApi, checkout = chec
     if (lock !== 'NONE') return;
     setVideoPickerOpen((open) => { if (!open) setPictures(null); return !open; });
   }, [lock]);
-  const onInsertCheckoutLink = useCallback((publicId: string, start: number, end: number) => {
-    edit((d) => ({ ...d, body: insertLink(d.body, start, end, checkoutPageLink(globalThis.location.origin, publicId)).text })); setCheckoutPickerOpen(false);
+  const onInsertCheckoutLink = useCallback((publicId: string, start: number, end: number, personal = false) => {
+    const url = checkoutPageLink(globalThis.location.origin, publicId);
+    edit((d) => ({ ...d, body: insertLink(d.body, start, end, personal ? personalCheckoutLink(url) : url).text })); setCheckoutPickerOpen(false);
   }, [edit]);
   const onToggleCheckoutPicker = useCallback(() => {
     if (lock !== 'NONE') return;

@@ -277,6 +277,32 @@ describe('Texts > Send: composer (TE3a)', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('MT3: makes each personal checkout link for the picked contact, then sends that exact text', async () => {
+    const PID = 'ab'.repeat(24), token = 'Tk_-'.repeat(8);
+    const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(ok({ token, expiresAt: '2027-02-01T10:00:00.000Z' }))
+      .mockResolvedValueOnce(ok(msg({ content: `Sign up https://app.test/checkout/${PID}?c=${token}` }))).mockResolvedValueOnce(ok(msg({ lifecycle: 'QUEUED', version: 2 }), 200));
+    await findAndPick(ana); write(`Sign up https://app.test/checkout/${PID}?c={{contact}}`); confirm(); send(); await settle();
+    const [mint, create] = fetcher.mock.calls as unknown as [string, RequestInit][];
+    expect(mint![0]).toBe(`/api/v1/organizations/${scope.organizationId}/schools/${scope.schoolId}/contacts/${ana.personId}/checkout-link`);
+    expect(mint![1]).toMatchObject({ method: 'POST', credentials: 'same-origin', body: JSON.stringify({ publicId: PID }) });
+    expect((mint![1].headers as Record<string, string>)['X-Hon-Human-Command']).toBe('people.contact.checkout_link');
+    expect((mint![1].headers as Record<string, string>)['Idempotency-Key']).toBeUndefined();
+    expect(JSON.parse(String(create![1].body)).content).toBe(`Sign up https://app.test/checkout/${PID}?c=${token}`);
+    expect(text(render())).toContain('Queued to send to Ana Rivera by text.');
+  });
+
+  it('MT3: a contact with no email gets the plain link; a link that cannot be made sends nothing', async () => {
+    const PID = 'ab'.repeat(24);
+    const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(problem(400, 'CONTACT_NO_EMAIL'))
+      .mockResolvedValueOnce(ok(msg())).mockResolvedValueOnce(ok(msg({ lifecycle: 'QUEUED', version: 2 }), 200));
+    await findAndPick(ana); write(`Sign up https://app.test/checkout/${PID}?c={{contact}}`); confirm(); send(); await settle();
+    expect(JSON.parse(String((fetcher.mock.calls[1] as unknown as [string, RequestInit])[1].body)).content).toBe(`Sign up https://app.test/checkout/${PID}`);
+    fetcher.mockReset(); fetcher.mockResolvedValueOnce(problem(500));
+    write(`Sign up https://app.test/checkout/${PID}?c={{contact}}`); confirm(); send(); await settle();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(text(render())).toContain('The personal checkout link could not be made, so nothing was sent.');
+  });
+
   it('creates one draft then queues that exact draft, each with its own key, and says it is queued', async () => {
     const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(ok(msg())).mockResolvedValueOnce(ok(msg({ lifecycle: 'QUEUED', version: 2 }), 200));
     await findAndPick(ana);

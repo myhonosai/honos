@@ -40,7 +40,7 @@ export type SchoolBlastsViewProps = Readonly<{
   onInsertVideoLink?: ((linkToken: string, start: number, end: number) => void) | undefined;
   /** BL2: a Live checkout page's plain share link, for an email or a text. */
   checkouts?: CheckoutsRead; checkoutPickerOpen?: boolean; onToggleCheckoutPicker?: (() => void) | undefined;
-  onInsertCheckoutLink?: ((publicId: string, start: number, end: number) => void) | undefined;
+  onInsertCheckoutLink?: ((publicId: string, start: number, end: number, personal?: boolean) => void) | undefined;
   /** BL4 (0695): Contacts list filters and hand-picked people. */
   filterOptions?: FilterOptionsRead; onFilters?: ((patch: Partial<BlastFilterForm>) => void) | undefined; onClearFilters?: (() => void) | undefined;
   peopleQuery?: string; onPeopleQuery?: ((text: string) => void) | undefined; peopleSearch?: PeopleSearchRead;
@@ -151,16 +151,19 @@ function Videos({ p, c, draft, body }: { p: SchoolBlastsViewProps; c: BlastCopy;
 function Checkouts({ p, c, draft, body }: { p: SchoolBlastsViewProps; c: BlastCopy; draft: BlastDraft; body: React.RefObject<HTMLTextAreaElement | null> }): React.ReactElement {
   const read = p.checkouts ?? null;
   const at = (): [number, number] => [body.current?.selectionStart ?? draft.body.length, body.current?.selectionEnd ?? draft.body.length];
+  const [personal, setPersonal] = useState(false);
   return <div className={page.field} role="group" aria-label={c.checkoutTitle} data-testid="blast-checkouts">
     <span className={styles.tags}>{c.checkoutTitle}:
       <button type="button" className={styles.small} disabled={p.locked} aria-expanded={!!p.checkoutPickerOpen} onClick={() => p.onToggleCheckoutPicker?.()} data-action="checkouts">{c.insertCheckoutLink}</button></span>
     {p.checkoutPickerOpen ? read?.state === 'READY' ? read.pages.length
       ? <ul className={styles.picker} data-testid="blast-checkout-picker">{read.pages.map(l => <li key={l.pageId}>
         <button type="button" className={styles.pick} disabled={p.locked} onMouseDown={(e) => e.preventDefault()}
-          onClick={() => { const [s, e] = at(); p.onInsertCheckoutLink?.(l.publicId, s, e); }} data-pick-checkout={l.pageId}><span>{l.title}</span></button>
+          onClick={() => { const [s, e] = at(); p.onInsertCheckoutLink?.(l.publicId, s, e, personal); }} data-pick-checkout={l.pageId}><span>{l.title}</span></button>
       </li>)}</ul>
       : <p className={page.meta}>{c.noCheckouts}</p>
       : <p className={page.meta}>{read?.state === 'DENIED' ? c.checkoutsDenied : read?.state === 'UNAVAILABLE' ? c.checkoutsUnavailable : c.reading}</p> : null}
+    {p.checkoutPickerOpen && <label className={page.meta}><input type="checkbox" checked={personal} disabled={p.locked} data-insert-personal=""
+      onChange={e => setPersonal(e.target.checked)} /> {c.personalLink}<br /><span>{c.personalLinkHint}</span></label>}
     <span className={page.meta}>{c.checkoutHint}</span>
   </div>;
 }

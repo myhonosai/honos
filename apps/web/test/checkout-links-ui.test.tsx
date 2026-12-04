@@ -2,7 +2,7 @@ import React from 'react';
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, it, vi } from 'vitest';
-import { DEFAULT_CHECKOUT_GROUPS, PUBLIC_CHECKOUT_ORDER_KEY, verifyPublicCheckoutOutcome, verifyPublicCheckoutPage, verifySchoolCheckoutPages, type PublicCheckoutOutcome, type PublicCheckoutPage } from '@hon/contracts';
+import { DEFAULT_CHECKOUT_GROUPS, PUBLIC_CHECKOUT_ORDER_KEY, verifyPublicCheckoutContact, verifyPublicCheckoutOutcome, verifyPublicCheckoutPage, verifySchoolCheckoutPages, type PublicCheckoutOutcome, type PublicCheckoutPage } from '@hon/contracts';
 import { CHECKOUT_LINKS_COMMAND, checkoutApi } from '../src/components/school-checkout/http';
 import { SchoolCheckoutView, checkoutShareUrl, type SchoolCheckoutViewProps } from '../src/components/school-checkout/view';
 import { PublicCheckoutView, checkoutLanguage, draftOrder, draftTotal, emptyDraft, newOrderKey, optionPrice, publicCheckoutApi, signUpOptions,
@@ -104,7 +104,9 @@ it('reads the family page with no cookie and only for a well-formed link', async
 it('is a dynamic noindex public route in the route manifest that never reads a session', () => {
   const route = readFileSync('src/app/checkout/[publicId]/page.tsx', 'utf8');
   expect(route).toContain("export const dynamic = 'force-dynamic'"); expect(route).toContain('index: false'); expect(route).toContain("referrer: 'no-referrer'");
-  expect(route).not.toMatch(/requireVerifiedWebSession|cookies\(|searchParams/);
+  expect(route).not.toMatch(/requireVerifiedWebSession|cookies\(/);
+  // MT3 (0738): the only search value read is ?c, kept only when it has the exact personal token shape.
+  expect(route.match(/searchParams\)\.(\w+)/g)).toEqual(['searchParams).c']); expect(route).toContain('/^[A-Za-z0-9_-]{32}$/.test(c)');
   const manifest = JSON.parse(readFileSync('public/manus-routes.json', 'utf8'));
   expect(manifest.routes.filter((r: { path: string }) => r.path === '/checkout/:publicId')).toEqual([{ path: '/checkout/:publicId', title: 'Sign up' }]);
   const source = readFileSync('src/components/school-checkout/public-checkout.tsx', 'utf8');
@@ -198,4 +200,42 @@ it('sends each order step as cookie-less JSON to its own path and accepts only a
   stub(json({ result: 'UNAVAILABLE' }, 503)); expect(await publicCheckoutApi.step(PID, 'orders/status', body, signal())).toBe('UNAVAILABLE');
   expect(await publicCheckoutApi.step('nope', 'orders', body, signal())).toBe('UNAVAILABLE');
   expect(newOrderKey()).toMatch(PUBLIC_CHECKOUT_ORDER_KEY); expect(newOrderKey()).not.toBe(newOrderKey());
+});
+
+// MT3 (0738): a personal checkout link fills in the contact, shows only part of the email, and offers "Not you?".
+it('sends a personal order with no buyer, and still checks everything else', () => {
+  const page = payable();
+  const personal = draftOrder(page, filled(page, { buyer: { name: '', email: '', mobile: '' } }), true);
+  expect(personal).not.toHaveProperty('buyer');
+  expect(personal).toMatchObject({ optionKey: 'week', waiverAccepted: true, participants: [{ name: 'Ana Kim' }, { name: 'Ben Kim' }] });
+  expect(draftOrder(page, filled(page, { buyer: { name: '', email: '', mobile: '' } }))).toBe('needed');
+  expect(draftOrder(page, filled(page, { waiverAccepted: false }), true)).toBe('waiverNeeded');
+});
+
+it('shows "Paying as" with the hidden email and Not you? instead of the buyer fields', () => {
+  const page = payable();
+  const contact = verifyPublicCheckoutContact({ greeting: 'Ana R.', emailHint: 'a***@example.com' });
+  const html = renderToStaticMarkup(<PublicCheckoutView read={page} language="en" signUp={signUpProps(filled(page), { contact, onNotYou: noop })}/>);
+  expect(html).toContain('Paying as Ana R. (a***@example.com)'); expect(html).toContain('Not you?');
+  expect(html).not.toContain('jo@example.com'); expect(html).not.toContain('type="email"');
+  const plain = renderToStaticMarkup(<PublicCheckoutView read={page} language="en" signUp={signUpProps(filled(page))}/>);
+  expect(plain).not.toContain('Paying as'); expect(plain).toContain('type="email"');
+  expect(renderToStaticMarkup(<PublicCheckoutView read={page} language="ko" signUp={signUpProps(filled(page), { contact, onNotYou: noop })}/>)).toContain('본인이 아니신가요?');
+  expect(() => verifyPublicCheckoutContact({ greeting: 'Ana', emailHint: 'ana@example.com' })).toThrow();
+  expect(() => verifyPublicCheckoutContact({ greeting: '<b>', emailHint: 'a***@example.com' })).toThrow();
+});
+
+it('asks who a personal link is for by cookie-less POST, and treats anything else as the plain page', async () => {
+  const token = 'Ab_-'.repeat(8);
+  const f = stub(json({ data: { greeting: 'Ana R.', emailHint: 'a***@example.com' } }));
+  expect(await publicCheckoutApi.contact(PID, token, signal())).toEqual({ greeting: 'Ana R.', emailHint: 'a***@example.com' });
+  const [path, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+  expect(path).toBe(`/api/v1/public/checkout-pages/${PID}/contact`);
+  expect(init).toMatchObject({ method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', body: JSON.stringify({ token }) });
+  stub(json({ data: null })); expect(await publicCheckoutApi.contact(PID, token, signal())).toBeNull();
+  stub(json({ data: { greeting: 'Ana', emailHint: 'ana@example.com' } })); expect(await publicCheckoutApi.contact(PID, token, signal())).toBeNull();
+  stub(json({ result: 'RATE_LIMITED' }, 429)); expect(await publicCheckoutApi.contact(PID, token, signal())).toBeNull();
+  const none = stub(json({ data: null }));
+  expect(await publicCheckoutApi.contact(PID, 'short', signal())).toBeNull(); expect(await publicCheckoutApi.contact('nope', token, signal())).toBeNull();
+  expect(none).not.toHaveBeenCalled();
 });

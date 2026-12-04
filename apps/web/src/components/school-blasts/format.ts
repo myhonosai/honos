@@ -1,6 +1,7 @@
 import {
   SCHOOL_BLAST_LIMITS, validateSaveSchoolBlast, type SchoolBlastAudienceFilters, type SchoolBlastMembershipFilter, schoolBlastBodyMax, schoolBlastBodyOk, schoolBlastNameOk, schoolBlastMediaCount, schoolBlastPictureIds, schoolBlastPictureLine, schoolBlastVideoIds, schoolBlastVideoLine, schoolBlastTextOk, type SaveSchoolBlastInput, type SchoolBlast,
   type SchoolBlastAudienceGroup, type SchoolBlastChannel, type SchoolBlastMergeField, type SchoolCheckoutLinks, type SchoolCheckoutPages,
+  stripCheckoutContactMarkers,
 } from '@hon/contracts';
 
 /**
@@ -122,7 +123,7 @@ export function blastProblems(d: BlastDraft, ready?: ReadonlySet<string>, readyV
   if (d.channel === 'EMAIL' && (!schoolBlastTextOk(input.subject, 1, SCHOOL_BLAST_LIMITS.subject) || /[\n\r\t]/.test(input.subject ?? ''))) out.push('subject');
   const strayBraces = (t: string) => /(\{\{|\}\})/.test(t.replace(MERGE, ''));
   // 0653/0654: in an email, a whole line {{picture:<id>}} or {{video:<id>}} is media, not a stray tag.
-  const text = d.channel === 'EMAIL' ? withoutMediaLines(input.body) : input.body;
+  const text = stripCheckoutContactMarkers(d.channel === 'EMAIL' ? withoutMediaLines(input.body) : input.body);
   if (strayBraces(text) || (d.channel === 'EMAIL' && strayBraces(input.subject ?? ''))) out.push('mergeTag');
   else if (input.body.length > schoolBlastBodyMax(d.channel)) out.push('bodyLength');
   else if (d.channel === 'EMAIL' && schoolBlastMediaCount(input.body) > SCHOOL_BLAST_LIMITS.pictures) out.push('pictures');

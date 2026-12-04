@@ -187,11 +187,13 @@ function post(transport, step, body, headers = { 'content-type': 'application/js
 test('0627 transport: order steps are JSON POSTs of at most 8 KiB with their own per-client limits', async () => {
   const seen = [];
   const t = publicCheckoutTransport({ admit: (action) => { seen.push(action); return 0; } });
-  for (const step of ['orders', 'orders/pay', 'orders/status', 'orders/cancel']) {
+  for (const step of ['orders', 'orders/pay', 'orders/status', 'orders/cancel', 'contact']) {
     const r = await post(t, step, JSON.stringify({ key: KEY }));
     assert.equal(r.next, true, step); assert.deepEqual(r.parsed, { key: KEY }); assert.equal(r.headers['Cache-Control'], 'no-store');
   }
-  assert.deepEqual(seen, ['book', 'book', 'read', 'cancel']);
+  // MT3 (0738): the personal link read is a POST (the token never sits in an address) on the read limit.
+  assert.deepEqual(seen, ['book', 'book', 'read', 'cancel', 'read']);
+  for (const step of ['contact/x', 'orders/contact', 'contacts']) assert.equal((await post(t, step, '{}')).status, 400, step);
   assert.equal((await post(t, 'orders', JSON.stringify({ key: 'x'.repeat(9000) }))).status, 400);
   assert.equal((await post(t, 'orders', '{not json')).status, 400);
   assert.equal((await post(t, 'orders', '{}', { 'content-type': 'text/plain' })).status, 400);
@@ -210,12 +212,13 @@ test('0620 wiring: links route under its own guard without a key; public control
   const pub = fs.readFileSync(path.join(dir, 'public-school-checkout.ts'), 'utf8');
   assert.match(pub, /@Controller\('public\/checkout-pages'\)/);
   assert.doesNotMatch(pub, /UseGuards|application_fee|Idempotency|clientSecret|req\.cookies|organizationId/);
-  assert.deepEqual(pub.match(/@Post\('[^']+'\)/g), ["@Post(':publicId/orders')", "@Post(':publicId/orders/pay')", "@Post(':publicId/orders/status')", "@Post(':publicId/orders/cancel')"]);
+  assert.deepEqual(pub.match(/@Post\('[^']+'\)/g), ["@Post(':publicId/orders')", "@Post(':publicId/contact')", "@Post(':publicId/orders/pay')", "@Post(':publicId/orders/status')", "@Post(':publicId/orders/cancel')"]);
   assert.match(pub, /surface: 'HOSTED', returnUrl: back/);
   assert.match(fs.readFileSync(path.join(__dirname, '../src/main.ts'), 'utf8'), /app\.use\(publicCheckoutTransport\(\)\)/);
   const runtime = fs.readFileSync(path.join(__dirname, '../src/foundation/runtime-database.service.ts'), 'utf8');
   for (const call of ["'SELECT hon.read_public_school_checkout($1) AS data'", "'SELECT hon.open_public_checkout_order($1,$2::jsonb,$3,$4::boolean) AS data'",
-    "'SELECT hon.read_public_checkout_order($1,$2) AS data'"]) assert.ok(runtime.includes(call), call);
+    "'SELECT hon.read_public_checkout_order($1,$2) AS data'", "'SELECT hon.read_public_school_checkout_contact($1,$2) AS data'",
+    "'SELECT hon.open_public_checkout_order_contact($1,$2::jsonb,$3,$4::boolean,$5) AS data'"]) assert.ok(runtime.includes(call), call);
   assert.match(controller, /@Get\('public-orders'\)[\s\S]*?@UseGuards\(SchoolCheckoutOrdersReadHumanUiGuard\)/);
   const module = fs.readFileSync(path.join(__dirname, '../src/app.module.ts'), 'utf8');
   for (const name of ['PublicSchoolCheckoutController', 'PublicSchoolCheckoutService', 'SchoolCheckoutLinksHumanUiGuard']) assert.match(module, new RegExp(name));

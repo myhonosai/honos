@@ -23,7 +23,7 @@ export interface BlastCopy {
   picturesTitle: string; insertPicture: string; picturesHint: string; noPictures: string; picturesDenied: string; picturesUnavailable: string;
   pictureMissing: string; removePicture: string; pictureMarker: string;
   videosTitle: string; insertVideo: string; insertVideoLink: string; videosHint: string; videoLinkHint: string; noVideos: string; videoMissing: string; videoMarker: string;
-  checkoutTitle: string; insertCheckoutLink: string; checkoutHint: string; noCheckouts: string; checkoutsDenied: string; checkoutsUnavailable: string;
+  checkoutTitle: string; insertCheckoutLink: string; checkoutHint: string; personalLink: string; personalLinkHint: string; noCheckouts: string; checkoutsDenied: string; checkoutsUnavailable: string;
   saveDraft: string; close: string; problems: Record<BlastProblem, string>;
   previewTitle: string; preview: string; matched: (n: number) => string; outcomes: Record<SchoolBlastOutcome, string>; sample: (name: string) => string; nobody: string;
   savedFirst: string; sendTitle: string; sendNow: string; schedule: string; scheduleAt: string; scheduleHint: string; scheduleBad: string;
@@ -72,6 +72,7 @@ const en: BlastCopy = {
   noVideos: 'No ready videos yet. Upload one in Marketing > Pictures for emails and wait until it has finished preparing.',
   videoMissing: 'This video is no longer ready in your library. Remove it.', videoMarker: '[Video]',
   checkoutTitle: 'Checkout pages', insertCheckoutLink: 'Insert checkout link',
+  personalLink: 'Personal link for each person', personalLinkHint: 'Fills in their name and email on the page and puts the order on their contact. People without an email get the plain link.',
   checkoutHint: 'Adds the link to one of your Live checkout pages where your cursor is. If the page is no longer Live when someone opens it, they see that it isn’t available.',
   noCheckouts: 'No Live checkout pages yet. Publish one in Payments > Checkout Pages.',
   checkoutsDenied: 'You can’t see this school’s checkout pages. Ask the owner for access to Checkout pages.', checkoutsUnavailable: 'Checkout pages could not be read right now.',
@@ -144,6 +145,7 @@ const ko: BlastCopy = {
   noVideos: '준비된 동영상이 아직 없습니다. 마케팅 > 이메일용 사진에서 올리고 준비가 끝날 때까지 기다리세요.',
   videoMissing: '이 동영상은 보관함에서 더 이상 준비된 상태가 아닙니다. 빼 주세요.', videoMarker: '[동영상]',
   checkoutTitle: '결제 페이지', insertCheckoutLink: '결제 링크 넣기',
+  personalLink: '받는 사람마다 개인 링크', personalLinkHint: '페이지에 이름과 이메일을 미리 채우고 주문을 해당 연락처에 연결합니다. 이메일이 없는 사람은 일반 링크를 받습니다.',
   checkoutHint: '공개 중인 결제 페이지의 링크를 커서 위치에 넣습니다. 받는 사람이 열 때 페이지가 공개 중이 아니면 이용할 수 없다고 표시됩니다.',
   noCheckouts: '공개 중인 결제 페이지가 아직 없습니다. 결제 > 결제 페이지에서 공개하세요.',
   checkoutsDenied: '이 학교의 결제 페이지를 볼 수 없습니다. 원장에게 결제 페이지 권한을 요청하세요.', checkoutsUnavailable: '지금은 결제 페이지를 읽을 수 없습니다.',
@@ -216,6 +218,7 @@ const es: BlastCopy = {
   noVideos: 'Aún no hay videos listos. Sube uno en Marketing > Imágenes para correos y espera a que termine de prepararse.',
   videoMissing: 'Este video ya no está listo en tu biblioteca. Quítalo.', videoMarker: '[Video]',
   checkoutTitle: 'Páginas de pago', insertCheckoutLink: 'Insertar enlace de pago',
+  personalLink: 'Enlace personal para cada persona', personalLinkHint: 'Completa su nombre y correo en la página y vincula el pedido a su contacto. Quien no tenga correo recibe el enlace normal.',
   checkoutHint: 'Agrega el enlace a una de tus páginas de pago publicadas donde está el cursor. Si la página ya no está publicada cuando alguien la abre, verá que no está disponible.',
   noCheckouts: 'Aún no hay páginas de pago publicadas. Publica una en Pagos > Páginas de pago.',
   checkoutsDenied: 'No puedes ver las páginas de pago de esta escuela. Pide acceso a Páginas de pago al dueño.', checkoutsUnavailable: 'No se pudieron leer las páginas de pago en este momento.',

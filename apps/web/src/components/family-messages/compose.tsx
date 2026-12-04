@@ -1,7 +1,7 @@
 'use client';
 import React, { useEffect, useRef, useState, type FormEvent } from 'react';
 import { PersonRecordError, peopleApi, type PersonSummary } from '../people/http';
-import { COMPOSE_MAX, COMPOSE_SUBJECT_MAX, ComposeRefusal, composeOk, createDraft, loadContactMergeValues, queueDraft, type ComposeChannel, type ComposeDraft, type ComposeScope } from './compose-http';
+import { COMPOSE_MAX, COMPOSE_SUBJECT_MAX, ComposeRefusal, composeOk, createDraft, loadContactMergeValues, personalizeCheckoutLinks, queueDraft, type ComposeChannel, type ComposeDraft, type ComposeScope } from './compose-http';
 import s from '../comms-kit/comms.module.css';
 import { CONTACT_TAG_KEYS, MERGE_TAGS, emptyContactTags, fillMergeTags, insertAt, mergeTagsIn, unknownMergeTags } from '../comms-kit/merge-tags';
 import type { SchoolContactMergeValues } from '@hon/contracts';
@@ -11,7 +11,7 @@ import { InsertLinks } from '../comms-kit/insert-links';
 import { insertLink } from '../school-blasts/format';
 
 type Step = Readonly<{ kind: 'create'; key: string } | { kind: 'queue'; draft: ComposeDraft; key: string }>;
-type Outcome = 'QUEUED' | 'CONSENT' | 'ACCESS' | 'INVALID' | 'CONFLICT' | 'NOT_DRAFT' | 'UNCERTAIN';
+type Outcome = 'QUEUED' | 'CONSENT' | 'ACCESS' | 'INVALID' | 'CONFLICT' | 'NOT_DRAFT' | 'LINK' | 'UNCERTAIN';
 /** MT2: the picked contact's merge tag values, read only once the message uses one of those tags. */
 type ContactValues = Readonly<{ personId: string; state: 'LOADING' | 'FAILED' } | { personId: string; state: 'READY'; values: SchoolContactMergeValues }>;
 type Search = Readonly<{ state: 'IDLE' | 'LOADING' | 'DENIED' | 'UNAVAILABLE' } | { state: 'READY'; items: readonly PersonSummary[] }>;
@@ -57,7 +57,9 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
   // An email's subject takes the same merge tags as its body and is checked the same way.
   const email = channel === 'EMAIL';
   const tagged = email ? `${subject}\n${content}` : content;
-  const unknownTags = unknownMergeTags(tagged);
+  // MT3: a personal checkout link belongs in the message, never in the subject.
+  const unknownTags = [...unknownMergeTags(tagged), ...(email && subject.includes('{{contact}}') ? ['{{contact}}'] : [])];
+  const personalLinks = content.includes('?c={{contact}}');
   const valuesFor = person && contactValues?.personId === person.personId && contactValues.state === 'READY' ? contactValues.values : null;
   // MT2: the contact tags fill only once this contact's values are read; until then (or if the read failed) they are refused, never sent empty.
   const unfillable = mergeTagsIn(tagged, [...(schoolName?.trim() ? ['staff_name'] as const : ['staff_name', 'school_name'] as const), ...(valuesFor ? [] : CONTACT_TAG_KEYS)]);
@@ -120,6 +122,9 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
     try {
       retained.current = step; retainedText.current = text; retainedSubject.current = line;
       if (step.kind === 'create') {
+        // MT3: each personal checkout link gets this person's own token first; the text with the tokens is what is kept for a retry.
+        const personal = await personalizeCheckoutLinks(scope, to.personId, text);
+        if (personal !== text) { text = personal; retainedText.current = personal; }
         const draft = await createDraft(scope, to.personId, via, text, step.key, line);
         step = { kind: 'queue', draft, key: crypto.randomUUID() }; retained.current = step;
       }
@@ -192,6 +197,7 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
           : <p className={s.flash} data-tone="bad" role="alert">{person && usesContactTags && contactValues?.personId === person.personId && contactValues.state === 'FAILED'
             ? `${person.givenName}’s details could not be loaded for ${unfillable.join(', ')}. Edit the message to try again, or remove those tags.`
             : `This tag can't be filled in here: ${unfillable.join(', ')}. Remove it or type the words.`}</p>)}
+        {personalLinks && person && <p className={s.muted} data-personal-link="">{`The checkout link is made for ${person.givenName} when you send: it fills in their name and email on the page and puts the order on their contact. Without an email on file they get the plain link.`}</p>}
         {emptyTags.length > 0 && person && <p className={s.muted} data-empty-tags="">{`${MERGE_TAGS.filter(tag => emptyTags.includes(tag.key)).map(tag => tag.label).join(', ')} ${emptyTags.length === 1 ? 'is' : 'are'} empty for ${person.givenName}, so ${emptyTags.length === 1 ? 'it is' : 'they are'} left out. Check the preview.`}</p>}
         {person ? <label className={s.check}><input type="checkbox" name="confirmCompose" checked={confirmed} disabled={!ready} onChange={event => { if (!active.current && ready) setConfirmed(event.target.checked); }} />
           {` Send this to ${who} by ${CHANNEL[channel].toLowerCase()}`}</label>
@@ -204,6 +210,7 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
         {outcome === 'ACCESS' && <p className={s.flash} data-tone="bad" role="alert">Not available for your role: you need permission to send messages at this school.</p>}
         {outcome === 'INVALID' && <p className={s.flash} data-tone="bad" role="alert">That message could not be sent. Check the contact and the message, then try again.</p>}
         {outcome === 'CONFLICT' && <p className={s.flash} data-tone="bad" role="alert">This message changed before it was sent. Write it again.</p>}
+        {outcome === 'LINK' && <p className={s.flash} data-tone="bad" role="alert">The personal checkout link could not be made, so nothing was sent. Try again, or insert the plain checkout link.</p>}
         {outcome === 'NOT_DRAFT' && <p className={s.flash} data-tone="bad" role="alert">This message is no longer a draft. It may already have been queued, so check this person's messages before writing it again.</p>}
         {outcome === 'UNCERTAIN' && <div className={s.flash} data-tone="bad" role="alert"><p>Not sure it went through. It may already be on its way, so the message is locked. Retry sends the same message again without a duplicate.</p>
           <p className={s.actions}><button type="button" className={s.button} disabled={busy} onClick={retry}>Retry the same message</button>

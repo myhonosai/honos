@@ -5,6 +5,7 @@
  * recipient (origin CAMPAIGN). Spec: docs/architecture/SCHOOL_BLASTS.md. validateSaveSchoolBlast mirrors the 0621 checks.
  */
 
+import { stripCheckoutContactMarkers } from './public-checkout.js';
 export const SCHOOL_BLAST_CHANNELS = ['EMAIL', 'SMS'] as const;
 export type SchoolBlastChannel = typeof SCHOOL_BLAST_CHANNELS[number];
 export const SCHOOL_BLAST_AUDIENCE_GROUPS = ['ACTIVE_STUDENTS', 'PROSPECTS', 'TRIAL', 'FORMER_STUDENTS', 'ALL_CONTACTS'] as const;
@@ -99,7 +100,7 @@ const oneOf = <T extends string>(v: unknown, allowed: readonly T[]): T => { if (
 /** Plain text: trimmed, min..max characters, no control characters except tab and line breaks, every {{...}} a merge tag. */
 const EDGE_SPACE = /^[ \t\n\r]|[ \t\n\r]$/;
 export function schoolBlastTextOk(v: unknown, min: number, max: number): v is string {
-  return typeof v === 'string' && !EDGE_SPACE.test(v) && v.length >= min && v.length <= max && !CONTROL.test(v) && !/(\{\{|\}\})/.test(v.replace(ALLOWED, ''));
+  return typeof v === 'string' && !EDGE_SPACE.test(v) && v.length >= min && v.length <= max && !CONTROL.test(v) && !/(\{\{|\}\})/.test(stripCheckoutContactMarkers(v).replace(ALLOWED, ''));
 }
 /**
  * 0653: an email body may hold up to 10 picture lines, each a whole line {{picture:<assetId>}} (lower-case id). For the plain

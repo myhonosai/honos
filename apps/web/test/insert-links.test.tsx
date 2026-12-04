@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import type { SchoolCheckoutLinks, SchoolCheckoutPages, SchoolMediaLibrary } from '@hon/contracts';
-import { InsertLinks, InsertPicker, readInsertChoices, videoChoices, type InsertApis } from '../src/components/comms-kit/insert-links';
+import { InsertLinks, InsertPicker, PERSONAL_COPY, personalCheckoutLink, readInsertChoices, videoChoices, type InsertApis } from '../src/components/comms-kit/insert-links';
 import { MediaError } from '../src/components/school-media/http';
 import { CheckoutError } from '../src/components/school-checkout/http';
-import { insertLink } from '../src/components/school-blasts/format';
+import { blastProblems, insertLink, newBlastDraft } from '../src/components/school-blasts/format';
 
 // MT1: Insert video link and Insert checkout link in one-person texts and emails and in templates (frontend only).
 const id = (n: string) => `${n.repeat(8)}-${n.repeat(4)}-4${n.repeat(3)}-8${n.repeat(3)}-${n.repeat(12)}`;
@@ -75,6 +75,31 @@ describe('insert picker', () => {
     };
     find(tree)!.props.onClick();
     expect(onPick).toHaveBeenCalledWith('https://x.test/checkout/f');
+  });
+  it('offers a personal checkout link (MT3) that adds the contact marker, and never for videos', () => {
+    const read = { state: 'READY', choices: [{ id: id('c'), title: 'Trial week', url: `https://x.test/checkout/${publicId}` }] } as const;
+    expect(personalCheckoutLink(`https://x.test/checkout/${publicId}`)).toBe(`https://x.test/checkout/${publicId}?c={{contact}}`);
+    expect(renderToStaticMarkup(<InsertPicker kind="CHECKOUT" read={read} onPick={() => {}} onPersonal={() => {}} />)).toContain(PERSONAL_COPY.label);
+    expect(renderToStaticMarkup(<InsertPicker kind="VIDEO" read={{ state: 'READY', choices: [] }} onPick={() => {}} onPersonal={() => {}} />)).not.toContain(PERSONAL_COPY.label);
+    const onPick = vi.fn();
+    const tree = InsertPicker({ kind: 'CHECKOUT', read, onPick, personal: true, onPersonal: () => {} });
+    const find = (node: unknown, key: string): React.ReactElement<Record<string, any>> | undefined => {
+      if (Array.isArray(node)) { for (const n of node) { const f = find(n, key); if (f) return f; } return undefined; }
+      if (!React.isValidElement(node)) return undefined;
+      const e = node as React.ReactElement<Record<string, any>>;
+      return e.props[key] !== undefined ? e : find(e.props.children, key);
+    };
+    expect(find(tree, 'data-insert-personal')!.props.checked).toBe(true);
+    find(tree, 'data-insert-choice')!.props.onClick();
+    expect(onPick).toHaveBeenCalledWith(`https://x.test/checkout/${publicId}?c={{contact}}`);
+  });
+  it('lets a blast carry up to three personal checkout links but not a stray {{contact}}', () => {
+    const link = `https://x.test/checkout/${publicId}?c={{contact}}`;
+    const draft = (body: string) => ({ ...newBlastDraft('SMS'), name: 'Camp', body });
+    expect(blastProblems(draft(`Sign up: ${link}`))).not.toContain('mergeTag');
+    expect(blastProblems(draft(`${link} ${link} ${link}`))).not.toContain('mergeTag');
+    expect(blastProblems(draft(`${link} ${link} ${link} ${link}`))).toContain('mergeTag');
+    expect(blastProblems(draft('Hi {{contact}}'))).toContain('mergeTag');
   });
   it('shows both Insert buttons, closed, until one is pressed', () => {
     const html = renderToStaticMarkup(<InsertLinks scope={scope} onInsert={() => {}} apis={apis()} />);
