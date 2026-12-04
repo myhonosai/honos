@@ -62,5 +62,8 @@ only send in blasts; a blast can go to one picked person via BL4).
   `emailDesignLines` (email-pictures.ts) marks line i as design only when template line i is a heading, button or divider,
   and gives up (plain text) when a tag-free line differs or the line counts differ. So a filled merge value (a stored name
   such as "[Pay](https://...)") or outside text on its own line can never become a styled button or heading.
+  A button whose saved link holds a merge tag stays plain text, except the MT3 personal checkout marker
+  `<HON_PUBLIC_ORIGIN>/checkout/<publicId>?c={{contact}}` on HON's own site; the same marker on any other host stays plain
+  text, so a contact's token is never carried to another site.
 - Proofs: `test-email-ai-draft.mjs` (ED1), W18 in `test-website-ai-creative-credits.mjs`, the template lookup in
   `test-school-blast-pictures-integrity.mjs`, and the 0731 sections of 011.

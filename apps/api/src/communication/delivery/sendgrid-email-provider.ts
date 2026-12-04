@@ -76,9 +76,10 @@ export class SendGridEmailProvider implements CommunicationProviderAdapter {
     // the lines its saved body has as design lines; every other school email stays plain text, and a filled merge value or
     // outside text on a line of its own never becomes a styled button).
     let content: { type: string; value: string }[] = [{ type: 'text/plain', value: request.content }];
-    const designLines = hq ? new Set<number>() : emailDesignLines(request.content, request.designTemplate);
+    const publicOrigin = hq ? null : pictureOrigin(this.environment().HON_PUBLIC_ORIGIN);
+    const designLines = hq ? new Set<number>() : emailDesignLines(request.content, request.designTemplate, publicOrigin);
     if (!hq && (request.pictures || designLines.size > 0)) {
-      const origin = pictureOrigin(this.environment().HON_PUBLIC_ORIGIN);
+      const origin = publicOrigin;
       if (!origin) throw new CommunicationProviderError('RETRYABLE', 'PROVIDER_FAILED', 900);
       const parts = renderEmailWithPictures(request.content, request.pictures ?? [], origin, designLines);
       content = [{ type: 'text/plain', value: parts.text }, { type: 'text/html', value: parts.html }];

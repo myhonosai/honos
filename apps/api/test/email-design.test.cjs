@@ -95,8 +95,13 @@ test('0731: only lines the saved blast body has as design lines are drawn; a fil
   assert.equal(emailDesignLines('[Hi Ada](https://dojo.example/b)', '[Hi {{first_name}}](https://dojo.example/b)').size, 1);
   // MT3 personal checkout links: the ?c={{contact}} marker on a HON checkout link stays a button, filled or dropped.
   const pid = 'a1'.repeat(24), token = 'Ab_-'.repeat(8);
-  assert.equal(emailDesignLines(`[Pay](https://app.example.test/checkout/${pid}?c=${token})`, `[Pay](https://app.example.test/checkout/${pid}?c={{contact}})`).size, 1);
-  assert.equal(emailDesignLines(`[Pay](https://app.example.test/checkout/${pid})`, `[Pay](https://app.example.test/checkout/${pid}?c={{contact}})`).size, 1);
+  assert.equal(emailDesignLines(`[Pay](${ORIGIN}/checkout/${pid}?c=${token})`, `[Pay](${ORIGIN}/checkout/${pid}?c={{contact}})`, ORIGIN).size, 1);
+  assert.equal(emailDesignLines(`[Pay](${ORIGIN}/checkout/${pid})`, `[Pay](${ORIGIN}/checkout/${pid}?c={{contact}})`, ORIGIN).size, 1);
+  // Only on HON's own site: the marker on any other host (or with no known origin) stays plain text, so a contact's token
+  // is never carried to another site by a button.
+  assert.equal(emailDesignLines(`[Pay](https://evil.example/checkout/${pid}?c=${token})`, `[Pay](https://evil.example/checkout/${pid}?c={{contact}})`, ORIGIN).size, 0);
+  assert.equal(emailDesignLines(`[Pay](${ORIGIN}.evil.example/checkout/${pid}?c=${token})`, `[Pay](${ORIGIN}.evil.example/checkout/${pid}?c={{contact}})`, ORIGIN).size, 0);
+  assert.equal(emailDesignLines(`[Pay](${ORIGIN}/checkout/${pid}?c=${token})`, `[Pay](${ORIGIN}/checkout/${pid}?c={{contact}})`).size, 0);
   assert.equal(emailDesignLines(`[Pay](https://evil.example/?c=x)`, `[Pay](https://evil.example/?c={{contact}}&x={{first_name}})`).size, 0);
   // A personal checkout link written in a paragraph becomes a link with its token kept.
   assert.ok(renderEmailWithPictures(`See ${ORIGIN}/checkout/${pid}?c=${token} soon`, [], ORIGIN).html.includes(`href="${ORIGIN}/checkout/${pid}?c=${token}"`));

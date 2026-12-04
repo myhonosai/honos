@@ -62,8 +62,9 @@ const escapeHtml = (text: string) => text.replace(/[&<>"']/g, c => ({ '&': '&amp
  * the email is line i of the template; when a line written without tags differs, the lines no longer match and nothing is
  * drawn as design. A filled value (a stored name such as "[Pay](https://...)") therefore never becomes a button.
  */
-export function emailDesignLines(content: string, template: string | null | undefined): ReadonlySet<number> {
+export function emailDesignLines(content: string, template: string | null | undefined, origin?: string | null): ReadonlySet<number> {
   if (typeof template !== 'string') return new Set();
+  const marker = origin ? new RegExp(`\\]\\(${origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/checkout/[a-f0-9]{48}\\?c=\\{\\{contact\\}\\}\\)$`) : null;
   const mail = content.replace(/\r\n?/g, '\n').split('\n'), saved = template.replace(/\r\n?/g, '\n').split('\n');
   if (mail.length !== saved.length) return new Set();
   const lines = new Set<number>();
@@ -71,8 +72,8 @@ export function emailDesignLines(content: string, template: string | null | unde
     if (!saved[i]!.includes('{{') && saved[i] !== mail[i]) return new Set();
     // A button whose saved link holds a merge tag is not drawn: a filled value must never choose where a button goes.
     // The one exception is the personal checkout marker (MT3): /checkout/<publicId>?c={{contact}}, filled by the database
-    // with that contact's token (or dropped), which keeps the button on HON's own checkout page.
-    const link = saved[i]!.replace(/\/checkout\/[a-f0-9]{48}\?c=\{\{contact\}\}\)$/, '/checkout/)');
+    // with that contact's token (or dropped), and only on HON's own site (origin), so a token never goes to another host.
+    const link = marker ? saved[i]!.replace(marker, '](/checkout/)') : saved[i]!;
     if (isEmailDesignLine(saved[i]!) && !/\]\([^)]*\{\{/.test(link)) lines.add(i);
   }
   return lines;
