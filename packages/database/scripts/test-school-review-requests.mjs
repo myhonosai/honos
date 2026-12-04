@@ -1,5 +1,5 @@
 /**
- * Google review requests (0739) through the real API service and the restricted runtime role on a fresh disposable AI-0
+ * Google review requests (0739, tightened by 0740) through the real API service and the restricted runtime role on a fresh disposable AI-0
  * fixture. Nothing leaves the machine: requests only become queued messages, and fetch is refused. Synthetic names only.
  */
 import assert from 'node:assert/strict';
@@ -144,12 +144,24 @@ try {
   assert.equal(view0.settings.channel, 'SMS_THEN_EMAIL'); assert.equal(view0.sendEnabled, false); assert.deepEqual([view0.ready, view0.recent], [[], []]);
   for (const bad of [settingsInput({ reviewLink: 'https://evil.example/r' }), settingsInput({ reviewLink: 'http://g.page/r/x' }), settingsInput({ smsText: 'No link here [First name]' }),
     settingsInput({ smsText: 'Hi [Name] [Review link]' }), settingsInput({ smsText: 'x'.repeat(310) + ' [Review link]' }), settingsInput({ emailSubject: 'Review [Review link]' }),
-    settingsInput({ afterClasses: 15 }), settingsInput({ channel: 'PUSH' }), { ...settingsInput(), extra: 1 }]) {
+    settingsInput({ afterClasses: 15 }), settingsInput({ channel: 'PUSH' }), { ...settingsInput(), extra: 1 },
+    // 0740: no more than three of each placeholder; only Google review or Maps links (never the google.com/url redirector).
+    settingsInput({ smsText: '[Review link] [Review link] [Review link] [Review link]' }), settingsInput({ emailBody: '[First name] '.repeat(4) + '[Review link]' }),
+    settingsInput({ reviewLink: 'https://www.google.com/url?q=https://evil.example/' }), settingsInput({ reviewLink: 'https://www.google.com/search?q=dojo' })]) {
     const r = await settle(service.saveSettings(ctx(a), bad));
     assert.deepEqual([httpStatus(r), code(r)], [400, 'REVIEW_REQUEST_INVALID'], JSON.stringify(bad).slice(0, 80));
   }
   for (const bad of [settingsInput({ reviewLink: 'https://evil.example/r' }), settingsInput({ smsText: 'Hi [Name] [Review link]' }), settingsInput({ emailBody: 'No link' }),
-    settingsInput({ afterClasses: 15 }), { ...settingsInput(), extra: 1 }]) await assert.rejects(direct(a, 'save_school_review_request_settings', bad), /REVIEW_REQUEST_INVALID/);
+    settingsInput({ afterClasses: 15 }), { ...settingsInput(), extra: 1 },
+    settingsInput({ smsText: '[Review link] [Review link] [Review link] [Review link]' }), settingsInput({ emailBody: '[First name] '.repeat(4) + '[Review link]' }),
+    settingsInput({ reviewLink: 'https://www.google.com/url?q=https://evil.example/' }), settingsInput({ reviewLink: 'https://google.com/url?q=x' })]) await assert.rejects(direct(a, 'save_school_review_request_settings', bad), /REVIEW_REQUEST_INVALID/);
+  // 0740: the longest template the database takes, filled with the longest link and name, still fits the queue's 4000 characters.
+  { const longest = (await row("SELECT hon.review_request_text_ok($1,2000) ok", ['[First name][Review link]'.repeat(3) + 'x'.repeat(2000 - 75)])).ok;
+    assert.equal(longest, true);
+    assert.equal((await row("SELECT hon.review_request_text_ok($1,2000) ok", ['[Review link]'.repeat(4)])).ok, false);
+    assert.ok(2000 + 3 * (300 - 13) + 3 * (60 - 12) <= 4000);
+    for (const ok of ['https://maps.app.goo.gl/Abc', 'https://www.google.com/maps/place/Dojo', 'https://google.com/maps?cid=1', 'https://search.google.com/local/writereview?placeid=x', LINK]) {
+      assert.equal((await row('SELECT hon.review_request_link_ok($1) ok', [ok])).ok, true, ok); } }
   for (const bad of [{ studentIds: [] }, { studentIds: ['A'.repeat(36)] }, { studentIds: [K(), 1] }]) await assert.rejects(direct(a, 'send_school_review_requests', bad), /REVIEW_REQUEST_INVALID/);
   await assert.rejects(direct(a, 'skip_school_review_request', { studentId: K(), more: 1 }), /REVIEW_REQUEST_INVALID/);
   const denied = await settle(service.saveSettings(ctx(inboxOnly), settingsInput()));
@@ -166,7 +178,7 @@ try {
   assert.deepEqual([httpStatus(stale), code(stale)], [409, 'REVIEW_REQUEST_VERSION_CONFLICT']);
   await assert.rejects(admin.query('DELETE FROM hon.school_review_request_settings WHERE school_id=$1', [a.school]), /REVIEW_REQUEST_RECORD_IMMUTABLE/);
   await assert.rejects(admin.query('UPDATE hon.school_review_request_settings SET sms_text=sms_text WHERE school_id=$1', [a.school]), /REVIEW_REQUEST_RECORD_IMMUTABLE/);
-  pass('settings: defaults (version 0, after promotion, text then email) until saved; nine bad shapes refused by the API and nine by the database itself; inbox-only staff refused with nothing written; version check; same key replays, a different body is refused; rows never deleted');
+  pass('settings: defaults (version 0, after promotion, text then email) until saved; thirteen bad shapes (the 0740 placeholder and link rules among them) refused by the API and nine by the database itself; inbox-only staff refused with nothing written; version check; same key replays, a different body is refused; rows never deleted');
 
   // 3. Ready to ask: promoted in the last 14 days, or crossed the class count in the last 14 days; the billing contact gets it.
   const kid = await student(a, 'Kidsynth', { parent: 'Parentsynth', promoted: [3] });

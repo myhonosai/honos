@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { SchoolReviewRequestsService, reviewRequestSendApproved } = require('../dist/marketing/social/school-review-requests.service.js');
 const {
-  fillReviewRequest, reviewRequestLinkOk, reviewRequestSubjectOk, reviewRequestTemplateOk, validateReviewRequestSendInput, validateReviewRequestSettingsInput,
+  REVIEW_REQUEST_MAX_PLACEHOLDERS, fillReviewRequest, reviewRequestLinkOk, reviewRequestSubjectOk, reviewRequestTemplateOk, validateReviewRequestSendInput, validateReviewRequestSettingsInput,
   validateReviewRequestSkipInput, verifyReviewRequestSendResult, verifyReviewRequestView,
 } = require('@hon/contracts');
 
@@ -58,6 +58,18 @@ test('templates, subject and link follow the database rules', () => {
   for (const ok of [LINK, 'https://search.google.com/local/writereview?placeid=ChIJ_abc', 'https://maps.app.goo.gl/AbC123', 'https://www.google.com/maps/place/x']) assert.equal(reviewRequestLinkOk(ok), true, ok);
   for (const bad of ['http://g.page/r/x', 'https://evil.example/r', 'https://g.page.evil.example/r', 'https://g.page/', 'https://g.page/r x', 'https://g.page/' + 'a'.repeat(300), 'javascript:alert(1)']) assert.equal(reviewRequestLinkOk(bad), false, bad);
   assert.equal(fillReviewRequest('Hi [First name] [First name]: [Review link]', 'Sam', LINK), `Hi Sam Sam: ${LINK}`);
+});
+
+test('0740: at most three of each placeholder, and only Google review or Maps links', () => {
+  assert.equal(REVIEW_REQUEST_MAX_PLACEHOLDERS, 3);
+  assert.equal(reviewRequestTemplateOk('[First name] [First name] [First name] [Review link] [Review link] [Review link]', 2000), true);
+  assert.equal(reviewRequestTemplateOk('[Review link] [Review link] [Review link] [Review link]', 2000), false);
+  assert.equal(reviewRequestTemplateOk('[First name] [First name] [First name] [First name] [Review link]', 2000), false);
+  // The longest filled body still fits the queue's 4000 characters: 2000 + 3 x (300 - 13) + 3 x (60 - 12).
+  assert.ok(2000 + 3 * (300 - '[Review link]'.length) + 3 * (60 - '[First name]'.length) <= 4000);
+  for (const ok of ['https://google.com/maps?cid=123', 'https://g.page/SyntheticDojo/review', 'https://search.google.com/local/reviews?placeid=x']) assert.equal(reviewRequestLinkOk(ok), true, ok);
+  for (const bad of ['https://www.google.com/url?q=https://evil.example/', 'https://google.com/url?q=x', 'https://www.google.com/search?q=dojo',
+    'https://search.google.com/search?q=x', 'https://www.google.com/mapsx', 'https://maps.app.goo.gl/']) assert.equal(reviewRequestLinkOk(bad), false, bad);
 });
 
 test('inputs are strict', () => {

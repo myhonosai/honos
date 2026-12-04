@@ -120,6 +120,10 @@ it('the settings form follows the same rules as the server', () => {
   expect(settingsValid({ ...good, smsText: 'No link here' })).toBe(false);
   expect(settingsValid({ ...good, emailBody: 'Hi [Name] [Review link]' })).toBe(false);
   expect(settingsValid({ ...good, reviewLink: 'http://g.page/x' })).toBe(false);
+  // 0740: only Google review or Maps links, and at most three of each placeholder.
+  expect(settingsValid({ ...good, reviewLink: 'https://www.google.com/url?q=https://evil.example/' })).toBe(false);
+  expect(settingsValid({ ...good, smsText: '[Review link] '.repeat(4).trim() })).toBe(false);
+  expect(settingsValid({ ...good, reviewLink: 'https://www.google.com/maps/place/Dojo' })).toBe(true);
   expect(settingsValid({ ...good, emailSubject: 'See [Review link]' })).toBe(false);
   const bad = render({ draft: { ...good, smsText: 'No link here' } });
   expect(bad).toContain('data-requests-invalid');
