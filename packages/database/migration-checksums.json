@@ -475,6 +475,7 @@
     "0734_school_google_reviews.sql": "47ae752c04216c92a454bb2071d81c67f965c859e1113e2aeb6e5adbe7d3ca0d",
     "0735_website_templates_v2.sql": "62e5f7ab777cc7f2ec6addad523488330a3d2ce1360b9c75d84c9deb1879845c",
     "0736_program_display_order.sql": "bfc7bee4435a2fefe592db11be4367c6bb47719eb1ebbf7c807fc29bcc59dcfd",
-    "0737_hq_school_locations.sql": "7e3839a34dda6b1f43cffb12118068cd3c6e17358045afccae47c0e9dd981b2c"
+    "0737_hq_school_locations.sql": "7e3839a34dda6b1f43cffb12118068cd3c6e17358045afccae47c0e9dd981b2c",
+    "0738_school_checkout_contact_links.sql": "53d3775e9cfe3cd9d505485a11d82d6f37e700ef97fa4bf9076dc9bdb4250833"
   }
 }

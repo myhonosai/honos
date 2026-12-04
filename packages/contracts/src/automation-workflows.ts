@@ -4,6 +4,7 @@
 // shared corpus through both. No expressions, code, SQL, URLs or tool calls; text is plain with closed {{merge_fields}}.
 // Saving a definition runs nothing: the engine (AU-2) turns workflows on.
 
+import { stripCheckoutContactMarkers } from './public-checkout.js';
 export const AUTOMATION_SCHEMA_VERSION = 1;
 export const AUTOMATION_CREATE_COMMAND = 'automation.workflow.create';
 export const AUTOMATION_SAVE_COMMAND = 'automation.workflow.save';
@@ -71,7 +72,7 @@ const length = (s: string): number => [...s].length;
 /** Plain text the server accepts: trimmed, min..max characters, no control characters except tab and line breaks, and every {{...}} a merge field. */
 export function automationTextOk(v: unknown, min: number, max: number, merge = true): v is string {
   if (typeof v !== 'string' || v !== v.trim() || length(v) < min || length(v) > max || CONTROL.test(v)) return false;
-  return !/(\{\{|\}\})/.test(merge ? v.replace(MERGE, '') : v);
+  return !/(\{\{|\}\})/.test(merge ? stripCheckoutContactMarkers(v).replace(MERGE, '') : v);
 }
 const TAG = /^[A-Za-z0-9](?:[A-Za-z0-9 _-]{0,38}[A-Za-z0-9])?$/;
 export const contactTagOk = (v: unknown): v is string => typeof v === 'string' && TAG.test(v);

@@ -1,3 +1,4 @@
+import { stripCheckoutContactMarkers } from './public-checkout.js';
 /**
  * School message templates (0586, Texts and Email pages piece TE2; docs/architecture/SCHOOL_TEXTS_AND_EMAIL_PAGES.md §3).
  * The Templates tab of the Texts and Email pages: saved texts and emails staff pick to fill the composer. Reading needs
@@ -57,7 +58,9 @@ function version(value: unknown, min: number): number {
 
 /** The written tags outside the closed list, as written (the editor refuses to save while any are left). */
 export function schoolTemplateUnknownTags(text: string): string[] {
-  return [...text.matchAll(TAG)].filter(m => !(SCHOOL_TEMPLATE_MERGE_TAGS as readonly string[]).includes(m[1]!.replace(/^[ \t\n]+|[ \t\n]+$/g, ''))).map(m => m[0]);
+  const stripped = stripCheckoutContactMarkers(text);
+  if (stripped === '{{') return ['{{contact}}'];
+  return [...stripped.matchAll(TAG)].filter(m => !(SCHOOL_TEMPLATE_MERGE_TAGS as readonly string[]).includes(m[1]!.replace(/^[ \t\n]+|[ \t\n]+$/g, ''))).map(m => m[0]);
 }
 export function schoolTemplateLineOk(value: unknown, max: number): value is string {
   return typeof value === 'string' && value.length >= 1 && size(value) <= max && value.trim() === value && !LINE_REFUSED.test(value)

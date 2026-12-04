@@ -3,7 +3,8 @@ import type { NextFunction, Request, Response } from 'express';
 import { raw } from 'express';
 import { configuredPublicOrigin } from '@hon/auth';
 import {
-  CHECKOUT_PUBLIC_ID, FAMILY_CHECKOUT_PAY_STATES, validatePublicCheckoutOrderInput, validatePublicCheckoutOrderKey, verifyPublicCheckoutOrder,
+  CHECKOUT_PUBLIC_ID, FAMILY_CHECKOUT_PAY_STATES, validateCheckoutContactToken, validatePublicCheckoutContactOrderInput, validatePublicCheckoutOrderInput,
+  verifyPublicCheckoutContact, type PublicCheckoutContact, validatePublicCheckoutOrderKey, verifyPublicCheckoutOrder,
   verifyPublicCheckoutOutcome, verifyPublicCheckoutPage,
   type FamilyCheckoutPayState, type PublicCheckoutOrder, type PublicCheckoutOutcome, type PublicCheckoutPage, type PublicCheckoutResult,
   type SchoolPayProviderCode,
@@ -16,13 +17,15 @@ import { parsePublicFormJson } from '../marketing/public-form-transport.js';
 const READ = 'SELECT hon.read_public_school_checkout($1) AS data';
 const OPEN = 'SELECT hon.open_public_checkout_order($1,$2::jsonb,$3,$4::boolean) AS data';
 const LATEST = 'SELECT hon.read_public_checkout_order($1,$2) AS data';
+const CONTACT = 'SELECT hon.read_public_school_checkout_contact($1,$2) AS data';
+const OPEN_CONTACT = 'SELECT hon.open_public_checkout_order_contact($1,$2::jsonb,$3,$4::boolean,$5) AS data';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PROVIDERS = ['STRIPE_CONNECT', 'SQUARE'] as const;
 const PAY_STATES = FAMILY_CHECKOUT_PAY_STATES.filter(s => s !== 'NONE');
 // 0627 open refusals, as the page names them.
 const OPEN_RESULTS: Record<string, PublicCheckoutResult> = {
   INVALID: 'INVALID', CHANGED: 'CHANGED', UNAVAILABLE: 'OPTION_UNAVAILABLE', FULL: 'FULL', WAIVER_REQUIRED: 'WAIVER_REQUIRED',
-  NOT_AVAILABLE: 'NOT_AVAILABLE', RATE_LIMITED: 'RATE_LIMITED',
+  NOT_AVAILABLE: 'NOT_AVAILABLE', RATE_LIMITED: 'RATE_LIMITED', CONTACT_LINK: 'CONTACT_LINK',
 };
 const refusal = (result: PublicCheckoutResult): PublicCheckoutOutcome => ({ result, order: null, payState: 'NONE', url: null, expiresAt: null });
 const unavailable = () => new ServiceUnavailableException({ result: 'UNAVAILABLE' }); // Never PostgreSQL, processor or payment detail.
@@ -50,17 +53,41 @@ export class PublicSchoolCheckoutService {
     } catch { throw unavailable(); }
   }
 
-  /** Places the order (an exact repeat under the same key returns it again) and opens its processor page when not free. */
-  async order(publicId: string, value: unknown): Promise<PublicCheckoutOutcome> {
-    const body = (value ?? {}) as { key?: unknown; order?: unknown };
+  /**
+   * MT3 (0738): who a personal link (?c=<token>) is for, partly hidden ("Ana R.", "a***@gmail.com"), or null for anything else
+   * (an unknown, expired or other page's token, or a contact no longer current), with no other difference.
+   */
+  async contact(publicId: string, value: unknown): Promise<PublicCheckoutContact | null> {
     if (!CHECKOUT_PUBLIC_ID.test(String(publicId)) || !value || typeof value !== 'object' || Array.isArray(value)
-      || Object.keys(value).length !== 2 || !Object.hasOwn(value, 'key') || !Object.hasOwn(value, 'order')) return refusal('INVALID');
-    let key: string, input;
-    try { key = validatePublicCheckoutOrderKey(body.key); input = validatePublicCheckoutOrderInput(body.order); } catch { return refusal('INVALID'); }
+      || Object.keys(value).join() !== 'token') return null;
+    let token: string;
+    try { token = validateCheckoutContactToken((value as { token: unknown }).token); } catch { return null; }
+    const raw = await this.call(CONTACT, [publicId, token]);
+    if (raw === null) return null;
+    try { return verifyPublicCheckoutContact(raw); } catch { throw unavailable(); }
+  }
+
+  /**
+   * Places the order (an exact repeat under the same key returns it again) and opens its processor page when not free.
+   * With a personal link token (0738) the form sends no buyer: the database takes the contact's name and email and ties the
+   * order to the contact; a token no longer good is CONTACT_LINK (the page then shows the plain form).
+   */
+  async order(publicId: string, value: unknown): Promise<PublicCheckoutOutcome> {
+    const body = (value ?? {}) as { key?: unknown; order?: unknown; contact?: unknown };
+    const keys = value && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value).sort().join() : '';
+    if (!CHECKOUT_PUBLIC_ID.test(String(publicId)) || (keys !== 'key,order' && keys !== 'contact,key,order')) return refusal('INVALID');
+    let key: string, input, token: string | null = null;
+    try {
+      key = validatePublicCheckoutOrderKey(body.key);
+      if (keys === 'contact,key,order') { token = validateCheckoutContactToken(body.contact); input = validatePublicCheckoutContactOrderInput(body.order); }
+      else input = validatePublicCheckoutOrderInput(body.order);
+    } catch { return refusal('INVALID'); }
     // Checked before anything is written, so a priced order is refused rather than left without a way to pay.
     const back = this.returnUrl(publicId);
     const provider = await this.provider(publicId);
-    const opened = await this.call(OPEN, [publicId, JSON.stringify(input), key, back !== null && provider !== null && this.once.supports(provider, 'HOSTED')]) as { result?: unknown; orderId?: unknown };
+    const canPay = back !== null && provider !== null && this.once.supports(provider, 'HOSTED');
+    const opened = (token === null ? await this.call(OPEN, [publicId, JSON.stringify(input), key, canPay])
+      : await this.call(OPEN_CONTACT, [publicId, JSON.stringify(input), key, canPay, token])) as { result?: unknown; orderId?: unknown };
     if (!opened || typeof opened !== 'object' || typeof opened.result !== 'string') throw unavailable();
     if (opened.result !== 'OPEN' && opened.result !== 'PAID') {
       const mapped = OPEN_RESULTS[opened.result];
@@ -193,6 +220,11 @@ export class PublicSchoolCheckoutController {
   @Header('Cache-Control', 'no-store')
   async order(@Param('publicId') publicId: string, @Body() body: unknown) { return { data: await this.checkout.order(publicId, body) }; }
 
+  @Post(':publicId/contact')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async contact(@Param('publicId') publicId: string, @Body() body: unknown) { return { data: await this.checkout.contact(publicId, body) }; }
+
   @Post(':publicId/orders/pay')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
@@ -209,7 +241,7 @@ export class PublicSchoolCheckoutController {
   async cancel(@Param('publicId') publicId: string, @Body() body: unknown) { return { data: await this.checkout.cancel(publicId, body) }; }
 }
 
-const POST_PATH = /^\/v1\/public\/checkout-pages\/[a-f0-9]{48}\/orders(?:\/(pay|status|cancel))?$/;
+const POST_PATH = /^\/v1\/public\/checkout-pages\/[a-f0-9]{48}\/(?:orders(?:\/(pay|status|cancel))?|(contact))$/;
 
 /**
  * Strict transport for /v1/public/checkout-pages: the GET page read with no query and no body; four POST order steps with
@@ -243,7 +275,7 @@ export function publicCheckoutTransport(clients: PublicClientLimit = sharedPubli
     const step = req.method === 'POST' ? POST_PATH.exec(req.path) : null;
     if (!step) { res.status(400).json({ result: 'INVALID' }); return; }
     if (++writes > 1200) { res.setHeader('Retry-After', '60'); res.status(429).json({ result: 'RATE_LIMITED' }); return; }
-    const action = step[1] === 'cancel' ? 'cancel' : step[1] === 'status' ? 'read' : 'book';
+    const action = step[1] === 'cancel' ? 'cancel' : step[1] === 'status' || step[2] === 'contact' ? 'read' : 'book';
     if (limited(clients.admit(action, req.headers['x-forwarded-for']), res)) return;
     if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(req.headers['content-type'] ?? '')
       || (req.headers['content-encoding'] !== undefined && req.headers['content-encoding'] !== 'identity')) { res.status(400).json({ result: 'INVALID' }); return; }

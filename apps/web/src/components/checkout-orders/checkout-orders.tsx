@@ -5,6 +5,7 @@ import { useSchoolShell } from '../school-shell/context';
 import { onShellPrivacyEvent } from '../school-shell/privacy';
 import { CheckoutOrdersAccessError, loadCheckoutOrders, loadPublicCheckoutOrders, money, ORDER_STATUS_LABEL } from './http';
 import s from '../comms-kit/comms.module.css';
+import { cardLink } from '../people/card-link';
 
 function when(value: string) { return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)); }
 function answerText(value: string | boolean) { return value === true ? 'Yes' : value === false ? 'No' : value; }
@@ -69,14 +70,16 @@ export function CheckoutOrders(): React.ReactElement {
     </section>}
     {items && <section className={s.panel} aria-label="Sign-ups from the page link" data-checkout-link-orders="">
       <h2>From the page link</h2>
-      <p className={s.muted}>People without a family account who signed up from a page's link. Their contact details are only what they typed.</p>
+      <p className={s.muted}>People without a family account who signed up from a page's link. Their contact details are what they typed, or, from a personal link in your text or email, the contact's own.</p>
       {linkError ? <div className={s.flash} data-tone="bad" role="alert"><p>{linkError}</p></div>
         : linkItems && (linkItems.length === 0 ? <p className={s.empty}>No sign-ups from a link yet.</p> : <ul className={s.rows}>
         {linkItems.map(order => <li key={order.orderId} data-order={order.status}>
           <div className={s.actions}><strong>{order.title}</strong>
             <span className={s.badge} data-tone={order.status === 'PAID' ? 'ok' : order.status === 'REVIEW' ? 'bad' : undefined}>{ORDER_STATUS_LABEL[order.status] ?? order.status}</span>
             <span>{money(order.amountMinor, order.currency)}</span>
-            <span className={s.muted}>{order.buyer.name} · {order.buyer.email}{order.buyer.mobile ? ` · ${order.buyer.mobile}` : ''} · {when(order.createdAt)}</span></div>
+            <span className={s.muted}>{order.buyer.name} · {order.buyer.email}{order.buyer.mobile ? ` · ${order.buyer.mobile}` : ''} · {when(order.createdAt)}</span>
+            {/* MT3 (0738): came through a personal link, so it is on that contact. */}
+            {order.personId && <a href={cardLink(order.personId)} data-order-contact={order.personId}>Open contact</a>}</div>
           <ul>{order.participants.map((p, i) => <li key={i}>{p.name}
             {Object.keys(p.answers).length > 0 && <span className={s.muted}> · {Object.entries(p.answers).map(([k, v]) => `${k}: ${answerText(v)}`).join(' · ')}</span>}</li>)}</ul>
           {(order.addOnKeys.length > 0 || order.waiverAccepted) && <p className={s.muted}>

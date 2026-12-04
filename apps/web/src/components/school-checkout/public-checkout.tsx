@@ -1,8 +1,8 @@
 'use client';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  CHECKOUT_PUBLIC_ID, PUBLIC_CHECKOUT_ORDER_KEY, publicCheckoutNameOk, verifyPublicCheckoutOutcome, verifyPublicCheckoutPage,
-  type CheckoutText, type FamilyCheckoutAnswer, type PublicCheckoutOption, type PublicCheckoutOrderInput, type PublicCheckoutOutcome, type PublicCheckoutPage,
+  CHECKOUT_CONTACT_TOKEN, CHECKOUT_PUBLIC_ID, PUBLIC_CHECKOUT_ORDER_KEY, publicCheckoutNameOk, verifyPublicCheckoutContact, verifyPublicCheckoutOutcome, verifyPublicCheckoutPage,
+  type CheckoutText, type PublicCheckoutContact, type PublicCheckoutContactOrderInput, type FamilyCheckoutAnswer, type PublicCheckoutOption, type PublicCheckoutOrderInput, type PublicCheckoutOutcome, type PublicCheckoutPage,
 } from '@hon/contracts';
 import { useLocale } from '../localization/provider';
 import { formatMinor } from '../invoice-pickers';
@@ -39,6 +39,7 @@ const COPY = {
     unpaid: 'Your sign-up is waiting for payment.', pay: 'Pay now', cancel: 'Cancel this sign-up', check: 'Check again',
     ended: 'This sign-up was not paid, and nothing was charged.', again: 'Start a new sign-up', review: 'The school will review this sign-up and contact you.',
     lost: 'We could not find your sign-up on this device.',
+    payingAs: 'Paying as {name} ({email})', notYou: 'Not you?', contactGone: 'This personal link is no longer valid. Fill in your details below.',
   },
   ko: {
     loading: '불러오는 중…', notFound: '이 페이지를 볼 수 없습니다. 링크가 잘못되었거나 학교에서 페이지를 내렸을 수 있습니다.',
@@ -61,6 +62,7 @@ const COPY = {
     unpaid: '신청이 결제를 기다리고 있습니다.', pay: '지금 결제', cancel: '신청 취소', check: '다시 확인',
     ended: '이 신청은 결제되지 않았으며 청구된 금액은 없습니다.', again: '새로 신청하기', review: '학교에서 이 신청을 확인한 후 연락드립니다.',
     lost: '이 기기에서 신청 내역을 찾을 수 없습니다.',
+    payingAs: '{name} ({email}) 님으로 결제합니다', notYou: '본인이 아니신가요?', contactGone: '이 개인 링크는 더 이상 사용할 수 없습니다. 아래에 정보를 입력해 주세요.',
   },
   es: {
     loading: 'Cargando…', notFound: 'Esta página no está disponible. El enlace puede ser incorrecto o la escuela retiró la página.',
@@ -83,6 +85,7 @@ const COPY = {
     unpaid: 'Su inscripción está esperando el pago.', pay: 'Pagar ahora', cancel: 'Cancelar esta inscripción', check: 'Revisar de nuevo',
     ended: 'Esta inscripción no se pagó y no se cobró nada.', again: 'Comenzar una nueva inscripción', review: 'La escuela revisará esta inscripción y se comunicará con usted.',
     lost: 'No encontramos su inscripción en este dispositivo.',
+    payingAs: 'Pagando como {name} ({email})', notYou: '¿No es usted?', contactGone: 'Este enlace personal ya no es válido. Complete sus datos abajo.',
   },
 } as const;
 type Key = keyof typeof COPY.en;
@@ -128,7 +131,9 @@ export function emptyDraft(page: PublicCheckoutPage): SignUpDraft {
     addOns: page.addOns.filter(a => a.required).map(a => a.key), buyer: { name: '', email: '', mobile: '' }, waiverAccepted: false, website: '' };
 }
 /** The draft as the server's order, or the first problem to show. Text answers are trimmed; empty optional answers are left out. */
-export function draftOrder(page: PublicCheckoutPage, draft: SignUpDraft): PublicCheckoutOrderInput | Key {
+export function draftOrder(page: PublicCheckoutPage, draft: SignUpDraft, personal?: false): PublicCheckoutOrderInput | Key;
+export function draftOrder(page: PublicCheckoutPage, draft: SignUpDraft, personal: true): PublicCheckoutContactOrderInput | Key;
+export function draftOrder(page: PublicCheckoutPage, draft: SignUpDraft, personal = false): PublicCheckoutOrderInput | PublicCheckoutContactOrderInput | Key {
   if (!signUpOptions(page).some(o => o.key === draft.optionKey)) return 'needed';
   const participants = [];
   for (const p of draft.participants) {
@@ -146,6 +151,13 @@ export function draftOrder(page: PublicCheckoutPage, draft: SignUpDraft): Public
     participants.push({ name, answers });
   }
   if (participants.length < 1 || participants.length > page.maxParticipants) return 'invalid';
+  // MT3 (0738): through a personal link the server takes the buyer from the contact; the form sends none.
+  if (personal) {
+    if (page.hasWaiver && !draft.waiverAccepted) return 'waiverNeeded';
+    return { expectedVersion: page.version, optionKey: draft.optionKey, waiverAccepted: page.hasWaiver ? draft.waiverAccepted : false,
+      addOns: [...new Set([...draft.addOns, ...page.addOns.filter(a => a.required).map(a => a.key)])].filter(k => formAddOns(page).some(a => a.key === k)),
+      participants, website: draft.website };
+  }
   const name = draft.buyer.name.trim(), email = draft.buyer.email.trim().toLowerCase(), mobile = draft.buyer.mobile.replace(/[\s()-]/g, '');
   if (!name || !email) return 'needed';
   if (!publicCheckoutNameOk(name)) return 'badName';
@@ -158,12 +170,14 @@ export function draftOrder(page: PublicCheckoutPage, draft: SignUpDraft): Public
 }
 const RESULT_COPY: Partial<Record<PublicCheckoutOutcome['result'], Key>> = {
   INVALID: 'invalid', CHANGED: 'changed', OPTION_UNAVAILABLE: 'optionGone', FULL: 'fullNow', WAIVER_REQUIRED: 'waiverNeeded', NOT_AVAILABLE: 'noCard',
-  RATE_LIMITED: 'tooMany', NOT_FOUND: 'lost',
+  RATE_LIMITED: 'tooMany', NOT_FOUND: 'lost', CONTACT_LINK: 'contactGone',
 };
 
 export interface SignUpProps {
   draft: SignUpDraft; onDraft: (next: SignUpDraft) => void; onSubmit: () => void; busy: boolean; problem: Key | null;
   outcome: PublicCheckoutOutcome | null; onPay: () => void; onCheck: () => void; onCancel: () => void; onRestart: () => void;
+  /** MT3: who a personal link is for, partly hidden; "Not you?" drops it and shows the normal fields. */
+  contact?: PublicCheckoutContact | null; onNotYou?: () => void;
 }
 
 export function PublicCheckoutView({ read, language, onRetry, signUp }: { read: PublicCheckoutRead; language: string; onRetry?: () => void; signUp?: SignUpProps | undefined }): React.ReactElement {
@@ -206,7 +220,7 @@ export function PublicCheckoutView({ read, language, onRetry, signUp }: { read: 
   </main>;
 }
 
-function SignUp({ page, l, draft, onDraft, onSubmit, busy, problem, outcome, onPay, onCheck, onCancel, onRestart }: SignUpProps & { page: PublicCheckoutPage; l: Lang }): React.ReactElement {
+function SignUp({ page, l, draft, onDraft, onSubmit, busy, problem, outcome, onPay, onCheck, onCancel, onRestart, contact, onNotYou }: SignUpProps & { page: PublicCheckoutPage; l: Lang }): React.ReactElement {
   const t = (key: Key, vars?: Vars) => fill(COPY[l][key], vars);
   const money = (minor: number) => formatMinor(minor, page.currency);
   if (outcome?.order) {
@@ -258,9 +272,11 @@ function SignUp({ page, l, draft, onDraft, onSubmit, busy, problem, outcome, onP
         onChange={(e) => set({ addOns: e.target.checked ? [...draft.addOns, a.key] : draft.addOns.filter(k => k !== a.key) })}/>{text(a.label, l)}: {money(a.amountMinor)}{a.required ? ` (${t('required')})` : ''}</label>)}
     </fieldset> : null}
     <fieldset className={styles.actions}><legend>{t('you')}</legend>
+      {contact ? <p className={styles.meta} data-testid="public-checkout-paying-as">{t('payingAs', { name: contact.greeting, email: contact.emailHint })}{' '}
+        <button type="button" className={styles.secondary} onClick={onNotYou}>{t('notYou')}</button></p> : <>
       <label className={styles.field}>{t('name')}<input value={draft.buyer.name} maxLength={120} autoComplete="name" required onChange={(e) => set({ buyer: { ...draft.buyer, name: e.target.value } })}/></label>
       <label className={styles.field}>{t('email')}<input type="email" value={draft.buyer.email} maxLength={254} autoComplete="email" required onChange={(e) => set({ buyer: { ...draft.buyer, email: e.target.value } })}/></label>
-      <label className={styles.field}>{t('mobile')}<input type="tel" value={draft.buyer.mobile} maxLength={20} autoComplete="tel" onChange={(e) => set({ buyer: { ...draft.buyer, mobile: e.target.value } })}/></label>
+      <label className={styles.field}>{t('mobile')}<input type="tel" value={draft.buyer.mobile} maxLength={20} autoComplete="tel" onChange={(e) => set({ buyer: { ...draft.buyer, mobile: e.target.value } })}/></label></>}
       {/* Left empty by people; bots that fill every field are refused. */}
       <div aria-hidden="true" style={{ position: 'absolute', left: '-10000px', width: '1px', height: '1px', overflow: 'hidden' }}>
         <label>Website<input tabIndex={-1} autoComplete="off" value={draft.website} onChange={(e) => set({ website: e.target.value })}/></label></div>
@@ -294,6 +310,15 @@ export const publicCheckoutApi = {
       return verifyPublicCheckoutPage(data, publicId);
     } catch { return 'UNAVAILABLE'; }
   },
+  /** MT3: who a personal link is for, or null (anything else reads as the plain page). */
+  async contact(publicId: string, token: string, signal: AbortSignal): Promise<PublicCheckoutContact | null> {
+    if (!CHECKOUT_PUBLIC_ID.test(publicId) || !CHECKOUT_CONTACT_TOKEN.test(token)) return null;
+    try {
+      const data = await getJson(`/api/v1/public/checkout-pages/${publicId}/contact`, { method: 'POST', signal, body: JSON.stringify({ token }),
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' } });
+      return data === null || typeof data === 'number' ? null : verifyPublicCheckoutContact(data);
+    } catch { return null; }
+  },
   /** One order step. 'UNAVAILABLE' means no verified answer came back (the same key can be sent again safely). */
   async step(publicId: string, step: 'orders' | 'orders/pay' | 'orders/status' | 'orders/cancel', body: object, signal: AbortSignal): Promise<PublicCheckoutOutcome | 'UNAVAILABLE'> {
     if (!CHECKOUT_PUBLIC_ID.test(publicId)) return 'UNAVAILABLE';
@@ -321,8 +346,12 @@ export function newOrderKey(): string {
   return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-export function PublicCheckoutPage({ publicId, api = publicCheckoutApi, keys = checkoutKeyStore, go = (url: string) => window.location.assign(url) }: {
-  publicId: string; api?: PublicCheckoutApi; keys?: typeof checkoutKeyStore; go?: (url: string) => void;
+/** "Not you?": the personal token leaves the address bar (nothing else about the person was kept). */
+function forgetAddress(): void { try { window.history.replaceState(null, '', window.location.pathname); } catch { /* the token just stays in the address */ } }
+
+export function PublicCheckoutPage({ publicId, contactToken = null, api = publicCheckoutApi, keys = checkoutKeyStore, go = (url: string) => window.location.assign(url),
+  forget = forgetAddress }: {
+  publicId: string; contactToken?: string | null; api?: PublicCheckoutApi; keys?: typeof checkoutKeyStore; go?: (url: string) => void; forget?: () => void;
 }): React.ReactElement {
   const { preferences } = useLocale();
   const [read, setRead] = useState<PublicCheckoutRead>('LOADING');
@@ -332,6 +361,16 @@ export function PublicCheckoutPage({ publicId, api = publicCheckoutApi, keys = c
   const [outcome, setOutcome] = useState<PublicCheckoutOutcome | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Key | null>(null);
+  // MT3: a personal link (?c=<token>). The token is only sent to the server; nothing about the person is kept on the device.
+  const [token, setToken] = useState<string | null>(contactToken && CHECKOUT_CONTACT_TOKEN.test(contactToken) ? contactToken : null);
+  const [contact, setContact] = useState<PublicCheckoutContact | null>(null);
+  useEffect(() => {
+    if (!token) { setContact(null); return; }
+    const abort = new AbortController();
+    void api.contact(publicId, token, AbortSignal.any([abort.signal, AbortSignal.timeout(15000)])).then((next) => { if (!abort.signal.aborted) setContact(next); });
+    return () => { abort.abort(); };
+  }, [api, publicId, token]);
+  const notYou = useCallback(() => { setToken(null); setContact(null); forget(); }, [forget]);
   useEffect(() => {
     const abort = new AbortController();
     setRead('LOADING');
@@ -353,13 +392,14 @@ export function PublicCheckoutPage({ publicId, api = publicCheckoutApi, keys = c
       if (answer.result === 'NOT_FOUND' && step !== 'orders') { keys.clear(publicId); setOrderKey(null); setOutcome(null); if (quiet) return; }
       // A refused sign-up wrote nothing under this key; the next try (with changed answers) gets a fresh one.
       if (step === 'orders') { keys.clear(publicId); setOrderKey(null); }
+      if (answer.result === 'CONTACT_LINK') notYou();
       setProblem(RESULT_COPY[answer.result] ?? 'invalid');
       if (answer.result === 'CHANGED') setRefresh(n => n + 1);
       return;
     }
     keys.set(publicId, key); setOrderKey(key); setOutcome(answer);
     if (answer.url && (step === 'orders' || step === 'orders/pay')) go(answer.url);
-  }, [api, go, keys, publicId]);
+  }, [api, go, keys, notYou, publicId]);
 
   // Back from the processor page, or a return visit: ask where this device's order stands.
   useEffect(() => {
@@ -370,14 +410,15 @@ export function PublicCheckoutPage({ publicId, api = publicCheckoutApi, keys = c
 
   const page = typeof read === 'object' ? read : null;
   const signUp: SignUpProps | undefined = page && draft ? {
-    draft, onDraft: setDraft, busy, problem, outcome,
+    draft, onDraft: setDraft, busy, problem, outcome, contact, onNotYou: notYou,
     onSubmit: () => {
-      const input = draftOrder(page, draft);
+      const personal = contact !== null && token !== null;
+      const input = personal ? draftOrder(page, draft, true) : draftOrder(page, draft);
       if (typeof input === 'string') { setProblem(input); return; }
       // The key is kept before the first send, so an answer lost on the way back still finds the same order later.
       const key = orderKey ?? newOrderKey();
       setOrderKey(key); keys.set(publicId, key);
-      void run('orders', { key, order: input }, key);
+      void run('orders', personal ? { key, order: input, contact: token } : { key, order: input }, key);
     },
     onPay: () => { if (orderKey) void run('orders/pay', { key: orderKey }, orderKey); },
     onCheck: () => { if (orderKey) void run('orders/status', { key: orderKey }, orderKey); },

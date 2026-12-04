@@ -465,6 +465,7 @@ const expectedRlsTables = [
   'hq_creative_twin_media',
   'hq_creative_twin_withdrawals',
   'contact_notes',
+  'school_checkout_contact_links', 'public_checkout_order_contacts',
   'contact_tasks',
   'hq_creative_design_requests',
   'hq_hon_budget_periods',

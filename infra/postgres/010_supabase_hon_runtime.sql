@@ -6400,3 +6400,26 @@ DO $$ DECLARE r text; f text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.add_school_location_from_hq_human(text,uuid,uuid,jsonb,text,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
+
+-- 0738 personal checkout links: three runtime entry points plus the 0627 orders read; two private forced-RLS tables;
+-- the token, fill and live helpers stay private.
+DO $$ DECLARE r text; f text; t text; BEGIN
+  IF to_regclass('hon.school_checkout_contact_links') IS NULL THEN RAISE EXCEPTION 'Apply migration 0738 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['school_checkout_contact_links','public_checkout_order_contacts'] LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM PUBLIC', t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM %I', t, r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_school_checkout_contact_rows()','hon.school_checkout_contact_hash(text)','hon.school_checkout_contact_ok(uuid,uuid,uuid)',
+    'hon.school_checkout_contact_mint(uuid,uuid,uuid,uuid,text,uuid)','hon.school_checkout_contact_fill(text,uuid,uuid,uuid,text,uuid)',
+    'hon.school_checkout_contact_live(text,text)','hon.school_checkout_contact_strip(text)','hon.create_school_checkout_contact_link(text,jsonb)','hon.read_public_school_checkout_contact(text,text)',
+    'hon.open_public_checkout_order_contact(text,jsonb,text,boolean,text)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.create_school_checkout_contact_link(text,jsonb), hon.read_public_school_checkout_contact(text,text),
+      hon.open_public_checkout_order_contact(text,jsonb,text,boolean,text), hon.read_school_public_checkout_orders(text) TO hon_runtime;
+  END IF;
+END $$;

@@ -42,28 +42,39 @@ Where they work:
 - `@hon/contracts`: `SCHOOL_BLAST_MERGE_FIELDS`, the template tag check and `validateAutomationDefinition` take the same list,
   so the email designer and every composer pick them up.
 
-## MT3: personal checkout links (migration 0736)
+## MT3: personal checkout links (migration 0738)
 
 Owner decision (David, 2026-12-03 06:10Z, card "Fill in, partly hidden"): the page greets the person as "Paying as Ana R.
 (a***@gmail.com)" with "Not you?"; the full email never reaches the browser; the order lands on their contact card.
 
-- **Tag.** `{{checkout:<48-hex publicId>}}`, inserted by "Insert checkout link" > "Personal link for each person". Accepted in
-  blasts, templates and automations (one line, at most 3 per message). It renders per recipient as
-  `<site>/checkout/<publicId>?c=<token>`. The plain `/checkout/<publicId>` link keeps working for everyone.
-- **Tokens.** `hon.school_checkout_contact_links`: 24 random bytes, base64url, stored only as SHA-256, bound to one checkout
-  page and one contact of the same school, valid 60 days. A new token per message (no token is ever shown twice). Forced
-  RLS, no runtime table grant. Blasts and automations mint in the 0732 fill trigger; one-person sends mint through
-  `POST .../contacts/:personId/checkout-link` (communication.message.send + people.read, human only, idempotent per key),
-  so the browser shows and stores the exact link.
-- **Public page.** `GET /public/checkout-pages/:publicId?c=<token>` adds `{ contact: { greeting: "Ana R.", emailHint:
-  "a***@gmail.com" } }` only for a live token of that page whose contact is current (not archived, not merged); anything
-  else reads exactly as the plain page (no error, so a token cannot be probed). "Not you?" drops the token and shows the
-  normal form.
-- **Order.** With a live token, the buyer name and email come from the contact on the server (the form does not send
-  them); the 0627 order gets `person_id` and the link id. Staff see it in Checkout orders and on the contact card.
-  Limits, prices, places and payment rules are unchanged (0627).
-- **Email links.** The HTML part treats `/checkout/<publicId>?c=<token>` like the plain checkout link (email designer
-  thread, `email-pictures.ts`).
+- **Marker.** "Insert checkout link" > "Personal link for each person" writes the full link with a marker:
+  `<site>/checkout/<publicId>?c={{contact}}` (the database cannot know the site address, so the browser writes it). Offered
+  in one-person texts and emails, templates and blasts; accepted in automations. At most 3 per message; a stray
+  `{{contact}}` anywhere else is refused like any unknown tag. The plain `/checkout/<publicId>` link keeps working.
+- **Tokens.** `hon.school_checkout_contact_links`: 24 random bytes, base64url (32 characters), stored only as SHA-256,
+  bound to one live checkout page and one contact of the same school, valid 60 days, written once. A new token per message.
+  Forced RLS, no runtime table grant.
+- **Who mints.** Blasts and automations: the 0732 fill trigger (`school_checkout_contact_fill`) replaces each marker per
+  recipient. One-person sends: the composer calls `POST .../contacts/:personId/checkout-link` `{publicId}` (human command
+  `people.contact.checkout_link`, permission `communication.message.create`, 300 per hour per staff member) before creating the
+  draft, so the draft holds the exact link. It takes no idempotency key, because a token can never be read back; a retry
+  resends the same already-filled text instead. A contact without a usable email, or a page that is no longer live, gets
+  the plain link. Any other failure sends nothing ("The personal checkout link could not be made").
+- **Public page.** `/checkout/<publicId>?c=<token>` asks `POST /public/checkout-pages/:publicId/contact` `{token}` (the
+  public transport refuses query strings) and gets `{ greeting: "Ana R.", emailHint: "a***@gmail.com" }` or `null` for
+  anything else, so a token cannot be probed. The page shows "Paying as ... / Not you?" instead of the buyer fields;
+  "Not you?" drops the token from the address and shows the normal form.
+- **Order.** The personal order is `{ contact: <token>, key, order }` with no buyer;
+  `open_public_checkout_order_contact` takes the buyer name and email from the contact and calls the unchanged 0627
+  order function, then records the order in the write-once `hon.public_checkout_order_contacts`. If the token stopped
+  working meanwhile the answer is `CONTACT_LINK` and the page falls back to the normal form. Staff see "Open contact" on
+  the order in Checkout orders. Limits, prices, places and payment rules are unchanged (0627).
+- **Limits to know.** A personal link works for whoever holds it: if the person forwards the text or email, the other
+  reader sees the same masked greeting and can sign up on that contact for up to 60 days (the order still needs payment,
+  and "Not you?" switches to the normal form). The database checks the page id and token, not the site address in front of
+  them; the address comes from the staff member's own browser, like the plain checkout link.
+- **Email links.** The filled link is ordinary text in the message. The email designer work is told the link shape
+  `/checkout/<publicId>?c=<token>` so its HTML part treats it like the plain checkout link.
 
 ## Not changed
 
@@ -71,3 +82,8 @@ Consent, STOP, quiet hours, senders and the 0243 worker are unchanged. No provid
 
 Evidence (MT2): `packages/database/scripts/test-school-contact-merge-tags-integrity.mjs` (53 checks),
 `apps/api/test/school-merge-values.test.cjs`, `apps/web/test/compose-message.test.tsx`, `apps/web/test/comms-kit.test.ts`.
+
+Evidence (MT3): `packages/database/scripts/test-school-checkout-contact-links-integrity.mjs` (86 checks),
+`apps/api/test/school-merge-values.test.cjs`, `apps/api/test/checkout-links.test.cjs`, `apps/web/test/insert-links.test.tsx`,
+`apps/web/test/compose-message.test.tsx`, `apps/web/test/checkout-links-ui.test.tsx`, `apps/web/test/school-blast-checkout-ui.test.tsx`,
+`apps/web/test/checkout-orders-http.test.ts`.
