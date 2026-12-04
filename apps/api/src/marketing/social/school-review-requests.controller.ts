@@ -1,4 +1,4 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, Headers, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Put, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, Headers, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { HonIdentityGuard } from '../../foundation/hon-identity.guard.js';
 import type { HonRequest } from '../../foundation/hon-identity.service.js';
@@ -31,7 +31,7 @@ export class SchoolReviewRequestsController {
     return { data: await this.requests.read(context), meta: this.meta(context) };
   }
 
-  @Put('settings')
+  @Post('settings')
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'private, no-store')
   @Header('Referrer-Policy', 'no-referrer')

@@ -129,7 +129,7 @@ adapter isolates them:
   consent, address, quiet-hours, sender and STOP checks still apply. Others come back `NOT_READY` or `NOT_REACHABLE`.
 - **Skip** `POST …/marketing/review-requests/skip {studentId}` marks a student "don't ask" for good.
 - `GET …/marketing/review-requests` (settings, ready, the 50 most recent requests with delivery status, `sendEnabled`) and
-  `PUT …/marketing/review-requests/settings`. Every command is a human command with an idempotency key; request rows
+  `POST …/marketing/review-requests/settings`. Every command is a human command with an idempotency key; request rows
   never change; audit and outbox carry identifiers and counts only.
 
 ## 6. What David changes when a piece is approved
