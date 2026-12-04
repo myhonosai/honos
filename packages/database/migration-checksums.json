@@ -477,6 +477,7 @@
     "0736_program_display_order.sql": "bfc7bee4435a2fefe592db11be4367c6bb47719eb1ebbf7c807fc29bcc59dcfd",
     "0737_hq_school_locations.sql": "7e3839a34dda6b1f43cffb12118068cd3c6e17358045afccae47c0e9dd981b2c",
     "0738_school_checkout_contact_links.sql": "53d3775e9cfe3cd9d505485a11d82d6f37e700ef97fa4bf9076dc9bdb4250833",
-    "0739_school_review_requests.sql": "042065fc2cbbc237de7ff9ea8b65b952e3b7d6fe7e9b123ab494e16ff2ea9b46"
+    "0739_school_review_requests.sql": "042065fc2cbbc237de7ff9ea8b65b952e3b7d6fe7e9b123ab494e16ff2ea9b46",
+    "0742_agent_live_voice.sql": "6c3eca807ec4be801dbcb3c098e9ea4fef8af7853acaa155e56246d78ed6cf6d"
   }
 }

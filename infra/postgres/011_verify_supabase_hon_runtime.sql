@@ -5196,13 +5196,14 @@ END $$;
 -- triggers, the private ai_text core, the WEBSITE_EDIT entry points (seven runtime) and the eight S4 shared functions,
 -- now counting both EIAN (0474) and TEXT_PROPOSAL holds, UNKNOWN rows, resolutions, late expenses and HQ usage.
 -- 0638 re-created those eight shared functions again to add EIAN_SPEECH (Eian natural voice clips), and 0652 again to add
--- AGENT_SPEECH (staff agent speech clips); the eight hashes below are the 0652 bodies. 0690 re-created ai_text_prepare and
+-- AGENT_SPEECH (staff agent speech clips), and 0742 again to add AGENT_LIVE (Gemini Live calls); the eight hashes below
+-- are the 0742 bodies. 0690 re-created ai_text_prepare and
 -- ai_text_record (creative-billed kinds); those two hashes are the 0690 bodies.
 DO $$ DECLARE f record; safe boolean; BEGIN
   FOR f IN SELECT * FROM (VALUES
-('hon.ai_org_committed_credits(uuid,timestamptz)',true,false,'search_path=pg_catalog, hon','912b515826a51a6fba5b9029977161f9e3a366b54d30123dc427cf3a0e44149d'),
-('hon.ai_org_open_agent_holds(uuid)',false,false,'search_path=pg_catalog, hon','83c921780a75b8c584f8f12f454b18de9962cf9b632eb337150c42a6603fcfea'),
-('hon.ai_school_committed_cost_micros(uuid,uuid,timestamptz)',true,false,'search_path=pg_catalog, hon','6924f4f3fbf8f75fd7419616400161464fae107d1dabef4543154d3331031c09'),
+('hon.ai_org_committed_credits(uuid,timestamptz)',true,false,'search_path=pg_catalog, hon','678287724d5e1624a70d1d469db1e480909020cc8c46af3f5449e55621c4c14b'),
+('hon.ai_org_open_agent_holds(uuid)',false,false,'search_path=pg_catalog, hon','9198cdd58b7bd2fb5bf2843bd17e7eb179451984cf89b368c5c936969ba5936b'),
+('hon.ai_school_committed_cost_micros(uuid,uuid,timestamptz)',true,false,'search_path=pg_catalog, hon','d800390f65c4453548246ad6b805d72acaa4aeb234da9c20e7eeb1a21e93995e'),
 ('hon.ai_text_begin(text,uuid,text,uuid,integer,jsonb)',true,false,'search_path=pg_catalog, hon','6f82977de496d1ed4a4dc92344338141ac0a7e6a1b438aedcd3d8289883036aa'),
 ('hon.ai_text_close(uuid,uuid,text)',true,false,'search_path=pg_catalog, hon','c7eb4e44d4c7e0b43356156e95e0575a3abefc205611d98e4606c81505e29010'),
 ('hon.ai_text_event(uuid,text)',true,false,'search_path=pg_catalog, hon','f959f57392aaa107fd79d0b094854aae0f61cac002bc96f71308fc8b503685a0'),
@@ -5211,18 +5212,18 @@ DO $$ DECLARE f record; safe boolean; BEGIN
 ('hon.ai_text_prepare(uuid,uuid,uuid,boolean,text)',true,false,'search_path=pg_catalog, hon','a78d9ed568150e0ccf99b928157f6f8d3532011e6a46b4da814b1e9d7781a436'),
 ('hon.ai_text_record(uuid,uuid,jsonb,jsonb,jsonb)',true,false,'search_path=pg_catalog, hon','977c6f5b04422af647fcbf70fcf219a8f5ff4026f0ba96a3264edfa43aa81ff9'),
 ('hon.ai_text_row(uuid,uuid)',true,false,'search_path=pg_catalog, hon','c872bdf33d4691655dfebf209863dfd96c2a51dbb64c897802fc25952c60d01d'),
-('hon.ai_unknown_validate(text,jsonb)',false,false,'search_path=pg_catalog, hon','25644d7c2b7998c666c1d93cb9f82a44cf0d15aef5b638f2cff54e584951c469'),
+('hon.ai_unknown_validate(text,jsonb)',false,false,'search_path=pg_catalog, hon','a87238382c8dde4d6dbf6d7ca2cd3c7585ef61ecd87a52eac8afe143f96e3e91'),
 ('hon.begin_school_website_ai_edit(text,jsonb,uuid)',true,true,'search_path=pg_catalog, hon','942cb067060413f3309465c5cd4c6f8d326b8c73a41d695a00dcd452f3465f69'),
 ('hon.close_school_website_ai_edit(text,uuid,text)',true,true,'search_path=pg_catalog, hon','cf273be12c4a99889369dad1feb7ecff0ae6d73edaecde2c82274d6054432298'),
 ('hon.fail_school_website_ai_edit(text,uuid,text,text)',true,true,'search_path=pg_catalog, hon','cec489c91805c02f0a460bc9f8401c295fc0efdf66637a86ac3f000703352688'),
 ('hon.guard_ai_text_proposals()',false,false,'search_path=pg_catalog, hon','431a2ad9c9a47028538a537910d2b2b40bef20e091af7b4e650963202671be75'),
 ('hon.prepare_school_website_ai_edit(text,uuid,uuid,boolean)',true,true,'search_path=pg_catalog, hon','8b78db60ef391b85adc83b5bcbfcfe2eae5c8097fde15fc7d96888adf8cba659'),
-('hon.read_ai_school_usage_from_hq(text,timestamptz,timestamptz)',true,true,'search_path=pg_catalog, hon','529990ca6a5703607eb7bb898d9125aa0a8858f414f2e3552bd72da57a1ee0df'),
-('hon.read_ai_unknown_invocations_from_hq(text)',true,true,'search_path=pg_catalog, hon','3fc40c85bd6bdf02173bbe45d5388d125859058ea580147e5a6e6a770ff9faba'),
+('hon.read_ai_school_usage_from_hq(text,timestamptz,timestamptz)',true,true,'search_path=pg_catalog, hon','36ba0cd5f99a18a39fba912e1515e9496531db7a5bf89220fb14e80cdc76931a'),
+('hon.read_ai_unknown_invocations_from_hq(text)',true,true,'search_path=pg_catalog, hon','5c24ca41e89c0e5f789f75091263403772cbb3ea20bcfc4e364916319466271a'),
 ('hon.read_school_website_ai_edits(text,uuid)',true,true,'search_path=pg_catalog, hon','5bca23fda531a8d5ab1f1bbbed5d08b873ef8da848dea32ba893e4cbc335d99f'),
-('hon.record_ai_late_provider_expense(text,text,uuid,jsonb,uuid,uuid,uuid)',true,true,'search_path=pg_catalog, hon','c49d55805da8bb976a1590d9f2d2d819a17aa9d77073709a07c3a6d511563b43'),
+('hon.record_ai_late_provider_expense(text,text,uuid,jsonb,uuid,uuid,uuid)',true,true,'search_path=pg_catalog, hon','af04a71acc0755c12db3797cf7c158a278a79eb694caead2d1dbe2a62073a4f6'),
 ('hon.record_school_website_ai_edit(text,uuid,jsonb)',true,true,'search_path=pg_catalog, hon','94284d3805916895a286633e8a81d58d4f7f56c0835e41217b68be4e9588f2f4'),
-('hon.resolve_ai_unknown_invocation(text,text,uuid,jsonb,uuid,uuid,uuid)',true,true,'search_path=pg_catalog, hon','2b7ce366c109c00d780f032f37032ad10d037242361d34d99ff08741836c633a'),
+('hon.resolve_ai_unknown_invocation(text,text,uuid,jsonb,uuid,uuid,uuid)',true,true,'search_path=pg_catalog, hon','a7c60693fbe30aad533e133a4ba65c385264a42b65aa3dcc7cbcc5313c132cfa'),
 ('hon.school_website_ai_actor(text)',true,false,'search_path=pg_catalog, hon','768224c8665725fe986a89512fbac5a3a69e54e6b6627fbb033d13b5ceb2e1c5'),
 ('hon.school_website_ai_edit_planning_reference(text,uuid)',true,true,'search_path=pg_catalog, hon','a649cd44c33edc3d00f17a46830ce3f632ff814b5274e760688186d49b7baa6d'),
 ('hon.school_website_ai_facts(jsonb,text)',false,false,'search_path=pg_catalog, hon','c6a2bfb758bca374c226adeb598d7e297fed6715b68e4a10788bebb71a078a14'),
@@ -7130,7 +7131,7 @@ END $$;
 -- End Chad lead next steps exact verification.
 -- Staff agent speech exact verification (0652): the private clip table (a digest and a length, never the words or the sound)
 -- with its four S4 triggers, two private helpers and five runtime entry points. The eight S4 shared functions that gained
--- AGENT_SPEECH are pinned in the 0550 section above with their 0652 bodies.
+-- AGENT_SPEECH are pinned in the 0550 section above (now with their 0742 bodies).
 DO $$ DECLARE f record; safe boolean; BEGIN
   FOR f IN SELECT * FROM (VALUES
 ('hon.agent_speech_limits()',false,false,'search_path=pg_catalog','235a5d89c900d5fb27a8ad4ad46fc57552c541dcb8c260435ae0a8caa96708a5'),
@@ -8527,3 +8528,46 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
   END IF;
 END $$;
 -- End Google review requests exact verification.
+-- Gemini Live calls exact verification (0742): the private call table (seconds, never the words or the sound) with its four
+-- S4 triggers, six private helpers and four runtime entry points. The eight S4 shared functions that gained AGENT_LIVE are
+-- pinned in the 0550 section above with their 0742 bodies.
+DO $$ DECLARE f record; safe boolean; BEGIN
+  FOR f IN SELECT * FROM (VALUES
+('hon.agent_live_limits()',false,false,'search_path=pg_catalog','16d9d3e7f34af75202c0669ef3d6c875557daba057314c77790d443285ee4c85'),
+('hon.agent_live_max_cost(integer)',false,false,'search_path=pg_catalog, hon','46e2a7c90b225f7a591cc768dbe64808cb04e97d48743c4f55ab901f8b70ac12'),
+('hon.agent_live_actor(text,text)',true,false,'search_path=pg_catalog, hon','972e73b0c8d9259f9c343e74ae9b40608450244f71616838c3d6eef4a0668f7e'),
+('hon.agent_live_counted_seconds(text,integer,integer)',false,false,'search_path=pg_catalog','f8ecddc68f5f238f16d3568bcadeda03120641eafcc60edb6e32402ea5f3732c'),
+('hon.agent_live_record(uuid,integer,text)',true,false,'search_path=pg_catalog, hon','240be464648d385387e0f64d5d2a20cf036f3b05237b51ef44a82ee4984ac4a6'),
+('hon.agent_live_settle_expired(uuid)',true,false,'search_path=pg_catalog, hon','a13e95769d70eaf3ca5c83fffe02d0dc96d56b0a14c6ec0069479728510b6305'),
+('hon.read_agent_live_status(text,text,boolean)',true,true,'search_path=pg_catalog, hon','042157ae354f65c705039dd3d6d76379f1406d4d4f1d81098e9700ec8465b63b'),
+('hon.begin_agent_live_session(text,text,text,boolean)',true,true,'search_path=pg_catalog, hon','32275a8b05980431e00b1ad79634aa707889003c8f4de3a3be481245e86e442b'),
+('hon.fail_agent_live_session(text,uuid,text,text)',true,true,'search_path=pg_catalog, hon','a03bdd82688adf26e65cca1083df31dbc1ade694b26024663f007317e88ef899'),
+('hon.end_agent_live_session(text,uuid,integer)',true,true,'search_path=pg_catalog, hon','00a807140ee31279e7d9660b5b5c7dfd7ff87881b4e2d48edc8e53a7d36daf9f'))
+ e(signature,definer,runtime_allowed,config,body_hash) LOOP
+    SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
+      AND (NOT f.definer OR owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
+      AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR NOT f.runtime_allowed OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure;
+    IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe Gemini Live function: %',f.signature; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid='hon.agent_live_sessions'::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid='hon.agent_live_sessions'::regclass)
+    OR has_table_privilege('hon_runtime','hon.agent_live_sessions','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege('hon_runtime','hon.agent_live_sessions','SELECT,INSERT,UPDATE,REFERENCES') THEN
+    RAISE EXCEPTION 'Unsafe Gemini Live call table';
+  END IF;
+  -- The table can hold no words and no sound: exactly these columns.
+  IF (SELECT array_agg(a.attname::text ORDER BY a.attname::text) FROM pg_attribute a WHERE a.attrelid='hon.agent_live_sessions'::regclass AND a.attnum>0 AND NOT a.attisdropped)
+     <> ARRAY['agent_key','created_at','ended_at','held_at','id','idempotency_key','max_seconds','organization_id','provider_request_id','reason','requested_by','reserved_credits','school_id','status','updated_at','usage_id','used_seconds'] THEN
+    RAISE EXCEPTION 'Gemini Live call columns changed';
+  END IF;
+  IF (SELECT count(*) FROM pg_trigger t WHERE t.tgrelid='hon.agent_live_sessions'::regclass AND t.tgenabled='O' AND (t.tgname, t.tgfoid) IN (
+      ('ai_spend_start_guard','hon.ai_spend_start_guard()'::regprocedure), ('ai_spend_reserve_guard','hon.ai_spend_reserve_guard()'::regprocedure),
+      ('ai_spend_reserve_guard_insert','hon.ai_spend_reserve_guard()'::regprocedure), ('zz_ai_hold_origin','hon.ai_stamp_hold_origin()'::regprocedure))) <> 4 THEN
+    RAISE EXCEPTION 'Gemini Live call S4 triggers missing';
+  END IF;
+END $$;
+-- End Gemini Live calls exact verification.
