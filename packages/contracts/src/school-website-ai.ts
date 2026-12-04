@@ -34,9 +34,10 @@ export function verifyWebsiteAiPrice(value: unknown): WebsiteAiPrice {
   if (!value || typeof value !== 'object' || Array.isArray(value)) fail();
   const v = value as Record<string, unknown>;
   if (Object.keys(v).sort().join() !== 'availableCredits,creditsPerEdit,paidWith') fail();
+  // availableCredits has no 1e9 ceiling: a no-limit (HON_OWN, 0726) school holds 1e9 plus any HQ grants.
   const count = (n: unknown, min: number) => Number.isSafeInteger(n) && (n as number) >= min && (n as number) <= 1_000_000_000;
   if (v.paidWith === 'INCLUDED_AI' && v.creditsPerEdit === null && v.availableCredits === null) return { paidWith: 'INCLUDED_AI', creditsPerEdit: null, availableCredits: null };
-  if (v.paidWith === 'CREATIVE_CREDITS' && count(v.creditsPerEdit, 1) && count(v.availableCredits, 0))
+  if (v.paidWith === 'CREATIVE_CREDITS' && count(v.creditsPerEdit, 1) && Number.isSafeInteger(v.availableCredits) && (v.availableCredits as number) >= 0)
     return { paidWith: 'CREATIVE_CREDITS', creditsPerEdit: v.creditsPerEdit as number, availableCredits: v.availableCredits as number };
   return fail();
 }

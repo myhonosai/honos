@@ -90,7 +90,7 @@ describe('school conversations screen', () => {
   it('asks for a school, then renders the inbox shell without data or IDs', () => {
     expect(renderToStaticMarkup(<StaffConversations />)).toContain('Choose a school to see its conversations.');
     const html = renderToStaticMarkup(<SchoolShellProvider value={{ ...NO_SCHOOL_SHELL, phase: 'READY', selection: scope, schoolName: 'Sunrise' }}><StaffConversations /></SchoolShellProvider>);
-    expect(html).toContain('<h1>Conversations</h1>'); expect(html).toContain('aria-live="polite"');
+    expect(html).toContain('<h1>Inbox</h1>'); expect(html).toContain('aria-live="polite"');
     expect(html).not.toContain(A); expect(html).not.toContain(B);
   });
   it('has every string and refusal in English, Korean and Spanish', () => {
@@ -101,7 +101,7 @@ describe('school conversations screen', () => {
       for (const code of CONVERSATION_REFUSALS) expect(copy.refusal[code], `${language} ${code}`).toBeTruthy();
       expect(Object.keys(copy.delivery).sort()).toEqual(Object.keys(en.delivery).sort());
     }
-    expect(conversationsCopy('ko').title).toBe('대화'); expect(conversationsCopy('es').title).toBe('Conversaciones');
+    expect(conversationsCopy('ko').title).toBe('받은 메시지함'); expect(conversationsCopy('es').title).toBe('Bandeja de entrada');
   });
   it('accepts only valid tags', () => {
     expect(parseTags('trial, kids')).toEqual(['trial', 'kids']);

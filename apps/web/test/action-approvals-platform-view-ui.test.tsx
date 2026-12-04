@@ -47,12 +47,12 @@ describe('Action Engine approval workbench verified Platform View selector', () 
   });
 
   it('saves only the independently verified current-school preference with SETTINGS provenance and leaves Action Engine decision posture untouched', async () => {
-    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (path, options) => { if (path === queuePath()) return response(queue()); if (path === themePath() && (options as RequestInit | undefined)?.method === 'GET') return response({ interfaceTheme: 'modern', selectedVia: 'DEFAULT' }); if (path === themePath() && (options as RequestInit | undefined)?.method === 'PUT') return response({ interfaceTheme: 'classic', selectedVia: 'SETTINGS', updatedAt: createdAt }); return { ok: false, status: 403 } as Response; });
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (path, options) => { if (path === queuePath()) return response(queue()); if (path === themePath() && (options as RequestInit | undefined)?.method === 'GET') return response({ interfaceTheme: 'modern', selectedVia: 'DEFAULT' }); if (path === themePath() && (options as RequestInit | undefined)?.method === 'PUT') return response({ interfaceTheme: 'big-button', selectedVia: 'SETTINGS', updatedAt: createdAt }); return { ok: false, status: 403 } as Response; });
     enterSchool(); await (button('Refresh').props.onClick as () => Promise<void>)(); await vi.waitFor(() => expect(text(render())).toContain('Modern HON is the visual default'));
-    (button('Classic CRM').props.onClick as () => void)();
-    await vi.waitFor(() => { const tree = render(); expect(tree.props['data-interface-theme']).toBe('classic'); expect(text(tree)).toContain('Saved for your current user and this verified current school only'); });
+    (button('Big-Button / Phone').props.onClick as () => void)();
+    await vi.waitFor(() => { const tree = render(); expect(tree.props['data-interface-theme']).toBe('big-button'); expect(text(tree)).toContain('Saved for your current user and this verified current school only'); });
     const save = fetch.mock.calls.find(([, options]) => (options as RequestInit | undefined)?.method === 'PUT');
-    expect(save).toEqual([themePath(), { method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'Idempotency-Key': id('9') }, body: JSON.stringify({ interfaceTheme: 'classic', selectedVia: 'SETTINGS' }), credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer' }]);
+    expect(save).toEqual([themePath(), { method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'Idempotency-Key': id('9') }, body: JSON.stringify({ interfaceTheme: 'big-button', selectedVia: 'SETTINGS' }), credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer' }]);
     const copy = text(render()); for (const unchanged of ['crm.lead.create', 'awaiting approval', 'Request expires']) expect(copy).toContain(unchanged);
     expect(copy).toContain('preserve the exact proposal queue, immutable payload, reviewer permission, approval binding, idempotency, decision controls, and no-execution posture');
   });
@@ -64,7 +64,7 @@ describe('Action Engine approval workbench verified Platform View selector', () 
     await vi.waitFor(() => { render(); expect(fetch.mock.calls.filter(([path]) => path === themePath())).toHaveLength(1); });
     enterSchool(nextSchoolId);
     expect(text(render())).not.toContain('Platform View'); expect(render().props['data-interface-theme']).toBe('modern');
-    unmount(); delayedPreference.resolve(response({ interfaceTheme: 'classic', selectedVia: 'SETTINGS', updatedAt: createdAt })); await Promise.resolve(); await Promise.resolve();
+    unmount(); delayedPreference.resolve(response({ interfaceTheme: 'big-button', selectedVia: 'SETTINGS', updatedAt: createdAt })); await Promise.resolve(); await Promise.resolve();
     const tree = render(); expect(text(tree)).not.toContain('Platform View'); expect(tree.props['data-interface-theme']).toBe('modern'); expect(fetch.mock.calls.filter(([path]) => path === themePath())).toHaveLength(1);
   });
 
@@ -81,7 +81,7 @@ describe('Action Engine approval workbench verified Platform View selector', () 
     await vi.waitFor(() => { const tree = render(); expect(text(tree)).not.toContain('Platform View'); expect(tree.props['data-interface-theme']).toBe('modern'); expect(queueLoads).toBe(2); });
     delayedQueueReload.resolve(response(queue()));
     await vi.waitFor(() => { render(); expect(fetch.mock.calls.filter(([path]) => path === themePath())).toHaveLength(2); });
-    delayedPreference.resolve(response({ interfaceTheme: 'classic', selectedVia: 'SETTINGS', updatedAt: createdAt }));
+    delayedPreference.resolve(response({ interfaceTheme: 'big-button', selectedVia: 'SETTINGS', updatedAt: createdAt }));
     await vi.waitFor(() => { const tree = render(); expect(tree.props['data-interface-theme']).toBe('modern'); expect(text(tree)).toContain('Modern HON is the visual default'); });
   });
 

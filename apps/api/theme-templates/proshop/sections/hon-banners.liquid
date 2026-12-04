@@ -1,0 +1,48 @@
+{{ 'hon-sections.css' | asset_url | stylesheet_tag }}
+<div class="hon-banners page-width">
+  {%- for block in section.blocks -%}
+    {%- liquid
+      assign c = block.settings.collection
+      assign img1 = block.settings.image_1
+      assign img2 = block.settings.image_2
+      if img1 == blank and c != blank
+        assign img1 = c.featured_image
+      endif
+    -%}
+    <a class="hon-banner hon-rv" href="{% if c != blank %}{{ c.url }}{% else %}#{% endif %}" {{ block.shopify_attributes }}>
+      <span class="hon-banner__tx">
+        {%- if block.settings.kicker != blank -%}<small>{{ block.settings.kicker }}</small>{%- endif -%}
+        <b>{{ block.settings.title | newline_to_br }}</b>
+        {%- if block.settings.text != blank -%}<span>{{ block.settings.text }}</span>{%- endif -%}
+        <span class="hon-banner__btn">{{ block.settings.button_label }} <i aria-hidden="true">›</i></span>
+      </span>
+      <span class="hon-banner__img{% if img2 != blank %} hon-banner__img--two{% endif %}">
+        {%- if img1 != blank -%}{{ img1 | image_url: width: 600 | image_tag: loading: 'lazy', alt: img1.alt }}{%- else -%}{{ 'product-1' | placeholder_svg_tag: 'hon-ph' }}{%- endif -%}
+        {%- if img2 != blank -%}{{ img2 | image_url: width: 600 | image_tag: loading: 'lazy', alt: img2.alt }}{%- endif -%}
+      </span>
+    </a>
+  {%- endfor -%}
+</div>
+
+{% schema %}
+{
+  "name": "Promo banners",
+  "max_blocks": 4,
+  "blocks": [
+    {
+      "type": "banner",
+      "name": "Banner",
+      "settings": [
+        { "type": "collection", "id": "collection", "label": "Collection" },
+        { "type": "text", "id": "kicker", "label": "Small label", "default": "Pick up at the school" },
+        { "type": "textarea", "id": "title", "label": "Title", "default": "Sparring\nGear" },
+        { "type": "text", "id": "text", "label": "Text", "default": "Full sets and single pieces." },
+        { "type": "text", "id": "button_label", "label": "Button label", "default": "Shop now" },
+        { "type": "image_picker", "id": "image_1", "label": "Image", "info": "Leave empty to use the collection image." },
+        { "type": "image_picker", "id": "image_2", "label": "Second image (optional)" }
+      ]
+    }
+  ],
+  "presets": [{ "name": "Promo banners", "blocks": [{ "type": "banner" }, { "type": "banner", "settings": { "title": "Uniforms", "text": "For class and for testing." } }] }]
+}
+{% endschema %}

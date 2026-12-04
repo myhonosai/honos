@@ -1,0 +1,59 @@
+{{ 'hon-sections.css' | asset_url | stylesheet_tag }}
+<div class="hon-tiles hon-sec page-width{% if section.settings.style == 'wide' %} hon-tiles--wide{% endif %}">
+  {%- if section.settings.heading != blank -%}
+    <div class="hon-tiles__head hon-rv">
+      <h2 class="hon-h2">{{ section.settings.heading }}</h2>
+      {%- if section.settings.subheading != blank -%}<p class="hon-sub">{{ section.settings.subheading }}</p>{%- endif -%}
+    </div>
+  {%- endif -%}
+  <div class="hon-tiles__grid">
+    {%- for block in section.blocks -%}
+      {%- liquid
+        assign c = block.settings.collection
+        assign img = block.settings.image
+        if img == blank and c != blank
+          assign img = c.featured_image
+        endif
+        assign label = block.settings.label
+        if label == blank and c != blank
+          assign label = c.title
+        endif
+        assign count = block.settings.count_text
+        if count == blank and c != blank
+          assign count = c.products_count | append: ' styles'
+        endif
+      -%}
+      <a class="hon-tile hon-rv" href="{% if c != blank %}{{ c.url }}{% else %}#{% endif %}" {{ block.shopify_attributes }}>
+        <span class="hon-tile__img">
+          {%- if img != blank -%}{{ img | image_url: width: 700 | image_tag: loading: 'lazy', widths: '350, 500, 700', sizes: '(min-width: 990px) 33vw, 100vw', alt: '' }}{%- else -%}{{ 'collection-1' | placeholder_svg_tag: 'hon-ph' }}{%- endif -%}
+        </span>
+        <span class="hon-tile__foot"><span><b>{{ label }}</b><small>{{ count }}</small></span><span class="hon-more">Shop now <i aria-hidden="true">›</i></span></span>
+      </a>
+    {%- endfor -%}
+  </div>
+</div>
+
+{% schema %}
+{
+  "name": "Collection tiles",
+  "settings": [
+    { "type": "text", "id": "heading", "label": "Heading", "default": "Apparel" },
+    { "type": "text", "id": "subheading", "label": "Subheading", "default": "Printed to order and shipped to your home." },
+    { "type": "select", "id": "style", "label": "Style", "options": [{ "value": "square", "label": "Square tiles" }, { "value": "wide", "label": "Wide tiles" }], "default": "square" }
+  ],
+  "max_blocks": 6,
+  "blocks": [
+    {
+      "type": "tile",
+      "name": "Tile",
+      "settings": [
+        { "type": "collection", "id": "collection", "label": "Collection" },
+        { "type": "image_picker", "id": "image", "label": "Image", "info": "Leave empty to use the collection image." },
+        { "type": "text", "id": "label", "label": "Label", "info": "Leave empty to use the collection name." },
+        { "type": "text", "id": "count_text", "label": "Small text", "info": "Leave empty to show the number of styles." }
+      ]
+    }
+  ],
+  "presets": [{ "name": "Collection tiles", "blocks": [{ "type": "tile" }, { "type": "tile" }, { "type": "tile" }] }]
+}
+{% endschema %}

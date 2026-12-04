@@ -28,38 +28,52 @@ describe('explicit direct-human row close UI',()=>{
  it('stays inert until independent explicit list load, offers only OPEN rows, and discards everything on reload/scope edit',async()=>{
   const f=vi.spyOn(globalThis,'fetch').mockResolvedValue(new Response(JSON.stringify({data:[row,{...row,id:school,status:'LOST'}],meta:{}}),{status:200}));
   const view=()=>CrmLeadsWorkbench({initialScope:{organizationId:org,schoolId:school}});let tree=render(view);
-  expect(f).not.toHaveBeenCalled();expect(button(tree,'Prepare CRM-only close')).toBeUndefined();
+  expect(f).not.toHaveBeenCalled();expect(button(tree,'Mark won or lost')).toBeUndefined();
   elements(tree).find(e=>e.type==='form')!.props.onSubmit({preventDefault(){}});await settle();tree=render(view);
-  expect(f).toHaveBeenCalledTimes(1);expect(elements(tree).filter(e=>e.type==='button'&&text(e)==='Prepare CRM-only close')).toHaveLength(1);
-  button(tree,'Prepare CRM-only close').props.onClick();tree=render(view);
+  expect(f).toHaveBeenCalledTimes(1);expect(elements(tree).filter(e=>e.type==='button'&&text(e)==='Mark won or lost')).toHaveLength(1);
+  button(tree,'Mark won or lost').props.onClick();tree=render(view);
   const panel=elements(tree).find(e=>e.type===CrmLeadClosePanel)!;expect(panel.props.row.id).toBe(row.id);expect(panel.props.row.version).toBe(3);expect(f).toHaveBeenCalledTimes(1);
-  const originalList=hooks.values[3];panel.props.onStarted();tree=render(view);expect(hooks.values[3]).toBe(originalList);expect(text(tree)).toContain('Status: OPEN');expect(text(tree)).toContain('2 leads');expect(text(tree)).toContain('This list may be out of date');expect(button(tree,'Prepare CRM-only close').props.disabled).toBe(true);
+  const originalList=hooks.values[3];panel.props.onStarted();tree=render(view);expect(hooks.values[3]).toBe(originalList);expect(text(tree)).toContain('Status: Open');expect(text(tree)).toContain('2 leads');expect(text(tree)).toContain('This list may be out of date');expect(button(tree,'Mark won or lost').props.disabled).toBe(true);
   expect(button(tree,'Load CRM leads').props.disabled).toBe(true);panel.props.onCancel();tree=render(view);
   elements(tree).find(e=>e.type==='form')!.props.onSubmit({preventDefault(){}});await settle();tree=render(view);expect(elements(tree).some(e=>e.type===CrmLeadClosePanel)).toBe(false);expect(f).toHaveBeenCalledTimes(2);
-  elements(tree).find(e=>e.type==='input')!.props.onChange({target:{value:school}});tree=render(view);expect(text(tree)).toContain('No list loaded yet.');expect(button(tree,'Prepare CRM-only close')).toBeUndefined();
+  elements(tree).find(e=>e.type==='input')!.props.onChange({target:{value:school}});tree=render(view);expect(text(tree)).toContain('No list loaded yet.');expect(button(tree,'Mark won or lost')).toBeUndefined();
  });
  it('requires explicit choice and confirmation; clears confirmation on edit; only uncertain requests expose exact retained retry',async()=>{
   const started=vi.fn(),onBusy=vi.fn(),props={row,organizationId:org,schoolId:school,onStarted:started,onBusy,onCancel:vi.fn()};
   const f=vi.spyOn(globalThis,'fetch').mockRejectedValueOnce(new Error('uncertain')).mockResolvedValueOnce(reply());
-  const view=()=>CrmLeadClosePanel(props);let tree=render(view);expect(f).not.toHaveBeenCalled();expect(button(tree,'Confirm CRM-only close').props.disabled).toBe(true);
+  const view=()=>CrmLeadClosePanel(props);let tree=render(view);expect(f).not.toHaveBeenCalled();expect(button(tree,'Save outcome').props.disabled).toBe(true);
   const submit=()=>elements(tree).find(e=>e.type==='form')!.props.onSubmit({preventDefault(){}});
   submit();await settle();expect(f).not.toHaveBeenCalled();
   elements(tree).find(e=>e.type==='select')!.props.onChange({target:{value:'WON'}});tree=render(view);submit();await settle();expect(f).not.toHaveBeenCalled();
   elements(tree).find(e=>e.type==='input'&&e.props.type==='checkbox')!.props.onChange({target:{checked:true}});tree=render(view);
-  elements(tree).find(e=>e.type==='textarea')!.props.onChange({target:{value:'Draft edit'}});tree=render(view);expect(button(tree,'Confirm CRM-only close').props.disabled).toBe(true);
+  elements(tree).find(e=>e.type==='textarea')!.props.onChange({target:{value:'Draft edit'}});tree=render(view);expect(button(tree,'Save outcome').props.disabled).toBe(true);
   elements(tree).find(e=>e.type==='textarea')!.props.onChange({target:{value:''}});tree=render(view);elements(tree).find(e=>e.type==='input')!.props.onChange({target:{checked:true}});tree=render(view);
-  submit();await settle();tree=render(view);expect(f).toHaveBeenCalledTimes(1);expect(elements(tree).find(e=>e.type==='fieldset')!.props.disabled).toBe(true);expect(button(tree,'Retry exact retained close request')).toBeDefined();
-  button(tree,'Retry exact retained close request').props.onClick();await settle();tree=render(view);expect(f.mock.calls[0]).toEqual(f.mock.calls[1]);expect(text(tree)).toContain('Returned CRM-only close receipt');expect(text(tree)).toContain('Explicitly use Load CRM leads');expect(button(tree,'Retry exact retained close request')).toBeUndefined();expect(started).toHaveBeenCalledTimes(2);
+  submit();await settle();tree=render(view);expect(f).toHaveBeenCalledTimes(1);expect(elements(tree).find(e=>e.type==='fieldset')!.props.disabled).toBe(true);expect(button(tree,'Try saving again')).toBeDefined();
+  button(tree,'Try saving again').props.onClick();await settle();tree=render(view);expect(f.mock.calls[0]).toEqual(f.mock.calls[1]);expect(text(tree)).toContain('Ari Stone is now marked won');expect(text(tree)).toContain('Press Refresh list to see the change');expect(button(tree,'Try saving again')).toBeUndefined();expect(started).toHaveBeenCalledTimes(2);
   submit();await settle();expect(f).toHaveBeenCalledTimes(2);
  });
  it('never offers retry after definite rejection and cannot issue a second close until explicit list reload',async()=>{
   const f=vi.spyOn(globalThis,'fetch').mockResolvedValue(reply(409)),view=()=>CrmLeadClosePanel({row,organizationId:org,schoolId:school,onStarted(){},onBusy(){},onCancel(){}});let tree=render(view);
   elements(tree).find(e=>e.type==='select')!.props.onChange({target:{value:'WON'}});tree=render(view);elements(tree).find(e=>e.type==='input')!.props.onChange({target:{checked:true}});tree=render(view);elements(tree).find(e=>e.type==='form')!.props.onSubmit({preventDefault(){}});await settle();tree=render(view);
-  expect(f).toHaveBeenCalledTimes(1);expect(button(tree,'Retry exact retained close request')).toBeUndefined();expect(elements(tree).find(e=>e.type==='fieldset')!.props.disabled).toBe(true);
+  expect(f).toHaveBeenCalledTimes(1);expect(button(tree,'Try saving again')).toBeUndefined();expect(elements(tree).find(e=>e.type==='fieldset')!.props.disabled).toBe(true);
  });
  it('has no persistence, inferred list rewrite, automatic work or cross-domain command capability',()=>{
   const panel=readFileSync('src/components/crm-lead-close-panel.tsx','utf8'),http=readFileSync('src/components/crm-lead-close-http.ts','utf8'),list=readFileSync('src/components/crm-leads-workbench.tsx','utf8');
   expect(panel+http).not.toMatch(/localStorage|sessionStorage|useEffect|setInterval|sendMessage|executeAction|invokeLLM|\/trials|\/appointments|\/enroll|\/billing|\/automation/);
   expect(panel).not.toMatch(/setLeads|loadCrmLeads/);expect(list).toContain("lead.status === 'OPEN'");expect(list).toContain('onStarted={() => setNeedsReload(true)}');expect(list).toContain('Press Refresh list to see the latest');
+ });
+});
+
+describe('plain wording on Enroll a lead',()=>{
+ it('shows friendly lead statuses and close copy without codes, ids or versions',async()=>{
+  const { leadStatusLabel }=await import('../src/components/crm-lead-status-label');
+  expect(['OPEN','WON','LOST','ARCHIVED','X'].map(leadStatusLabel)).toEqual(['Open','Won','Lost','Archived','Unknown']);
+  const tree=render(()=>CrmLeadClosePanel({row,organizationId:org,schoolId:school,onStarted(){},onBusy(){},onCancel(){}}));
+  const t=text(tree);
+  expect(t).toContain('Mark Ari Stone won or lost');
+  expect(t).not.toMatch(/CRM-only|WON|LOST|OPEN|v3/);expect(t).not.toMatch(/snapshot|independently|explicitly/i);
+  expect(t).not.toContain(row.id);
+  const list=readFileSync('src/components/crm-leads-workbench.tsx','utf8');
+  expect(list).not.toContain('Prepare CRM-only close');expect(list).toContain('Status: {leadStatusLabel(lead.status)}');
  });
 });

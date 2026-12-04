@@ -94,7 +94,7 @@ try {
   assert.equal(await forms.submit('f'.repeat(48),body(),randomUUID()),'invalid');
   const publishCtx=c(); const f=(await forms.mutate(publishCtx,'publish',draft.id,{expectedVersion:1})).form;
   assert((await forms.mutate(publishCtx,'publish',draft.id,{expectedVersion:1})).replayed);
-  const projection=await forms.published(f.publicId); assert.deepEqual(Object.keys(projection).sort(),['description','optionalFields','publicId','schoolName','title']);
+  const projection=await forms.published(f.publicId); assert.deepEqual(Object.keys(projection).sort(),['description','optionalFields','publicId','schoolName','textConsent','title']); assert.equal(projection.textConsent.version,'TX1-2026-12-03'); assert.equal(projection.textConsent.privacyUrl,`/forms/${f.publicId}/privacy`);
   // Create the sibling form through the public current API only. Its unique fields
   // must never cross the server-side single-school monitor boundary.
   const siblingForm=(await forms.mutate(c('sibling',id.sibling),'configure',null,config({title:'SIBLING_SENTINEL',description:'SIBLING_PRIVATE_DESCRIPTION',pipelineId:id.siblingPipeline,pipelineStageId:id.siblingStage}))).form;

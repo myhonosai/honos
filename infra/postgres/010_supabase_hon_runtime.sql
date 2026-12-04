@@ -180,6 +180,10 @@ GRANT UPDATE ON TABLE
   -- Durable human work-item transitions require no identity-directory access.
   hon.work_items
 TO hon_runtime;
+-- Calendar settings > Programs (PR #727, 0728): version-checked program details, archive and restore under forced RLS and
+-- program.manage. Only these columns; never the program id, organization, school or creation time.
+GRANT UPDATE (name, description, minimum_age_months, maximum_age_months, status, archived_from_status, version, updated_at)
+  ON TABLE hon.programs TO hon_runtime;
 GRANT USAGE ON TYPE
   hon.principal_type,
   hon.membership_status,
@@ -6192,6 +6196,82 @@ DO $$ DECLARE r text; f text; t text; BEGIN
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
     GRANT EXECUTE ON FUNCTION hon.save_hq_creative_twin(text,jsonb,text,text,uuid), hon.read_hq_creative_twins(text),
       hon.read_hq_creative_twin_media(text,uuid,text), hon.delete_hq_creative_twin(text,uuid) TO hon_runtime;
+  END IF;
+END $$;
+
+-- 0725 HQ California sales tax: two private forced-RLS tables, private helpers; two runtime entry points (the HQ report
+-- read and the HQ-owner rate add).
+DO $$ DECLARE r text; f text; t text; BEGIN
+  IF to_regclass('hon.hq_ca_tax_rates') IS NULL THEN RAISE EXCEPTION 'Apply migration 0725 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['hq_ca_tax_rates','hq_ca_tax_rate_requests'] LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM PUBLIC', t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM %I', t, r);
+    END LOOP;
+  END LOOP;
+  FOR f IN SELECT p.oid::regprocedure::text FROM pg_proc p WHERE p.pronamespace = 'hon'::regnamespace
+      AND p.proname IN ('hq_ca_tax_start','hq_ca_tax_postal','hq_ca_tax_city','hq_ca_tax_rate_for','hq_ca_tax_rate_json','hq_ca_tax_lines',
+        'read_hq_ca_sales_tax','add_hq_ca_tax_rate') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_hq_ca_sales_tax(text,text,integer), hon.add_hq_ca_tax_rate(text,jsonb,uuid) TO hon_runtime;
+  END IF;
+END $$;
+
+-- 0726 Creative Studio on free-access schools (HQ owner mode OFF / HQ_CREDITS / HON_OWN): two private forced-RLS tables,
+-- private helpers; only the HQ command and read reach the runtime.
+DO $$ DECLARE f text; r text; BEGIN
+  IF to_regprocedure('hon.command_saas_creative_free_school(text,jsonb,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0726 first'; END IF;
+  REVOKE ALL ON TABLE hon.saas_creative_free_schools, hon.saas_creative_free_school_commands FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.saas_creative_free_schools, hon.saas_creative_free_school_commands FROM %I', r);
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['guard_creative_free_school_commands()','guard_creative_free_schools()','saas_creative_free_exception(uuid)',
+    'saas_creative_free_mode(uuid)','ai_org_spend_allowed_for_school(uuid,uuid,timestamptz,text)','saas_creative_lot_available(hon.saas_creative_lots,timestamptz)',
+    'saas_creative_lot_rank(text)','saas_creative_balance_json(uuid,timestamptz)','saas_creative_eligibility(uuid,timestamptz)',
+    'command_saas_creative_free_school(text,jsonb,uuid)','read_saas_creative_free_schools_from_hq(text)'] LOOP
+    EXECUTE 'REVOKE ALL ON FUNCTION hon.'||f||' FROM PUBLIC';
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE 'REVOKE ALL ON FUNCTION hon.'||f||' FROM '||quote_ident(r);
+    END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.command_saas_creative_free_school(text,jsonb,uuid), hon.read_saas_creative_free_schools_from_hq(text) TO hon_runtime;
+  END IF;
+END $$;
+
+-- 0727 lead form text opt-in (TX1): one new runtime entry point (submit with the submitter's IP and browser for the
+-- text consent proof); the wording, policy link and consent helpers stay migration-owner only.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.submit_public_form_with_client(text,jsonb,text,jsonb)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0727 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.lead_form_text_wording(text,text)','hon.lead_form_policy_base(uuid,uuid,text)',
+      'hon.lead_form_text_consent(uuid,uuid,text,text)','hon.submit_public_form_with_client(text,jsonb,text,jsonb)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.submit_public_form_with_client(text,jsonb,text,jsonb) TO hon_runtime;
+  END IF;
+END $$;
+
+-- 0729 school demo data v2: the loader, collect and plan guard stay migration-owner only; one runtime entry point, the
+-- current staff school's name for the home greeting (same identity rules as 0141's resolver).
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.read_current_staff_school_name(text)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0729 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.read_current_staff_school_name(text)','hon.school_demo_data_write(uuid,uuid,uuid,uuid,uuid,uuid)',
+      'hon.school_demo_data_collect(uuid,uuid,uuid)','hon.guard_membership_plan()'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_current_staff_school_name(text) TO hon_runtime;
   END IF;
 END $$;
 

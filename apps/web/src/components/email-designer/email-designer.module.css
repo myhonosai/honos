@@ -1,0 +1,38 @@
+/* Email designer (inside Email > Send > New blast). App chrome uses --hon-* tokens; the preview is the email's own white page. */
+.designer { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1100px) { .designer { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } }
+.blocks { display: grid; gap: 10px; }
+.list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.block { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid #24405a; border-radius: 10px; }
+.blockHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tools { display: flex; gap: 6px; }
+.fields { display: grid; gap: 8px; }
+.field { display: grid; gap: 4px; font-size: 13px; }
+.field input, .field textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; }
+.meta { color: var(--hon-muted, #9fb4c8); font-size: 12px; }
+.warn { color: #ffe4a8; font-size: 12px; }
+.add { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.small { min-height: 32px; padding: 2px 10px; border: 1px solid #35506d; border-radius: 8px; background: transparent; color: #eaf4fb; font: inherit; font-size: 12px; cursor: pointer; }
+.small:disabled { opacity: .55; cursor: not-allowed; }
+.small:focus-visible, .pick:focus-visible { outline: 3px solid var(--hon-accent, #8de3d8); outline-offset: 2px; }
+.small[aria-pressed="true"], .pick[aria-pressed="true"] { border-color: var(--hon-accent, #8de3d8); background: #123047; }
+.picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pick { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 6px; border: 1px solid #35506d; border-radius: 10px; background: transparent; color: #eaf4fb; font: inherit; font-size: 13px; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.pick:disabled { opacity: .55; cursor: not-allowed; }
+.thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; background: #10263a; flex: none; }
+.chosen { display: flex; align-items: center; gap: 8px; font-size: 13px; overflow-wrap: anywhere; }
+.previewWrap { display: grid; gap: 8px; }
+@media (min-width: 1100px) { .previewWrap { position: sticky; top: 12px; } }
+.preview { display: grid; gap: 0; border: 1px solid #24405a; border-radius: 10px; overflow: hidden; }
+.subject { padding: 8px 12px; font-size: 13px; background: #0d2234; color: #eaf4fb; overflow-wrap: anywhere; }
+.subject span { color: var(--hon-muted, #9fb4c8); }
+.paper { padding: 24px; background: #ffffff; color: #1f2933; font-family: Arial, Helvetica, sans-serif; font-size: 16px; line-height: 1.5; min-height: 120px; }
+.paper > * { max-width: 600px; margin-left: auto; margin-right: auto; }
+.pHeading { margin-top: 0; margin-bottom: 16px; font-size: 24px; line-height: 1.25; color: #1f2933; overflow-wrap: anywhere; }
+.pText { margin-top: 0; margin-bottom: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pRule { border: 0; border-top: 1px solid #d9dee3; margin-top: 8px; margin-bottom: 24px; }
+.pButtonRow { margin-top: 8px; margin-bottom: 24px; }
+.pButton { display: inline-block; padding: 12px 24px; background: #1f2933; color: #ffffff; border-radius: 6px; font-weight: bold; }
+.pMedia { margin-top: 0; margin-bottom: 16px; }
+.pMedia img { display: block; max-width: 100%; height: auto; }
+.pMedia figcaption { font-size: 14px; color: #1f2933; text-decoration: underline; }

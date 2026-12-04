@@ -6,6 +6,8 @@ import {
 } from './today';
 import { QUESTION_MAX, verifyConversation, verifyMyAgents, verifyTurnReceipt, type AskableAgent, type MyAgents } from './hon';
 import type { HonConversationSummary, HonTurnReceipt } from '@hon/contracts/hon-conversation';
+import type { TeachingCurriculumOption, TeachingInvocationView } from '@hon/contracts/teaching-assistant';
+import { kaiRequest, verifyKaiCurricula, verifyKaiDraft } from './kai';
 import { validateSchoolContactQuery, verifySchoolContactList, type SchoolContactRow } from '@hon/contracts/school-contacts';
 import { verifySchoolContactCard, type SchoolContactCard } from '@hon/contracts/school-contact-card';
 import {
@@ -86,6 +88,16 @@ export interface StaffApi {
   markRead(school: StaffSchool, conversationId: string, throughMessageId: string): Promise<StaffCommand<ConversationReadMark>>;
   /** Reply in a conversation (conversation.manage). The same key is reused for a retry of the same reply. */
   reply(school: StaffSchool, conversationId: string, expectedVersion: number, text: string, key: string): Promise<TextReply>;
+  /** Kai: the published curricula Kai can draft for (teaching.assistant.use + the Kai switch, re-decided by the server). */
+  kaiCurricula(school: StaffSchool): Promise<StaffRead<TeachingCurriculumOption[]>>;
+  /** Ask Kai for a lesson draft. The same key is reused for a retry of the same request. */
+  kaiAsk(school: StaffSchool, curriculumId: string, brief: string, key: string): Promise<StaffCommand<TeachingInvocationView>>;
+  /** Read one Kai request again. */
+  kaiRead(school: StaffSchool, id: string): Promise<StaffRead<TeachingInvocationView>>;
+  /** Try a paused or not-yet-reviewable request again (never re-sends an unknown provider outcome; the server decides). */
+  kaiRetry(school: StaffSchool, id: string): Promise<StaffCommand<TeachingInvocationView>>;
+  /** Save an approved draft to the Teaching studio. */
+  kaiSave(school: StaffSchool, id: string): Promise<StaffCommand<TeachingInvocationView>>;
 }
 
 export interface StaffApiOptions {
@@ -105,6 +117,9 @@ export function checkedBaseUrl(raw: string): string {
   if (/REPLACE-WITH/i.test(raw)) throw new Error('The HON API address has not been configured for this build.');
   return url.origin + url.pathname.replace(/\/+$/, '');
 }
+
+/** Kai's lesson drafts. The server finds the school from the signed-in person; the app checks every answer is for its school. */
+const KAI = '/v1/staff/teaching-assistant';
 
 const codeOf = (v: unknown): string | null =>
   v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { code?: unknown }).code === 'string' ? (v as { code: string }).code : null;
@@ -252,6 +267,31 @@ export function createStaffApi(options: StaffApiOptions): StaffApi {
       if (status === 400 || status === 404 || status === 422) return { ok: false, state: 'rejected' };
       if (status < 200 || status > 299) return { ok: false, state: 'unknown' };
       try { return { ok: true, data: verifyTurnReceipt(answer.body, conversationId, agent) }; } catch { return { ok: false, state: 'unknown' }; }
+    },
+
+    kaiCurricula() {
+      return get(`${KAI}/curricula`, verifyKaiCurricula);
+    },
+
+    kaiAsk(school, curriculumId, brief, key) {
+      const input = kaiRequest(curriculumId, brief);
+      if (!input || !isUuid(key)) return Promise.resolve({ ok: false as const, state: 'rejected' as const });
+      return post(KAI, 'teaching-assistant', key, input, body => verifyKaiDraft(body, { schoolId: school.schoolId, curriculumId }));
+    },
+
+    kaiRead(school, id) {
+      if (!isUuid(id)) return Promise.resolve({ ok: false as const, state: 'unavailable' as const });
+      return get(`${KAI}/${id.toLowerCase()}`, body => verifyKaiDraft(body, { schoolId: school.schoolId, id }));
+    },
+
+    kaiRetry(school, id) {
+      if (!isUuid(id)) return Promise.resolve({ ok: false as const, state: 'rejected' as const });
+      return post(`${KAI}/${id.toLowerCase()}/retry`, 'teaching-assistant', id.toLowerCase(), {}, body => verifyKaiDraft(body, { schoolId: school.schoolId, id }));
+    },
+
+    kaiSave(school, id) {
+      if (!isUuid(id)) return Promise.resolve({ ok: false as const, state: 'rejected' as const });
+      return post(`${KAI}/${id.toLowerCase()}/save-approved`, 'teaching-assistant', id.toLowerCase(), {}, body => verifyKaiDraft(body, { schoolId: school.schoolId, id }));
     },
 
     findContacts(school, search) {
