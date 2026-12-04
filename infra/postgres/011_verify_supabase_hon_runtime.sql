@@ -8365,5 +8365,21 @@ DO $$ DECLARE f text; t text; BEGIN
     'hon.school_checkout_contact_fill(text,uuid,uuid,uuid,text,uuid)','hon.school_checkout_contact_live(text,text)','hon.school_checkout_contact_strip(text)'] LOOP
     IF has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN RAISE EXCEPTION 'Personal checkout link helper runnable by runtime: %',f; END IF;
   END LOOP;
+  -- Exact bodies (#756 review P3): the entry points, the helpers, the fill trigger and the two widened tag checks.
+  FOR f, t IN SELECT * FROM (VALUES
+    ('hon.communication_messages_fill_contact_tags()','211daf498fb6df8a792f6c148e3dc63e3e91c30d97139f3e133adb95c90cb8e0'),
+    ('hon.create_school_checkout_contact_link(text,jsonb)','4d6a5f71da0eb77579d3cee72aa4e798f3d4343ad23820b6e795e5c60eb405c5'),
+    ('hon.open_public_checkout_order_contact(text,jsonb,text,boolean,text)','b84580d76315a60ac06cb9a23500725ccbf8a4cd488c917334b4eac480f9a4f6'),
+    ('hon.read_public_school_checkout_contact(text,text)','0b4a917da15da9fc9d08f2fe88e5d24cba47e769d6643ee232af174ed338619a'),
+    ('hon.school_blast_text_ok(jsonb,integer,integer)','514b1bd6522c3a7138f0f9e50000dd72130f934d62c60b99271812eb0b2a4d9b'),
+    ('hon.school_checkout_contact_fill(text,uuid,uuid,uuid,text,uuid)','71b48391c32e3a0fdb21b09fd77c61d80969b99309262e20184f596fb570fb0e'),
+    ('hon.school_checkout_contact_live(text,text)','58ab20008493e6d1055e96156f69580683daf06c458a54b8e816ea6723dbba1a'),
+    ('hon.school_checkout_contact_mint(uuid,uuid,uuid,uuid,text,uuid)','a6b1129dada9c98b91ba1ef94b9a343ee61688e25c03c23c2d0a8fcd6f176b37'),
+    ('hon.school_checkout_contact_ok(uuid,uuid,uuid)','cdb39f3f2de7aceef7cd06855765b9d8fb07ef07471fec759c261d4664746361'),
+    ('hon.school_checkout_contact_strip(text)','bf914f3099d7e5746febd7f0acd3cae5a067b78515744c89fae7d34f2c9f95dd'),
+    ('hon.school_template_tags_ok(text)','ca12cea0c8f2d92f54854eaa8e716e8cd427b9cca4fb754093b3ff2a8ab16ac8')) e(sig,body) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=t) THEN
+      RAISE EXCEPTION 'Personal checkout link function body changed: %',f; END IF;
+  END LOOP;
 END $$;
 -- End personal checkout links exact verification.

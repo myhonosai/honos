@@ -56,7 +56,7 @@ Owner decision (David, 2026-12-03 06:10Z, card "Fill in, partly hidden"): the pa
   Forced RLS, no runtime table grant.
 - **Who mints.** Blasts and automations: the 0732 fill trigger (`school_checkout_contact_fill`) replaces each marker per
   recipient. One-person sends: the composer calls `POST .../contacts/:personId/checkout-link` `{publicId}` (human command
-  `people.contact.checkout_link`, permission `communication.message.create`, 300 per hour per school) before creating the
+  `people.contact.checkout_link`, permission `communication.message.create`, 300 per hour per staff member) before creating the
   draft, so the draft holds the exact link. It takes no idempotency key, because a token can never be read back; a retry
   resends the same already-filled text instead. A contact without a usable email, or a page that is no longer live, gets
   the plain link. Any other failure sends nothing ("The personal checkout link could not be made").
@@ -69,6 +69,10 @@ Owner decision (David, 2026-12-03 06:10Z, card "Fill in, partly hidden"): the pa
   order function, then records the order in the write-once `hon.public_checkout_order_contacts`. If the token stopped
   working meanwhile the answer is `CONTACT_LINK` and the page falls back to the normal form. Staff see "Open contact" on
   the order in Checkout orders. Limits, prices, places and payment rules are unchanged (0627).
+- **Limits to know.** A personal link works for whoever holds it: if the person forwards the text or email, the other
+  reader sees the same masked greeting and can sign up on that contact for up to 60 days (the order still needs payment,
+  and "Not you?" switches to the normal form). The database checks the page id and token, not the site address in front of
+  them; the address comes from the staff member's own browser, like the plain checkout link.
 - **Email links.** The filled link is ordinary text in the message. The email designer work is told the link shape
   `/checkout/<publicId>?c=<token>` so its HTML part treats it like the plain checkout link.
 
