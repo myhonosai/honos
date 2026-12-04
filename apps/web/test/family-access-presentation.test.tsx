@@ -8,7 +8,7 @@ import { familyText } from '../src/components/family-access/copy';
 afterEach(()=>vi.restoreAllMocks());
 it.each(['en','ko','es'])('%s renders consistent modes, honest limits and no automatic family read',language=>{
  state.language=language;const f=vi.spyOn(globalThis,'fetch');const html=renderToStaticMarkup(<FamilyAccessWorkspace sessionSubject="synthetic-owner"/>);
- for(const key of ['title','mixed','suspension','boundary','modern','classic','big']as const)expect(html).toContain(familyText(language,key));expect(html).not.toContain('Private Family');expect(f).not.toHaveBeenCalled();
+ for(const key of ['title','mixed','suspension','boundary','modern','big']as const)expect(html).toContain(familyText(language,key));expect(html).not.toContain(`>${familyText(language,'classic')}</button>`);expect(html).not.toContain('Private Family');expect(f).not.toHaveBeenCalled();
 });
 it.each(['en','ko','es'])('%s acceptance is initially private, status-announced and requires a fresh explicit identity check',language=>{
  state.language=language;const f=vi.spyOn(globalThis,'fetch');const html=renderToStaticMarkup(<FamilyAccessWorkspace sessionSubject="synthetic-parent" acceptance/>);

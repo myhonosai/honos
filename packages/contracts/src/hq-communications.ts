@@ -314,7 +314,7 @@ export type HqInboundReplyKind = typeof HQ_INBOUND_REPLY_KINDS[number];
 export const HQ_INBOUND_REPLIES: Readonly<Record<HqInboundReplyKind, string>> = {
   STOPPED: 'HON OS: You will no longer get texts from HON HQ. Reply START to turn them back on.',
   STARTED: 'HON OS: Texts from HON HQ are back on. Msg & data rates may apply. Reply STOP to stop, HELP for help.',
-  HELP: 'HON OS: account and support texts from HON HQ. Msg frequency varies. Msg & data rates may apply. Reply STOP to stop. Help: support@myhonos.ai',
+  HELP: 'HON OS: account and support texts from HON HQ. Msg frequency varies. Msg & data rates may apply. Reply STOP to stop. Help: myhonosai@gmail.com',
   CONFIRMED: 'HON OS: Your number is confirmed for texts from HON HQ. Msg & data rates may apply. Reply STOP to stop, HELP for help.',
   CODE_WRONG: 'HON OS: That code did not match. Check the code on your HON OS account page, or start again there.',
 };

@@ -53,7 +53,7 @@ describe('HQ overview UI', () => {
       const html = renderToStaticMarkup(<HqOverview />);
       expect(fetchSpy).not.toHaveBeenCalled();
       for (const text of ['HQ overview', 'VERIFYING HQ ACCESS', 'Chase', 'Mia', 'Ethan', 'Olivia', 'Ryan', 'Sophia', 'No recorded HQ work', 'Commands, delegation, voice, and executive workspaces are not active.']) expect(html).toContain(text);
-      expect(html.match(/aria-pressed=/g)).toHaveLength(3);
+      expect(html.match(/aria-pressed=/g)).toHaveLength(2);
       expect(html).not.toMatch(/\$112k|MRR\s*<\/|AI Cost \/ School|Working|Your AI team is on it|Ideal Martial Arts/i);
     } finally { fetchSpy.mockRestore(); }
   });

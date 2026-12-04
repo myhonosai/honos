@@ -298,7 +298,7 @@ try {
       assert.equal(boundaries.length, 2);
       assert(boundaries.every((box) => box.border >= 1 && box.radius >= 8), 'Each appearance group needs its own visible rounded boundary');
       assert(boundaries[0].right <= boundaries[1].x || boundaries[0].bottom <= boundaries[1].y, 'View and AI Style groups must not overlap');
-      for (const [name, key] of [['Big Button', 'big-button'], ['Classic', 'classic'], ['Modern', 'modern']]) {
+      for (const [name, key] of [['Big Button', 'big-button'], ['Modern', 'modern']]) {
         await views.getByRole('button', { name, exact: true }).click();
         assert.equal(await views.getByRole('button', { name, exact: true }).getAttribute('aria-pressed'), 'true');
         assert.equal(await page.locator('[data-view]').getAttribute('data-view'), key);
@@ -416,7 +416,7 @@ try {
       await page.getByRole('combobox', { name: 'UTC ranking month' }).selectOption('2026-01');
       await page.getByRole('heading', { name: 'Monthly standings · 2026-01', exact: true }).waitFor();
       if (label === 'desktop' || label === 'mobile') await screenshot(page, `${label}-leaderboard-monthly`);
-      for (const name of ['Big Button', 'Classic', 'Modern']) {
+      for (const name of ['Big Button', 'Modern']) {
         await page.getByRole('group', { name: 'Platform view' }).getByRole('button', { name, exact: true }).click();
         await noOverflow(page, `${label} leaderboard ${name}`);
       }
@@ -447,7 +447,7 @@ try {
       await page.getByText('Active leaderboard holds', { exact: true }).waitFor();
       await page.getByText('USD 250.00', { exact: true }).waitFor();
       await page.keyboard.press('Enter');
-      for (const name of ['Big Button', 'Classic', 'Modern']) {
+      for (const name of ['Big Button', 'Modern']) {
         await page.getByRole('group', { name: 'Platform view' }).getByRole('button', { name, exact: true }).click();
         await noOverflow(page, `${label} Champions ${name}`);
       }
@@ -480,7 +480,7 @@ try {
       await page.getByRole('heading', { name: 'Full reward history coming later', exact: true }).waitFor();
       assert.equal(await page.locator('[data-referral-state="qualified"]').textContent(), '8');
       await noOverflow(page, `${label} school details`);
-      for (const name of ['Big Button', 'Classic', 'Modern']) {
+      for (const name of ['Big Button', 'Modern']) {
         await page.getByRole('group', { name: 'Platform view' }).getByRole('button', { name, exact: true }).click(); await noOverflow(page, `${label} schools ${name}`);
       }
       await screenshot(page, `${label}-school-referrals`);

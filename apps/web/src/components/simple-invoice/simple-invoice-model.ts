@@ -27,6 +27,11 @@ export function updateItemRow(form: InvoiceForm, rowId: string, change: Partial<
   return { ...form, items: form.items.map((row) => (row.rowId === rowId ? { ...row, ...change } : row)) };
 }
 
+/** How staff and families see an invoice number: INV- plus the stored short number. Display only. */
+export function invoiceLabel(number: string): string {
+  return `INV-${number}`;
+}
+
 /** A whole number of 1 to 1000, or null. */
 export function parseQuantity(text: string): number | null {
   const t = text.trim();
@@ -133,12 +138,12 @@ export function invoiceMessage(detail: InvoiceDetail, channel: 'SMS' | 'EMAIL', 
   if (howToPay.otherWays) pay.push(channel === 'SMS' ? `Other ways to pay: ${howToPay.otherWays.replace(/\s*\n\s*/g, '; ')}` : `Other ways to pay:\n${howToPay.otherWays}`);
   const contact = [from.phone, from.email].filter(Boolean).join(' · ');
   if (channel === 'SMS') {
-    return [`${from.schoolName}: invoice ${detail.number} for ${money(invoice.totalMinor)}.`,
+    return [`${from.schoolName}: invoice ${invoiceLabel(detail.number)} for ${money(invoice.totalMinor)}.`,
       `Balance due ${money(invoice.balanceMinor)}${due ? ` by ${due}` : ''}.`, ...pay, contact ? `Questions: ${contact}` : null]
       .filter(Boolean).join(' ').slice(0, 1000);
   }
   const lines = invoiceLines(detail).map((l) => `- ${l.description}${l.quantity > 1 ? ` (${l.quantity} x ${money(l.unitAmountMinor)})` : ''}: ${money(l.amountMinor)}`);
-  return [hello, '', `Here is invoice ${detail.number} from ${from.schoolName}.`, '', ...lines, '',
+  return [hello, '', `Here is invoice ${invoiceLabel(detail.number)} from ${from.schoolName}.`, '', ...lines, '',
     `Total: ${money(invoice.totalMinor)}`, ...(invoice.paidMinor > 0 ? [`Paid: ${money(invoice.paidMinor)}`] : []),
     `Balance due: ${money(invoice.balanceMinor)}${due ? ` by ${due}` : ''}`, '', ...(pay.length ? [...pay, ''] : []),
     ...(detail.note ? [detail.note, ''] : []), contact ? `Questions? ${contact}` : null, `Thank you,`, from.schoolName]

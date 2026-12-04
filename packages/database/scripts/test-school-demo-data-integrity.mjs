@@ -1,4 +1,4 @@
-/** School demo data (0459): real signed HON sessions -> Nest/guards -> fixed runtime SQL -> marked disposable PostgreSQL. No provider,
+/** School demo data (0459, v2 0729): real signed HON sessions -> Nest/guards -> fixed runtime SQL -> marked disposable PostgreSQL. No provider,
  *  processor, charge, message or AI. Schools are SYNTHETIC sign-ups made through the 0241 runtime entry point; the sign-up program is
  *  opened to TEST_MODE and paid access is stood in by this proof's owner connection only. Synthetic names only. */
 import assert from 'node:assert/strict';
@@ -78,14 +78,14 @@ try{
  assert.equal((await q("SELECT count(*) n FROM hon.role_permissions rp JOIN hon.permissions p ON p.code=rp.permission_code WHERE p.code='school.demo_data.manage' AND NOT (p.is_sensitive AND p.is_staff_assignable)"))[0].n,'0');
  pass('forced deny-all RLS on two new tables; runtime executes exactly read, load, remove and the guard removal check');
 
- // 2. The 42 append-only guards carry exactly one added removal line before their unchanged body; 0730's guard_contact_work_rows carries the same line in its own body (43).
+ // 2. The 44 append-only guards (42 from 0459, guard_membership_plan from 0729, guard_contact_work_rows from 0730) carry exactly one added removal line before their unchanged body.
  const patched=await q("SELECT p.oid::regprocedure::text f,p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hon' AND p.prosrc LIKE '%0459 demo data removal%'");
- assert.equal(patched.length,43);
+ assert.equal(patched.length,44);
  for(const f of patched){assert.equal(f.prosrc.split('0459 demo data removal').length,2,f.f);assert.match(f.prosrc,/\bBEGIN\n {2}IF TG_OP='DELETE' AND hon\.demo_data_removal_allows\(TG_TABLE_NAME,to_jsonb\(OLD\)\) THEN RETURN OLD; END IF; -- 0459 demo data removal\n/,f.f);}
  const canonical=readFileSync(new URL('../../../infra/postgres/011_verify_supabase_hon_runtime.sql',import.meta.url),'utf8');
  const section=canonical.slice(canonical.indexOf('-- School demo data exact verification (0459)'),canonical.indexOf('-- End school demo data exact verification.'));
  assert(section.length>1000);await admin.query(section.replaceAll('hon_runtime',runtime.username));
- pass('42 append-only guards patched once each (plus 0730 written with the line), original bodies after the added line; the canonical 011 section passes');
+ pass('44 append-only guards patched once each, original bodies after the added line; the canonical 011 section passes');
 
  const module=await Test.createTestingModule({controllers:[SchoolDemoDataController],providers:[SchoolDemoDataService,...Object.values(guards),HonIdentityService,{provide:RuntimeDatabaseService,useValue:database}]}).compile();
  app=module.createNestApplication({logger:false});app.setGlobalPrefix('v1');await app.listen(0,'127.0.0.1');origin=await app.getUrl();process.env.HON_PUBLIC_ORIGIN=origin;
@@ -114,8 +114,9 @@ try{
  const first=await load(a,{key});const loaded=verifySchoolDemoDataView(ok(first),'LOADED');
  assert.equal(first.body.meta.replayed,false);
  assert.deepEqual(loaded.counts,{adultStudents:8,attendance:loaded.counts.attendance,classSessions:loaded.counts.classSessions,classes:3,families:28,guardians:20,
-  invoices:loaded.counts.invoices,leads:15,memberships:38,overdueInvoices:2,payments:loaded.counts.payments,programs:3,students:38});
- assert(loaded.counts.attendance>150&&loaded.counts.classSessions>=40&&loaded.counts.invoices>=76&&loaded.counts.payments>=40);
+  invoices:loaded.counts.invoices,leads:15,memberships:38,overdueInvoices:loaded.counts.overdueInvoices,payments:loaded.counts.payments,programs:3,students:38});
+ assert(loaded.counts.attendance>150&&loaded.counts.classSessions>=80&&loaded.counts.invoices>=76&&loaded.counts.payments>=70);
+ assert(loaded.counts.overdueInvoices<=3);
  const replay=await load(a,{key});assert.equal(replay.body.meta.replayed,true);assert.deepEqual(replay.body.data,first.body.data);
  refused(await send(base(a)+'/remove',{identity:a,method:'POST',command:'school.demo_data.remove',key,body:{setId:loaded.setId,expectedVersion:1}}),409,'IDEMPOTENCY_KEY_REUSED');
  refused(await load(a),409,'DEMO_DATA_ALREADY_LOADED');
@@ -130,6 +131,37 @@ try{
  assert.equal((await q("SELECT count(*) n FROM hon.invoice_payment_records x JOIN hon.school_demo_data_rows r ON r.table_name='invoice_payment_records' AND r.row_id=x.id WHERE r.set_id=$1 AND x.method NOT IN ('CASH','CARD_TERMINAL')",[loaded.setId]))[0].n,'0');
  sameExceptBookkeeping(censusB,await census(b),'school B untouched by A load');
  pass('load: 28 families, 38 students, 15 leads, classes, memberships, invoices and attendance; replay, key reuse and a second load handled; fictional contacts; no outbox');
+
+ // 4b. v2 (0729): the demo agrees with itself on every screen that reads it.
+ const contacts=await q(`SELECT f.* FROM hon.school_contact_facts($1,$2,clock_timestamp()) f JOIN hon.school_demo_data_rows r ON r.table_name='people' AND r.row_id=f.person_id WHERE r.set_id=$3`,[a.org,a.school,loaded.setId]);
+ const studentsV2=contacts.filter(c=>c.segment==='STUDENT');
+ assert.equal(studentsV2.length,38);
+ for(const c of studentsV2){assert.match(c.plan_name??'',/^(Little Dragons|Kids Karate|Teens and Adults) Monthly$/,'plan name for every student');assert(c.program_name,'program for every student');}
+ assert(contacts.filter(c=>c.segment==='TRIAL').length>=3,'some leads have a trial booked');
+ const ranked=await q(`SELECT e.student_profile_id,r.name,r.display_color FROM hon.student_curriculum_enrollments e JOIN hon.curriculum_ranks r ON r.id=e.current_rank_id
+   JOIN hon.school_demo_data_rows x ON x.table_name='student_curriculum_enrollments' AND x.row_id=e.id WHERE x.set_id=$1 AND e.status='ACTIVE' AND e.program_id IS NOT NULL`,[loaded.setId]);
+ assert.equal(new Set(ranked.map(x=>x.student_profile_id)).size,38,'every student holds a rank');
+ assert(new Set(ranked.map(x=>x.name)).size>=4,'a spread of belts');for(const x of ranked)assert.match(x.display_color,/^#[0-9A-F]{6}$/);
+ const tz='America/Chicago';const todayLocal=(await q(`SELECT (clock_timestamp() AT TIME ZONE $1)::date d`,[tz]))[0].d;
+ const appts=await q(`SELECT a.status,a.starts_at<clock_timestamp() past FROM hon.crm_appointments a JOIN hon.school_demo_data_rows x ON x.table_name='crm_appointments' AND x.row_id=a.id WHERE x.set_id=$1`,[loaded.setId]);
+ assert(appts.some(x=>x.past&&x.status==='COMPLETED')&&appts.some(x=>!x.past&&x.status==='SCHEDULED'),JSON.stringify(appts));
+ for(const x of appts)assert.equal(x.past,x.status==='COMPLETED');
+ // Income in the last 30 days and the default reports range, and only the intended invoices overdue.
+ const recent=(await q(`SELECT count(*) n FROM hon.invoice_payment_records p JOIN hon.school_demo_data_rows x ON x.table_name='invoice_payment_records' AND x.row_id=p.id
+   WHERE x.set_id=$1 AND p.received_on>($2::date-30) AND p.received_on<=$2::date`,[loaded.setId,todayLocal]))[0].n;
+ assert(Number(recent)>=20,'payments in the last 30 days: '+recent);
+ assert.equal((await q(`SELECT count(*) n FROM hon.invoice_payment_records p JOIN hon.school_demo_data_rows x ON x.table_name='invoice_payment_records' AND x.row_id=p.id WHERE x.set_id=$1 AND p.received_on>$2::date`,[loaded.setId,todayLocal]))[0].n,'0','no payment dated in the future');
+ const overdue=(await q(`SELECT count(*) n FROM hon.invoices i JOIN hon.school_demo_data_rows x ON x.table_name='invoices' AND x.row_id=i.id WHERE x.set_id=$1 AND i.status='ISSUED' AND i.due_at<clock_timestamp()`,[loaded.setId]))[0].n;
+ assert.equal(Number(overdue),loaded.counts.overdueInvoices);
+ assert.equal((await q(`SELECT count(*) n FROM hon.invoices i JOIN hon.school_demo_data_rows x ON x.table_name='invoices' AND x.row_id=i.id WHERE x.set_id=$1 AND i.created_at>clock_timestamp()`,[loaded.setId]))[0].n,'0','no invoice created in the future');
+ const sessionsAhead=(await q(`SELECT max(s.starts_at)-clock_timestamp()>interval '40 days' ok FROM hon.class_sessions s JOIN hon.school_demo_data_rows x ON x.table_name='class_sessions' AND x.row_id=s.id WHERE x.set_id=$1`,[loaded.setId]))[0].ok;
+ assert.equal(sessionsAhead,true,'classes six weeks ahead');
+ const planRows=await q(`SELECT v.display_name,v.price_minor FROM hon.membership_plan_versions v JOIN hon.school_demo_data_rows x ON x.table_name='membership_plan_versions' AND x.row_id=v.plan_id WHERE x.set_id=$1 ORDER BY 2`,[loaded.setId]);
+ assert.deepEqual(planRows.map(x=>[x.display_name,x.price_minor]),[['Little Dragons Monthly',12900],['Kids Karate Monthly',14900],['Teens and Adults Monthly',16900]]);
+ // The greeting name for single-school staff comes from the 0141 resolver's school only.
+ assert.deepEqual((await restricted.query('SELECT * FROM hon.read_current_staff_school_name($1)',[a.externalSubject])).rows,[{organization_id:a.org,school_id:a.school,school_name:'Synthetic alpha Dojo'}]);
+ assert.equal((await restricted.query('SELECT * FROM hon.read_current_staff_school_name($1)',['oidc:demo:nobody:'+K()])).rows.length,0);
+ pass('v2: every student on a named catalog plan with a program and a coloured belt, trial bookings past and ahead, payments in the last 30 days, only the intended invoices overdue, classes 6 weeks ahead, greeting name from the resolver');
 
  // 5. Demo people are never contacted or charged, whatever path tries.
  const demoGuardian=people.find(p=>p.email&&p.email.startsWith('maria.')).id;
@@ -156,7 +188,19 @@ try{
  assert.equal((await read(a)).status,'LOADED');
  assert.equal((await q('SELECT count(*) n FROM hon.school_demo_data_rows WHERE set_id=$1',[loaded.setId]))[0].n,String((await q('SELECT count(*) n FROM hon.school_demo_data_rows WHERE set_id=$1 AND origin=$2',[loaded.setId,'LOADED']))[0].n));
  await q('DELETE FROM hon.class_bookings WHERE id=$1',[realBooking]);
- pass('a real student booked into a demo class stops removal with the table name and changes nothing');
+ // 0729: a real membership that selected a demo plan stops removal too.
+ const demoPlan=(await demoIds(loaded.setId,'membership_plans'))[0];
+ const realAccount=(await q("INSERT INTO hon.billing_accounts(organization_id,school_id,responsible_person_id,currency,account_classification) VALUES($1,$2,$3,'USD','CANONICAL') RETURNING id",[a.org,a.school,realBefore.person]))[0].id;
+ const ownerP=(await q("SELECT p.id FROM hon.principals p JOIN hon.users u ON u.id=p.user_id WHERE u.external_subject=$1",[a.externalSubject]))[0].id;
+ const realMembership=(await q("INSERT INTO hon.memberships(organization_id,school_id,billing_account_id,participant_person_id,plan_code,state) VALUES($1,$2,$3,$4,'DEMO_LITTLE_DRAGONS','DRAFT') RETURNING id",[a.org,a.school,realAccount,realBefore.person]))[0].id;
+ await q("INSERT INTO hon.membership_plan_selections(membership_id,organization_id,school_id,plan_id,plan_version,actor_principal_id) VALUES($1,$2,$3,$4,1,$5)",[realMembership,a.org,a.school,demoPlan,ownerP]);
+ const blockedPlan=refused(await remove(a,loaded),409,'DEMO_DATA_IN_USE');assert.deepEqual(blockedPlan.tables,['membership_plan_selections']);
+ assert.equal((await read(a)).status,'LOADED');
+ await q("ALTER TABLE hon.membership_plan_selections DISABLE TRIGGER membership_plan_selection_immutable");
+ await q("DELETE FROM hon.membership_plan_selections WHERE membership_id=$1",[realMembership]);
+ await q("ALTER TABLE hon.membership_plan_selections ENABLE TRIGGER membership_plan_selection_immutable");
+ await q("DELETE FROM hon.memberships WHERE id=$1",[realMembership]);await q("DELETE FROM hon.billing_accounts WHERE id=$1",[realAccount]);
+ pass('a real student booked into a demo class, or a real membership on a demo plan, stops removal with the table name and changes nothing');
 
  // 8. What staff add to demo people while trying HON goes with them, including append-only records.
  const demoProfile=(await demoIds(loaded.setId,'student_profiles'))[0];

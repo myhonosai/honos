@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "7b2ac7c31e992a12f7912cfd429cf681015e00584cb0b98288971c4248fe9e7b",
+  "chainSha256": "8534c66f3aa41b1d6371633b0519f7fc454f57bae4b75c0e3630cb5df0cef22b",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1173,6 +1173,14 @@
     {
       "file": "0727_lead_form_text_opt_in.sql",
       "sha256": "58f0f71124b89e01abaca2cab934d1b7ffe9c1792049865ac5b6954b03c28fa3"
+    },
+    {
+      "file": "0728_program_archive_status.sql",
+      "sha256": "89ca62a5baef52ec58a26d2d414748f80135487b4e7881a88bd2e4ab2bb80776"
+    },
+    {
+      "file": "0729_school_demo_data_v2.sql",
+      "sha256": "c0e06650b612ebfac4b7cbbebfa4abcaace531cb1ae795c65ab6a9998073ce62"
     },
     {
       "file": "0730_contact_notes_tasks.sql",

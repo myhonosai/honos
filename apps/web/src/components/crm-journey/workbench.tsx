@@ -301,7 +301,7 @@ export function CrmJourney({ sessionSubject, initialScope = {}, initialLeadId = 
   </li>;
   return <main className={styles.page} data-mode={mode}>
     <header><p className={styles.eyebrow}>HON OS · CRM</p><h1>{t('title')}</h1><p>{t('subtitle')}</p></header>
-    <div className={styles.toolbar}><label>{t('mode')}<select data-testid="mode" value={mode} onChange={e => setMode(e.target.value)}>{(['modern','classic','big'] as const).map(m => <option key={m} value={m}>{t(m)}</option>)}</select></label></div>
+    <div className={styles.toolbar}><label>{t('mode')}<select data-testid="mode" value={mode} onChange={e => setMode(e.target.value)}>{(['modern','big'] as const).map(m => <option key={m} value={m}>{t(m)}</option>)}</select></label></div>
     <div className={styles.announce} role="status" aria-live="polite" aria-atomic="true">{sessionLost ? t('reauth') : busy ? t('saving') : loading ? t('loading') : uncertain ? t('pending') : concealed ? t('shield') : ''}</div>
     {sessionLost ? <section><h2>{t('reauth')}</h2><a href="/auth/login">{t('signIn')}</a></section> : <>
       {concealed && <section className={styles.shield} aria-busy={loading}><h2 ref={shieldHeading} tabIndex={-1}>{t('shield')}</h2><p>{t('shieldText')}</p>{busy && <p>{t('saving')}</p>}{notice && <p role="alert">{t(notice)}</p>}<button data-testid="restore" disabled={busy || loading} onClick={() => void load()}>{t('restore')}</button><button data-testid="shield-discard" disabled={busy || loading} onClick={() => setDiscard(true)}>{t('discard')}</button></section>}

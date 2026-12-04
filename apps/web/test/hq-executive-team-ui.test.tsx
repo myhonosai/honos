@@ -41,8 +41,8 @@ describe('HQ Executive Team presentation', () => {
     try {
       const html = renderToStaticMarkup(<HqExecutiveTeam />);
       expect(fetchSpy).not.toHaveBeenCalled();
-      for (const text of ['Executive Team', 'VERIFYING HQ ACCESS', 'Presentation, not an execution surface.', 'Big-Button', 'Modern', 'Classic']) expect(html).toContain(text);
-      expect(html.match(/aria-pressed=/g)).toHaveLength(3);
+      for (const text of ['Executive Team', 'VERIFYING HQ ACCESS', 'Presentation, not an execution surface.', 'Big-Button', 'Modern']) expect(html).toContain(text);
+      expect(html.match(/aria-pressed=/g)).toHaveLength(2);
       expect(html).not.toMatch(/Chase|Mia|Working|sample customer/i);
     } finally { fetchSpy.mockRestore(); }
   });

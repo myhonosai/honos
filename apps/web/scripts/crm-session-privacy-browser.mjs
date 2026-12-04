@@ -27,7 +27,7 @@ export async function runCrmSessionPrivacyBrowserChecks({fixture,reset,open,visu
     const heading=page.getByRole('heading',{name:'CRM information hidden',exact:true});await heading.waitFor();
     assert(await heading.evaluate(e=>e===document.activeElement),'Privacy heading receives keyboard focus');
     assert(!(await page.getByRole('main').innerText()).includes('Ari Stone'));
-    assert.equal(await page.getByRole('button',{name:'Prepare CRM-only close',exact:true}).count(),0);
+    assert.equal(await page.getByRole('button',{name:'Mark won or lost',exact:true}).count(),0);
   }
   for(const [size,viewport] of [['desktop',{width:1440,height:1000}],['mobile',{width:390,height:844}]]) {
     await check(`${size}: actual language-save 401 conceals an unsettled close, then explicit restoration preserves the exact retry`,async()=>{
@@ -35,11 +35,11 @@ export async function runCrmSessionPrivacyBrowserChecks({fixture,reset,open,visu
       try {
         const marker=await page.evaluate(()=>({origin:performance.timeOrigin,href:location.href}));
         await page.getByRole('button',{name:'Load CRM leads',exact:true}).click();
-        await page.getByRole('button',{name:'Prepare CRM-only close',exact:true}).click();
+        await page.getByRole('button',{name:'Mark won or lost',exact:true}).click();
         const panel=page.getByRole('region',{name:'Close selected CRM lead',exact:true});
-        await panel.getByLabel('CRM close choice').selectOption('WON');
-        await panel.getByLabel('Optional internal close note',{exact:true}).fill('Synthetic private close note');
-        await panel.getByRole('checkbox',{name:/explicitly confirm/}).check();
+        await panel.getByLabel('Outcome').selectOption('WON');
+        await panel.getByLabel('Note for staff (optional)',{exact:true}).fill('Synthetic private close note');
+        await panel.getByRole('checkbox',{name:/I confirm/}).check();
         await panel.locator('form').evaluate(form=>form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
         await pending();assert.equal(fixture.commands.length,1);
         await language(page,'save-401');await concealed(page);
@@ -49,8 +49,8 @@ export async function runCrmSessionPrivacyBrowserChecks({fixture,reset,open,visu
         await visual(page,`${size}-crm-session-invalidated-private-command`);
         const reads=fixture.reads.length;await page.evaluate(()=>window.dispatchEvent(new Event('focus')));assert.equal(fixture.reads.length,reads);assert.equal(fixture.commands.length,1);
         await page.getByRole('button',{name:'Verify access and resume',exact:true}).focus();await page.keyboard.press('Enter');
-        const retry=page.getByRole('button',{name:'Retry exact retained close request',exact:true});await retry.waitFor();assert.equal(fixture.commands.length,1);
-        await retry.focus();await page.keyboard.press('Enter');await page.getByRole('heading',{name:'Returned CRM-only close receipt',exact:true}).waitFor();
+        const retry=page.getByRole('button',{name:'Try saving again',exact:true});await retry.waitFor();assert.equal(fixture.commands.length,1);
+        await retry.focus();await page.keyboard.press('Enter');await page.getByRole('heading',{name:'Saved',exact:true}).waitFor();
         assert.equal(fixture.commands.length,2);assert.deepEqual(fixture.commands[0],fixture.commands[1]);
         assert.deepEqual(await page.evaluate(()=>({origin:performance.timeOrigin,href:location.href})),marker,'No document reload is needed');
         await visual(page,`${size}-crm-session-restored-exact-retry`);

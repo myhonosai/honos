@@ -41,7 +41,7 @@ describe('Calendar settings → Programs: add, edit, archive and restore in the 
     const edit = view({ initialDraft: programDraftOf(programs[0]!) });
     expect(edit).toContain('data-testid="program-edit-form"'); expect(edit).toContain('value="Kids Karate"'); expect(edit).toContain('value="5"'); expect(edit).toContain('value="12"');
     const ask = view({ initialArchiving: programs[1]! });
-    expect(ask).toContain('Archive Adult Karate? It stops showing in program choices, on shared calendars and on the kiosk. Classes already on the calendar stay.');
+    expect(ask).toContain('Archive Adult Karate? It stops showing in program choices, on shared calendars and on the kiosk, and membership plans tied to it stop taking new sign-ups.');
   });
 
   it('shows loading, denied and unavailable states with a retry', () => {

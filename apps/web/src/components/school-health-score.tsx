@@ -36,7 +36,7 @@ function PlatformViewSelector({ interfaceTheme, interfaceThemeState, interfaceTh
   onChange: (theme: HonInterfaceTheme) => void;
 }): React.ReactElement {
   return <section className={styles.platformView} aria-labelledby="platform-view-heading">
-    <div><p className={styles.eyebrow}>PRESENTATION ONLY / VERIFIED SCHOOL</p><h2 id="platform-view-heading">Platform View</h2><p>Big-Button / Phone, Modern HON, and Classic CRM change touch targets and density only. They use the same verified Health Score snapshot, formula, evidence gates, current-school scope, permission checks, and local-only hide behavior.</p></div>
+    <div><p className={styles.eyebrow}>PRESENTATION ONLY / VERIFIED SCHOOL</p><h2 id="platform-view-heading">Platform View</h2><p>Big-Button / Phone and Modern HON change touch targets and density only. They use the same verified Health Score snapshot, formula, evidence gates, current-school scope, permission checks, and local-only hide behavior.</p></div>
     <InterfaceThemePicker current={interfaceTheme} onChange={onChange} disabled={interfaceThemeState !== 'READY'} busy={interfaceThemeState === 'LOADING' || interfaceThemeState === 'SAVING'} presentation={interfaceTheme === 'classic' ? 'compact' : 'cards'} ariaLabel="Platform View for the verified current school" />
     <p className={styles.platformViewStatus} role="status" aria-live="polite">{interfaceThemeMessage}</p>
   </section>;

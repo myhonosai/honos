@@ -50,14 +50,14 @@ test('a stale version, a missing program, or the wrong state is refused before a
   }
 });
 
-test('a duplicate name is PROGRAM_NAME_EXISTS; archive sets CANCELLED and restore sets DRAFT',async()=>{
+test('a duplicate name is PROGRAM_NAME_EXISTS; archive records the status it replaced and restore puts it back',async()=>{
   const dup=fakeDb((q,p,sql)=>{if(/^\s*UPDATE hon.programs/.test(q)){const e=new Error('dup');e.code='23505';throw e;}return standard(row(),null)(q);});
   await assert.rejects(new ProgramManagementService(dup.db).update(ctx,pid,{expectedVersion:3,name:'Dup',description:null,minimumAgeMonths:null,maximumAgeMonths:null}),e=>e.getResponse().code==='PROGRAM_NAME_EXISTS');
   const a=fakeDb(standard(row(),row({status:'CANCELLED',version:4})));const ar=await new ProgramManagementService(a.db).archive(ctx,pid,{expectedVersion:3});
-  assert.equal(ar.program.status,'ARCHIVED');assert.match(a.sql.find(s=>/^\s*UPDATE hon.programs/.test(s.q)).q,/status = 'CANCELLED'/);
+  assert.equal(ar.program.status,'ARCHIVED');assert.match(a.sql.find(s=>/^\s*UPDATE hon.programs/.test(s.q)).q,/archived_from_status = status, status = 'CANCELLED'/);
   assert(a.sql.some(s=>/outbox_events/.test(s.q)&&s.p[3]==='program.archived'));
   const r=fakeDb(standard(row({status:'CANCELLED'}),row({version:4})));const rr=await new ProgramManagementService(r.db).restore(ctx,pid,{expectedVersion:3});
-  assert.equal(rr.program.status,'ACTIVE');assert.match(r.sql.find(s=>/^\s*UPDATE hon.programs/.test(s.q)).q,/status = 'DRAFT'/);
+  assert.equal(rr.program.status,'ACTIVE');assert.match(r.sql.find(s=>/^\s*UPDATE hon.programs/.test(s.q)).q,/status = coalesce\(archived_from_status, 'DRAFT'\), archived_from_status = NULL/);
 });
 
 test('the same key replays the stored answer; a different body under the same key is refused',async()=>{
