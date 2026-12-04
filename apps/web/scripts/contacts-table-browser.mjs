@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
@@ -36,7 +36,11 @@ const NAMES = [['Chris', 'Bennett', 'DEMO_KIDS_KARATE', 'Kids Karate', 9, 'Yello
   ['Ethan', 'Cho', null, null, 7, null, null], ['Olivia', 'Brown', 'DEMO_LITTLE_DRAGONS', 'Little Dragons', 4, 'White', '#ffffff']];
 let state;
 function reset() {
-  state = { seen: new Map(), tags: new Map([[id(101), ['VIP']], [id(106), ['Belt test']]]),
+  state = { seen: new Map(), work: new Map([[id(101), { notes: [
+      { noteId: id(901), version: 1, body: 'Prefers evening calls. Mom (Dana) handles payments.', pinned: true, authorName: 'Kim Park', mine: false, createdAt: '2026-11-30T18:05:00.000Z' },
+      { noteId: id(902), version: 1, body: 'Wants to try sparring after the yellow belt test.', pinned: false, authorName: 'Synthetic Staff', mine: true, createdAt: '2026-12-02T16:40:00.000Z' }],
+    tasks: [{ taskId: id(911), version: 1, title: 'Book the yellow belt test', priority: 'HIGH', status: 'OPEN', dueAt: future(3), createdByName: 'Kim Park', createdAt: '2026-12-01T10:00:00.000Z', closedAt: null }] }]]),
+    tags: new Map([[id(101), ['VIP']], [id(106), ['Belt test']]]),
     rows: NAMES.map(([g, f, code, program, age, belt, color], i) => ({ personId: id(101 + i), version: 1, givenName: g, familyName: f,
       email: `${g.toLowerCase()}@example.invalid`, phoneE164: `+1555555${String(100 + i).padStart(4, '0')}`,
       segment: code ? 'STUDENT' : i === 4 ? 'PROSPECT' : 'TRIAL', planName: i === 5 ? 'Adult monthly' : null, planCode: code, programName: code ? program : null,
@@ -55,6 +59,10 @@ const card = (row) => ({ generatedAt: new Date().toISOString().replace(/\.\d{3}Z
 const personTags = (personId) => ({ personId, tags: (state.tags.get(personId) ?? []).map((tag) => ({ tag, tagKey: tag.toLowerCase(), addedSource: 'HUMAN_UI', addedAt: '2026-12-03T05:00:00.000Z' })) });
 let theme = 'modern';
 const meta = { requestId: id(5), correlationId: id(5) };
+const workOf = (personId) => { const w = state.work.get(personId) ?? { notes: [], tasks: [] };
+  const notes = [...w.notes].sort((x, y) => Number(y.pinned) - Number(x.pinned) || y.createdAt.localeCompare(x.createdAt));
+  const tasks = [...w.tasks].sort((x, y) => Number(y.status === 'OPEN') - Number(x.status === 'OPEN') || (x.dueAt ?? '9').localeCompare(y.dueAt ?? '9'));
+  return { personId, canEdit: true, notes, tasks }; };
 const json = (route, status, body) => route.fulfill({ status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' }, body: JSON.stringify(body) });
 const ok = (route, data) => json(route, 200, { data, meta });
 
@@ -100,6 +108,26 @@ function api(route) {
     const data = { ...personTags(tag[1]), changed: tag[2] ? has : !has };
     state.seen.set(key, data);
     return ok(route, data);
+  }
+  // 0730 notes and tasks (synthetic): read, and changes replayed by key.
+  const workRead = path.match(new RegExp(`^/api/v1/school/schools/${school.schoolId}/people/([0-9a-f-]{36})/work$`));
+  if (method === 'GET' && workRead) return json(route, 200, { data: workOf(workRead[1]) }); // the person-record routes answer { data } only
+  if (method === 'POST' && (path === '/api/v1/school/people/notes' || path === '/api/v1/school/people/tasks')) {
+    const headers = request.headers(), key = headers['idempotency-key'], body = JSON.parse(request.postData());
+    report.commands.push({ command: headers['x-hon-human-command'], key: Boolean(key), path });
+    if (state.seen.has(key)) return json(route, 200, { data: state.seen.get(key) });
+    const w = state.work.get(body.personId) ?? { notes: [], tasks: [] }; state.work.set(body.personId, w);
+    const at = new Date().toISOString().replace(/\.\d{3}Z$/, '.000Z');
+    let data;
+    if (path.endsWith('/notes')) {
+      if (body.action === 'ADD') { const n = { noteId: randomUUID(), version: 1, body: body.body, pinned: false, authorName: 'Synthetic Staff', mine: true, createdAt: at }; w.notes.push(n); data = { noteId: n.noteId }; }
+      else { const n = w.notes.find((x) => x.noteId === body.noteId); if (!n || n.version !== body.expectedVersion) return json(route, 409, { code: 'PERSON_VERSION_CONFLICT' });
+        n.version += 1; if (body.action === 'REMOVE') w.notes = w.notes.filter((x) => x !== n); else n.pinned = body.action === 'PIN'; data = { noteId: n.noteId }; }
+    } else if (body.action === 'ADD') { const t = { taskId: randomUUID(), version: 1, title: body.title, priority: body.priority, status: 'OPEN', dueAt: body.dueAt, createdByName: 'Synthetic Staff', createdAt: at, closedAt: null }; w.tasks.push(t); data = { taskId: t.taskId }; }
+    else { const t = w.tasks.find((x) => x.taskId === body.taskId); if (!t || t.version !== body.expectedVersion) return json(route, 409, { code: 'PERSON_VERSION_CONFLICT' });
+      t.version += 1; t.status = body.action === 'DONE' ? 'DONE' : body.action === 'CANCEL' ? 'CANCELLED' : 'OPEN'; t.closedAt = t.status === 'OPEN' ? null : at; data = { taskId: t.taskId }; }
+    data = { ...data, work: workOf(body.personId) }; state.seen.set(key, data);
+    return json(route, 200, { data });
   }
   return json(route, 403, { code: 'FORBIDDEN' });
 }
@@ -182,6 +210,52 @@ await check('card: opens beside the table; Overview shows the plan and the Tags 
   await ctx.close();
 });
 
+await check('card: Notes tab (add, pin, remove with a confirm), tasks above lead follow-ups (add, done), Overview shows the pinned note and next task', async () => {
+  reset();
+  const { ctx, page } = await open({ width: 1600, height: 1000 }, { scale: 2 });
+  await page.getByRole('button', { name: 'Chris Bennett' }).click();
+  const panel = page.getByTestId('contact-panel');
+  await panel.getByTestId('card-work-summary').getByText('Prefers evening calls.', { exact: false }).waitFor();
+  await panel.getByTestId('card-work-summary').getByText('Book the yellow belt test').waitFor();
+  await shot(page, 'contacts-card-overview-work-en');
+  await panel.locator('[data-tab="notes"]').click();
+  const notes = panel.getByTestId('card-notes');
+  await notes.getByRole('textbox', { name: 'New note' }).fill('Asked about the family discount for a second child.');
+  await notes.getByRole('button', { name: 'Add note' }).click();
+  await notes.getByText('Asked about the family discount for a second child.').waitFor();
+  assert.equal(await notes.getByRole('textbox', { name: 'New note' }).inputValue(), '', 'the add box clears after saving');
+  await notes.getByTestId('card-note').filter({ hasText: 'family discount' }).getByRole('button', { name: 'Pin to top' }).click();
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="card-note"][data-pinned="true"]').length === 2);
+  await shot(page, 'contacts-card-notes-en');
+  await notes.getByTestId('card-note').filter({ hasText: 'sparring' }).getByRole('button', { name: 'Remove' }).click();
+  await notes.getByText('Remove this note?', { exact: false }).waitFor();
+  await notes.getByRole('button', { name: 'Yes, remove' }).click();
+  await page.waitForFunction(() => !document.querySelector('[data-testid="card-notes"]')?.textContent?.includes('sparring'));
+  await panel.locator('[data-tab="tasks"]').click();
+  const tasks = panel.getByTestId('card-work-tasks');
+  await tasks.getByRole('textbox', { name: 'Task' }).fill('Call Dana about the summer camp');
+  await tasks.getByLabel('Priority').selectOption('LOW');
+  await tasks.getByRole('button', { name: 'Add task' }).click();
+  await tasks.getByText('Call Dana about the summer camp').waitFor();
+  await tasks.getByTestId('card-task').filter({ hasText: 'Book the yellow belt test' }).getByRole('button', { name: 'Done' }).click();
+  await tasks.getByTestId('card-task').filter({ hasText: 'Book the yellow belt test' }).getByRole('button', { name: 'Reopen' }).waitFor();
+  await shot(page, 'contacts-card-tasks-en');
+  const work = report.commands.filter((c) => c.path);
+  assert.equal(work.length, 5); assert.ok(work.every((c) => c.key && c.command === 'school-person-record'), 'each change carries its own key and the person-record marker');
+  await ctx.close();
+});
+
+await check('phone: Notes and tasks fit without sideways scroll', async () => {
+  reset();
+  const { ctx, page } = await open({ width: 390, height: 844 }, { mode: 'big-button' });
+  await page.getByRole('button', { name: 'Chris Bennett' }).click();
+  await page.locator('[data-tab="tasks"]').first().click();
+  await page.getByTestId('card-work-tasks').getByText('Book the yellow belt test').waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false, 'page scrolls sideways at phone width');
+  await shot(page, 'contacts-card-tasks-phone-en', true);
+  await ctx.close();
+});
+
 for (const [mode, language] of [['big-button', 'ko'], ['modern', 'es']]) {
   await check(`${mode} in ${language}`, async () => {
     reset();
@@ -206,4 +280,4 @@ await browser.close(); server.kill();
 if (report.pageErrors.length) report.failures.push(`page errors: ${report.pageErrors.join(' | ')}`);
 await writeFile(join(results, 'contacts-table-browser-report.json'), JSON.stringify(report, null, 2));
 console.log(JSON.stringify({ checks: report.checks, failures: report.failures, screenshots: report.screenshots.length }, null, 2));
-if (report.failures.length) { console.error(seenPaths.slice(-30).join('\n')); console.error(serverLog.slice(-2000)); process.exit(1); }
+if (report.failures.length) { console.error(seenPaths.filter((p) => /work|people\/notes|contacts\/0/.test(p)).join('\n')); console.error(seenPaths.slice(-30).join('\n')); console.error(serverLog.slice(-2000)); process.exit(1); }

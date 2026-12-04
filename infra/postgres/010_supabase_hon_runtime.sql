@@ -6274,3 +6274,27 @@ DO $$ DECLARE r text; f text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_current_staff_school_name(text) TO hon_runtime;
   END IF;
 END $$;
+
+-- 0730 contact notes and tasks: two private forced-RLS tables, private helpers; three runtime entry points.
+DO $$ DECLARE r text; f text; t text; BEGIN
+  IF to_regclass('hon.contact_notes') IS NULL OR to_regprocedure('hon.change_school_contact_task(text,jsonb,uuid)') IS NULL THEN
+    RAISE EXCEPTION 'Apply migration 0730 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['contact_notes','contact_tasks'] LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM PUBLIC', t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM %I', t, r);
+    END LOOP;
+  END LOOP;
+  FOR f IN SELECT p.oid::regprocedure::text FROM pg_proc p WHERE p.pronamespace = 'hon'::regnamespace
+      AND p.proname IN ('guard_contact_work_rows','contact_work_json','contact_work_begin','read_school_contact_work',
+        'change_school_contact_note','change_school_contact_task') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_contact_work(text,uuid,uuid), hon.change_school_contact_note(text,jsonb,uuid),
+      hon.change_school_contact_task(text,jsonb,uuid) TO hon_runtime;
+  END IF;
+END $$;

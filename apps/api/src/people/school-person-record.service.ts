@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { accountUuid, validatePersonDetails, validatePersonDetailsUpdateInput, validatePersonDetailsUpdateResult, validatePersonRecord, validatePersonRecordUpdateInput, validatePersonRecordUpdateResult, validateStudentBirthDateUpdateInput, validateStudentBirthDateUpdateResult } from '@hon/contracts';
+import { accountUuid, validateContactNoteChangeInput, validateContactNoteChangeResult, validateContactTaskChangeInput, validateContactTaskChangeResult, validateContactWork, validatePersonDetails, validatePersonDetailsUpdateInput, validatePersonDetailsUpdateResult, validatePersonRecord, validatePersonRecordUpdateInput, validatePersonRecordUpdateResult, validateStudentBirthDateUpdateInput, validateStudentBirthDateUpdateResult } from '@hon/contracts';
 import type { HonRequest } from '../foundation/hon-identity.service.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 
@@ -8,12 +8,13 @@ import { RuntimeDatabaseService } from '../foundation/runtime-database.service.j
 export class SchoolPersonRecordService {
   constructor(private readonly database: RuntimeDatabaseService) {}
 
-  private async run(operation: 'read'|'update'|'birthDate'|'detailsRead'|'details', args: (string|null)[]): Promise<unknown> {
+  private async run(operation: 'read'|'update'|'birthDate'|'detailsRead'|'details'|'workRead'|'note'|'task', args: (string|null)[]): Promise<unknown> {
     try { return await this.database.callSchoolPersonRecord(operation, args); }
     catch (e) {
       const { code, message } = e as { code?: string; message?: string };
       if (code === '42501' && message === 'PERSON_BIRTH_DATE_OWNER_REQUIRED') throw new ForbiddenException({ code: 'PERSON_BIRTH_DATE_OWNER_REQUIRED' });
       if (code === '42501') throw new ForbiddenException({ code: 'PERSON_FORBIDDEN' });
+      if (code === 'P0002' && (message === 'CONTACT_NOTE_UNAVAILABLE' || message === 'CONTACT_TASK_UNAVAILABLE')) throw new NotFoundException({ code: message, outcome: 'NOT_SUBMITTED' });
       if (code === 'P0002') throw new NotFoundException({ code: 'PERSON_UNAVAILABLE' });
       if (code === '40001') throw new ConflictException({ code: 'PERSON_VERSION_CONFLICT', outcome: 'NOT_SUBMITTED' });
       if (code === '23514') throw new ConflictException({ code: 'PERSON_CONTACT_CONSENT_REVIEW_REQUIRED', outcome: 'NOT_SUBMITTED' });
@@ -46,6 +47,24 @@ export class SchoolPersonRecordService {
     let input;
     try { accountUuid(key); input = validatePersonDetailsUpdateInput(raw); } catch { throw new BadRequestException({ code: 'PERSON_INPUT_INVALID' }); }
     return validatePersonDetailsUpdateResult(await this.run('details', [req.honIdentity!.externalSubject, JSON.stringify(input), key as string]), input.personId);
+  }
+
+  /** 0730: one person's notes and follow-up tasks (people.read); canEdit says whether this person may change them. */
+  async readWork(req: HonRequest, schoolId: unknown, personId: unknown) {
+    try { accountUuid(schoolId); accountUuid(personId); } catch { throw new BadRequestException({ code: 'PERSON_INPUT_INVALID' }); }
+    return validateContactWork(await this.run('workRead', [req.honIdentity!.externalSubject, schoolId as string, personId as string]), personId as string);
+  }
+
+  async changeNote(req: HonRequest, raw: unknown, key: unknown) {
+    let input;
+    try { accountUuid(key); input = validateContactNoteChangeInput(raw); } catch { throw new BadRequestException({ code: 'PERSON_INPUT_INVALID' }); }
+    return validateContactNoteChangeResult(await this.run('note', [req.honIdentity!.externalSubject, JSON.stringify(input), key as string]), input.personId);
+  }
+
+  async changeTask(req: HonRequest, raw: unknown, key: unknown) {
+    let input;
+    try { accountUuid(key); input = validateContactTaskChangeInput(raw); } catch { throw new BadRequestException({ code: 'PERSON_INPUT_INVALID' }); }
+    return validateContactTaskChangeResult(await this.run('task', [req.honIdentity!.externalSubject, JSON.stringify(input), key as string]), input.personId);
   }
 
   async updateBirthDate(req: HonRequest, raw: unknown, key: unknown) {

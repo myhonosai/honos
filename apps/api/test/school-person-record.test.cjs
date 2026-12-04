@@ -90,3 +90,40 @@ test('B-CRM-1b closed birth date body: calendar date, reason required, no organi
    ['22023','PERSON_UNCHANGED',400,'PERSON_UNCHANGED'],['40001','PERSON_VERSION_CONFLICT',409,'PERSON_VERSION_CONFLICT'],['P0002','x',404,'PERSON_UNAVAILABLE']])
   await assert.rejects(failing([sqlstate,message]).updateBirthDate({honIdentity:{externalSubject:'s'}},b,key),e=>e.getStatus()===status&&e.getResponse().code===expected&&!JSON.stringify(e.getResponse()).includes(message==='x'?'x"':'SELECT'));
 });
+test('0730 contact notes and tasks: closed bodies, exact actions, subject from the session, closed responses',async()=>{
+ const s=randomUUID(),p=randomUUID(),n=randomUUID(),t=randomUUID(),now='2026-12-03T10:00:00.000Z';
+ const add={schoolId:s,personId:p,action:'ADD',noteId:null,expectedVersion:null,body:'  Prefers evening calls\nAsk about sparring '};
+ assert.deepEqual(c.validateContactNoteChangeInput(add),{...add,body:'Prefers evening calls\nAsk about sparring'});
+ assert.deepEqual(c.validateContactNoteChangeInput({...add,action:'PIN',noteId:n,expectedVersion:2,body:null}).action,'PIN');
+ for(const patch of [{body:''},{body:'   '},{body:'x'.repeat(2001)},{body:'a\u0007b'},{noteId:n},{expectedVersion:1},{action:'EDIT'},{organizationId:randomUUID()},{schoolId:'x'},
+   {action:'REMOVE',noteId:n,expectedVersion:1},{action:'REMOVE',noteId:null,expectedVersion:1,body:null},{action:'PIN',noteId:n,expectedVersion:0,body:null},{action:'PIN',noteId:n,expectedVersion:'1',body:null}])
+  assert.throws(()=>c.validateContactNoteChangeInput({...add,...patch}),/PERSON_INPUT_INVALID/);
+ const task={schoolId:s,personId:p,action:'ADD',taskId:null,expectedVersion:null,title:' Call about the trial ',dueAt:now,priority:'HIGH'};
+ assert.deepEqual(c.validateContactTaskChangeInput(task),{...task,title:'Call about the trial'});
+ assert.deepEqual(c.validateContactTaskChangeInput({...task,action:'DONE',taskId:t,expectedVersion:3,title:null,dueAt:null,priority:null}).action,'DONE');
+ assert.equal(c.validateContactTaskChangeInput({...task,dueAt:null}).dueAt,null);
+ for(const patch of [{title:''},{title:'x'.repeat(121)},{title:'a\nb'},{priority:'URGENT'},{priority:null},{dueAt:'2026-12-03'},{dueAt:'2026-12-03T10:00:00Z'},{dueAt:'2026-02-30T10:00:00.000Z'},
+   {dueAt:'1999-12-31T23:59:59.999Z'},{dueAt:'2100-01-01T00:00:00.000Z'},{taskId:t},{action:'DONE',taskId:t,expectedVersion:1},{action:'EDIT',taskId:null,expectedVersion:null},{assigneeId:randomUUID()}])
+  assert.throws(()=>c.validateContactTaskChangeInput({...task,...patch}),/PERSON_INPUT_INVALID/);
+ const work={personId:p,canEdit:true,notes:[{noteId:n,version:1,body:'Prefers evening calls',pinned:true,authorName:'Sam Lee',mine:true,createdAt:now}],
+  tasks:[{taskId:t,version:2,title:'Call about the trial',priority:'NORMAL',status:'DONE',dueAt:null,createdByName:'Sam Lee',createdAt:now,closedAt:now}]};
+ assert.deepEqual(c.validateContactWork(work,p),work);
+ for(const bad of [{...work,personId:randomUUID()},{...work,canEdit:'yes'},{...work,notes:[{...work.notes[0],removedAt:now}]},{...work,notes:[work.notes[0],work.notes[0]]},
+   {...work,tasks:[{...work.tasks[0],closedAt:null}]},{...work,tasks:[{...work.tasks[0],status:'OPEN'}]},{...work,notes:[{...work.notes[0],body:' x'}]},{...work,tasks:[{...work.tasks[0],dueAt:'soon'}]}])
+  assert.throws(()=>c.validateContactWork(bad,p),/PERSON_RESPONSE_INVALID/);
+ const calls=[];const svc=new SchoolPersonRecordService({callSchoolPersonRecord:async(op,args)=>{calls.push([op,args]);return op==='workRead'?work:op==='note'?{noteId:n,work}:{taskId:t,work};}});
+ const req={honIdentity:{externalSubject:'oidc:fixture:staff'}},key=randomUUID();
+ assert.deepEqual(await svc.readWork(req,s,p),work);assert.deepEqual(calls[0],['workRead',['oidc:fixture:staff',s,p]]);
+ await svc.changeNote(req,add,key);assert.equal(calls[1][0],'note');assert.equal(JSON.parse(calls[1][1][1]).body,'Prefers evening calls\nAsk about sparring');assert.equal(calls[1][1][2],key);
+ await svc.changeTask(req,task,key);assert.equal(calls[2][0],'task');assert.equal(JSON.parse(calls[2][1][1]).title,'Call about the trial');
+ for(const [fn,b,k] of [['changeNote',add,'nope'],['changeNote',{...add,body:''},key],['changeTask',{...task,priority:'X'},key],['changeTask',task,undefined]])
+  await assert.rejects(()=>svc[fn](req,b,k),e=>e.status===400&&e.response.code==='PERSON_INPUT_INVALID');
+ await assert.rejects(()=>svc.readWork(req,s,'x'),e=>e.status===400);assert.equal(calls.length,3);
+ const other=new SchoolPersonRecordService({callSchoolPersonRecord:async()=>({noteId:n,work:{...work,personId:randomUUID()}})});
+ await assert.rejects(()=>other.changeNote(req,add,key),/PERSON_RESPONSE_INVALID/);
+ for(const [code,message,status,closedCode] of [['P0002','CONTACT_NOTE_UNAVAILABLE',404,'CONTACT_NOTE_UNAVAILABLE'],['P0002','CONTACT_TASK_UNAVAILABLE',404,'CONTACT_TASK_UNAVAILABLE'],
+   ['P0002','PERSON_UNAVAILABLE',404,'PERSON_UNAVAILABLE'],['40001','x',409,'PERSON_VERSION_CONFLICT'],['22023','PERSON_UNCHANGED',400,'PERSON_UNCHANGED'],['42501','x',403,'PERSON_FORBIDDEN']]){
+  const failing=new SchoolPersonRecordService({callSchoolPersonRecord:async()=>{throw Object.assign(new Error(message),{code});}});
+  await assert.rejects(()=>failing.changeTask(req,task,key),e=>e.status===status&&e.response.code===closedCode);
+ }
+});
