@@ -1,0 +1,34 @@
+# HON voice conversation flow ("like ChatGPT voice")
+
+Owner ask 2026-12-04 (David): "all ai conversation should like flow of talking not just reading each answer ... Like chatgpt voice".
+
+## Audit (main adbff17)
+
+| Surface | Today | Gap to a flowing conversation |
+| --- | --- | --- |
+| Web Ask HON, team chat, HQ HON, HQ team chat (`hon-voice.ts`, `hon-voice-controls.tsx`) | Tap to talk, answer read aloud, 8 s follow-up window, optional on-device "Hey HON" | Conversation ends after 8 s of silence; you cannot talk over an answer (only tap "Stop talking"); 10 spoken questions in a row |
+| Answers (`hon-reply-provider-runtime.ts`, 0210/0260/0263) | STANDARD / DETAILED written answers, read up to 600 characters | Answers are written for the screen, so voice reads long paragraphs; no short spoken style |
+| HON Staff app (`apps/staff-mobile/src/Hon.tsx`) | Voice chat loops listen → answer → listen, 20 in a row | No interrupt by talking |
+| Eian (`apps/parent-mobile/src/eian`) | Tap mic, answer read, listens again, 10 in a row | No interrupt by talking |
+| Natural voices (0652 Gemini, 0638 Eian) | One clip per answer, browser/phone voice fallback | Unchanged; clip limits (30 / 10 min, 200 / day) stay |
+
+True realtime speech-to-speech (OpenAI Realtime, Gemini Live) needs a new paid provider and sends live audio to it; that is an owner decision (card 2026-12-04). OpenRouter has no realtime endpoint.
+
+## Pieces
+
+1. **V1 conversation mode, web (this PR, frontend only, no migration).**
+   - After an answer HON keeps listening for 30 quiet seconds (`conversationQuietMs`), reopening the microphone when the browser closes it in a pause (at most 12 times a stretch). "Thank you" / "that's all" or **End conversation** finishes it.
+   - While an answer is read the microphone stays on. Speech that is an interrupt word ("wait", "hold on", "stop", Korean and Spanish equivalents) or at least two words mostly *not* in the answer stops HON at once; the same recognition session becomes the listening one, so the first words are kept. Echo of HON's own answer never interrupts (`isBargeIn`). "Wait" alone only stops and listens; "stop" ends the conversation.
+   - 20 spoken questions in a row (same as the HON Staff app) before a tap is needed.
+   - Unchanged: every question goes through the same `send` as typing (same server checks); hands-free "Hey HON" still needs on-device recognition; no audio leaves the browser except through the browser's own speech service; natural voice clips and limits unchanged.
+2. **V2 SPOKEN reply mode (migration 0742).** A spoken question asks for a short conversational answer (one to three sentences, ends with a natural follow-up when useful, details stay on screen) for HON, analysts and HQ HON. Widens the reply-mode checks; smaller output budget so answers come back faster. Merges after 0740/0741 and only after the coordinator reports hon-api live.
+3. **V3 Staff app and Eian parity.** Interrupt by talking on phones (needs a real-device echo test), longer quiet stretch.
+4. **Realtime provider** only if David chooses it on the card.
+
+## Security boundary
+
+No new endpoint, permission, provider or spend path in V1. The microphone is open only during a conversation the person started by tapping, shown by the orb and status line, and closes on End, "thank you", 30 quiet seconds, the 20-question limit, leaving the panel or the screensaver (`shutdown`).
+
+## Tests
+
+`apps/web/test/hon-voice.test.ts` "conversation flow": echo vs real speech, interrupt keeps the words, "wait" listens, "stop" ends, microphone reopened in pauses, quiet stretch ends it, stop/shutdown close the microphone, and the controller without `flow` is unchanged.
