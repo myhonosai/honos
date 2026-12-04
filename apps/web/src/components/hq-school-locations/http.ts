@@ -1,6 +1,6 @@
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
-/** 0739 "Add a location": a new school in an existing organization. The server decides authority on every request. */
+/** 0737 "Add a location": a new school in an existing organization. The server decides authority on every request. */
 export type LocationForm = Readonly<{ schoolName: string; schoolSlug: string; timezone: string }>;
 export type LocationRequest = Readonly<{ organizationId: string; principalId: string; key: string; body: string }>;
 export type LocationReceipt = Readonly<{ organizationId: string; schoolId: string; schoolName: string; locationCount: number; replayed: boolean; actorPrincipalId: string }>;

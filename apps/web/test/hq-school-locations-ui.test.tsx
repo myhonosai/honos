@@ -5,7 +5,7 @@ import { createLocationRequest, LocationError, locationApi, slugFromName, verify
 import { LocationsCardView, type LocationsCardViewProps } from '../src/components/hq-school-locations/locations-card';
 import { locationsText } from '../src/components/hq-school-locations/copy';
 
-// 0739 "Add a location" on the HQ school page.
+// 0737 "Add a location" on the HQ school page.
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const ORG = id(1), ME = id(2), NEW = id(3);

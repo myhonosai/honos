@@ -53,7 +53,7 @@ export function HqSchoolDetail({ schoolId, api = schoolDetailApi, healthApi = de
     onRefresh={onRefresh} onReveal={onReveal}
     // Shown only with a ready detail; a refresh or concealment unmounts it, so each showing reads fresh.
     plan={state.state === 'READY' && !concealed ? <HqSchoolPlanCard key={refresh} schoolId={schoolId} language={preferences.language} formattingLocale={formattingLocale} api={planApi}/> : null}
-    // 0739: HQ owner only, for an active organization and school; the server decides authority again.
+    // 0737: HQ owner only, for an active organization and school; the server decides authority again.
     locations={(v) => v.viewer.canManageOwnership && v.organization.organizationStatus === 'ACTIVE' && v.school.schoolStatus === 'ACTIVE'
       ? <HqSchoolLocationsCard key={`${refresh}-${v.organization.organizationId}`} organizationId={v.organization.organizationId}
         organizationName={v.organization.organizationDisplayName}

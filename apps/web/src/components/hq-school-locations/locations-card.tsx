@@ -48,7 +48,7 @@ export function LocationsCardView(p: LocationsCardViewProps): React.ReactElement
 }
 
 /**
- * HQ "Add a location" (0739) on the school page: a new school in this school's organization. The HQ principal is read from
+ * HQ "Add a location" (0737) on the school page: a new school in this school's organization. The HQ principal is read from
  * the session and bound to the command; one idempotency key per attempt, reused on a retry of the same input.
  */
 export function HqSchoolLocationsCard({ organizationId, organizationName, schools, currentSchoolId, timezone, language, api = locationApi }:

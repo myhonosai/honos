@@ -11,7 +11,7 @@ const { HqSchoolLocationHumanGuard, HqSchoolProvisioningHumanGuard } = require('
 const { HonIdentityGuard } = require('../dist/foundation/hon-identity.guard.js');
 const { RuntimeDatabaseService } = require('../dist/foundation/runtime-database.service.js');
 
-// 0739 "Add a location": a new school in an existing organization, from HQ.
+// 0737 "Add a location": a new school in an existing organization, from HQ.
 const principal = randomUUID(), org = randomUUID();
 const receipt = (extra = {}) => ({ organizationId: org, schoolId: randomUUID(), schoolName: 'Synthetic West', locationCount: 2, replayed: false, actorPrincipalId: principal, ...extra });
 const body = { schoolName: 'Synthetic West', schoolSlug: 'synthetic-west', timezone: 'America/Los_Angeles' };

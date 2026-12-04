@@ -35,7 +35,7 @@ export class HqOnboardingController {
     return { data: result, meta: { replayed: result.replayed } };
   }
 
-  /** 0739 "Add a location": a new school in an existing organization. Same authority, binding and human gate as creating a school. */
+  /** 0737 "Add a location": a new school in an existing organization. Same authority, binding and human gate as creating a school. */
   @Post(':organizationId/schools')
   @UseGuards(HqSchoolLocationHumanGuard, HonIdentityGuard)
   @HttpCode(HttpStatus.CREATED)

@@ -468,6 +468,6 @@
     "0727_lead_form_text_opt_in.sql": "58f0f71124b89e01abaca2cab934d1b7ffe9c1792049865ac5b6954b03c28fa3",
     "0728_program_archive_status.sql": "89ca62a5baef52ec58a26d2d414748f80135487b4e7881a88bd2e4ab2bb80776",
     "0729_school_demo_data_v2.sql": "c0e06650b612ebfac4b7cbbebfa4abcaace531cb1ae795c65ab6a9998073ce62",
-    "0739_hq_school_locations.sql": "de4eee12d0cd33f53b116657dfe5cc662007ba5f6233579a99b8781e6798691a"
+    "0737_hq_school_locations.sql": "7e3839a34dda6b1f43cffb12118068cd3c6e17358045afccae47c0e9dd981b2c"
   }
 }

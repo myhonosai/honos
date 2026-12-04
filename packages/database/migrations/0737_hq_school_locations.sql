@@ -1,6 +1,6 @@
 BEGIN;
 
--- Multi-location organizations (0739, allocated by the coordinator 2026-12-04). Owner (David, 2026-12-04): "i need mock up
+-- Multi-location organizations (0737, allocated by the coordinator 2026-12-04). Owner (David, 2026-12-04): "i need mock up
 -- account for testing/demo" the multi-location reports (R2, 0332: one login, every location, side by side). Verified on main
 -- 6546e75: every way a school is made (0185/0208 HQ provisioning, 0183 onboarding, 0241 sign-up) creates a NEW organization,
 -- so no organization can have a second location, and 0332 can never show more than one. The 0729 demo loader also writes the
@@ -30,7 +30,7 @@ DO $$ BEGIN
     AND rolname NOT IN ('hon_runtime','anon','authenticated','service_role')) THEN RAISE EXCEPTION 'Trusted migration owner required'; END IF;
   IF to_regprocedure('hon.hq_provisioning_actor(text)') IS NULL OR to_regprocedure('hon.school_demo_data_write(uuid,uuid,uuid,uuid,uuid,uuid)') IS NULL
     OR to_regclass('hon.hq_onboarding_requests') IS NULL THEN
-    RAISE EXCEPTION '0739 requires 0208 and 0729'; END IF;
+    RAISE EXCEPTION '0737 requires 0208 and 0729'; END IF;
 END $$;
 
 -- ---------- M1, M2: add a location to an existing organization ----------
@@ -119,7 +119,7 @@ DECLARE tz text; today date; now_at timestamptz:=clock_timestamp();
   students jsonb:='[]'; s jsonb; rid uuid; pipeline uuid; stages uuid[]; created_days integer; appt_day date;
   c_families integer:=0; c_students integer:=0; c_adults integer:=0; c_guardians integer:=0; c_leads integer:=0; c_sessions integer:=0;
   c_memberships integer:=0; c_invoices integer:=0; c_payments integer:=0; c_attendance integer:=0; c_overdue integer:=0;
-  -- 0739 M3: the school's place among its organization's active schools (0 = the first), and the sizes that follow from it.
+  -- 0737 M3: the school's place among its organization's active schools (0 = the first), and the sizes that follow from it.
   loc integer; n_families integer; n_adults integer; n_leads integer;
 BEGIN
   SELECT x.timezone INTO tz FROM hon.schools x WHERE x.id=p_school AND x.organization_id=p_org;

@@ -46,7 +46,7 @@ export class HqSchoolProvisioningHumanGuard implements CanActivate {
   }
 }
 
-/** 0739: the same gate for "Add a location" (a new school in an existing organization). */
+/** 0737: the same gate for "Add a location" (a new school in an existing organization). */
 @Injectable()
 export class HqSchoolLocationHumanGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {

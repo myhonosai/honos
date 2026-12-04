@@ -60,7 +60,7 @@ export function provisioningFailure(error: unknown): never {
   }
 }
 
-/** 0739: "Add a location" input (closed) and receipt. */
+/** 0737: "Add a location" input (closed) and receipt. */
 export interface AddSchoolLocationInput { schoolName: string; schoolSlug: string; timezone: string }
 export interface AddedSchoolLocation {
   organizationId: string; schoolId: string; schoolName: string; locationCount: number; replayed: boolean; actorPrincipalId: string;
@@ -139,7 +139,7 @@ export class HqOnboardingService {
     return verifyProvisioningReceipt(result, input.expectedPrincipalId);
   }
 
-  /** 0739: a new location (school) in an existing organization. */
+  /** 0737: a new location (school) in an existing organization. */
   async addLocation(identity: AuthenticatedIdentity, organizationId: string, input: AddSchoolLocationInput, idempotencyKey: string,
     expectedPrincipalId: string): Promise<AddedSchoolLocation> {
     if (typeof organizationId !== 'string' || !UUID.test(organizationId)) throw new BadRequestException({ code: 'HQ_PROVISIONING_INPUT_INVALID' });

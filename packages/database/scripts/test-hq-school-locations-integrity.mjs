@@ -1,4 +1,4 @@
-// HQ school locations (0739) integrity proof, TEST MODE, disposable Champions Club database only. Owner (David,
+// HQ school locations (0737) integrity proof, TEST MODE, disposable Champions Club database only. Owner (David,
 // 2026-12-04): a demo account with one login, every location, side-by-side reports (R2, 0332). It proves, through the
 // restricted runtime role: only the one new entry point is runtime-executable; only HQ provisioning authority (HQ owner, or
 // an HQ grant with hq.onboarding.manage) bound to the verified principal adds a location; the location is ACTIVE in the same
@@ -43,7 +43,7 @@ try{
  assert.equal((await q("SELECT has_function_privilege($1,'hon.school_demo_data_write(uuid,uuid,uuid,uuid,uuid,uuid)','EXECUTE') ok",[CHAMPIONS_RUNTIME_ROLE]))[0].ok,false);
  assert.equal((await q("SELECT count(*)::int n FROM pg_proc WHERE proname='add_school_location_from_hq_human'"))[0].n,1);
  const canonical=readFileSync(new URL('../../../infra/postgres/011_verify_supabase_hon_runtime.sql',import.meta.url),'utf8');
- const section=canonical.slice(canonical.indexOf('-- HQ school locations exact verification (0739)'),canonical.indexOf('-- End HQ school locations exact verification.'));
+ const section=canonical.slice(canonical.indexOf('-- HQ school locations exact verification (0737)'),canonical.indexOf('-- End HQ school locations exact verification.'));
  assert(section.length>500);await admin.query(section.replaceAll('hon_runtime',CHAMPIONS_RUNTIME_ROLE));
  pass('one runtime entry point (definer, fixed search path, no PUBLIC); the demo loader stays migration-owner only; the canonical 011 section passes');
 

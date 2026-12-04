@@ -1584,7 +1584,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
     return provisioned;
   }
 
-  /** 0739: add a location to an existing organization. Authority and the expected-principal binding are decided in the database. */
+  /** 0737: add a location to an existing organization. Authority and the expected-principal binding are decided in the database. */
   async addSchoolLocationFromHq(command: { externalSubject: string; expectedPrincipalId: string; organizationId: string;
     input: { schoolName: string; schoolSlug: string; timezone: string }; idempotencyKey: string; requestId: string; correlationId: string }): Promise<unknown> {
     await this.assertRuntimePosture();
