@@ -60,7 +60,7 @@ function classic({ f, w, accent }: Ctx): Page {
     text(f, 'rank', RANK, 0.15, 0.61, 0.7, 0.06, { font: 'PLAYFAIR', bold: true, color: ink }),
     text(f, 'program', PROGRAM, 0.2, 0.7, 0.6, 0.028, { font: 'RALEWAY', color: ink }),
     circle(f, 'seal', 0.5, 0.83, 0.1, accent),
-    circle(f, 'seal-ring', 0.5, 0.83, 0.075, '#FBF7EC', 0.35),
+    { ...circle(f, 'seal-ring', 0.5, 0.83, 0.078, accent), fill: null, stroke: '#FBF7EC', strokeWidth: Math.max(1, Math.round(f.S * 0.004)) } as CreativeDesignElement,
     ...signatures(f, 0.79, ink, ink, 'RALEWAY', w),
   ] };
 }
