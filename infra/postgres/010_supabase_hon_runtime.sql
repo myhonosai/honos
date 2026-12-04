@@ -6354,3 +6354,34 @@ DO $$ DECLARE r text; f text; BEGIN
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
     GRANT EXECUTE ON FUNCTION hon.read_school_contact_merge_values(text,jsonb) TO hon_runtime; END IF;
 END $$;
+
+-- 0734 Google reviews: three private forced-RLS tables, private helpers and the REVIEW_REPLY kind on the shared AI text
+-- proposals; thirteen runtime entry points, every helper closed.
+DO $$ DECLARE r text; f regprocedure; t text; BEGIN
+  IF to_regclass('hon.school_google_reviews') IS NULL THEN RAISE EXCEPTION 'Apply migration 0734 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['school_google_reviews','school_google_review_replies','school_google_review_syncs'] LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM PUBLIC',t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM %I',t,r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_school_google_reviews()','hon.school_google_review_reply_json(hon.school_google_review_replies)',
+    'hon.school_google_review_json(hon.school_google_reviews)','hon.read_school_google_reviews(text,jsonb)','hon.start_school_google_review_sync(text,uuid,uuid)',
+    'hon.record_school_google_reviews(text,uuid,uuid,jsonb,uuid,uuid)','hon.school_google_review_at(uuid,uuid,uuid)',
+    'hon.start_school_google_review_reply(text,uuid,jsonb,text,uuid,uuid)','hon.record_school_google_review_reply_result(text,uuid,uuid,text,uuid,uuid)',
+    'hon.resolve_school_google_review_reply(text,uuid,jsonb,text,uuid,uuid)','hon.review_reply_draft_ok(jsonb)','hon.review_reply_brief_ok(jsonb)',
+    'hon.review_reply_ai_actor(text)','hon.review_reply_facts(jsonb)','hon.review_reply_view(uuid,uuid)','hon.begin_review_reply_draft(text,jsonb,uuid)',
+    'hon.plan_review_reply_draft(text,uuid)','hon.prepare_review_reply_draft(text,uuid,uuid,boolean)','hon.fail_review_reply_draft(text,uuid,text,text)',
+    'hon.record_review_reply_draft(text,uuid,jsonb)','hon.read_review_reply_draft(text,uuid)','hon.close_review_reply_draft(text,uuid,text)']::regprocedure[] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_google_reviews(text,jsonb),hon.start_school_google_review_sync(text,uuid,uuid),
+      hon.record_school_google_reviews(text,uuid,uuid,jsonb,uuid,uuid),hon.start_school_google_review_reply(text,uuid,jsonb,text,uuid,uuid),
+      hon.record_school_google_review_reply_result(text,uuid,uuid,text,uuid,uuid),hon.resolve_school_google_review_reply(text,uuid,jsonb,text,uuid,uuid),
+      hon.begin_review_reply_draft(text,jsonb,uuid),hon.plan_review_reply_draft(text,uuid),hon.prepare_review_reply_draft(text,uuid,uuid,boolean),
+      hon.fail_review_reply_draft(text,uuid,text,text),hon.record_review_reply_draft(text,uuid,jsonb),hon.read_review_reply_draft(text,uuid),
+      hon.close_review_reply_draft(text,uuid,text) TO hon_runtime;
+  END IF;
+END $$;
