@@ -32,7 +32,7 @@ it('the link is the checkout page share address and goes in where the cursor is'
   expect(url).toBe(`https://app.example.test/checkout/${PA}`);
   expect(insertLink('Join us', 4, 4, url).text).toBe(`Join ${url} us`);
   for (const c of Object.values(BLAST_COPY)) {
-    for (const key of ['checkoutTitle', 'insertCheckoutLink', 'checkoutHint', 'noCheckouts', 'checkoutsDenied', 'checkoutsUnavailable'] as const) expect(c[key]).toBeTruthy();
+    for (const key of ['checkoutTitle', 'insertCheckoutLink', 'checkoutHint', 'personalLink', 'personalLinkHint', 'noCheckouts', 'checkoutsDenied', 'checkoutsUnavailable'] as const) expect(c[key]).toBeTruthy();
   }
 });
 
@@ -47,4 +47,12 @@ it('emails and texts both offer the checkout picker; it shows Live pages, or say
   expect(renderToStaticMarkup(<SchoolBlastsView {...props({ checkoutPickerOpen: true, checkouts: { state: 'DENIED' } })} />)).toContain('access to Checkout pages');
   expect(renderToStaticMarkup(<SchoolBlastsView {...props({ checkoutPickerOpen: true, checkouts: { state: 'UNAVAILABLE' } })} />)).toContain('could not be read');
   expect(renderToStaticMarkup(<SchoolBlastsView {...props({ draft: null })} />)).not.toContain('data-testid="blast-checkouts"');
+});
+
+// MT3 (0739): the blast picker can insert a personal link; each person's own token is put in when the blast is queued.
+it('offers a personal link option only while the picker is open, and hands the choice to the caller', () => {
+  expect(renderToStaticMarkup(<SchoolBlastsView {...props()} />)).not.toContain('data-insert-personal');
+  const open = renderToStaticMarkup(<SchoolBlastsView {...props({ checkoutPickerOpen: true, draft: draft('SMS') })} />);
+  expect(open).toContain('data-insert-personal'); expect(open).toContain('Personal link for each person');
+  expect(renderToStaticMarkup(<SchoolBlastsView {...props({ checkoutPickerOpen: true, language: 'es' })} />)).toContain('Enlace personal para cada persona');
 });

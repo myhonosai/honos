@@ -4,7 +4,7 @@
  * the contact's current consent for the channel at queue time. Nothing here delivers; HON's delivery worker sends queued
  * messages only where delivery is turned on.
  */
-import { verifySchoolContactMergeRead, type SchoolContactMergeValues } from '@hon/contracts';
+import { CHECKOUT_CONTACT_LINK, CHECKOUT_CONTACT_MARKER, CHECKOUT_CONTACT_MAX, verifySchoolCheckoutContactLink, verifySchoolContactMergeRead, type SchoolContactMergeValues } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
 export type ComposeScope = Readonly<{ organizationId: string; schoolId: string }>;
@@ -16,7 +16,7 @@ export const COMPOSE_SUBJECT_MAX = 150;
 
 /** The server refused for a definite reason: nothing more happened, and a retry is a new message. */
 export class ComposeRefusal extends Error {
-  constructor(readonly reason: 'CONSENT' | 'ACCESS' | 'INVALID' | 'CONFLICT' | 'NOT_DRAFT') { super(reason); }
+  constructor(readonly reason: 'CONSENT' | 'ACCESS' | 'INVALID' | 'CONFLICT' | 'NOT_DRAFT' | 'LINK') { super(reason); }
 }
 /** The outcome is unknown: only the same step with the same key may be retried. */
 export class ComposeUncertain extends Error {}
@@ -91,4 +91,34 @@ export async function loadContactMergeValues(scope: ComposeScope, personId: stri
     const read = verifySchoolContactMergeRead(((await response.json()) as { data?: unknown })?.data);
     return read.personId === personId.toLowerCase() ? read.values : null;
   } catch { return null; }
+}
+
+/**
+ * MT3 (0739): puts this person's own token into each personal checkout link (`/checkout/<publicId>?c={{contact}}`) of the
+ * text, one new token per link (POST .../contacts/:personId/checkout-link; the token is shown once). A person the server
+ * cannot make a link for (no email it accepts, or a page no longer Live) gets the plain link. Any other failure refuses
+ * the send (ComposeRefusal LINK) before anything is written.
+ */
+export async function personalizeCheckoutLinks(scope: ComposeScope, personId: string, text: string): Promise<string> {
+  const ids = [...text.matchAll(CHECKOUT_CONTACT_LINK)].map(m => m[1]!);
+  if (ids.length === 0) return text;
+  if (!UUID.test(personId) || ids.length > CHECKOUT_CONTACT_MAX) throw new ComposeRefusal('LINK');
+  let out = text;
+  for (const publicId of ids) {
+    let token: string | null = null;
+    try {
+      const response = await fetch(`/api/v1/organizations/${scope.organizationId.toLowerCase()}/schools/${scope.schoolId.toLowerCase()}/contacts/${personId.toLowerCase()}/checkout-link`,
+        { method: 'POST', credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Hon-Human-Command': 'people.contact.checkout_link' }, body: JSON.stringify({ publicId }) });
+      if (response.status === 401) { reportConfirmedSessionInvalidation(); throw new ComposeRefusal('ACCESS'); }
+      if (response.status === 201) token = verifySchoolCheckoutContactLink(((await response.json()) as { data?: unknown })?.data).token;
+      else {
+        const code = ((await response.json().catch(() => null)) as { code?: unknown } | null)?.code;
+        if (code !== 'CONTACT_NO_EMAIL' && code !== 'CHECKOUT_NOT_LIVE') throw new ComposeRefusal(response.status === 403 ? 'ACCESS' : 'LINK');
+      }
+    } catch (error) { if (error instanceof ComposeRefusal) throw error; throw new ComposeRefusal('LINK'); }
+    const marker = `/checkout/${publicId}?c=${CHECKOUT_CONTACT_MARKER}`;
+    out = out.replace(marker, token ? `/checkout/${publicId}?c=${token}` : `/checkout/${publicId}`);
+  }
+  return out;
 }

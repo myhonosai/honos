@@ -29,13 +29,21 @@ describe('checkout orders http', () => {
   it('reads link sign-ups (0627) from their own path with the typed contact, and refuses extra fields', async () => {
     const link = { orderId: C, checkoutId: A, title: 'Camp - Week', optionKey: 'week', buyer: { name: 'Jo Kim', email: 'jo@example.com', mobile: null },
       participants: [{ name: 'Ana Kim', answers: { belt: 'White' } }], addOnKeys: [], waiverAccepted: false, amountMinor: 5000, currency: 'USD', status: 'OPEN',
-      createdAt: '2026-11-21T10:00:00.000Z', settledAt: null };
+      createdAt: '2026-11-21T10:00:00.000Z', settledAt: null, personId: null };
     const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(json(200, { data: { orders: [link] } }))
       .mockResolvedValueOnce(json(200, { data: { orders: [{ ...link, keyHash: 'x' }] } })).mockResolvedValueOnce(json(403, { code: 'SCHOOL_CHECKOUT_FORBIDDEN' }));
     expect((await loadPublicCheckoutOrders(scope)).orders[0]!.buyer.email).toBe('jo@example.com');
     expect(fetcher.mock.calls[0]![0]).toBe(`/api/v1/organizations/${A}/schools/${B}/payments/checkout-pages/public-orders`);
     await expect(loadPublicCheckoutOrders(scope)).rejects.toThrow();
     await expect(loadPublicCheckoutOrders(scope)).rejects.toBeInstanceOf(CheckoutOrdersAccessError);
+  });
+  it('reads the contact a personal-link order (0739) belongs to', async () => {
+    const link = { orderId: C, checkoutId: A, title: 'Camp - Week', optionKey: 'week', buyer: { name: 'Jo Kim', email: 'jo@example.com', mobile: null },
+      participants: [{ name: 'Ana Kim', answers: {} }], addOnKeys: [], waiverAccepted: true, amountMinor: 5000, currency: 'USD', status: 'OPEN',
+      createdAt: '2026-11-21T10:00:00.000Z', settledAt: null, personId: B };
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(json(200, { data: { orders: [link] } })).mockResolvedValueOnce(json(200, { data: { orders: [{ ...link, personId: 'x' }] } }));
+    expect((await loadPublicCheckoutOrders(scope)).orders[0]!.personId).toBe(B);
+    await expect(loadPublicCheckoutOrders(scope)).rejects.toThrow();
   });
   it('formats money', () => { expect(money(5500, 'USD')).toMatch(/55\.00/); });
 });

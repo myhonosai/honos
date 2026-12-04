@@ -9,7 +9,7 @@ import { FAMILY_CHECKOUT_LIMITS, FAMILY_CHECKOUT_ORDER_STATUSES, FAMILY_CHECKOUT
 
 /** 32 to 100 URL-safe characters, made by the browser (crypto random) and kept by it. */
 export const PUBLIC_CHECKOUT_ORDER_KEY = /^[A-Za-z0-9_-]{32,100}$/;
-export const PUBLIC_CHECKOUT_RESULTS = ['ORDER', 'NOT_FOUND', 'INVALID', 'CHANGED', 'OPTION_UNAVAILABLE', 'FULL', 'WAIVER_REQUIRED', 'NOT_AVAILABLE', 'RATE_LIMITED'] as const;
+export const PUBLIC_CHECKOUT_RESULTS = ['ORDER', 'NOT_FOUND', 'INVALID', 'CHANGED', 'OPTION_UNAVAILABLE', 'FULL', 'WAIVER_REQUIRED', 'NOT_AVAILABLE', 'RATE_LIMITED', 'CONTACT_LINK'] as const;
 export type PublicCheckoutResult = (typeof PUBLIC_CHECKOUT_RESULTS)[number];
 
 export interface PublicCheckoutBuyer { name: string; email: string; mobile: string }
@@ -33,6 +33,8 @@ export interface SchoolPublicCheckoutOrder {
   orderId: string; checkoutId: string; title: string; optionKey: string; buyer: { name: string; email: string; mobile: string | null };
   participants: { name: string; answers: Record<string, FamilyCheckoutAnswer> }[]; addOnKeys: string[]; waiverAccepted: boolean;
   amountMinor: number; currency: string; status: FamilyCheckoutOrderStatus; createdAt: string; settledAt: string | null;
+  /** The contact a personal link order came from (0739), or null. */
+  personId: string | null;
 }
 export interface SchoolPublicCheckoutOrders { orders: SchoolPublicCheckoutOrder[] }
 
@@ -133,7 +135,7 @@ export function verifyPublicCheckoutOutcome(value: unknown): PublicCheckoutOutco
 export function verifySchoolPublicCheckoutOrders(value: unknown): SchoolPublicCheckoutOrders {
   const row = record(value, ['orders']);
   return { orders: distinct(list(row.orders, FAMILY_CHECKOUT_LIMITS.staffOrders).map(entry => {
-    const o = record(entry, ['orderId', 'checkoutId', 'title', 'optionKey', 'buyer', 'participants', 'addOnKeys', 'waiverAccepted', 'amountMinor', 'currency', 'status', 'createdAt', 'settledAt']);
+    const o = record(entry, ['orderId', 'checkoutId', 'title', 'optionKey', 'buyer', 'participants', 'addOnKeys', 'waiverAccepted', 'amountMinor', 'currency', 'status', 'createdAt', 'settledAt', 'personId']);
     const b = record(o.buyer, ['name', 'email', 'mobile']);
     return {
       orderId: matching(o.orderId, UUID), checkoutId: matching(o.checkoutId, UUID), title: text(o.title, 120), optionKey: matching(o.optionKey, KEY),
@@ -145,6 +147,46 @@ export function verifySchoolPublicCheckoutOrders(value: unknown): SchoolPublicCh
       addOnKeys: list(o.addOnKeys, FAMILY_CHECKOUT_LIMITS.addOns).map(k => matching(k, KEY)), waiverAccepted: bool(o.waiverAccepted),
       amountMinor: minor(o.amountMinor), currency: matching(o.currency, CURRENCY), status: oneOf(o.status, FAMILY_CHECKOUT_ORDER_STATUSES),
       createdAt: instant(o.createdAt), settledAt: o.settledAt === null ? null : instant(o.settledAt),
+      personId: o.personId === null ? null : matching(o.personId, UUID),
     };
   }), o => o.orderId) };
+}
+
+/**
+ * Personal checkout links (MT3, 0739). A message carries <site>/checkout/<publicId>?c=<token>; the token (24 random bytes,
+ * base64url) names one contact of the school for 60 days. The page then greets them partly hidden ("Ana R.",
+ * "a***@gmail.com") and the order takes their name and email on the server: the form sends no buyer.
+ */
+export const CHECKOUT_CONTACT_TOKEN = /^[A-Za-z0-9_-]{32}$/;
+/** What a message holds until the token is made for its recipient. */
+export const CHECKOUT_CONTACT_MARKER = '{{contact}}';
+export const CHECKOUT_CONTACT_LINK = /\/checkout\/([a-f0-9]{48})\?c=\{\{contact\}\}/g;
+export const CHECKOUT_CONTACT_MAX = 3;
+export interface PublicCheckoutContact { greeting: string; emailHint: string }
+export type PublicCheckoutContactOrderInput = Omit<PublicCheckoutOrderInput, 'buyer'>;
+export interface SchoolCheckoutContactLink { token: string; expiresAt: string }
+
+export function validateCheckoutContactToken(value: unknown): string { return matching(value, CHECKOUT_CONTACT_TOKEN); }
+export function verifyPublicCheckoutContact(value: unknown): PublicCheckoutContact {
+  const row = record(value, ['greeting', 'emailHint']);
+  const greeting = text(row.greeting, 40);
+  if (/[\u0000-\u001f\u007f{}<>]/.test(greeting)) invalid();
+  return { greeting, emailHint: matching(row.emailHint, /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]\*\*\*@[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.[a-z]{2,63}$/) };
+}
+/** A personal link order: the plain order without a buyer (the server takes it from the contact). */
+export function validatePublicCheckoutContactOrderInput(value: unknown): PublicCheckoutContactOrderInput {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.hasOwn(value, 'buyer')) invalid();
+  const { buyer, ...rest } = validatePublicCheckoutOrderInput({ ...(value as Record<string, unknown>), buyer: { name: 'Contact', email: 'contact@example.com', mobile: '' } });
+  void buyer;
+  return rest;
+}
+export function verifySchoolCheckoutContactLink(value: unknown): SchoolCheckoutContactLink {
+  const row = record(value, ['token', 'expiresAt']);
+  return { token: matching(row.token, CHECKOUT_CONTACT_TOKEN), expiresAt: instant(row.expiresAt) };
+}
+/** Strips personal checkout link markers (at most 3) so the tag checks see the plain link; more than 3 leaves "{{" to fail. */
+export function stripCheckoutContactMarkers(text: string): string {
+  const found = text.match(CHECKOUT_CONTACT_LINK)?.length ?? 0;
+  if (found > CHECKOUT_CONTACT_MAX) return '{{';
+  return text.replace(CHECKOUT_CONTACT_LINK, '/checkout/$1');
 }

@@ -4375,7 +4375,7 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
 ('hon.automation_int(jsonb,integer,integer)',false,false,'search_path=pg_catalog, hon','764aedb78b2fed9116d90ad7dbc096dbde300580e5b95c6e1f128503dbc83a45'),
 ('hon.automation_uuid(jsonb)',false,false,'search_path=pg_catalog, hon','7a661b3976739abb58c7969252328431a554fd9e9ebcb0f7672d3f7f346df3ba'),
 ('hon.automation_enum(jsonb,text[])',false,false,'search_path=pg_catalog, hon','891c8038d1a890a45222528aafa9856eaa76b7c825d3fd5084d6f1bb74844e43'),
-('hon.automation_text(jsonb,integer,integer,boolean)',false,false,'search_path=pg_catalog, hon','5cfef067734b0ded0f82c595899c9522d962a0f7b35b2289dce07084a9580238'),
+('hon.automation_text(jsonb,integer,integer,boolean)',false,false,'search_path=pg_catalog, hon','20294809537bf122654c1fefebfd05551de6ae1d3a8c108d870271907ddcbbe0'),
 ('hon.automation_tag_ok(jsonb)',false,false,'search_path=pg_catalog, hon','985cf4e1bef08e166e5ba39d7e8fc3039b29d4c0e2e329f2fd71254d494171ed'),
 ('hon.automation_tool_key_ok(jsonb)',false,false,'search_path=pg_catalog, hon','4f50dcf44e8b3cdb72c7d7646682ef4341834c0b197e992d4634dadf1d899191'),
 ('hon.automation_local_time(jsonb)',false,false,'search_path=pg_catalog, hon','bdff9a57b7b35c3e473d96a5d07794441a3d8f268c29148bfe549c138aa46c0a'),
@@ -6488,7 +6488,7 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
 ('hon.settle_public_checkout_order()',true,false,'search_path=pg_catalog, hon','d12a22087e71a90c543ed99be34f1986ce82b0f37994094a0f37183d2231266b'),
 ('hon.open_public_checkout_order(text,jsonb,text,boolean)',true,true,'search_path=pg_catalog, hon','3779ba47679df3638a3f7717313b3c9b6f6df2b5a855ba0e52219799c5b1377f'),
 ('hon.read_public_checkout_order(text,text)',true,true,'search_path=pg_catalog, hon','c6fef10dc7405bce8f6191fc80b7f1ef320b14768af2f0cad29ec86b691deef1'),
-('hon.read_school_public_checkout_orders(text)',true,true,'search_path=pg_catalog, hon','4fc82d6c9db853cbf4e302a9e4f14449312c06467d4ff24ba18145601498e8c0')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
+('hon.read_school_public_checkout_orders(text)',true,true,'search_path=pg_catalog, hon','28bee8fa728d9c6e6a9489c3ccce436f672821a79d0b703460e7c1a984dab6fc')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
       AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
       AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
@@ -8345,3 +8345,25 @@ DO $$ DECLARE f text; BEGIN
     RAISE EXCEPTION 'Contact merge tag task trigger missing'; END IF;
 END $$;
 -- End contact merge tags exact verification.
+-- Personal checkout links exact verification (0739): two private forced-RLS tables the runtime cannot touch, three runtime
+-- entry points, private helpers not runnable by it, the fill trigger still in place.
+DO $$ DECLARE f text; t text; BEGIN
+  FOREACH t IN ARRAY ARRAY['hon.school_checkout_contact_links','hon.public_checkout_order_contacts'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=t::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=t::regclass)
+      OR has_table_privilege('hon_runtime',t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN
+      RAISE EXCEPTION 'Unsafe personal checkout link table posture: %',t; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.create_school_checkout_contact_link(text,jsonb)','hon.read_public_school_checkout_contact(text,text)',
+    'hon.open_public_checkout_order_contact(text,jsonb,text,boolean,text)'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)) THEN
+      RAISE EXCEPTION 'Unsafe personal checkout link function: %',f; END IF;
+    IF NOT has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN RAISE EXCEPTION 'Personal checkout link entry not runnable: %',f; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.school_checkout_contact_ok(uuid,uuid,uuid)','hon.school_checkout_contact_mint(uuid,uuid,uuid,uuid,text,uuid)',
+    'hon.school_checkout_contact_fill(text,uuid,uuid,uuid,text,uuid)','hon.school_checkout_contact_live(text,text)','hon.school_checkout_contact_strip(text)'] LOOP
+    IF has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN RAISE EXCEPTION 'Personal checkout link helper runnable by runtime: %',f; END IF;
+  END LOOP;
+END $$;
+-- End personal checkout links exact verification.

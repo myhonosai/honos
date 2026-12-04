@@ -44,8 +44,17 @@ const COPY: Record<InsertKind, { button: string; title: string; none: string; de
     denied: 'Your access does not include checkout pages.', hint: 'Adds a link to a Live checkout page where your cursor is.' },
 };
 
+/**
+ * MT3 (0739): a personal checkout link. The message keeps `?c={{contact}}`; each person's own token is put in when it is
+ * written for them (one-person sends by the composer, blasts and automations by the database). The page then greets them
+ * partly hidden and their order lands on their contact. A person without an email gets the plain link.
+ */
+export const personalCheckoutLink = (url: string): string => `${url}?c={{contact}}`;
+export const PERSONAL_COPY = { label: 'Personal link for each person', hint: 'Fills in their name and email on the page and puts the order on their contact.' };
+
 /** The picker list for one kind. Pure so it can be shown in tests without a browser. */
-export function InsertPicker({ kind, read, onPick, disabled = false }: { kind: InsertKind; read: InsertRead; onPick: (url: string) => void; disabled?: boolean }): React.ReactElement {
+export function InsertPicker({ kind, read, onPick, disabled = false, personal = false, onPersonal }: { kind: InsertKind; read: InsertRead; onPick: (url: string) => void;
+  disabled?: boolean; personal?: boolean; onPersonal?: (on: boolean) => void }): React.ReactElement {
   const copy = COPY[kind];
   return <div className={s.stack} role="group" aria-label={copy.title} data-insert-picker={kind}>
     {read.state === 'LOADING' && <p className={s.muted} role="status">Loading…</p>}
@@ -53,7 +62,10 @@ export function InsertPicker({ kind, read, onPick, disabled = false }: { kind: I
     {read.state === 'UNAVAILABLE' && <p className={s.muted}>{`${copy.title} could not be loaded. Try again.`}</p>}
     {read.state === 'READY' && (read.choices.length === 0 ? <p className={s.muted}>{copy.none}</p>
       : <ul className={s.matches} aria-label={copy.title}>{read.choices.map(c => <li key={c.id}>
-        <button type="button" className={s.row} disabled={disabled} data-insert-choice={c.id} onClick={() => onPick(c.url)}><span className={s.rowName}>{c.title}</span></button></li>)}</ul>)}
+        <button type="button" className={s.row} disabled={disabled} data-insert-choice={c.id}
+          onClick={() => onPick(kind === 'CHECKOUT' && personal ? personalCheckoutLink(c.url) : c.url)}><span className={s.rowName}>{c.title}</span></button></li>)}</ul>)}
+    {kind === 'CHECKOUT' && onPersonal && <label className={s.muted}><input type="checkbox" checked={personal} disabled={disabled} data-insert-personal=""
+      onChange={e => onPersonal(e.target.checked)} /> {PERSONAL_COPY.label}<br /><span>{PERSONAL_COPY.hint}</span></label>}
     <p className={s.muted}>{copy.hint}</p>
   </div>;
 }
@@ -66,6 +78,7 @@ export function InsertLinks({ scope, onInsert, disabled = false, apis = { media:
   scope: InsertScope; onInsert: (url: string) => void; disabled?: boolean; apis?: InsertApis; language?: string }): React.ReactElement {
   const [open, setOpen] = useState<InsertKind | null>(null);
   const [read, setRead] = useState<InsertRead>({ state: 'LOADING' });
+  const [personal, setPersonal] = useState(false);
   const live = useRef<AbortController | null>(null);
   useEffect(() => () => live.current?.abort(), []);
   function toggle(kind: InsertKind): void {
@@ -81,6 +94,6 @@ export function InsertLinks({ scope, onInsert, disabled = false, apis = { media:
   return <div className={s.stack} data-insert-links="">
     <span className={s.composerTools}>{(['VIDEO', 'CHECKOUT'] as const).map(kind =>
       <button key={kind} type="button" className={s.ghost} disabled={disabled} aria-expanded={open === kind} data-insert={kind} onClick={() => toggle(kind)}>{COPY[kind].button}</button>)}</span>
-    {open && <InsertPicker kind={open} read={read} onPick={pick} disabled={disabled} />}
+    {open && <InsertPicker kind={open} read={read} onPick={pick} disabled={disabled} personal={personal} onPersonal={setPersonal} />}
   </div>;
 }
