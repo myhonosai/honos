@@ -14,6 +14,7 @@ import { blastCopy, type BlastOutcomeKind } from './copy';
 import { BlastRecipients } from './blast-recipients';
 import type { WhenFormat } from '../texts/message-history';
 import { NO_BLAST_FILTERS, pickPerson, unpickPerson, type BlastFilterForm, tagList, blastDraftOf, blastInput, blastProblems, checkoutPageLink, insertLink, liveCheckoutLinks, insertMergeTag, insertPicture, insertVideo, newBlastDraft, pictureIdsOf, removePicture, removeVideo, videoIdsOf, scheduleInstant, scheduleOk, type BlastDraft, type BlastField } from './format';
+import { emailDraftApi } from '../email-designer/draft-http';
 import { SchoolBlastsView, type BlastOutcome, type BlastRead, type ListRead, type CheckoutsRead, type FilterOptionsRead, type PeopleSearchRead, type PersonMatch, type PicturesRead, type PreviewRead, type SendAsk } from './view';
 
 /** Dates for an opened email (delivery events, resends) in the reader's language. */
@@ -39,6 +40,8 @@ export function SchoolBlasts({ api = blastApi, media = mediaApi, checkout = chec
   const shell = useSchoolShell();
   const selection = shell.phase === 'READY' ? shell.selection : null;
   const orgId = selection?.organizationId ?? null, schoolId = selection?.schoolId ?? null;
+  // Email designer M2 (0731): one scope object per school so the AI box reads its price once per school.
+  const emailAi = useMemo(() => orgId && schoolId ? { api: emailDraftApi, scope: { organizationId: orgId, schoolId } } : undefined, [orgId, schoolId]);
   const [list, setList] = useState<ListRead>({ state: 'LOADING' });
   const [selected, setSelected] = useState<BlastRead>(null);
   const [draft, setDraft] = useState<BlastDraft | null>(null);
@@ -291,7 +294,7 @@ export function SchoolBlasts({ api = blastApi, media = mediaApi, checkout = chec
       pictures={pictures} pickerOpen={pickerOpen} onTogglePicker={onTogglePicker} onInsertPicture={onInsertPicture} onRemovePicture={onRemovePicture}
       videoPickerOpen={videoPickerOpen} onToggleVideoPicker={onToggleVideoPicker} onInsertVideo={onInsertVideo} onInsertVideoLink={onInsertVideoLink} onRemoveVideo={onRemoveVideo}
       checkouts={checkouts} checkoutPickerOpen={checkoutPickerOpen} onToggleCheckoutPicker={onToggleCheckoutPicker} onInsertCheckoutLink={onInsertCheckoutLink}
-      embedded={channel} onToggleTag={onToggleTag}
+      embedded={channel} onToggleTag={onToggleTag} emailAi={emailAi}
       recipients={selected?.state === 'READY' && selected.blast.status !== 'DRAFT' && orgId && schoolId
         ? <BlastRecipients key={selected.blast.blastId} scope={{ organizationId: orgId, schoolId }} blast={selected.blast} c={blastCopy(preferences.language)} when={recipientWhen(preferences.language)}/> : null}
       filterOptions={filterOptions} onFilters={onFilters} onClearFilters={onClearFilters}

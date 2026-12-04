@@ -77,7 +77,7 @@ describe('Kai in the HON tab', () => {
     findContacts: jest.fn(), contactCard: jest.fn(), inbox: jest.fn(), conversation: jest.fn(), markRead: jest.fn(), reply: jest.fn(),
     kaiCurricula: jest.fn(async () => ({ ok: true as const, data: verifyKaiCurricula(curricula) })),
     kaiAsk: jest.fn(async () => ({ ok: true as const, data: verifyKaiDraft(view(), { schoolId: SCHOOL_A }) })),
-    kaiRead: jest.fn(), kaiRetry: jest.fn(),
+    kaiRead: jest.fn(), kaiRetry: jest.fn(), agentVoice: jest.fn(), agentSpeak: jest.fn(),
     kaiSave: jest.fn(async () => ({ ok: true as const, data: verifyKaiDraft(view({ status: 'SAVED' }), { schoolId: SCHOOL_A }) })),
     ...patch,
   });

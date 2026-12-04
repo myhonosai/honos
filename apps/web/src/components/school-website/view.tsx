@@ -5,6 +5,7 @@ import {
 } from '@hon/contracts';
 import { SiteView } from '../school-site/site-view';
 import { SitePolicyNote } from './site-policy-note';
+import { startWithAddress, startWithName, type StartForm } from './start-form';
 import { fieldName, sectionName, websiteText, type WebsiteKey } from './copy';
 import type { WebsiteChoices, WebsiteCommand, WebsiteErrorKind } from './http';
 import styles from './website.module.css';
@@ -13,9 +14,11 @@ type T = (key: WebsiteKey, vars?: Record<string, string>) => string;
 type FieldSpec = { kind: 'line' | 'para'; max: number } | { kind: 'href' } | { kind: 'image' } | { kind: 'publicId' } | { kind: 'enum'; values: readonly string[] };
 type SectionSpec = { fields: Record<string, FieldSpec>; items?: { max: number; fields: Record<string, FieldSpec> } };
 export type ReadState = { state: 'LOADING' | 'DENIED' | 'UNAVAILABLE' } | { state: 'READY'; website: SchoolWebsite | null };
-export type Outcome = null | Readonly<{ kind: 'SENDING' | 'DONE' | WebsiteErrorKind; command: WebsiteCommand }> | Readonly<{ kind: 'EDIT_REFUSED' }>;
+export type Outcome = null | Readonly<{ kind: 'SENDING' | 'DONE' | WebsiteErrorKind; command: WebsiteCommand }> | Readonly<{ kind: 'EDIT_REFUSED' }>
+  /** The address was taken, so a numbered one was put in the form; nothing was created yet. */
+  | Readonly<{ kind: 'ADDRESS_SUGGESTED'; slug: string }>;
 export type Device = 'desktop' | 'mobile';
-export type StartForm = Readonly<{ name: string; slug: string; template: WebsiteTemplate; describe: string }>;
+export type { StartForm };
 
 export type WebsiteViewProps = Readonly<{
   language: string; locale: string; mode: string; waiting: boolean; concealed: boolean; hasSchool: boolean; schoolName: string;
@@ -159,6 +162,7 @@ function TemplatePicker({ p, t }: { p: WebsiteViewProps; t: T }) {
 function Message({ p, t }: { p: WebsiteViewProps; t: T }) {
   const o = p.outcome;
   if (!o) return null;
+  if (o.kind === 'ADDRESS_SUGGESTED') return <p className={`${styles.notice} ${styles.warn}`} role="alert">{t('addressSuggested', { slug: o.slug })}</p>;
   if (o.kind === 'EDIT_REFUSED') return <p className={`${styles.notice} ${styles.warn}`} role="alert">{t('invalidEdit')}</p>;
   if (o.kind === 'SENDING') return null;
   if (o.kind === 'DONE') return <p className={styles.notice} role="status">{t(`done_${o.command}`)}</p>;
@@ -185,9 +189,9 @@ export function WebsiteView(p: WebsiteViewProps): React.ReactElement {
         onChange={e => p.on.start({ ...p.start, describe: e.target.value })} /></label>
     <TemplatePicker p={p} t={t} />
     <div className={styles.grid}>
-      <label className={styles.field}>{t('siteName')}<input required maxLength={120} value={p.start.name} disabled={p.locked} onChange={e => p.on.start({ ...p.start, name: e.target.value })} /></label>
+      <label className={styles.field}>{t('siteName')}<input required maxLength={120} value={p.start.name} disabled={p.locked} onChange={e => p.on.start(startWithName(p.start, e.target.value))} /></label>
       <label className={styles.field}>{t('address')}<input required maxLength={48} pattern="[a-z0-9][a-z0-9\-]{1,46}[a-z0-9]" value={p.start.slug} disabled={p.locked}
-        onChange={e => p.on.start({ ...p.start, slug: e.target.value.toLowerCase() })} />
+        onChange={e => p.on.start(startWithAddress(p.start, e.target.value))} />
         <span className={styles.meta}>{t('addressHelp', { url: siteUrl(p.origin, p.start.slug || '…') })}</span></label>
     </div>
     <Message p={p} t={t} />

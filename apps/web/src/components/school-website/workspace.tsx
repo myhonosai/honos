@@ -1,12 +1,13 @@
 'use client';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { applyWebsiteEdit, buildWebsiteFromTemplate, suggestWebsiteSlug, type SchoolWebsite, type WebsiteDocument, type WebsiteEdit } from '@hon/contracts';
+import { applyWebsiteEdit, buildWebsiteFromTemplate, type SchoolWebsite, type WebsiteDocument, type WebsiteEdit } from '@hon/contracts';
 import { useLocale } from '../localization/provider';
 import { useSchoolShell } from '../school-shell/context';
 import { concealShellPrivateNow, onShellPrivacyEvent } from '../school-shell/privacy';
 import { HON_SCHOOL_CONTEXT_CHANGED_EVENT, HON_SESSION_INVALIDATED_EVENT } from '../session-invalidation';
 import { WebsiteError, keepForRetry, loadWebsiteChoices, websiteApi, type WebsiteApi, type WebsiteChoices, type WebsiteCommand, type WebsiteScope } from './http';
 import { WebsiteView, type Device, type Outcome, type ReadState, type StartForm } from './view';
+import { nextWebsiteSlug, startWithSchool } from './start-form';
 import { WebsiteAiPanel } from './ai-panel';
 import { websiteAiApi, type WebsiteAiApi } from './ai-http';
 
@@ -29,6 +30,7 @@ export function SchoolWebsiteWorkspace({ api = websiteApi, choices: loadChoices 
   const [read, setRead] = useState<ReadState>({ state: 'LOADING' });
   const [draft, setDraft] = useState<WebsiteDocument | null>(null), [name, setName] = useState('');
   const [start, setStart] = useState<StartForm>({ name: '', slug: '', template: 'MODERN_CLEAN', describe: '' });
+  const startRef = useRef(start); startRef.current = start;
   // Build from a prompt: the description is sent to Marcus as the first message once the new site exists (memory only).
   const [firstAsk, setFirstAsk] = useState<string | null>(null);
   const [choices, setChoices] = useState<WebsiteChoices>(NO_CHOICES);
@@ -64,8 +66,8 @@ export function SchoolWebsiteWorkspace({ api = websiteApi, choices: loadChoices 
     return () => { abort.abort(); };
   }, [api, loadChoices, orgId, schoolId, refresh, showSite]);
 
-  // The start form is prefilled once from the school's name.
-  useEffect(() => { if (schoolName) setStart((s) => (s.name ? s : { ...s, name: schoolName.slice(0, 120), slug: suggestWebsiteSlug(schoolName) })); }, [schoolName]);
+  // The start form is filled from the school's name when it arrives, without overwriting what the person typed.
+  useEffect(() => { setStart((s) => startWithSchool(s, schoolName)); }, [schoolName]);
 
   const send = useCallback(async () => {
     const request = pending.current;
@@ -84,6 +86,15 @@ export function SchoolWebsiteWorkspace({ api = websiteApi, choices: loadChoices 
     if (pending.current?.key === request.key) pending.current = keep ? request : null;
     setLock(pending.current ? 'KEPT' : 'NONE');
     if (shown !== privacy.current || !mounted.current) return;
+    // A taken address that HON filled in is swapped for a numbered one; an address the person typed stays theirs to change.
+    if (next.kind === 'TAKEN' && request.command === 'create') {
+      const taken = String((request.input as { publicSlug?: unknown }).publicSlug ?? '');
+      const form = startRef.current;
+      if (!form.slugEdited && form.slug === taken) {
+        const suggested = nextWebsiteSlug(taken);
+        setStart({ ...form, slug: suggested }); next = { kind: 'ADDRESS_SUGGESTED', slug: suggested };
+      }
+    }
     setOutcome(next); setConfirming(null);
     if (site) { showSite(site); setNote(''); if (request.command === 'rollback') { setTab('edit'); setSection(null); } }
     // A definitive refusal leaves the edits in place to fix; anything else re-reads the server's state.

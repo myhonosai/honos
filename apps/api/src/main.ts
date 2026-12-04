@@ -6,6 +6,7 @@ import { generalJsonTransport } from './foundation/general-json-transport.js';
 import { publicFormTransport } from './marketing/public-form-transport.js';
 import { publicReferralTransport } from './referrals/public-referral-transport.js';
 import { publicSiteTransport } from './website/public-site-transport.js';
+import { publicSiteChatTransport } from './website/public-site-chat.js';
 import { publicEventTransport } from './schedule/public-event-transport.js';
 import { publicBookingTypeTransport } from './schedule/public-booking-type-transport.js';
 import { publicShareCalendarTransport } from './schedule/public-share-calendar-transport.js';
@@ -38,6 +39,7 @@ async function bootstrap(): Promise<void> {
   app.use(publicFormTransport());
   app.use(publicReferralTransport());
   app.use(publicSiteTransport());
+  app.use(publicSiteChatTransport());
   app.use(publicEventTransport());
   app.use(publicBookingTypeTransport());
   app.use(publicShareCalendarTransport());

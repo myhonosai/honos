@@ -43,7 +43,7 @@ it('edits are closed operations that always leave a valid document and never cha
   d = applyWebsiteEdit(d, { op: 'moveSection', page: 'home', section: 'faq-2', by: 1 });
   expect(d.pages[0]!.sections[2]!.id).toBe('faq-2');
   d = applyWebsiteEdit(d, { op: 'setTheme', theme: { font: 'CLASSIC', palette: { primary: '#000000' } } });
-  expect(d.theme).toMatchObject({ font: 'CLASSIC', palette: { primary: '#000000', accent: '#f59e0b' } });
+  expect(d.theme).toMatchObject({ font: 'CLASSIC', palette: { primary: '#000000', accent: '#e4572e' } });
   // Removing a page empties links to it instead of leaving a broken link.
   d = applyWebsiteEdit(d, { op: 'removePage', page: 'halloween' });
   expect(d.pages[0]!.sections[0]!.props.ctaHref).toBe('');

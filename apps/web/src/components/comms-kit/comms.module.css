@@ -7,7 +7,7 @@
 .head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--hon-space-3, 12px); }
 .head h1 { margin: 0; font-family: var(--hon-font-display, inherit); font-size: var(--hon-text-2xl, 30px); line-height: 1.15; }
 .head p { margin: 4px 0 0; color: var(--hon-text-muted, #a9b8d6); font-size: var(--hon-text-sm, 13px); max-width: 720px; line-height: 1.5; }
-.eyebrow { margin: 0 0 2px; color: var(--hon-accent-2, #34d6e8); font-size: var(--hon-text-xs, 12px); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.eyebrow { margin: 0 0 2px; color: var(--hon-accent-2, #34d6e8); font-size: var(--hon-text-xs, 12px); font-weight: 700; }
 
 .page button, .page select, .page input, .page textarea { font: inherit; color: inherit; }
 .button { min-height: var(--hon-control-h, 40px); padding: 0 var(--hon-space-4, 16px); border: 1px solid var(--hon-border, #24405a); border-radius: var(--hon-radius-sm, 8px);
@@ -89,7 +89,7 @@ textarea.field { min-height: 96px; resize: vertical; line-height: 1.5; padding-t
 .side h3 { margin: 0; font-size: var(--hon-text-md, 15px); }
 .facts { display: grid; gap: 10px; margin: 0; }
 .facts div { display: grid; gap: 2px; }
-.facts dt { color: var(--hon-text-subtle, #7486aa); font-size: var(--hon-text-xs, 12px); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+.facts dt { color: var(--hon-text-subtle, #7486aa); font-size: var(--hon-text-xs, 12px); font-weight: 700; }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 .side details summary { cursor: pointer; font-weight: 700; }
 
@@ -112,7 +112,7 @@ textarea.field { min-height: 96px; resize: vertical; line-height: 1.5; padding-t
 .tablePanel { padding: 0; overflow-x: auto; }
 .tablePanel > p, .tablePanel > div { margin: var(--hon-space-4, 16px); }
 .table { width: 100%; border-collapse: collapse; font-size: var(--hon-text-sm, 13px); }
-.table th { text-align: left; padding: 10px 12px; color: var(--hon-text-subtle, #7486aa); font-size: var(--hon-text-xs, 12px); font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
+.table th { text-align: left; padding: 10px 12px; color: var(--hon-text-subtle, #7486aa); font-size: var(--hon-text-xs, 12px); font-weight: 700;
   border-bottom: 1px solid var(--hon-border, #24405a); white-space: nowrap; }
 .table td { padding: 10px 12px; border-bottom: 1px solid color-mix(in srgb, var(--hon-border, #24405a) 60%, transparent); vertical-align: top; }
 .table tr[aria-current='true'] td { background: color-mix(in srgb, var(--hon-accent, #2f7bff) 12%, transparent); }

@@ -32,6 +32,7 @@ export type PeopleViewProps = Readonly<{
   familySlot?: CardSlots['familySlot']; messagesSlot?: CardSlots['messagesSlot'];
   /** Tags (0416): on the table with select-many tag actions, and under the card's Overview. */
   tags?: ContactTags | undefined; onTagsChanged?: (() => void) | undefined; tagsSlot?: CardSlots['tagsSlot'];
+  notesSlot?: CardSlots['notesSlot']; workTasksSlot?: CardSlots['workTasksSlot']; workSummarySlot?: CardSlots['workSummarySlot'];
   /** C3 (0523): delete, restore and merge for the open contact (its own reads and commands), and what the last one did. */
   actionsSlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined; actionNotice?: string | null | undefined;
   /** Add contact (owner, 2026-11-27): the button and its form, shown only once the school is verified. */
@@ -153,6 +154,7 @@ function ContactPanel(props: PeopleViewProps & { t: T }): React.ReactElement {
     {props.actionNotice ? <p className={styles.notice} role="status" data-testid="contact-action-done">{props.actionNotice}</p> : null}
     <ContactCardTabs language={language} card={card} initialTab={props.cardTab ?? 'overview'} tab={props.onCardTab ? props.cardTab : undefined} onTab={props.onCardTab}
       membershipSlot={props.membershipSlot} membershipTools={props.membershipTools} agreementSlot={props.agreementSlot} familySlot={props.familySlot} messagesSlot={props.messagesSlot} tagsSlot={props.tagsSlot}
+      notesSlot={props.notesSlot} workTasksSlot={props.workTasksSlot} workSummarySlot={props.workSummarySlot}
       onEditProfile={canOpenProfile ? () => setProfileOpen(true) : undefined} onOpenPerson={props.onOpen}/>
     {cardReady && props.actionsSlot ? props.actionsSlot(card.card) : null}
     {props.record.state === 'NONE' || (!cardReady && !cardLoading) ? <div data-testid="person-details">{recordPanel}</div> : null}

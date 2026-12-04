@@ -197,6 +197,16 @@ BEGIN
 END;
 $$;
 
+-- 0731 email designer: the saved body of the email blast a lease is sending, the only email drawn as designed blocks, and
+-- only on its own design lines (when applied).
+DO $$
+BEGIN
+  IF to_regprocedure('hon.communication_email_design_template(uuid,uuid)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION hon.communication_email_design_template(uuid, uuid) TO hon_communication_worker;
+  END IF;
+END;
+$$;
+
 -- 0556 school calls: connect a browser call, route an incoming call, record call progress, voicemails and recordings,
 -- and delete recordings after 90 days (when applied).
 DO $$
