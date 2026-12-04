@@ -6,8 +6,7 @@ import {
   type CommunicationSendRequest,
 } from './communication-provider.js';
 import type { VerifiedProviderReceipt } from './communication-worker-database.js';
-import { pictureOrigin, renderEmailWithPictures } from './email-pictures.js';
-import { emailBodyHasDesign } from '@hon/contracts';
+import { emailDesignLines, pictureOrigin, renderEmailWithPictures } from './email-pictures.js';
 
 export const SENDGRID_MAIL_SEND_URL = 'https://api.sendgrid.com/v3/mail/send';
 const ADDRESS = /^[^\s@<>()",;:]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}$/;
@@ -73,12 +72,16 @@ export class SendGridEmailProvider implements CommunicationProviderAdapter {
     const blast = hq && request.hqBlast === true;
     const requiredNotice = hq && !blast && (request.hqPurpose === 'BILLING' || request.hqPurpose === 'ACCOUNT');
     // 0653: a blast email with pictures gets an HTML part; the picture links point at the HON site's /m/<token>.
-    // Email designer M1: so does any school email with a heading, button or divider line (pictures need the blast list).
+    // Email designer: so does a school email blast with a heading, button or divider line (0731: only a blast, and only on
+    // the lines its saved body has as design lines; every other school email stays plain text, and a filled merge value or
+    // outside text on a line of its own never becomes a styled button).
     let content: { type: string; value: string }[] = [{ type: 'text/plain', value: request.content }];
-    if (!hq && (request.pictures || emailBodyHasDesign(request.content))) {
-      const origin = pictureOrigin(this.environment().HON_PUBLIC_ORIGIN);
+    const publicOrigin = hq ? null : pictureOrigin(this.environment().HON_PUBLIC_ORIGIN);
+    const designLines = hq ? new Set<number>() : emailDesignLines(request.content, request.designTemplate, publicOrigin);
+    if (!hq && (request.pictures || designLines.size > 0)) {
+      const origin = publicOrigin;
       if (!origin) throw new CommunicationProviderError('RETRYABLE', 'PROVIDER_FAILED', 900);
-      const parts = renderEmailWithPictures(request.content, request.pictures ?? [], origin);
+      const parts = renderEmailWithPictures(request.content, request.pictures ?? [], origin, designLines);
       content = [{ type: 'text/plain', value: parts.text }, { type: 'text/html', value: parts.html }];
     }
     // 0714: an account email (the family app invitation) brings its own HTML part with the button.

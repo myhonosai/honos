@@ -36,3 +36,16 @@
 .pMedia { margin-top: 0; margin-bottom: 16px; }
 .pMedia img { display: block; max-width: 100%; height: auto; }
 .pMedia figcaption { font-size: 14px; color: #1f2933; text-decoration: underline; }
+.pPending { display: grid; gap: 4px; place-items: center; min-height: 140px; margin-top: 0; margin-bottom: 16px; padding: 16px; border: 2px dashed #b7c2cc; border-radius: 6px; color: #52606d; text-align: center; font-size: 14px; overflow-wrap: anywhere; }
+.pPending small { font-size: 13px; }
+/* "Describe your email" (0731). */
+.aiBox { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--hon-accent, #8de3d8); border-radius: 10px; background: #0f2638; }
+.aiText { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; resize: vertical; }
+.aiRow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.aiAsk { min-height: 40px; padding: 4px 16px; border: 0; border-radius: 8px; background: var(--hon-accent, #8de3d8); color: #06202c; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.aiAsk:disabled { opacity: .55; cursor: not-allowed; }
+.aiAsk:focus-visible { outline: 3px solid #eaf4fb; outline-offset: 2px; }
+.aiOptions { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.aiOption { display: grid; gap: 6px; align-content: start; padding: 10px; border: 1px solid #35506d; border-radius: 10px; overflow-wrap: anywhere; }
+.aiSubject { font-size: 14px; }
+.aiFirst { font-size: 13px; color: #eaf4fb; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
