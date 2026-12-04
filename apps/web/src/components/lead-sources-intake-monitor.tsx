@@ -123,7 +123,6 @@ export function LeadSourcesIntakeMonitor(): React.ReactElement {
       <div><p className={styles.eyebrow}>{copy.presentationOnly}</p><h2 id="presentation-mode-heading">{copy.viewLabel}</h2><p>{copy.viewNote}</p></div>
       <div className={styles.modeButtons} role="group" aria-label={copy.viewLabel}>
         <button type="button" aria-pressed={presentation === 'modern'} onClick={() => setPresentation('modern')}>{copy.modern}</button>
-        <button type="button" aria-pressed={presentation === 'classic'} onClick={() => setPresentation('classic')}>{copy.classic}</button>
         <button type="button" aria-pressed={presentation === 'big-button'} onClick={() => setPresentation('big-button')}>{copy.bigButton}</button>
       </div>
     </section>

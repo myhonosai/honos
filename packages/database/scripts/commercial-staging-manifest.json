@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "c2d50f467b4dc3515152a83b429346289db6efd2e054ca921a16ac1fc9e4c284",
+  "chainSha256": "029e4d414b57cc0cf55b46bf378ad58cbc15a1f34374cbf9fd346eb6302a8446",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1165,6 +1165,22 @@
     {
       "file": "0725_hq_ca_sales_tax.sql",
       "sha256": "0f880ebb2e06f9b42e42720c0bb3dfcc52412e292f3e321f040d30f5101ba947"
+    },
+    {
+      "file": "0726_creative_free_school_modes.sql",
+      "sha256": "bd8703e7897993aff7a528bb041a0066c2935e40c894649fedfdf166f002d51f"
+    },
+    {
+      "file": "0727_lead_form_text_opt_in.sql",
+      "sha256": "58f0f71124b89e01abaca2cab934d1b7ffe9c1792049865ac5b6954b03c28fa3"
+    },
+    {
+      "file": "0728_program_archive_status.sql",
+      "sha256": "89ca62a5baef52ec58a26d2d414748f80135487b4e7881a88bd2e4ab2bb80776"
+    },
+    {
+      "file": "0729_school_demo_data_v2.sql",
+      "sha256": "c0e06650b612ebfac4b7cbbebfa4abcaace531cb1ae795c65ab6a9998073ce62"
     },
     {
       "file": "0731_email_ai_draft.sql",

@@ -5,7 +5,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { markdown, page, base } from './blog.mjs';
 
-export const LEGAL_PAGES = ['privacy', 'terms'];
+export const LEGAL_PAGES = ['privacy', 'terms', 'sms'];
 const FIELDS = ['title', 'description', 'updated'];
 const BLANK = /\[\[([^\]]+)\]\]/g;
 

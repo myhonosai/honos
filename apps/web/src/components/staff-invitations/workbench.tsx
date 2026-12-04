@@ -68,7 +68,7 @@ export function StaffInvitations({ sessionSubject, acceptance = false, initialOr
     : code === 'VERIFIED_EMAIL_REQUIRED' ? 'emailHelp' : ['ACCOUNT_FORBIDDEN', 'ACCOUNT_UNAVAILABLE'].includes(code) ? 'forbiddenHelp' : 'error';
   return <main className={`${styles.page} ${styles[mode]}`} data-testid="staff-invitations" data-interface-theme={mode}>
     <header><p>HON OS</p><h1>{t(acceptance ? 'acceptTitle' : 'title')}</h1><p>{t(acceptance ? 'acceptIntro' : 'intro')}</p></header>
-    <fieldset className={styles.modes}><legend>{t('presentation')}</legend>{(['modern', 'classic', 'big'] as const).map(m => <button type="button" key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>{t(m)}</button>)}</fieldset>
+    <fieldset className={styles.modes}><legend>{t('presentation')}</legend>{(['modern', 'big'] as const).map(m => <button type="button" key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>{t(m)}</button>)}</fieldset>
     {!shellSchool && <p className={styles.notice}>{t('boundary')}</p>}
     <p ref={status} tabIndex={-1} role="status" aria-live="polite" aria-atomic="true" data-testid="staff-account-status">{t(shellSchool && s.phase === 'READING' ? 'loading' : shellSchool && s.phase === 'READY' ? 'loaded' : s.phase)}</p>
     {s.commandBusy && <p role="status">{t('sending')}</p>}

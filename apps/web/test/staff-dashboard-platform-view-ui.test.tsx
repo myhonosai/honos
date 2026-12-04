@@ -216,24 +216,24 @@ describe('Staff Dashboard verified Platform View selector', () => {
     const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (path, options) => {
       if (path === reportPath()) return response({ operationalSnapshot: report() });
       if (path === themePath() && (options as RequestInit | undefined)?.method === 'GET') return response({ interfaceTheme: 'modern', selectedVia: 'DEFAULT' });
-      if (path === themePath() && (options as RequestInit | undefined)?.method === 'PUT') return response({ interfaceTheme: 'classic', selectedVia: 'SETTINGS', updatedAt: to });
+      if (path === themePath() && (options as RequestInit | undefined)?.method === 'PUT') return response({ interfaceTheme: 'big-button', selectedVia: 'SETTINGS', updatedAt: to });
       return { ok: false, status: 403 } as Response;
     });
     fillVerifiedScope();
     await submit();
     await vi.waitFor(() => expect(text(render())).toContain('Modern HON is the visual default'));
 
-    (pickerButton('Classic CRM').props.onClick as () => void)();
+    (pickerButton('Big-Button / Phone').props.onClick as () => void)();
     await vi.waitFor(() => {
       const tree = render();
-      expect(tree.props['data-interface-theme']).toBe('classic');
+      expect(tree.props['data-interface-theme']).toBe('big-button');
       expect(text(tree)).toContain('Saved for your current user and this verified current school only');
     });
     const save = fetch.mock.calls.find(([, options]) => (options as RequestInit | undefined)?.method === 'PUT');
     expect(save).toEqual([themePath(), {
       method: 'PUT',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'Idempotency-Key': id('9') },
-      body: JSON.stringify({ interfaceTheme: 'classic', selectedVia: 'SETTINGS' }),
+      body: JSON.stringify({ interfaceTheme: 'big-button', selectedVia: 'SETTINGS' }),
       credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer',
     }]);
     const copy = text(render());
@@ -271,12 +271,12 @@ describe('Staff Dashboard verified Platform View selector', () => {
   it('also clears the verified preference surface immediately when the entered school changes before another report can verify it', async () => {
     const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (path) => {
       if (path === reportPath()) return response({ operationalSnapshot: report() });
-      if (path === themePath()) return response({ interfaceTheme: 'classic', selectedVia: 'SETTINGS', updatedAt: to });
+      if (path === themePath()) return response({ interfaceTheme: 'big-button', selectedVia: 'SETTINGS', updatedAt: to });
       return { ok: false, status: 403 } as Response;
     });
     fillVerifiedScope();
     await submit();
-    await vi.waitFor(() => expect(render().props['data-interface-theme']).toBe('classic'));
+    await vi.waitFor(() => expect(render().props['data-interface-theme']).toBe('big-button'));
     (input(1).props.onChange as (event: { target: { value: string } }) => void)({ target: { value: nextSchoolId } });
     const tree = render();
     expect(text(tree)).toContain('No verified school is selected');
@@ -479,7 +479,7 @@ describe('Staff Dashboard explicit ordinary multi-school chooser', () => {
       if (path === resolverPath) return resolverResponse({ state: 'MANUAL_ENTRY_REQUIRED' });
       if (path === selectorPath) return selectionResponse();
       if (path === reportPath()) return response({ operationalSnapshot: report() });
-      if (path === themePath()) return response({ interfaceTheme: 'classic', selectedVia: 'SETTINGS', updatedAt: to });
+      if (path === themePath()) return response({ interfaceTheme: 'big-button', selectedVia: 'SETTINGS', updatedAt: to });
       if (path === reportPath(nextSchoolId)) {
         if (typeof failure === 'number') return { ok: false, status: failure } as Response;
         if (failure === 'malformed') return response({ operationalSnapshot: null });
@@ -489,7 +489,7 @@ describe('Staff Dashboard explicit ordinary multi-school chooser', () => {
       return { ok: false, status: 403 } as Response;
     });
     await waitForChoices(); chooseSchool(schoolId); await submit();
-    await vi.waitFor(() => expect(render().props['data-interface-theme']).toBe('classic'));
+    await vi.waitFor(() => expect(render().props['data-interface-theme']).toBe('big-button'));
     chooseSchool(nextSchoolId);
     expect(text(render())).not.toContain('Platform View'); expect(text(render())).not.toContain('Student profiles');
     expect(render().props['data-interface-theme']).toBe('modern');
@@ -558,7 +558,7 @@ describe('Staff Dashboard explicit ordinary multi-school chooser', () => {
     await submit();
     await vi.waitFor(() => { render(); expect(finishPreference).toBeDefined(); });
     chooseSchool(schoolId);
-    finishPreference(response({ interfaceTheme: 'classic', selectedVia: 'SETTINGS', updatedAt: to }));
+    finishPreference(response({ interfaceTheme: 'big-button', selectedVia: 'SETTINGS', updatedAt: to }));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(render().props['data-interface-theme']).toBe('modern'); expect(text(render())).not.toContain('Platform View');
     expect(fetch.mock.calls.filter(([path]) => path === themePath())).toHaveLength(0);

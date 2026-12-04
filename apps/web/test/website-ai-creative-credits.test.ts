@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { verifyWebsiteAiPrice, type SaasCreativeSchoolWallet } from '@hon/contracts';
+import { verifyDesignDraftPrice, verifyWebsiteAiPrice, type SaasCreativeSchoolWallet } from '@hon/contracts';
 import { websiteAiApi } from '../src/components/school-website/ai-http';
 import { websiteAiText } from '../src/components/school-website/ai-copy';
 import { studioWallet } from '../src/components/creative-studio/model';
@@ -23,6 +23,10 @@ it('reads the price with one same-origin GET and verifies it', async () => {
 it('accepts exactly the two price shapes and nothing else', () => {
   expect(verifyWebsiteAiPrice({ paidWith: 'INCLUDED_AI', creditsPerEdit: null, availableCredits: null }).paidWith).toBe('INCLUDED_AI');
   expect(verifyWebsiteAiPrice({ paidWith: 'CREATIVE_CREDITS', creditsPerEdit: 5, availableCredits: 0 }).paidWith).toBe('CREATIVE_CREDITS');
+  // A no-limit school (0726 HON_OWN) holds 1,000,000,000 credits plus any HQ grants: no 1e9 ceiling on what is available.
+  expect(verifyWebsiteAiPrice({ paidWith: 'CREATIVE_CREDITS', creditsPerEdit: 5, availableCredits: 1_000_000_030 }).availableCredits).toBe(1_000_000_030);
+  expect(verifyDesignDraftPrice({ paidWith: 'CREATIVE_CREDITS', creditsPerDesign: 2, availableCredits: 1_000_000_030 }).availableCredits).toBe(1_000_000_030);
+  expect(() => verifyDesignDraftPrice({ paidWith: 'CREATIVE_CREDITS', creditsPerDesign: 2, availableCredits: 1.5 })).toThrow();
   for (const bad of [null, [], { paidWith: 'INCLUDED_AI', creditsPerEdit: 5, availableCredits: null }, { paidWith: 'CREATIVE_CREDITS', creditsPerEdit: 0, availableCredits: 1 },
     { paidWith: 'CREATIVE_CREDITS', creditsPerEdit: 5, availableCredits: -1 }, { paidWith: 'CREATIVE_CREDITS', creditsPerEdit: 5, availableCredits: 1, providerCost: 9 },
     { paidWith: 'FREE', creditsPerEdit: null, availableCredits: null }]) expect(() => verifyWebsiteAiPrice(bad)).toThrow();
@@ -42,7 +46,7 @@ it('keeps the website rate out of the image and video studio', () => {
     ({ operationCode, mediaKind, displayName: operationCode, billingUnit, creditsPerUnit: 10, maxUnitsPerRequest, rateBasis: 'PROVISIONAL' });
   const wallet = {
     program: { status: 'ACTIVE', monthlyIncludedCredits: 12000 }, eligibility: { eligible: true, reason: null, window: null },
-    balance: { availableCredits: 12000, heldCredits: 0 }, history: [], packages: [],
+    balance: { availableCredits: 12000, heldCredits: 0, byKind: [] }, history: [], packages: [],
     rates: { rates: [rate('image.generate', 'IMAGE', 'IMAGE', 8), rate('video.generate', 'VIDEO', 'VIDEO_SECOND', 60), rate('website.edit', 'WEBSITE', 'REQUEST', 1)] },
   } as unknown as SaasCreativeSchoolWallet;
   expect(studioWallet(wallet).rates?.map(r => r.operationCode)).toEqual(['image.generate', 'video.generate']);

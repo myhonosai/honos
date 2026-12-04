@@ -10,7 +10,8 @@ it.each(['en', 'ko', 'es'])('%s renders persistent status, three presentation co
   h.language = language; const f = vi.spyOn(globalThis, 'fetch');
   const html = renderToStaticMarkup(<SchoolEntry sessionSubject="synthetic-school-owner" />);
   expect(html).toContain(entryText(language, 'title')); expect(html).toContain('role="status"'); expect(html).toContain('aria-live="polite"');
-  for (const key of ['modern', 'classic', 'big', 'unavailableHelp'] as const) expect(html).toContain(entryText(language, key));
+  for (const key of ['modern', 'big', 'unavailableHelp'] as const) expect(html).toContain(entryText(language, key));
+  expect(html).not.toContain(`>${entryText(language, 'classic')}</button>`);
   expect(html).not.toContain('/staff/crm/journey?'); expect(f).not.toHaveBeenCalled(); f.mockRestore();
 });
 it.each(['en', 'ko', 'es'])('%s neutral access page preserves family/HQ/staff separation and ordinary protected links', language => {

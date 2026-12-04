@@ -241,6 +241,14 @@
       "title": "School Enquiry Form"
     },
     {
+      "path": "/forms/:publicId/privacy",
+      "title": "School privacy policy"
+    },
+    {
+      "path": "/forms/:publicId/terms",
+      "title": "School terms of use"
+    },
+    {
       "path": "/refer/:code",
       "title": "Family Referral Invitation"
     },

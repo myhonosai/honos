@@ -67,6 +67,14 @@ SELECT
   has_table_privilege('hon_runtime', 'hon.work_items', 'UPDATE') AS can_transition_work_items,
   has_table_privilege('hon_runtime', 'hon.work_items', 'DELETE') AS can_delete_work_items;
 
+-- Calendar settings > Programs (0728): program details, archive and restore only. Expected: true, true, false, false, false.
+SELECT
+  has_column_privilege('hon_runtime', 'hon.programs', 'name', 'UPDATE') AS can_update_program_details,
+  has_column_privilege('hon_runtime', 'hon.programs', 'archived_from_status', 'UPDATE') AS can_archive_and_restore_programs,
+  has_column_privilege('hon_runtime', 'hon.programs', 'school_id', 'UPDATE') AS can_move_program_school,
+  has_column_privilege('hon_runtime', 'hon.programs', 'organization_id', 'UPDATE') AS can_move_program_organization,
+  has_table_privilege('hon_runtime', 'hon.programs', 'DELETE') AS can_delete_programs;
+
 -- AI usage economics is a tenant-scoped, aggregate read. Ledger writes, credit
 -- charging/reset, and provider execution remain unavailable to the runtime role.
 SELECT
@@ -2502,7 +2510,7 @@ DO $$ DECLARE f record; safe boolean; t text; expected record; BEGIN
     IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'School membership plan table must be private with FORCE RLS: %',t; END IF;
   END LOOP;
   FOR f IN SELECT * FROM (VALUES
-('hon.guard_membership_plan()',false,false,'6b25106590748dffc6e8c3250cf6ca7e5f14eae80d2506d7c8d7201da432a3c3'),
+('hon.guard_membership_plan()',false,false,'a8b44af7a52a38040b81759e0f2fc2ef42f9c41a9787242855a88c144fedaddc'),
 ('hon.guard_membership_plan_version()',false,false,'9c081574080016694c1587fe3d810d33f29232ab243e81d7a2b7b4a48108f63a'),
 ('hon.guard_membership_plan_selection()',false,false,'d4f4506bef058b36e4f285c87f1722db4baca645d44e1aadb7a6e4d19ab17035'),
 ('hon.require_membership_plan_manager(text)',true,false,'41895c5c0c21215afd60652f39ef07e6bd131470cb2f3368e8b268a8c5184a2f'),
@@ -4682,7 +4690,7 @@ BEGIN
 END $$;
 -- End face check-in exact verification.
 -- School demo data exact verification (0459): two private forced-RLS tables, three staff runtime entry points (read, load,
--- remove), the removal check that the 42 patched append-only guards call (runtime and the three workers may run it), the
+-- remove), the removal check that the 43 patched append-only guards call (0729 added guard_membership_plan) (runtime and the three workers may run it), the
 -- refusal triggers that keep demo people from messages and school-pay, and every other helper migration-owner only.
 DO $$ DECLARE f record; safe boolean; t text; workers oid[]:=ARRAY(SELECT oid FROM pg_roles WHERE rolname IN ('hon_outbox_worker','hon_communication_worker','hon_automation_worker')); BEGIN
   IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hon' AND p.proname LIKE '%demo_data%')<>17 THEN
@@ -4700,11 +4708,11 @@ DO $$ DECLARE f record; safe boolean; t text; workers oid[]:=ARRAY(SELECT oid FR
 ('hon.require_demo_data_actor(text)',true,false,false,'search_path=pg_catalog, hon','b4ff1a5f44a6b1be96655e41884c3f1816102caea70852d2aeda9cda82090d64'),
 ('hon.school_demo_data_attendance(uuid,uuid,uuid,uuid,text,jsonb,uuid[],integer[],integer[])',true,false,false,'search_path=pg_catalog, hon','0669c55a5a5ba40d8281ceef5c064878ca7752b368a9034f626377665333427e'),
 ('hon.school_demo_data_begin(text,text,jsonb,text,uuid,uuid)',true,false,false,'search_path=pg_catalog, hon','d73fab306eafd34c8ad6340e1c6d3e833b185041a534848e23e1f18af6614574'),
-('hon.school_demo_data_collect(uuid,uuid,uuid)',true,false,false,'search_path=pg_catalog, hon','265767a5f2608aa825871c8519171eea989c4a16edcda923deaec298e47a82fe'),
+('hon.school_demo_data_collect(uuid,uuid,uuid)',true,false,false,'search_path=pg_catalog, hon','2a6e18ee53ffbd760030ba69c5234b116599f4137c484e139b880df3f9ef8f0e'),
 ('hon.school_demo_data_delete(uuid)',true,false,false,'search_path=pg_catalog, hon','fe51977f55482eaa96325f0a8e898c1a5bb2dacee62c00c90b959e8bc885752c'),
 ('hon.school_demo_data_finish(text,uuid,text,jsonb)',true,false,false,'search_path=pg_catalog, hon','2db6dba17630bfcd60c5da56566743fce553eef9b9d95a7b0db7d594013fb9bf'),
 ('hon.school_demo_data_view(uuid,uuid)',true,false,false,'search_path=pg_catalog, hon','de29ae37237d85ab520b884e443fdfeee5c2a1628807faca2f7f39b8d5b48021'),
-('hon.school_demo_data_write(uuid,uuid,uuid,uuid,uuid,uuid)',true,false,false,'search_path=pg_catalog, hon','40e0c7b8848710759d4467141467c7086570cc20ce2bf68abae50fd20a1758af')) e(signature,definer,runtime_allowed,worker_allowed,config,body_hash) LOOP
+('hon.school_demo_data_write(uuid,uuid,uuid,uuid,uuid,uuid)',true,false,false,'search_path=pg_catalog, hon','1d1af9e69b753673123a877dbe26c816823fa79ea2d443d620aad69b8f057965')) e(signature,definer,runtime_allowed,worker_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
       AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
       AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
@@ -4725,7 +4733,7 @@ DO $$ DECLARE f record; safe boolean; t text; workers oid[]:=ARRAY(SELECT oid FR
     END IF;
   END LOOP;
   IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hon'
-      AND p.prosrc LIKE E'%\n  IF TG_OP=''DELETE'' AND hon.demo_data_removal_allows(TG_TABLE_NAME,to_jsonb(OLD)) THEN RETURN OLD; END IF; -- 0459 demo data removal\n%')<>42
+      AND p.prosrc LIKE E'%\n  IF TG_OP=''DELETE'' AND hon.demo_data_removal_allows(TG_TABLE_NAME,to_jsonb(OLD)) THEN RETURN OLD; END IF; -- 0459 demo data removal\n%')<>43
     OR EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hon' AND p.prosrc LIKE '%demo_data_removal_allows%'
       AND p.proname<>'demo_data_removal_allows' AND array_length(string_to_array(p.prosrc,'demo_data_removal_allows'),1)<>2) THEN
     RAISE EXCEPTION 'Unexpected demo data removal check in append-only guards'; END IF;
@@ -7496,7 +7504,8 @@ END $$;
 -- AI website edits on creative credits exact verification (0690): the billing registry (exactly WEBSITE_EDIT -> website.edit)
 -- and the proposal-to-reservation link, both deny-all with forced RLS; the private reserve and settle helpers and the two
 -- guards; the CW1 functions it re-created; the runtime read of the website price; the triggers and the WEBSITE catalog
--- rule. ai_text_prepare and ai_text_record are pinned in the 0550 section above with their 0690 bodies.
+-- rule. ai_text_prepare and ai_text_record are pinned in the 0550 section above with their 0690 bodies. The website price
+-- read is pinned with its 0726 body (available credits summed as bigint); so is the 0706 design price read below.
 DO $$ DECLARE f record; safe boolean; t text; BEGIN
   FOR f IN SELECT * FROM (VALUES
 ('hon.ai_text_creative_applies(hon.ai_text_proposals,timestamptz)',true,false,'search_path=pg_catalog, hon','0d82ad6f95132caba978fcfcbc07f93f69d550078976fd95457246541c45522e'),
@@ -7505,7 +7514,7 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
 ('hon.guard_ai_text_creative()',false,false,'search_path=pg_catalog, hon','7ab0272cdad7ca16d51de0e31f3909fe7068e98fc6698fa136cce5f364b0373e'),
 ('hon.guard_website_creative_reservation()',false,false,'search_path=pg_catalog, hon','ad6f745fb6ac071dc44ced7f1afc5150e9f54bb9f420ac16804f57475bbc28e9'),
 ('hon.publish_saas_creative_rates(text,jsonb,uuid,uuid,uuid)',true,true,'search_path=pg_catalog, hon','36ad727f1afee92526332e68db3559ab9d13033c5181dd182cec683b2fd4a20b'),
-('hon.read_school_website_ai_price(text)',true,true,'search_path=pg_catalog, hon','153efc69b051846eb51cc20345ad68a393da697c3cdb8a0d22d3be684d0c62c4'),
+('hon.read_school_website_ai_price(text)',true,true,'search_path=pg_catalog, hon','11438ba64fe18a67090d56dde7f9153210c549b41ae4b490e4201ef593b6a41b'),
 ('hon.saas_creative_record_usage(hon.saas_creative_reservations,uuid,bigint,integer)',true,false,'search_path=pg_catalog, hon','40161eb555fa2eea3e8169f54e85246bec47c32b0ce828314dea98a7b644304b'))
  e(signature,definer,runtime_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
@@ -7800,7 +7809,7 @@ END $$;
 DO $$ DECLARE safe boolean; BEGIN
   SELECT p.prosecdef AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)
     AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')
-    AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')='14e208f0fcdaf966477465da35ada862cc17e516686af948fce96c0fe0139979'
+    AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')='7593f5fa78cd56bdc64c2dedd1e4e07e7188bc6d10341f8381da9da5a5f88874'
     AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
     AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
       WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
@@ -8229,3 +8238,64 @@ BEGIN
   END LOOP;
 END $$;
 -- End HQ California sales tax exact verification.
+
+-- Creative Studio on free-access schools exact verification (0726): two private forced-RLS tables the runtime cannot
+-- touch, the HQ command and read runnable by it, the mode helpers and replaced decision functions not.
+DO $$ DECLARE f text; t text;
+  entry text[]:=ARRAY['hon.command_saas_creative_free_school(text,jsonb,uuid)','hon.read_saas_creative_free_schools_from_hq(text)'];
+  closed text[]:=ARRAY['hon.guard_creative_free_school_commands()','hon.guard_creative_free_schools()','hon.saas_creative_free_exception(uuid)',
+    'hon.saas_creative_free_mode(uuid)','hon.ai_org_spend_allowed_for_school(uuid,uuid,timestamptz,text)',
+    'hon.saas_creative_lot_available(hon.saas_creative_lots,timestamptz)','hon.saas_creative_lot_rank(text)',
+    'hon.saas_creative_balance_json(uuid,timestamptz)','hon.saas_creative_eligibility(uuid,timestamptz)'];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['hon.saas_creative_free_schools','hon.saas_creative_free_school_commands'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=t::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=t::regclass)
+      OR has_table_privilege('hon_runtime',t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN
+      RAISE EXCEPTION 'Unsafe creative free-school table posture: %',t; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY entry || ARRAY['hon.saas_creative_free_exception(uuid)','hon.saas_creative_free_mode(uuid)'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)) THEN
+      RAISE EXCEPTION 'Unsafe creative free-school function: %',f; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY entry LOOP
+    IF NOT has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN RAISE EXCEPTION 'Creative free-school entry not runnable: %',f; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY closed LOOP
+    IF has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN RAISE EXCEPTION 'Creative free-school helper runnable by runtime: %',f; END IF;
+  END LOOP;
+END $$;
+-- End creative free-school exact verification.
+-- Lead form text opt-in exact verification (0727): one runtime entry point, owner-only helpers, the marketing flag only
+-- on lead form text captures.
+DO $$ DECLARE f text; BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid='hon.submit_public_form_with_client(text,jsonb,text,jsonb)'::regprocedure
+      AND p.prosecdef AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)
+      AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE'))) THEN
+    RAISE EXCEPTION 'Unsafe lead form text opt-in entry point'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.lead_form_text_wording(text,text)','hon.lead_form_policy_base(uuid,uuid,text)','hon.lead_form_text_consent(uuid,uuid,text,text)'] LOOP
+    IF EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND (has_function_privilege('hon_runtime',p.oid,'EXECUTE')
+        OR EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee<>p.proowner))) THEN
+      RAISE EXCEPTION 'Lead form text opt-in helper runnable: %',f; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='hon.communication_consent_captures'::regclass AND conname='communication_consent_captures_text_marketing_sms') THEN
+    RAISE EXCEPTION 'Missing lead form text marketing check'; END IF;
+END $$;
+-- End lead form text opt-in exact verification.
+-- School demo data v2 / current staff school name exact verification (0729): one runtime entry point, a stable definer
+-- that only reads the 0141 resolver and the school's name.
+DO $$ BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner
+      WHERE p.oid='hon.read_current_staff_school_name(text)'::regprocedure AND p.prosecdef AND p.provolatile='s'
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)
+        AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')='be9181f64d66d897b7964cabc2e885ad6dc027ae94395e7ef8f3c08257a5f514'
+        AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+        AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee<>p.proowner
+          AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE')))
+    OR NOT has_function_privilege('hon_runtime','hon.read_current_staff_school_name(text)'::regprocedure,'EXECUTE') THEN
+    RAISE EXCEPTION 'Unsafe current staff school name function'; END IF;
+END $$;
+-- End current staff school name exact verification.

@@ -1,0 +1,27 @@
+{{ 'hon-sections.css' | asset_url | stylesheet_tag }}
+<div class="hon-marq" aria-hidden="true">
+  <div class="hon-marq__track">
+    {%- for i in (1..2) -%}
+      {%- for block in section.blocks -%}
+        <span class="{% cycle '', 'is-alt' %}" {% if i == 1 %}{{ block.shopify_attributes }}{% endif %}>{{ block.settings.text }}</span>
+      {%- endfor -%}
+    {%- endfor -%}
+  </div>
+</div>
+{%- comment -%} The band is decorative; the same message is in the sale bar for screen readers. {%- endcomment -%}
+
+{% schema %}
+{
+  "name": "Moving text band",
+  "max_blocks": 8,
+  "blocks": [
+    { "type": "text", "name": "Text", "settings": [{ "type": "text", "id": "text", "label": "Text", "default": "New arrivals" }] }
+  ],
+  "presets": [{ "name": "Moving text band", "blocks": [
+    { "type": "text" },
+    { "type": "text", "settings": { "text": "School gear and apparel" } },
+    { "type": "text", "settings": { "text": "Made for our students" } },
+    { "type": "text", "settings": { "text": "New arrivals" } }
+  ] }]
+}
+{% endschema %}

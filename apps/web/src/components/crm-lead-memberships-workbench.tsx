@@ -91,7 +91,7 @@ export function CrmLeadMembershipsWorkbench({ scope, sessionSubject }: { scope: 
     ? <MembershipDatesWorkbench key={`dates:${key}:${selection.scope.membershipId}`} sessionSubject={sessionSubject} initialMembership={selection.scope} initialPresentation={mode} onReturnLabel={t('back')} onReturn={() => back(selection)} onAbandon={() => back(selection)} />
     : <MembershipActivationWorkbench key={`activation:${key}:${selection.scope.membershipId}`} sessionSubject={sessionSubject} initialMembership={selection.scope} initialPresentation={mode} onReturnLabel={t('back')} onReturn={() => back(selection)} onManageDates={input => manageDates(selection, input)} />;
   return <main data-membership-recovery className={`${styles.page} ${styles[`mode_${mode}`]}`}>
-    <label>{activationText(language, 'Presentation')}<select value={mode} onChange={event => setMode(event.target.value as typeof mode)}><option value="modern">{activationText(language, 'Modern')}</option><option value="classic">{activationText(language, 'Classic')}</option><option value="big">{activationText(language, 'Big Button')}</option></select></label>
+    <label>{activationText(language, 'Presentation')}<select value={mode} onChange={event => setMode(event.target.value as typeof mode)}><option value="modern">{activationText(language, 'Modern')}</option><option value="big">{activationText(language, 'Big Button')}</option></select></label>
     <header><h1 ref={heading} tabIndex={-1}>{t('title')}</h1><p>{t('intro')}</p></header>
     <aside><p>{t('limits')}</p><p>{t('references')}</p></aside>
     <div role="status" aria-live="polite" aria-atomic="true" className={styles.status}>{loading ? t('loading') : hidden ? t('hidden') : data ? t('loaded') : ''}</div>

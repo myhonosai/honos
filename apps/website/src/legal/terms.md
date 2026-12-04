@@ -1,7 +1,7 @@
 ---
 title: Terms of Service
 description: The agreement between HON and the martial arts schools that use HON OS, including fees, acceptable use, AI features, texting rules and how HON processes school data.
-updated: 2026-11-18
+updated: 2026-12-03
 ---
 These Terms of Service ("Terms") are an agreement between HON OS Labs LLC ("HON", "we", "us") and the school or business that signs up for HON OS ("School", "you"). The person who accepts these Terms for a School confirms they are authorized to bind it. If you use the HON Family app as a parent, guardian or student, the section "For HON Family app users" applies to you.
 
@@ -54,6 +54,19 @@ You are responsible for the messages your School sends through HON OS. You agree
 - not send spam, misleading messages, or content about prohibited topics under carrier rules.
 
 We may pause messaging from an account that breaks these rules or that a carrier flags.
+
+## SMS Terms
+
+These SMS Terms cover texts that HON OS Labs LLC sends from HON HQ's own number (the "HON HQ texting program"). Texts a School sends to its own students, families and leads are covered by "Texting and messaging" above.
+
+- **What you get**: account and support texts: notices about your HON OS account, billing and trial reminders, replies to your support cases and setup help.
+- **How you join**: sign in to HON OS, open Settings > Texts from HON, enter your own mobile number, and text the code shown on screen from that phone to HON HQ. Texting the code is your agreement to receive these texts. See [Texts from HON](/sms/) for each step. Joining is never required to use HON OS.
+- **How often**: message frequency varies with your account and support activity.
+- **Cost**: message and data rates may apply. HON does not charge for these texts.
+- **How to stop**: reply **STOP** at any time to stop all texts from HON HQ, or turn texts off in Settings > Texts from HON. Reply **START** to join again.
+- **Help**: reply **HELP**, or email myhonosai@gmail.com.
+- **Carriers**: carriers are not liable for delayed or undelivered messages.
+- **Privacy**: We do not sell or share your SMS opt-in data or personal information with third parties for marketing purposes. See our [Privacy Policy](/privacy/#texting).
 
 ## AI features
 

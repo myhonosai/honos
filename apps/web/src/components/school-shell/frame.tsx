@@ -1,5 +1,5 @@
 import React, { useEffect, useState, type ReactNode } from 'react';
-import type { HonInterfaceTheme } from '@hon/design-system';
+import { honInterfaceView, type HonInterfaceTheme } from '@hon/design-system';
 import type { EntryPhase } from '../school-entry/controller';
 import type { StaffReportingSchoolChoice } from '../staff-reporting-schools-http';
 import type { OperationalSchoolScope } from '../operational-navigation';
@@ -13,7 +13,7 @@ import { SchoolHelpDot } from '../school-support/help-dot';
 import { SCHOOL_TOUR_STEPS, SchoolTourDialog } from './tour';
 import { tourCopy } from './tour-copy';
 import { SignOutButton } from '../auth/sign-out-button';
-import { demoCopy } from '../school-demo-data/copy';
+import { DEMO_STALE_DAYS, demoAgeDays, demoCopy } from '../school-demo-data/copy';
 import { PlanLockMark, PlanLockedPage } from './plan-features';
 import styles from './shell.module.css';
 
@@ -31,6 +31,8 @@ export type SchoolShellFrameProps = {
   asleep?: boolean; onWake?: () => void;
   /** 0459: this school has demo data loaded (read for the verified school only). Presentation only. */
   demoLoaded?: boolean;
+  /** 0729: when the loaded demo set was loaded; a week or more on, the banner suggests refreshing its dates. */
+  demoLoadedAt?: string | null;
   /** The top-bar search (field + pop-up). Without it the bar links to the Search page. */
   search?: ReactNode;
   /** Account switcher under the logo (HQ and multi-school people). Navigation only. */
@@ -40,12 +42,14 @@ export type SchoolShellFrameProps = {
 };
 /** Short labels for the phone bottom bar, so every slot fits on one line. */
 const MOBILE_BAR_LABEL: Partial<Record<string, ShellKey>> = { home: 'barHome', students: 'barStudents', crm: 'barCrm', classes: 'barClasses' };
-const MODES: readonly HonInterfaceTheme[] = ['big-button', 'modern', 'classic'];
+// Classic was retired (owner, 2026-12-03): two views, and a saved Classic shows as Modern.
+const MODES: readonly HonInterfaceTheme[] = ['big-button', 'modern'];
 const VIEW_STATE: Record<ShellViewState, ShellKey> = { LOCAL: 'viewLocal', SAVING: 'viewSaving', SAVED: 'viewSaved', ERROR: 'viewError' };
 
 /** Pure presentation. Never reads, commands or derives authority; the selection only becomes the closed URL prefill. */
 export function SchoolShellFrame(props: SchoolShellFrameProps): React.ReactElement {
-  const { path, language, phase, mode, menuOpen, onMenu, children } = props;
+  const { path, language, phase, menuOpen, onMenu, children } = props;
+  const mode = honInterfaceView(props.mode);
   const tourStep = props.tourStep ?? null, onTour = props.onTour ?? (() => {});
   const tourArea = tourStep === null ? null : (s => s?.kind === 'area' ? s.area.key : null)(SCHOOL_TOUR_STEPS[tourStep]);
   const t = (key: ShellKey) => shellText(language, key);
@@ -58,16 +62,22 @@ export function SchoolShellFrame(props: SchoolShellFrameProps): React.ReactEleme
   const tabRoutes = active ? schoolShellListed(active) : [];
   // Phone "where am I": when the current area is not one of the four bottom shortcuts, the last slot names it.
   const offBar = active && !SCHOOL_SHELL_MOBILE.includes(active.key) ? active : null;
-  // Owner direction 2026-11-06: Classic keeps the left sidebar, Modern a top navigation bar with a
-  // Menu panel, Big Button large cards. Presentation only; every link is the same closed catalog.
-  const sidebar = mode === 'classic';
+  // Modern: a top navigation bar with a Menu panel. Big Button: large cards. Presentation only; every link is the same
+  // closed catalog. (Classic's left sidebar was retired with Classic, owner 2026-12-03.)
   // HON waits in the corner on every page except where it is already the main content; it opens as a pop-up over the page.
   const honHere = path === '/staff/dashboard' || path === '/staff/hon' || path.startsWith('/staff/hon/');
 
   // The Menu panel is modal: everything behind it is inert, so keyboard focus stays inside it.
   const asleep = props.asleep ?? false, onWake = props.onWake ?? (() => {});
-  const modal = (menuOpen && !sidebar) || tourStep !== null || asleep;
+  const modal = menuOpen || tourStep !== null || asleep;
 
+  // Owner 2026-12-03 (light tidy): once the school is verified it sits in the top bar above the page title instead of
+  // its own bar. The bar stays while the school loads, needs choosing, is refused or the session ended: it carries those actions.
+  const schoolLine = <section className={styles.schoolLine} aria-label={t('schoolRegion')} data-phase={phase}>
+    <strong data-shell-private="">{props.schoolName ?? t('READY')}</strong>
+    {/* One switcher, not two: hidden by CSS while the account switcher is on screen (Modern view). */}
+    <button type="button" className={styles.schoolSwap} data-school-switch="" onClick={props.onSwitch} aria-label={t('switchSchool')} title={t('switchSchool')}><ShellIcon name="swap" /></button>
+  </section>;
   const school = <section className={styles.school} aria-label={t('schoolRegion')} data-phase={phase}>
     <span className={styles.schoolMark} aria-hidden="true"><ShellIcon name="school" /></span>
     <div className={styles.schoolText}>
@@ -99,7 +109,6 @@ export function SchoolShellFrame(props: SchoolShellFrameProps): React.ReactEleme
       <img className={styles.brandMark} src="/brand/hon-os-mark-dark.svg" alt="" width={36} height={36} /><span><strong>{t('brand')}</strong><small>{t('brandTagline')}</small></span>
     </a>
     {props.switcher}
-    {sidebar && school}
     <nav className={styles.nav} aria-label={t('primaryNav')}>
       {SCHOOL_SHELL_SECTIONS.map(section => <div key={section.key} className={styles.navSection} role="group" aria-labelledby={`hon-nav-${section.key}`} data-nav-section={section.key}>
         <p className={styles.navHeading} id={`hon-nav-${section.key}`}>{t(section.titleKey)}</p>
@@ -117,18 +126,18 @@ export function SchoolShellFrame(props: SchoolShellFrameProps): React.ReactEleme
     </footer>
   </>;
 
-  return <div className={styles.shell} data-hon-ui="school" data-hon-mode={mode} data-hon-layout={sidebar ? 'sidebar' : mode === 'modern' ? 'topnav' : 'cards'}>
+  return <div className={styles.shell} data-hon-ui="school" data-hon-mode={mode} data-hon-layout={mode === 'modern' ? 'topnav' : 'cards'}>
     <a className={styles.skip} href="#hon-main" inert={modal}>{t('skip')}</a>
     <aside className={styles.rail} data-drawer={menuOpen ? 'open' : 'closed'} inert={modal}>
       <button type="button" className={styles.closeMenu} aria-label={t('closeMenu')} onClick={() => onMenu(false)}><ShellIcon name="close" /></button>
       {rail}
     </aside>
     {/* A click anywhere outside the Menu box closes it (owner, 2026-11-21); on wide screens too, not only for the phone drawer. */}
-    {menuOpen && <div className={styles.scrim} aria-hidden="true" data-menu-scrim={!sidebar && tourStep === null ? 'panel' : 'drawer'} onClick={() => onMenu(false)} />}
+    {menuOpen && <div className={styles.scrim} aria-hidden="true" data-menu-scrim={tourStep === null ? 'panel' : 'drawer'} onClick={() => onMenu(false)} />}
     {asleep && <SchoolScreensaver language={language} schoolName={phase === 'READY' ? props.schoolName ?? t('READY') : t('brand')} onWake={onWake} />}
     {tourStep !== null && <div inert={asleep} style={{ display: 'contents' }}><div className={styles.tourScrim} aria-hidden="true" onClick={() => onTour(null)} />
       <SchoolTourDialog language={language} step={tourStep} verified={verified} onStep={onTour} onClose={() => onTour(null)} /></div>}
-    {menuOpen && !sidebar && tourStep === null && <div className={styles.menuPanel} role="dialog" aria-modal="true" aria-label={t('menuTitle')} inert={asleep}>
+    {menuOpen && tourStep === null && <div className={styles.menuPanel} role="dialog" aria-modal="true" aria-label={t('menuTitle')} inert={asleep}>
       <header><strong>{t('menuTitle')}</strong><small>{t('menuLead')}</small>
         <button type="button" className={styles.closeMenu} aria-label={t('closeMenu')} onClick={() => onMenu(false)} autoFocus><ShellIcon name="close" /></button></header>
       {SCHOOL_SHELL_SECTIONS.map(section => <section key={section.key} className={styles.menuSection} aria-labelledby={`hon-menu-${section.key}`} data-menu-section={section.key}>
@@ -144,12 +153,14 @@ export function SchoolShellFrame(props: SchoolShellFrameProps): React.ReactEleme
       <header className={styles.topbar}>
         <button type="button" className={styles.menuButton} aria-label={t('openMenu')} aria-expanded={menuOpen} onClick={() => onMenu(true)}><ShellIcon name="menu" /></button>
         <div className={styles.titleBlock}>
-          <p className={styles.eyebrow}>{active ? t(active.titleKey) : t('brand')}</p>
+          {phase === 'READY' ? <div className={styles.eyebrowRow}>{schoolLine}<p className={styles.eyebrow}>{active ? t(active.titleKey) : t('brand')}</p></div>
+            : <p className={styles.eyebrow}>{active ? t(active.titleKey) : t('brand')}</p>}
           <p className={styles.pageTitle}>{activeRoute ? t(activeRoute.titleKey) : t('brand')}</p>
         </div>
         <div className={styles.views} role="group" aria-label={t('view')} title={t('viewHelp')}>
           {MODES.map(value => <button type="button" key={value} aria-pressed={mode === value} aria-label={`${t('view')}: ${t(value)}`} onClick={() => props.onMode(value)}>{t(value)}</button>)}
-          <small role="status">{t(VIEW_STATE[props.viewState])}</small>
+          {/* Read out, not printed (it overlapped the next row); a failed save stays visible. */}
+          <small role="status" data-view-state={props.viewState}>{t(VIEW_STATE[props.viewState])}</small>
         </div>
         {props.utility && <div className={styles.locale}>{props.utility}</div>}
         {verified && props.phone}
@@ -159,15 +170,14 @@ export function SchoolShellFrame(props: SchoolShellFrameProps): React.ReactEleme
           title={t('helpButtonTitle')} data-shell-help="" style={{ position: 'relative' }}><span aria-hidden="true" className={styles.helpMark}>?</span>
           <SchoolHelpDot label={t('helpAnswered')} /></a> : null}
       </header>
-      {!sidebar && <div className={styles.schoolStrip}>{school}</div>}
+      {phase !== 'READY' && <div className={styles.schoolStrip}>{school}</div>}
       {active?.steps && <nav className={styles.steps} aria-label={t('stepsNav')} data-shell-steps=""><ol>
         {tabRoutes.map((route, index) => <li key={route.href}><a href={schoolShellHref(route, verified)} aria-current={activeRoute?.href === route.href ? 'step' : undefined}><span data-step-number="">{index + 1}</span>{t(route.titleKey)}</a></li>)}
       </ol></nav>}
       {active && !active.steps && tabRoutes.length > 1 && <nav className={styles.tabs} aria-label={t('sectionNav')} data-wrap={active.key === 'settings' ? 'true' : undefined} data-shell-tabs="">
         {tabRoutes.map(route => <a key={route.href} href={schoolShellHref(route, verified)} aria-current={activeRoute?.href === route.href ? 'page' : undefined}>{t(route.titleKey)}</a>)}
       </nav>}
-      {verified && props.demoLoaded ? <p className={styles.demoBanner} role="status" data-demo-banner="">
-        <span>{demoCopy(language).banner}</span>{path === '/staff/settings/demo-data' ? null : <a href="/staff/settings/demo-data">{demoCopy(language).bannerLink}</a>}</p> : null}
+      {verified && props.demoLoaded ? <DemoBanner language={language} path={path} loadedAt={props.demoLoadedAt ?? null} /> : null}
       <div id="hon-main" tabIndex={-1} className={styles.main}>{active && locked(active)
         ? <PlanLockedPage language={language} page={t(active.titleKey)} planName={props.planName ?? null} /> : children}</div>
     </div>
@@ -215,4 +225,12 @@ export function SchoolScreensaver({ language, schoolName, onWake }: { language: 
     <button type="button" className={styles.screensaverTap} autoFocus onClick={onWake}>{t('screensaverTap')}</button>
     <small className={styles.screensaverHint}>{t('screensaverHint')}</small>
   </div>;
+}
+
+/** 0459 demo banner; from 0729 it says how old the demo is once it is a week old, and links to Refresh dates. */
+function DemoBanner({ language, path, loadedAt }: { language: string; path: string; loadedAt: string | null }): React.ReactElement {
+  const c = demoCopy(language), days = loadedAt ? demoAgeDays(loadedAt) : 0, stale = days >= DEMO_STALE_DAYS;
+  return <p className={styles.demoBanner} role="status" data-demo-banner={stale ? 'stale' : ''}>
+    <span>{stale ? c.staleBanner(days) : c.banner}</span>
+    {path === '/staff/settings/demo-data' ? null : <a href="/staff/settings/demo-data">{stale ? c.staleBannerLink : c.bannerLink}</a>}</p>;
 }

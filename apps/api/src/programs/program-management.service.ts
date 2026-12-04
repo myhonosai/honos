@@ -14,6 +14,8 @@ import { RuntimeDatabaseService } from '../foundation/runtime-database.service.j
 /**
  * Program management for Calendar settings → Programs: list, update details, archive and restore. Archived is the existing
  * CANCELLED status that every program picker, shared calendar and kiosk read already leaves out, so no read changes are needed.
+ * Archive records the status it replaced (0728 archived_from_status) and restore puts it back (DRAFT when none was recorded),
+ * so a SCHEDULED program stays usable for walk-in ClassPass after a restore.
  * Each command is idempotent per principal and key, checks the expected version, and writes one audit event and one outbox
  * event in the same tenant transaction (forced RLS scopes every statement to the authorized school).
  */
@@ -71,7 +73,7 @@ export class ProgramManagementService {
 
   archive(context: CommandContext, programId: string, input: ProgramVersionInput) {
     return this.command(context, 'program.archive', programId, input, (client, prior) => client.query<Row>(
-      `UPDATE hon.programs SET status = 'CANCELLED', version = version + 1, updated_at = now()
+      `UPDATE hon.programs SET archived_from_status = status, status = 'CANCELLED', version = version + 1, updated_at = now()
        WHERE organization_id = $1 AND school_id = $2 AND id = $3::uuid AND version = $4 AND status <> 'CANCELLED'
        RETURNING ${COLUMNS}`,
       [context.organizationId, context.schoolId, programId, prior.version],
@@ -80,7 +82,8 @@ export class ProgramManagementService {
 
   restore(context: CommandContext, programId: string, input: ProgramVersionInput) {
     return this.command(context, 'program.restore', programId, input, (client, prior) => client.query<Row>(
-      `UPDATE hon.programs SET status = 'DRAFT', version = version + 1, updated_at = now()
+      `UPDATE hon.programs SET status = coalesce(archived_from_status, 'DRAFT'), archived_from_status = NULL, version = version + 1,
+         updated_at = now()
        WHERE organization_id = $1 AND school_id = $2 AND id = $3::uuid AND version = $4 AND status = 'CANCELLED'
        RETURNING ${COLUMNS}`,
       [context.organizationId, context.schoolId, programId, prior.version],

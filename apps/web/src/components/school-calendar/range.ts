@@ -90,11 +90,18 @@ export function layoutLanes(spans: readonly Span[]): Array<{ lane: number; lanes
   return out;
 }
 
-/** Whole hours the grid shows: 7 AM to 9 PM, widened to fit every class. */
+/**
+ * Whole hours the grid shows. With classes, it opens one hour before the earliest class and ends one hour after the
+ * latest, so an evening school doesn't scroll past an empty morning; it always shows at least 8 hours. With no
+ * classes, 7 AM to 9 PM.
+ */
 export function hourBounds(spans: readonly Span[]): { first: number; last: number } {
-  let first = 7, last = 21;
+  if (spans.length === 0) return { first: 7, last: 21 };
+  let first = 24, last = 0;
   for (const s of spans) { first = Math.min(first, Math.floor(s.start / 60)); last = Math.max(last, Math.ceil(s.end / 60)); }
-  return { first, last: Math.min(24, last) };
+  first = Math.max(0, first - 1); last = Math.min(24, last + 1);
+  if (last - first < 8) { last = Math.min(24, first + 8); first = Math.max(0, last - 8); }
+  return { first, last };
 }
 
 /** URL values are untrusted: only the closed values are kept. */
