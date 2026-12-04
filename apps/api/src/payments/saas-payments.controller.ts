@@ -1,9 +1,10 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, HttpCode, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Headers, HttpCode, Optional, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { SAAS_COMMANDS } from '@hon/contracts';
 import { HonIdentityGuard } from '../foundation/hon-identity.guard.js';
 import type { HonRequest } from '../foundation/hon-identity.service.js';
 import { SaasCommandGuard, SaasCommandName, SaasReadGuard } from '../saas-billing/saas-billing.guards.js';
 import { SaasPaymentsService } from './saas-payments.service.js';
+import { SaasScheduleBillingService } from '../saas-pricing/saas-schedule-billing.service.js';
 
 function subject(req: HonRequest): string {
   if (!req.honIdentity) throw new ForbiddenException({ code: 'SAAS_FORBIDDEN' });
@@ -89,9 +90,13 @@ export class SaasPaymentsHqController {
  */
 @Controller('payments/webhooks')
 export class PaymentWebhookController {
-  constructor(private readonly payments: SaasPaymentsService) {}
+  constructor(private readonly payments: SaasPaymentsService, @Optional() private readonly schedules?: SaasScheduleBillingService) {}
   @Post('stripe') @HttpCode(200)
   async stripe(@Req() req: HonRequest, @Headers('stripe-signature') signature: string | undefined) {
+    // B0 P2: HON OS schedule events (they carry HON binding metadata) go to the schedule path when its Stripe test adapter
+    // is switched on; everything else, and everything while it is off, goes to the B5 checkout handler unchanged.
+    const scheduled = await this.schedules?.handleStripeWebhook(req.body, signature);
+    if (scheduled) return { received: true, outcome: scheduled.outcome, replayed: scheduled.replayed };
     const receipt = await this.payments.handleWebhook(req.body, signature);
     return { received: true, outcome: receipt.event.outcome, replayed: receipt.replayed };
   }

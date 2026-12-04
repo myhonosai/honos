@@ -8,6 +8,14 @@ import { saasUuid, validateSaasScheduleAccessRetryInput, validateSaasScheduleAcc
   type SaasScheduleRequirements } from '@hon/contracts';
 import { SaasBillingService } from '../saas-billing/saas-billing.service.js';
 import { SUBSCRIPTION_SCHEDULE_PROVIDER, type ProviderScheduleRequirements, type ProviderSubscriptionScheduleAdapter } from '../payments/subscription-schedule-provider.js';
+import { WebhookVerificationError } from '../payments/payment-provider.js';
+import { chargeEvidence, invoiceEvidence, lifetimeEvidenceFromCheckout, routeStripeScheduleEvent, ScheduleEvidenceRefused,
+  scheduleEvidenceDigest } from '../payments/stripe-schedule-evidence.js';
+
+const PRODUCT: Record<SaasScheduleRequirements['billingInterval'], string> = {
+  MONTHLY: 'HON OS (monthly)', ANNUAL: 'HON OS (annual)', ONE_TIME: 'HON OS (lifetime)' };
+/** B0 P2: what a school is told while a hosted checkout is pending. Access still turns on only from verified evidence. */
+export interface SaasScheduleCheckout { outcome: 'OPENED' | 'ALREADY_PAID'; checkoutUrl: string | null }
 
 const parse = <T>(fn: () => T): T => { try { return fn(); } catch { throw new BadRequestException({ code: 'INVALID_SAAS_INPUT' }); } };
 
@@ -35,6 +43,9 @@ export class SaasScheduleBillingService {
     const intent = await this.billing.call('startScheduleBinding', [subject,s,JSON.stringify(input),k,randomUUID(),randomUUID()], validateSaasScheduleBindingReceipt);
     // An observed binding is the durable result for every later identical command; never re-contact an adapter.
     if (intent.binding.status !== 'PENDING_PROVIDER_BINDING') return intent;
+    // B0 P2: a hosted-checkout provider (Stripe test mode) binds only after the school pays on the provider's page.
+    if (this.provider.openCheckout)
+      return { ...intent, checkout: await this.openCheckout(intent.binding, intent.binding.requirements.lockedPriceMinor, intent.replayed) };
     // The original human command already committed the intent. A replayed pending receipt means its adapter/observation
     // outcome is uncertain, not that a second provider operation is authorized. Preserve the original identity for a
     // separate reconciliation worker rather than calling bindOrFindSchedule again from this browser retry path.
@@ -178,6 +189,12 @@ export class SaasScheduleBillingService {
   async startLifetimeSwitch(subject: string, school: unknown, body: unknown, key: unknown) {
     const [s,input,k] = parse(() => [saasUuid(school), validateSaasLifetimeSwitchInput(body), saasUuid(key)] as const);
     const intent = await this.billing.call('startLifetimeSwitch',[subject,s,JSON.stringify(input),k,randomUUID(),randomUUID()],validateSaasLifetimeSwitchReceipt);
+    // B0 P2: with Stripe Checkout the switch credit is taken off the one-time price itself (a payment page does not use
+    // the customer balance), so the school pays exactly the amount due and no balance credit is sent.
+    if (this.provider.openCheckout) {
+      if (intent.binding.status !== 'PENDING_PROVIDER_BINDING') return { ...intent, providerCredited: true };
+      return { ...intent, providerCredited: true, checkout: await this.openCheckout(intent.binding, intent.lifetimeSwitch.amountDueMinor, intent.replayed) };
+    }
     let bound = intent;
     if (intent.binding.status === 'PENDING_PROVIDER_BINDING') {
       if (intent.replayed) throw new ServiceUnavailableException({ code: 'SAAS_SCHEDULE_BINDING_RECONCILIATION_REQUIRED', detail: 'The original switch binding is pending reconciliation; retry did not contact a provider or create another schedule.' });
@@ -203,6 +220,82 @@ export class SaasScheduleBillingService {
     if (credited.outcome !== 'CREDITED' || credited.creditKey !== bound.lifetimeSwitch.providerCreditKey || credited.amountMinor !== bound.lifetimeSwitch.creditMinor)
       throw new ServiceUnavailableException({ code: 'SAAS_SCHEDULE_BINDING_RECONCILIATION_REQUIRED' });
     return { ...bound, providerCredited: true };
+  }
+
+  /**
+   * B0 P2: open (or, on a replay of the same start command, reopen) the provider's hosted checkout for a PENDING binding.
+   * Idempotent on the binding key at the provider. A replay first asks the provider whether this binding was already paid,
+   * so a school can never be sold the same plan twice. Nothing is recorded here: the binding stays PENDING until the
+   * provider's signed checkout-completed event binds it.
+   */
+  private async openCheckout(binding: SaasScheduleBinding, amountMinor: number, reopen: boolean): Promise<SaasScheduleCheckout> {
+    const origin = process.env.HON_PUBLIC_ORIGIN;
+    if (!origin || !/^https:\/\/[a-z0-9.-]+(?::\d+)?$/i.test(origin)) throw new ServiceUnavailableException({ code: 'SAAS_PAYMENTS_NOT_CONFIGURED' });
+    const back = `${origin}/staff/subscription?binding=${binding.bindingId}`;
+    let opened;
+    try {
+      opened = await this.provider.openCheckout!({ bindingId:binding.bindingId, bindingKey:binding.bindingKey, requirementsDigest:binding.requirementsDigest,
+        requirements:providerRequirements(binding.requirements), amountMinor, productName:PRODUCT[binding.requirements.billingInterval],
+        successUrl:`${back}&result=success`, cancelUrl:`${back}&result=cancelled`, reopen });
+    } catch {
+      throw new ServiceUnavailableException({ code: 'SAAS_SCHEDULE_PROVIDER_UNAVAILABLE', detail: 'Nothing was charged by HON. Retry the same request with the same key to reopen the same checkout.' });
+    }
+    if (opened.bindingId !== binding.bindingId || (opened.outcome === 'OPENED') !== (typeof opened.checkoutUrl === 'string'))
+      throw new ServiceUnavailableException({ code: 'SAAS_SCHEDULE_BINDING_RECONCILIATION_REQUIRED' });
+    return { outcome: opened.outcome, checkoutUrl: opened.checkoutUrl };
+  }
+
+  /**
+   * B0 P2 webhook route. Returns null for events that are not HON OS schedule events (the B5 checkout handler takes them).
+   * The signature is verified first; only then is the binding named in the signed event read (STRIPE bindings only), and
+   * every reference Stripe names must equal the binding's. Paid evidence before the bind is recorded is refused by the
+   * database (not ready), so the non-2xx answer makes Stripe redeliver it.
+   */
+  async handleStripeWebhook(rawBody: unknown, signature: string | undefined): Promise<{ outcome: string; replayed: boolean } | null> {
+    if (!this.provider.verifyScheduleEvent) return null;
+    if (!Buffer.isBuffer(rawBody)) throw new BadRequestException({ code: 'INVALID_WEBHOOK' });
+    let event: Record<string, unknown>, route;
+    try { event = this.provider.verifyScheduleEvent(rawBody, signature); route = routeStripeScheduleEvent(event); }
+    catch (error) {
+      if (error instanceof WebhookVerificationError || error instanceof ScheduleEvidenceRefused) throw new BadRequestException({ code: 'INVALID_WEBHOOK' });
+      throw error;
+    }
+    if (route.kind === 'NOT_SCHEDULE') return null;
+    if (route.kind === 'CHECKOUT_CLOSED') return { outcome: 'CHECKOUT_CLOSED_NOTHING_RECORDED', replayed: false };
+    let bindingId: string, related: string | null = null;
+    if (route.kind === 'CHARGE') {
+      let found;
+      try { found = await this.provider.resolveChargeBinding!(route.chargeReference); }
+      catch { throw new ServiceUnavailableException({ code: 'SAAS_SCHEDULE_PROVIDER_UNAVAILABLE' }); }
+      if (!found) return null;
+      bindingId = found.bindingId; related = found.relatedReference;
+    } else bindingId = route.bindingId;
+    let { binding } = await this.billing.call('readScheduleBindingForProvider', [bindingId], validateSaasScheduleBindingReceipt);
+    try {
+      if (route.kind === 'CHECKOUT_COMPLETED') {
+        if (binding.status === 'PENDING_PROVIDER_BINDING') {
+          let observation;
+          try {
+            observation = await this.provider.bindOrFindSchedule({ bindingId:binding.bindingId, bindingKey:binding.bindingKey,
+              requirementsDigest:binding.requirementsDigest, requirements:providerRequirements(binding.requirements), checkoutSessionReference:route.sessionReference });
+          } catch { throw new ServiceUnavailableException({ code: 'SAAS_SCHEDULE_PROVIDER_UNAVAILABLE' }); }
+          binding = (await this.billing.call('recordScheduleBindingObservation', [binding.bindingId,JSON.stringify(observation),randomUUID(),randomUUID()],
+            validateSaasScheduleBindingReceipt)).binding;
+        }
+        // A recurring plan's first payment arrives as its own invoice.paid; a lifetime payment is this checkout.
+        if (binding.requirements.billingInterval !== 'ONE_TIME') return { outcome: 'BOUND', replayed: false };
+        const evidence = lifetimeEvidenceFromCheckout(event, binding);
+        const r = await this.ingestVerifiedTestEvidence(evidence, scheduleEvidenceDigest(evidence));
+        return { outcome: r.outcome, replayed: false };
+      }
+      if (binding.status === 'PENDING_PROVIDER_BINDING') throw new ServiceUnavailableException({ code: 'SAAS_SCHEDULE_EVENT_NOT_READY' });
+      const evidence = route.kind === 'INVOICE' ? invoiceEvidence(event, binding) : chargeEvidence(event, binding, related!);
+      const r = await this.ingestVerifiedTestEvidence(evidence, scheduleEvidenceDigest(evidence));
+      return { outcome: r.outcome, replayed: false };
+    } catch (error) {
+      if (error instanceof ScheduleEvidenceRefused) throw new BadRequestException({ code: 'INVALID_WEBHOOK', reason: error.reason });
+      throw error;
+    }
   }
 
   /**
