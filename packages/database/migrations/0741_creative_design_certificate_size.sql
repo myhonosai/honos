@@ -27,7 +27,8 @@ DO $$ BEGIN
   IF (hon.creative_design_size('CERTIFICATE_LETTER')).width IS DISTINCT FROM 792 OR (hon.creative_design_size('CERTIFICATE_LETTER')).height IS DISTINCT FROM 612
     OR (hon.creative_design_size('CERTIFICATE_LETTER')).sides IS DISTINCT FROM 1 OR (hon.creative_design_size('FLYER_LETTER')).width IS DISTINCT FROM 612
     OR (hon.creative_design_size('POSTCARD_4X6')).sides IS DISTINCT FROM 2 OR (hon.creative_design_size('CERTIFICATE_A4')).sides IS NOT NULL
-    OR has_function_privilege('hon_runtime','hon.creative_design_size(text)'::regprocedure,'EXECUTE') THEN
+    OR (EXISTS (SELECT 1 FROM pg_roles WHERE rolname='hon_runtime')
+      AND has_function_privilege('hon_runtime','hon.creative_design_size(text)'::regprocedure,'EXECUTE')) THEN
     RAISE EXCEPTION '0741 certificate size self-check failed'; END IF;
 END $$;
 

@@ -478,6 +478,6 @@
     "0737_hq_school_locations.sql": "7e3839a34dda6b1f43cffb12118068cd3c6e17358045afccae47c0e9dd981b2c",
     "0738_school_checkout_contact_links.sql": "53d3775e9cfe3cd9d505485a11d82d6f37e700ef97fa4bf9076dc9bdb4250833",
     "0739_school_review_requests.sql": "042065fc2cbbc237de7ff9ea8b65b952e3b7d6fe7e9b123ab494e16ff2ea9b46",
-    "0741_creative_design_certificate_size.sql": "fe8880c90f37b7bd81a3e5b91d308f0fece885093afea78b58081381cc0581b3"
+    "0741_creative_design_certificate_size.sql": "028ff2f34576faa56e54b4d6fefb3c391b9a44299771f157790d05c936ef3529"
   }
 }
