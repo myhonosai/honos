@@ -22,6 +22,7 @@ const STATE_DETAIL: Record<string, string> = {
   CONVERSATION_NO_SENDER: 'This school has no active texting number yet.',
   CONVERSATION_CONSENT_REQUIRED: 'This person has not agreed to receive texts from the school. Record their texting consent first.',
   CONVERSATION_CHANNEL_UNSUPPORTED: 'Replies on this channel are not available yet.',
+  CONVERSATION_CHAT_OFF: 'Website chat is turned off on the school website, so the visitor cannot see a reply. Turn the Chat section back on to reply.',
   CONVERSATION_ASSIGNEE_INVALID: 'That staff member cannot see conversations at this school.',
   CONVERSATION_LINK_INVALID: 'That person or lead does not belong to this conversation\'s number at this school.',
   CONVERSATION_ALREADY_LINKED: 'This conversation is already linked to a person.',

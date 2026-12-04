@@ -138,7 +138,7 @@ try {
     }
     const recovery = () => page.locator('[data-membership-recovery]');
     async function loadRecovery() {
-      await recovery().getByRole('heading', { name: 'Saved CRM memberships', exact: true }).waitFor();
+      await recovery().getByRole('heading', { name: 'Lead memberships', exact: true }).waitFor();
       stage = `${c.width}/${c.kind}/recovery-hydration`; // Server HTML is clickable before React attaches handlers.
       await page.waitForFunction(membershipRecoveryHydrated);
       await action('discover-memberships', `/crm/leads/${c.leadId}/memberships`, () => recovery().getByRole('button', { name: 'Verify access and find memberships', exact: true }).click());

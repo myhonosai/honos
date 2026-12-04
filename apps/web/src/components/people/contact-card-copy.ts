@@ -1,7 +1,7 @@
 /** Contact card wording (C2, 0522), en / ko / es. Labels only; nothing here is authority. */
 const en = {
   editProfile: 'Edit profile', foldDetails: 'Details', foldMemberships: 'Memberships', foldStart: 'New or renew', foldAgreement: 'Membership agreement', foldInvoices: 'Invoices', foldEvents: 'Past events',
-  tabsLabel: 'Contact sections', overview: 'Overview', family: 'Family', appointments: 'Appointments', tasks: 'Follow-ups', membership: 'Membership',
+  tabsLabel: 'Contact sections', overview: 'Overview', family: 'Family', appointments: 'Appointments', notes: 'Notes', leadFollowUps: 'Lead follow-ups', tasks: 'Follow-ups', membership: 'Membership',
   billing: 'Billing', messages: 'Messages', timeline: 'Timeline', loading: 'Reading this contact…', unavailable: 'This contact’s card could not be loaded.',
   notAllowed: 'Your role doesn’t include this.', none: 'Nothing yet.', addedOn: 'Added {date}', openLead: 'Has an open lead',
   plan: 'Plan', program: 'Program', ends: 'Membership ends', belt: 'Belt', noPlan: 'No plan on file', noBelt: 'No belt yet',
@@ -15,7 +15,7 @@ const en = {
 type Key = keyof typeof en;
 const ko: Record<Key, string> = {
   editProfile: '프로필 수정', foldDetails: '상세 정보', foldMemberships: '회원권', foldStart: '신규 또는 갱신', foldAgreement: '회원 계약서', foldInvoices: '청구서', foldEvents: '지난 활동',
-  tabsLabel: '연락처 항목', overview: '개요', family: '가족', appointments: '예약', tasks: '후속 조치', membership: '회원권',
+  tabsLabel: '연락처 항목', overview: '개요', family: '가족', appointments: '예약', notes: '메모', leadFollowUps: '리드 후속 조치', tasks: '후속 조치', membership: '회원권',
   billing: '결제', messages: '메시지', timeline: '활동 기록', loading: '연락처를 읽는 중…', unavailable: '이 연락처 카드를 불러오지 못했습니다.',
   notAllowed: '내 역할에는 이 항목이 포함되지 않습니다.', none: '아직 없습니다.', addedOn: '{date} 등록', openLead: '진행 중인 리드 있음',
   plan: '플랜', program: '프로그램', ends: '회원권 종료', belt: '띠', noPlan: '등록된 플랜 없음', noBelt: '아직 띠 없음',
@@ -28,7 +28,7 @@ const ko: Record<Key, string> = {
 };
 const es: Record<Key, string> = {
   editProfile: 'Editar perfil', foldDetails: 'Detalles', foldMemberships: 'Membresías', foldStart: 'Nueva o renovación', foldAgreement: 'Contrato de membresía', foldInvoices: 'Facturas', foldEvents: 'Eventos pasados',
-  tabsLabel: 'Secciones del contacto', overview: 'Resumen', family: 'Familia', appointments: 'Citas', tasks: 'Seguimientos', membership: 'Membresía',
+  tabsLabel: 'Secciones del contacto', overview: 'Resumen', family: 'Familia', appointments: 'Citas', notes: 'Notas', leadFollowUps: 'Seguimientos del prospecto', tasks: 'Seguimientos', membership: 'Membresía',
   billing: 'Facturación', messages: 'Mensajes', timeline: 'Historial', loading: 'Leyendo este contacto…', unavailable: 'No se pudo cargar la ficha de este contacto.',
   notAllowed: 'Su rol no incluye esto.', none: 'Nada todavía.', addedOn: 'Agregado el {date}', openLead: 'Tiene un interesado abierto',
   plan: 'Plan', program: 'Programa', ends: 'La membresía termina', belt: 'Cinturón', noPlan: 'Sin plan registrado', noBelt: 'Sin cinturón todavía',

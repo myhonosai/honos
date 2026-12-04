@@ -68,7 +68,7 @@ describe('School Health Score UI', () => {
     const component = readFileSync('src/components/school-health-score.tsx', 'utf8');
     const http = readFileSync('src/components/health-score-http.ts', 'utf8');
     for (const text of ['verifySession', "redirect('/auth/login')", 'index: false', 'follow: false', 'force-dynamic']) expect(route).toContain(text);
-    for (const text of ['INSUFFICIENT DATA', 'No overall score is shown', 'EVIDENCE AND SOURCES', 'Restore all hidden panels']) expect(component).toContain(text);
+    for (const text of ['Not enough data', 'No overall score is shown', 'Evidence and sources', 'Restore all hidden panels']) expect(component).toContain(text);
     expect(http).toContain('SCHOOL_HEALTH_SCORE_V1');
     expect(component).toContain('localStorage'); expect(http).toContain("method: 'GET'"); expect(http).toContain("credentials: 'same-origin'");
     expect(`${component}\n${http}`).not.toMatch(/method:\s*'POST'|Idempotency-Key|X-HON-Human-Command|invokeLLM|executeAction|sendMessage|from ['"].*provider/i);

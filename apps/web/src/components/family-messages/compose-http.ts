@@ -4,6 +4,7 @@
  * the contact's current consent for the channel at queue time. Nothing here delivers; HON's delivery worker sends queued
  * messages only where delivery is turned on.
  */
+import { verifySchoolContactMergeRead, type SchoolContactMergeValues } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
 export type ComposeScope = Readonly<{ organizationId: string; schoolId: string }>;
@@ -74,4 +75,20 @@ export async function createDraft(scope: ComposeScope, personId: string, channel
 export async function queueDraft(scope: ComposeScope, draft: ComposeDraft, key: string): Promise<ComposeDraft> {
   if (!UUID.test(draft.messageId)) throw new ComposeRefusal('INVALID');
   return message(await post(`${base(scope)}/${draft.messageId.toLowerCase()}/queue`, key, { expectedVersion: draft.version }), { lifecycle: 'QUEUED', messageId: draft.messageId });
+}
+
+/**
+ * MT2 (0732): the contact merge tag values for one contact (people.read, checked by the server). A plain same-origin GET
+ * with no key; anything but a verified answer reads as null, and the composer then refuses to send those tags.
+ */
+export async function loadContactMergeValues(scope: ComposeScope, personId: string, signal?: AbortSignal): Promise<SchoolContactMergeValues | null> {
+  if (!UUID.test(personId)) return null;
+  try {
+    const response = await fetch(`/api/v1/organizations/${scope.organizationId.toLowerCase()}/schools/${scope.schoolId.toLowerCase()}/contacts/${personId.toLowerCase()}/merge-values`,
+      { method: 'GET', credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer', headers: { Accept: 'application/json' }, ...(signal ? { signal } : {}) });
+    if (response.status === 401) { reportConfirmedSessionInvalidation(); return null; }
+    if (response.status !== 200) return null;
+    const read = verifySchoolContactMergeRead(((await response.json()) as { data?: unknown })?.data);
+    return read.personId === personId.toLowerCase() ? read.values : null;
+  } catch { return null; }
 }

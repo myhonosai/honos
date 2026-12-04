@@ -2,7 +2,7 @@
 const en = {
   title: 'Ask HON for help', intro: 'Send a question to the HON team. It goes straight to HON support for your school, and you can follow it here.',
   waiting: 'Checking your school…', noSchool: 'Choose a school to ask for help.', concealed: 'Hidden while you were away. It shows again once your school is checked.',
-  loading: 'Reading your requests…', denied: 'You cannot send support requests for this school. Ask the school owner for access.', unavailable: 'Your requests could not be loaded.', refresh: 'Check again',
+  loading: 'Reading your requests…', denied: 'You cannot send support requests for this school. Ask the school owner for access.', unavailable: 'Your requests could not be loaded.', refresh: 'Refresh',
   honFirst: 'Quick answers: ask HON first (the HON button in the corner). Anything HON cannot settle, press "Send to HQ" under its answer, or write it here.',
   sendToHq: 'Send to HQ', sendToHqHint: 'Still need help? HON HQ gets your question and this answer.', messageToHq: 'Message to HON HQ',
   sentToHq: 'Sent to HON HQ. Their answer shows in', helpLink: 'Ask HON for help', fromHon: 'HON support', awaitingYou: 'HON support answered', awaitingCount: 'HON support answered {count} of your requests.',
@@ -27,7 +27,7 @@ export type SupportKey = keyof typeof en;
 const ko: Record<SupportKey, string> = {
   title: 'HON에 도움 요청', intro: 'HON 팀에 질문을 보내세요. 도장의 HON 지원팀에 바로 전달되며, 여기에서 진행 상황을 볼 수 있습니다.',
   waiting: '도장을 확인하는 중…', noSchool: '도움을 요청할 도장을 선택하세요.', concealed: '자리를 비운 동안 숨겨졌습니다. 도장 확인 후 다시 표시됩니다.',
-  loading: '요청을 읽는 중…', denied: '이 도장의 지원 요청을 보낼 권한이 없습니다. 도장 소유자에게 요청하세요.', unavailable: '요청을 불러오지 못했습니다.', refresh: '다시 확인',
+  loading: '요청을 읽는 중…', denied: '이 도장의 지원 요청을 보낼 권한이 없습니다. 도장 소유자에게 요청하세요.', unavailable: '요청을 불러오지 못했습니다.', refresh: '새로 고침',
   honFirst: '빠른 답변: 먼저 HON에게 물어보세요 (구석의 HON 버튼). HON이 해결하지 못하면 답변 아래 "HQ에 보내기"를 누르거나 여기에 적어 주세요.',
   sendToHq: 'HQ에 보내기', sendToHqHint: '도움이 더 필요하신가요? HON HQ가 질문과 이 답변을 받습니다.', messageToHq: 'HON HQ에 보낼 메시지',
   sentToHq: 'HON HQ에 보냈습니다. 답변은 다음에서 볼 수 있습니다:', helpLink: 'HON에 도움 요청', fromHon: 'HON 지원팀', awaitingYou: 'HON 지원팀이 답변함', awaitingCount: 'HON 지원팀이 요청 {count}건에 답변했습니다.',
@@ -51,7 +51,7 @@ const ko: Record<SupportKey, string> = {
 const es: Record<SupportKey, string> = {
   title: 'Pedir ayuda a HON', intro: 'Envíe una pregunta al equipo de HON. Llega directamente al soporte de HON para su escuela y puede seguirla aquí.',
   waiting: 'Comprobando su escuela…', noSchool: 'Elija una escuela para pedir ayuda.', concealed: 'Oculto mientras no estaba. Se muestra de nuevo cuando se comprueba su escuela.',
-  loading: 'Leyendo sus solicitudes…', denied: 'No puede enviar solicitudes de soporte para esta escuela. Pida acceso al propietario.', unavailable: 'No se pudieron cargar sus solicitudes.', refresh: 'Comprobar de nuevo',
+  loading: 'Leyendo sus solicitudes…', denied: 'No puede enviar solicitudes de soporte para esta escuela. Pida acceso al propietario.', unavailable: 'No se pudieron cargar sus solicitudes.', refresh: 'Actualizar',
   honFirst: 'Respuestas rápidas: pregunte primero a HON (el botón HON en la esquina). Lo que HON no resuelva, pulse "Enviar a HQ" bajo su respuesta o escríbalo aquí.',
   sendToHq: 'Enviar a HQ', sendToHqHint: '¿Aún necesita ayuda? HON HQ recibe su pregunta y esta respuesta.', messageToHq: 'Mensaje para HON HQ',
   sentToHq: 'Enviado a HON HQ. Su respuesta aparecerá en', helpLink: 'Pedir ayuda a HON', fromHon: 'Soporte de HON', awaitingYou: 'El soporte de HON respondió', awaitingCount: 'El soporte de HON respondió {count} de sus solicitudes.',

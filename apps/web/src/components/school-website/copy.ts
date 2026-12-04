@@ -2,7 +2,7 @@
 const en = {
   title: 'Website', intro: 'Describe your school and Marcus builds your website, then keep talking to him or edit any section yourself. Check it on a computer and a phone, then publish it to its HON web address.',
   waiting: 'Checking your school…', noSchool: 'Choose a school to manage its website.', concealed: 'Hidden while you were away. It shows again once your school is checked.',
-  loading: 'Reading your website…', denied: 'You cannot manage this school\'s website. Ask the school owner for access.', unavailable: 'Your website could not be loaded.', refresh: 'Check again',
+  loading: 'Reading your website…', denied: 'You cannot manage this school\'s website. Ask the school owner for access.', unavailable: 'Your website could not be loaded.', refresh: 'Refresh',
   startTitle: 'Start your website', startHelp: 'Tell Marcus about your school and the website you want, and he builds the first draft for you to preview and apply. Leave it empty to start from the look you pick.',
   describe: 'Describe your school and the website you want', describePlaceholder: 'For example: taekwondo school in Austin for kids and families, free first class, after-school program, warm and energetic.',
   startLook: 'Starting look (Marcus can change it)', build: 'Build my website with Marcus',
@@ -50,7 +50,7 @@ export type WebsiteKey = keyof typeof en;
 const ko: Record<WebsiteKey, string> = {
   title: '웹사이트', intro: '도장을 설명하면 Marcus가 웹사이트를 만들어 줍니다. 계속 대화하거나 섹션을 직접 편집하고, 컴퓨터와 휴대폰에서 확인한 뒤 HON 웹 주소에 게시하세요.',
   waiting: '도장을 확인하는 중…', noSchool: '웹사이트를 관리할 도장을 선택하세요.', concealed: '자리를 비운 동안 숨겼습니다. 도장 확인 후 다시 표시됩니다.',
-  loading: '웹사이트를 불러오는 중…', denied: '이 도장의 웹사이트를 관리할 수 없습니다. 도장 대표에게 권한을 요청하세요.', unavailable: '웹사이트를 불러오지 못했습니다.', refresh: '다시 확인',
+  loading: '웹사이트를 불러오는 중…', denied: '이 도장의 웹사이트를 관리할 수 없습니다. 도장 대표에게 권한을 요청하세요.', unavailable: '웹사이트를 불러오지 못했습니다.', refresh: '새로 고침',
   startTitle: '웹사이트 시작하기', startHelp: '도장과 원하는 웹사이트를 Marcus에게 설명하면 미리 보고 적용할 수 있는 첫 초안을 만들어 줍니다. 비워 두면 고른 디자인으로 시작합니다.',
   describe: '도장과 원하는 웹사이트를 설명해 주세요', describePlaceholder: '예: 오스틴의 어린이·가족 태권도장, 첫 수업 무료, 방과 후 프로그램, 따뜻하고 활기찬 분위기.',
   startLook: '시작 디자인 (Marcus가 바꿀 수 있음)', build: 'Marcus와 웹사이트 만들기',
@@ -97,7 +97,7 @@ const ko: Record<WebsiteKey, string> = {
 const es: Record<WebsiteKey, string> = {
   title: 'Sitio web', intro: 'Describa su escuela y Marcus crea su sitio web; siga conversando con él o edite cualquier sección usted mismo. Revíselo en computadora y teléfono, y publíquelo en su dirección de HON.',
   waiting: 'Comprobando su escuela…', noSchool: 'Elija una escuela para administrar su sitio web.', concealed: 'Oculto mientras no estaba. Se muestra de nuevo al comprobar su escuela.',
-  loading: 'Leyendo su sitio web…', denied: 'No puede administrar el sitio web de esta escuela. Pida acceso al dueño de la escuela.', unavailable: 'No se pudo cargar su sitio web.', refresh: 'Comprobar de nuevo',
+  loading: 'Leyendo su sitio web…', denied: 'No puede administrar el sitio web de esta escuela. Pida acceso al dueño de la escuela.', unavailable: 'No se pudo cargar su sitio web.', refresh: 'Actualizar',
   startTitle: 'Empiece su sitio web', startHelp: 'Cuéntele a Marcus sobre su escuela y el sitio que quiere, y él crea el primer borrador para que lo vea y lo aplique. Déjelo vacío para empezar con el estilo que elija.',
   describe: 'Describa su escuela y el sitio web que quiere', describePlaceholder: 'Por ejemplo: escuela de taekwondo en Austin para niños y familias, primera clase gratis, programa después de clases, cálida y con energía.',
   startLook: 'Estilo inicial (Marcus puede cambiarlo)', build: 'Crear mi sitio con Marcus',
@@ -151,25 +151,25 @@ export function websiteText(language: string, key: WebsiteKey, vars?: Record<str
 /** Section and field names shown in the editor. */
 const SECTION_NAMES: Record<string, Record<string, string>> = {
   en: { HERO: 'Main banner', PROGRAMS: 'Programs', SCHEDULE: 'Schedule', TRIAL_CTA: 'Trial offer', LEAD_FORM: 'Enquiry form', BOOKING: 'Booking button', FAQ: 'Questions',
-    TESTIMONIALS: 'Reviews', INSTRUCTORS: 'Instructors', TEXT: 'Text', IMAGE: 'Image', VIDEO: 'Video', CONTACT: 'Contact', PROMO_BANNER: 'Offer banner', CHAT: 'Website chat' },
+    TESTIMONIALS: 'Reviews', INSTRUCTORS: 'Instructors', TEXT: 'Text', IMAGE: 'Image', VIDEO: 'Video', CONTACT: 'Contact', PROMO_BANNER: 'Offer banner', CHAT: 'Website chat', BENEFITS: 'Why choose us', HERO_POINTS: 'Banner checkmarks' },
   ko: { HERO: '메인 배너', PROGRAMS: '프로그램', SCHEDULE: '시간표', TRIAL_CTA: '체험 안내', LEAD_FORM: '문의 양식', BOOKING: '예약 버튼', FAQ: '자주 묻는 질문',
-    TESTIMONIALS: '후기', INSTRUCTORS: '사범', TEXT: '글', IMAGE: '이미지', VIDEO: '동영상', CONTACT: '연락처', PROMO_BANNER: '혜택 배너', CHAT: '웹사이트 채팅' },
+    TESTIMONIALS: '후기', INSTRUCTORS: '사범', TEXT: '글', IMAGE: '이미지', VIDEO: '동영상', CONTACT: '연락처', PROMO_BANNER: '혜택 배너', CHAT: '웹사이트 채팅', BENEFITS: '선택하는 이유', HERO_POINTS: '배너 체크 항목' },
   es: { HERO: 'Banner principal', PROGRAMS: 'Programas', SCHEDULE: 'Horario', TRIAL_CTA: 'Oferta de prueba', LEAD_FORM: 'Formulario de consulta', BOOKING: 'Botón de reserva', FAQ: 'Preguntas',
-    TESTIMONIALS: 'Opiniones', INSTRUCTORS: 'Instructores', TEXT: 'Texto', IMAGE: 'Imagen', VIDEO: 'Video', CONTACT: 'Contacto', PROMO_BANNER: 'Banner de oferta', CHAT: 'Chat del sitio' },
+    TESTIMONIALS: 'Opiniones', INSTRUCTORS: 'Instructores', TEXT: 'Texto', IMAGE: 'Imagen', VIDEO: 'Video', CONTACT: 'Contacto', PROMO_BANNER: 'Banner de oferta', CHAT: 'Chat del sitio', BENEFITS: 'Por qué elegirnos', HERO_POINTS: 'Puntos del banner' },
 };
 const FIELD_NAMES: Record<string, Record<string, string>> = {
   en: { heading: 'Heading', subheading: 'Text under the heading', ctaLabel: 'Button text', ctaHref: 'Button link (#section, /page or https://)', imageUrl: 'Image (https address)', layout: 'Layout',
     intro: 'Introduction', name: 'Name', ages: 'Ages', description: 'Description', note: 'Note', day: 'Day', time: 'Time', className: 'Class', body: 'Text', publicFormId: 'Form',
     bookingPublicId: 'Booking page', question: 'Question', answer: 'Answer', quote: 'Quote', author: 'Who said it', title: 'Title', bio: 'About', alt: 'Image description', caption: 'Caption',
-    provider: 'Video site', videoId: 'Video id', address: 'Address', phone: 'Phone', email: 'Email', hours: 'Hours', text: 'Text', CENTER: 'Centered', SPLIT: 'Text beside image', YOUTUBE: 'YouTube', VIMEO: 'Vimeo' },
+    provider: 'Video site', videoId: 'Video id', address: 'Address', phone: 'Phone', email: 'Email', hours: 'Hours', text: 'Text', CENTER: 'Centered', SPLIT: 'Text beside image', YOUTUBE: 'YouTube', VIMEO: 'Vimeo', icon: 'Icon', SHIELD: 'Shield', LEVELS: 'Levels', COMMUNITY: 'People', CALENDAR: 'Calendar', BELT: 'Belt', HEART: 'Heart', FOCUS: 'Focus', STAR: 'Star' },
   ko: { heading: '제목', subheading: '제목 아래 글', ctaLabel: '버튼 글자', ctaHref: '버튼 링크 (#섹션, /페이지, https://)', imageUrl: '이미지 (https 주소)', layout: '배치',
     intro: '소개', name: '이름', ages: '나이', description: '설명', note: '안내', day: '요일', time: '시간', className: '수업', body: '글', publicFormId: '양식',
     bookingPublicId: '예약 페이지', question: '질문', answer: '답변', quote: '후기', author: '작성자', title: '직함', bio: '소개', alt: '이미지 설명', caption: '설명 문구',
-    provider: '동영상 사이트', videoId: '동영상 ID', address: '주소', phone: '전화', email: '이메일', hours: '운영 시간', text: '글', CENTER: '가운데', SPLIT: '이미지 옆 글', YOUTUBE: 'YouTube', VIMEO: 'Vimeo' },
+    provider: '동영상 사이트', videoId: '동영상 ID', address: '주소', phone: '전화', email: '이메일', hours: '운영 시간', text: '글', CENTER: '가운데', SPLIT: '이미지 옆 글', YOUTUBE: 'YouTube', VIMEO: 'Vimeo', icon: '아이콘', SHIELD: '방패', LEVELS: '단계', COMMUNITY: '사람들', CALENDAR: '달력', BELT: '띠', HEART: '하트', FOCUS: '집중', STAR: '별' },
   es: { heading: 'Título', subheading: 'Texto bajo el título', ctaLabel: 'Texto del botón', ctaHref: 'Enlace del botón (#sección, /página o https://)', imageUrl: 'Imagen (dirección https)', layout: 'Diseño',
     intro: 'Introducción', name: 'Nombre', ages: 'Edades', description: 'Descripción', note: 'Nota', day: 'Día', time: 'Hora', className: 'Clase', body: 'Texto', publicFormId: 'Formulario',
     bookingPublicId: 'Página de reservas', question: 'Pregunta', answer: 'Respuesta', quote: 'Cita', author: 'Quién lo dijo', title: 'Cargo', bio: 'Acerca de', alt: 'Descripción de la imagen', caption: 'Pie de foto',
-    provider: 'Sitio de video', videoId: 'Id del video', address: 'Dirección', phone: 'Teléfono', email: 'Correo', hours: 'Horario', text: 'Texto', CENTER: 'Centrado', SPLIT: 'Texto junto a la imagen', YOUTUBE: 'YouTube', VIMEO: 'Vimeo' },
+    provider: 'Sitio de video', videoId: 'Id del video', address: 'Dirección', phone: 'Teléfono', email: 'Correo', hours: 'Horario', text: 'Texto', CENTER: 'Centrado', SPLIT: 'Texto junto a la imagen', YOUTUBE: 'YouTube', VIMEO: 'Vimeo', icon: 'Icono', SHIELD: 'Escudo', LEVELS: 'Niveles', COMMUNITY: 'Personas', CALENDAR: 'Calendario', BELT: 'Cinturón', HEART: 'Corazón', FOCUS: 'Enfoque', STAR: 'Estrella' },
 };
 const lang = (language: string) => (['ko', 'es'].includes(language.slice(0, 2)) ? language.slice(0, 2) : 'en');
 export const sectionName = (language: string, type: string) => SECTION_NAMES[lang(language)]![type] ?? type;

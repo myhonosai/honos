@@ -755,6 +755,28 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
     await this.assertRuntimePosture();
     return (await this.getPool().query<{ data: unknown }>('SELECT hon.read_published_school_website($1) data', [slug])).rows[0]!.data;
   }
+  /** 0733: the three public website chat calls. One short transaction each, no tenant settings; the token is passed only as its hash. */
+  private async schoolWebChat(sql: string, args: unknown[]): Promise<unknown> {
+    await this.assertRuntimePosture();
+    const client = await this.getPool().connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
+      const result = await client.query<{ data: unknown }>(sql, args);
+      await client.query('COMMIT');
+      return result.rows[0]!.data;
+    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    finally { client.release(); }
+  }
+  async startSchoolWebChat(slug: string, input: object, tokenHash: Buffer): Promise<unknown> {
+    return this.schoolWebChat('SELECT hon.start_school_web_chat($1,$2::jsonb,$3::bytea) data', [slug, JSON.stringify(input), tokenHash]);
+  }
+  async sendSchoolWebChat(slug: string, tokenHash: Buffer, input: object): Promise<unknown> {
+    return this.schoolWebChat('SELECT hon.send_school_web_chat($1,$2::bytea,$3::jsonb) data', [slug, tokenHash, JSON.stringify(input)]);
+  }
+  async readSchoolWebChat(slug: string, tokenHash: Buffer): Promise<unknown> {
+    return this.schoolWebChat('SELECT hon.read_school_web_chat($1,$2::bytea) data', [slug, tokenHash]);
+  }
   /** 0499: what one membership agreement signing link shows, or null. One fixed call, no tenant settings. */
   async readMembershipAgreementLink(token: string): Promise<unknown> {
     await this.assertRuntimePosture();
@@ -1814,7 +1836,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
   }
 
   /** B-CRM-1a person record: the subject is the verified session subject; the database decides school authority. */
-  async callSchoolPersonRecord(operation: 'read'|'update'|'birthDate'|'detailsRead'|'details', params: readonly (string|null)[]): Promise<unknown> {
+  async callSchoolPersonRecord(operation: 'read'|'update'|'birthDate'|'detailsRead'|'details'|'workRead'|'note'|'task', params: readonly (string|null)[]): Promise<unknown> {
     const calls = {
       read: {sql: 'SELECT hon.read_school_person($1,$2::uuid,$3::uuid) data',arity:3,readOnly:true},
       // 0656: gender, guardian, notes, contact labels and other phones/emails for the Edit profile pop-up.
@@ -1822,6 +1844,10 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       details: {sql: 'SELECT hon.update_school_person_details($1,$2::jsonb,$3::uuid) data',arity:3,readOnly:false},
       update: {sql: 'SELECT hon.update_school_person($1,$2::jsonb,$3::uuid) data',arity:3,readOnly:false},
       birthDate: {sql: 'SELECT hon.update_school_student_birth_date($1,$2::jsonb,$3::uuid) data',arity:3,readOnly:false},
+      // 0730: notes and follow-up tasks on any contact.
+      workRead: {sql: 'SELECT hon.read_school_contact_work($1,$2::uuid,$3::uuid) data',arity:3,readOnly:true},
+      note: {sql: 'SELECT hon.change_school_contact_note($1,$2::jsonb,$3::uuid) data',arity:3,readOnly:false},
+      task: {sql: 'SELECT hon.change_school_contact_task($1,$2::jsonb,$3::uuid) data',arity:3,readOnly:false},
     } as const;
     const call=calls[operation];
     if(!call||params.length!==call.arity) throw new Error('PERSON_UNAVAILABLE');

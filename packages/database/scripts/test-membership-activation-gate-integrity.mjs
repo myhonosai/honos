@@ -692,6 +692,8 @@ try {
   // grant no booking, attendance or check-in benefit.
   // The 0623 read_school_contact_list reader only shows the current membership's state on the staff contacts list and filters
   // by it; it is read-only and grants no booking, attendance or check-in benefit.
+  // The 0732 school_merge_values reader only reads the current membership's plan and program to fill the {{plan_name}} and
+  // {{next_class}} merge tags in a message; it is read-only and grants no booking, attendance or check-in benefit.
   const readers = (await sql("SELECT proname FROM pg_proc WHERE pronamespace='hon'::regnamespace AND prosrc ~* '\\mmemberships\\M' ORDER BY proname")).map((r) => r.proname);
   assert.deepEqual(readers, ['acknowledge_retention_review_evidence', 'activate_school_membership', 'apply_billing_import_row', 'apply_maya_renewal_preps',
     'approve_maya_check_in_draft', 'automation_condition_holds', 'automation_date_candidates', 'automation_enrolled', 'automation_event_subject',
@@ -707,7 +709,7 @@ try {
     'read_school_contact_membership_details', 'read_school_health_score', 'read_school_membership_list', 'read_school_membership_status_summary', 'read_school_reports', 'read_school_reports_locations',
     'read_specialist_school_facts', 'record_maya_renewal_prep', 'record_membership_refund', 'record_retention_attention_alert', 'renewal_membership_facts', 'resolve_retention_attention_alert',
     'resume_school_membership', 'revenue_plan_snapshot', 'revise_membership_dates', 'save_school_onboarding', 'school_blast_resolve', 'school_contact_archive_plan', 'school_contact_facts',
-    'school_contact_merge_plan', 'school_dashboard_kpis', 'school_dashboard_members', 'school_demo_data_write', 'school_pay_autopay_due', 'school_renewals_due', 'school_report_periods', 'start_person_membership']);
+    'school_contact_merge_plan', 'school_dashboard_kpis', 'school_dashboard_members', 'school_demo_data_write', 'school_merge_values', 'school_pay_autopay_due', 'school_renewals_due', 'school_report_periods', 'start_person_membership']);
   // 0659 read_school_contact_membership_details is a read-only staff view of each membership's payer, schedule and payments
   // on the contact card; it books, checks in and grants nothing.
   // 0686 (G1) read_monthly_goal_plan and school_renewals_due are read-only goal and renewal counts: they read term dates,
@@ -756,9 +758,11 @@ try {
   // review; they book, check in and grant nothing.
   // 0574 automation_date_candidates reads attendance marks only to find each active student's last attendance (MIA); it
   // books, checks in and grants nothing.
+  // 0732 school_merge_values reads a person's own booked class (class_bookings) and the current membership's program only to
+  // write the {{next_class}} and {{plan_name}} merge tag text; it books, checks in and grants nothing.
   assert.deepEqual((await sql("SELECT proname FROM pg_proc WHERE pronamespace='hon'::regnamespace AND prosrc ~* '\\mmemberships\\M' AND prosrc ~* '(class_bookings|attendance_records|class_pass|kiosk|check_in)' ORDER BY 1")).map((r) => r.proname),
     ['acknowledge_retention_review_evidence', 'approve_maya_check_in_draft', 'automation_condition_holds', 'automation_date_candidates', 'automation_event_subject', 'begin_hon_turn_0284', 'claire_kpi_count', 'maya_check_in_view', 'maya_renewal_facts', 'read_maya_at_risk_students', 'read_retention_review_signals', 'read_school_contact_card', 'read_school_health_score', 'record_retention_attention_alert',
-      'school_report_periods']);
+      'school_merge_values', 'school_report_periods']);
   assert.equal((await sql("SELECT count(*)::int n FROM pg_proc WHERE pronamespace='hon'::regnamespace AND prosrc ~* '\\mmemberships\\M' AND prosrc ~* '(INSERT\\s+INTO|UPDATE)\\s+(hon\\.)?(class_bookings|attendance_records|class_pass\\w*|kiosk\\w*|check_in\\w*)'"))[0].n, 0);
   assert.equal((await sql("SELECT count(*)::int n FROM pg_views WHERE definition ~* '\\mmemberships\\M'"))[0].n, 0);
   const apiRoot = new URL('../../../apps/api/src/', import.meta.url);

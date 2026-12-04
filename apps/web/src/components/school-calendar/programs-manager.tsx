@@ -9,8 +9,8 @@ import { agesText, settingsText, type SettingsKey } from './settings-copy';
 import styles from './school-calendar.module.css';
 
 /**
- * Calendar settings → Programs: add a program, change its name, description and ages, archive it and restore it, right in the
- * tab. Every change is a protected command; the page decides nothing on its own and reads the list again after each answer.
+ * Calendar settings → Programs: add a program, change its name, description and ages, move it up or down, archive it and restore
+ * it, right in the tab. Every program list and picker follows the order set here. Every change is a protected command; the page decides nothing on its own and reads the list again after each answer.
  */
 type T = (key: SettingsKey, vars?: Record<string, string | number>) => string;
 export type ProgramsRead = Readonly<{ state: 'LOADING' | 'DENIED' | 'UNAVAILABLE' } | { state: 'READY'; programs: readonly ManagedProgram[] }>;
@@ -44,6 +44,14 @@ export function programInput(d: ProgramDraft): UpdateProgramInput | null {
     || (min !== null && max !== null && max < min) || d.version === null) return null;
   return { expectedVersion: d.version, name, description: description || null, minimumAgeMonths: min, maximumAgeMonths: max };
 }
+/** The active programs with the one at index moved one place up (-1) or down (1); null when it cannot move that way. */
+export function movedProgramOrder(active: readonly ManagedProgram[], index: number, by: -1 | 1): ManagedProgram[] | null {
+  const to = index + by;
+  if (index < 0 || index >= active.length || to < 0 || to >= active.length) return null;
+  const order = [...active], [g] = order.splice(index, 1);
+  order.splice(to, 0, g as ManagedProgram);
+  return order;
+}
 const yearsOrNull = (months: number | null) => months === null ? null : Math.floor(months / 12);
 
 export type ProgramsViewProps = Readonly<{
@@ -53,6 +61,8 @@ export type ProgramsViewProps = Readonly<{
   onSave?: ((d: ProgramDraft) => Promise<boolean>) | undefined;
   onArchive?: ((p: ManagedProgram) => Promise<boolean>) | undefined;
   onRestore?: ((p: ManagedProgram) => Promise<boolean>) | undefined;
+  /** The active programs in their new order. */
+  onMove?: ((order: readonly ManagedProgram[]) => Promise<boolean>) | undefined;
   /** Tests open a form or the archive question without clicking. */
   initialDraft?: ProgramDraft | null; initialArchiving?: ManagedProgram | null; initialAdding?: boolean;
 }>;
@@ -96,7 +106,8 @@ export function ProgramsView(p: ProgramsViewProps): React.ReactElement {
       <button type="button" className={styles.secondary} disabled={p.busy} onClick={() => { setDraft(null); setInvalid(false); }}>{t('progCancel')}</button>
     </div>
   </form>;
-  const row = (g: ManagedProgram) => {
+  const move = (index: number, by: -1 | 1) => { const order = movedProgramOrder(active, index, by); if (order) void p.onMove?.(order); };
+  const row = (g: ManagedProgram, index: number) => {
     if (draft?.programId === g.programId) return <li key={g.programId} className={styles.settingsRow} data-testid="program">{editForm(draft)}</li>;
     const ages = agesText(t, yearsOrNull(g.minimumAgeMonths), yearsOrNull(g.maximumAgeMonths));
     const calendars = shared(g.programId).map((c) => `${c.name}: ${t('upcoming', { n: c.upcomingCount ?? 0 })}`).join(' · ');
@@ -109,6 +120,12 @@ export function ProgramsView(p: ProgramsViewProps): React.ReactElement {
         {isArchived
           ? <button type="button" className={styles.secondary} disabled={p.busy} onClick={() => void p.onRestore?.(g)} aria-label={`${t('progRestore')}: ${g.name}`}>{t('progRestore')}</button>
           : <>
+            {active.length > 1 ? <>
+              <button type="button" className={styles.secondary} disabled={p.busy || draft !== null || index === 0} onClick={() => move(index, -1)}
+                aria-label={`${t('progMoveUp')}: ${g.name}`} title={t('progMoveUp')}>↑</button>
+              <button type="button" className={styles.secondary} disabled={p.busy || draft !== null || index === active.length - 1} onClick={() => move(index, 1)}
+                aria-label={`${t('progMoveDown')}: ${g.name}`} title={t('progMoveDown')}>↓</button>
+            </> : null}
             <button type="button" className={styles.secondary} disabled={p.busy || draft !== null} onClick={() => { setDraft(programDraftOf(g)); setInvalid(false); setAdding(false); }}
               aria-label={`${t('progEdit')}: ${g.name}`}>{t('progEdit')}</button>
             <button type="button" className={styles.secondary} disabled={p.busy} onClick={() => setArchiving(g)} aria-label={`${t('progArchive')}: ${g.name}`}>{t('progArchive')}</button>
@@ -124,7 +141,7 @@ export function ProgramsView(p: ProgramsViewProps): React.ReactElement {
         <button type="button" className={styles.primary} disabled={p.busy} onClick={() => { const g = archiving; void p.onArchive?.(g).then(() => setArchiving(null)); }}>{t('progArchiveYes')}</button>
         <button type="button" className={styles.secondary} disabled={p.busy} onClick={() => setArchiving(null)}>{t('progKeep')}</button>
       </div></div> : null}
-    {active.length ? <ul className={styles.settingsList}>{active.map(row)}</ul> : <p className={styles.notice}>{t('programsNone')}</p>}
+    {active.length ? <ul className={styles.settingsList}>{active.map((g, i) => row(g, i))}</ul> : <p className={styles.notice}>{t('programsNone')}</p>}
     {adding ? <form className={styles.settingsForm} onSubmit={submitNew} data-testid="program-add-form" aria-label={t('progAdd')}>
       <label className={styles.field} data-wide="true">{t('progName')}<input value={newName} maxLength={140} required autoComplete="off" disabled={p.busy} onChange={(e) => setNewName(e.target.value)}/></label>
       {invalid && draft === null ? <p className={styles.meta} role="alert">{t('progCheck')}</p> : null}
@@ -135,7 +152,7 @@ export function ProgramsView(p: ProgramsViewProps): React.ReactElement {
       : <div><button type="button" className={styles.primary} disabled={p.busy} onClick={() => { setAdding(true); setDraft(null); setInvalid(false); }}>{t('progAdd')}</button></div>}
     {archived.length ? <>
       <h3 className={styles.meta}>{t('progArchivedTitle')}</h3>
-      <ul className={styles.settingsList} data-testid="programs-archived">{archived.map(row)}</ul></> : null}
+      <ul className={styles.settingsList} data-testid="programs-archived">{archived.map((g, i) => row(g, i))}</ul></> : null}
   </div>;
 }
 
@@ -186,6 +203,8 @@ export function ProgramsManager({ language, scope, settings, onChanged, api = pr
       onSave={(d) => { const input = programInput(d); if (!input || !d.programId) return Promise.resolve(false); const programId = d.programId;
         return run((key, signal, owned) => api.update(scope, programId, input, key, signal, owned), (r) => t('progSaved', { name: r.name })); }}
       onArchive={(g) => run((key, signal, owned) => api.archive(scope, g.programId, g.version, key, signal, owned), (r) => t('progArchived', { name: r.name }))}
-      onRestore={(g) => run((key, signal, owned) => api.restore(scope, g.programId, g.version, key, signal, owned), (r) => t('progRestored', { name: r.name }))}/>
+      onRestore={(g) => run((key, signal, owned) => api.restore(scope, g.programId, g.version, key, signal, owned), (r) => t('progRestored', { name: r.name }))}
+      onMove={(order) => run((key, signal, owned) => api.reorder(scope, order.map((g) => ({ programId: g.programId, expectedVersion: g.version })), key, signal, owned),
+        () => t('progMoved'))}/>
   </div>;
 }

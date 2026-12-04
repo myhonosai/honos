@@ -1,6 +1,6 @@
 /** School texting number wording (en / ko / es). Labels only; nothing here is authority or an outcome. */
 const en = {
-  title: "Your school's texting number", refresh: 'Check again',
+  title: "Your school's texting number", refresh: 'Refresh',
   intro: 'Pick a local number for texts between your school and families. HON buys it on your school\'s own Twilio account after HON reviews the order. Your school pays only for the number. Texting is included.',
   waiting: 'Checking your school…', noSchool: 'Choose a school first.', concealed: 'Hidden while you were away. It shows again once your school is checked.',
   loading: 'Reading your number orders…', denied: 'Only the school owner can choose the school number. Ask the owner.', unavailable: 'Your number orders could not be loaded.',
@@ -31,7 +31,7 @@ const en = {
 };
 export type NumberKey = keyof typeof en;
 const ko: Record<NumberKey, string> = {
-  title: '학교 문자 번호', refresh: '다시 확인',
+  title: '학교 문자 번호', refresh: '새로 고침',
   intro: '학교와 가족 사이의 문자에 쓸 지역 번호를 고르세요. HON이 주문을 검토한 뒤 학교 자체 Twilio 계정으로 번호를 구매합니다. 학교는 번호 비용만 내며 문자는 포함되어 있습니다.',
   waiting: '학교를 확인하는 중…', noSchool: '먼저 학교를 선택하세요.', concealed: '자리를 비운 동안 숨겨졌습니다. 학교 확인 후 다시 표시됩니다.',
   loading: '번호 주문을 읽는 중…', denied: '학교 번호는 학교 소유자만 고를 수 있습니다. 소유자에게 요청하세요.', unavailable: '번호 주문을 불러오지 못했습니다.',
@@ -61,7 +61,7 @@ const ko: Record<NumberKey, string> = {
   e_SESSION: '세션이 끝났습니다. 다시 로그인하세요.', tryAgain: '다시 시도',
 };
 const es: Record<NumberKey, string> = {
-  title: 'El número de textos de su escuela', refresh: 'Volver a comprobar',
+  title: 'El número de textos de su escuela', refresh: 'Actualizar',
   intro: 'Elija un número local para los textos entre su escuela y las familias. HON lo compra en la cuenta de Twilio de su escuela después de revisar el pedido. Su escuela paga solo el número. Los textos están incluidos.',
   waiting: 'Comprobando su escuela…', noSchool: 'Primero elija una escuela.', concealed: 'Oculto mientras no estaba. Se muestra de nuevo cuando se comprueba su escuela.',
   loading: 'Leyendo sus pedidos de número…', denied: 'Solo el dueño de la escuela puede elegir el número. Pídaselo al dueño.', unavailable: 'No se pudieron cargar sus pedidos de número.',

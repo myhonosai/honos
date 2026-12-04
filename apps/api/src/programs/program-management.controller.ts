@@ -1,11 +1,11 @@
 import { Body, Controller, ForbiddenException, Get, Headers, HttpCode, HttpStatus, Param, ParseUUIDPipe, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { Response } from 'express';
-import { validateProgramVersionInput, validateUpdateProgramInput, type CommandContext } from '@hon/contracts';
+import { validateProgramVersionInput, validateReorderProgramsInput, validateUpdateProgramInput, type CommandContext } from '@hon/contracts';
 import { HonIdentityGuard } from '../foundation/hon-identity.guard.js';
 import type { HonRequest } from '../foundation/hon-identity.service.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
-import { ProgramArchiveGuard, ProgramRestoreGuard, ProgramUpdateGuard } from './program-human-ui.guard.js';
+import { ProgramArchiveGuard, ProgramReorderGuard, ProgramRestoreGuard, ProgramUpdateGuard } from './program-human-ui.guard.js';
 import { ProgramManagementService } from './program-management.service.js';
 
 /** Calendar settings → Programs. Every route needs program.manage at the school in the path; nothing else grants it. */
@@ -24,6 +24,17 @@ export class ProgramManagementController {
     response.setHeader('Cache-Control', 'private, no-store');
     const context = await this.context(request, organizationId, schoolId, randomUUID());
     return { data: await this.programs.list(context), meta: { requestId: context.requestId } };
+  }
+
+  /** The school's active programs in their new order; every program list and picker follows it. */
+  @Post('reorder') @HttpCode(HttpStatus.OK) @UseGuards(ProgramReorderGuard)
+  async reorder(
+    @Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Headers('idempotency-key') key: string, @Body() body: unknown, @Req() request: HonRequest,
+  ) {
+    const context = await this.context(request, organizationId, schoolId, key);
+    const result = await this.programs.reorder(context, validateReorderProgramsInput(body));
+    return { data: result.list, meta: { requestId: context.requestId, correlationId: context.correlationId, replayed: result.replayed } };
   }
 
   @Post(':programId/update') @HttpCode(HttpStatus.OK) @UseGuards(ProgramUpdateGuard)

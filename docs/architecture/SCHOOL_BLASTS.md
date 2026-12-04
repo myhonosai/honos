@@ -14,7 +14,8 @@ texts stay plain SMS (no MMS).
 Marketing > Blasts (`/staff/marketing/blasts`):
 
 1. **Write.** A name, the channel (email or text), an email subject, and the body. Body limits: email up to 3,500 characters and text up to 1,000 characters.
-   Merge tags (closed list): `{{first_name}}`, `{{last_name}}`, `{{school_name}}`, `{{staff_name}}`. Anything else in
+   Merge tags (closed list): `{{first_name}}`, `{{last_name}}`, `{{school_name}}`, `{{staff_name}}`, and since 0732
+   `{{child_name}}`, `{{belt}}`, `{{next_class}}`, `{{plan_name}}` (filled per recipient; docs/architecture/SCHOOL_MERGE_TAGS.md). Anything else in
    `{{ }}` is refused when saving. An empty first name renders as "there" and an empty last name as nothing. `staff_name` is the display name of
    the person who sends the blast.
 2. **Choose who gets it.** One to five groups, `ACTIVE_STUDENTS`, `PROSPECTS` (open leads), `TRIAL` (open leads with a

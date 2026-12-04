@@ -30,7 +30,29 @@
       "allowBackup": false,
       "predictiveBackGestureEnabled": false
     },
-    "plugins": ["expo-secure-store", "expo-web-browser"],
+    "plugins": [
+      "expo-secure-store",
+      "expo-web-browser",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "HON Staff uses the microphone only while voice chat is on, to hear your question for HON or an AI agent.",
+          "speechRecognitionPermission": "HON Staff turns your spoken question into text.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.as"
+          ]
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "HON Staff uses the microphone only while voice chat is on, to hear your question for HON or an AI agent.",
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
+        }
+      ]
+    ],
     "extra": {
       "eas": {
         "projectId": "5f45e2f0-f76d-43b9-a8f2-d67cdf4ba9a6"
