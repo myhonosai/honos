@@ -10,7 +10,7 @@ import { useLocale } from '../localization/provider';
 import { conversationsCopy, type ConversationsCopy } from './copy';
 import { ContactMessageHistory } from '../contact-history/contact-history';
 import {
-  ConversationsAccessError, ConversationsRefusal, commandAttempt, loadConversation, loadConversations, markConversationRead, replyConversation,
+  ConversationsAccessError, ConversationsRefusal, commandAttempt, linkConversation, loadConversation, loadConversations, markConversationRead, replyConversation,
   updateConversation, type ConversationsScope,
 } from './http';
 import s from '../comms-kit/comms.module.css';
@@ -51,6 +51,15 @@ function message(problem: unknown, copy: ConversationsCopy): string {
   if (problem instanceof ConversationsAccessError) return problem.reason === 'SESSION' ? copy.sessionEnded : copy.denied;
   if (problem instanceof ConversationsRefusal) return copy.refusal[problem.code] ?? copy.unavailable;
   return copy.unavailable;
+}
+/**
+ * Whether staff can reply here. Texts: a linked person who agreed to texts and an active school number. A website chat
+ * (0733): the reply only shows in the visitor's own chat window, so it needs no link or consent, only the chat still on.
+ */
+export function canReplyTo(open: ConversationDetail | null): boolean {
+  if (!open?.canManage) return false;
+  if (open.conversation.channel === 'WEB_CHAT') return Boolean(open.contact.visitor?.chatOn);
+  return open.conversation.channel === 'SMS' && Boolean(open.contact.person) && open.contact.person?.smsConsent === 'OPTED_IN' && open.contact.schoolCanText;
 }
 export function parseTags(text: string): string[] | null {
   const tags = text.split(',').map(t => t.trim()).filter(Boolean);
@@ -188,7 +197,7 @@ export function StaffConversations(): React.ReactElement {
     const c = open.conversation;
     attempt.current = commandAttempt(`reply:${c.conversationId}:${c.version}:${text}`, attempt.current, () => crypto.randomUUID());
     const key = attempt.current.key;
-    const result = await command(scope => replyConversation(scope, c.conversationId, c.version, text, key), copy.queued, c.conversationId);
+    const result = await command(scope => replyConversation(scope, c.conversationId, c.version, text, key), c.channel === 'WEB_CHAT' ? copy.webChatSent : copy.queued, c.conversationId);
     if (result === true) { attempt.current = null; setText(''); }
     else if (result instanceof ConversationsRefusal) attempt.current = null;
     else if (!(result instanceof ConversationsAccessError)) setError(copy.unknownSend);
@@ -200,6 +209,14 @@ export function StaffConversations(): React.ReactElement {
     const result = await command(scope => updateConversation(scope, c.conversationId, c.version, body, key), done, c.conversationId);
     if (result === true || result instanceof ConversationsRefusal) updateAttempt.current = null;
     else if (!(result instanceof ConversationsAccessError)) setError(copy.unknownUpdate);
+  }
+  async function link(c: ConversationRow, personId: string, leadId: string | null) {
+    const fingerprint = `link:${c.conversationId}:${c.version}:${personId}:${leadId}`;
+    updateAttempt.current = commandAttempt(fingerprint, updateAttempt.current, () => crypto.randomUUID());
+    const key = updateAttempt.current.key;
+    const result = await command(scope => linkConversation(scope, c.conversationId, c.version, personId, leadId, key), copy.linked, c.conversationId);
+    if (result === true || result instanceof ConversationsRefusal) updateAttempt.current = null;
+    else if (!(result instanceof ConversationsAccessError)) setError(copy.unknownLink);
   }
   /** Filters apply at once; typing in search waits a moment so each keystroke is not a request. */
   function filter(next: Filters, wait = 0) {
@@ -228,7 +245,9 @@ export function StaffConversations(): React.ReactElement {
   if (!selection) return <p role="status">{copy.chooseSchool}</p>;
   const canManage = Boolean(open?.canManage);
   const consent = open?.contact.person?.smsConsent;
-  const canReply = Boolean(open && canManage && open.conversation.channel === 'SMS' && open.contact.person && consent === 'OPTED_IN' && open.contact.schoolCanText);
+  const canReply = canReplyTo(open);
+  const webChat = open?.conversation.channel === 'WEB_CHAT';
+  const visitor = open?.contact.visitor;
   const tags = parseTags(tagText);
   const parts = smsSegments(text).segments;
   const socialRows = socialRead.state === 'OK' ? socialRead.rows : [];
@@ -294,7 +313,7 @@ export function StaffConversations(): React.ReactElement {
       : open ? <section className={s.thread} aria-label={copy.thread(name(open.conversation, copy))}>
         <header className={s.threadHead}>
           <div className={s.actions}><button type="button" className={`${s.ghost} ${s.back}`} onClick={() => pick(null)}>{copy.back}</button>
-            <div><h2>{name(open.conversation, copy)}</h2><p>{open.conversation.contactAddress}</p></div></div>
+            <div><h2>{name(open.conversation, copy)}</h2><p>{webChat ? social.chWebChat : open.conversation.contactAddress}</p></div></div>
           <div className={s.actions}>
             {open.conversation.unread > 0 && open.messages.length > 0 && <button type="button" className={s.button} disabled={acting}
               onClick={() => void command(scope => markConversationRead(scope, open.conversation.conversationId, open.messages.at(-1)!.messageId), copy.markedRead, open.conversation.conversationId)}>
@@ -320,21 +339,35 @@ export function StaffConversations(): React.ReactElement {
           <textarea id="conversation-reply" className={s.field} rows={3} value={text} maxLength={CONVERSATION_LIMITS.bodyMax + 1} onChange={e => setText(e.target.value)} disabled={acting}
             aria-describedby="conversation-reply-hint" />
           <div className={s.composerBar}>
-            <span id="conversation-reply-hint" className={s.composerTools}>{copy.counter(text.length, CONVERSATION_LIMITS.bodyMax)}{parts > 1 ? ` · ${copy.segments(parts)}` : ''}</span>
+            <span id="conversation-reply-hint" className={s.composerTools}>{copy.counter(text.length, CONVERSATION_LIMITS.bodyMax)}{webChat ? ` · ${copy.webChatHint}` : parts > 1 ? ` · ${copy.segments(parts)}` : ''}</span>
             <button type="submit" className={s.primary} disabled={acting || !conversationBodyOk(text)}>{acting ? copy.sending : copy.send}</button>
           </div>
-        </form> : <p className={`${s.composer} ${s.muted}`}>{copy.cannotReply}</p>}
+        </form> : <p className={`${s.composer} ${s.muted}`}>{webChat ? copy.webChatOff : copy.cannotReply}</p>}
       </section> : <section className={s.thread}><p className={s.empty}>{copy.pickConversation}</p></section>}
       {open && side && <aside className={s.side} aria-label={copy.contact}>
         <h3>{copy.contact}</h3>
         <dl className={s.facts}>
           <div><dt>{copy.person}</dt><dd>{open.contact.person ? `${open.contact.person.givenName} ${open.contact.person.familyName}` : open.contact.peopleWithNumber > 1 ? copy.twoPeople(open.contact.peopleWithNumber) : copy.noPerson}</dd></div>
-          {open.contact.person && <div><dt>{copy.consent}</dt><dd><span className={s.badge} data-tone={consent === 'OPTED_IN' ? 'ok' : consent === 'OPTED_OUT' ? 'bad' : 'warn'}>
+          {open.contact.person && !webChat && <div><dt>{copy.consent}</dt><dd><span className={s.badge} data-tone={consent === 'OPTED_IN' ? 'ok' : consent === 'OPTED_OUT' ? 'bad' : 'warn'}>
             {consent === 'OPTED_IN' ? copy.consentIn : consent === 'OPTED_OUT' ? copy.consentOut : copy.consentNone}</span></dd></div>}
           <div><dt>{copy.lead}</dt><dd>{open.contact.lead ? `${open.contact.lead.pipeline} · ${open.contact.lead.stage}` : copy.noLead}</dd></div>
           <div><dt>{copy.appointment}</dt><dd>{open.contact.nextAppointment ? `${open.contact.nextAppointment.type} · ${date(open.contact.nextAppointment.startsAt)}` : copy.noAppointment}</dd></div>
         </dl>
-        {!open.contact.schoolCanText && <p className={s.muted}>{copy.noSender}</p>}
+        {visitor && <section className={s.stack} data-web-chat-visitor="">
+          <h4>{copy.visitor}</h4>
+          <dl className={s.facts}>
+            <div><dt>{copy.person}</dt><dd>{visitor.name}</dd></div>
+            <div><dt>{copy.visitorEmail}</dt><dd>{visitor.email ?? copy.notGiven}</dd></div>
+            <div><dt>{copy.visitorPhone}</dt><dd>{visitor.phone ?? copy.notGiven}</dd></div>
+          </dl>
+          <p className={s.muted}>{copy.visitorNote}</p>
+          {visitor.possibleMatch && <div data-possible-match="">
+            <p>{copy.possibleMatch(visitor.possibleMatch.name ?? copy.unknownContact, visitor.possibleMatch.matchedBy)}</p>
+            {canManage && <p className={s.actions}><button type="button" className={s.button} disabled={acting}
+              onClick={() => void link(open.conversation, visitor.possibleMatch!.personId, visitor.possibleMatch!.leadId)}>{copy.linkMatch}</button></p>}
+          </div>}
+        </section>}
+        {!open.contact.schoolCanText && !webChat && <p className={s.muted}>{copy.noSender}</p>}
         <p className={s.actions}><a className={s.button} href="/staff/people">{copy.openPeople}</a> <a className={s.ghost} href="/staff/crm">{copy.openLeads}</a></p>
         {canManage && <form className={s.stack} onSubmit={e => { e.preventDefault(); if (tags) void change(open.conversation, { tags }, copy.tagsSaved); }}>
           <label htmlFor="conversation-tags" className={s.label}>{copy.tags}

@@ -31,7 +31,7 @@ export const AUTOMATION_AI_PURPOSES = ['INTRODUCTION', 'CHECK_IN', 'TRIAL_REMIND
 export const AUTOMATION_AUDIENCE_GROUPS = ['ACTIVE_STUDENTS', 'ALL_CONTACTS', 'PROSPECTS', 'TRIAL', 'FORMER_STUDENTS'] as const;
 export const AUTOMATION_STAFF_TARGETS = ['SCHOOL_OWNERS', 'LEAD_ASSIGNEE'] as const;
 export const AUTOMATION_TOOL_CHANGES = ['CREATED', 'UPDATED', 'ARCHIVED', 'RESTORED'] as const;
-export const AUTOMATION_MERGE_FIELDS = ['first_name', 'school_name', 'program_name', 'trial_time', 'booking_link', 'staff_name'] as const;
+export const AUTOMATION_MERGE_FIELDS = ['first_name', 'school_name', 'program_name', 'trial_time', 'booking_link', 'staff_name', 'child_name', 'belt', 'next_class', 'plan_name'] as const;
 export const AUTOMATION_STATUSES = ['DRAFT', 'ACTIVE', 'PAUSED', 'ARCHIVED'] as const;
 export const AUTOMATION_SOURCES = ['HUMAN_UI', 'HON_ASSIST', 'AI_AGENT'] as const;
 

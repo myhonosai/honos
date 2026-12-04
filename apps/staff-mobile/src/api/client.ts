@@ -8,6 +8,9 @@ import { QUESTION_MAX, verifyConversation, verifyMyAgents, verifyTurnReceipt, ty
 import type { HonConversationSummary, HonTurnReceipt } from '@hon/contracts/hon-conversation';
 import type { TeachingCurriculumOption, TeachingInvocationView } from '@hon/contracts/teaching-assistant';
 import { kaiRequest, verifyKaiCurricula, verifyKaiDraft } from './kai';
+import {
+  isAgentSpeechAgent, validateAgentSpeechInput, verifyAgentSpeechClip, verifyAgentSpeechStatus, type AgentSpeechAgent, type AgentSpeechClip, type AgentSpeechStatus,
+} from '@hon/contracts/agent-speech';
 import { validateSchoolContactQuery, verifySchoolContactList, type SchoolContactRow } from '@hon/contracts/school-contacts';
 import { verifySchoolContactCard, type SchoolContactCard } from '@hon/contracts/school-contact-card';
 import {
@@ -56,6 +59,14 @@ export const REPLY_BLOCKS = ['CONVERSATION_NOT_LINKED', 'CONVERSATION_ADDRESS_MI
 export type ReplyBlock = typeof REPLY_BLOCKS[number];
 export type TextReply = { ok: true; data: ConversationReplyReceipt } | { ok: false; state: StaffCommandFailure } | { ok: false; state: 'blocked'; reason: ReplyBlock };
 
+/** Voice chat (0652): whether this agent's own voice reads answers now, and one clip. */
+export type AgentVoiceStatus = AgentSpeechStatus;
+/**
+ * One spoken answer. `busy`: a voice limit was reached, the phone's voice reads for a while. `off`: the agent's voice is
+ * not available (not included, paused, not set up, or not this person's agent). `failed`: anything else; the phone reads it.
+ */
+export type AgentSpeech = { ok: true; data: AgentSpeechClip } | { ok: false; state: 'signed-out' | 'busy' | 'off' | 'failed' };
+
 export interface StaffApi {
   whereIWork(): Promise<WhereIWork>;
   /** S1 Today: today's classes at the school (schedule.session.read, re-decided by the server). */
@@ -98,6 +109,10 @@ export interface StaffApi {
   kaiRetry(school: StaffSchool, id: string): Promise<StaffCommand<TeachingInvocationView>>;
   /** Save an approved draft to the Teaching studio. */
   kaiSave(school: StaffSchool, id: string): Promise<StaffCommand<TeachingInvocationView>>;
+  /** Voice chat: whether this agent's own voice is on for the person at this school (the agent's switch, re-decided by the server). */
+  agentVoice(school: StaffSchool, agent: AgentSpeechAgent): Promise<StaffRead<AgentVoiceStatus>>;
+  /** One clip of the agent reading these words. A fresh key per answer; a lost request is never sent again. */
+  agentSpeak(school: StaffSchool, agent: AgentSpeechAgent, text: string, key: string): Promise<AgentSpeech>;
 }
 
 export interface StaffApiOptions {
@@ -292,6 +307,28 @@ export function createStaffApi(options: StaffApiOptions): StaffApi {
     kaiSave(school, id) {
       if (!isUuid(id)) return Promise.resolve({ ok: false as const, state: 'rejected' as const });
       return post(`${KAI}/${id.toLowerCase()}/save-approved`, 'teaching-assistant', id.toLowerCase(), {}, body => verifyKaiDraft(body, { schoolId: school.schoolId, id }));
+    },
+
+    agentVoice(school, agent) {
+      if (!isAgentSpeechAgent(agent)) return Promise.resolve({ ok: false as const, state: 'unavailable' as const });
+      return get(`${schoolPath(school)}/agents/${agent}/speech`, body => verifyAgentSpeechStatus(envelopeData(body)));
+    },
+
+    async agentSpeak(school, agent, text, key) {
+      let input;
+      try { input = validateAgentSpeechInput({ text }); } catch { return { ok: false, state: 'failed' }; }
+      if (!isAgentSpeechAgent(agent) || !isUuid(key)) return { ok: false, state: 'failed' };
+      const answer = await send('POST', `${schoolPath(school)}/agents/${agent}/speech`, {
+        headers: { 'X-HON-Human-Command': 'agent.speech.speak', 'Idempotency-Key': key }, body: input,
+      });
+      if (answer.kind === 'signed-out') return { ok: false, state: 'signed-out' };
+      if (answer.kind !== 'answer') return { ok: false, state: 'failed' };
+      const { status } = answer;
+      if (status === 401) return { ok: false, state: 'signed-out' };
+      if (status === 429) return { ok: false, state: 'busy' };
+      if (status === 403 || status === 503) return { ok: false, state: 'off' };
+      if (status < 200 || status > 299) return { ok: false, state: 'failed' };
+      try { return { ok: true, data: verifyAgentSpeechClip(envelopeData(answer.body)) }; } catch { return { ok: false, state: 'failed' }; }
     },
 
     findContacts(school, search) {

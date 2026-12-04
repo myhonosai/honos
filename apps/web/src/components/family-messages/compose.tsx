@@ -1,9 +1,10 @@
 'use client';
 import React, { useEffect, useRef, useState, type FormEvent } from 'react';
 import { PersonRecordError, peopleApi, type PersonSummary } from '../people/http';
-import { COMPOSE_MAX, COMPOSE_SUBJECT_MAX, ComposeRefusal, composeOk, createDraft, queueDraft, type ComposeChannel, type ComposeDraft, type ComposeScope } from './compose-http';
+import { COMPOSE_MAX, COMPOSE_SUBJECT_MAX, ComposeRefusal, composeOk, createDraft, loadContactMergeValues, queueDraft, type ComposeChannel, type ComposeDraft, type ComposeScope } from './compose-http';
 import s from '../comms-kit/comms.module.css';
-import { MERGE_TAGS, fillMergeTags, insertAt, mergeTagsIn, unknownMergeTags } from '../comms-kit/merge-tags';
+import { CONTACT_TAG_KEYS, MERGE_TAGS, emptyContactTags, fillMergeTags, insertAt, mergeTagsIn, unknownMergeTags } from '../comms-kit/merge-tags';
+import type { SchoolContactMergeValues } from '@hon/contracts';
 import { smsSegments } from '../comms-kit/sms-segments';
 import { initials } from '../comms-kit/initials';
 import { InsertLinks } from '../comms-kit/insert-links';
@@ -11,6 +12,8 @@ import { insertLink } from '../school-blasts/format';
 
 type Step = Readonly<{ kind: 'create'; key: string } | { kind: 'queue'; draft: ComposeDraft; key: string }>;
 type Outcome = 'QUEUED' | 'CONSENT' | 'ACCESS' | 'INVALID' | 'CONFLICT' | 'NOT_DRAFT' | 'UNCERTAIN';
+/** MT2: the picked contact's merge tag values, read only once the message uses one of those tags. */
+type ContactValues = Readonly<{ personId: string; state: 'LOADING' | 'FAILED' } | { personId: string; state: 'READY'; values: SchoolContactMergeValues }>;
 type Search = Readonly<{ state: 'IDLE' | 'LOADING' | 'DENIED' | 'UNAVAILABLE' } | { state: 'READY'; items: readonly PersonSummary[] }>;
 const CHANNEL: Record<ComposeChannel, string> = { SMS: 'Text', EMAIL: 'Email' };
 const BY: Record<ComposeChannel, string> = { SMS: 'texts', EMAIL: 'emails' };
@@ -38,6 +41,7 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [sentTo, setSentTo] = useState('');
+  const [contactValues, setContactValues] = useState<ContactValues | null>(null);
   const retained = useRef<Step | null>(null);
   // The exact text the retained step sends: a retry never re-fills merge tags, so the same key always carries the same text.
   const retainedText = useRef('');
@@ -54,8 +58,23 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
   const email = channel === 'EMAIL';
   const tagged = email ? `${subject}\n${content}` : content;
   const unknownTags = unknownMergeTags(tagged);
-  const unfillable = mergeTagsIn(tagged, schoolName?.trim() ? ['staff_name'] : ['staff_name', 'school_name']);
-  const fill = (value: string) => person ? fillMergeTags(value, { first_name: person.givenName, last_name: person.familyName, school_name: schoolName ?? '', staff_name: '' }) : value;
+  const valuesFor = person && contactValues?.personId === person.personId && contactValues.state === 'READY' ? contactValues.values : null;
+  // MT2: the contact tags fill only once this contact's values are read; until then (or if the read failed) they are refused, never sent empty.
+  const unfillable = mergeTagsIn(tagged, [...(schoolName?.trim() ? ['staff_name'] as const : ['staff_name', 'school_name'] as const), ...(valuesFor ? [] : CONTACT_TAG_KEYS)]);
+  const usesContactTags = mergeTagsIn(tagged, CONTACT_TAG_KEYS).length > 0;
+  const emptyTags = valuesFor ? emptyContactTags(tagged, valuesFor) : [];
+  const fill = (value: string) => person ? fillMergeTags(value, { first_name: person.givenName, last_name: person.familyName, school_name: schoolName ?? '', staff_name: '', ...(valuesFor ?? {}) }) : value;
+  /** Reads the contact's values the first time the message uses a contact tag (and again after a failed read). */
+  function ensureValues(who: PersonSummary | null, text: string): void {
+    if (!who || mergeTagsIn(text, CONTACT_TAG_KEYS).length === 0) return;
+    if (contactValues?.personId === who.personId && contactValues.state !== 'FAILED') return;
+    const asked = who.personId;
+    setContactValues({ personId: asked, state: 'LOADING' });
+    void loadContactMergeValues(scope, asked).then(values => {
+      if (!mounted.current) return;
+      setContactValues(current => current?.personId !== asked ? current : values ? { personId: asked, state: 'READY', values } : { personId: asked, state: 'FAILED' });
+    });
+  }
   const filled = fill(content);
   const filledSubject = email ? fill(subject).trim() : null;
   const ready = Boolean(person && addressOf(person, channel) && unknownTags.length === 0 && unfillable.length === 0 && composeOk(person.personId, channel, filled, filledSubject));
@@ -84,12 +103,12 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
   function pick(next: PersonSummary): void {
     edit(() => {
       if (searchTimer.current) { clearTimeout(searchTimer.current); searchTimer.current = null; }
-      lookup.current?.abort(); setPerson(next); setSearch({ state: 'IDLE' });
+      lookup.current?.abort(); setPerson(next); setSearch({ state: 'IDLE' }); ensureValues(next, tagged);
     });
   }
   function insertTag(tag: string): void {
     if (!tag) return;
-    edit(() => { const at = box.current?.selectionStart ?? content.length; setContent(insertAt(content, at, tag).text); });
+    edit(() => { const at = box.current?.selectionStart ?? content.length; const next = insertAt(content, at, tag).text; setContent(next); ensureValues(person, email ? `${subject}\n${next}` : next); });
   }
   /** MT1: a video or checkout page link goes where the cursor is, as plain text, the same link blasts use. */
   function insertUrl(url: string): void {
@@ -157,10 +176,10 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
           <span className={s.rowMain}><strong>To: {who}</strong><span className={s.rowSub}>{address ?? (channel === 'SMS' ? 'No mobile number: this contact cannot get texts' : 'No email address')}</span></span>
           <button type="button" className={s.ghost} onClick={() => edit(() => { setPerson(null); setQuery(''); })}>Change</button></div>}
         {email && <label className={s.label}>Subject<input className={s.field} name="composeSubject" value={subject} maxLength={COMPOSE_SUBJECT_MAX} autoComplete="off"
-          placeholder="What this email is about" onChange={event => edit(() => setSubject(event.target.value))} /></label>}
+          placeholder="What this email is about" onChange={event => edit(() => { setSubject(event.target.value); ensureValues(person, `${event.target.value}\n${content}`); })} /></label>}
         {email && subject.trim() === '' && <p className={s.muted}>Add a subject so the email is easy to spot in an inbox.</p>}
         <label className={s.label} htmlFor="compose-content">Message</label>
-        <textarea id="compose-content" ref={box} className={s.field} name="composeContent" rows={6} maxLength={COMPOSE_MAX} value={content} onChange={event => edit(() => setContent(event.target.value))} />
+        <textarea id="compose-content" ref={box} className={s.field} name="composeContent" rows={6} maxLength={COMPOSE_MAX} value={content} onChange={event => edit(() => { setContent(event.target.value); ensureValues(person, email ? `${subject}\n${event.target.value}` : event.target.value); })} />
         <div className={s.composerBar}>
           <span className={s.composerTools}><select aria-label="Insert a merge tag" value="" onChange={event => insertTag(event.target.value)}>
             <option value="">Insert…</option>{ONE_TO_ONE_TAGS.map(tag => <option key={tag.key} value={tag.tag}>{tag.label}</option>)}</select>
@@ -168,7 +187,12 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
         </div>
         <InsertLinks scope={scope} onInsert={insertUrl} disabled={locked} />
         {unknownTags.length > 0 && <p className={s.flash} data-tone="bad" role="alert">{`Not a merge tag: ${unknownTags.join(', ')}. Use Insert to add one.`}</p>}
-        {unfillable.length > 0 && <p className={s.flash} data-tone="bad" role="alert">{`This tag can't be filled in here: ${unfillable.join(', ')}. Remove it or type the words.`}</p>}
+        {unfillable.length > 0 && (person && usesContactTags && contactValues?.personId === person.personId && contactValues.state === 'LOADING'
+          ? <p className={s.muted} role="status">{`Looking up ${person.givenName}’s details for the merge tags…`}</p>
+          : <p className={s.flash} data-tone="bad" role="alert">{person && usesContactTags && contactValues?.personId === person.personId && contactValues.state === 'FAILED'
+            ? `${person.givenName}’s details could not be loaded for ${unfillable.join(', ')}. Edit the message to try again, or remove those tags.`
+            : `This tag can't be filled in here: ${unfillable.join(', ')}. Remove it or type the words.`}</p>)}
+        {emptyTags.length > 0 && person && <p className={s.muted} data-empty-tags="">{`${MERGE_TAGS.filter(tag => emptyTags.includes(tag.key)).map(tag => tag.label).join(', ')} ${emptyTags.length === 1 ? 'is' : 'are'} empty for ${person.givenName}, so ${emptyTags.length === 1 ? 'it is' : 'they are'} left out. Check the preview.`}</p>}
         {person ? <label className={s.check}><input type="checkbox" name="confirmCompose" checked={confirmed} disabled={!ready} onChange={event => { if (!active.current && ready) setConfirmed(event.target.checked); }} />
           {` Send this to ${who} by ${CHANNEL[channel].toLowerCase()}`}</label>
           : <p className={s.muted}>Pick a contact above to send.</p>}

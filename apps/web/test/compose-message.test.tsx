@@ -163,11 +163,46 @@ describe('Texts > Send: composer (TE3a)', () => {
     const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(ok(msg({ content: 'Hi Ana, see you at Sunrise Dojo' })))
       .mockResolvedValueOnce(ok(msg({ lifecycle: 'QUEUED', version: 2 }), 200));
     await findAndPick(ana);
-    expect(all().find(e => e.type === 'select')!.props.children[1].map((o: Element) => o.props.value)).toEqual(['{{first_name}}', '{{last_name}}', '{{school_name}}']);
+    expect(all().find(e => e.type === 'select')!.props.children[1].map((o: Element) => o.props.value)).toEqual(['{{first_name}}', '{{last_name}}', '{{school_name}}', '{{child_name}}', '{{belt}}', '{{next_class}}', '{{plan_name}}']);
     write('Hi {{first_name}}, see you at {{school_name}}');
     expect(text(all().find(e => e.props['aria-label'] === 'Preview'))).toContain('Hi Ana, see you at Sunrise Dojo');
     confirm(); send(); await settle();
     expect(calls(fetcher)[0]!.body.content).toBe('Hi Ana, see you at Sunrise Dojo');
+  });
+
+  it('MT2: reads the contact\'s values once a contact tag is used, fills them, and sends exactly the preview', async () => {
+    const values = { child_name: 'Mia and Leo', belt: 'Yellow', next_class: 'Little Tigers, Tue Dec 9 at 5:30 PM', plan_name: '' };
+    const fetcher = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(ok({ personId: ana.personId, values }, 200))
+      .mockResolvedValueOnce(ok(msg({ content: 'x' })))
+      .mockResolvedValueOnce(ok(msg({ lifecycle: 'QUEUED', version: 2 }), 200));
+    await findAndPick(ana);
+    expect(fetcher).not.toHaveBeenCalled();
+    write('Hi {{first_name}}');
+    expect(fetcher).not.toHaveBeenCalled();
+    write('{{child_name}} ({{belt}}) next: {{next_class}}. Plan: {{plan_name}}');
+    expect(fetcher.mock.calls[0]![0]).toBe(`/api/v1/organizations/${scope.organizationId}/schools/${scope.schoolId}/contacts/${ana.personId}/merge-values`);
+    expect(((fetcher.mock.calls[0]![1] as RequestInit).headers as Record<string, string>)['Idempotency-Key']).toBeUndefined();
+    expect(text(render())).toContain('Looking up Ana’s details');
+    confirm(); send(); await settle();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await settle();
+    expect(text(all().find(e => e.props['aria-label'] === 'Preview'))).toContain('Mia and Leo (Yellow) next: Little Tigers, Tue Dec 9 at 5:30 PM. Plan: ');
+    expect(text(render())).toContain('Plan is empty for Ana, so it is left out.');
+    write('{{child_name}} ({{belt}}) next: {{next_class}}.');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    confirm(); send(); await settle();
+    expect(JSON.parse(String((fetcher.mock.calls[1]![1] as RequestInit).body)).content).toBe('Mia and Leo (Yellow) next: Little Tigers, Tue Dec 9 at 5:30 PM.');
+  });
+
+  it('MT2: refuses the contact tags when their values cannot be read, and tries again on the next edit', async () => {
+    const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(problem(403)).mockResolvedValueOnce(problem(503));
+    await findAndPick(ana); write('Your belt: {{belt}}'); await settle();
+    expect(text(render())).toContain('Ana’s details could not be loaded for {{belt}}');
+    confirm(); send(); await settle();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    write('Your belt: {{belt}}!'); await settle();
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
   it('refuses to send while the text has a tag outside the closed list', async () => {

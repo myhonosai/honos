@@ -86,7 +86,7 @@
 .item { display: grid; gap: 8px; padding-bottom: 10px; border-bottom: 1px solid #1c3349; }
 .templates { display: grid; gap: 10px; margin: 0; padding: 0; border: 0; }
 .templateGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
-.groupLabel { margin: 8px 0 0; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--hon-muted, #9fb3c8); }
+.groupLabel { margin: 8px 0 0; font-size: 0.8rem; font-weight: 700; color: var(--hon-muted, #9fb3c8); }
 .templateCard { position: relative; display: grid; grid-template-rows: auto 1fr; gap: 8px; padding: 10px; border: 1px solid var(--hon-line, #24405a); border-radius: 12px; background: #0d1d2e; cursor: pointer; }
 .templateCard input { position: absolute; top: 18px; left: 18px; z-index: 1; }
 .templateText { display: grid; gap: 4px; align-content: start; }

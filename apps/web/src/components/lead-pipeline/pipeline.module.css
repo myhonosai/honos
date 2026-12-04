@@ -12,7 +12,7 @@
 
 .head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--hon-space-3, 12px); }
 .head h1 { margin: 0; font-family: var(--hon-font-display, inherit); font-size: var(--hon-text-2xl, 30px); line-height: 1.15; }
-.eyebrow { margin: 0 0 2px; color: var(--hon-accent-2, #34d6e8); font-size: var(--hon-text-xs, 12px); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.eyebrow { margin: 0 0 2px; color: var(--hon-accent-2, #34d6e8); font-size: var(--hon-text-xs, 12px); font-weight: 700; }
 .summary { margin: 4px 0 0; color: var(--hon-text-muted, #a9b8d6); font-size: var(--hon-text-sm, 13px); }
 .notice { display: grid; gap: var(--hon-space-2, 8px); margin: 0; padding: var(--hon-space-3, 12px); border: 1px solid var(--hon-border, #24405a); border-radius: var(--hon-radius-md, 12px); background: var(--hon-surface, #0d1a38); color: var(--hon-text-muted, #a9b8d6); }
 .notice p { margin: 0; }
@@ -128,7 +128,7 @@
 
 /* Lead panel */
 .panel { position: sticky; top: var(--hon-space-4, 16px); display: grid; gap: var(--hon-space-4, 16px); padding: var(--hon-space-4, 16px); border: 1px solid var(--hon-border, #24405a); border-radius: var(--hon-radius-md, 12px); background: var(--hon-surface-solid, #0d1a38); }
-.panel h3 { margin: 0 0 var(--hon-space-2, 8px); color: var(--hon-text-muted, #a9b8d6); font-size: var(--hon-text-xs, 12px); letter-spacing: 0.06em; text-transform: uppercase; }
+.panel h3 { margin: 0 0 var(--hon-space-2, 8px); color: var(--hon-text-muted, #a9b8d6); font-size: var(--hon-text-xs, 12px); }
 .panelHead { display: flex; align-items: center; gap: var(--hon-space-3, 12px); }
 .panelHead > div { display: grid; flex: 1; gap: 4px; justify-items: start; min-width: 0; }
 .panelHead h2 { margin: 0; font-size: var(--hon-text-lg, 18px); overflow-wrap: anywhere; }

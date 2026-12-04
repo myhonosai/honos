@@ -24,6 +24,7 @@ const { AiInvocationPlanService } = await import('../../../apps/api/dist/ai/ai-i
 const { SchoolWebsiteService } = await import('../../../apps/api/dist/website/school-website.service.js');
 const { WebsiteAiService } = await import('../../../apps/api/dist/website/website-ai.service.js');
 const { DesignDraftService } = await import('../../../apps/api/dist/creative-studio/design-draft.service.js');
+const { EmailDraftService } = await import('../../../apps/api/dist/school-blasts/email-draft.service.js');
 const { WebsiteProviderRuntimeError } = await import('../../../apps/api/dist/ai/website-provider-runtime.js');
 const contracts = await import('@hon/contracts');
 const { SaasTrialsService } = await import('../../../apps/api/dist/saas-trials/saas-trials.service.js');
@@ -49,6 +50,11 @@ const designFake = { calls: 0 };
 const designs = new DesignDraftService(database, plans, { readiness: () => 'READY', generate: async () => { designFake.calls += 1; fake.calls += 1;
   return { proposal: { options: [{ theme: 'camp', style: 'bold', words: { kicker: 'AGES 5 TO 12', head: 'SUMMER\nCAMP', sub: 'Weekly sessions', details: '', cta: 'Sign up now' }, schedule: null }] }, inputTokens: 700, outputTokens: 300, providerCostMicrounits: 800 }; } });
 const askDesign = (k) => designs.request(ctx(k), { brief: 'Summer camp flyer for kids', size: 'FLYER_LETTER', language: 'en' });
+// 0731: AI emails on the same creative-credit path (owner decision 2026-12-03: 2 credits, same as AI designs).
+const emailFake = { calls: 0 };
+const emails = new EmailDraftService(database, plans, { readiness: () => 'READY', generate: async () => { emailFake.calls += 1; fake.calls += 1;
+  return { proposal: { options: [{ subject: 'Summer camp is open', blocks: [{ kind: 'HEADING', text: 'Summer camp' }, { kind: 'BUTTON', text: 'Sign up' }] }] }, inputTokens: 700, outputTokens: 300, providerCostMicrounits: 700 }; } });
+const askEmail = (k) => emails.request(ctx(k), { brief: 'Summer camp email for families', language: 'en' });
 const admin = new pg.Client(targets.owner);
 const K = () => randomUUID(), iso = (d) => new Date(d).toISOString(), NOW = Date.now(), HOUR = 3600_000;
 const humans = Object.fromEntries(['owner', 'ownerA', 'ownerB', 'ownerU'].map((k) => [k, { id: K(), user: K(), subject: `w670-${k}-${K()}` }]));
@@ -59,7 +65,7 @@ const rows = async (sql, params) => (await admin.query(sql, params)).rows;
 const settle = (p) => p.then((value) => ({ value }), (error) => ({ error }));
 const goodAnswer = { summary: 'A warmer welcome.', edits: [{ op: 'setText', page: 'home', section: 'hero', prop: 'heading', value: 'Welcome to Synthetic Dojo' }] };
 const badAnswer = { summary: 'Off the list.', edits: [{ op: 'setImage', page: 'home', section: 'hero', prop: 'image', value: 'x' }] };
-const RATE = 5, DESIGN_RATE = 2;
+const RATE = 5, DESIGN_RATE = 2, EMAIL_RATE = 2;
 const ctx = (k, patch = {}) => ({ organizationId: S[`org${k}`], schoolId: S[k], principalId: humans[`owner${k}`].id, externalSubject: H(`owner${k}`), principalType: 'HUMAN_USER',
   source: 'HUMAN_UI', requestId: K(), correlationId: K(), idempotencyKey: K(), ...patch });
 const readCtx = (k) => ctx(k, { idempotencyKey: '' });
@@ -158,14 +164,16 @@ try {
     for (const [f, ok] of [['hon.read_school_website_ai_price(text)', true], ['hon.ai_text_creative_reserve(hon.ai_text_proposals,hon.ai_invocation_plans)', false],
       ['hon.ai_text_creative_applies(hon.ai_text_proposals,timestamptz)', false], ['hon.ai_text_creative_settle()', false]])
       assert.equal((await row("SELECT has_function_privilege($1,$2,'EXECUTE') ok", [CHAMPIONS_RUNTIME_ROLE, f])).ok, ok, f);
-    assert.deepEqual(await rows('SELECT kind, operation_code FROM hon.ai_text_creative_billing ORDER BY kind'), [{ kind: 'DESIGN_DRAFT', operation_code: 'design.generate' }, { kind: 'WEBSITE_EDIT', operation_code: 'website.edit' }]);
+    assert.deepEqual(await rows('SELECT kind, operation_code FROM hon.ai_text_creative_billing ORDER BY kind'), [{ kind: 'DESIGN_DRAFT', operation_code: 'design.generate' }, { kind: 'EMAIL_DRAFT', operation_code: 'email.generate' }, { kind: 'WEBSITE_EDIT', operation_code: 'website.edit' }]);
     assert.equal((await row("SELECT has_function_privilege($1,'hon.read_design_draft_price(text)','EXECUTE') ok", [CHAMPIONS_RUNTIME_ROLE])).ok, true);
+    assert.equal((await row("SELECT has_function_privilege($1,'hon.read_email_draft_price(text)','EXECUTE') ok", [CHAMPIONS_RUNTIME_ROLE])).ok, true);
     await assert.rejects(admin.query("UPDATE hon.ai_text_creative_billing SET operation_code='image.generate'"));
   });
 
   await check('W2', 'not priced, program off: every school asks on included AI exactly as in 0550 (credits counted, no reservation), and the price says so', async () => {
     for (const k of ['A', 'U']) assert.deepEqual(await ai.price(readCtx(k)), { paidWith: 'INCLUDED_AI', creditsPerEdit: null, availableCredits: null });
     for (const k of ['A', 'U']) assert.deepEqual(await designs.price(readCtx(k)), { paidWith: 'INCLUDED_AI', creditsPerDesign: null, availableCredits: null });
+    for (const k of ['A', 'U']) assert.deepEqual(await emails.price(readCtx(k)), { paidWith: 'INCLUDED_AI', creditsPerDesign: null, availableCredits: null });
     const before = fake.calls;
     const v = await ask('A');
     assert.equal(v.status, 'RESULT_RECORDED'); assert.equal(fake.calls, before + 1);
@@ -182,7 +190,8 @@ try {
     await assert.rejects(admin.query("SELECT hon.publish_saas_creative_rates($1,$2::jsonb,$3,$4,$5)", [H('owner'), JSON.stringify({ termsReference: 'Fixture', rates: [{ ...base, maxUnitsPerRequest: 2 }] }), K(), K(), K()]));
     await wallet.publishRates(H('owner'), { termsReference: 'Fixture provisional creative rates (not final prices)', rates: [
       { operationCode: 'image.generate', mediaKind: 'IMAGE', displayName: 'AI image', billingUnit: 'IMAGE', creditsPerUnit: 10, maxUnitsPerRequest: 8, costEvidenceId: null }, base,
-      { ...base, operationCode: 'design.generate', displayName: 'AI design', creditsPerUnit: DESIGN_RATE }] }, K());
+      { ...base, operationCode: 'design.generate', displayName: 'AI design', creditsPerUnit: DESIGN_RATE },
+      { ...base, operationCode: 'email.generate', displayName: 'AI email', creditsPerUnit: EMAIL_RATE }] }, K());
     await wallet.setProgram(H('owner'), { action: 'ACTIVATE', expectedVersion: 1, authorizationReference: 'Fixture owner creative authorization (disposable)' }, K());
     const schoolView = await wallet.readSchoolWallet(H('ownerA'), S.A);
     assert(schoolView.rates.rates.some((r) => r.operationCode === 'website.edit' && r.mediaKind === 'WEBSITE'));
@@ -319,6 +328,26 @@ try {
     assert.equal(u.status, 'RESULT_RECORDED'); assert.equal(await linkOf(u.id), undefined);
     assert.equal((await usageOf(u.id))[0].c > 0, true);
     assert.equal((await row('SELECT count(*)::int n FROM hon.saas_creative_reservations WHERE school_id=$1', [S.U])).n, 0);
+  });
+
+  await check('W18', 'AI emails (0731): priced at 2 creative credits on the same path; a school without 2 credits left is blocked with nothing sent; an unpaid school stays on included AI', async () => {
+    const left = await balance('A');
+    assert(left.available < EMAIL_RATE, `fixture balance ${left.available}`);
+    assert.deepEqual(await emails.price(readCtx('A')), { paidWith: 'CREATIVE_CREDITS', creditsPerDesign: EMAIL_RATE, availableCredits: left.available });
+    const calls = emailFake.calls;
+    const blocked = await askEmail('A');
+    assert.deepEqual([blocked.status, blocked.reason], ['BLOCKED', 'CREATIVE_CREDITS_EXHAUSTED']); assert.equal(emailFake.calls, calls);
+    assert.equal(await linkOf(blocked.id), undefined); assert.deepEqual(await usageOf(blocked.id), []); assert.deepEqual(await balance('A'), left);
+    // A paid school with credits pays 2 for an email; reserved before the call and finalized.
+    await wallet.grantCredits(H('owner'), S.A, { kind: 'PROMOTIONAL', credits: EMAIL_RATE, reasonCode: 'PROMOTION', note: 'Fixture credits for one AI email' }, K());
+    const paid = await askEmail('A');
+    assert.equal(paid.status, 'RESULT_RECORDED', JSON.stringify(paid)); assert.equal(emailFake.calls, calls + 1);
+    const r = await linkOf(paid.id);
+    assert.deepEqual([r.status, r.final_credits, r.reserved_credits, r.media_kind, r.operation_code], ['FINALIZED', EMAIL_RATE, EMAIL_RATE, 'WEBSITE', 'email.generate']);
+    assert.deepEqual(await balance('A'), left);
+    assert.deepEqual(await emails.price(readCtx('U')), { paidWith: 'INCLUDED_AI', creditsPerDesign: null, availableCredits: null });
+    const u = await askEmail('U');
+    assert.equal(u.status, 'RESULT_RECORDED'); assert.equal(await linkOf(u.id), undefined);
   });
 
   await check('W16', 'a free-trial school (0683) pays AI website edits from its own 1,500-credit TRIAL lot at the website rate (owner decision 2026-11-24), never from included AI', async () => {

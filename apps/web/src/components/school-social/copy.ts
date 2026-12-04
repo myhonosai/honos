@@ -2,7 +2,7 @@
 const en = {
   title: 'Social accounts', intro: 'Connect your school\'s Facebook Page and Instagram account. Each account has its own switches for posting, the inbox and ads, and every switch starts off.',
   waiting: 'Checking your school…', noSchool: 'Choose a school to manage its social accounts.', concealed: 'Hidden while you were away. It shows again once your school is checked.',
-  loading: 'Reading your accounts…', denied: 'You cannot see this school\'s social accounts. Ask the school owner for access.', unavailable: 'Your accounts could not be loaded.', refresh: 'Check again',
+  loading: 'Reading your accounts…', denied: 'You cannot see this school\'s social accounts. Ask the school owner for access.', unavailable: 'Your accounts could not be loaded.', refresh: 'Refresh',
   notEnabled: 'Connecting social accounts is not turned on for HON OS yet. Nothing has been connected.',
   connectTitle: 'Connect an account', connectHelp: 'You will sign in with Facebook, Instagram or Google on their own page, then come back here.',
   connect_FACEBOOK: 'Connect Facebook Page', connect_INSTAGRAM: 'Connect Instagram account', connect_GOOGLE_BUSINESS: 'Connect Google Business Profile', connecting: 'Opening…',
@@ -29,7 +29,7 @@ export type SocialKey = keyof typeof en;
 const ko: Record<SocialKey, string> = {
   title: '소셜 계정', intro: '도장의 Facebook 페이지와 Instagram 계정을 연결하세요. 계정마다 게시, 받은편지함, 광고 스위치가 따로 있으며 모두 꺼진 상태로 시작합니다.',
   waiting: '도장을 확인하는 중…', noSchool: '소셜 계정을 관리할 도장을 선택하세요.', concealed: '자리를 비운 동안 숨겨졌습니다. 도장 확인 후 다시 표시됩니다.',
-  loading: '계정을 읽는 중…', denied: '이 도장의 소셜 계정을 볼 권한이 없습니다. 도장 소유자에게 요청하세요.', unavailable: '계정을 불러오지 못했습니다.', refresh: '다시 확인',
+  loading: '계정을 읽는 중…', denied: '이 도장의 소셜 계정을 볼 권한이 없습니다. 도장 소유자에게 요청하세요.', unavailable: '계정을 불러오지 못했습니다.', refresh: '새로 고침',
   notEnabled: 'HON OS에서 아직 소셜 계정 연결이 켜져 있지 않습니다. 연결된 것은 없습니다.',
   connectTitle: '계정 연결', connectHelp: 'Facebook, Instagram 또는 Google 페이지에서 로그인한 후 여기로 돌아옵니다.',
   connect_FACEBOOK: 'Facebook 페이지 연결', connect_INSTAGRAM: 'Instagram 계정 연결', connect_GOOGLE_BUSINESS: 'Google 비즈니스 프로필 연결', connecting: '여는 중…',
@@ -55,7 +55,7 @@ const ko: Record<SocialKey, string> = {
 const es: Record<SocialKey, string> = {
   title: 'Cuentas sociales', intro: 'Conecte la página de Facebook y la cuenta de Instagram de su escuela. Cada cuenta tiene sus propios interruptores para publicar, la bandeja de entrada y los anuncios, y todos empiezan apagados.',
   waiting: 'Comprobando su escuela…', noSchool: 'Elija una escuela para gestionar sus cuentas sociales.', concealed: 'Oculto mientras no estaba. Se muestra de nuevo cuando se comprueba su escuela.',
-  loading: 'Leyendo sus cuentas…', denied: 'No puede ver las cuentas sociales de esta escuela. Pida acceso al propietario.', unavailable: 'No se pudieron cargar sus cuentas.', refresh: 'Comprobar de nuevo',
+  loading: 'Leyendo sus cuentas…', denied: 'No puede ver las cuentas sociales de esta escuela. Pida acceso al propietario.', unavailable: 'No se pudieron cargar sus cuentas.', refresh: 'Actualizar',
   notEnabled: 'Conectar cuentas sociales aún no está activado en HON OS. No se ha conectado nada.',
   connectTitle: 'Conectar una cuenta', connectHelp: 'Iniciará sesión en Facebook, Instagram o Google en su propia página y luego volverá aquí.',
   connect_FACEBOOK: 'Conectar página de Facebook', connect_INSTAGRAM: 'Conectar cuenta de Instagram', connect_GOOGLE_BUSINESS: 'Conectar Perfil de Empresa de Google', connecting: 'Abriendo…',

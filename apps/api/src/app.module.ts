@@ -154,13 +154,14 @@ import { BillingImportService } from './migration/billing-import.service.js';
 import { HistoryImportController } from './migration/history-import.controller.js';
 import { HistoryImportService } from './migration/history-import.service.js';
 import { PublishedSchoolWebsiteController, SchoolWebsiteController } from './website/school-website.controller.js';
+import { PublicSiteChatController, PublicSiteChatService } from './website/public-site-chat.js';
 import { SchoolWebsiteService } from './website/school-website.service.js';
 import { SchoolWebsiteAiController } from './website/website-ai.controller.js';
 import { WebsiteAiService } from './website/website-ai.service.js';
 import { WEBSITE_PROVIDER_RUNTIME, OpenRouterWebsiteRuntime } from './ai/website-provider-runtime.js';
 import { MerchAiController } from './commerce/shopify/merch-ai.controller.js';
 import { MerchAiService } from './commerce/shopify/merch-ai.service.js';
-import { COMMERCE_REVIEW_PROVIDER_RUNTIME, COMMERCE_REVIEW_TEXT_PROFILE, MERCH_PROVIDER_RUNTIME, OpenRouterMerchRuntime, RANK_CHART_PROVIDER_RUNTIME, RANK_CHART_TEXT_PROFILE, DESIGN_DRAFT_PROVIDER_RUNTIME, DESIGN_DRAFT_TEXT_PROFILE } from './commerce/shopify/merch-provider-runtime.js';
+import { COMMERCE_REVIEW_PROVIDER_RUNTIME, COMMERCE_REVIEW_TEXT_PROFILE, MERCH_PROVIDER_RUNTIME, OpenRouterMerchRuntime, RANK_CHART_PROVIDER_RUNTIME, RANK_CHART_TEXT_PROFILE, DESIGN_DRAFT_PROVIDER_RUNTIME, DESIGN_DRAFT_TEXT_PROFILE, EMAIL_DRAFT_PROVIDER_RUNTIME, EMAIL_DRAFT_TEXT_PROFILE } from './commerce/shopify/merch-provider-runtime.js';
 import { CommerceReviewController } from './commerce/shopify/commerce-review.controller.js';
 import { CommerceReviewService } from './commerce/shopify/commerce-review.service.js';
 import { AlexPlanController } from './alex-delegation/alex-plan.controller.js';
@@ -217,6 +218,7 @@ import { MembershipStatusReportController } from './reports/membership-status-re
 import { AttendanceReportController, SchoolReportsController, SchoolReportsDashboardController } from './reports/school-reports.controller.js';
 import { SchoolContactsController } from './people/school-contacts.controller.js';
 import { SchoolContactsService } from './people/school-contacts.service.js';
+import { SchoolMergeValuesController, SchoolMergeValuesService } from './people/school-merge-values.controller.js';
 import { SchoolContactAdminController } from './people/school-contact-admin.controller.js';
 import { SchoolContactAdminService } from './people/school-contact-admin.service.js';
 import { PersonMembershipStartController } from './billing/person-membership-start.controller.js';
@@ -380,6 +382,8 @@ import { CreativeDesignPhotoGuard, CreativeDesignSaveGuard, CreativeDesignStatus
 import { CreativeDesignsService } from './creative-studio/creative-designs.service.js';
 import { DesignDraftController, DesignDraftHumanUiGuard } from './creative-studio/design-draft.controller.js';
 import { DesignDraftService } from './creative-studio/design-draft.service.js';
+import { EmailDraftController, EmailDraftHumanUiGuard } from './school-blasts/email-draft.controller.js';
+import { EmailDraftService } from './school-blasts/email-draft.service.js';
 import { CanvaController, CanvaDisconnectGuard, CanvaExportGuard, CanvaFinishGuard, CanvaReadGuard, CanvaSendGuard, CanvaStartGuard } from './creative-studio/canva/canva.controller.js';
 import { CanvaService } from './creative-studio/canva/canva.service.js';
 import { CANVA_APP, canvaAppFromEnvironment } from './creative-studio/canva/canva-adapter.js';
@@ -676,6 +680,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolMessageTemplatesController,
     CreativeDesignsController,
     DesignDraftController,
+    EmailDraftController,
     CanvaController,
     ConversationAiController,
     ConversationAiProgramHqController,
@@ -758,6 +763,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     ChadLeadPlanController,
     MayaCheckInController,
     PublishedSchoolWebsiteController,
+    PublicSiteChatController,
     SchoolOnboardingController,
     SchoolSupportController,
     CustomToolController,
@@ -796,6 +802,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolReportsDashboardController,
     AttendanceReportController,
     SchoolContactsController,
+    SchoolMergeValuesController,
     SchoolContactAdminController,
     PersonMembershipStartController,
     MonthlyGoalPlanController,
@@ -950,6 +957,8 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     CreativeDesignPhotoGuard,
     DesignDraftService,
     DesignDraftHumanUiGuard,
+    EmailDraftService,
+    EmailDraftHumanUiGuard,
     SchoolMessageHistoryReadGuard,
     SchoolTemplatesReadGuard,
     SchoolTemplateSaveGuard,
@@ -1086,6 +1095,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     BillingImportService,
     HistoryImportService,
     SchoolWebsiteService,
+    PublicSiteChatService,
     WebsiteAiService,
     { provide: WEBSITE_PROVIDER_RUNTIME, useFactory: () => new OpenRouterWebsiteRuntime() },
     MerchAiService,
@@ -1110,6 +1120,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     CanvaService, CanvaReadGuard, CanvaStartGuard, CanvaFinishGuard, CanvaDisconnectGuard, CanvaSendGuard, CanvaExportGuard,
     { provide: CANVA_APP, useFactory: () => canvaAppFromEnvironment(process.env) },
     { provide: DESIGN_DRAFT_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, DESIGN_DRAFT_TEXT_PROFILE) },
+    { provide: EMAIL_DRAFT_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, EMAIL_DRAFT_TEXT_PROFILE) },
     ConversationAiTestService,
     { provide: CONVERSATION_TEST_PROVIDER_RUNTIME, useFactory: () => new OpenRouterConversationTestRuntime() },
     SchoolOnboardingService,
@@ -1128,6 +1139,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     CalendarSettingsService,
     SchoolReportsService,
     SchoolContactsService,
+    SchoolMergeValuesService,
     SchoolContactAdminService,
     PersonMembershipStartService,
     MonthlyGoalPlanService,
