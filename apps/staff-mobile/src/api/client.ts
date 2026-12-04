@@ -86,7 +86,8 @@ export interface StaffApi {
   /** Start one conversation for this app session. */
   startConversation(school: StaffSchool, key: string): Promise<StaffCommand<HonConversationSummary>>;
   /** Ask HON or one analysis agent a question. The same key is reused for a retry of the same question. */
-  ask(school: StaffSchool, conversationId: string, agent: AskableAgent, text: string, key: string): Promise<HonAsk>;
+  /** spoken: asked by voice chat, so the answer comes back short and conversational (X-HON-Reply-Style: SPOKEN). */
+  ask(school: StaffSchool, conversationId: string, agent: AskableAgent, text: string, key: string, spoken?: boolean): Promise<HonAsk>;
   /** S4 People: search contacts by name, phone or email (people.read). */
   findContacts(school: StaffSchool, search: string): Promise<StaffRead<ContactSearch>>;
   /** One contact's card; each section the person's role does not include comes back not allowed. */
@@ -267,11 +268,11 @@ export function createStaffApi(options: StaffApiOptions): StaffApi {
       return post(`${schoolPath(school)}/hon/conversations`, 'hon-conversation', key, { title: 'HON Staff app' }, verifyConversation);
     },
 
-    async ask(school, conversationId, agent, text, key) {
+    async ask(school, conversationId, agent, text, key, spoken) {
       const question = text.trim();
       if (!isUuid(conversationId) || question.length === 0 || question.length > QUESTION_MAX) return { ok: false, state: 'rejected' };
       const answer = await send('POST', `${schoolPath(school)}/hon/conversations/${conversationId.toLowerCase()}/turns`, {
-        headers: { 'X-HON-Human-Command': 'hon-conversation', 'Idempotency-Key': key },
+        headers: { 'X-HON-Human-Command': 'hon-conversation', 'Idempotency-Key': key, ...(spoken === true ? { 'X-HON-Reply-Style': 'SPOKEN' } : {}) },
         body: { text: question, delegation: agent === 'hon' ? null : { agentKey: agent } },
       });
       if (answer.kind !== 'answer') return { ok: false, state: answer.kind };

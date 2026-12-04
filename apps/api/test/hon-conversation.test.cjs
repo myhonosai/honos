@@ -142,7 +142,7 @@ function harness({ begun, agentScope = { organizationId: ORG, schoolId: SCHOOL, 
     return { rows: [{ data: null }] };
   } });
   const agent = (key) => ({ async submit(context, input) { calls.push(['submit:' + key, context, input]); if (agentError) throw agentError; return { status: 'AWAITING_APPROVAL' }; } });
-  const reply = { async run(s, id) { calls.push(['reply:run', s, id]); if (replyError) throw replyError; }, async releaseHeld(s, id) { calls.push(['reply:release', s, id]); } };
+  const reply = { async run(s, id, options) { calls.push(['reply:run', s, id, options]); if (replyError) throw replyError; }, async releaseHeld(s, id) { calls.push(['reply:release', s, id]); } };
   const service = new HonConversationService(database, agent('marcus'), agent('claire'), agent('chad'), { read: async () => { throw new Error('unused'); } }, reply);
   return { service, calls, turnId };
 }
@@ -191,6 +191,11 @@ test('C2 service: a question goes to the reply service with the turn id, never t
   assert.deepEqual([out.status, out.reply, out.delegatedAgentKeys], ['COMPLETED', 'Two trials are booked tomorrow.', []]);
   const run = h.calls.find((c) => c[0] === 'reply:run');
   assert.equal(run[2], turnId); assert.equal(run[1].externalSubject, 'verified-human'); assert.equal(run[1].schoolId, SCHOOL);
+  assert.deepEqual(run[3], {}, 'a typed question is answered in the written style');
+  h = harness({ begun: { turnId, agentKey: 'hon', delegation: null, handOff: true } });
+  await h.service.sendTurn(scope, ID(), { text: 'What should I focus on today?', delegation: null }, ID(), 'SPOKEN');
+  assert.deepEqual(h.calls.find((c) => c[0] === 'reply:run')[3], { spoken: true }, 'voice: a spoken question asks for a spoken-style answer');
+  await assert.rejects(harness().service.sendTurn(scope, ID(), { text: 'Hi', delegation: null }, ID(), 'LOUD'), (e) => e.getResponse().code === 'INVALID_HON_REPLY_STYLE');
   assert.ok(!h.calls.some((c) => c[0].startsWith('submit') || c[0].startsWith('scope:')), 'no specialist is involved in a question');
   assert.ok(!h.calls.some((c) => c[0] === 'sql' && /fail_hon_turn/.test(c[1])));
   h = harness({ begun: { turnId, agentKey: 'hon', delegation: null, handOff: false } });

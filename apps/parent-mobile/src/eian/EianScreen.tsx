@@ -37,6 +37,9 @@ function greeting(now: Date, timeZone: string | null): string {
  * parent goes quiet, taps stop, or has asked TALK_LIMIT questions in a row. Leaving the screen stops
  * both. `active` is false while another tab is showing.
  */
+/** After an answer, silent listens (each ends on the phone's own pause detection) before the conversation ends. */
+export const QUIET_LISTENS = 2;
+
 export function EianScreen({ onNavigate, initialStyle = 'chibi', focusTick = 0, active = true }: { onNavigate: (tab: EianTab) => void; initialStyle?: EianStyle; focusTick?: number; active?: boolean }) {
   const { api, now, state, newKey } = useFamily();
   const c = useColors();
@@ -66,6 +69,8 @@ export function EianScreen({ onNavigate, initialStyle = 'chibi', focusTick = 0, 
   const quiet = () => { voice?.stopSpeaking(); setReading(false); };
   /** Spoken questions in a row since the parent last tapped the microphone. */
   const talks = useRef(0);
+  /** Silent follow-up listens in a row: a short pause keeps the conversation going, like a call (owner 2026-12-04). */
+  const pauses = useRef(0);
   const listenAgain = useRef<() => void>(() => undefined);
   /** What is in the question box right now, for callbacks that outlive a render. */
   const typed = useRef('');
@@ -151,7 +156,9 @@ export function EianScreen({ onNavigate, initialStyle = 'chibi', focusTick = 0, 
       end: result => {
         hearing.current = null;
         setListening(false);
-        if (result.kind === 'heard') { talks.current += 1; void ask(result.text, true); return; }
+        if (result.kind === 'heard') { talks.current += 1; pauses.current = 0; void ask(result.text, true); return; }
+        if (followUp && result.kind === 'nothing' && pauses.current < QUIET_LISTENS && live.current) { pauses.current += 1; hear(true); return; }
+        pauses.current = 0;
         setDraft('');
         talks.current = 0;
         // Silence after an answer just ends the conversation; it is not a mistake to explain.
@@ -162,7 +169,7 @@ export function EianScreen({ onNavigate, initialStyle = 'chibi', focusTick = 0, 
   listenAgain.current = () => hear(true);
   const listen = () => {
     if (!voice || busy) return;
-    talks.current = 0;
+    talks.current = 0; pauses.current = 0;
     if (hearing.current) { hearing.current.stop(); return; }
     hear(false);
   };

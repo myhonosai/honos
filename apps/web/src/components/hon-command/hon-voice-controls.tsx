@@ -21,12 +21,12 @@ export type HonVoiceControlsProps = {
 };
 
 const TEAM_LABEL: Partial<Record<HonVoiceSnapshot['state'], string>> = {
-  WAITING_WAKE: 'Say “Hey HON” and your question for the team.', SENDING: 'The team is thinking…', SPEAKING: 'The team is answering…',
+  WAITING_WAKE: 'Say “Hey HON” and your question for the team.', SENDING: 'The team is thinking…', SPEAKING: 'The team is answering… just talk to cut in.',
 };
 
 const STATE_LABEL: Record<HonVoiceSnapshot['state'], string> = {
   IDLE: 'Voice ready', WAITING_WAKE: 'Say “Hey HON” and your question.', LISTENING: 'Listening…', SENDING: 'HON is thinking…',
-  SPEAKING: 'HON is answering…', FOLLOW_UP: 'Listening for a follow-up… say “thank you” to finish.', BLOCKED: 'Microphone blocked',
+  SPEAKING: 'HON is answering… just talk to cut in.', FOLLOW_UP: 'Listening… keep talking, or say “thank you” to finish.', BLOCKED: 'Microphone blocked',
 };
 
 /** The voice controls inside the Ask HON composer. Pure: all behaviour is in HonVoiceController. */
@@ -47,7 +47,7 @@ export function HonVoiceControls(props: HonVoiceControlsProps): React.ReactEleme
     <HonOrb state={honOrbStateFor(snapshot.state)} signal={props.orbSignal} className={styles.voiceOrb} />
     <div className={styles.actions}>
       {listening
-        ? <button type="button" data-voice="stop-listening" onClick={props.onCancelListening}>Stop listening</button>
+        ? <button type="button" data-voice="stop-listening" onClick={props.onCancelListening}>{snapshot.state === 'FOLLOW_UP' ? 'End conversation' : 'Stop listening'}</button>
         : <button type="button" data-voice="talk" disabled={!props.canAsk || busy} onClick={props.onTalk}>{props.who === 'team' ? 'Talk to the team' : 'Talk to HON'}</button>}
       {snapshot.state === 'SPEAKING' ? <button type="button" className={styles.secondary} data-voice="stop-speaking" onClick={props.onStopSpeaking}>Stop talking</button> : null}
       <button type="button" className={styles.secondary} data-voice="disable" onClick={props.onDisable}>Turn off voice</button>
@@ -65,7 +65,7 @@ export function HonVoiceControls(props: HonVoiceControlsProps): React.ReactEleme
     </p>
     {!support.synthesis ? <p className={styles.meta}>This browser can’t read answers aloud. They appear on screen.</p> : null}
     {/* Voice can be turned on straight from the orb card's microphone, so the privacy facts stay visible while it is on. */}
-    <p className={styles.meta} data-voice-privacy="">Your browser turns your speech into text (Chrome and Edge do this on the browser maker’s servers). HON gets only the text, like typing. No audio is recorded or saved by HON.</p>
+    <p className={styles.meta} data-voice-privacy="">Your browser turns your speech into text (Chrome and Edge do this on the browser maker’s servers). HON gets only the text, like typing. No audio is recorded or saved by HON. During a conversation the microphone stays on while answers are read, so you can cut in, and turns off after {HON_VOICE_LIMITS.conversationQuietMs / 1000} quiet seconds or when you say “thank you”.</p>
     {snapshot.handsFree ? <p className={styles.meta}>Hands-free listening happens on this device and stops when you leave this window. After {HON_VOICE_LIMITS.questionsInARow} spoken questions in a row HON pauses until you tap.</p> : null}
   </div>;
 }
@@ -105,6 +105,8 @@ export function useHonVoice(lang: HonVoiceLang, ask: (text: string) => boolean, 
       // 0652: with a school, each answer is read in its teammate's natural voice when the server allows it, else the browser's.
       recognition: browserRecognition(window as never), speech: withNatural(found.synthesis ? browserSpeech(window as never, { onWord: () => orbSignal.pulse(0.55) }) : silentSpeech), timer: browserTimer, lang,
       ask: (text) => askRef.current(text),
+      // Owner 2026-12-04 ("like ChatGPT voice"): keep the conversation going and let people talk over an answer.
+      flow: true,
     });
     controller.current = voice;
     const off = voice.subscribe(() => setSnapshot(voice.snapshot()));

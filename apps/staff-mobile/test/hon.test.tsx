@@ -51,6 +51,12 @@ describe('HON client', () => {
     expect(JSON.parse(String(init.body))).toEqual({ text: 'How many trials this week?', delegation: null });
     await client(200, receipt({ delegatedAgentKeys: ['jordan'], replyDetail: detail('DETAILED') })).ask(school, CONV, 'jordan', 'Busiest class?', 'k-2');
     expect(JSON.parse(String(calls[1]!.init.body))).toEqual({ text: 'Busiest class?', delegation: { agentKey: 'jordan' } });
+    expect(calls[0]!.init.headers).not.toHaveProperty('X-HON-Reply-Style');
+  });
+  it('voice chat asks for a short spoken answer; the body is unchanged', async () => {
+    await client(200, receipt()).ask(school, CONV, 'hon', 'How many trials?', 'k-3', true);
+    expect(calls[0]!.init.headers).toMatchObject({ 'X-HON-Reply-Style': 'SPOKEN', 'Idempotency-Key': 'k-3' });
+    expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ text: 'How many trials?', delegation: null });
   });
   it('maps refusals: agent switched off, AI paused, conversation full, unknown', async () => {
     expect(await client(403, { code: 'HON_AGENT_OFF' }).ask(school, CONV, 'hon', 'x', 'k')).toEqual({ ok: false, state: 'agent-off' });
@@ -94,7 +100,7 @@ describe('HON tab', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Ask' }));
     expect(await screen.findByText('Three trials are booked this week.')).toBeTruthy();
     expect(api.startConversation).toHaveBeenCalledTimes(1);
-    expect(api.ask).toHaveBeenCalledWith(school, CONV, 'hon', 'How many trials this week?', expect.any(String));
+    expect(api.ask).toHaveBeenCalledWith(school, CONV, 'hon', 'How many trials this week?', expect.any(String), false);
   });
   it('asks the chosen analysis agent', async () => {
     const ask = jest.fn(async () => ({ ok: true as const, data: verifyTurnReceipt(receipt({ delegatedAgentKeys: ['jordan'], replyDetail: detail('DETAILED'), reply: 'Tuesday 5 PM is fullest.' }), CONV, 'jordan') }));
@@ -103,7 +109,7 @@ describe('HON tab', () => {
     await fireEvent.changeText(screen.getByLabelText('Question for Jordan'), 'Busiest class?');
     await fireEvent.press(screen.getByRole('button', { name: 'Ask' }));
     expect(await screen.findByText('Tuesday 5 PM is fullest.')).toBeTruthy();
-    expect(ask).toHaveBeenCalledWith(school, CONV, 'jordan', 'Busiest class?', expect.any(String));
+    expect(ask).toHaveBeenCalledWith(school, CONV, 'jordan', 'Busiest class?', expect.any(String), false);
   });
   it('an unknown outcome keeps the same key for the retry; a new question gets a new key', async () => {
     const ask = jest.fn(async () => ({ ok: false as const, state: 'unknown' as const }));
