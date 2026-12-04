@@ -1,7 +1,7 @@
 /** School posts wording (en / ko / es). Labels only; nothing here is authority or an outcome. */
 const en = {
   title: 'Posts', intro: 'Write posts for your school\'s Facebook Page or Google Business Profile. A manager approves each post for now or a later time, and HON posts it once.',
-  refresh: 'Check again', waiting: 'Checking your school…', noSchool: 'Choose a school to write its posts.',
+  refresh: 'Refresh', waiting: 'Checking your school…', noSchool: 'Choose a school to write its posts.',
   concealed: 'Hidden while you were away. It shows again once your school is checked.', loading: 'Reading your posts…',
   denied: 'You cannot see this school\'s posts. Ask the school owner for access.', unavailable: 'Your posts could not be loaded.',
   publishOff: 'Posting from HON is not turned on yet. You can write and approve posts; approved posts wait and nothing is posted until it is turned on.',
@@ -25,8 +25,8 @@ const en = {
   e_PUBLISH_OFF: 'Posting is off for one of these accounts, or it was disconnected. Turn it on in Social accounts. Nothing changed.',
   e_MEDIA: 'Instagram posts need a photo, which HON cannot attach yet. Choose a Facebook Page. Nothing changed.',
   e_TOO_LONG: 'Google Business Profile posts can be at most 1,500 characters. Nothing changed.',
-  e_STATE: 'This post already moved on. Check again to see where it is. Nothing changed.',
-  e_STALE: 'Someone changed this post first. Check again and try again. Nothing changed.', e_GONE: 'This post is not available. Nothing changed.',
+  e_STATE: 'This post already moved on. Refresh to see where it is. Nothing changed.',
+  e_STALE: 'Someone changed this post first. Refresh and try again. Nothing changed.', e_GONE: 'This post is not available. Nothing changed.',
   e_LIMIT: 'Too many attempts. Try again later. Nothing changed.', e_INVALID: 'This was not accepted. Check the text, link and accounts. Nothing changed.',
   e_UNKNOWN: 'We could not confirm whether this was saved. While this page stays open, Try again sends exactly the same request, so it cannot happen twice.',
   e_SESSION: 'Your session ended. Sign in again.', tryAgain: 'Try again',
@@ -34,7 +34,7 @@ const en = {
 export type PostsKey = keyof typeof en;
 const ko: Record<PostsKey, string> = {
   title: '게시물', intro: '도장의 Facebook 페이지나 Google 비즈니스 프로필에 올릴 게시물을 작성하세요. 관리자가 지금 또는 나중 시간으로 승인하면 HON이 한 번 게시합니다.',
-  refresh: '다시 확인', waiting: '도장을 확인하는 중…', noSchool: '게시물을 작성할 도장을 선택하세요.',
+  refresh: '새로 고침', waiting: '도장을 확인하는 중…', noSchool: '게시물을 작성할 도장을 선택하세요.',
   concealed: '자리를 비운 동안 숨겨졌습니다. 도장이 확인되면 다시 표시됩니다.', loading: '게시물을 읽는 중…',
   denied: '이 도장의 게시물을 볼 수 없습니다. 도장 소유자에게 권한을 요청하세요.', unavailable: '게시물을 불러오지 못했습니다.',
   publishOff: 'HON의 게시 기능이 아직 켜지지 않았습니다. 게시물 작성과 승인은 할 수 있지만, 켜질 때까지 승인된 게시물은 대기하며 아무것도 게시되지 않습니다.',
@@ -66,7 +66,7 @@ const ko: Record<PostsKey, string> = {
 };
 const es: Record<PostsKey, string> = {
   title: 'Publicaciones', intro: 'Escriba publicaciones para la página de Facebook o el perfil de empresa de Google de su escuela. Un responsable aprueba cada una para ahora o para más tarde, y HON la publica una vez.',
-  refresh: 'Comprobar de nuevo', waiting: 'Comprobando su escuela…', noSchool: 'Elija una escuela para escribir sus publicaciones.',
+  refresh: 'Actualizar', waiting: 'Comprobando su escuela…', noSchool: 'Elija una escuela para escribir sus publicaciones.',
   concealed: 'Oculto mientras estuvo ausente. Vuelve a mostrarse cuando se compruebe su escuela.', loading: 'Leyendo sus publicaciones…',
   denied: 'No puede ver las publicaciones de esta escuela. Pida acceso al propietario.', unavailable: 'No se pudieron cargar sus publicaciones.',
   publishOff: 'Publicar desde HON aún no está activado. Puede escribir y aprobar publicaciones; las aprobadas esperan y no se publica nada hasta que se active.',

@@ -6,7 +6,7 @@
 .header h1 { margin: 9px 0; font-size: clamp(34px, 5vw, 54px); letter-spacing: -.04em; }
 .header p:not(.eyebrow), .section header > p:not(.eyebrow), .notice p, .state p:not(.eyebrow), .card p, .unavailable p, .executive p, .workspace small, .presentation p { color: #bed0df; line-height: 1.6; }
 .presentation { display: grid; gap: 10px; margin: 26px 0; padding: 18px; border: 1px solid #365a73; border-radius: 14px; background: #0c2034; }
-.presentation > strong { color: #d9eff7; font-size: 13px; text-transform: uppercase; letter-spacing: .09em; }
+.presentation > strong { color: #d9eff7; font-size: 13px; }
 .presentation > div { display: flex; flex-wrap: wrap; gap: 9px; }
 .presentation button { display: grid; gap: 3px; min-width: 130px; border: 1px solid #416a83; border-radius: 9px; padding: 10px 13px; background: #102a40; color: #eaf7ff; text-align: left; font: inherit; cursor: pointer; }
 .presentation button[aria-pressed="true"] { border-color: #84e2d9; background: #174851; box-shadow: inset 0 0 0 1px #84e2d9; }

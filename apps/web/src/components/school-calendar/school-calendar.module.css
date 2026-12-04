@@ -69,7 +69,7 @@
 .filterCount { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--hon-accent, #8de3d8); color: var(--hon-accent-ink, #04202a); font-size: 12px; text-align: center; }
 .filterMenu { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; display: grid; gap: 10px; width: min(320px, calc(100vw - 32px)); box-sizing: border-box; padding: 12px; border: 1px solid var(--hon-line, #24405a); border-radius: 12px; background: #0b1828; box-shadow: 0 14px 30px rgba(0, 0, 0, .45); }
 .filterGroup { margin: 0; padding: 0; border: 0; min-width: 0; }
-.filterGroup legend { padding: 0 0 6px; color: var(--hon-muted, #9fb4c8); font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
+.filterGroup legend { padding: 0 0 6px; color: var(--hon-muted, #9fb4c8); font-size: 12px; font-weight: 800; }
 .filterGroup ul { display: grid; gap: 2px; max-height: 280px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .filterOption { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 8px; border-radius: 8px; color: #eef6fc; font-size: 14px; cursor: pointer; }
 .filterOption:hover { background: #123047; }
@@ -86,7 +86,7 @@
 .dayHead { display: grid; place-items: center; min-height: 52px; padding: 4px; border-left: 1px solid #172c42; text-align: center; }
 .dayHead[data-today="true"] { background: #13304f; }
 .dayHead .dateButton { display: grid; justify-items: center; justify-self: center; line-height: 1.2; }
-.dayHead small { color: var(--hon-muted, #9fb4c8); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.dayHead small { color: var(--hon-muted, #9fb4c8); font-size: 11px; }
 .dayHead strong { font-size: 17px; }
 .rowLabel { padding: 6px; color: var(--hon-muted, #9fb4c8); font-size: 11px; font-weight: 700; text-align: right; }
 .eventRow { display: grid; align-content: start; gap: 4px; margin: 0; padding: 4px; list-style: none; border-left: 1px solid #172c42; min-width: 0; }

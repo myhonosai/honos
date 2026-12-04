@@ -476,7 +476,7 @@ export function HqAiProviderControl(): React.ReactElement {
 
   return <div className={styles.page}>
     <aside className={styles.rail} aria-label="Provider control gate and sections">
-      <div className={styles.gateCard}><span>WHO CAN USE THIS</span><strong>HQ owner only</strong><p>Choose which AI services and models HON uses. Schools never see this page.</p></div>
+      <div className={styles.gateCard}><span>Who can use this</span><strong>HQ owner only</strong><p>Choose which AI services and models HON uses. Schools never see this page.</p></div>
       <nav aria-label="AI provider control sections">
         <a href="#registry"><i>·</i>Overview</a>
         <a href="#connection-form"><i>1</i>Connect a service</a>
@@ -489,33 +489,33 @@ export function HqAiProviderControl(): React.ReactElement {
 
     <section className={styles.workspace}>
       <header className={styles.header}>
-        <div><p>SETTINGS / AI PROVIDERS</p><h2>Pick the AI services HON uses.<br /><em>Set the order and the cost limits.</em></h2></div>
-        <div className={styles.sessionCard}><span>HQ SESSION</span><strong>{access === 'available' ? 'Ready' : access === 'checking' ? 'Checking access…' : 'No access'}</strong></div>
+        <div><p>Settings</p><h2>Pick the AI services HON uses.<br /><em>Set the order and the cost limits.</em></h2></div>
+        <div className={styles.sessionCard}><span>Your HQ access</span><strong>{access === 'available' ? 'Ready' : access === 'checking' ? 'Checking access…' : 'No access'}</strong></div>
       </header>
 
       <section className={styles.safetyBand} aria-label="Control-plane limits">
-        <div><span className={styles.signal} />HOW IT WORKS</div>
+        <div><span className={styles.signal} />How it works</div>
         <p><b>1.</b> Connect a provider (paste its secret reference ID, never the key). <b>2.</b> Add the models you allow. <b>3.</b> Make a routing rule that picks models in order. <b>4.</b> Test which model a request would use. Nothing on this page calls an AI or spends money.</p>
       </section>
 
       {access !== 'available' ? <section className={styles.accessPanel} aria-live="polite">
-        <span>AI PROVIDERS</span><h2>{accessMessage}</h2>
+        <span>AI providers</span><h2>{accessMessage}</h2>
         {access === 'signed-out' ? <a href="/auth/login">Sign in <b>→</b></a> : <button type="button" onClick={() => void loadConfiguration()}>{access === 'checking' ? 'Checking access…' : 'Try again'}</button>}
 
       </section> : <>
         {manageBlocked ? <section className={styles.manageNotice}><strong>You can look but not change.</strong><span>The last change was refused, so the forms are locked. You can still view everything and run tests.</span></section> : null}
 
         <section id="registry" className={styles.heroGrid}>
-          <article className={styles.heroCopy}><p>AT A GLANCE</p><h2>Your AI services, allowed models and routing rules.</h2><span>A status here is what HQ saved, not a live check of the service.</span></article>
+          <article className={styles.heroCopy}><p>At a glance</p><h2>Your AI services, allowed models and routing rules.</h2><span>A status here is what HQ saved, not a live check of the service.</span></article>
           <div className={styles.metrics}>
-            <article><span>REGISTERED</span><strong>{snapshot.providers.length}</strong><small>connected services</small></article>
-            <article><span>ACTIVE CATALOG</span><strong>{activeCatalogCount}</strong><small>allowed models</small></article>
-            <article><span>ACTIVE POLICIES</span><strong>{activePolicyCount}</strong><small>routing rules</small></article>
+            <article><span>Registered</span><strong>{snapshot.providers.length}</strong><small>connected services</small></article>
+            <article><span>Active catalog</span><strong>{activeCatalogCount}</strong><small>allowed models</small></article>
+            <article><span>Active policies</span><strong>{activePolicyCount}</strong><small>routing rules</small></article>
           </div>
         </section>
 
         <section className={styles.section}>
-          <div className={styles.sectionHeading}><div><span>OVERVIEW</span><h2>AI services</h2></div><p>Shows only whether a secret is linked, never the secret itself.</p></div>
+          <div className={styles.sectionHeading}><div><span>Overview</span><h2>AI services</h2></div><p>Shows only whether a secret is linked, never the secret itself.</p></div>
           <div className={styles.providerGrid}>{PROVIDER_IDS.map((providerId) => {
             const provider = providerById.get(providerId);
             return <article key={providerId} className={styles.providerCard}>
@@ -528,10 +528,10 @@ export function HqAiProviderControl(): React.ReactElement {
         </section>
 
         <section id="connection-form" className={`${styles.section} ${styles.formSection}`}>
-          <div className={styles.sectionHeading}><div><span>STEP 1</span><h2>Connect or edit a service</h2></div><p>If someone else changed it first, your save is refused instead of overwriting theirs.</p></div>
+          <div className={styles.sectionHeading}><div><span>Step 1</span><h2>Connect or edit a service</h2></div><p>If someone else changed it first, your save is refused instead of overwriting theirs.</p></div>
           <form onSubmit={submitProvider} className={styles.formCard}>
             <fieldset disabled={!canManage || providerState.kind === 'submitting' || providerState.kind === 'uncertain'}>
-              <div className={styles.formTopline}><div><strong>{providerForm.expectedVersion === 0 ? 'Connect a service' : 'Edit service'}</strong><small>Expected version <code>{providerForm.expectedVersion}</code></small></div><span>NO PROVIDER CALLS</span></div>
+              <div className={styles.formTopline}><div><strong>{providerForm.expectedVersion === 0 ? 'Connect a service' : 'Edit service'}</strong><small>Expected version <code>{providerForm.expectedVersion}</code></small></div><span>Nothing is sent to AI services</span></div>
               <div className={styles.formGrid}>
                 <label>Provider type<select value={providerForm.providerId} onChange={(event) => chooseProvider(event.target.value as ProviderId)}>{PROVIDER_IDS.map((id) => <option key={id} value={id}>{id}</option>)}</select></label>
                 <label>Connection status<select value={providerForm.state} onChange={(event) => setProviderForm({ ...providerForm, state: event.target.value as ConnectionState, credentialSecretRef: event.target.value === 'DISABLED' ? '' : providerForm.credentialSecretRef })}>{CONNECTION_STATES.map((state) => <option key={state} value={state}>{state}</option>)}</select></label>
@@ -547,7 +547,7 @@ export function HqAiProviderControl(): React.ReactElement {
         </section>
 
         <section className={styles.section}>
-          <div className={styles.sectionHeading}><div><span>STEP 2</span><h2>Allowed models</h2></div><p>The models HON may use, what each can do, and its cost.</p></div>
+          <div className={styles.sectionHeading}><div><span>Step 2</span><h2>Allowed models</h2></div><p>The models HON may use, what each can do, and its cost.</p></div>
           {snapshot.catalog.length === 0 ? <div className={styles.emptyState}><strong>No models added yet.</strong><span>Add one below.</span></div> : <div className={styles.catalogGrid}>{snapshot.catalog.map((entry) => <article key={entry.catalogId} className={styles.catalogCard}>
             <header><div><code>{entry.providerId}</code><strong>{entry.displayName}</strong></div><StatePill state={entry.active ? 'ACTIVE' : 'INACTIVE'} /></header>
             <p className={styles.modelId}>{entry.modelId}</p>
@@ -560,7 +560,7 @@ export function HqAiProviderControl(): React.ReactElement {
           <div className={styles.sectionHeading}><div><span>03A / CATALOG RECORD</span><h2>{catalogForm.expectedVersion === 0 ? 'Add a model' : 'Revise catalog metadata'}</h2></div><button className={styles.textButton} type="button" onClick={newCatalog}>Add a model +</button></div>
           <form onSubmit={submitCatalog} className={styles.formCard}>
             <fieldset disabled={!canManage || catalogState.kind === 'submitting' || catalogState.kind === 'uncertain'}>
-              <div className={styles.formTopline}><div><strong>Catalog ID <code>{shortId(catalogForm.catalogId)}</code></strong><small>Expected version <code>{catalogForm.expectedVersion}</code></small></div><span>DETAILS</span></div>
+              <div className={styles.formTopline}><div><strong>Catalog ID <code>{shortId(catalogForm.catalogId)}</code></strong><small>Expected version <code>{catalogForm.expectedVersion}</code></small></div><span>Details</span></div>
               <div className={styles.formGrid}>
                 <label>Provider type<select disabled={catalogForm.expectedVersion > 0} value={catalogForm.providerId} onChange={(event) => setCatalogForm({ ...catalogForm, providerId: event.target.value as ProviderId })}>{PROVIDER_IDS.map((id) => <option key={id} value={id}>{id}</option>)}</select></label>
                 <label>Model ID<input required disabled={catalogForm.expectedVersion > 0} maxLength={120} value={catalogForm.modelId} onChange={(event) => setCatalogForm({ ...catalogForm, modelId: event.target.value })} placeholder="approved/model-v1" autoComplete="off" spellCheck={false} /></label>
@@ -583,7 +583,7 @@ export function HqAiProviderControl(): React.ReactElement {
         </section>
 
         <section className={styles.section}>
-          <div className={styles.sectionHeading}><div><span>STEP 3</span><h2>Which model to use, in order</h2></div><p>A rule tries the models in the order you list. It doesn't give anyone extra access.</p></div>
+          <div className={styles.sectionHeading}><div><span>Step 3</span><h2>Which model to use, in order</h2></div><p>A rule tries the models in the order you list. It doesn't give anyone extra access.</p></div>
           {snapshot.policies.length === 0 ? <div className={styles.emptyState}><strong>No routing rules yet.</strong><span>HON can't pick a model until you add one.</span></div> : <div className={styles.policyGrid}>{snapshot.policies.map((policy) => <article key={policy.policyId} className={styles.policyCard}>
             <header><StatePill state={policy.active ? 'ACTIVE' : 'INACTIVE'} /><code>v{policy.version}</code></header><h3>{policy.capability.replaceAll('_', ' ')} route policy</h3>
             <p>{shortId(policy.organizationId)} / {shortId(policy.schoolId)}</p><div className={styles.policyFacts}><span>Tier <b>{policy.minimumTier}</b></span><span>Ceiling <b>{policy.maxCostMicros.toLocaleString()} µUSD</b></span><span>Degraded <b>{policy.allowDegraded ? 'Allowed' : 'Blocked'}</b></span></div>
@@ -595,7 +595,7 @@ export function HqAiProviderControl(): React.ReactElement {
           <div className={styles.sectionHeading}><div><span>04A / POLICY RECORD</span><h2>{policyForm.expectedVersion === 0 ? 'Add a routing rule' : 'Edit routing rule'}</h2></div><button className={styles.textButton} type="button" onClick={newPolicy}>Add a routing rule +</button></div>
           <form onSubmit={submitPolicy} className={styles.formCard}>
             <fieldset disabled={!canManage || policyState.kind === 'submitting' || policyState.kind === 'uncertain'}>
-              <div className={styles.formTopline}><div><strong>Policy ID <code>{shortId(policyForm.policyId)}</code></strong><small>Expected version <code>{policyForm.expectedVersion}</code></small></div><span>SELECTION ONLY</span></div>
+              <div className={styles.formTopline}><div><strong>Policy ID <code>{shortId(policyForm.policyId)}</code></strong><small>Expected version <code>{policyForm.expectedVersion}</code></small></div><span>Selection only</span></div>
               <div className={styles.formGrid}>
                 <label>Organization UUID<input required disabled={policyForm.expectedVersion > 0} value={policyForm.organizationId} onChange={(event) => setPolicyForm({ ...policyForm, organizationId: event.target.value.toLowerCase() })} placeholder="organization UUID" autoComplete="off" spellCheck={false} /></label>
                 <label>School UUID<input required disabled={policyForm.expectedVersion > 0} value={policyForm.schoolId} onChange={(event) => setPolicyForm({ ...policyForm, schoolId: event.target.value.toLowerCase() })} placeholder="school UUID" autoComplete="off" spellCheck={false} /></label>
@@ -615,7 +615,7 @@ export function HqAiProviderControl(): React.ReactElement {
         </section>
 
         <section id="routing-preview" className={`${styles.section} ${styles.previewSection}`}>
-          <div className={styles.sectionHeading}><div><span>STEP 4</span><h2>Test a request</h2></div><p>Shows which model a request would use. No AI is called and no money is spent.</p></div>
+          <div className={styles.sectionHeading}><div><span>Step 4</span><h2>Test a request</h2></div><p>Shows which model a request would use. No AI is called and no money is spent.</p></div>
           <form onSubmit={submitPreview} className={styles.previewCard}>
             <fieldset disabled={previewState.kind === 'submitting'}>
               <div className={styles.previewPolicyRow}><label>Registered policy<select value={previewForm.policyId} onChange={(event) => applyPolicyToPreview(event.target.value)}><option value="">Select an existing policy</option>{snapshot.policies.map((policy) => <option key={policy.policyId} value={policy.policyId}>{policy.capability} · {shortId(policy.policyId)}</option>)}</select></label><span>Live tier and entitlement are resolved by HON; this form cannot supply them.</span></div>
@@ -635,8 +635,8 @@ export function HqAiProviderControl(): React.ReactElement {
           {preview ? <section className={`${styles.decisionCard} ${preview.status === 'SELECTED' ? styles.decisionSelected : styles.decisionDenied}`} aria-live="polite">
             <header><StatePill state={preview.status} /><span>Policy v{preview.policyVersion ?? '—'} · Effective budget {preview.budgetMicros.toLocaleString()} µUSD</span></header>
             <h3>{preview.status === 'SELECTED' ? 'Registered candidate selected' : 'No eligible registered candidate'}</h3><p>Reason: <code>{preview.reason}</code></p>
-            {preview.chosen ? <div className={styles.choice}><span>CHOSEN CANDIDATE</span><strong>{preview.chosen.providerId} / {preview.chosen.modelId}</strong><small>{shortId(preview.chosen.catalogId)} · {preview.chosen.estimatedCostMicros.toLocaleString()} µUSD / {preview.chosen.costUnit} · {preview.chosen.state}</small></div> : null}
-            {preview.fallbackCandidates.length > 0 ? <div className={styles.fallbacks}><span>ELIGIBLE FALLBACKS</span>{preview.fallbackCandidates.map((candidate) => <p key={candidate.catalogId}>{candidate.providerId} / {candidate.modelId}<small>{candidate.estimatedCostMicros.toLocaleString()} µUSD · {candidate.state}</small></p>)}</div> : null}
+            {preview.chosen ? <div className={styles.choice}><span>Chosen candidate</span><strong>{preview.chosen.providerId} / {preview.chosen.modelId}</strong><small>{shortId(preview.chosen.catalogId)} · {preview.chosen.estimatedCostMicros.toLocaleString()} µUSD / {preview.chosen.costUnit} · {preview.chosen.state}</small></div> : null}
+            {preview.fallbackCandidates.length > 0 ? <div className={styles.fallbacks}><span>Eligible fallbacks</span>{preview.fallbackCandidates.map((candidate) => <p key={candidate.catalogId}>{candidate.providerId} / {candidate.modelId}<small>{candidate.estimatedCostMicros.toLocaleString()} µUSD · {candidate.state}</small></p>)}</div> : null}
             <footer><span>Authority: <b>{preview.authority}</b></span><span>Execution: <b>{preview.execution}</b></span></footer>
           </section> : null}
         </section>
