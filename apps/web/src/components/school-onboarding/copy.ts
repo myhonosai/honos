@@ -2,7 +2,7 @@
 const en = {
   title: 'Welcome to HON', intro: 'Tell HON about your school, then work through your setup checklist. Every step is checked against your real records, so a step is complete only when the work is done.',
   waiting: 'Checking your school…', noSchool: 'Choose a school to see its welcome and setup.', concealed: 'Hidden while you were away. It shows again once your school is checked.',
-  loading: 'Reading your setup…', denied: 'You cannot set up this school. Ask the school owner for access.', unavailable: 'Your setup could not be loaded.', refresh: 'Check again',
+  loading: 'Reading your setup…', denied: 'You cannot set up this school. Ask the school owner for access.', unavailable: 'Your setup could not be loaded.', refresh: 'Refresh',
   access_NOT_STARTED: 'Your HON access has not started yet. You can answer the welcome questions and choose your view and language now. Programs, classes, students and the rest open when your trial starts.',
   startTrial: 'Start your trial', access_ENDED: 'Your HON access has ended. Your records are kept. Choose a plan to keep setting up.', seePlans: 'See plans',
   trialEnds: 'Your trial ends {date}.',
@@ -42,7 +42,7 @@ export type OnboardingKey = keyof typeof en;
 const ko: Record<OnboardingKey, string> = {
   title: 'HON에 오신 것을 환영합니다', intro: '도장에 대해 알려 주신 뒤 설정 체크리스트를 진행하세요. 모든 단계는 실제 기록으로 확인되므로, 작업이 끝났을 때만 완료됩니다.',
   waiting: '도장을 확인하는 중…', noSchool: '환영 화면과 설정을 볼 도장을 선택하세요.', concealed: '자리를 비운 동안 숨겨졌습니다. 도장 확인 후 다시 표시됩니다.',
-  loading: '설정을 읽는 중…', denied: '이 도장을 설정할 권한이 없습니다. 도장 소유자에게 요청하세요.', unavailable: '설정을 불러오지 못했습니다.', refresh: '다시 확인',
+  loading: '설정을 읽는 중…', denied: '이 도장을 설정할 권한이 없습니다. 도장 소유자에게 요청하세요.', unavailable: '설정을 불러오지 못했습니다.', refresh: '새로 고침',
   access_NOT_STARTED: 'HON 이용이 아직 시작되지 않았습니다. 지금은 환영 질문에 답하고 화면과 언어를 선택할 수 있습니다. 프로그램, 수업, 학생 등은 체험이 시작되면 열립니다.',
   startTrial: '체험 시작하기', access_ENDED: 'HON 이용이 종료되었습니다. 기록은 보관됩니다. 설정을 계속하려면 플랜을 선택하세요.', seePlans: '플랜 보기',
   trialEnds: '체험은 {date}에 끝납니다.',
@@ -81,7 +81,7 @@ const ko: Record<OnboardingKey, string> = {
 const es: Record<OnboardingKey, string> = {
   title: 'Bienvenido a HON', intro: 'Cuéntele a HON sobre su escuela y luego siga su lista de configuración. Cada paso se comprueba con sus registros reales, así que un paso está completo solo cuando el trabajo está hecho.',
   waiting: 'Comprobando su escuela…', noSchool: 'Elija una escuela para ver su bienvenida y configuración.', concealed: 'Oculto mientras no estaba. Se muestra de nuevo cuando se comprueba su escuela.',
-  loading: 'Leyendo su configuración…', denied: 'No puede configurar esta escuela. Pida acceso al propietario.', unavailable: 'No se pudo cargar su configuración.', refresh: 'Comprobar de nuevo',
+  loading: 'Leyendo su configuración…', denied: 'No puede configurar esta escuela. Pida acceso al propietario.', unavailable: 'No se pudo cargar su configuración.', refresh: 'Actualizar',
   access_NOT_STARTED: 'Su acceso a HON aún no ha comenzado. Ya puede responder las preguntas de bienvenida y elegir su vista e idioma. Programas, clases, alumnos y lo demás se abren cuando empiece su prueba.',
   startTrial: 'Empezar la prueba', access_ENDED: 'Su acceso a HON terminó. Sus registros se conservan. Elija un plan para seguir configurando.', seePlans: 'Ver planes',
   trialEnds: 'Su prueba termina el {date}.',

@@ -8,7 +8,7 @@
 .page h4 { font-size: var(--hon-text-sm, 13px); }
 
 .head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--hon-space-3, 12px); }
-.eyebrow { margin: 0 0 2px; color: var(--hon-accent-2, #34d6e8); font-size: var(--hon-text-xs, 12px); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.eyebrow { margin: 0 0 2px; color: var(--hon-accent-2, #34d6e8); font-size: var(--hon-text-xs, 12px); font-weight: 700; }
 .lead { margin: 6px 0 0; color: var(--hon-text-muted, #a9b8d6); }
 .counts { display: flex; flex-wrap: wrap; gap: var(--hon-space-2, 8px); margin: var(--hon-space-2, 8px) 0 0; padding: 0; }
 .counts span { padding: 2px 10px; border-radius: 999px; background: var(--hon-surface-2, #13263a); color: var(--hon-text-muted, #a9b8d6); font-size: var(--hon-text-xs, 12px); font-weight: 700; }
@@ -134,7 +134,7 @@
 .table { border: 1px solid var(--hon-border, #24405a); border-radius: var(--hon-radius-md, 12px); background: var(--hon-surface, #0d1a38); overflow: hidden; }
 .table ul { margin: 0; padding: 0; list-style: none; }
 .tableHead, .rowItem { display: grid; grid-template-columns: minmax(0, 1fr) 160px 110px 210px; gap: var(--hon-space-3, 12px); align-items: center; padding: var(--hon-space-3, 12px) var(--hon-space-4, 16px); }
-.tableHead { border-bottom: 1px solid var(--hon-border, #24405a); color: var(--hon-text-subtle, #7486aa); font-size: var(--hon-text-xs, 12px); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.tableHead { border-bottom: 1px solid var(--hon-border, #24405a); color: var(--hon-text-subtle, #7486aa); font-size: var(--hon-text-xs, 12px); font-weight: 700; }
 .rowItem + .rowItem { border-top: 1px solid var(--hon-border, #24405a); }
 .rowMain { display: grid; gap: 2px; min-width: 0; }
 .rowName { justify-self: start; padding: 0; border: 0; background: none; color: var(--hon-text, #eef3ff); font: inherit; font-weight: 700; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
@@ -182,7 +182,7 @@ input.topName[aria-invalid='true'] { border-color: var(--bad); }
 .node:focus-visible { outline: 2px solid var(--hon-accent-2, #34d6e8); outline-offset: 2px; }
 .nodeIcon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--hon-surface-2, #1a1e28); color: var(--kind, var(--hon-text-muted, #a3a9b8)); }
 .nodeText { display: grid; gap: 2px; min-width: 0; }
-.nodeText small { color: var(--hon-text-subtle, #7486aa); font-size: var(--hon-text-xs, 12px); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.nodeText small { color: var(--hon-text-subtle, #7486aa); font-size: var(--hon-text-xs, 12px); font-weight: 700; }
 .nodeText strong { font-size: var(--hon-text-sm, 13px); overflow-wrap: anywhere; }
 .nodeText span { color: var(--hon-text-muted, #a9b8d6); font-size: var(--hon-text-xs, 12px); }
 .connector { position: relative; display: grid; justify-items: center; width: 100%; padding: 6px 0; }

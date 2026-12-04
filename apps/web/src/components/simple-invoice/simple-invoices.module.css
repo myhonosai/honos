@@ -2,7 +2,7 @@
 .page { display: grid; gap: var(--hon-space-4, 16px); min-width: 0; max-width: 1240px; color: var(--hon-text, #eef3ff); font-size: var(--hon-text-md, 15px); }
 .head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--hon-space-3, 12px); }
 .head h1 { margin: 0; font-family: var(--hon-font-display, inherit); font-size: var(--hon-text-2xl, 30px); line-height: 1.15; }
-.eyebrow { margin: 0 0 2px; color: var(--hon-accent-2, #34d6e8); font-size: var(--hon-text-xs, 12px); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.eyebrow { margin: 0 0 2px; color: var(--hon-accent-2, #34d6e8); font-size: var(--hon-text-xs, 12px); font-weight: 700; }
 .summary { margin: 4px 0 0; color: var(--hon-text-muted, #a9b8d6); font-size: var(--hon-text-sm, 13px); max-width: 640px; }
 .meta { margin: 0; color: var(--hon-text-subtle, #7486aa); font-size: var(--hon-text-sm, 13px); line-height: 1.5; }
 .error { margin: 0; color: var(--hon-danger, #ff6b81); font-size: var(--hon-text-sm, 13px); }

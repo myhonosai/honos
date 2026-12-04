@@ -126,7 +126,7 @@ describe('school shell frame', () => {
     expect(topbar).toContain('<strong data-shell-private="">Sunrise Taekwondo</strong>');
     expect(topbar).toMatch(/data-school-switch=""[^>]*aria-label="Switch school"/);
     expect(ready).not.toMatch(/class="[^"]*schoolStrip/);
-    expect(ready).not.toContain(shellText('en', 'verified'));
+    expect(ready).not.toContain('Access verified');
     for (const phase of ['LOADING', 'CHOICE', 'DENIED', 'SESSION'] as const) {
       const html = render({ phase, selection: null });
       expect(html, phase).toMatch(/class="[^"]*schoolStrip/);

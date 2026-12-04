@@ -4,7 +4,7 @@
 .head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--hon-space-3, 12px); }
 .head h1 { margin: 0; font-family: var(--hon-font-display, inherit); font-size: var(--hon-text-2xl, 30px); line-height: 1.15; }
 .head p { margin: 4px 0 0; color: var(--hon-text-muted, #a9b8d6); font-size: var(--hon-text-sm, 13px); max-width: 720px; line-height: 1.5; }
-.head .eyebrow { margin: 0 0 2px; color: var(--hon-accent-2, #34d6e8); font-size: var(--hon-text-xs, 12px); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+.head .eyebrow { margin: 0 0 2px; color: var(--hon-accent-2, #34d6e8); font-size: var(--hon-text-xs, 12px); font-weight: 700; }
 .page button, .page select, .page input, .page textarea { font: inherit; color: inherit; }
 .page :focus-visible { outline: 2px solid var(--hon-accent-2, #34d6e8); outline-offset: 2px; }
 .page fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
@@ -92,7 +92,7 @@ textarea.field { min-height: 80px; resize: vertical; line-height: 1.5; }
 .entry header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .rankChip { display: inline-flex; gap: 6px; align-items: center; font-size: var(--hon-text-sm, 13px); font-weight: 700; }
 .section ul { display: grid; gap: 4px; font-size: var(--hon-text-sm, 13px); }
-.sectionTitle { margin: 0 0 4px; font-size: var(--hon-text-xs, 12px); font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--hon-accent-2, #34d6e8); }
+.sectionTitle { margin: 0 0 4px; font-size: var(--hon-text-xs, 12px); font-weight: 800; color: var(--hon-accent-2, #34d6e8); }
 
 @media (max-width: 860px) {
   .split { grid-template-columns: minmax(0, 1fr); }

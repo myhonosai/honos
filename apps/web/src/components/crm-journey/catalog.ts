@@ -1,6 +1,6 @@
 // Local typed catalog: domain terms stay independent from existing financial/tier catalogs.
 const en = {
- title:'Staff CRM journey', subtitle:'One lead, step by step.',
+ title:'Enrollment journey', subtitle:'One lead, step by step.',
  lead:'Lead', follow:'Follow-up', trial:'Trial appointment', outcome:'Trial outcome', close:'WON / LOST', register:'Registration record', history:'Receipts in this tab',
  intro:'Nothing is sent automatically. A trial or WON result is not paid enrollment.',
  school:'School context', yourLeads:'Your leads', refreshList:'Refresh list', currentSchool:'Use my current school', knownSchool:'Known school selectors', organization:'Organization identifier', schoolId:'School identifier',
@@ -44,7 +44,7 @@ const en = {
 };
 export type JourneyKey = keyof typeof en;
 const ko: Record<JourneyKey,string> = {
- title:'직원 CRM 업무 흐름', subtitle:'잠재고객 한 명을 단계별로 진행합니다.',
+ title:'등록 여정', subtitle:'잠재고객 한 명을 단계별로 진행합니다.',
  lead:'잠재고객', follow:'후속 업무', trial:'체험 일정', outcome:'체험 결과', close:'성공 / 실패 처리', register:'등록 기록', history:'이 탭의 처리 확인 기록',
  intro:'자동으로 메시지를 보내지 않습니다. 체험이나 성공 처리는 유료 등록이 아닙니다.',
  school:'학교 범위', yourLeads:'내 잠재고객', refreshList:'목록 새로고침', currentSchool:'내 현재 학교 확인', knownSchool:'알고 있는 학교 선택 정보', organization:'조직 식별자', schoolId:'학교 식별자', scopeHelp:'식별자는 조회 대상을 선택할 뿐입니다. 학교 접근 권한은 서버가 검증합니다. 일부 직원은 보고용 학교 조회를 사용할 수 없습니다.',
@@ -75,7 +75,7 @@ const ko: Record<JourneyKey,string> = {
  trialReadComplete:'저장된 체험 일정 조회를 검증했습니다. 표시된 일정 상태를 검토하세요. 명령 실행 확인 기록은 아닙니다.',
 };
 const es: Record<JourneyKey,string> = {
- title:'Recorrido CRM del personal', subtitle:'Un contacto, paso a paso.', lead:'Contacto', follow:'Seguimiento', trial:'Cita de prueba', outcome:'Resultado de prueba', close:'GANADO / PERDIDO', register:'Registro de persona', history:'Comprobantes de esta pestaña',
+ title:'Proceso de inscripción', subtitle:'Un contacto, paso a paso.', lead:'Contacto', follow:'Seguimiento', trial:'Cita de prueba', outcome:'Resultado de prueba', close:'GANADO / PERDIDO', register:'Registro de persona', history:'Comprobantes de esta pestaña',
  intro:'No se envía nada automáticamente. Una prueba o un resultado ganado no es una inscripción pagada.', school:'Contexto de escuela', yourLeads:'Tus contactos', refreshList:'Actualizar lista', currentSchool:'Usar mi escuela actual', knownSchool:'Identificadores de escuela conocidos', organization:'Identificador de organización', schoolId:'Identificador de escuela', scopeHelp:'Estos identificadores solo seleccionan la ruta. El servidor verifica el acceso. Algunos empleados no tienen permiso para resolver la escuela mediante informes.',
  load:'Cargar / actualizar contactos', loading:'Cargando…', empty:'Aún no hay contactos cargados.', limit:'Hasta 50 contactos. Es una vista limitada, no toda la escuela ni el historial completo.', search:'Buscar un contacto', choose:'Elegir contacto', noMatch:'No hay coincidencias en esta vista.', status:'Estado en la última consulta', version:'Versión', email:'Correo', phone:'Teléfono', missing:'Sin registro', created:'Creado', next:'Próximo seguimiento', continue:'Continuar', back:'Atrás', refresh:'Actualizar contacto actual', noLead:'Primero elija un contacto de una consulta autorizada explícita.',
  followHelp:'Solo planificación interna. No envía mensajes, recordatorios ni contactos, ni cambia etapas. Se asigna a su identidad verificada de la escuela.', verifyFollow:'Verificar mi acceso a seguimientos', followUnavailable:'El acceso a seguimientos no está verificado para esta escuela. Los demás pasos tienen autorización independiente.', subject:'Asunto', note:'Nota interna', due:'Fecha y hora opcionales (UTC)', priority:'Prioridad', LOW:'Baja', NORMAL:'Normal', HIGH:'Alta', followSave:'Guardar seguimiento interno', newFollow:'Preparar otro seguimiento', queue:'Mis seguimientos de este contacto', boundedQueue:'Solo los primeros 50 registros propios. Use la pantalla existente para detalles, cambios de estado y más páginas.',
