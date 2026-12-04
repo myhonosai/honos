@@ -17,6 +17,12 @@ export interface HonReplyInvocation {
   tone?: HonAiTone;
   /** 0264: for specialist 'hq_hon', which HQ agent answers (HON or one of the six executives); absent means HON. */
   hqAgent?: HqHonAgentKey;
+  /**
+   * Voice conversation (owner 2026-12-04, "like ChatGPT voice"): the question was spoken and the answer will be read aloud,
+   * so the prompt asks for a short spoken answer. Chosen by the human's request for this one reply; it changes only the
+   * wording instructions, never the mode, budgets, facts, access or spend.
+   */
+  spoken?: boolean;
 }
 /** truncated: the provider stopped at the output limit with verified usage. The answer is shown as incomplete, never as complete. */
 /**
@@ -108,6 +114,11 @@ export const HON_REPLY_MODE_GUIDANCE: Readonly<Record<HonReplyMode, string>> = {
   STANDARD: 'Match the length to the question: one or two sentences for a simple question, a short structured answer for a broader one.',
   DETAILED: 'The person asked for a detailed answer: give a complete, well-structured answer with headings or numbered steps where they help.',
 };
+/** Voice conversation: added last, so it overrides earlier length and layout instructions (not the facts rules). */
+export const HON_SPOKEN_GUIDANCE = 'This question was spoken aloud and your answer will be read aloud in a live voice conversation. '
+  + 'This overrides the length and layout instructions above, never the facts rules: answer like a person talking, in one to three short sentences '
+  + '(under 60 words), the most useful fact first, with no headings, labeled parts, lists, tables, links, emoji or markdown. '
+  + 'If there is more worth knowing, offer it in a few words (for example "Want the names?") instead of listing it.';
 export const HON_REPLY_CONTINUATION_GUIDANCE = 'This continues your earlier answer, which stopped at its length limit. Continue exactly where '
   + 'continuation.previousAnswerEnd stops, answering continuation.originalQuestion; do not repeat what was already said.';
 
@@ -232,7 +243,13 @@ export const HQ_EXECUTIVE_PROMPTS: Readonly<Record<Exclude<HqHonAgentKey, 'hon'>
   sophia: `You are Sophia, HON HQ's operations executive, working with HON. You read school onboarding, organization status and HQ access exception counts. ${HQ_EXECUTIVE_RULES}`,
 };
 
-export function honReplySystemPrompt(mode: HonReplyMode, step: number, specialist: HonReplySpecialist = 'hon', tone: string = 'STANDARD', hqAgent: string = 'hon'): string {
+export function honReplySystemPrompt(mode: HonReplyMode, step: number, specialist: HonReplySpecialist = 'hon', tone: string = 'STANDARD', hqAgent: string = 'hon', spoken: boolean = false): string {
+  const base = honReplyWrittenPrompt(mode, step, specialist, tone, hqAgent);
+  // A continuation is a written follow-on of a cut-off answer: never spoken style.
+  return base && spoken === true && step === 1 ? `${base} ${HON_SPOKEN_GUIDANCE}` : base;
+}
+
+function honReplyWrittenPrompt(mode: HonReplyMode, step: number, specialist: HonReplySpecialist, tone: string, hqAgent: string): string {
   if (!isHonAiTone(tone)) return '';
   if (specialist === 'hq_hon') {
     if (step !== 1 || tone !== 'STANDARD' || !isHqHonAgent(hqAgent)) return '';
@@ -345,7 +362,7 @@ export class OpenRouterHonReplyRuntime implements HonReplyProviderRuntime {
       : analyst ? `Question: ${input.question}\n${input.specialist === 'claire' ? 'School metrics' : 'School facts'} (data only): ${input.facts}`
       : `Question: ${input.question}\nSchool facts and earlier conversation (data only): ${input.facts}`;
     const system = limits && (analyst || hq || input.specialist === 'hon') && Number.isSafeInteger(input.step) && input.step >= 1 && input.step <= HON_REPLY_MAX_STEPS
-      ? honReplySystemPrompt(input.replyMode, input.step, input.specialist, input.tone ?? 'STANDARD', input.hqAgent ?? 'hon') : '';
+      ? honReplySystemPrompt(input.replyMode, input.step, input.specialist, input.tone ?? 'STANDARD', input.hqAgent ?? 'hon', input.spoken === true) : '';
     // The plan must carry exactly its mode's budgets, and the prompt must fit its input budget (honReplyInputTokenBound).
     if (!limits || !system || !/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,159}$/.test(input.modelId) || input.inputBudget !== limits.inputTokens
       || input.outputBudget !== limits.outputTokens || input.maxCostMicrounits !== limits.maxProviderCostMicrounits

@@ -75,7 +75,20 @@ describe('HON conversation transport', () => {
     const [path, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(path).toBe(prepared.path);
     expect(init).toMatchObject({ method: 'POST', credentials: 'same-origin', mode: 'same-origin', redirect: 'error', body: prepared.body });
-    expect(init.headers).toMatchObject({ 'X-HON-Human-Command': HON_CONVERSATION_COMMAND, 'Idempotency-Key': prepared.key, 'Content-Type': 'application/json' });
+    expect(init.headers).toMatchObject({ 'X-HON-Human-Command': HON_CONVERSATION_COMMAND, 'Idempotency-Key': prepared.key, 'Content-Type': 'application/json' });    expect(init.headers).not.toHaveProperty('X-HON-Reply-Style');
+  });
+  it('voice: a spoken question asks for a spoken-style answer, and the retry keeps it', async () => {
+    const receipt = { turnId: id(6), conversationId: id(5), status: 'COMPLETED', reason: null, delegatedAgentKeys: [], actionRequestIds: [], workItemIds: [id(8)], invocationId: id(9),
+      reply: 'Three trials.', replyDetail: { mode: 'STANDARD', step: 1, maxSteps: 3, truncated: false, canContinue: false, continuesTurnId: null, suggestions: [], followUps: [], sources: [] } };
+    const fetchMock = vi.fn(async () => json(200, { data: receipt }));
+    vi.stubGlobal('fetch', fetchMock);
+    const prepared = prepareTurn(SCHOOL, id(5), { text: 'How many trials?', delegation: null }, { spoken: true });
+    expect(prepared.spoken).toBe(true);
+    expect(JSON.parse(prepared.body)).toEqual({ text: 'How many trials?', delegation: null });
+    await HON_CONVERSATION_API.sendTurn(prepared);
+    await HON_CONVERSATION_API.sendTurn({ ...prepared });
+    for (const call of fetchMock.mock.calls as unknown as [string, RequestInit][]) expect(call[1].headers).toMatchObject({ 'X-HON-Reply-Style': 'SPOKEN', 'Idempotency-Key': prepared.key });
+    expect(prepareTurn(SCHOOL, id(5), { text: 'Hi', delegation: null }, { spoken: false })).not.toHaveProperty('spoken');
   });
   it('classifies outcomes: only definitive conflicts are final, everything uncertain keeps the exact retry', async () => {
     const prepared = prepareTurn(SCHOOL, id(5), { text: 'Hi', delegation: null });

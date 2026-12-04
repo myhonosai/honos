@@ -518,7 +518,7 @@ export function HonConversation({ school, presentation, api = HON_CONVERSATION_A
         const created = result as HonConversationSummary; keepOpen(created.id);
         const first = next.first;
         if (first) {
-          try { run({ prepared: prepareTurn(school, created.id, composerTurnRequest(first.text, first.ask, first.replyMode)), kind: 'turn', label: `Your message to ${askName(first.ask)}`, state: 'SENDING', conversationId: created.id, text: first.text, ...(next.voice ? { voice: true } : {}) }); return; }
+          try { run({ prepared: prepareTurn(school, created.id, composerTurnRequest(first.text, first.ask, first.replyMode), { spoken: next.voice === true }), kind: 'turn', label: `Your message to ${askName(first.ask)}`, state: 'SENDING', conversationId: created.id, text: first.text, ...(next.voice ? { voice: true } : {}) }); return; }
           catch { /* fall through to refresh */ }
         }
       }
@@ -564,7 +564,7 @@ export function HonConversation({ school, presentation, api = HON_CONVERSATION_A
     try {
       if (thread) {
         keepOpen(thread.id);
-        run({ prepared: prepareTurn(school, thread.id, composerTurnRequest(text, who, mode)), kind: 'turn', label: `Your message to ${askName(who)}`, state: 'SENDING', conversationId: thread.id, text, ...voiceFlag });
+        run({ prepared: prepareTurn(school, thread.id, composerTurnRequest(text, who, mode), { spoken }), kind: 'turn', label: `Your message to ${askName(who)}`, state: 'SENDING', conversationId: thread.id, text, ...voiceFlag });
       } else {
         const title = text.length > 60 ? `${text.slice(0, 57).trimEnd()}…` : text;
         const pendingCreate: Pending = { prepared: prepareConversation(school, title), kind: 'create', label: 'Starting a conversation with HON', state: 'SENDING', conversationId: null, text,
