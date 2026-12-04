@@ -52,6 +52,8 @@ const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const UUID_ANY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LINK = /^https:\/\/(g\.page\/|maps\.app\.goo\.gl\/|(www\.)?google\.com\/maps[/?]|search\.google\.com\/local\/)[A-Za-z0-9/_?=&.%+~:-]+$/;
+/** No dot segments, plain or encoded: google.com/maps/../url would reach the redirector once normalized (0740). */
+const DOT_SEGMENT = /\/\.|%2e/i;
 // eslint-disable-next-line no-control-regex
 const TEMPLATE_CONTROL = /[\u0001-\u0009\u000b-\u001f\u007f\u0000]/;
 // eslint-disable-next-line no-control-regex
@@ -92,7 +94,7 @@ export function reviewRequestSubjectOk(v: unknown): v is string {
 }
 /** The school's Google review link: https on g.page, maps.app.goo.gl, google.com/maps or search.google.com/local (0740). */
 export function reviewRequestLinkOk(v: unknown): v is string {
-  return typeof v === 'string' && v.length <= REVIEW_REQUEST_LIMITS.link && LINK.test(v);
+  return typeof v === 'string' && v.length <= REVIEW_REQUEST_LIMITS.link && LINK.test(v) && !DOT_SEGMENT.test(v);
 }
 /** What the recipient would read, for the preview. */
 export function fillReviewRequest(template: string, firstName: string, link: string): string {

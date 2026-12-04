@@ -4,7 +4,8 @@ BEGIN;
 -- - A template may carry at most 3 [Review link] and at most 3 [First name] placeholders. The longest filled message is then
 --   2000 + 3 x (300 - 13) + 3 x (60 - 12) = 3005 characters, so the send's 4000-character queue limit can never cut a message.
 -- - The review link must be a Google review or place link: g.page, maps.app.goo.gl, google.com/maps (with or without www) or
---   search.google.com/local. Any other google.com path (the /url redirector among them) is refused.
+--   search.google.com/local. Any other google.com path (the /url redirector among them) is refused, and so are dot segments
+--   ('/.', or '%2e' in any case), so google.com/maps/../url cannot reach the redirector once a browser normalizes it.
 -- Both checks are re-validated against every saved settings row: the constraints are dropped and added again, so a saved row
 -- that breaks the new rule stops the migration instead of staying in place.
 DO $$ BEGIN
@@ -27,6 +28,7 @@ $$;
 CREATE OR REPLACE FUNCTION hon.review_request_link_ok(v text) RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path=pg_catalog,hon AS $$
   SELECT v IS NOT NULL AND char_length(v)<=300
     AND v ~ '^https://(g\.page/|maps\.app\.goo\.gl/|(www\.)?google\.com/maps[/?]|search\.google\.com/local/)[A-Za-z0-9/_?=&.%+~:-]+$'
+    AND v !~* '/\.|%2e'
 $$;
 REVOKE ALL ON FUNCTION hon.review_request_text_ok(text,integer), hon.review_request_link_ok(text) FROM PUBLIC;
 

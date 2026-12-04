@@ -8494,7 +8494,7 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
 ('hon.guard_school_review_requests()',true,false,'search_path=pg_catalog, hon','436946d5326f5856b4d6cdcca060952ce7afe0c364a7c53a41f89d4031627262'),
 ('hon.read_school_review_requests(text)',true,true,'search_path=pg_catalog, hon','fb51fbb3f4ab1c6a317a1925f96d6603ab33ada28d18c01608ee29226d35d5ca'),
 ('hon.review_request_channel(uuid,text)',true,false,'search_path=pg_catalog, hon','4e63daf8ed2ab18c403c675656dacb8ea4cd0230e051823a44f2d8fa2d5f69d7'),
-('hon.review_request_link_ok(text)',false,false,'search_path=pg_catalog, hon','2c233c93e29b5daf55b8d5e606194686ce1285fbdeeb3202e40b17b08f2555e7'),
+('hon.review_request_link_ok(text)',false,false,'search_path=pg_catalog, hon','2ed5e6d0c27ca274b7dfd3395bd338901ed1f838bb26dff6ceda26bc7a9b9d3a'),
 ('hon.review_request_person_name(text,text)',false,false,'search_path=pg_catalog, hon','c3a7afbaa54c3adbe61c85e04cb0db1cc06accb670eb8efecefb446097db995a'),
 ('hon.review_request_ready(uuid,uuid,boolean,integer)',false,false,'search_path=pg_catalog, hon','ada7b17a05aea202f97da8f6f94847632b754a60435c7c418fc53d30d6bef0a5'),
 ('hon.review_request_recipient(uuid,uuid,uuid)',false,false,'search_path=pg_catalog, hon','d0817ef7de550eeaeee3e9a1987288db2f5a1ba8595150eacb25466f637d4a2a'),

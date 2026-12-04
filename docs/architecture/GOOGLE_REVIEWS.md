@@ -112,7 +112,7 @@ adapter isolates them:
 
 - **Settings** (one row per school, `marketing.social.manage`; defaults with version 0 until saved): `review_link` (https,
   ≤300; since 0740 only `g.page/…`, `maps.app.goo.gl/…`, `google.com/maps…` with or without `www`, or
-  `search.google.com/local/…`, so the google.com `/url` redirector is refused), the text (≤320) and email body (≤2,000), each
+  `search.google.com/local/…`, with no `/.` or `%2e` dot segments, so the google.com `/url` redirector is refused), the text (≤320) and email body (≤2,000), each
   with `[Review link]` and optionally `[First name]`, since 0740 at most 3 of each, and no other `[` (the longest filled
   message is 2,000 + 3 × 287 + 3 × 48 = 3,005 characters, inside the queue's 4,000); the email subject (≤120, only
   `[First name]`); `after_promotion` (default on); `after_classes` (off, or 10 / 20 / 50); `channel` (SMS, EMAIL or

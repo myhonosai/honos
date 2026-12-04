@@ -69,7 +69,8 @@ test('0740: at most three of each placeholder, and only Google review or Maps li
   assert.ok(2000 + 3 * (300 - '[Review link]'.length) + 3 * (60 - '[First name]'.length) <= 4000);
   for (const ok of ['https://google.com/maps?cid=123', 'https://g.page/SyntheticDojo/review', 'https://search.google.com/local/reviews?placeid=x']) assert.equal(reviewRequestLinkOk(ok), true, ok);
   for (const bad of ['https://www.google.com/url?q=https://evil.example/', 'https://google.com/url?q=x', 'https://www.google.com/search?q=dojo',
-    'https://search.google.com/search?q=x', 'https://www.google.com/mapsx', 'https://maps.app.goo.gl/']) assert.equal(reviewRequestLinkOk(bad), false, bad);
+    'https://search.google.com/search?q=x', 'https://www.google.com/mapsx', 'https://maps.app.goo.gl/',
+    'https://www.google.com/maps/../url?q=https://evil.example/', 'https://google.com/maps/%2e%2e/url?q=x', 'https://google.com/maps/%2E%2E/url?q=x', 'https://g.page/./r']) assert.equal(reviewRequestLinkOk(bad), false, bad);
 });
 
 test('inputs are strict', () => {

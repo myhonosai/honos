@@ -154,7 +154,8 @@ try {
   for (const bad of [settingsInput({ reviewLink: 'https://evil.example/r' }), settingsInput({ smsText: 'Hi [Name] [Review link]' }), settingsInput({ emailBody: 'No link' }),
     settingsInput({ afterClasses: 15 }), { ...settingsInput(), extra: 1 },
     settingsInput({ smsText: '[Review link] [Review link] [Review link] [Review link]' }), settingsInput({ emailBody: '[First name] '.repeat(4) + '[Review link]' }),
-    settingsInput({ reviewLink: 'https://www.google.com/url?q=https://evil.example/' }), settingsInput({ reviewLink: 'https://google.com/url?q=x' })]) await assert.rejects(direct(a, 'save_school_review_request_settings', bad), /REVIEW_REQUEST_INVALID/);
+    settingsInput({ reviewLink: 'https://www.google.com/url?q=https://evil.example/' }), settingsInput({ reviewLink: 'https://google.com/url?q=x' }),
+    settingsInput({ reviewLink: 'https://www.google.com/maps/../url?q=https://evil.example/' }), settingsInput({ reviewLink: 'https://google.com/maps/%2E%2e/url?q=x' })]) await assert.rejects(direct(a, 'save_school_review_request_settings', bad), /REVIEW_REQUEST_INVALID/);
   // 0740: the longest template the database takes, filled with the longest link and name, still fits the queue's 4000 characters.
   { const longest = (await row("SELECT hon.review_request_text_ok($1,2000) ok", ['[First name][Review link]'.repeat(3) + 'x'.repeat(2000 - 75)])).ok;
     assert.equal(longest, true);
@@ -178,7 +179,7 @@ try {
   assert.deepEqual([httpStatus(stale), code(stale)], [409, 'REVIEW_REQUEST_VERSION_CONFLICT']);
   await assert.rejects(admin.query('DELETE FROM hon.school_review_request_settings WHERE school_id=$1', [a.school]), /REVIEW_REQUEST_RECORD_IMMUTABLE/);
   await assert.rejects(admin.query('UPDATE hon.school_review_request_settings SET sms_text=sms_text WHERE school_id=$1', [a.school]), /REVIEW_REQUEST_RECORD_IMMUTABLE/);
-  pass('settings: defaults (version 0, after promotion, text then email) until saved; thirteen bad shapes (the 0740 placeholder and link rules among them) refused by the API and nine by the database itself; inbox-only staff refused with nothing written; version check; same key replays, a different body is refused; rows never deleted');
+  pass('settings: defaults (version 0, after promotion, text then email) until saved; thirteen bad shapes (the 0740 placeholder and link rules among them) refused by the API and eleven by the database itself (dot segments among them); inbox-only staff refused with nothing written; version check; same key replays, a different body is refused; rows never deleted');
 
   // 3. Ready to ask: promoted in the last 14 days, or crossed the class count in the last 14 days; the billing contact gets it.
   const kid = await student(a, 'Kidsynth', { parent: 'Parentsynth', promoted: [3] });
