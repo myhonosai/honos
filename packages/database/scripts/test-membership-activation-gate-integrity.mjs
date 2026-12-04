@@ -708,8 +708,10 @@ try {
     'read_parent_testing_status', 'read_person_membership_start', 'read_retention_review_signals', 'read_school_command_center', 'read_school_contact_card', 'read_school_contact_list',
     'read_school_contact_membership_details', 'read_school_health_score', 'read_school_membership_list', 'read_school_membership_status_summary', 'read_school_reports', 'read_school_reports_locations',
     'read_specialist_school_facts', 'record_maya_renewal_prep', 'record_membership_refund', 'record_retention_attention_alert', 'renewal_membership_facts', 'resolve_retention_attention_alert',
-    'resume_school_membership', 'revenue_plan_snapshot', 'revise_membership_dates', 'save_school_onboarding', 'school_blast_resolve', 'school_contact_archive_plan', 'school_contact_facts',
+    'resume_school_membership', 'revenue_plan_snapshot', 'review_request_recipient', 'revise_membership_dates', 'save_school_onboarding', 'school_blast_resolve', 'school_contact_archive_plan', 'school_contact_facts',
     'school_contact_merge_plan', 'school_dashboard_kpis', 'school_dashboard_members', 'school_demo_data_write', 'school_merge_values', 'school_pay_autopay_due', 'school_renewals_due', 'school_report_periods', 'start_person_membership']);
+  // 0739 review_request_recipient only reads the billing contact of a student's newest ACTIVE membership to address a Google
+  // review request; it is read-only and grants no booking, attendance or check-in benefit.
   // 0659 read_school_contact_membership_details is a read-only staff view of each membership's payer, schedule and payments
   // on the contact card; it books, checks in and grants nothing.
   // 0686 (G1) read_monthly_goal_plan and school_renewals_due are read-only goal and renewal counts: they read term dates,
