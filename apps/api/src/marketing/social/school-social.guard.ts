@@ -5,6 +5,7 @@ import {
   SOCIAL_INBOX_CHANGE_COMMAND, SOCIAL_INBOX_COMMENT_COMMAND, SOCIAL_INBOX_REPLY_COMMAND, SOCIAL_INBOX_RESOLVE_COMMAND,
   SOCIAL_ADS_BUDGET_COMMAND, SOCIAL_AD_CANCEL_COMMAND, SOCIAL_AD_CREATE_COMMAND, SOCIAL_AD_OPERATION_COMMAND, SOCIAL_AD_RESOLVE_COMMAND, SOCIAL_GOOGLE_AD_CREATE_COMMAND,
   REVIEW_DRAFT_COMMAND, REVIEW_REPLY_COMMAND, REVIEW_RESOLVE_COMMAND, REVIEW_SYNC_COMMAND,
+  REVIEW_REQUEST_SEND_COMMAND, REVIEW_REQUEST_SETTINGS_COMMAND, REVIEW_REQUEST_SKIP_COMMAND,
 } from '@hon/contracts';
 import { MembershipActivationHumanUiGuard } from '../../billing/membership-activation-human-ui.guard.js';
 
@@ -109,4 +110,18 @@ export class SchoolReviewResolveHumanUiGuard extends MembershipActivationHumanUi
 @Injectable()
 export class SchoolReviewDraftHumanUiGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = REVIEW_DRAFT_COMMAND;
+}
+
+/** 0739 review requests: the read is the 0347 read command; saving settings, sending and skipping are each their own browser command. */
+@Injectable()
+export class SchoolReviewRequestSettingsHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = REVIEW_REQUEST_SETTINGS_COMMAND;
+}
+@Injectable()
+export class SchoolReviewRequestSendHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = REVIEW_REQUEST_SEND_COMMAND;
+}
+@Injectable()
+export class SchoolReviewRequestSkipHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = REVIEW_REQUEST_SKIP_COMMAND;
 }

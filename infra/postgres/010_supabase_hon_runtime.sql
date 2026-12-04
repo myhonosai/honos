@@ -6423,3 +6423,27 @@ DO $$ DECLARE r text; f text; t text; BEGIN
       hon.open_public_checkout_order_contact(text,jsonb,text,boolean,text), hon.read_school_public_checkout_orders(text) TO hon_runtime;
   END IF;
 END $$;
+
+-- 0739 Google review requests: two private forced-RLS tables and private helpers; four runtime entry points, every helper
+-- closed.
+DO $$ DECLARE r text; f regprocedure; t text; BEGIN
+  IF to_regclass('hon.school_review_requests') IS NULL THEN RAISE EXCEPTION 'Apply migration 0739 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['school_review_request_settings','school_review_requests'] LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM PUBLIC',t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM %I',t,r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.review_request_text_ok(text,integer)','hon.review_request_link_ok(text)','hon.review_request_person_name(text,text)','hon.guard_school_review_requests()',
+    'hon.school_review_request_settings_json(uuid,uuid)','hon.review_request_recipient(uuid,uuid,uuid)','hon.review_request_channel(uuid,text)',
+    'hon.review_request_ready(uuid,uuid,boolean,integer)','hon.read_school_review_requests(text)',
+    'hon.save_school_review_request_settings(text,jsonb,text,uuid,uuid)','hon.send_school_review_requests(text,jsonb,text,uuid,uuid)',
+    'hon.skip_school_review_request(text,jsonb,text,uuid,uuid)']::regprocedure[] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_review_requests(text),hon.save_school_review_request_settings(text,jsonb,text,uuid,uuid),
+      hon.send_school_review_requests(text,jsonb,text,uuid,uuid),hon.skip_school_review_request(text,jsonb,text,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;

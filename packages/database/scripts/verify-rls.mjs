@@ -337,6 +337,8 @@ const expectedRlsTables = [
   'school_google_reviews',
   'school_google_review_replies',
   'school_google_review_syncs',
+  'school_review_request_settings',
+  'school_review_requests',
   'school_social_commands',
   'school_social_posts',
   'school_social_post_targets',

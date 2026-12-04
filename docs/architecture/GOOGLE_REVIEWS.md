@@ -25,8 +25,8 @@ Nothing here posts a reply on Google or sends a text or email until David turns 
 |---|---|---|
 | R1 | Google reviews: the Reviews switch on a Google Business Profile, review sync from Zernio, Marcus reply drafts, staff-sent replies | 0734 |
 | R1-web | Marketing > Reviews page (list, filters, reply, Write with Marcus) and the Reviews switch on Social accounts; 3 languages | none |
-| R2 | Review requests: review link and message, "ready to ask" after promotions and classes, staff-sent requests through the communication queue | 0735 |
-| R2-web | Ask for reviews tab | none |
+| R2 | Review requests: review link and message, "ready to ask" after promotions and classes, staff-sent requests through the communication queue | 0739 |
+| R2-web | Ask for reviews section on the Google reviews page | none |
 
 ## 3. Rules for every piece
 
@@ -108,17 +108,29 @@ adapter isolates them:
 - `review.new` webhook to show new reviews without pressing Check now (needs the event added in Zernio).
 - Delete a reply; a review Google removed.
 
-## 5. R2 design (0735): review requests
+## 5. R2 design (0739): review requests
 
-- **Settings** (one row per school, `marketing.social.manage`): `review_link` (https on `g.page`, `google.com`,
-  `search.google.com` or `maps.app.goo.gl`), the text (≤320 with `[First name]` and `[Review link]`), the email subject
-  and body, `after_promotion` on/off, `after_classes` (off, or 10 / 20 / 50 classes), `channel` (TEXT, EMAIL, TEXT_THEN_EMAIL).
-- **Ready to ask**: students promoted (an APPROVED promotion decision) in the last 14 days, or who just reached the class
-  count, with consent on a channel, not asked in the last 180 days and not already marked "don't ask". Computed on read.
-- **Send** `POST …/reviews/requests {studentIds[1..50]}` (`marketing.social.inbox` + `communication.message.queue`):
-  refused while `HON_REVIEW_REQUEST_SEND_APPROVED` is off. Each request queues one message through the ordinary
-  communication queue (new origin `REVIEW_REQUEST`), so the delivery worker's consent, address, quiet hours, sender and
-  STOP checks apply. One request per student per 180 days. **Skip** marks a student not to ask.
+- **Settings** (one row per school, `marketing.social.manage`; defaults with version 0 until saved): `review_link` (https on
+  `g.page`, `google.com`, `www.google.com`, `search.google.com` or `maps.app.goo.gl`, ≤300), the text (≤320) and email body
+  (≤2,000), each with `[Review link]` and optionally `[First name]` and no other `[`; the email subject (≤120, only
+  `[First name]`); `after_promotion` (default on); `after_classes` (off, or 10 / 20 / 50); `channel` (SMS, EMAIL or
+  SMS_THEN_EMAIL, the default). `expectedVersion` guards every save.
+- **Ready to ask** (computed on read, `marketing.social.inbox`, up to 100): active students with a PROMOTED decision in the
+  last 14 days, or whose PRESENT/LATE/MAKEUP class count crossed the chosen number in the last 14 days; never a student
+  marked "don't ask"; never one asked in the last 180 days. The request goes to the billing contact of the newest active
+  membership (a parent for a child), else the student. A text needs OPTED_IN SMS consent that is not service-only from a
+  lead form (0727) and a phone; an email needs OPTED_IN email consent and an address. The page shows who would get it and
+  on which channel, or that no channel reaches them.
+- **Send** `POST …/marketing/review-requests/send {studentIds[1..50]}` (`marketing.social.inbox` +
+  `communication.message.queue`): refused with 503 `REVIEW_REQUEST_SEND_NOT_ENABLED` and nothing recorded while
+  `HON_REVIEW_REQUEST_SEND_APPROVED` is off; 409 `REVIEW_REQUEST_NO_LINK` until the link is set. Each ready, reachable
+  student gets one QUEUED message through the ordinary communication queue (origin `REVIEW_REQUEST`, origin id = the
+  request id, placeholders filled, `[First name]` is the recipient's first name or "there"), so the delivery worker's
+  consent, address, quiet-hours, sender and STOP checks still apply. Others come back `NOT_READY` or `NOT_REACHABLE`.
+- **Skip** `POST …/marketing/review-requests/skip {studentId}` marks a student "don't ask" for good.
+- `GET …/marketing/review-requests` (settings, ready, the 50 most recent requests with delivery status, `sendEnabled`) and
+  `POST …/marketing/review-requests/settings`. Every command is a human command with an idempotency key; request rows
+  never change; audit and outbox carry identifiers and counts only.
 
 ## 6. What David changes when a piece is approved
 
