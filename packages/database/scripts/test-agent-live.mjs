@@ -40,6 +40,8 @@ const status = (p, agent, ready = true) => run(p, 'SELECT hon.read_agent_live_st
 const begin = (p, agent, key = K(), ready = true) => run(p, 'SELECT hon.begin_agent_live_session($1,$2,$3,$4) d', [p.subject, agent, key, ready]);
 const end = (p, id, seconds) => run(p, 'SELECT hon.end_agent_live_session($1,$2,$3) d', [p.subject, id, seconds]);
 const fail = (p, id, outcome, reason) => run(p, 'SELECT hon.fail_agent_live_session($1,$2,$3,$4) d', [p.subject, id, outcome, reason]);
+const addon = async (hq, o, plan, expectedVersion, key = K()) => (await runtime.query('SELECT hon.command_school_live_call_addon($1,$2::jsonb,$3) d',
+  [hq.subject, JSON.stringify({ schoolId: o.school, plan, reason: 'Synthetic add-on for the AL1 proof.', expectedVersion }), key])).rows[0].d;
 const refused = async (promise, pattern, label) => { const r = await settle(promise); assert.ok(r.error, `${label}: expected ${pattern}`); assert.match(r.error.message, pattern, label); };
 const call = (id) => row('SELECT * FROM hon.agent_live_sessions WHERE id=$1', [id]);
 const count = async (p) => Number((await row('SELECT count(*) n FROM hon.agent_live_sessions WHERE requested_by=$1', [p.principal])).n);
@@ -91,6 +93,34 @@ try {
   const switchOnly = await addStaff(A, 'switchonly', ['ai.agent.hon.use']);
   const HQ = await hqOperator();
 
+  // 0. The paid add-on: none, no live call; an HQ owner sets it per school (versioned, idempotent); OFF ends it.
+  assert.deepEqual(await status(A, 'hon'), { live: false, reason: 'ADDON_REQUIRED', callSeconds: 0 });
+  await refused(begin(A, 'hon'), /AGENT_LIVE_ADDON_REQUIRED/, 'no add-on');
+  assert.equal(await count(A), 0);
+  await refused(addon(A, A, 'LIVE_100', 0), /SAAS_FORBIDDEN|SAAS_UNAVAILABLE|42501/, 'a school owner cannot set it');
+  const k1 = K();
+  assert.deepEqual(await addon(HQ, A, 'LIVE_20', 0, k1), { schoolId: A.school, organizationId: A.id, plan: 'LIVE_20', version: 1, replayed: false });
+  assert.equal((await addon(HQ, A, 'LIVE_20', 0, k1)).replayed, true);
+  await refused(addon(HQ, A, 'LIVE_50', 0, k1), /SAAS_KEY_REUSED/, 'key reused');
+  await refused(addon(HQ, A, 'LIVE_50', 0), /SAAS_VERSION_CONFLICT/, 'stale version');
+  await refused(addon(HQ, A, 'LIVE_20', 1), /LIVE_CALL_ADDON_UNCHANGED/, 'same plan');
+  await refused(addon(HQ, A, 'LIVE_500', 1), /INVALID_SAAS_INPUT/, 'unknown plan');
+  assert.equal((await addon(HQ, A, 'OFF', 1)).version, 2);
+  assert.deepEqual(await status(A, 'hon'), { live: false, reason: 'ADDON_REQUIRED', callSeconds: 0 });
+  assert.equal((await addon(HQ, A, 'LIVE_100', 2)).plan, 'LIVE_100');
+  for (const o of [B]) await addon(HQ, o, 'PAY_AS_YOU_GO', 0);
+  await addon(HQ, CORE, 'LIVE_20', 0);
+  const log = await row('SELECT count(*) n FROM hon.school_live_call_addon_commands WHERE school_id=$1', [A.school]);
+  assert.equal(Number(log.n), 3);
+  await refused(admin.query("UPDATE hon.school_live_call_addon_commands SET reason='changed history' WHERE school_id=$1", [A.school]), /LIVE_CALL_ADDON_COMMAND_IMMUTABLE/, 'log is append-only');
+  await refused(admin.query('DELETE FROM hon.school_live_call_addons WHERE school_id=$1', [A.school]), /LIVE_CALL_ADDON_IMMUTABLE/, 'no delete');
+  const hqRead = (await runtime.query('SELECT hon.read_school_live_call_addons_from_hq($1) d', [HQ.subject])).rows[0].d;
+  const aRow = hqRead.schools.find((x) => x.schoolId === A.school);
+  assert.equal(aRow.plan, 'LIVE_100'); assert.equal(aRow.monthlyMinutes, 1000); assert.equal(aRow.usedSeconds, 0); assert.equal(aRow.version, 3);
+  assert.deepEqual(hqRead.plans, { LIVE_20: 200, LIVE_50: 500, LIVE_100: 1000, PAY_AS_YOU_GO: 1000 });
+  assert.deepEqual(hqRead.pricesUsdCents, { LIVE_20: 2000, LIVE_50: 5000, LIVE_100: 10000 }); assert.equal(hqRead.payAsYouGoUsdCentsPerMinute, 10);
+  pass('add-on: none means no live call; HQ owners only set it (versioned, idempotent, append-only log); HQ read with minutes used');
+
   // 1. Status: a live call only with both agent keys, Complete, the server ready and no pause; HON and four analysts only.
   assert.deepEqual(await status(A, 'hon'), { live: true, reason: null, callSeconds: 600 });
   assert.deepEqual(await status(A, 'claire'), { live: true, reason: null, callSeconds: 600 });
@@ -109,7 +139,7 @@ try {
   assert.equal(h.providerId, 'GOOGLE_GEMINI'); assert.equal(h.modelId, MODEL); assert.match(h.providerRequestId, /^[0-9a-f-]{36}$/);
   assert.equal(typeof h.facts, 'string'); assert.notEqual(JSON.parse(h.facts).availability, 'NOT_AUTHORIZED');
   let c = await call(h.sessionId);
-  assert.equal(c.status, 'SENDING'); assert.equal(c.reserved_credits, 50); assert.ok(c.held_at); assert.equal(c.agent_key, 'hon'); assert.equal(c.requested_by, A.principal);
+  assert.equal(c.status, 'SENDING'); assert.equal(c.reserved_credits, 10); assert.ok(c.held_at); assert.equal(c.agent_key, 'hon'); assert.equal(c.requested_by, A.principal);
   const again = await begin(A, 'hon', honKey);
   assert.deepEqual(again, { sessionId: h.sessionId, status: 'SENDING', replayed: true });
   await refused(begin(A, 'claire', honKey), /IDEMPOTENCY_KEY_REUSED/, 'key reused for another agent');
@@ -127,23 +157,23 @@ try {
     await refused(begin(honStaff, agent, key), /VALIDATION_FAILED/, `begin ${agent}/${JSON.stringify(key).slice(0, 12)}`);
   }
   assert.equal(await count(honStaff), 1);
-  pass('begin: whole call reserved (50 credits), fixed voices, facts by permission, replay, refusals write nothing');
+  pass('begin: whole call reserved (1 unit a minute, never customer credits), fixed voices, facts by permission, replay, refusals write nothing');
 
   // 3. End: settled to the started minutes used, never more than the call or the time since it began; ending twice is one row.
   await age(h.sessionId, 100);
   const e1 = await end(A, h.sessionId, 61);
-  assert.deepEqual(e1, { sessionId: h.sessionId, status: 'COMPLETED', usedSeconds: 61, credits: 10 });
+  assert.deepEqual(e1, { sessionId: h.sessionId, status: 'COMPLETED', usedSeconds: 61, credits: 2 });
   c = await call(h.sessionId);
   assert.equal(c.status, 'COMPLETED'); assert.equal(c.reserved_credits, 0); assert.equal(c.used_seconds, 61); assert.equal(c.reason, 'ENDED'); assert.ok(c.ended_at);
   const u = await row('SELECT * FROM hon.ai_usage_ledger WHERE id=$1', [c.usage_id]);
-  assert.equal(u.modality, 'VOICE_OUTPUT'); assert.equal(u.spend_class, 'AGENT_INFERENCE'); assert.equal(Number(u.customer_credits), 10);
+  assert.equal(u.modality, 'VOICE_OUTPUT'); assert.equal(u.spend_class, 'AGENT_INFERENCE'); assert.equal(Number(u.customer_credits), 2);
   assert.equal(Number(u.input_units), 61); assert.equal(Number(u.output_units), 0); assert.equal(Number(u.provider_cost_microunits), 120000);
   assert.equal(u.provider_code, 'GOOGLE_GEMINI'); assert.equal(u.model_code, MODEL); assert.equal(u.source_invocation_id, h.sessionId);
   assert.equal(u.occurred_at.getTime(), c.held_at.getTime(), 'the ledger row sits in the hold window');
   assert.deepEqual(await end(A, h.sessionId, 500), e1, 'ending twice returns the first result');
   assert.equal(Number((await row('SELECT count(*) n FROM hon.ai_usage_ledger WHERE source_invocation_id=$1', [h.sessionId])).n), 1);
   const e2 = await end(A, cl.sessionId, 86400);
-  assert.ok(e2.usedSeconds <= 40 && e2.usedSeconds >= 30, `capped by the time since it began: ${e2.usedSeconds}`); assert.equal(e2.credits, 5);
+  assert.ok(e2.usedSeconds <= 40 && e2.usedSeconds >= 30, `capped by the time since it began: ${e2.usedSeconds}`); assert.equal(e2.credits, 1);
   await refused(end(B, cl.sessionId, 10), /AGENT_LIVE_NOT_FOUND/, 'another school cannot end it');
   await refused(end(honStaff, cl.sessionId, 10), /AGENT_LIVE_NOT_FOUND/, 'another person cannot end it');
   for (const s of [-1, 86401, null]) await refused(end(A, cl.sessionId, s), /VALIDATION_FAILED/, `end ${s}`);
@@ -160,12 +190,12 @@ try {
     await refused(fail(A, f2.sessionId, o, r), /INVALID_AGENT_LIVE_OUTCOME/, `${o}/${r}`);
   }
   await fail(A, f2.sessionId, 'UNKNOWN', 'PROVIDER_UNKNOWN');
-  c = await call(f2.sessionId); assert.equal(c.status, 'SENDING'); assert.equal(c.reserved_credits, 50, 'UNKNOWN keeps the hold');
+  c = await call(f2.sessionId); assert.equal(c.status, 'SENDING'); assert.equal(c.reserved_credits, 10, 'UNKNOWN keeps the hold');
   const f3 = await begin(A, 'claire');
   await refused(begin(A, 'hon'), /AGENT_LIVE_BUSY/, 'third call at once');
   const committed = Number((await row('SELECT hon.ai_org_committed_credits($1,clock_timestamp()) c', [A.id])).c);
   const ledger = Number((await row("SELECT coalesce(sum(customer_credits),0)::int c FROM hon.ai_usage_ledger WHERE organization_id=$1 AND spend_class='AGENT_INFERENCE'", [A.id])).c);
-  assert.equal(committed, ledger + 100, 'the two open calls count against the budget');
+  assert.equal(committed, ledger + 20, 'the two open calls count against the budget');
   await age(f2.sessionId, 600 + 125); await age(f3.sessionId, 600 + 125);
   const dayUsed = 0 + 61 + e2.usedSeconds + 600 + 600;
   const next = await begin(A, 'hon');
@@ -174,7 +204,7 @@ try {
   }
   const left = 1800 - dayUsed;
   assert.equal(next.maxSeconds, left - (left % 60), 'cut to what is left of the day');
-  assert.equal((await call(next.sessionId)).reserved_credits, (next.maxSeconds / 60) * 5);
+  assert.equal((await call(next.sessionId)).reserved_credits, (next.maxSeconds / 60) * 1);
   await end(A, next.sessionId, 0);
   pass('failures release or keep the hold; two calls at once; never-ended calls settle at their length; cut to the day left');
 
@@ -183,7 +213,7 @@ try {
   await fail(B, lost.sessionId, 'UNKNOWN', 'PROVIDER_UNKNOWN');
   await age(lost.sessionId, 2 * 3600);
   const queue = (await runtime.query('SELECT hon.read_ai_unknown_invocations_from_hq($1) d', [HQ.subject])).rows[0].d;
-  assert.ok(queue.open.some((o) => o.agent === 'AGENT_LIVE' && o.invocationId === lost.sessionId && o.reservedCredits === 50), JSON.stringify(queue.open.slice(0, 3)));
+  assert.ok(queue.open.some((o) => o.agent === 'AGENT_LIVE' && o.invocationId === lost.sessionId && o.reservedCredits === 10), JSON.stringify(queue.open.slice(0, 3)));
   const usage = (await runtime.query("SELECT hon.read_ai_school_usage_from_hq($1,clock_timestamp()-interval '1 day',clock_timestamp()+interval '1 hour') d", [HQ.subject])).rows[0].d;
   const school = usage.schools.find((s) => s.schoolId === A.school);
   assert.ok(school.byClass.AGENT_INFERENCE.byAgent.AGENT_LIVE.entries >= 5, JSON.stringify(school.byClass.AGENT_INFERENCE.byAgent));
@@ -191,39 +221,39 @@ try {
   await resolve(lost.sessionId, { decision: 'RECORD_PROVIDER_COST', reason: 'Minutes read from the Google usage page.', evidence: { providerGenerationId: 'live-session-1', inputTokens: 125, outputTokens: 0, providerCostMicrounits: 5000 } });
   c = await call(lost.sessionId);
   const rl = await row('SELECT * FROM hon.ai_usage_ledger WHERE id=$1', [c.usage_id]);
-  assert.equal(c.reserved_credits, 0); assert.equal(rl.modality, 'VOICE_OUTPUT'); assert.equal(rl.model_code, MODEL); assert.equal(Number(rl.customer_credits), 15);
+  assert.equal(c.reserved_credits, 0); assert.equal(rl.modality, 'VOICE_OUTPUT'); assert.equal(rl.model_code, MODEL); assert.equal(Number(rl.customer_credits), 3);
   assert.equal(Number(rl.provider_cost_microunits), 5000);
   const lost2 = await begin(B, 'claire');
   await fail(B, lost2.sessionId, 'UNKNOWN', 'PROVIDER_UNKNOWN');
   await age(lost2.sessionId, 2 * 3600);
   await resolve(lost2.sessionId, { decision: 'RECORD_PROVIDER_COST', reason: 'Minutes read from the Google usage page.', evidence: { providerGenerationId: 'live-session-2', inputTokens: 86400, outputTokens: 0, providerCostMicrounits: 5000 } });
-  assert.equal(Number((await row('SELECT customer_credits c FROM hon.ai_usage_ledger WHERE id=(SELECT usage_id FROM hon.agent_live_sessions WHERE id=$1)', [lost2.sessionId])).c), 50, 'never more than reserved');
+  assert.equal(Number((await row('SELECT customer_credits c FROM hon.ai_usage_ledger WHERE id=(SELECT usage_id FROM hon.agent_live_sessions WHERE id=$1)', [lost2.sessionId])).c), 10, 'never more than reserved');
   assert.match((await settle(resolve(h.sessionId, { decision: 'NO_PROVIDER_CHARGE', reason: 'Checked the provider log, no charge.', evidence: { providerLookupReference: 'lookup-1' } }))).error.message, /AI_UNKNOWN_NOT_RESOLVABLE/);
   pass('HQ: queue and usage under AGENT_LIVE, resolution per started minute capped at the hold; a finished call is not resolvable');
 
   // 6. Limits: 30 minutes a person a UTC day; 600 minutes a school a UTC month; the organization budget.
   const midnight = Number((await row("SELECT extract(epoch FROM clock_timestamp() - (date_trunc('day',clock_timestamp() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')) s")).s);
-  const D = await makeOrg('daily');
+  const D = await makeOrg('daily'); await addon(HQ, D, 'LIVE_100', 0);
   if (midnight > 15 * 60) {
     for (let i = 0; i < 3; i += 1) { const x = await begin(D, 'hon'); await age(x.sessionId, 700); assert.equal((await end(D, x.sessionId, 600)).usedSeconds, 600); }
     assert.deepEqual(await status(D, 'hon'), { live: false, reason: 'DAILY_LIMIT', callSeconds: 0 });
     await refused(begin(D, 'hon'), /AGENT_LIVE_DAILY_LIMIT/, 'daily limit');
   } else console.log('AL1 note: within 15 minutes of UTC midnight, the daily-limit sub-check is skipped');
-  const M = await makeOrg('monthly');
+  const M = await makeOrg('monthly'); await addon(HQ, M, 'LIVE_20', 0);
   const filler = await addStaff(M, 'filler', ['ai.invocation.plan', 'ai.agent.hon.use']);
   await admin.query('ALTER TABLE hon.agent_live_sessions DISABLE TRIGGER USER');
   await admin.query(`INSERT INTO hon.agent_live_sessions(organization_id,school_id,agent_key,requested_by,idempotency_key,status,max_seconds,reserved_credits)
-    SELECT $1,$2,'hon',$3,'old-'||g,'UNKNOWN',600,0 FROM generate_series(1,60) g`, [M.id, M.school, filler.principal]);
+    SELECT $1,$2,'hon',$3,'old-'||g,'UNKNOWN',600,0 FROM generate_series(1,20) g`, [M.id, M.school, filler.principal]);
   await admin.query('ALTER TABLE hon.agent_live_sessions ENABLE TRIGGER USER');
   assert.deepEqual(await status(M, 'hon'), { live: false, reason: 'MONTHLY_LIMIT', callSeconds: 0 });
   await refused(begin(M, 'hon'), /AGENT_LIVE_MONTHLY_LIMIT/, 'monthly limit');
-  const G = await makeOrg('budget');
+  const G = await makeOrg('budget'); await addon(HQ, G, 'LIVE_100', 0);
   const ceiling = Number((await row('SELECT hon.ai_org_ceiling($1,clock_timestamp()) c', [G.id])).c);
   await admin.query("INSERT INTO hon.ai_usage_ledger(organization_id,school_id,initiator_principal_id,provider_code,model_code,modality,input_units,output_units,provider_cost_microunits,customer_credits,spend_class,correlation_id) VALUES($1,$2,$3,'OPENROUTER','approved/fixture','TEXT',1,1,0,$4,'AGENT_INFERENCE',gen_random_uuid())",
-    [G.id, G.school, G.principal, ceiling - 40]);
+    [G.id, G.school, G.principal, ceiling - 5]);
   await refused(begin(G, 'hon'), /AGENT_LIVE_BUDGET_REACHED/, 'organization budget');
   assert.equal(await count(G), 0);
-  pass('limits: 30 minutes a person a day, 600 minutes a school a month, the organization budget; refusals write nothing');
+  pass('limits: 30 minutes a person a day, the add-on minutes a school a month (LIVE_20 = 200), the organization budget; refusals write nothing');
 
   // 7. Database posture: no table or helper access for the runtime, four entry points only.
   for (const sql of ['SELECT 1 FROM hon.agent_live_sessions', "UPDATE hon.agent_live_sessions SET status='COMPLETED'", 'DELETE FROM hon.agent_live_sessions']) {

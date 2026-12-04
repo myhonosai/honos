@@ -27,20 +27,28 @@ not included (children's data; can be a later owner decision). HQ HON can follow
 3. The browser opens the Live WebSocket to Google with that token and streams microphone audio; Google does voice activity
    detection, barge-in and echo handling. Audio never passes through HON's servers and HON stores no audio or transcript.
 4. **End** (`POST .../live-sessions/:id/end`, `hon.end_agent_live_session`): records the seconds the browser reports, capped at the
-   call's length and at the time since it began plus 30 s, as 5 credits per started minute, and releases the rest. A call never
+   call's length and at the time since it began plus 30 s, as 1 internal unit per started minute, and releases the rest. A call never
    ended is settled at its whole length once it must be over (length + 2 min), the next time anyone at that organization starts a call.
    Google reports Live usage only to the browser, so the ledger records the per-minute maximum as the cost estimate; HQ reconciles
    with Google's bill. A token that may have been made but was not confirmed (UNKNOWN) keeps its hold; HQ can resolve it with the
    seconds as `inputTokens` (credits per started minute, never more than reserved).
 
-## Limits (proposed, need David's OK)
+## Paid add-on and limits (David, 2026-12-04)
 
-| Limit | Proposal |
-| --- | --- |
-| One call | 10 minutes, then it ends with "Tap Live to keep going" |
-| Per person | 30 minutes a UTC day |
-| Per school | 600 minutes a month (about $18-30 at 3-5 cents a minute) |
-| At once | 2 live calls per school |
+Live calls are a paid add-on per school, not part of the included AI team. Without an add-on a school gets the free talking
+flow only. Until live payments exist, an HQ owner sets the add-on per school (`hon.command_school_live_call_addon`, versioned,
+append-only command log) and HQ reads plans and minutes used (`hon.read_school_live_call_addons_from_hq`).
+
+| Plan | Price | Minutes a UTC month |
+| --- | --- | --- |
+| LIVE_20 | $20/month | 200 |
+| LIVE_50 | $50/month | 500 |
+| LIVE_100 | $100/month | 1,000 |
+| PAY_AS_YOU_GO | 10 cents a minute used | 1,000 (safety cap) |
+
+Every plan: one call at most 10 minutes, a person at most 30 minutes a UTC day, at most 2 calls at once per school. Google
+costs about 3-5 cents a minute, so a full month costs at most about half the price. A call never uses customer credits: it
+holds 1 internal unit per started minute so the organization ceiling, pauses and UNKNOWN recovery still protect spend.
 
 ## Security boundary
 
@@ -62,5 +70,5 @@ not included (children's data; can be a later owner decision). HQ HON can follow
 
 ## Open owner decisions
 
-1. The limits above.
+1. Done: add-on plans and prices above.
 2. Confirm Google's no-training terms for the paid Gemini API and add the key at switch-on.

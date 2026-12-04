@@ -414,6 +414,8 @@ const expectedRlsTables = [
   'eian_speech_clips',
   'agent_speech_clips',
   'agent_live_sessions',
+  'school_live_call_addons',
+  'school_live_call_addon_commands',
   'ai_text_creative_billing',
   'ai_text_creative_reservations',
   'parent_school_bookings',

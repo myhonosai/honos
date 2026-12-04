@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "ed7e27f880664846aec55cea60a02c746b45661b24d59bb1c267df173ddea7cd",
+  "chainSha256": "adfebb66d621b4565be3d73e5d8dc18efc63aa0e901fe4903eef9c95c9f94591",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1224,7 +1224,7 @@
     },
     {
       "file": "0742_agent_live_voice.sql",
-      "sha256": "6c3eca807ec4be801dbcb3c098e9ea4fef8af7853acaa155e56246d78ed6cf6d"
+      "sha256": "7ef7f2a42cde7ffef23dc298adac9f28a2f097c74b8a69c68b01cd305fdd93d9"
     }
   ]
 }

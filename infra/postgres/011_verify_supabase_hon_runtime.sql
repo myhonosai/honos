@@ -8529,20 +8529,26 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
 END $$;
 -- End Google review requests exact verification.
 -- Gemini Live calls exact verification (0742): the private call table (seconds, never the words or the sound) with its four
--- S4 triggers, six private helpers and four runtime entry points. The eight S4 shared functions that gained AGENT_LIVE are
+-- S4 triggers, the paid add-on table and its append-only command log, the private helpers, four runtime call entry points
+-- and two HQ add-on entry points. The eight S4 shared functions that gained AGENT_LIVE are
 -- pinned in the 0550 section above with their 0742 bodies.
-DO $$ DECLARE f record; safe boolean; BEGIN
+DO $$ DECLARE f record; safe boolean; t text; BEGIN
   FOR f IN SELECT * FROM (VALUES
-('hon.agent_live_limits()',false,false,'search_path=pg_catalog','16d9d3e7f34af75202c0669ef3d6c875557daba057314c77790d443285ee4c85'),
+('hon.agent_live_limits()',false,false,'search_path=pg_catalog','ea8154b0fffa335882e2d16718f9ff65055e54c0403ea2ac6b85bb8756492075'),
 ('hon.agent_live_max_cost(integer)',false,false,'search_path=pg_catalog, hon','46e2a7c90b225f7a591cc768dbe64808cb04e97d48743c4f55ab901f8b70ac12'),
+('hon.guard_live_call_addon_commands()',false,false,'search_path=pg_catalog','a871dd41cf882af9b1a9d7cbd8ec0e9a147b76f4a7b44ef491473d8f0f2c2497'),
+('hon.guard_live_call_addons()',false,false,'search_path=pg_catalog','7fe2c66026334cdf24b3da5888f2f6725c3089862cf0eb6af9e978d7f7a79ebd'),
+('hon.agent_live_addon_seconds(uuid)',true,false,'search_path=pg_catalog, hon','55444c09b8c0eb819c479e4725837851894ecd849b7c6121eff424c56da67b86'),
 ('hon.agent_live_actor(text,text)',true,false,'search_path=pg_catalog, hon','972e73b0c8d9259f9c343e74ae9b40608450244f71616838c3d6eef4a0668f7e'),
 ('hon.agent_live_counted_seconds(text,integer,integer)',false,false,'search_path=pg_catalog','f8ecddc68f5f238f16d3568bcadeda03120641eafcc60edb6e32402ea5f3732c'),
 ('hon.agent_live_record(uuid,integer,text)',true,false,'search_path=pg_catalog, hon','240be464648d385387e0f64d5d2a20cf036f3b05237b51ef44a82ee4984ac4a6'),
 ('hon.agent_live_settle_expired(uuid)',true,false,'search_path=pg_catalog, hon','a13e95769d70eaf3ca5c83fffe02d0dc96d56b0a14c6ec0069479728510b6305'),
-('hon.read_agent_live_status(text,text,boolean)',true,true,'search_path=pg_catalog, hon','042157ae354f65c705039dd3d6d76379f1406d4d4f1d81098e9700ec8465b63b'),
-('hon.begin_agent_live_session(text,text,text,boolean)',true,true,'search_path=pg_catalog, hon','32275a8b05980431e00b1ad79634aa707889003c8f4de3a3be481245e86e442b'),
+('hon.read_agent_live_status(text,text,boolean)',true,true,'search_path=pg_catalog, hon','8664711300be21f5987a22c06f404b1cdb5e83036bc10d0c83fcc8e92278c013'),
+('hon.begin_agent_live_session(text,text,text,boolean)',true,true,'search_path=pg_catalog, hon','145f85d6672465682f24fd8174563b70a41cd9bfc90b652593ce383c2b02011b'),
 ('hon.fail_agent_live_session(text,uuid,text,text)',true,true,'search_path=pg_catalog, hon','a03bdd82688adf26e65cca1083df31dbc1ade694b26024663f007317e88ef899'),
-('hon.end_agent_live_session(text,uuid,integer)',true,true,'search_path=pg_catalog, hon','00a807140ee31279e7d9660b5b5c7dfd7ff87881b4e2d48edc8e53a7d36daf9f'))
+('hon.end_agent_live_session(text,uuid,integer)',true,true,'search_path=pg_catalog, hon','00a807140ee31279e7d9660b5b5c7dfd7ff87881b4e2d48edc8e53a7d36daf9f'),
+('hon.command_school_live_call_addon(text,jsonb,uuid)',true,true,'search_path=pg_catalog, hon','989f33cd36a8c60817247dd216d4314636da6f095ed2b15ef27067e64c8424c6'),
+('hon.read_school_live_call_addons_from_hq(text)',true,true,'search_path=pg_catalog, hon','6266766c373ff3f0ef62944ad5b8ca8b83cfcdacc689052959ac6766f2e2e966'))
  e(signature,definer,runtime_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
       AND (NOT f.definer OR owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
@@ -8569,5 +8575,14 @@ DO $$ DECLARE f record; safe boolean; BEGIN
       ('ai_spend_reserve_guard_insert','hon.ai_spend_reserve_guard()'::regprocedure), ('zz_ai_hold_origin','hon.ai_stamp_hold_origin()'::regprocedure))) <> 4 THEN
     RAISE EXCEPTION 'Gemini Live call S4 triggers missing';
   END IF;
+  -- The paid add-on per school and its append-only command log: forced RLS, no grant to anyone, guard triggers on.
+  FOREACH t IN ARRAY ARRAY['school_live_call_addons','school_live_call_addon_commands'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=('hon.'||t)::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid=('hon.'||t)::regclass)
+      OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid=('hon.'||t)::regclass AND a.grantee<>c.relowner)
+      OR (SELECT count(*) FROM pg_trigger g WHERE g.tgrelid=('hon.'||t)::regclass AND NOT g.tgisinternal AND g.tgenabled='O'
+        AND g.tgfoid IN ('hon.guard_live_call_addons()'::regprocedure,'hon.guard_live_call_addon_commands()'::regprocedure))<>2 THEN
+      RAISE EXCEPTION 'Unsafe live call add-on table: %',t; END IF;
+  END LOOP;
 END $$;
 -- End Gemini Live calls exact verification.
