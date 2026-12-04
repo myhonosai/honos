@@ -5,7 +5,7 @@ import {
   type SchoolMediaAsset, SCHOOL_BLAST_ENDS_WITHIN_DAYS, SCHOOL_BLAST_MEMBERSHIP_FILTERS, SCHOOL_BLAST_LIMITS, type SchoolContactOptions,
 } from '@hon/contracts';
 import { blastCopy, type BlastCopy, type BlastOutcomeKind } from './copy';
-import { EmailDesigner } from '../email-designer/designer';
+import { EmailDesigner, type EmailDesignerProps } from '../email-designer/designer';
 import { emailDesignerCopy } from '../email-designer/copy';
 import { NO_BELT, checkoutPageLink, filterCount, tagList, pictureIdsOf, videoIdsOf, type BlastDraft, type BlastField, type BlastFilterForm, type BlastProblem, type PickedPerson } from './format';
 import page from '../membership-changes/membership-changes.module.css';
@@ -48,6 +48,8 @@ export type SchoolBlastsViewProps = Readonly<{
   /** TE5: shown inside Texts > Send or Email > Send: one channel, no page heading, the composer before the list. */
   embedded?: SchoolBlastChannel | undefined;
   onToggleTag?: ((tag: string) => void) | undefined;
+  /** Email designer M2 (0731): "Describe your email" inside Design mode; absent hides it. */
+  emailAi?: EmailDesignerProps['ai'];
   onNew?: ((channel: SchoolBlastChannel) => void) | undefined; onOpen?: ((blastId: string) => void) | undefined;
   onEdit?: ((field: BlastField, value: string) => void) | undefined; onToggleGroup?: ((group: SchoolBlastAudienceGroup) => void) | undefined;
   onInsert?: ((target: 'subject' | 'body', field: SchoolBlastMergeField, start: number, end: number) => void) | undefined;
@@ -297,7 +299,8 @@ function Composer({ p, c, draft }: { p: SchoolBlastsViewProps; c: BlastCopy; dra
     {designing ? <div className={page.field} onFocus={() => { target.current = 'body'; }}>
       <EmailDesigner language={p.language} body={draft.body} subject={draft.subject} locked={p.locked} pictures={p.pictures} checkouts={p.checkouts}
         checkoutsOpen={!!p.checkoutPickerOpen} onOpenCheckouts={() => p.onToggleCheckoutPicker?.()} onBody={(value) => p.onEdit?.('body', value)}
-        checkoutLink={(publicId) => checkoutPageLink(globalThis.location?.origin ?? '', publicId)} tagSink={tagSink}/>
+        checkoutLink={(publicId) => checkoutPageLink(globalThis.location?.origin ?? '', publicId)} tagSink={tagSink}
+        ai={p.emailAi} onSubject={(value) => p.onEdit?.('subject', value)}/>
       <p className={styles.counter} data-over={used > max ? 'true' : undefined} aria-live="polite">{c.characters(used, max)}</p>
     </div> : <>
     {draft.channel === 'EMAIL' ? <p className={page.meta}>{d.plainHint}</p> : null}

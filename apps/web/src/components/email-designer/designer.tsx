@@ -2,8 +2,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   EMAIL_BLOCK_KINDS, EMAIL_DESIGN_LIMITS, emailButtonUrl, parseEmailBlocks, serializeEmailBlocks,
-  type EmailBlock, type EmailBlockKind, type SchoolBlastMergeField, type SchoolMediaAsset,
+  type EmailBlock, type EmailBlockKind, type EmailDraftOption, type SchoolBlastMergeField, type SchoolMediaAsset,
 } from '@hon/contracts';
+import { EmailAiBox } from './ai-draft';
+import type { EmailDraftApi, EmailDraftScope } from './draft-http';
 import type { CheckoutsRead, PicturesRead } from '../school-blasts/view';
 import { emailDesignerCopy, type EmailDesignerCopy } from './copy';
 import { EmailPreview } from './preview';
@@ -13,10 +15,12 @@ import styles from './email-designer.module.css';
  * Email designer M1 (/mnt/project-files/email-designer/SPEC.md). The email body as blocks: heading, text, picture, video,
  * button and divider. The blocks are only a view of the body text (packages/contracts/src/email-design.ts): every change is
  * written back as body text through onBody, so saving, sending and every server check stay exactly as for any blast.
- * A picture or video block waiting for its choice lives only here until one is chosen.
+ * A picture or video block waiting for its choice lives only here until one is chosen. M2 (0731): "Describe your email" fills
+ * the subject and blocks from one of Marcus's options; his picture and video notes and button words wait here for the person
+ * to choose the real picture, video and link.
  */
 type Draft =
-  | { kind: 'HEADING'; text: string } | { kind: 'TEXT'; text: string } | { kind: 'PICTURE'; assetId: string } | { kind: 'VIDEO'; assetId: string }
+  | { kind: 'HEADING'; text: string } | { kind: 'TEXT'; text: string } | { kind: 'PICTURE'; assetId: string; note?: string } | { kind: 'VIDEO'; assetId: string; note?: string }
   | { kind: 'BUTTON'; label: string; url: string } | { kind: 'DIVIDER' };
 type Row = { key: number; block: Draft };
 /** Where a merge tag goes: the text field the person was last in. */
@@ -28,10 +32,17 @@ export type EmailDesignerProps = Readonly<{
   onBody: (body: string) => void; onOpenCheckouts: () => void; checkoutLink: (publicId: string) => string;
   /** The composer's "Insert tag" buttons call this; false when no block field was focused yet. */
   tagSink?: React.MutableRefObject<((field: SchoolBlastMergeField) => boolean) | null>;
+  /** "Describe your email" (0731): shown only when given. Using an option also sets the subject through onSubject. */
+  ai?: Readonly<{ api: EmailDraftApi; scope: EmailDraftScope }> | undefined;
+  onSubject?: (subject: string) => void;
 }>;
 
 const blank = (kind: EmailBlockKind): Draft => kind === 'HEADING' ? { kind, text: '' } : kind === 'TEXT' ? { kind, text: '' }
   : kind === 'PICTURE' ? { kind, assetId: '' } : kind === 'VIDEO' ? { kind, assetId: '' } : kind === 'BUTTON' ? { kind, label: '', url: '' } : { kind: 'DIVIDER' };
+/** One of Marcus's blocks as a designer block: notes stay beside an empty picture or video, a button gets its words only. */
+export const draftBlock = (b: EmailDraftOption['blocks'][number]): Draft =>
+  b.kind === 'HEADING' || b.kind === 'TEXT' ? { kind: b.kind, text: b.text } : b.kind === 'PICTURE' || b.kind === 'VIDEO' ? { kind: b.kind, assetId: '', note: b.text }
+    : b.kind === 'BUTTON' ? { kind: 'BUTTON', label: b.text, url: '' } : { kind: 'DIVIDER' };
 const complete = (rows: readonly Row[]): EmailBlock[] =>
   rows.map(r => r.block).filter(b => !((b.kind === 'PICTURE' || b.kind === 'VIDEO') && !b.assetId)) as EmailBlock[];
 
@@ -56,6 +67,11 @@ export function EmailDesigner(p: EmailDesignerProps): React.ReactElement {
   };
   const update = (key: number, block: Draft) => commit(rows.map(r => r.key === key ? { key, block } : r));
   const move = (index: number, by: -1 | 1) => { const to = index + by; if (to < 0 || to >= rows.length) return; const out = [...rows]; [out[index], out[to]] = [out[to]!, out[index]!]; commit(out); };
+  const useOption = (option: EmailDraftOption) => {
+    setPicking(null); setCheckoutFor(null); caret.current = null;
+    commit(option.blocks.map(b => ({ key: next.current++, block: draftBlock(b) })));
+    p.onSubject?.(option.subject);
+  };
   const add = (kind: EmailBlockKind) => {
     const key = next.current++;
     commit([...rows, { key, block: blank(kind) }]);
@@ -82,6 +98,7 @@ export function EmailDesigner(p: EmailDesignerProps): React.ReactElement {
   const byId = new Map(library.map(a => [a.assetId, a]));
   return <div className={styles.designer} data-testid="email-designer">
     <section className={styles.blocks} aria-label={c.blocksTitle}>
+      {p.ai ? <EmailAiBox api={p.ai.api} scope={p.ai.scope} language={p.language} c={c} locked={p.locked} onUse={useOption}/> : null}
       {rows.length === 0 ? <p className={styles.meta}>{c.empty}</p> : null}
       <ol className={styles.list}>{rows.map((row, index) => <li key={row.key} className={styles.block} data-block={row.block.kind}>
         <div className={styles.blockHead}>
@@ -103,7 +120,7 @@ export function EmailDesigner(p: EmailDesignerProps): React.ReactElement {
     </section>
     <section className={styles.previewWrap} aria-label={c.previewTitle}>
       <strong>{c.previewTitle}</strong>
-      <EmailPreview c={c} subject={p.subject} blocks={complete(rows)} assets={byId}/>
+      <EmailPreview c={c} subject={p.subject} blocks={rows.map(r => r.block as EmailBlock & { note?: string })} assets={byId}/>
       <span className={styles.meta}>{c.previewNote}</span>
     </section>
   </div>;
@@ -152,11 +169,12 @@ function BlockFields({ c, p, row, byId, library, picking, checkoutOpen, onBlock,
       return <div className={styles.fields}>
         {chosen?.linkToken ? <span className={styles.chosen}><img className={styles.thumb} src={video ? `/m/${chosen.linkToken}/poster` : `/m/${chosen.linkToken}`} alt="" referrerPolicy="no-referrer" loading="lazy"/>{chosen.title}</span>
           : <span className={styles.warn}>{video ? c.missingVideo : c.missingPicture}</span>}
+        {!chosen && b.note ? <span className={styles.meta} data-block-note="">{c.ai.suggests} {b.note}</span> : null}
         {video ? <span className={styles.meta}>{c.videoNote}</span> : null}
         <div><button type="button" className={styles.small} disabled={p.locked} aria-expanded={picking} onClick={() => onPick(!picking)} data-pick-media={b.kind}>{video ? c.pickVideo : c.pickPicture}</button></div>
         {picking ? read?.state === 'READY' ? choices.length
           ? <ul className={styles.picker}>{choices.map(a => <li key={a.assetId}><button type="button" className={styles.pick} disabled={p.locked} aria-pressed={a.assetId === b.assetId}
-            onClick={() => { onBlock({ kind: b.kind, assetId: a.assetId }); onPick(false); }} data-pick-asset={a.assetId}>
+            onClick={() => { onBlock({ kind: b.kind, assetId: a.assetId, ...(b.note ? { note: b.note } : {}) }); onPick(false); }} data-pick-asset={a.assetId}>
             <img className={styles.thumb} src={video ? `/m/${a.linkToken}/poster` : `/m/${a.linkToken}`} alt="" referrerPolicy="no-referrer" loading="lazy"/><span>{a.title}</span></button></li>)}</ul>
           : <p className={styles.meta}>{video ? c.noVideos : c.noPictures}</p>
           : <p className={styles.meta}>{read?.state === 'DENIED' ? c.libraryDenied : read?.state === 'UNAVAILABLE' ? c.libraryUnavailable : c.reading}</p> : null}

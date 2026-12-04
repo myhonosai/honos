@@ -78,14 +78,14 @@ try{
  assert.equal((await q("SELECT count(*) n FROM hon.role_permissions rp JOIN hon.permissions p ON p.code=rp.permission_code WHERE p.code='school.demo_data.manage' AND NOT (p.is_sensitive AND p.is_staff_assignable)"))[0].n,'0');
  pass('forced deny-all RLS on two new tables; runtime executes exactly read, load, remove and the guard removal check');
 
- // 2. The 43 append-only guards (42 from 0459, guard_membership_plan from 0729) carry exactly one added removal line before their unchanged body.
+ // 2. The 44 append-only guards (42 from 0459, guard_membership_plan from 0729, guard_contact_work_rows from 0730) carry exactly one added removal line before their unchanged body.
  const patched=await q("SELECT p.oid::regprocedure::text f,p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hon' AND p.prosrc LIKE '%0459 demo data removal%'");
- assert.equal(patched.length,43);
+ assert.equal(patched.length,44);
  for(const f of patched){assert.equal(f.prosrc.split('0459 demo data removal').length,2,f.f);assert.match(f.prosrc,/\bBEGIN\n {2}IF TG_OP='DELETE' AND hon\.demo_data_removal_allows\(TG_TABLE_NAME,to_jsonb\(OLD\)\) THEN RETURN OLD; END IF; -- 0459 demo data removal\n/,f.f);}
  const canonical=readFileSync(new URL('../../../infra/postgres/011_verify_supabase_hon_runtime.sql',import.meta.url),'utf8');
  const section=canonical.slice(canonical.indexOf('-- School demo data exact verification (0459)'),canonical.indexOf('-- End school demo data exact verification.'));
  assert(section.length>1000);await admin.query(section.replaceAll('hon_runtime',runtime.username));
- pass('43 append-only guards patched once each, original bodies after the added line; the canonical 011 section passes');
+ pass('44 append-only guards patched once each, original bodies after the added line; the canonical 011 section passes');
 
  const module=await Test.createTestingModule({controllers:[SchoolDemoDataController],providers:[SchoolDemoDataService,...Object.values(guards),HonIdentityService,{provide:RuntimeDatabaseService,useValue:database}]}).compile();
  app=module.createNestApplication({logger:false});app.setGlobalPrefix('v1');await app.listen(0,'127.0.0.1');origin=await app.getUrl();process.env.HON_PUBLIC_ORIGIN=origin;

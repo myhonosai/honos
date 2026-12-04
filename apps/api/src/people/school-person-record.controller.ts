@@ -22,6 +22,12 @@ export class SchoolPersonRecordController {
   readDetails(@Req() r: HonRequest, @Param('schoolId') s: string, @Param('personId') p: string) { return this.people.readDetails(r, s, p).then(data => ({ data })); }
   @Post('school/people/details') @HttpCode(200)
   updateDetails(@Req() r: HonRequest, @Body() b: unknown, @Headers('idempotency-key') k: string) { return this.people.updateDetails(r, b, k).then(data => ({ data })); }
+  @Get('school/schools/:schoolId/people/:personId/work')
+  readWork(@Req() r: HonRequest, @Param('schoolId') s: string, @Param('personId') p: string) { return this.people.readWork(r, s, p).then(data => ({ data })); }
+  @Post('school/people/notes') @HttpCode(200)
+  changeNote(@Req() r: HonRequest, @Body() b: unknown, @Headers('idempotency-key') k: string) { return this.people.changeNote(r, b, k).then(data => ({ data })); }
+  @Post('school/people/tasks') @HttpCode(200)
+  changeTask(@Req() r: HonRequest, @Body() b: unknown, @Headers('idempotency-key') k: string) { return this.people.changeTask(r, b, k).then(data => ({ data })); }
   @Post('school/people/birth-date') @HttpCode(200)
   updateBirthDate(@Req() r: HonRequest, @Body() b: unknown, @Headers('idempotency-key') k: string) { return this.people.updateBirthDate(r, b, k).then(data => ({ data })); }
 }

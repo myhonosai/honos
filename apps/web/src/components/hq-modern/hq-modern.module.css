@@ -17,7 +17,7 @@
 .brand{display:flex;align-items:center;gap:11px;padding:0 14px 25px}
 .brandMark{width:38px;height:38px;flex:none;display:block}
 .brand strong{display:block;font-size:27px;font-weight:800;letter-spacing:-.045em}
-.brand span{display:block;color:var(--hon-text-muted);font-size:12px;letter-spacing:.13em;text-transform:uppercase}
+.brand span{display:block;color:var(--hon-text-muted);font-size:12px;}
 .navigation{display:flex;flex-direction:column;gap:5px}
 .navigation a,.navigation summary{display:flex;gap:12px;align-items:center;min-height:46px;padding:11px 13px;border:1px solid transparent;border-radius:9px;font-size:13px;color:#ccdaef;line-height:1.35;cursor:pointer;list-style:none}
 .navigation a:hover,.navigation summary:hover{background:#15243b;color:white}
@@ -37,7 +37,7 @@
 .topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px}
 .topbar>div{flex:1}
 .topbar h1{font-size:clamp(24px,2.7vw,39px);line-height:1.2;margin-top:5px;font-weight:800}
-.eyebrow{font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:#9dbbd9!important}
+.eyebrow{font-size:12px;color:#9dbbd9!important}
 .subtitle{margin-top:6px!important;font-size:14px}
 .appearance{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:9px 12px;border:1px solid var(--hon-border);border-radius:12px;background:#0c1727;margin-bottom:18px}
 .appearance>div{display:flex;align-items:center;gap:3px}
@@ -622,7 +622,7 @@
 .commercialStatus h2{display:flex;align-items:center;gap:8px;font-size:16px}
 .commercialList{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0}
 .commercialList>div{display:grid;gap:5px;align-content:start;min-width:0;padding:11px 12px;border:1px solid #437a904d;border-radius:12px;background:#061622a6}
-.commercialList dt{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#a9c7d6}
+.commercialList dt{font-size:12px;color:#a9c7d6}
 .commercialList dd{display:grid;gap:4px;margin:0}
 .commercialList strong{font-size:18px;font-weight:600;color:#fff}
 .commercialList small{font-size:12px;line-height:1.5;color:#b6ccd9}
