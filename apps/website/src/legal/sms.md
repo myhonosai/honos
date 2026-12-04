@@ -18,6 +18,8 @@ Only a school owner or staff member with a HON OS account, for their own mobile 
 
 You can turn texts off on the same page at any time, or remove your number.
 
+Screenshots of the sign-up page in HON OS, with a sample number and code: [step 2, the number and the disclosure](/assets/sms-signup-step-1.webp) and [step 3, the code to text to HON HQ](/assets/sms-signup-step-2.webp).
+
 ## What we send
 
 Account and support texts: notices about your HON OS account, billing and trial reminders, replies to your support cases and setup help. Message frequency varies. Message and data rates may apply.
