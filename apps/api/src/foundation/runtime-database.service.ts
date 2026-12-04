@@ -244,6 +244,9 @@ const SAAS_BILLING_CALLS = {
   commandAiSchoolCostLimit: { sql: 'SELECT hon.command_ai_school_cost_limit($1,$2::jsonb,$3::uuid) AS data', arity: 3, readOnly: false },
   readAiExceptionAllowances: { sql: 'SELECT hon.read_ai_exception_school_allowances_from_hq($1) AS data', arity: 1, readOnly: true },
   commandAiExceptionAllowance: { sql: 'SELECT hon.command_ai_exception_school_allowance($1,$2::jsonb,$3::uuid) AS data', arity: 3, readOnly: false },
+  // 0726: Creative Studio on free-access schools (HQ owner mode OFF / HQ_CREDITS / HON_OWN).
+  readCreativeFreeSchools: { sql: 'SELECT hon.read_saas_creative_free_schools_from_hq($1) AS data', arity: 1, readOnly: true },
+  commandCreativeFreeSchool: { sql: 'SELECT hon.command_saas_creative_free_school($1,$2::jsonb,$3::uuid) AS data', arity: 3, readOnly: false },
   // CA2a (0420): the Conversation AI program switch (HQ readers read; a human HQ owner changes it).
   readConversationAiProgram: { sql: 'SELECT hon.read_conversation_ai_program_from_hq($1) AS data', arity: 1, readOnly: true },
   commandConversationAiProgram: { sql: 'SELECT hon.command_conversation_ai_program($1,$2::jsonb,$3::uuid) AS data', arity: 3, readOnly: false },
@@ -285,6 +288,9 @@ const SAAS_BILLING_CALLS = {
   readHqSchoolsNeedingAttention: { sql: 'SELECT hon.read_hq_schools_needing_attention($1,$2::integer) AS data', arity: 2, readOnly: true },
   // B-HQ-3 (0326): read-only HQ business numbers (list-price MRR, paying schools, sign-ups and trials per UTC month).
   readHqBusinessNumbers: { sql: 'SELECT hon.read_hq_business_numbers($1,$2::integer) AS data', arity: 2, readOnly: true },
+  // 0725: HQ California sales tax report (read only) and the HQ-owner rate add.
+  readHqCaSalesTax: { sql: 'SELECT hon.read_hq_ca_sales_tax($1,$2,$3::integer) AS data', arity: 3, readOnly: true },
+  addHqCaTaxRate: { sql: 'SELECT hon.add_hq_ca_tax_rate($1,$2::jsonb,$3::uuid) AS data', arity: 3, readOnly: false },
   // B-HQ-2 (0232): HQ support records. Reads are read-only; the three commands write only support rows.
   readSupportCases: { sql: 'SELECT hon.read_hq_support_cases($1,$2,$3::uuid,$4::timestamptz,$5::uuid,$6::integer) AS data', arity: 6, readOnly: true },
   readSupportCase: { sql: 'SELECT hon.read_hq_support_case($1,$2::uuid) AS data', arity: 2, readOnly: true },
@@ -372,6 +378,10 @@ const SAAS_BILLING_CALLS = {
   readHqCreativeAvatar: { sql: 'SELECT hon.read_hq_creative_avatar($1,$2::uuid) AS data', arity: 2, readOnly: true },
   createHqCreativeAvatar: { sql: 'SELECT hon.create_hq_creative_avatar($1,$2::jsonb,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
   createHqCreativeAvatarVideo: { sql: 'SELECT hon.create_hq_creative_avatar_video($1,$2::jsonb,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
+  readHqCreativeTwins: { sql: 'SELECT hon.read_hq_creative_twins($1) AS data', arity: 1, readOnly: true },
+  readHqCreativeTwinMedia: { sql: 'SELECT hon.read_hq_creative_twin_media($1,$2::uuid,$3) AS data', arity: 3, readOnly: true },
+  saveHqCreativeTwin: { sql: 'SELECT hon.save_hq_creative_twin($1,$2::jsonb,$3,$4,$5::uuid) AS data', arity: 5, readOnly: false },
+  deleteHqCreativeTwin: { sql: 'SELECT hon.delete_hq_creative_twin($1,$2::uuid) AS data', arity: 2, readOnly: false },
   // 0678 HQ Creative designs.
   readHqCreativeDesigns: { sql: 'SELECT hon.read_hq_creative_designs($1,$2::jsonb) AS data', arity: 2, readOnly: true },
   readHqCreativeDesign: { sql: 'SELECT hon.read_hq_creative_design($1,$2::jsonb) AS data', arity: 2, readOnly: true },
@@ -763,13 +773,15 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
     } catch (error) { await client.query('ROLLBACK'); throw error; }
     finally { client.release(); }
   }
-  async submitPublishedLeadForm(publicId: string, input: object, key: string): Promise<string> {
+  /** TX1 (0727): the submitter's IP address and browser travel only into the text consent proof (owner decision 2026-12-03). */
+  async submitPublishedLeadForm(publicId: string, input: object, key: string, submitter: { ip: string | null; userAgent: string | null } = { ip: null, userAgent: null }): Promise<string> {
     await this.assertRuntimePosture();
     const client = await this.getPool().connect();
     try {
       await client.query('BEGIN');
-      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'");
-      const result = await client.query<{ result: string }>('SELECT hon.submit_public_form($1,$2::jsonb,$3) result', [publicId, JSON.stringify(input), key]);
+      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
+      const result = await client.query<{ result: string }>('SELECT hon.submit_public_form_with_client($1,$2::jsonb,$3,$4::jsonb) result',
+        [publicId, JSON.stringify(input), key, JSON.stringify({ ip: submitter.ip, userAgent: submitter.userAgent })]);
       await client.query('COMMIT');
       return result.rows[0]!.result;
     } catch (error) { await client.query('ROLLBACK'); throw error; }

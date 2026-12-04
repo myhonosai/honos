@@ -2,6 +2,7 @@
 
 import React, { useRef, useState, type FormEvent } from 'react';
 import { CrmEnrollmentDiscard } from './crm-enrollment-discard';
+import { leadStatusLabel } from './crm-lead-status-label';
 import type { LeadListItem } from '@hon/contracts';
 import { CrmLeadCloseUncertainError, prepareCrmLeadClose, submitCrmLeadClose, type CrmLeadCloseResult, type PreparedCrmLeadClose } from './crm-lead-close-http';
 
@@ -37,20 +38,19 @@ export function CrmLeadClosePanel({ row, currentRow = row, organizationId, schoo
     } catch (e) { setError(e instanceof Error ? e.message : 'Invalid close command.'); }
   }
   return <section aria-label="Close selected CRM lead">
-    <h2 id="crm-close-title" tabIndex={-1}>Close CRM lead only</h2><p>Originally selected lead <code>{row.id}</code> · independently authorized OPEN snapshot v{row.version}. The server independently rechecks current staff authority, OPEN state and version.</p>
-    <p>WON and LOST are internal CRM terminal states only, not enrollment, membership, payment, revenue or conversion facts. Nothing is sent and no trial conclusion is recorded.</p>
-    <p>Latest authorized list read: {currentRow.status} · v{currentRow.version}. This is separate from a historical close receipt or an uncertain command. Close permission is rechecked by the server on every explicit submission, including replay.</p>
-    {!snapshotCurrent && !attempted && <p role="alert">This lead changed. Cancel this draft and explicitly reload the authorized list before preparing a new close.</p>}
+    <h2 id="crm-close-title" tabIndex={-1}>Mark {row.givenName} {row.familyName} won or lost</h2>
+    <p>This only changes the lead's status. It does not enroll them, start a membership or take a payment, and nothing is sent to them.</p>
+    {!snapshotCurrent && !attempted && <p role="alert">This lead changed since the list loaded. Cancel, then press Refresh list and try again.</p>}
     <form onSubmit={submit}><fieldset disabled={busy || attempted || !snapshotCurrent}>
-      <label>CRM close choice<select required value={choice} onChange={e => { setChoice(e.target.value as '' | 'WON' | 'LOST'); setConfirmed(false); setError(''); }}><option value="">Choose exactly WON or LOST</option><option value="WON">WON — CRM-only</option><option value="LOST">LOST — CRM-only</option></select></label>
-      <label>Optional internal close note<textarea maxLength={2000} value={note} onChange={e => { setNote(e.target.value); setConfirmed(false); setError(''); }} /></label>
-      <label><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />I explicitly confirm this selected lead/version and {choice || 'my choice'} as CRM-only recordkeeping, not enrollment or payment.</label>
-      <button disabled={!choice || !confirmed}>Confirm CRM-only close</button>
-    </fieldset></form><button type="button" disabled={busy || retry !== null} onClick={onCancel}>Cancel close draft</button>
-    {busy && <p role="status">Verifying the exact close command…</p>}
+      <label>Outcome<select required value={choice} onChange={e => { setChoice(e.target.value as '' | 'WON' | 'LOST'); setConfirmed(false); setError(''); }}><option value="">Choose won or lost</option><option value="WON">Won</option><option value="LOST">Lost</option></select></label>
+      <label>Note for staff (optional)<textarea maxLength={2000} value={note} onChange={e => { setNote(e.target.value); setConfirmed(false); setError(''); }} /></label>
+      <label><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />I confirm {row.givenName} {row.familyName} should be marked {choice ? leadStatusLabel(choice).toLowerCase() : 'won or lost'}.</label>
+      <button disabled={!choice || !confirmed}>Save outcome</button>
+    </fieldset></form><button type="button" disabled={busy || retry !== null} onClick={onCancel}>Cancel</button>
+    {busy && <p role="status">Saving…</p>}
     {error && <p role="alert">{error}</p>}
-    {retry && <div><button disabled={busy} type="button" onClick={() => void send(retry)}>Retry exact retained close request</button><CrmEnrollmentDiscard label="Discard close retry" disabled={busy} onDiscard={() => { if (active.current) return; setRetry(null); onCancel(); }} /></div>}
-    {result && <section aria-label="CRM-only close receipt"><h3>Returned CRM-only close receipt</h3><p>Lead <code>{result.receipt.leadId}</code> · {result.receipt.status} · v{result.receipt.priorVersion} → v{result.receipt.version} · {result.receipt.closedAt} · {result.replayed ? 'replayed receipt' : 'recorded receipt'}</p><p>Internal close note: {result.receipt.closeNote ?? 'Not recorded'}</p></section>}
-    {attempted && <p>The loaded list has not been rewritten or refreshed. Resolve the exact retry or deliberately discard it first, then close this panel. Explicitly use Load CRM leads to reauthorize before any new close. Discard or a page reload cannot cancel or undo a server action; a page reload destroys in-memory retry information.</p>}
+    {retry && <div><button disabled={busy} type="button" onClick={() => void send(retry)}>Try saving again</button><CrmEnrollmentDiscard label="Discard" disabled={busy} onDiscard={() => { if (active.current) return; setRetry(null); onCancel(); }} /></div>}
+    {result && <section aria-label="Saved outcome"><h3>Saved</h3><p>{row.givenName} {row.familyName} is now marked {leadStatusLabel(result.receipt.status).toLowerCase()}.{result.replayed ? ' This was already saved.' : ''}</p><p>Note: {result.receipt.closeNote ?? 'None'}</p></section>}
+    {attempted && <p>The list above doesn't update by itself. Press Refresh list to see the change. If saving didn't finish, try again or discard it before closing this panel. Reloading the page can't undo a saved outcome.</p>}
   </section>;
 }

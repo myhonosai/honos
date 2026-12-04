@@ -14,7 +14,7 @@ const A = id(51), B = id(52), C = id(53), PA = 'a1'.repeat(24), PB = 'b2'.repeat
 const draft = (channel: 'EMAIL' | 'SMS' = 'EMAIL') => ({ ...newBlastDraft(channel), name: 'Open house', subject: channel === 'EMAIL' ? 'Hi' : '', body: 'Join us' });
 function props(over: Partial<SchoolBlastsViewProps> = {}): SchoolBlastsViewProps {
   return { language: 'en', waiting: false, concealed: false, hasSchool: true, list: { state: 'READY', blasts: [] }, selected: null, draft: draft(),
-    dirty: true, problems: [], preview: null, scheduleLocal: '', scheduleValid: false, ask: null, outcome: null, locked: false, canRetry: false,
+    dirty: true, problems: [], preview: null, scheduleLocal: '', scheduleValid: false, ask: null, outcome: null, locked: false, canRetry: false, emailMode: 'PLAIN',
     pictures: { state: 'READY', assets: [] }, checkouts: { state: 'READY', pages: [{ pageId: A, publicId: PA, title: 'Summer camp' }] }, checkoutPickerOpen: false, ...over };
 }
 const page = (pageId: string, status: string, title: Record<string, string>) => ({ pageId, status, content: { title } }) as never;

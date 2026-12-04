@@ -7,6 +7,7 @@ import { AccessOverviewError, accessApi, type AccessApi } from './http';
 import { commandOutcome, grantInput, revokeReason, type AccessOutcome, type GrantDraft, type OverviewState } from './model';
 import { HqAccessView, type OpenForm } from './view';
 import { HqExceptionAi } from './exception-ai';
+import { HqCreativeFree } from './creative-free';
 
 /**
  * A grant or revoke whose outcome is not known: the exact request and key, in memory only, so Try again replays it.
@@ -132,5 +133,6 @@ export function HqAccess({ api = accessApi }: { api?: AccessApi }): React.ReactE
       canRetry={lock === 'KEPT'} form={form} onFilter={onFilter} onMore={onMore} onRefresh={onRefresh} onReveal={onReveal} onOpenForm={onOpenForm}
       onGrant={onGrant} onRevoke={onRevoke} onTryAgain={onTryAgain}/>
     {!concealed && ready ? <HqExceptionAi language={preferences.language} owner={ready.viewer.canGrantAndRevokeExceptions} refresh={refresh}/> : null}
+    {!concealed && ready ? <HqCreativeFree language={preferences.language} owner={ready.viewer.canGrantAndRevokeExceptions} refresh={refresh}/> : null}
   </>;
 }

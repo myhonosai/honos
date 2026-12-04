@@ -84,9 +84,9 @@ it('opens the page-built class panel in the side drawer for a selected class', (
 
 it('puts week classes on an hour grid at their school time, as tall as they are long, overlapping ones side by side', () => {
   const html = render({ classes: { state: 'READY', range: week, items: [s(1, '2026-11-16T17:00:00.000Z'), s(2, '2026-11-16T17:30:00.000Z')], truncated: false, timezone: 'UTC', localToday: '2026-11-16' } });
-  // 7 AM is the first hour: 17:00 is 10 hours down at 64px an hour; a one-hour class is 61px tall; two overlapping classes share the width.
-  expect(html).toContain('top:640px;height:61px;left:calc(0% + 2px);width:calc(50% - 4px)');
-  expect(html).toContain('top:672px;height:61px;left:calc(50% + 2px);width:calc(50% - 4px)');
+  // The grid opens an hour before the first class (4 PM): 17:00 is 1 hour down at 64px an hour; a one-hour class is 61px tall; two overlapping classes share the width.
+  expect(html).toContain('top:64px;height:61px;left:calc(0% + 2px);width:calc(50% - 4px)');
+  expect(html).toContain('top:96px;height:61px;left:calc(50% + 2px);width:calc(50% - 4px)');
   expect(html).toContain('>Events</div>');
 });
 

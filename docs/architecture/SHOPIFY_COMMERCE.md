@@ -540,3 +540,45 @@ The guide's button opens `HON_SHOPIFY_NEW_STORE_URL` when hon-api has it (HON's 
 `shopify.com`, a subdomain of it, or `shopify.pxf.io` only, otherwise ignored) and Shopify's public sign-up page when not. The
 link is HON-wide configuration, never school input, and reaches the page as `newStoreUrl` on the overview read. When HON's link
 is used the guide says HON may receive a referral fee. No migration; nothing is written.
+
+## TM1: Theme Maker, a theme the school downloads and uploads itself (no migration)
+
+Owner request 2026-12-03: schools should be able to get a designed theme from HON, download the file and upload it to Shopify.
+Shopify refused `write_themes` for HON (2026-11-20), so HON never reads or writes a theme in a store. A theme zip uploaded by hand
+in Shopify admin (Online Store > Themes > Add theme > Upload zip file) needs no scope at all, and TB2's blocks keep working in it.
+
+- **Template.** `apps/api/theme-templates/proshop/` is a complete Shopify theme: Dawn 16.1.1 by Shopify plus HON's `hon-*`
+  sections (collection tiles, promo banners, moving text band, sale bar, shipping info, team spotlight, optional 3D product
+  hero) and `snippets/hon-brand.liquid`. It was made from the owner's own store theme with every store-specific name, text,
+  image, collection handle and product texture removed. Dawn's `LICENSE.md` stays in the template and so in every download; the
+  licence allows derivative themes that work with Shopify. Shopify's theme check reports no errors on it (the warnings are
+  Dawn's own, plus remote fonts and the 3D viewer script).
+- **Build** (`shopify-theme-maker.ts`, `shopify-theme-zip.ts`). The template is read from disk once. A download writes the
+  school colors into `config/settings_data.json` (the `hon_primary` / `hon_accent` theme settings and Dawn's color schemes) and,
+  only when asked, swaps the home page banner for the 3D hero. Every other file is byte for byte the template's. The zip is
+  written with Node's zlib (no new dependency) and is deterministic. A main color too light for white text is darkened until
+  it passes 4.5:1; a light button color is kept and gets dark button text.
+- **API.** `POST /v1/school/shopify/theme/download` with `{ schoolId, style: 'proshop', primaryColor, accentColor, hero3d }`
+  (a null color means the saved TB2 storefront color, then the template's). It runs the existing `storefront` read as the
+  signed-in person, so the database decides the school and `commerce.shopify.manage`, and refuses with
+  `SHOPIFY_NOT_CONNECTED` when the school has no connected store. Nothing is stored and Shopify is never called. The answer
+  is `{ fileName, bytes, zipBase64, ... }` (about 1 MB), verified on both sides as a zip of the stated size.
+- **Screen.** Commerce > Storefront shows "Theme Maker" above the storefront blocks for managers of a connected store: two
+  colors, the 3D hero switch (off), Download theme, and the upload steps with a link to the store's own Themes page.
+- **Not in TM1.** A preview inside HON, editing text or sections before download, more styles, AI. Uploading and publishing the
+  theme is always the owner's own action in Shopify.
+
+## TM2: Theme Maker choices and preview (no migration)
+
+- **Choices.** The download input gains `heroHeading` (one line, up to 40 characters), `heroText` (one line, up to 160) and
+  `sections` (which of `shipping`, `tiles`, `featured`, `band` stay on the home page; the hero always stays). Null text keeps
+  the template's. The builder writes them into `templates/index.json` only.
+- **Typed text is escaped.** Dawn's banner heading and text are rich text settings that Shopify reads as HTML, and the `hon-*`
+  sections print text settings as they are. The builder therefore escapes `& < > " ' { }` in everything a person typed, so
+  it can only ever show as text in the store. The contract also refuses line breaks and over-long values.
+- **Preview.** `theme-preview.tsx` draws the home page in HON with sample content from the chosen colors, text and sections,
+  using the same color rules as the builder (light main color darkened, light button color gets dark text). It is HON's own
+  picture, not Shopify's renderer, and the screen says so: real products, photos and menus appear once the theme is uploaded.
+- **Default wording.** The template no longer promises delivery times or describes one school's uniform line.
+- **Still open.** The 3D hero loads `model-viewer` from jsDelivr without an integrity hash (to be replaced by a
+  Shopify-hosted or vendored viewer in the 3D piece); downloads are not throttled.

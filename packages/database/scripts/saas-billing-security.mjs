@@ -410,6 +410,11 @@ export const saasBillingFunctions = [
  ['hon.read_saas_access_overview_from_hq(text,text,timestamp with time zone,uuid,integer)',true,true],
  // 0707 school plan upgrade: the school purchaser reads the current price schedule per offer (read only).
  ['hon.read_saas_school_price_schedules(text,uuid)',true,true],
+ // 0726 Creative Studio on free-access schools: the HQ owner mode command and the HQ read; the mode helpers stay internal.
+ ['hon.saas_creative_free_exception(uuid)',false,true],
+ ['hon.saas_creative_free_mode(uuid)',false,true],
+ ['hon.command_saas_creative_free_school(text,jsonb,uuid)',true,true],
+ ['hon.read_saas_creative_free_schools_from_hq(text)',true,true],
 ];
 // Cross-milestone triggers 0157 adds to earlier tables: [table, trigger, tgtype, function].
 // Issue #100 (0201): functions that add calendar months to timestamptz run with TimeZone=UTC so billing

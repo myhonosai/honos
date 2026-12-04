@@ -1,0 +1,2 @@
+# Vendored theme files (Dawn by Shopify) keep their original whitespace.
+proshop/** -whitespace

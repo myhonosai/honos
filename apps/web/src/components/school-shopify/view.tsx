@@ -4,6 +4,7 @@ import { shopifyText, type ShopifyKey } from './copy';
 import type { ShopifyErrorKind } from './http';
 import styles from './shopify.module.css';
 import { StorefrontBlocks, type StorefrontCommand, type StorefrontOutcome, type StorefrontState } from './storefront';
+import { ThemeMaker, type ThemeMakerOptions, type ThemeMakerState } from './theme-maker';
 import { SHOPIFY_ADMIN_PAGES, money, shopifyAdminUrl, type ShopifyAdminPage } from './format';
 export { money, shopifyAdminUrl };
 import { Changes, DraftEditor, ProductEditor, changeFailure, changeOpen, type ProposeRequest } from './editor';
@@ -32,6 +33,8 @@ export type ShopifyViewProps = Readonly<{
   finance?: ListState<ShopifyFinanceView> | undefined; onAllowFinance?: (() => void) | undefined; onAllowOrders?: (() => void) | undefined; onAllowStock?: (() => void) | undefined;
   /** TB2: the storefront settings and theme editor links (managers only) and the last storefront command. */
   storefront?: StorefrontState | undefined; storefrontOutcome?: StorefrontOutcome | undefined; onStorefrontCommand?: ((c: StorefrontCommand) => void) | undefined;
+  /** TM1: the last theme download (managers of a connected store only). */
+  themeMaker?: ThemeMakerState | undefined; onThemeDownload?: ((o: ThemeMakerOptions) => void) | undefined;
   onRefresh?: (() => void) | undefined; onShop?: ((value: string) => void) | undefined; onConnect?: (() => void) | undefined;
   onSync?: (() => void) | undefined; onConfirm?: ((open: boolean) => void) | undefined; onDisconnect?: (() => void) | undefined;
   onSection?: ((section: ShopifySection) => void) | undefined;
@@ -560,9 +563,12 @@ export function ShopifyView(p: ShopifyViewProps): React.ReactElement {
       : section === 'orders' ? <Orders ctx={ctx} orders={p.orders} />
       : section === 'finance' ? <Finance ctx={ctx} read={read} c={c} finance={p.finance ?? { state: 'LOADING' }} locked={p.locked}
         busy={p.locked && o?.action === 'allowFinance'} onAllowFinance={p.onAllowFinance} />
-      : section === 'theme' ? <StorefrontBlocks language={p.language} canManage={read.canManage}
-        storefront={p.storefront ?? { state: 'LOADING' }} outcome={p.storefrontOutcome ?? null} locked={p.locked}
-        brandColor={p.brand?.state === 'READY' ? p.brand.accentColor : null} onCommand={(cmd) => p.onStorefrontCommand?.(cmd)} />
+      : section === 'theme' ? <>
+        {read.canManage && p.storefront?.state === 'READY' && <ThemeMaker language={p.language} storefront={p.storefront.value} shopName={c.shopName ?? null}
+          state={p.themeMaker ?? null} locked={p.locked} onDownload={(o) => p.onThemeDownload?.(o)} />}
+        <StorefrontBlocks language={p.language} canManage={read.canManage}
+          storefront={p.storefront ?? { state: 'LOADING' }} outcome={p.storefrontOutcome ?? null} locked={p.locked}
+          brandColor={p.brand?.state === 'READY' ? p.brand.accentColor : null} onCommand={(cmd) => p.onStorefrontCommand?.(cmd)} /></>
       : section === 'inventory' ? <Inventory ctx={ctx} catalog={p.catalog} />
       : section === 'admin' ? <AdminLinks ctx={ctx} />
       : <><Settings p={p} t={t} read={read} c={c} />{connectable && <ConnectCard p={p} t={t} read={read} c={c} />}</>}

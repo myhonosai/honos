@@ -11,7 +11,8 @@ import { championsDrift as drift, championsExactKeys as exactKeys, championsInva
 import { saasUuid } from './saas-billing.js';
 
 /** TRIAL (0683): a free trial's own creative credits, granted at trial start and expiring when the trial ends. */
-export type SaasCreativeLotKind = 'INCLUDED_MONTHLY' | 'PROMOTIONAL' | 'ADJUSTMENT' | 'PURCHASED_TOPUP' | 'TRIAL';
+/** HON_OWN (0726): HON's own school, no credit limit; spendable only while HQ keeps that school in HON_OWN mode. */
+export type SaasCreativeLotKind = 'INCLUDED_MONTHLY' | 'PROMOTIONAL' | 'ADJUSTMENT' | 'PURCHASED_TOPUP' | 'TRIAL' | 'HON_OWN';
 /** WEBSITE (0690): AI website edits, one REQUEST each, always PROVISIONAL; never a Creative Studio generation. */
 export type SaasCreativeMediaKind = 'IMAGE' | 'VIDEO' | 'WEBSITE';
 export type SaasCreativeBillingUnit = 'IMAGE' | 'VIDEO_SECOND' | 'REQUEST';
@@ -19,7 +20,7 @@ export type SaasCreativeRateBasis = 'PROVISIONAL' | 'VERIFIED_COST';
 export type SaasCreativePackageCode = 'STARTER' | 'GROWTH' | 'CREATOR';
 export type SaasCreativeEligibilityReason = 'PROGRAM_INACTIVE' | 'SCHOOL_NOT_ACTIVE' | 'PAID_ACCESS_REQUIRED' | 'ENTITLEMENT_NOT_IN_EFFECT'
   | 'HON_OS_SUBSCRIPTION_REQUIRED' | 'SUBSCRIPTION_NOT_IN_SERVICE' | 'VERIFIED_PAYMENT_REQUIRED' | 'WINDOW_UNAVAILABLE' | 'WINDOW_NOT_PAID';
-const LOT_KINDS: readonly SaasCreativeLotKind[] = ['INCLUDED_MONTHLY','PROMOTIONAL','ADJUSTMENT','PURCHASED_TOPUP','TRIAL'];
+const LOT_KINDS: readonly SaasCreativeLotKind[] = ['INCLUDED_MONTHLY','PROMOTIONAL','ADJUSTMENT','PURCHASED_TOPUP','TRIAL','HON_OWN'];
 const MEDIA: readonly SaasCreativeMediaKind[] = ['IMAGE','VIDEO','WEBSITE'];
 /** Whether a rate's unit, per-request cap and basis fit its kind, exactly as the database checks it (0202, 0690). */
 export function saasCreativeRateFitsKind(kind: unknown, unit: unknown, maxUnits: unknown, basis: unknown): boolean {
@@ -257,6 +258,7 @@ function validateLot(value: unknown): void {
     || (l.availableCredits as number) + (l.heldCredits as number) + (l.consumedCredits as number) + (l.expiredCredits as number) + (l.debitedCredits as number) > (l.credits as number)
     || (l.kind === 'INCLUDED_MONTHLY') !== (l.window !== null) || (l.kind === 'PURCHASED_TOPUP') !== (l.purchaseId !== null)
     || (l.kind === 'PROMOTIONAL' || l.kind === 'ADJUSTMENT') !== (l.adjustmentId !== null) || (l.kind === 'TRIAL' && l.expiresAt === null)
+    || (l.kind === 'HON_OWN' && (l.credits !== 1_000_000_000 || l.expiresAt !== null || l.baseCredits !== null || l.bonusCredits !== null))
     || (l.kind === 'PURCHASED_TOPUP' && l.credits !== (l.baseCredits as number) + (l.bonusCredits as number))) drift();
   if (l.window !== null) validateWindow(l.window);
 }
@@ -264,9 +266,13 @@ function validateLot(value: unknown): void {
 export function validateSaasCreativeBalance(value: unknown): void { validateBalance(value); }
 function validateBalance(value: unknown): void {
   const b = record(value, drift); exactKeys(b, ['availableCredits','heldCredits','byKind'], drift);
-  if (!count(b.availableCredits) || !count(b.heldCredits) || !Array.isArray(b.byKind) || (b.byKind.length !== 4 && b.byKind.length !== 5)) drift();
-  // TRIAL is listed only for a school that has a trial lot (0683), in consumption order after included credits.
-  const order = b.byKind.length === 5 ? ['INCLUDED_MONTHLY','TRIAL','ADJUSTMENT','PROMOTIONAL','PURCHASED_TOPUP'] : ['INCLUDED_MONTHLY','ADJUSTMENT','PROMOTIONAL','PURCHASED_TOPUP'];
+  if (!count(b.availableCredits) || !count(b.heldCredits) || !Array.isArray(b.byKind) || b.byKind.length < 4 || b.byKind.length > 6) drift();
+  // TRIAL is listed only for a school that has a trial lot (0683), in consumption order after included credits; HON_OWN
+  // (0726) only for a school that has that lot, last.
+  const kinds = (b.byKind as unknown[]).map(k => (k && typeof k === 'object' ? (k as { kind?: unknown }).kind : null));
+  const order = ['INCLUDED_MONTHLY', ...(kinds.includes('TRIAL') ? ['TRIAL'] : []), 'ADJUSTMENT', 'PROMOTIONAL', 'PURCHASED_TOPUP',
+    ...(kinds.includes('HON_OWN') ? ['HON_OWN'] : [])];
+  if (order.length !== b.byKind.length) drift();
   let available = 0, held = 0;
   (b.byKind as unknown[]).forEach((value, i) => {
     const k = record(value, drift);

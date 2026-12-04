@@ -3,6 +3,8 @@ import React, { useEffect, useRef, useState, type FormEvent } from 'react';
 import { PUBLIC_FORM_CHOICES, type PublishedLeadForm } from '@hon/contracts';
 import { loadPublicLeadForm, sendPublicLeadForm } from '../public-form-client';
 import { siteSourceNote } from './site-links';
+import { LeadFormTextConsentBoxes, textConsentInput } from '../lead-form-text-consent';
+import { emailConsentWording } from '../published-lead-form';
 import styles from './school-site.module.css';
 
 const CHOICE_LABELS: Record<string, Record<string, string>> = {
@@ -20,7 +22,7 @@ const EMPTY = { name: '', email: '', mobile: '', interest: '', website: '' };
  */
 export function SiteLeadForm({ publicFormId, pageSlug, preview }: { publicFormId: string; pageSlug: string; preview: boolean }) {
   const [form, setForm] = useState<PublishedLeadForm | null>(null), [status, setStatus] = useState(''), [busy, setBusy] = useState(false), [done, setDone] = useState(false);
-  const [values, setValues] = useState<Record<string, string>>(EMPTY), [acknowledged, setAck] = useState(false);
+  const [values, setValues] = useState<Record<string, string>>(EMPTY), [acknowledged, setAck] = useState(false), [textService, setTextService] = useState(false), [textMarketing, setTextMarketing] = useState(false);
   const retry = useRef<{ fingerprint: string; key: string } | null>(null), gate = useRef(false);
   useEffect(() => {
     if (preview || !/^[a-f0-9]{48}$/.test(publicFormId)) return;
@@ -34,7 +36,7 @@ export function SiteLeadForm({ publicFormId, pageSlug, preview }: { publicFormId
   async function submit(event: FormEvent) {
     event.preventDefault(); if (gate.current || !form) return;
     const source = siteSourceNote(typeof window === 'undefined' ? '' : window.location.search, pageSlug);
-    const input = { ...values, source, acknowledged }, fingerprint = JSON.stringify(input);
+    const input = { ...values, source, acknowledged, ...textConsentInput(form.textConsent, textService, textMarketing) }, fingerprint = JSON.stringify(input);
     if (retry.current?.fingerprint !== fingerprint) retry.current = { fingerprint, key: crypto.randomUUID() };
     gate.current = true; setBusy(true);
     const result = await sendPublicLeadForm(publicFormId, input, retry.current.key);
@@ -53,6 +55,8 @@ export function SiteLeadForm({ publicFormId, pageSlug, preview }: { publicFormId
       <option value="">Choose…</option>{PUBLIC_FORM_CHOICES[k].map(c => <option key={c} value={c}>{CHOICE_LABELS[k]?.[c] ?? c}</option>)}</select></label>)}
     <div aria-hidden="true" className={styles.trap}><label>Website<input tabIndex={-1} autoComplete="off" value={values.website} onChange={e => setValues({ ...values, website: e.target.value })} /></label></div>
     <label className={styles.check}><input type="checkbox" checked={acknowledged} onChange={e => setAck(e.target.checked)} />I understand the school will keep these details to reply to me.</label>
+    <LeadFormTextConsentBoxes consent={form.textConsent} service={textService} marketing={textMarketing} onService={setTextService} onMarketing={setTextMarketing} className={styles.check} linkClassName={styles.note} />
+    <p className={styles.note}>{emailConsentWording(form.schoolName)}</p>
     {status && <p role="status" className={styles.note}>{status}</p>}
     <button type="submit" className={styles.button}>{busy ? 'Sending…' : 'Send'}</button>
   </fieldset></form>;

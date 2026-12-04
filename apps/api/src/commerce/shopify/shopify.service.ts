@@ -5,7 +5,7 @@ import {
 import { configuredPublicOrigin } from '@hon/auth';
 import {
   SHOPIFY_EDIT_SCOPES, SHOPIFY_FINANCE_SCOPES, SHOPIFY_ORDER_SCOPES, SHOPIFY_STOREFRONT_BLOCKS, validateShopifyStorefrontPublish, validateShopifyStorefrontSave,
-  verifyShopifyStorefront, verifyShopifyStorefrontPublishResult, type ShopifyStorefront, type ShopifyStorefrontLinks, type ShopifyStorefrontPublishResult,
+  verifyShopifyStorefront, verifyShopifyStorefrontPublishResult, validateShopifyThemeDownload, verifyShopifyThemeFile, type ShopifyThemeFile, type ShopifyStorefront, type ShopifyStorefrontLinks, type ShopifyStorefrontPublishResult,
   type ShopifyStorefrontSettings, SHOPIFY_RETURN_PATH, verifyShopifyFinanceSnapshot, verifyShopifyFinanceView, type ShopifyFinanceView, validateShopifyChangeCommandInput, validateShopifyProposeInput, verifyShopifyChangeResult,
   verifyShopifyProductChange, verifyShopifyProductChanges, type ShopifyChangeResult, type ShopifyProductChanges, validateShopifyCompleteInput, validateShopifyConnectInput, validateShopifyDisconnectInput, validateShopifySyncInput,
   verifyShopifyCatalog, verifyShopifyConnectResult, verifyShopifyConnectStart, shopifyNewStoreUrl, verifyShopifyDisconnectResult, verifyShopifyOrders, verifyShopifyOverview,
@@ -19,6 +19,7 @@ import { SHOPIFY_APP, ShopifyProviderError, type ShopifyApp } from './shopify-ad
 import { begunSync, runShopifySync } from './shopify-sync-engine.js';
 import { leasedChange, runShopifyChange } from './shopify-change-engine.js';
 import { begunStorefrontPublish, runStorefrontPublish } from './shopify-storefront-engine.js';
+import { buildTheme, THEME_TEMPLATE_COLORS, type BuiltTheme } from './shopify-theme-maker.js';
 import { shopifyBackgroundEnabled } from './shopify-worker.js';
 import { scopesGranted, shopifyAuthorizeUrl, verifyShopifyCallback } from './shopify-oauth.js';
 
@@ -254,6 +255,24 @@ export class ShopifyService {
   async storefront(req: HonRequest, schoolId: unknown): Promise<ShopifyStorefront> {
     const school = this.school(schoolId);
     return this.storefrontView(await this.call('storefront', [this.subject(req), school]), school);
+  }
+
+  /**
+   * TM1 (commerce.shopify.manage, a connected store): the school's theme as a zip to upload in Shopify admin by hand.
+   * The storefront read decides the permission and the school. Nothing is stored and nothing is sent to Shopify.
+   */
+  async themeDownload(req: HonRequest, body: unknown): Promise<ShopifyThemeFile> {
+    const input = this.input(validateShopifyThemeDownload, body);
+    const storefront = await this.storefront(req, input.schoolId);
+    if (!storefront.connected) refuse('SHOPIFY_NOT_CONNECTED', 409);
+    let built: BuiltTheme;
+    try {
+      built = buildTheme({ style: input.style, hero3d: input.hero3d, heroHeading: input.heroHeading, heroText: input.heroText, sections: input.sections,
+        primaryColor: input.primaryColor ?? storefront.settings?.primaryColor ?? THEME_TEMPLATE_COLORS.primary,
+        accentColor: input.accentColor ?? storefront.settings?.accentColor ?? THEME_TEMPLATE_COLORS.accent });
+    } catch { throw new ServiceUnavailableException({ code: 'SHOPIFY_UNAVAILABLE' }); }
+    return this.checked(verifyShopifyThemeFile, { schoolId: storefront.schoolId, style: input.style, primaryColor: built.primaryColor, accentColor: built.accentColor,
+      hero3d: input.hero3d, fileName: built.fileName, bytes: built.zip.length, zipBase64: built.zip.toString('base64') });
   }
 
   /** Saves the settings in HON only (a new version); nothing reaches Shopify until Publish. */

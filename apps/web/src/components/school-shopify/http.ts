@@ -5,6 +5,7 @@ import {
   type ShopifyCatalog, type ShopifyProductChanges, type ShopifyChangeResult, type ShopifyDraftChanges, type ShopifyUpdateChanges, type ShopifyConnectResult, type ShopifyConnectStart, type ShopifyDisconnectResult, type ShopifyOrders, type ShopifyOverview,
   type ShopifySyncResult, type ShopifyFinanceView, verifyShopifyFinanceView,
   validateShopifyStorefrontPublish, validateShopifyStorefrontSave, verifyShopifyStorefront, verifyShopifyStorefrontPublishResult,
+  validateShopifyThemeDownload, verifyShopifyThemeFile, type ShopifyThemeDownload, type ShopifyThemeFile,
   type ShopifyStorefront, type ShopifyStorefrontPublishResult, type ShopifyStorefrontSettings,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
@@ -144,6 +145,16 @@ export const shopifyApi = {
     const body = input(validateShopifyStorefrontPublish, { schoolId: school(schoolId), settingsVersion });
     const out = await answer('/api/v1/school/shopify/storefront/publish', signal, owned, verifyShopifyStorefrontPublishResult, JSON.stringify(body));
     if (out.storefront.schoolId.toLowerCase() !== body.schoolId || (out.outcome === 'PUBLISHED' && out.storefront.publishedVersion === null)) throw new ShopifyError('UNKNOWN');
+    return out;
+  },
+  /**
+   * TM1 (commerce.shopify.manage, a connected store): the school's theme as a zip. HON builds it from its own template;
+   * nothing is sent to Shopify. A null color means the saved storefront color.
+   */
+  async themeDownload(schoolId: string, options: Pick<ShopifyThemeDownload, 'primaryColor' | 'accentColor' | 'hero3d' | 'heroHeading' | 'heroText' | 'sections'>, signal: AbortSignal, owned: Owned): Promise<ShopifyThemeFile> {
+    const body = input(validateShopifyThemeDownload, { schoolId: school(schoolId), style: 'proshop', ...options });
+    const out = await answer('/api/v1/school/shopify/theme/download', signal, owned, verifyShopifyThemeFile, JSON.stringify(body));
+    if (out.schoolId.toLowerCase() !== body.schoolId || out.style !== body.style || out.hero3d !== body.hero3d) throw new ShopifyError('UNKNOWN');
     return out;
   },
   /** SH4a: whether the store lets HON edit, and the latest product changes (open ones first). */

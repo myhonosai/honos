@@ -12,7 +12,7 @@ export interface SchoolSitePolicySection { heading: string; paragraphs: string[]
 export interface SchoolSitePolicy { kind: SchoolSitePolicyKind; title: string; updated: string; intro: string; sections: SchoolSitePolicySection[] }
 
 /** The date the policy wording last changed. Shown on the pages as "Last updated". */
-export const SCHOOL_SITE_POLICY_UPDATED = '2026-11-19';
+export const SCHOOL_SITE_POLICY_UPDATED = '2026-12-03';
 /** The same test the site renderer uses before it shows an email as a link. */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
@@ -52,13 +52,16 @@ export function buildSchoolSitePolicy(kind: SchoolSitePolicyKind, facts: { schoo
       { heading: 'Information we collect', paragraphs: [
         'Information you give us in our forms and booking pages, such as your name, phone number, email address, the student\'s name and age, and anything you write in a message.',
         'Records of the classes you book or attend, your membership and your messages with us.',
-        'Basic technical information your browser sends when you visit, such as the page you opened.'] },
+        'Basic technical information your browser sends when you visit, such as the page you opened.',
+        'When you agree to receive text messages on one of our forms, we keep a record of that agreement as proof: the words you agreed to, the time, and your device\'s IP address and browser.'] },
       { heading: 'How we use it', paragraphs: [
         'To answer your enquiry, arrange trial classes and bookings, run memberships and classes, and keep you informed about them.',
         'To send you emails and text messages you agreed to receive. You can stop them at any time.'] },
       { heading: 'Text messages', paragraphs: [
         ...TEXTING_CORE(name),
-        'We do not sell or share your mobile phone number or your text message consent with third parties or affiliates for marketing or promotional purposes. Mobile information and text message opt-in data are never shared with anyone except the service providers that deliver our messages for us.'] },
+        'We do not sell or share your mobile phone number or your text message consent with third parties or affiliates for marketing or promotional purposes. Mobile information and text message opt-in data are never shared with anyone except the service providers that deliver our messages for us.',
+        // TX1 (0727): the carrier clause in the wording carriers check for (GoHighLevel A2P guide 2026).
+        'No mobile information will be shared with third parties/affiliates for marketing/promotional purposes. Information sharing to subcontractors in support services, such as customer service, is permitted. All other use case categories exclude text messaging originator opt-in data and consent; this information will not be shared with any third parties.'] },
       { heading: 'Who we share information with', paragraphs: [
         'We use service providers to run the school, such as our school management software (HON OS), payment processors and message delivery providers. They use your information only to provide their services to us.',
         'We may also share information when the law requires it. We do not sell your personal information.'] },

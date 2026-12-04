@@ -8,6 +8,8 @@ import { MessagesAccessError, MessagesRefusal, loadTemplates, saveTemplate, setT
 import { onShellPrivacyEvent } from '../school-shell/privacy';
 import { MERGE_TAGS, insertAt } from '../comms-kit/merge-tags';
 import { smsSegments } from '../comms-kit/sms-segments';
+import { InsertLinks } from '../comms-kit/insert-links';
+import { insertLink } from '../school-blasts/format';
 import type { WhenFormat } from './message-history';
 import s from '../comms-kit/comms.module.css';
 
@@ -83,6 +85,12 @@ export function MessageTemplates({ scope, channel, when, useHref }: { scope: Mes
     if (!tag || !draft) return;
     const at = box.current?.selectionStart ?? draft.body.length;
     edit({ body: insertAt(draft.body, at, tag).text });
+  }
+  /** MT1: a video or checkout page link goes where the cursor is, as plain text, the same link blasts use. */
+  function insertUrl(url: string): void {
+    if (!draft) return;
+    const start = box.current?.selectionStart ?? draft.body.length, end = box.current?.selectionEnd ?? start;
+    edit({ body: insertLink(draft.body, start, end, url).text });
   }
   function startNew(): void { if (busy || uncertain) return; pending.current = null; setDraft(EMPTY); setProblem(''); setNotice(''); }
   function startEdit(t: SchoolTemplate): void {
@@ -161,6 +169,7 @@ export function MessageTemplates({ scope, channel, when, useHref }: { scope: Mes
             <option value="">Insert…</option>{MERGE_TAGS.map(tag => <option key={tag.key} value={tag.tag}>{tag.label}</option>)}</select>
             <span data-count="">{size(draft.body)} / {max}{parts > 1 ? ` · ${parts} texts` : ''}</span></span>
         </div>
+        <InsertLinks scope={scope} onInsert={insertUrl} disabled={busy || uncertain} />
         {unknownTags.length > 0 && <p className={s.flash} data-tone="bad" role="alert">{`Not a merge tag: ${unknownTags.join(', ')}. Use Insert to add one.`}</p>}
         {size(draft.body) > max && <p className={s.flash} data-tone="bad" role="alert">{`The message is over ${max} characters.`}</p>}
         <p className={s.muted}>Merge tags fill in when you send. “Your name” only fills in for group sends, so a text to one person asks you to replace it.</p>
