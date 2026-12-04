@@ -1,4 +1,4 @@
-import { verifyCurrentStaffReportingSchool } from '../current-staff-reporting-school-http';
+import { verifyCurrentStaffReportingSchool, verifyCurrentStaffSchoolName } from '../current-staff-reporting-school-http';
 import { verifyStaffReportingSchools } from '../staff-reporting-schools-http';
 import { staffDashboardReportPath, verifyStaffDashboardSnapshot } from '../staff-dashboard-http';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
@@ -45,6 +45,8 @@ export const schoolEntryApi = {
     if (!subject || data.externalSubject !== subject) throw new SchoolEntryError('IDENTITY');
   },
   async current(signal: AbortSignal) { return verifyCurrentStaffReportingSchool(await read('/api/v1/staff/current-reporting-school', signal)); },
+  /** 0729: the single school's own name for the greeting, or null. */
+  async currentName(signal: AbortSignal) { return verifyCurrentStaffSchoolName(await read('/api/v1/staff/current-reporting-school/name', signal)); },
   async choices(signal: AbortSignal) { return verifyStaffReportingSchools(await read('/api/v1/staff/reporting-schools', signal)); },
   async verifySchool(scope: SchoolScope, signal: AbortSignal): Promise<void> {
     // The existing operations-report controller does not echo Cache-Control. The

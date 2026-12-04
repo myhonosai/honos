@@ -40,6 +40,8 @@ export class ShopifyController {
   storefront(@Req() r: HonRequest, @Param('schoolId') s: string) { return this.shopify.storefront(r, s).then(data => ({ data })); }
   @Post('school/shopify/storefront') @HttpCode(200)
   saveStorefront(@Req() r: HonRequest, @Body() b: unknown) { return this.shopify.saveStorefront(r, b).then(data => ({ data })); }
+  @Post('school/shopify/theme/download') @HttpCode(200)
+  themeDownload(@Req() r: HonRequest, @Body() b: unknown) { return this.shopify.themeDownload(r, b).then(data => ({ data })); }
   @Post('school/shopify/storefront/publish') @HttpCode(200)
   publishStorefront(@Req() r: HonRequest, @Body() b: unknown) { return this.shopify.publishStorefront(r, b).then(data => ({ data })); }
   @Post('school/shopify/disconnect') @HttpCode(200)

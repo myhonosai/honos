@@ -16,7 +16,6 @@ type PresentationMode = 'big-button' | 'modern' | 'classic';
 const PRESENTATION_MODES: readonly { id: PresentationMode; label: string; detail: string }[] = [
   { id: 'big-button', label: 'Big-Button', detail: 'Larger controls' },
   { id: 'modern', label: 'Modern', detail: 'Balanced density' },
-  { id: 'classic', label: 'Classic', detail: 'Compact density' },
 ];
 
 function remitFor(executive: HonHqExecutiveCatalogEntry): string {

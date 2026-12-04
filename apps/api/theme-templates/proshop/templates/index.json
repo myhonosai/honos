@@ -1,0 +1,149 @@
+{
+  "sections": {
+    "hero": {
+      "type": "hon-hero",
+      "settings": {
+        "shipped_photo": false,
+        "overlay": 40,
+        "kicker": "",
+        "heading": "Pro Shop",
+        "text": "Uniforms, gear and apparel for our students and families.",
+        "button_label": "Shop all",
+        "button_link": "shopify://collections/all"
+      }
+    },
+    "shipping": {
+      "type": "hon-shipping-info",
+      "blocks": {
+        "s1": {
+          "type": "card",
+          "settings": {
+            "icon": "ship",
+            "title": "Apparel and accessories",
+            "text": "Shipped directly to your home."
+          }
+        },
+        "s2": {
+          "type": "card",
+          "settings": {
+            "icon": "pickup",
+            "title": "Uniforms and sparring gear",
+            "text": "Pick up at the school."
+          }
+        }
+      },
+      "block_order": [
+        "s1",
+        "s2"
+      ],
+      "settings": {}
+    },
+    "tiles": {
+      "type": "hon-tiles",
+      "settings": {
+        "heading": "Shop by category",
+        "subheading": "Choose a collection for each tile in the theme editor.",
+        "style": "square"
+      },
+      "blocks": {
+        "t1": {
+          "type": "tile",
+          "settings": {
+            "label": "Apparel",
+            "count_text": "Shirts and hoodies"
+          }
+        },
+        "t2": {
+          "type": "tile",
+          "settings": {
+            "label": "Uniforms",
+            "count_text": "For class"
+          }
+        },
+        "t3": {
+          "type": "tile",
+          "settings": {
+            "label": "Gear",
+            "count_text": "Sparring and training"
+          }
+        }
+      },
+      "block_order": [
+        "t1",
+        "t2",
+        "t3"
+      ]
+    },
+    "featured": {
+      "type": "featured-collection",
+      "settings": {
+        "title": "Featured products",
+        "heading_size": "h1",
+        "description": "",
+        "show_description": false,
+        "description_style": "body",
+        "collection": "all",
+        "products_to_show": 8,
+        "columns_desktop": 4,
+        "full_width": false,
+        "show_view_all": true,
+        "view_all_style": "solid",
+        "enable_desktop_slider": false,
+        "color_scheme": "scheme-1",
+        "image_ratio": "square",
+        "image_shape": "default",
+        "show_secondary_image": true,
+        "show_vendor": false,
+        "show_rating": false,
+        "quick_add": "none",
+        "columns_mobile": "2",
+        "swipe_on_mobile": false,
+        "padding_top": 44,
+        "padding_bottom": 36
+      }
+    },
+    "band": {
+      "type": "hon-marquee",
+      "settings": {},
+      "blocks": {
+        "m1": {
+          "type": "text",
+          "settings": {
+            "text": "New arrivals"
+          }
+        },
+        "m2": {
+          "type": "text",
+          "settings": {
+            "text": "School gear and apparel"
+          }
+        },
+        "m3": {
+          "type": "text",
+          "settings": {
+            "text": "Made for our students"
+          }
+        },
+        "m4": {
+          "type": "text",
+          "settings": {
+            "text": "Pro Shop"
+          }
+        }
+      },
+      "block_order": [
+        "m1",
+        "m2",
+        "m3",
+        "m4"
+      ]
+    }
+  },
+  "order": [
+    "hero",
+    "shipping",
+    "tiles",
+    "featured",
+    "band"
+  ]
+}

@@ -1,0 +1,65 @@
+/* HON 3D drop hero. Dawn sets 1rem = 10px, so sizes here are in px. */
+.hon-hero{position:relative;overflow:hidden;color:#FFFFFF;background:radial-gradient(circle at 50% 46%,var(--hon-navy-lit) 0%,var(--hon-navy) 42%,var(--hon-navy-dark) 100%)}
+.hon-hero__flakes{position:absolute;inset:0;pointer-events:none;z-index:1}
+.hon-hero__flakes--fg{z-index:3}
+.hon-hero__flake{position:absolute;will-change:transform}
+.hon-hero__flake svg{width:100%;height:100%;display:block}
+.hon-hero__in{position:relative;z-index:2;display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.5fr);gap:20px 32px;align-items:center;padding-top:40px;padding-bottom:48px}
+.hon-hero__copy{display:flex;flex-direction:column;gap:16px;min-width:0}
+.hon-hero__kicker{align-self:flex-start;background:#FFFFFF;color:var(--hon-ink);font-family:var(--hon-ui);font-weight:700;font-size:15px;padding:6px 11px;border-radius:6px}
+.hon-hero__title{margin:0;color:#FFFFFF;font-family:var(--hon-display);font-weight:900;font-size:clamp(56px,6.4vw,96px);line-height:.86;text-transform:uppercase}
+.hon-hero__who{font-family:var(--hon-ui);font-weight:700;color:var(--hon-green-lit);font-size:16px}
+.hon-hero__name{margin:0;font-family:var(--hon-display);font-weight:800;font-size:32px;line-height:1;text-transform:uppercase}
+.hon-hero__desc{margin:0;color:#C9D4E8;font-size:16px;line-height:1.55;max-width:30em}
+.hon-hero__colors{display:flex;flex-direction:column;gap:10px}
+.hon-hero__color-label{font-family:var(--hon-ui);font-weight:600;font-size:16px;color:#C9D4E8}
+.hon-hero__color-label b{color:#FFFFFF}
+.hon-hero__color-label span{font-weight:500;color:#8EA2C8}
+.hon-hero__swatches{display:flex;flex-wrap:wrap;gap:10px}
+.hon-hero__sw{width:44px;height:44px;border-radius:50%;border:2px solid rgba(255,255,255,.35);padding:3px;background:transparent;cursor:pointer;transition:transform .2s ease}
+.hon-hero__sw:hover{transform:scale(1.08)}
+.hon-hero__sw[aria-pressed="true"]{border-color:#FFFFFF;box-shadow:0 0 0 2px var(--hon-green-lit)}
+.hon-hero__sw i{display:block;width:100%;height:100%;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+.hon-hero__price-row{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+.hon-hero__price{font-family:var(--hon-display);font-weight:900;font-size:44px;line-height:1;font-variant-numeric:tabular-nums}
+.hon-hero__ship{font-size:14px;color:#C9D4E8}
+.hon-hero__btns{display:flex;flex-wrap:wrap;gap:10px}
+.hon-hero .button{min-height:48px;font-size:17px}
+.hon-hero__ghost,.hon-hero__ghost:hover{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;border-radius:6px;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.7);color:#FFFFFF;font-family:var(--hon-ui);font-weight:700;font-size:17px;text-decoration:none}
+.hon-hero__ghost:hover{background:rgba(255,255,255,.16)}
+/* works whether or not the link still carries Dawn's "button" classes */
+.hon-hero a.hon-hero__ghost{background:rgba(255,255,255,.08)!important;color:#FFFFFF!important;border:2px solid rgba(255,255,255,.7)!important;box-shadow:none!important}
+.hon-hero a.hon-hero__ghost::before,.hon-hero a.hon-hero__ghost::after{display:none!important}
+.hon-hero a.hon-hero__ghost:hover{background:rgba(255,255,255,.16)!important}
+.hon-hero__stage{position:relative;height:560px;min-width:0;touch-action:pan-y;cursor:grab}
+.hon-hero__stage.is-drag{cursor:grabbing}
+.hon-hero__glow{position:absolute;left:50%;top:52%;width:78%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.18),rgba(255,255,255,0) 62%);pointer-events:none}
+.hon-hero__floor{position:absolute;left:50%;bottom:34px;width:58%;height:34px;transform:translateX(-50%);border-radius:50%;background:radial-gradient(ellipse,rgba(0,0,0,.55),rgba(0,0,0,0) 70%);pointer-events:none}
+.hon-hero__bob{position:absolute;inset:0;animation:imaBob 6s ease-in-out infinite}
+@keyframes imaBob{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}
+.hon-hero__view{position:absolute;inset:0}
+.hon-hero model-viewer{width:100%;height:100%;background:transparent;--poster-color:transparent;--progress-bar-color:transparent}
+.hon-hero__flat{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;perspective:1400px}
+.hon-hero__flat img{max-width:82%;max-height:78%;width:auto;height:auto;object-fit:contain;filter:drop-shadow(0 30px 40px rgba(0,0,0,.5));will-change:transform}
+.hon-hero__loading{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-family:var(--hon-ui);font-weight:600;color:#C9D4E8}
+.hon-hero__badge{position:absolute;left:50%;bottom:0;transform:translateX(-50%);display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding:8px 14px;border-radius:999px;font-family:var(--hon-ui);font-weight:600;font-size:14px;color:#C9D4E8;white-space:nowrap}
+.hon-hero__picker{grid-column:1/-1;display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px 16px;min-width:0}
+.hon-hero__picker .hon-hero__list{grid-column:1/-1;grid-row:2}
+.hon-hero__list-title{margin:0 0 4px;color:#FFFFFF;font-family:var(--hon-display);font-weight:800;font-size:24px}
+.hon-hero__list{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.4) transparent}
+.hon-hero__pick{flex:1 0 210px;scroll-snap-align:start;display:flex;align-items:center;gap:12px;text-align:left;color:#FFFFFF;background:rgba(255,255,255,.07);border:2px solid rgba(255,255,255,.18);border-radius:14px;padding:8px 12px 8px 8px;cursor:pointer;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);transition:background .25s ease,border-color .25s ease;font-family:var(--font-body-family)}
+.hon-hero__pick:hover{background:rgba(255,255,255,.13)}
+.hon-hero__pick[aria-pressed="true"]{border-color:var(--hon-green-lit);background:rgba(255,255,255,.14)}
+.hon-hero__th{width:64px;height:64px;flex-shrink:0;border-radius:10px;background:#FFFFFF;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.hon-hero__th img{max-width:88%;max-height:88%;object-fit:contain;transition:transform .45s cubic-bezier(.34,1.56,.64,1)}
+.hon-hero__pick:hover .hon-hero__th img{transform:rotate(-8deg) scale(1.12)}
+.hon-hero__nm{display:block;font-weight:700;font-size:15px;line-height:1.25}
+.hon-hero__pr{display:block;font-family:var(--hon-ui);font-weight:700;font-size:15px;color:#C9D4E8;font-variant-numeric:tabular-nums}
+.hon-hero__arrows{display:flex;gap:10px;justify-content:flex-end;grid-column:2;grid-row:1}
+.hon-hero__arrow{width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:#FFFFFF;display:flex;align-items:center;justify-content:center;cursor:pointer}
+@media screen and (max-width:1099px){
+  .hon-hero__in{grid-template-columns:1fr;min-height:0;gap:20px;padding-top:28px;padding-bottom:40px}
+  .hon-hero__stage{height:420px;order:-1}
+  .hon-hero__pick{flex:0 0 240px}
+}
+@media (prefers-reduced-motion:reduce){.hon-hero__bob{animation:none}.hon-hero__th img,.hon-hero__sw{transition:none}}

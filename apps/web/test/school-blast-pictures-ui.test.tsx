@@ -19,7 +19,7 @@ const asset = (assetId: string, over: Record<string, unknown> = {}) => ({ assetI
 const draft = (body: string, channel: 'EMAIL' | 'SMS' = 'EMAIL') => ({ ...newBlastDraft(channel), name: 'Open house', subject: channel === 'EMAIL' ? 'Hi' : '', body });
 function props(over: Partial<SchoolBlastsViewProps> = {}): SchoolBlastsViewProps {
   return { language: 'en', waiting: false, concealed: false, hasSchool: true, list: { state: 'READY', blasts: [] }, selected: null, draft: draft(`Hello\n${line(A)}`),
-    dirty: true, problems: [], preview: null, scheduleLocal: '', scheduleValid: false, ask: null, outcome: null, locked: false, canRetry: false,
+    dirty: true, problems: [], preview: null, scheduleLocal: '', scheduleValid: false, ask: null, outcome: null, locked: false, canRetry: false, emailMode: 'PLAIN',
     pictures: { state: 'READY', assets: [asset(A), asset(B)] }, pickerOpen: false, ...over };
 }
 

@@ -245,6 +245,14 @@
       "title": "School Enquiry Form"
     },
     {
+      "path": "/forms/:publicId/privacy",
+      "title": "School privacy policy"
+    },
+    {
+      "path": "/forms/:publicId/terms",
+      "title": "School terms of use"
+    },
+    {
       "path": "/refer/:code",
       "title": "Family Referral Invitation"
     },
@@ -819,6 +827,10 @@
     {
       "path": "/hq/revenue/business-numbers",
       "title": "HON HQ | Business numbers"
+    },
+    {
+      "path": "/hq/revenue/sales-tax",
+      "title": "HON HQ | California sales tax"
     },
     {
       "path": "/hq/revenue/invoices",

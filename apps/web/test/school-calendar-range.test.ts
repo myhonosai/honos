@@ -39,7 +39,13 @@ it('finds the school-local date and minutes after midnight of an instant', () =>
 it('places overlapping classes side by side and keeps separate ones full width', () => {
   const lanes = layoutLanes([{ start: 1110, end: 1155 }, { start: 1110, end: 1170 }, { start: 1170, end: 1215 }, { start: 1200, end: 1260 }, { start: 600, end: 660 }]);
   expect(lanes).toEqual([{ lane: 0, lanes: 2 }, { lane: 1, lanes: 2 }, { lane: 0, lanes: 2 }, { lane: 1, lanes: 2 }, { lane: 0, lanes: 1 }]);
-  expect(hourBounds([{ start: 6 * 60 + 30, end: 7 * 60 + 30 }, { start: 20 * 60, end: 21 * 60 + 15 }])).toEqual({ first: 6, last: 22 });
+  expect(hourBounds([{ start: 6 * 60 + 30, end: 7 * 60 + 30 }, { start: 20 * 60, end: 21 * 60 + 15 }])).toEqual({ first: 5, last: 23 });
+  // An evening school opens near its first class, not at 7 AM.
+  expect(hourBounds([{ start: 16 * 60, end: 17 * 60 }, { start: 19 * 60, end: 20 * 60 }])).toEqual({ first: 15, last: 23 });
+  // At least 8 hours show, kept inside the day.
+  expect(hourBounds([{ start: 17 * 60, end: 18 * 60 }])).toEqual({ first: 16, last: 24 });
+  expect(hourBounds([{ start: 22 * 60, end: 23 * 60 + 30 }])).toEqual({ first: 16, last: 24 });
+  expect(hourBounds([{ start: 0, end: 30 }])).toEqual({ first: 0, last: 8 });
   expect(hourBounds([])).toEqual({ first: 7, last: 21 });
 });
 

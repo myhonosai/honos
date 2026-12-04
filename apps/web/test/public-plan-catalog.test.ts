@@ -9,7 +9,7 @@ import {
   PUBLIC_PLAN_TIERS,
   TIER_FEATURES,
 } from '@hon/config';
-import { DEFAULT_HON_INTERFACE_THEME, HON_INTERFACE_THEMES } from '@hon/design-system';
+import { DEFAULT_HON_INTERFACE_THEME, HON_INTERFACE_THEMES, honInterfaceView } from '@hon/design-system';
 
 const catalogSource = readFileSync('../../packages/config/src/public-plan-catalog.ts', 'utf8');
 const hqOnboardingSource = readFileSync('src/components/hq-onboarding-panel.tsx', 'utf8');
@@ -84,8 +84,11 @@ describe('public plan catalog', () => {
     expect(catalogSource).not.toMatch(/\bfetch\s*\(|\.query\s*\(|\bINSERT\s+INTO\b|\bUPDATE\s+\w+\b|\bDELETE\s+FROM\b/i);
   });
 
-  it('keeps all three interface modes tier-neutral', () => {
-    expect(HON_INTERFACE_THEMES.map((theme) => theme.id)).toEqual(['big-button', 'modern', 'classic']);
+  it('offers the two interface views (Classic retired 2026-12-03), tier-neutral', () => {
+    expect(HON_INTERFACE_THEMES.map((theme) => theme.id)).toEqual(['big-button', 'modern']);
+    expect(honInterfaceView('classic')).toBe('modern');
+    expect(honInterfaceView('big-button')).toBe('big-button');
+    expect(honInterfaceView('modern')).toBe('modern');
     expect(DEFAULT_HON_INTERFACE_THEME).toBe('modern');
     expect(interfaceThemesSource).not.toMatch(/\b(?:tier|entitlement|plan)\b/i);
   });

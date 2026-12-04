@@ -1,0 +1,48 @@
+{%- comment -%}
+  HON brand layer: school colors and display fonts. Loaded from layout/theme.liquid after the
+  theme's own variables so these win. Colors come from Theme settings > School colors.
+{%- endcomment -%}
+{%- liquid
+  assign hon_primary = settings.hon_primary | default: '#0A2D6E'
+  assign hon_accent = settings.hon_accent | default: '#0F8A2A'
+  assign hon_highlight = settings.hon_highlight | default: '#C8102E'
+  comment
+    A light accent (gold, yellow) gets dark text on buttons and is not used as text on white.
+  endcomment
+  assign hon_accent_brightness = hon_accent | color_brightness
+  assign hon_on_accent = '#FFFFFF'
+  assign hon_accent_text = hon_accent
+  if hon_accent_brightness > 140
+    assign hon_on_accent = hon_primary | color_mix: '#000000', 45
+    assign hon_accent_text = hon_primary
+  endif
+-%}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800;900&family=Barlow:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --hon-navy: {{ hon_primary }};
+    --hon-navy-deep: {{ hon_primary | color_darken: 8 }};
+    --hon-navy-dark: {{ hon_primary | color_darken: 17 }};
+    --hon-navy-lit: {{ hon_primary | color_lighten: 20 }};
+    --hon-ink: {{ hon_primary | color_mix: '#000000', 45 }};
+    --hon-green: {{ hon_accent }};
+    --hon-green-lit: {{ hon_accent | color_lighten: 7 }};
+    --hon-on-green: {{ hon_on_accent }};
+    --hon-green-text: {{ hon_accent_text }};
+    --hon-red: {{ hon_highlight }};
+    --hon-soft: #F2F4F8;
+    --hon-line: #E1E5EC;
+    --hon-muted: #46536B;
+    --hon-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+    --hon-ui: 'Barlow', 'Helvetica Neue', Arial, sans-serif;
+    --font-heading-family: var(--hon-display);
+    --font-heading-weight: 900;
+    --font-body-family: 'Nunito', system-ui, sans-serif;
+  }
+  h1, h2, .h0, .h1, .h2 { text-transform: uppercase; letter-spacing: 0; line-height: 0.95; }
+  .button, .shopify-payment-button__button { font-family: var(--hon-ui); font-weight: 700; letter-spacing: 0; }
+  .header__menu-item { font-family: var(--hon-ui); font-weight: 600; }
+  :focus-visible { outline-color: var(--hon-green-lit); }
+</style>

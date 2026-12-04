@@ -30,8 +30,8 @@ const render = (over: Partial<CalendarViewProps> = {}) => renderToStaticMarkup(<
 describe('calendar cards on the board (0567)', () => {
   it('lets a manager click empty times and drag future, unattended classes only', () => {
     const html = render();
-    expect((html.match(/data-testid="calendar-slot"/g) ?? []).length).toBe(7 * 14);
-    expect(html).toContain('aria-label="Add a class on Mar 1, 2027 at 7:00 AM"');
+    expect((html.match(/data-testid="calendar-slot"/g) ?? []).length).toBe(7 * 8);
+    expect(html).toContain('aria-label="Add a class on Mar 1, 2027 at 4:00 PM"');
     expect((html.match(/data-draggable="true"/g) ?? []).length).toBe(2);
     expect((html.match(/data-testid="calendar-resize"/g) ?? []).length).toBe(2);
     expect(html).toContain('Drag a class to move it');

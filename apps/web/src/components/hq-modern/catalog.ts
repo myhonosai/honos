@@ -4,7 +4,7 @@ export type HqView = 'big-button' | 'modern' | 'classic';
 export type HqArt = 'realistic' | 'anime' | 'chibi';
 
 export const HQ_VIEWS: readonly { key: HqView; label: string }[] = [
-  { key: 'big-button', label: 'Big Button' }, { key: 'modern', label: 'Modern' }, { key: 'classic', label: 'Classic' },
+  { key: 'big-button', label: 'Big Button' }, { key: 'modern', label: 'Modern' },
 ];
 export const HQ_ART: readonly { key: HqArt; label: string }[] = [
   { key: 'realistic', label: 'Realistic' }, { key: 'anime', label: 'Anime' }, { key: 'chibi', label: 'Chibi' },
@@ -44,6 +44,7 @@ export const HQ_REVENUE = [
   { path: '/hq/marketing/promotions', title: 'Plan promotions', icon: 'gift' },
   { path: '/hq/revenue', title: 'Subscriptions', icon: 'chart' },
   { path: '/hq/revenue/business-numbers', title: 'Business Numbers', icon: 'chart' },
+  { path: '/hq/revenue/sales-tax', title: 'California Sales Tax', icon: 'database' },
   { path: '/hq/revenue/invoices', title: 'Invoices', icon: 'database' },
   { path: '/hq/revenue/trials', title: 'Free Trials', icon: 'flag' },
   { path: '/hq/revenue/founder-billing', title: 'Founder Billing', icon: 'flag' },

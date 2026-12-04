@@ -62,12 +62,12 @@ export class PublicFormService {
     }
     catch { throw new ServiceUnavailableException({ result: 'unavailable' }); }
   }
-  async submit(publicId: string, input: unknown, key: unknown): Promise<PublicFormResult> {
+  async submit(publicId: string, input: unknown, key: unknown, submitter: { ip: string | null; userAgent: string | null } = { ip: null, userAgent: null }): Promise<PublicFormResult> {
     if (typeof publicId !== 'string' || publicId.length !== 48 || !/^[a-f0-9]{48}$/.test(publicId) || typeof key !== 'string' || key.trim() !== key || !/^[A-Za-z0-9_-]{16,100}$/.test(key)) return 'invalid';
     try { validatePublicFormSubmission(input); if (Buffer.byteLength(JSON.stringify(input)) > 8192) return 'invalid'; }
     catch { return 'invalid'; }
     try {
-      const result = await this.database.submitPublishedLeadForm(publicId, input, key);
+      const result = await this.database.submitPublishedLeadForm(publicId, input, key, submitter);
       return result === 'ACCEPTED' ? 'accepted' : result === 'RATE_LIMITED' ? 'rate-limited' : result === 'INVALID' ? 'invalid' : 'unavailable';
     } catch { return 'unavailable'; } // Never propagate PostgreSQL DETAIL, body, contact, hash or lead state.
   }

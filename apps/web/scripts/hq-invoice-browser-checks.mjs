@@ -64,7 +64,7 @@ export async function verifyInvoiceViewport({ page, origin, label, check, screen
       await page.getByLabel('Business', { exact: true }).selectOption('');
       await page.getByLabel('Search invoices', { exact: true }).fill('no-match'); await page.getByText('No invoices match.', { exact: true }).waitFor();
       await page.getByLabel('Search invoices', { exact: true }).fill('');
-      for (const name of ['Big Button', 'Classic', 'Modern']) { await page.getByRole('group', { name: 'Platform view' }).getByRole('button', { name, exact: true }).click(); await noOverflow(page, `${label} invoice list ${name}`); }
+      for (const name of ['Big Button', 'Modern']) { await page.getByRole('group', { name: 'Platform view' }).getByRole('button', { name, exact: true }).click(); await noOverflow(page, `${label} invoice list ${name}`); }
       await screenshot(page, `${label}-invoice-list`); await accessibility(page, `${label}-invoice-list`);
     });
     await check(`${label}: explicit invoice detail, signed adjustments, evidence/refund strength and HON controls`, async () => {

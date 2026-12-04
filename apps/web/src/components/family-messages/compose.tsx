@@ -6,6 +6,8 @@ import s from '../comms-kit/comms.module.css';
 import { MERGE_TAGS, fillMergeTags, insertAt, mergeTagsIn, unknownMergeTags } from '../comms-kit/merge-tags';
 import { smsSegments } from '../comms-kit/sms-segments';
 import { initials } from '../comms-kit/initials';
+import { InsertLinks } from '../comms-kit/insert-links';
+import { insertLink } from '../school-blasts/format';
 
 type Step = Readonly<{ kind: 'create'; key: string } | { kind: 'queue'; draft: ComposeDraft; key: string }>;
 type Outcome = 'QUEUED' | 'CONSENT' | 'ACCESS' | 'INVALID' | 'CONFLICT' | 'NOT_DRAFT' | 'UNCERTAIN';
@@ -89,6 +91,10 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
     if (!tag) return;
     edit(() => { const at = box.current?.selectionStart ?? content.length; setContent(insertAt(content, at, tag).text); });
   }
+  /** MT1: a video or checkout page link goes where the cursor is, as plain text, the same link blasts use. */
+  function insertUrl(url: string): void {
+    edit(() => { const start = box.current?.selectionStart ?? content.length, end = box.current?.selectionEnd ?? start; setContent(insertLink(content, start, end, url).text); });
+  }
   async function run(start: Step, to: PersonSummary, via: ComposeChannel, text: string, line: string | null): Promise<void> {
     active.current = true; onLockChange?.(true); setBusy(true); setOutcome(null);
     let step: Step = start;
@@ -160,6 +166,7 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
             <option value="">Insert…</option>{ONE_TO_ONE_TAGS.map(tag => <option key={tag.key} value={tag.tag}>{tag.label}</option>)}</select>
             <span>{filled.length} / {COMPOSE_MAX}{parts > 1 ? ` · ${parts} texts` : ''}</span></span>
         </div>
+        <InsertLinks scope={scope} onInsert={insertUrl} disabled={locked} />
         {unknownTags.length > 0 && <p className={s.flash} data-tone="bad" role="alert">{`Not a merge tag: ${unknownTags.join(', ')}. Use Insert to add one.`}</p>}
         {unfillable.length > 0 && <p className={s.flash} data-tone="bad" role="alert">{`This tag can't be filled in here: ${unfillable.join(', ')}. Remove it or type the words.`}</p>}
         {person ? <label className={s.check}><input type="checkbox" name="confirmCompose" checked={confirmed} disabled={!ready} onChange={event => { if (!active.current && ready) setConfirmed(event.target.checked); }} />

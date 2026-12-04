@@ -79,9 +79,13 @@ export function SchoolHome({ api = HOME_API }: { api?: HomeApi }): React.ReactEl
 
   // Keyed by the shell phase: a concealed node is replaced, never un-hidden in place.
   return <div key={shell.phase} data-shell-private="" data-hon-native="">
-    {shell.phase === 'READY' && <SetupCard scope={selection} language={preferences.language}/>}
-    {shell.phase === 'READY' && <TourInvite language={preferences.language}/>}
-    {shell.phase === 'READY' && <PlanPromotionBanner schoolId={selection?.schoolId ?? null} language={preferences.language} formattingLocale={formattingLocale}/>}
+    {/* Banners one at a time (owner 2026-12-03): the first one with something to say takes the slot, in this order;
+        the shell's demo-data banner waits while any of them shows. Each still decides for itself whether to show. */}
+    <div data-home-banners="">
+      {shell.phase === 'READY' && <SetupCard scope={selection} language={preferences.language}/>}
+      {shell.phase === 'READY' && <TourInvite language={preferences.language}/>}
+      {shell.phase === 'READY' && <PlanPromotionBanner schoolId={selection?.schoolId ?? null} language={preferences.language} formattingLocale={formattingLocale}/>}
+    </div>
     <SchoolHomeView language={preferences.language} mode={shell.mode} artStyle={shell.artStyle} onArtStyle={shell.onArtStyle} schoolName={shell.schoolName} selection={selection} sources={sources} now={now}
       waiting={shell.phase === 'IDLE' || shell.phase === 'LOADING'} concealed={shell.phase === 'CONCEALED'}
       teamChat={shell.phase === 'READY' && selection ? <HonTeamChat key={`${selection.organizationId}:${selection.schoolId}`} school={{ organizationId: selection.organizationId, schoolId: selection.schoolId }}
