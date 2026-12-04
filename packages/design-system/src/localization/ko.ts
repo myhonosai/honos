@@ -79,7 +79,7 @@ export const ko = {
   "Backend pool availability for your authorized tier: monthly": "학교에 보고된 요금제의 상품 잔여 수량: 월간",
   "Belt testing & curriculum progress": "승급 심사 및 교육과정 진도",
   "Big Button": "큰 버튼",
-  "Big Button, Modern & Classic views": "큰 버튼, 모던, 클래식 보기",
+  "Big Button & Modern views": "큰 버튼, 모던 보기",
   "Billed monthly": "매월 청구",
   "Billing": "청구",
   "Built for the way you run your school.": "학교 운영 방식에 맞게.",

@@ -4,7 +4,7 @@ import { loadMembershipBrowserCopy } from './school-membership-journey-browser.m
 
 export async function runLocalizedDateBrowserChecks({fixture,open,check,visual,origin,setLanguage,report}) {
   const {dateText:t}=await loadMembershipBrowserCopy('membership-dates-copy');
-  for(const language of ['en','ko','es'])for(const [mode,viewport] of [['modern',{width:1440,height:1000}],['classic',{width:834,height:1000}],['big',{width:390,height:844}]]) {
+  for(const language of ['en','ko','es'])for(const [mode,viewport] of [['modern',{width:1440,height:1000}],['modern',{width:834,height:1000}],['big',{width:390,height:844}]]) {
     await check(`membership dates: ${language}/${mode} authorized history, inclusive extension, explicit confirmation and localized receipt`,async()=>{
       fixture.reset();setLanguage(language);const {context,page}=await open(viewport);
       try {

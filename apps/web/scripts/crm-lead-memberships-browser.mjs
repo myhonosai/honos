@@ -30,7 +30,7 @@ export async function runLeadMembershipRecoveryBrowserChecks({fixture,open,visua
   const {dateText}=await loadMembershipBrowserCopy('membership-dates-copy');
   const url=`${origin}/staff/crm/lead-memberships?${new URLSearchParams({...scope,leadId:id(3)})}`;
   async function go(page){await page.goto(url);await page.waitForFunction(()=>document.activeElement?.tagName==='H1'&&document.activeElement.closest('[data-membership-recovery]'));}
-  const modes=[['modern',{width:1440,height:1000}],['classic',{width:834,height:1000}],['big',{width:390,height:844}]];
+  const modes=[['modern',{width:1440,height:1000}],['modern',{width:834,height:1000}],['big',{width:390,height:844}]];
   for(const language of ['en','ko','es'])for(const[mode,viewport]of modes)await check(`membership recovery: ${language}/${mode} adult reload, authorized dates, private return and school operations`,async()=>{
     fixture.reset('adult');setLanguage(language);const{context,page}=await open(viewport);
     try{

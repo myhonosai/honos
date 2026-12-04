@@ -27,7 +27,7 @@ beforeEach(() => { plane = 'school'; h.values = []; h.cursor = 0; h.effects = []
 afterEach(() => { for (const v of h.values) v?.cleanup?.(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 it('never reads on mount, guide navigation, language or three presentation mode changes', () => {
   const f = vi.spyOn(globalThis, 'fetch'); render(); window.dispatchEvent(new Event('blur')); expect(text(render())).not.toContain(english.hidden);
-  button(english.modern).props.onClick(); button(english.classic).props.onClick(); button(english['big-button']).props.onClick(); button(english.next).props.onClick(); h.language = 'ko'; render(); expect(f).not.toHaveBeenCalled();
+  button(english.modern).props.onClick(); button(english['big-button']).props.onClick(); button(english.next).props.onClick(); h.language = 'ko'; render(); expect(f).not.toHaveBeenCalled();
 });
 it.each(['blur','pagehide','hon:session-invalidated','hon:school-context-changed','visibilitychange'])('clears loaded facts immediately on %s without automatic restoration', async event => {
   const f = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(me()).mockResolvedValueOnce(data(school)).mockResolvedValueOnce(me());
@@ -76,7 +76,7 @@ it('describes authorized HQ directory results as directory evidence rather than 
 it.each(['en','ko','es'] as const)('all eight %s stages remain guide navigation in every mode without protected reads', language => {
   h.language = language;
   const f = vi.spyOn(globalThis, 'fetch');
-  for (const mode of ['modern','classic','big-button'] as const) {
+  for (const mode of ['modern','big-button'] as const) {
     button(founderText(language, mode)).props.onClick();
     for (let stage = 0; stage < 8; stage++) {
       const title = founderText(language, `step${stage}Title` as keyof typeof english);
@@ -154,7 +154,7 @@ it.each(['en','ko','es'] as const)('P2: %s announces stage buttons, Previous, Ne
     expect(text(region)).toBe(`${founderText(language, 'guide')}: ${stage + 1} / 8 · ${founderText(language, `step${stage}Title` as keyof typeof english)}`);
     expect(text(region)).not.toMatch(/PRIVATE|CANARY/);
   };
-  for (const mode of ['modern','classic','big-button'] as const) {
+  for (const mode of ['modern','big-button'] as const) {
     button(founderText(language, mode)).props.onClick();
     for (let stage = 0; stage < 8; stage++) { choose(stage); announced(stage); }
     for (let stage = 6; stage >= 0; stage--) { button(founderText(language, 'previous')).props.onClick(); announced(stage); }

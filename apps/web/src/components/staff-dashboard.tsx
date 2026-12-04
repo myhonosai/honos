@@ -181,7 +181,7 @@ function PlatformViewSelector({
   onChange: (theme: HonInterfaceTheme) => void;
 }): React.ReactElement {
   return <section className={styles.platformView} aria-labelledby="platform-view-heading">
-    <div><p className={styles.eyebrow}>PRESENTATION ONLY / VERIFIED SCHOOL</p><h2 id="platform-view-heading">Platform View</h2><p>Big-Button / Phone, Modern HON, and Classic CRM change touch targets and density only. They use the same verified report, owner-confirmation reads, permissions, workflow links, audit/security behavior, and current-school scope.</p></div>
+    <div><p className={styles.eyebrow}>PRESENTATION ONLY / VERIFIED SCHOOL</p><h2 id="platform-view-heading">Platform View</h2><p>Big-Button / Phone and Modern HON change touch targets and density only. They use the same verified report, owner-confirmation reads, permissions, workflow links, audit/security behavior, and current-school scope.</p></div>
     <InterfaceThemePicker
       current={interfaceTheme}
       onChange={onChange}

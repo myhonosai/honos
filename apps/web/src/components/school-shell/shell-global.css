@@ -74,3 +74,7 @@ body:has([data-hon-ui='school']) [data-hon-launcher] { display: none; }
 [data-hon-ui='school'] #hon-main[data-canvas='legacy-light'] header > p:first-child:has(+ h1) { display: none; }
 [data-hon-ui='school'] #hon-main[data-canvas='legacy-light'] h2 { font-size: var(--hon-text-lg); }
 [data-hon-ui='school'] #hon-main[data-canvas='legacy-light'] aside[data-plain-note] strong { font-weight: 600; }
+
+/* Home banners one at a time (owner 2026-12-03): only the first banner that rendered is shown. */
+[data-hon-ui='school'] [data-home-banners] { display: contents; }
+[data-hon-ui='school'] [data-home-banners] > :not(:first-child) { display: none; }

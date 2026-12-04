@@ -92,8 +92,8 @@ try {
     const load = rootGuide.getByRole('button', { name: t(language, 'load'), exact: true });
     await load.focus(); assert(await load.evaluate(el => el === document.activeElement));
     await load.click(); await page.getByText(state.schoolName, { exact: true }).first().waitFor(); assert.equal(state.ownerReads, before + 1);
-    const captureMode = width === 390 ? 'big-button' : width === 834 ? 'classic' : 'modern';
-    for (const mode of ['modern','classic','big-button']) {
+    const captureMode = width === 390 ? 'big-button' : 'modern';
+    for (const mode of ['modern','big-button']) {
       await rootGuide.getByRole('button', { name: t(language, mode), exact: true }).click(); assert.equal(await rootGuide.getAttribute('data-guide-mode'), mode);
       for (let stage = 0; stage < 8; stage++) {
         const title = t(language, `step${stage}Title`);
@@ -178,7 +178,7 @@ try {
     await hq.getByText(t(language,'hqLoaded'), { exact: true }).waitFor(); assert.equal(await hq.getByText(t(language,'loaded'), { exact: true }).count(), 0);
     await hq.getByRole('button', { name: t(language,'sample'), exact: true }).click(); await hq.getByText(t(language,'sampleBanner'), { exact: true }).waitFor();
     const directoryReads = state.hqReads;
-    for (const mode of ['modern','classic','big-button']) {
+    for (const mode of ['modern','big-button']) {
       await hq.getByRole('button', { name: t(language, mode), exact: true }).click();
       assert.equal(await page.getByRole('heading', { level: 1 }).count(), 1, 'HQ shell owns the only h1');
       assert.equal(await hq.getByRole('heading', { level: 2, name: t(language, 'hqTitle'), exact: true }).count(), 1);
@@ -225,7 +225,7 @@ try {
   assert.equal(await page.locator('[data-founder-plane=hq]').count(), 0);
   await context.close(); state.status = 200;
   report.checks.push('HQ: local 403 versus global 401, pending pagehide/late response rejection, no focus auto-read, explicit fresh restoration, unknown real progress');
-  assert.equal(report.stageChecks.length, 216); assert.equal(report.focusChecks.length, 27); assert.equal(report.stageAnnouncements.length, 648); assert.equal(report.hqAffordances.length, 9);
+  assert.equal(report.stageChecks.length, 144); assert.equal(report.focusChecks.length, 18); assert.equal(report.stageAnnouncements.length, 432); assert.equal(report.hqAffordances.length, 6);
   assert.equal(state.mutations, 0); console.log(`PASS Founder Setup: ${report.checks.length} browser groups, ${report.stageChecks.length} stage/mode checks, ${report.stageAnnouncements.length} persistent stage announcements, ${report.hqAffordances.length} HQ hierarchy/link checks, ${report.focusChecks.length} keyboard focus checks, ${report.accessibility.length} zero-violation axe scans, ${report.screenshots.length} screenshots, zero consequential commands`);
 } finally {
   await browser?.close(); app?.kill('SIGTERM'); api.closeAllConnections(); await new Promise(done => api.close(done));

@@ -59,12 +59,12 @@ describe('School Health Score verified Platform View selector', () => {
   });
 
   it('saves only the verified current-school preference with SETTINGS provenance and preserves Health Score formula evidence semantics', async () => {
-    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (path, options) => { if (path === reportPath()) return response({ healthScore: report() }); if (path === themePath() && (options as RequestInit | undefined)?.method === 'GET') return response({ interfaceTheme: 'modern', selectedVia: 'DEFAULT' }); if (path === themePath() && (options as RequestInit | undefined)?.method === 'PUT') return response({ interfaceTheme: 'classic', selectedVia: 'SETTINGS', updatedAt: generatedAt }); return { ok: false, status: 403 } as Response; });
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (path, options) => { if (path === reportPath()) return response({ healthScore: report() }); if (path === themePath() && (options as RequestInit | undefined)?.method === 'GET') return response({ interfaceTheme: 'modern', selectedVia: 'DEFAULT' }); if (path === themePath() && (options as RequestInit | undefined)?.method === 'PUT') return response({ interfaceTheme: 'big-button', selectedVia: 'SETTINGS', updatedAt: generatedAt }); return { ok: false, status: 403 } as Response; });
     fillVerifiedScope(); await submit(); await vi.waitFor(() => expect(text(render())).toContain('Modern HON is the visual default'));
-    (pickerButton('Classic CRM').props.onClick as () => void)();
-    await vi.waitFor(() => { const tree = render(); expect(tree.props['data-interface-theme']).toBe('classic'); expect(text(tree)).toContain('Saved for your current user and this verified current school only'); });
+    (pickerButton('Big-Button / Phone').props.onClick as () => void)();
+    await vi.waitFor(() => { const tree = render(); expect(tree.props['data-interface-theme']).toBe('big-button'); expect(text(tree)).toContain('Saved for your current user and this verified current school only'); });
     const save = fetch.mock.calls.find(([, options]) => (options as RequestInit | undefined)?.method === 'PUT');
-    expect(save).toEqual([themePath(), { method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'Idempotency-Key': id('9') }, body: JSON.stringify({ interfaceTheme: 'classic', selectedVia: 'SETTINGS' }), credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer' }]);
+    expect(save).toEqual([themePath(), { method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'Idempotency-Key': id('9') }, body: JSON.stringify({ interfaceTheme: 'big-button', selectedVia: 'SETTINGS' }), credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer' }]);
     const copy = text(render()); for (const unchangedText of ['Overall operational indicator:', 'Formula', 'SCHOOL_HEALTH_SCORE_V1', 'Defined aggregate inputs', 'Operational indicator only']) expect(copy).toContain(unchangedText); expect(copy).toContain('change touch targets and density only');
   });
 

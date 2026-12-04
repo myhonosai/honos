@@ -62,7 +62,7 @@ export async function verifySaasViewport({ page, origin, label, check, screensho
       await page.getByLabel('Find a business', { exact: true }).fill('does-not-match');
       await page.getByText('No subscriptions match.', { exact: true }).waitFor();
       await page.getByLabel('Find a business', { exact: true }).fill('');
-      for (const name of ['Big Button', 'Classic', 'Modern']) { await page.getByRole('group', { name: 'Platform view' }).getByRole('button', { name, exact: true }).click(); await noOverflow(page, `${label} subscriptions ${name}`); }
+      for (const name of ['Big Button', 'Modern']) { await page.getByRole('group', { name: 'Platform view' }).getByRole('button', { name, exact: true }).click(); await noOverflow(page, `${label} subscriptions ${name}`); }
       await costs.focus(); await page.keyboard.press('Enter'); await page.getByText('USD 50.000000', { exact: true }).waitFor();
       await screenshot(page, `${label}-subscription-overview`);
       await accessibility(page, `${label}-subscription-overview`);

@@ -79,7 +79,7 @@ export const es = {
   "Backend pool availability for your authorized tier: monthly": "Disponibilidad de ofertas para el nivel informado: mensual",
   "Belt testing & curriculum progress": "Exámenes de cinturón y progreso curricular",
   "Big Button": "Botones grandes",
-  "Big Button, Modern & Classic views": "Vistas Botones grandes, Moderna y Clásica",
+  "Big Button & Modern views": "Vistas Botones grandes y Moderna",
   "Billed monthly": "Facturación mensual",
   "Billing": "Facturación",
   "Built for the way you run your school.": "Adaptado a tu forma de dirigir la escuela.",
