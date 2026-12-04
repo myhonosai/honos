@@ -16,6 +16,7 @@ reader and a validator. It does not touch S4 again.
 | RANK_CHART (0636) | kai / DRAFT_TEACHING (KAI_TEACHING route) | 16,000 / 5,000, 150,000 micro-USD | HUMAN_UI | RANK_CHART |
 | DESIGN_DRAFT (0705) | marcus / DRAFT_MARKETING (MARCUS_MARKETING route) | 6,000 / 3,000, 40,000 micro-USD | HUMAN_UI | DESIGN_DRAFT |
 | EMAIL_DRAFT (0731) | marcus / DRAFT_MARKETING (MARCUS_MARKETING route) | 6,000 / 6,000, 60,000 micro-USD | HUMAN_UI | EMAIL_DRAFT |
+| REVIEW_REPLY (0734) | marcus / DRAFT_MARKETING (MARCUS_MARKETING route) | 6,000 / 1,500, 30,000 micro-USD | HUMAN_UI | MARKETING |
 | Customizer CM-3 (0382), Conversation AI CA2b (0383), goal planner | later migrations | | | |
 
 Kind rows are immutable. The plan must match the kind's agent, task class and budgets.

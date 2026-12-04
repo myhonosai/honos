@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "3996759c6b92ab4add34b26ca6e8b94d17f3314b43275a0cb6d841098243576c",
+  "chainSha256": "eedf50944b20d2fde3d2346bfdf67ad0c5a3d7cc6b138c9c62236ac21493a127",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1197,6 +1197,10 @@
     {
       "file": "0733_school_website_chat.sql",
       "sha256": "bfb662956c85e21f2d42e02120a1a9612d4344e6dc9458b2ec4cd745baa64600"
+    },
+    {
+      "file": "0734_school_google_reviews.sql",
+      "sha256": "47ae752c04216c92a454bb2071d81c67f965c859e1113e2aeb6e5adbe7d3ca0d"
     },
     {
       "file": "0735_website_templates_v2.sql",
