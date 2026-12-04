@@ -1,6 +1,6 @@
 import React from 'react';
 import type { SchoolDemoDataCountKey, SchoolDemoDataView } from '@hon/contracts';
-import { demoCopy, type DemoOutcomeKind } from './copy';
+import { demoAgeDays, demoCopy, type DemoOutcomeKind } from './copy';
 import styles from '../membership-changes/membership-changes.module.css';
 
 export type DemoReadState = { state: 'LOADING' | 'DENIED' | 'UNAVAILABLE' } | { state: 'READY'; read: SchoolDemoDataView };
@@ -10,13 +10,15 @@ export type SchoolDemoDataSettingsViewProps = Readonly<{
   read: DemoReadState; outcome: DemoOutcome; locked: boolean; canRetry: boolean; confirming: boolean;
   onLoad?: (() => void) | undefined; onAskRemove?: (() => void) | undefined; onConfirmRemove?: (() => void) | undefined; onCancelRemove?: (() => void) | undefined;
   onRefresh?: (() => void) | undefined; onTryAgain?: (() => void) | undefined;
+  /** 0729: remove and load again so the demo dates line up with today. */
+  onRefreshDates?: (() => void) | undefined; now?: number | undefined;
 }>;
 
 const instant = (language: string, value: string) => { try { return new Date(value).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' }); } catch { return value; } };
 /** People first, then money, then classes. */
 const COUNT_ORDER: readonly SchoolDemoDataCountKey[] = ['students', 'families', 'guardians', 'adultStudents', 'memberships', 'invoices', 'overdueInvoices', 'payments',
   'programs', 'classes', 'classSessions', 'attendance', 'leads'];
-const CALM: readonly DemoOutcomeKind[] = ['LOADING', 'REMOVING', 'LOADED', 'REMOVED'];
+const CALM: readonly DemoOutcomeKind[] = ['LOADING', 'REMOVING', 'REFRESHING', 'LOADED', 'REMOVED', 'REFRESHED'];
 
 /** Settings > Demo data (0459): pure, every state comes from props. Remove always asks once before it sends. */
 export function SchoolDemoDataSettingsView(p: SchoolDemoDataSettingsViewProps): React.ReactElement {
@@ -55,6 +57,7 @@ export function SchoolDemoDataSettingsView(p: SchoolDemoDataSettingsViewProps): 
           : <article className={styles.form} aria-label={c.loadedTitle}>
             <h2>{c.loadedTitle}</h2>
             <p className={styles.meta}>{c.loadedLead(instant(p.language, view.loadedAt))}</p>
+            {demoAgeDays(view.loadedAt, p.now) >= 1 ? <p className={styles.meta} data-testid="demo-age">{c.refreshDatesLead(demoAgeDays(view.loadedAt, p.now))}</p> : null}
             <h3>{c.countsTitle}</h3>
             <dl data-testid="demo-counts" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 8, margin: 0 }}>
               {COUNT_ORDER.map(key => <div key={key} data-count={key}><dt className={styles.meta}>{c.counts[key]}</dt><dd style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>{view.counts[key]}</dd></div>)}
@@ -67,6 +70,7 @@ export function SchoolDemoDataSettingsView(p: SchoolDemoDataSettingsViewProps): 
                 <button type="button" className={styles.secondary} disabled={p.locked} onClick={p.onCancelRemove}>{c.confirmNo}</button>
               </div>
             </div> : <div className={styles.row}>
+              <button type="button" className={styles.primary} disabled={p.locked} onClick={p.onRefreshDates} data-demo-action="refresh-dates">{c.refreshDates}</button>
               <button type="button" className={styles.secondary} disabled={p.locked} onClick={p.onAskRemove} data-demo-action="remove">{c.remove}</button>
               <button type="button" className={styles.secondary} disabled={p.locked} onClick={p.onRefresh}>{c.refresh}</button>
             </div>}

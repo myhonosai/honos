@@ -191,7 +191,7 @@ try {
       } catch (error) { if (attempt >= 1) throw error; }
     }
   }
-  for (const language of ['en', 'ko', 'es']) for (const mode of ['modern', 'classic', 'big']) for (const width of [390, 834, 1440]) {
+  for (const language of ['en', 'ko', 'es']) for (const mode of ['modern', 'big']) for (const width of [390, 834, 1440]) {
     const school = matrices[language], context = await browser.newContext({ viewport: { width, height: 1000 }, serviceWorkers: 'block' });
     // SSR exposes the empty selector markup before React installs its effects.
     // Observe native registration without replacing handlers, dispatch or API traffic.

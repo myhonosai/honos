@@ -143,7 +143,7 @@ function StudentOperations({ selection, sessionSubject, verifyStudent, onReturn,
   function edit(action: () => void): void { if (!mounted.current || command.current || retained.current || readingNow.current || concealed.current) return; revision.current++; action(); }
   return <main data-student-operations className={`${styles.page} ${styles[`mode_${mode}`]}`}>
     <header><p>HON OS</p><h1 ref={heading} tabIndex={-1}>{t('title')}</h1><p>{t('intro')}</p></header>
-    <label>{activationText(language, 'Presentation')}<select aria-label={activationText(language, 'Presentation')} value={mode} onChange={e => setMode(e.target.value as typeof mode)}><option value="modern">{activationText(language,'Modern')}</option><option value="classic">{activationText(language,'Classic')}</option><option value="big">{activationText(language,'Big Button')}</option></select></label>
+    <label>{activationText(language, 'Presentation')}<select aria-label={activationText(language, 'Presentation')} value={mode} onChange={e => setMode(e.target.value as typeof mode)}><option value="modern">{activationText(language,'Modern')}</option><option value="big">{activationText(language,'Big Button')}</option></select></label>
     <div role="status" aria-live="polite" aria-atomic="true" className={styles.status}>{busy ? t('pending') : reading ? t('loading') : hidden ? t('hidden') : message ? t(message) : ''}</div>
     <button type="button" disabled={locked || reading} onClick={() => { if (!command.current && !retained.current && !readingNow.current) onReturn(); }}>{t('back')}</button>
     <aside>{t('limits')}</aside>

@@ -7,7 +7,7 @@ import { ComposeRefusal, createDraft, queueDraft, type ComposeChannel } from '..
 import { onShellPrivacyEvent } from '../school-shell/privacy';
 import { HON_SCHOOL_CONTEXT_CHANGED_EVENT, HON_SESSION_INVALIDATED_EVENT } from '../session-invalidation';
 import {
-  FORM_PROBLEM_TEXT, addDays, addItemRow, buildCreateInput, emptyForm, formTotal, invoiceLines, invoiceMessage, lineTotal, removeItemRow, updateItemRow,
+  FORM_PROBLEM_TEXT, addDays, addItemRow, buildCreateInput, emptyForm, formTotal, invoiceLabel, invoiceLines, invoiceMessage, lineTotal, removeItemRow, updateItemRow,
   type InvoiceForm, type InvoiceLine,
 } from './simple-invoice-model';
 import { SimpleInvoiceError, simpleInvoiceApi, type PayerChoice, type SimpleInvoiceApi, type SimpleInvoiceErrorKind, type SimpleInvoiceScope } from './simple-invoice-http';
@@ -32,7 +32,7 @@ export const ERROR_TEXT: Readonly<Record<SimpleInvoiceErrorKind, string>> = {
   UNKNOWN: 'We could not confirm the result. Try again sends the exact same request, so the invoice is never made twice.',
 };
 const errorKind = (e: unknown): SimpleInvoiceErrorKind => (e instanceof SimpleInvoiceError ? e.kind : 'UNKNOWN');
-const short = (invoiceId: string) => invoiceId.slice(0, 8).toUpperCase();
+const short = (invoiceId: string) => invoiceLabel(invoiceId.slice(0, 8).toUpperCase());
 
 export type InvoiceMode = { kind: 'LIST' } | { kind: 'NEW' } | { kind: 'VIEW'; invoiceId: string; flash?: string | undefined };
 
@@ -57,7 +57,7 @@ export function InvoicesListView({ list, status, onStatus, onNew, onOpen, onMore
       : ready ? <div className={styles.tableWrap}><table className={styles.table}>
         <thead><tr><th scope="col">Invoice</th><th scope="col">Bill to</th><th scope="col">Status</th><th scope="col">Due</th><th scope="col" className={styles.num}>Total</th><th scope="col" className={styles.num}>Balance</th></tr></thead>
         <tbody>{ready.items.map((i) => <tr key={i.invoiceId} data-testid={`invoice-row-${i.invoiceId}`}>
-          <td><button type="button" className={styles.link} onClick={() => onOpen?.(i.invoiceId)}>#{short(i.invoiceId)}</button></td>
+          <td><button type="button" className={styles.link} onClick={() => onOpen?.(i.invoiceId)}>{short(i.invoiceId)}</button></td>
           <td>{i.payerName ?? '—'}</td>
           <td><span className={styles.chip} data-status={i.overdue ? 'OVERDUE' : i.status}>{i.overdue ? 'Overdue' : ROW_STATUS[i.status]}</span></td>
           <td>{i.dueAt ? schoolDay(i.dueAt, ready.read.timezone) : '—'}</td>
@@ -95,7 +95,7 @@ export function InvoicePaper({ data, preview = false }: { data: PaperData; previ
         {data.from.email ? <p className={styles.paperMuted}>{data.from.email}</p> : null}</div>
       <div className={styles.paperTitle}><p className={styles.paperWord}>INVOICE</p>
         <dl className={styles.paperFacts}>
-          <dt>Number</dt><dd>{data.number ? `#${data.number}` : 'Given when saved'}</dd>
+          <dt>Number</dt><dd>{data.number ? invoiceLabel(data.number) : 'Given when saved'}</dd>
           {data.issuedOn ? <><dt>Date</dt><dd>{data.issuedOn}</dd></> : null}
           <dt>Due</dt><dd>{data.dueOn ?? '—'}</dd>
           {data.status ? <><dt>Status</dt><dd>{data.status}</dd></> : null}
@@ -228,7 +228,7 @@ export function InvoiceDetailView({ detail, flash, send, busy, onBack, onPrint, 
   const noPerson = !detail.billTo.personId;
   return <section className={styles.page} aria-labelledby="invoice-title" data-testid="simple-invoice-view">
     <header className={`${styles.head} ${styles.noPrint}`}>
-      <div><button type="button" className={styles.ghost} onClick={onBack}>← Invoices</button><h1 id="invoice-title">Invoice #{detail.number}</h1></div>
+      <div><button type="button" className={styles.ghost} onClick={onBack}>← Invoices</button><h1 id="invoice-title">Invoice {invoiceLabel(detail.number)}</h1></div>
       <div className={styles.actions}>
         {detail.invoice.status === 'DRAFT' && detail.canIssue ? <button type="button" className={styles.primary} disabled={busy} onClick={onIssue}>Issue invoice</button> : null}
         <button type="button" className={styles.secondary} onClick={onPrint}>Print</button>

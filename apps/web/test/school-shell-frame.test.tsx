@@ -70,12 +70,14 @@ describe('school shell frame', () => {
     }
   });
 
-  it('exposes the three platform views as pressed buttons and sets the mode on the root', () => {
-    for (const mode of ['modern', 'classic', 'big-button'] as const) {
+  it('exposes the two platform views as pressed buttons and sets the mode on the root (Classic retired 2026-12-03)', () => {
+    const views = render().match(/role="group" aria-label="Platform view"[^>]*>(.*?)<small/s)?.[1] ?? '';
+    expect([...views.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map(m => m[1])).toEqual(['Big Button', 'Modern']);
+    for (const mode of ['modern', 'big-button'] as const) {
       const html = render({ mode });
       expect(html).toMatch(new RegExp(`data-hon-ui="school"[^>]*data-hon-mode="${mode}"|data-hon-mode="${mode}"[^>]*data-hon-ui="school"`));
       expect(html).toMatch(new RegExp(`aria-pressed="true"[^>]*>${shellText('en', mode)}<`));
-      // Distinct names: a page's own view picker keeps its plain "Modern"/"Classic" buttons.
+      // Distinct names: a page's own view picker keeps its plain "Modern"/"Big Button" buttons.
       expect(html).toContain(`aria-label="${shellText('en', 'view')}: ${shellText('en', mode)}"`);
     }
   });
@@ -107,18 +109,42 @@ describe('school shell frame', () => {
     render(); expect(fetcher).not.toHaveBeenCalled(); fetcher.mockRestore();
   });
 
-  it('lays out Classic as a sidebar, Modern as a top bar and Big Button as cards, with one school region each', () => {
+  it('lays out Modern as a top bar and Big Button as cards, and shows a saved Classic as Modern, with one school region each', () => {
     const layout = (mode: 'modern' | 'classic' | 'big-button') => render({ mode }).match(/data-hon-layout="([^"]+)"/)?.[1];
-    expect([layout('classic'), layout('modern'), layout('big-button')]).toEqual(['sidebar', 'topnav', 'cards']);
+    expect([layout('classic'), layout('modern'), layout('big-button')]).toEqual(['topnav', 'topnav', 'cards']);
+    const legacy = render({ mode: 'classic' });
+    expect(legacy).toContain('data-hon-mode="modern"');
+    expect(legacy).not.toContain('data-hon-mode="classic"');
+    expect(legacy).toMatch(/aria-pressed="true"[^>]*>Modern</);
     for (const mode of ['modern', 'classic', 'big-button'] as const) expect(render({ mode }).match(/aria-label="Current school"/g)).toHaveLength(1);
   });
 
-  it('opens a menu panel of every area outside Classic, and the sidebar drawer in Classic', () => {
+  it('puts the verified school in the top bar instead of its own bar, and keeps the bar while the school is not verified', () => {
+    const ready = render({ schoolName: 'Sunrise Taekwondo', path: '/staff/crm/leads' });
+    const topbar = ready.match(/<header[^>]*class="[^"]*topbar[^"]*"[^>]*>(.*?)<\/header>/s)?.[1] ?? '';
+    expect(topbar).toMatch(/aria-label="Current school" data-phase="READY"/);
+    expect(topbar).toContain('<strong data-shell-private="">Sunrise Taekwondo</strong>');
+    expect(topbar).toMatch(/data-school-switch=""[^>]*aria-label="Switch school"/);
+    expect(ready).not.toMatch(/class="[^"]*schoolStrip/);
+    expect(ready).not.toContain(shellText('en', 'verified'));
+    for (const phase of ['LOADING', 'CHOICE', 'DENIED', 'SESSION'] as const) {
+      const html = render({ phase, selection: null });
+      expect(html, phase).toMatch(/class="[^"]*schoolStrip/);
+      expect(html, phase).not.toContain('data-school-switch');
+    }
+  });
+
+  it('reads the saved-view note out instead of printing it, and keeps a failed save visible', () => {
+    expect(render({ viewState: 'SAVED' })).toMatch(/<small role="status" data-view-state="SAVED">/);
+    expect(render({ viewState: 'ERROR' })).toMatch(/<small role="status" data-view-state="ERROR">/);
+  });
+
+  it('opens the menu panel of every area in both views', () => {
     const panel = render({ mode: 'modern', menuOpen: true });
     expect(panel).toMatch(/role="dialog"[^>]*aria-label="Menu"/);
     for (const key of ['navHome', 'navCrm', 'navSettings'] as const) expect(panel.split('aria-label="Menu"')[1]).toContain(esc(shellText('en', key)));
     expect(render({ mode: 'big-button', menuOpen: true })).toContain('aria-label="Menu"');
-    expect(render({ mode: 'classic', menuOpen: true })).not.toContain('aria-label="Menu"');
+    expect(render({ mode: 'classic', menuOpen: true })).toContain('aria-label="Menu"');
     expect(render({ mode: 'modern' })).not.toContain('role="dialog"');
   });
 
@@ -136,8 +162,8 @@ describe('school shell frame', () => {
     }
   });
 
-  it('shows the headings in the Classic sidebar with their pages under them, and Settings at the bottom', () => {
-    const html = render({ mode: 'classic' });
+  it('shows the headings in the navigation with their pages under them, and Settings at the bottom', () => {
+    const html = render({ mode: 'modern' });
     const ai = html.match(/data-nav-section="ai"[^>]*>(.*?)<\/div>/s)?.[1] ?? '';
     expect(ai).toContain('>AI</p>'); expect(ai).toContain('data-nav="aiTeam"'); expect(ai).toContain('data-nav="conversationAi"');
     expect(html).toMatch(/data-nav-section="footer"[^>]*><a[^>]*data-nav="settings"/);
@@ -163,7 +189,7 @@ describe('school shell frame', () => {
   it('offers a More button in the Modern top bar so areas that do not fit stay one click away', () => {
     expect(render({ mode: 'modern' })).toMatch(/data-nav-more=""[^>]*aria-expanded="false"/);
     expect(render({ mode: 'modern' })).toContain(`>${shellText('en', 'more')}</span></button>`);
-    expect(render({ mode: 'classic' })).not.toContain('data-nav-more');
+    expect(render({ mode: 'classic' })).toContain('data-nav-more');
     expect(render({ mode: 'big-button' })).not.toContain('data-nav-more');
   });
 
@@ -201,7 +227,7 @@ describe('school shell frame', () => {
   });
 
   it('shows Tests as numbered steps in order, not tabs, with the current step marked (L3)', () => {
-    for (const mode of ['modern', 'classic', 'big-button'] as const) {
+    for (const mode of ['modern', 'big-button'] as const) {
       const html = render({ path: '/staff/testing/candidates/grade', mode });
       expect(html).not.toContain('data-shell-tabs');
       const row = html.match(/data-shell-steps="">(.*?)<\/nav>/s)?.[1] ?? '';

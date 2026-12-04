@@ -16,7 +16,6 @@ type PresentationMode = 'big-button' | 'modern' | 'classic';
 const PRESENTATION_MODES: readonly { id: PresentationMode; label: string; detail: string }[] = [
   { id: 'big-button', label: 'Touch-first', detail: 'Larger controls' },
   { id: 'modern', label: 'Modern', detail: 'Balanced density' },
-  { id: 'classic', label: 'High density', detail: 'Compact view' },
 ];
 
 function formattedAsOf(value: string): string {

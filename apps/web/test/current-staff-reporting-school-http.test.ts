@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadCurrentStaffReportingSchool, verifyCurrentStaffReportingSchool } from '../src/components/current-staff-reporting-school-http';
+import { loadCurrentStaffReportingSchool, verifyCurrentStaffReportingSchool, verifyCurrentStaffSchoolName } from '../src/components/current-staff-reporting-school-http';
 import { StaffDashboardAccessError } from '../src/components/staff-dashboard-http';
 
 const scope = { state: 'RESOLVED', organizationId: '11111111-1111-4111-8111-111111111111', schoolId: '22222222-2222-4222-8222-222222222222' } as const;
@@ -11,6 +11,17 @@ describe('selector-free current staff reporting school transport', () => {
     expect(verifyCurrentStaffReportingSchool({ data: scope })).toEqual(scope);
     expect(verifyCurrentStaffReportingSchool({ data: { state: 'MANUAL_ENTRY_REQUIRED' } })).toEqual({ state: 'MANUAL_ENTRY_REQUIRED' });
     for (const invalid of [null, [], {}, { data: null }, { data: [] }, { data: { state: 'UNKNOWN' } }, { data: { ...scope, schoolId: 'bad' } }, { data: { ...scope, organizationId: null } }, { data: { state: 'RESOLVED' } }, { data: scope, meta: {} }, { data: { ...scope, principalId: 'PRIVATE' } }, { data: { ...scope, role: 'OWNER' } }, { data: { ...scope, tier: 'COMPLETE' } }, { data: { state: 'MANUAL_ENTRY_REQUIRED', schoolId: scope.schoolId } }, { data: { state: 'MANUAL_ENTRY_REQUIRED', candidates: [] } }, { data: { state: 'MANUAL_ENTRY_REQUIRED', count: 0 } }]) expect(() => verifyCurrentStaffReportingSchool(invalid)).toThrow();
+  });
+
+  it('0729: the closed read refuses a name key; the separate name read carries the name (or null) and refuses an unsafe one', () => {
+    expect(() => verifyCurrentStaffReportingSchool({ data: { ...scope, schoolName: 'Ideal Dojo' } })).toThrow();
+    const { state: _state, ...ids } = scope;
+    expect(verifyCurrentStaffSchoolName({ data: { ...scope, schoolName: 'Ideal Dojo' } })).toEqual({ ...ids, schoolName: 'Ideal Dojo' });
+    expect(verifyCurrentStaffSchoolName({ data: { ...scope, schoolName: null } })).toEqual({ ...ids, schoolName: null });
+    expect(verifyCurrentStaffSchoolName({ data: { state: 'MANUAL_ENTRY_REQUIRED' } })).toBeNull();
+    for (const schoolName of ['', ' Padded', 'x'.repeat(121), 'Bad\u202Ename', 7, {}]) expect(() => verifyCurrentStaffSchoolName({ data: { ...scope, schoolName } })).toThrow();
+    for (const bad of [{ data: scope }, { data: { state: 'MANUAL_ENTRY_REQUIRED', schoolName: 'x' } }, { data: { ...scope, schoolName: 'x', principalId: 'p' } }, { data: { ...scope, schoolId: 'bad', schoolName: 'x' } }])
+      expect(() => verifyCurrentStaffSchoolName(bad)).toThrow();
   });
 
   it('makes a single fixed credentialed same-origin no-store read without arguments or command input', async () => {

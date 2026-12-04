@@ -1,0 +1,36 @@
+{{ 'hon-sections.css' | asset_url | stylesheet_tag }}
+<div class="hon-ship hon-sec">
+  <div class="hon-ship__in page-width">
+    {%- for block in section.blocks -%}
+      <div class="hon-ship__card hon-rv" {{ block.shopify_attributes }}>
+        <span class="hon-ship__ic hon-ship__ic--{{ block.settings.icon }}">
+          {%- if block.settings.icon == 'pickup' -%}
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V9l8-6 8 6v12"></path><path d="M9 21v-6h6v6"></path></svg>
+          {%- else -%}
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h11v10H3z"></path><path d="M14 10h4l3 3v4h-7"></path><circle cx="7" cy="18" r="2"></circle><circle cx="17" cy="18" r="2"></circle></svg>
+          {%- endif -%}
+        </span>
+        <div><h3>{{ block.settings.title }}</h3><p>{{ block.settings.text }}</p></div>
+      </div>
+    {%- endfor -%}
+  </div>
+</div>
+
+{% schema %}
+{
+  "name": "Shipping info",
+  "max_blocks": 4,
+  "blocks": [
+    {
+      "type": "card",
+      "name": "Card",
+      "settings": [
+        { "type": "select", "id": "icon", "label": "Icon", "options": [{ "value": "ship", "label": "Truck (ships to home)" }, { "value": "pickup", "label": "School (pick up)" }], "default": "ship" },
+        { "type": "text", "id": "title", "label": "Title", "default": "Outerwear, T-shirts and accessories" },
+        { "type": "text", "id": "text", "label": "Text", "default": "Shipped directly to your home." }
+      ]
+    }
+  ],
+  "presets": [{ "name": "Shipping info", "blocks": [{ "type": "card" }, { "type": "card", "settings": { "icon": "pickup", "title": "Uniforms and sparring gear", "text": "Pick up at the school." } }] }]
+}
+{% endschema %}

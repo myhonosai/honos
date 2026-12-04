@@ -1,4 +1,5 @@
 import { HON_INTERFACE_THEME_IDS, type HonInterfaceTheme } from '@hon/contracts';
+import { honInterfaceView } from '@hon/design-system';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SELECTED_VIA = ['DEFAULT', 'ONBOARDING', 'SETTINGS'] as const;
@@ -33,7 +34,7 @@ function requireScope(scope: InterfaceThemeScope): { organizationId: string; sch
   return { organizationId: scopeId(scope.organizationId), schoolId: scopeId(scope.schoolId) };
 }
 function requireTheme(value: HonInterfaceTheme): HonInterfaceTheme {
-  if (!HON_INTERFACE_THEME_IDS.includes(value)) throw new Error('Choose one of the shared HON interface themes.');
+  if (!HON_INTERFACE_THEME_IDS.includes(value) || value === 'classic') throw new Error('Choose one of the shared HON interface themes.');
   return value;
 }
 function requireSavedSelectedVia(value: SavedSelectedVia): SavedSelectedVia {
@@ -57,7 +58,8 @@ function verifyPreference(value: unknown): InterfaceThemePreference {
   if (row.updatedAt !== undefined && (typeof row.updatedAt !== 'string' || !Number.isFinite(Date.parse(row.updatedAt)))) invalid();
   if (row.replayed !== undefined && typeof row.replayed !== 'boolean') invalid();
   return {
-    interfaceTheme: row.interfaceTheme as HonInterfaceTheme,
+    // Classic was retired (owner, 2026-12-03): a saved 'classic' opens as Modern. The saved row is left as it is.
+    interfaceTheme: honInterfaceView(row.interfaceTheme as HonInterfaceTheme),
     selectedVia: row.selectedVia as SelectedVia,
     ...(row.updatedAt === undefined ? {} : { updatedAt: new Date(row.updatedAt as string).toISOString() }),
     ...(row.replayed === undefined ? {} : { replayed: row.replayed as boolean }),

@@ -1,0 +1,42 @@
+{{ 'hon-sections.css' | asset_url | stylesheet_tag }}
+<div class="hon-sale" role="region" aria-label="Sale">
+  <div class="hon-sale__in page-width">
+    {%- if section.settings.link != blank -%}
+      <a href="{{ section.settings.link }}">{{ section.settings.text }}</a>
+    {%- else -%}
+      <span>{{ section.settings.text }}</span>
+    {%- endif -%}
+    {%- if section.settings.ends_at != blank -%}
+      <span class="hon-sale__cd" data-hon-countdown="{{ section.settings.ends_at | escape }}" hidden></span>
+    {%- endif -%}
+  </div>
+</div>
+<script>
+  (function () {
+    var el = document.querySelector('[data-hon-countdown="{{ section.settings.ends_at | escape }}"]');
+    if (!el) return;
+    var end = Date.parse(el.getAttribute('data-hon-countdown'));
+    if (isNaN(end)) return;
+    function p(n) { return (n < 10 ? '0' : '') + n; }
+    function tick() {
+      var s = Math.max(0, Math.floor((end - Date.now()) / 1000));
+      if (!s) { el.hidden = true; return; }
+      var d = Math.floor(s / 86400); s -= d * 86400; var h = Math.floor(s / 3600); s -= h * 3600; var m = Math.floor(s / 60); s -= m * 60;
+      el.textContent = d + 'd ' + p(h) + 'h ' + p(m) + 'm ' + p(s) + 's left'; el.hidden = false;
+    }
+    tick(); setInterval(tick, 1000);
+  })();
+</script>
+
+{% schema %}
+{
+  "name": "Sale bar",
+  "settings": [
+    { "type": "text", "id": "text", "label": "Text", "default": "Sale on now." },
+    { "type": "url", "id": "link", "label": "Link" },
+    { "type": "text", "id": "ends_at", "label": "Countdown ends at", "info": "Format: 2027-01-31T23:59:59-08:00. Leave empty to hide the countdown." }
+  ],
+  "enabled_on": { "groups": ["header"] },
+  "presets": [{ "name": "Sale bar" }]
+}
+{% endschema %}

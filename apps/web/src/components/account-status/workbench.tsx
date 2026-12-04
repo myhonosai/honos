@@ -54,7 +54,7 @@ export function SchoolAccountStatus({ sessionSubject, initialOrganizationId, ini
   const account = s.account.data, standing = s.standing.data, wallet = s.wallet.data;
   return <main className={`${styles.page} ${styles[mode]}`} data-testid="school-account-status" data-interface-theme={mode}>
     <header><p>HON OS</p><h1>{t('title')}</h1><p>{t('intro')}</p></header>
-    <fieldset className={styles.modes}><legend>{t('mode')}</legend>{(['modern', 'classic', 'big'] as const).map(m => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>{t(m)}</button>)}</fieldset>
+    <fieldset className={styles.modes}><legend>{t('mode')}</legend>{(['modern', 'big'] as const).map(m => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>{t(m)}</button>)}</fieldset>
     <p className={styles.help}>{t('modeHelp')}</p>
     <p ref={status} tabIndex={-1} role="status" aria-live="polite" aria-atomic="true" data-testid="account-status">{t(s.phase)}</p>
     {!privateVisible && !['SESSION', 'IDENTITY'].includes(s.phase) && <button type="button" disabled={s.phase === 'VERIFYING'} data-testid="account-restore" onClick={() => void c.restore(s.revision)}>{t('restore')}</button>}
