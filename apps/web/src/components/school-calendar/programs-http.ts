@@ -1,6 +1,6 @@
 import {
-  PROGRAM_COMMANDS, validateProgramId, validateProgramVersionInput, validateUpdateProgramInput, verifyManagedProgram, verifyProgramList,
-  type ManagedProgram, type ProgramList, type UpdateProgramInput,
+  PROGRAM_COMMANDS, validateProgramId, validateProgramVersionInput, validateReorderProgramsInput, validateUpdateProgramInput, verifyManagedProgram,
+  verifyProgramList, type ManagedProgram, type ProgramList, type ReorderProgramsInput, type UpdateProgramInput,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 import { AddProgramError, programApi } from '../class-series/add-program';
@@ -8,7 +8,7 @@ import type { CardScope, Owned } from './cards-http';
 
 /**
  * Calendar settings → Programs: list every program (archived too), add one (the existing program.create command), change its
- * details, archive and restore it. Every command sends its own X-HON-Human-Command and Idempotency-Key; the server checks
+ * details, put the active ones in order, archive and restore it. Every command sends its own X-HON-Human-Command and Idempotency-Key; the server checks
  * program.manage, the version and every field again.
  */
 export type ProgramErrorKind = 'SESSION' | 'DENIED' | 'GONE' | 'CHANGED' | 'EXISTS' | 'INVALID' | 'RATE' | 'UNKNOWN';
@@ -69,6 +69,7 @@ export interface ProgramsApi {
   update(scope: CardScope, programId: string, input: UpdateProgramInput, key: string, signal: AbortSignal, owned: Owned): Promise<ManagedProgram>;
   archive(scope: CardScope, programId: string, expectedVersion: number, key: string, signal: AbortSignal, owned: Owned): Promise<ManagedProgram>;
   restore(scope: CardScope, programId: string, expectedVersion: number, key: string, signal: AbortSignal, owned: Owned): Promise<ManagedProgram>;
+  reorder(scope: CardScope, programs: ReorderProgramsInput['programs'], key: string, signal: AbortSignal, owned: Owned): Promise<ProgramList>;
 }
 
 const sameProgram = (programId: string) => (v: unknown) => { const p = verifyManagedProgram(v); if (p.programId !== programId) throw new Error('other'); return p; };
@@ -96,4 +97,10 @@ export const programsApi: ProgramsApi = {
   },
   archive(scope, programId, expectedVersion, key, signal, owned) { return version(scope, programId, expectedVersion, key, signal, owned, 'archive'); },
   restore(scope, programId, expectedVersion, key, signal, owned) { return version(scope, programId, expectedVersion, key, signal, owned, 'restore'); },
+  reorder(scope, programs, key, signal, owned) {
+    return Promise.resolve().then(() => {
+      const body = checked(() => validateReorderProgramsInput({ programs }));
+      return exchange(`${base(scope)}/reorder`, verifyProgramList, signal, owned, { name: PROGRAM_COMMANDS.reorder, body, key });
+    });
+  },
 };
