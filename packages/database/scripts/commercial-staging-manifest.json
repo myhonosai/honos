@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "c0e736c5b29a735fd3b99c8f8acb485dc33f2eec787cdb56af275c701e08caec",
+  "chainSha256": "02d9c89849b0a22da94e105b40851d3ced3c6ff79aa68ee6f65767d30e0bd0a4",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
