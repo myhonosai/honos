@@ -7,13 +7,13 @@ import { validateHonConversationSummary, validateHonTurnReceipt, type HonConvers
  * agent's own permission); the app never decides it.
  */
 
-/** Agents the app can ask with a plain question. Kai, Marcus and Chad draft for a named class, campaign or lead, and
- * Maya answers about one named student, so those stay on the web for now. */
+/** Agents the app can ask with a plain question. Kai has its own lesson-draft panel in the app (Kai.tsx). Marcus and Chad
+ * draft for a named campaign or lead, and Maya answers about one named student, so those stay on the web for now. */
 export const ASKABLE = ['hon', 'claire', 'alex', 'jordan', 'lena'] as const;
 export type AskableAgent = (typeof ASKABLE)[number];
-export const WEB_ONLY = ['kai', 'marcus', 'chad', 'maya'] as const;
+export const WEB_ONLY = ['marcus', 'chad', 'maya'] as const;
 export type WebOnlyAgent = (typeof WEB_ONLY)[number];
-export const AGENT_NAMES: Record<AskableAgent | WebOnlyAgent, { name: string; role: string }> = {
+export const AGENT_NAMES: Record<AskableAgent | WebOnlyAgent | 'kai', { name: string; role: string }> = {
   hon: { name: 'HON', role: 'Your school assistant' },
   claire: { name: 'Claire', role: 'Business performance' },
   alex: { name: 'Alex', role: 'Management' },
@@ -30,6 +30,8 @@ export const QUESTION_MAX = 2000;
 export interface MyAgents {
   /** Agents that would answer a question now, in display order (HON first). */
   askable: AskableAgent[];
+  /** Kai is on for this person (the Kai switch and teaching.assistant.use, decided by the server). */
+  kai: boolean;
   /** Agents the person has that work on the web for now. */
   webOnly: WebOnlyAgent[];
   /** False when the school's AI team is not set up or not included right now (nothing would answer). */
@@ -63,6 +65,7 @@ export function verifyMyAgents(body: unknown): MyAgents {
   const on = new Set<string>([...(r.honReply ? ['hon'] : []), ...delegates, ...analysts]);
   return {
     askable: ASKABLE.filter(a => on.has(a)),
+    kai: on.has('kai'),
     webOnly: WEB_ONLY.filter(a => on.has(a)),
     ready: r.entitlement === true && r.providerRoute === true,
   };
