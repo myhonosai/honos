@@ -494,6 +494,66 @@ export function validateShopifyStorefrontPublish(v: unknown): ShopifyStorefrontP
   const o = closed(v, ['schoolId', 'settingsVersion'], false);
   return Object.freeze({ schoolId: id(o.schoolId, false), settingsVersion: int(o.settingsVersion, 1, 1_000_000_000, false) });
 }
+// ---- TM1: theme maker (a theme zip the school uploads to Shopify by hand; HON never touches a theme, so no theme scopes) ----
+export const SHOPIFY_THEME_STYLES = ['proshop'] as const;
+export type ShopifyThemeStyle = typeof SHOPIFY_THEME_STYLES[number];
+/** A null color means "use the school's saved storefront color, or the style's own". */
+/** The home page sections a school can leave out. The hero is always there. */
+export const SHOPIFY_THEME_SECTIONS = ['shipping', 'tiles', 'featured', 'band'] as const;
+export type ShopifyThemeSection = typeof SHOPIFY_THEME_SECTIONS[number];
+export const SHOPIFY_THEME_HEADING_MAX = 40, SHOPIFY_THEME_TEXT_MAX = 160, SHOPIFY_THEME_LABEL_MAX = 30, SHOPIFY_THEME_BUTTON_MAX = 24, SHOPIFY_THEME_NOTE_MAX = 60;
+export interface ShopifyThemeDownload {
+  schoolId: string; style: ShopifyThemeStyle; primaryColor: string | null; accentColor: string | null; hero3d: boolean;
+  /** The home page headline and the line under it; null keeps the style's own. Plain text, one line each. */
+  heroHeading: string | null; heroText: string | null;
+  /** More of the hero: the small label above the headline, the button text and, for the 3D hero only, its shipping note and list title. */
+  heroLabel: string | null; heroButton: string | null; heroShipNote: string | null; heroListTitle: string | null;
+  /** A banner photo to ship inside the theme: base64 of a JPEG of at most SHOPIFY_THEME_PHOTO_MAX_BYTES. Null for none. */
+  heroPhoto: string | null;
+  /** The sections to keep, in the style's own order. */
+  sections: readonly ShopifyThemeSection[];
+}
+/** The finished theme. primaryColor and accentColor are the colors actually written into it. */
+export interface ShopifyThemeFile {
+  schoolId: string; style: ShopifyThemeStyle; primaryColor: string; accentColor: string; hero3d: boolean;
+  fileName: string; bytes: number; zipBase64: string;
+}
+/** Shopify refuses theme zips over 50 MB; HON's are far smaller and the web reads at most a few MB. */
+export const SHOPIFY_THEME_FILE_MAX_BYTES = 2_500_000;
+/** The banner photo fits HON's general 2 MB request limit once it is base64 inside JSON. */
+export const SHOPIFY_THEME_PHOTO_MAX_BYTES = 900_000;
+const THEME_FILE_NAME = /^[a-z0-9][a-z0-9-]{0,58}\.zip$/;
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+function maybeColor(v: unknown, response: boolean): string | null {
+  if (v === null) return null;
+  if (typeof v !== 'string' || !HEX_COLOR.test(v)) fail(response);
+  return v;
+}
+export function validateShopifyThemeDownload(v: unknown): ShopifyThemeDownload {
+  const o = closed(v, ['schoolId', 'style', 'primaryColor', 'accentColor', 'hero3d', 'heroHeading', 'heroText', 'heroLabel', 'heroButton', 'heroShipNote', 'heroListTitle', 'heroPhoto', 'sections'], false);
+  if (typeof o.hero3d !== 'boolean' || !Array.isArray(o.sections) || o.sections.length > SHOPIFY_THEME_SECTIONS.length
+    || new Set(o.sections).size !== o.sections.length) fail(false);
+  // A JPEG always starts FF D8 FF, which is "/9j/" in base64. The API checks the picture itself.
+  if (o.heroPhoto !== null && (typeof o.heroPhoto !== 'string' || o.heroPhoto.length > Math.ceil(SHOPIFY_THEME_PHOTO_MAX_BYTES / 3) * 4
+    || o.heroPhoto.length % 4 !== 0 || !o.heroPhoto.startsWith('/9j/') || !BASE64.test(o.heroPhoto))) fail(false);
+  const asked = (o.sections as unknown[]).map(x => oneOf(x, SHOPIFY_THEME_SECTIONS, false));
+  return Object.freeze({ schoolId: id(o.schoolId, false), style: oneOf(o.style, SHOPIFY_THEME_STYLES, false),
+    primaryColor: maybeColor(o.primaryColor, false), accentColor: maybeColor(o.accentColor, false), hero3d: o.hero3d,
+    heroHeading: maybeEditText(o.heroHeading, SHOPIFY_THEME_HEADING_MAX, false), heroText: maybeEditText(o.heroText, SHOPIFY_THEME_TEXT_MAX, false),
+    heroLabel: maybeEditText(o.heroLabel, SHOPIFY_THEME_LABEL_MAX, false), heroButton: maybeEditText(o.heroButton, SHOPIFY_THEME_BUTTON_MAX, false),
+    heroShipNote: maybeEditText(o.heroShipNote, SHOPIFY_THEME_NOTE_MAX, false), heroListTitle: maybeEditText(o.heroListTitle, SHOPIFY_THEME_BUTTON_MAX, false), heroPhoto: o.heroPhoto as string | null,
+    sections: Object.freeze(SHOPIFY_THEME_SECTIONS.filter(x => asked.includes(x))) });
+}
+export function verifyShopifyThemeFile(v: unknown): ShopifyThemeFile {
+  const o = closed(v, ['schoolId', 'style', 'primaryColor', 'accentColor', 'hero3d', 'fileName', 'bytes', 'zipBase64'], true);
+  const bytes = int(o.bytes, 22, SHOPIFY_THEME_FILE_MAX_BYTES), primaryColor = maybeColor(o.primaryColor, true), accentColor = maybeColor(o.accentColor, true);
+  if (primaryColor === null || accentColor === null || typeof o.fileName !== 'string' || !THEME_FILE_NAME.test(o.fileName)
+    || typeof o.zipBase64 !== 'string' || o.zipBase64.length !== Math.ceil(bytes / 3) * 4 || !BASE64.test(o.zipBase64)
+    // Every zip starts with a local file header: "PK\x03\x04" is "UEsDB" in base64.
+    || !o.zipBase64.startsWith('UEsDB')) fail(true);
+  return Object.freeze({ schoolId: id(o.schoolId, true), style: oneOf(o.style, SHOPIFY_THEME_STYLES), primaryColor: primaryColor as string, accentColor: accentColor as string,
+    hero3d: bool(o.hero3d), fileName: o.fileName as string, bytes, zipBase64: o.zipBase64 as string });
+}
 /** A theme editor deep link on the store's own admin, for HON's app (client id) and one of its blocks. */
 const EDITOR_LINK = /^https:\/\/[a-z0-9][a-z0-9-]{0,59}\.myshopify\.com\/admin\/themes\/current\/editor\?[A-Za-z0-9=&%._\/-]{1,300}$/;
 function editorLink(v: unknown, domain: string): string {

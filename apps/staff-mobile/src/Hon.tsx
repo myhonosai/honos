@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { HonAskFailure, StaffApi, StaffFailureState, StaffSchool } from './api/client';
 import { AGENT_NAMES, QUESTION_MAX, turnNote, type AskableAgent, type MyAgents } from './api/hon';
+import { Kai } from './Kai';
 import { T } from './ui/theme';
 
 /**
@@ -31,7 +32,7 @@ const LOAD_NOTES: Record<Exclude<StaffFailureState, 'signed-out'>, string> = {
 
 export function Hon({ api, school, newKey, onSignedOut }: { api: StaffApi; school: StaffSchool; newKey: () => string; onSignedOut: () => void }) {
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
-  const [agent, setAgent] = useState<AskableAgent>('hon');
+  const [agent, setAgent] = useState<AskableAgent | 'kai'>('hon');
   const [text, setText] = useState('');
   const [entries, setEntries] = useState<Entry[]>([]);
   const [busy, setBusy] = useState(false);
@@ -47,7 +48,8 @@ export function Hon({ api, school, newKey, onSignedOut }: { api: StaffApi; schoo
     if (result.ok) {
       setLoad({ kind: 'ready', agents: result.data });
       const list = result.data.askable;
-      setAgent(current => (list.length && !list.includes(current) ? list[0]! : current));
+      const chips: (AskableAgent | 'kai')[] = [...list.slice(0, list[0] === 'hon' ? 1 : 0), ...(result.data.kai ? ['kai' as const] : []), ...list.filter(a => a !== 'hon')];
+      setAgent(current => (chips.length && !chips.includes(current) ? chips[0]! : current));
     } else if (result.state === 'signed-out') onSignedOut();
     else setLoad({ kind: 'failed', state: result.state });
   }, [api, school, onSignedOut]);
@@ -55,7 +57,7 @@ export function Hon({ api, school, newKey, onSignedOut }: { api: StaffApi; schoo
 
   const ask = async () => {
     const question = text.trim();
-    if (!question || busy) return;
+    if (!question || busy || agent === 'kai') return;
     setBusy(true); setNote(null);
     try {
       if (!conversation.current) {
@@ -97,8 +99,10 @@ export function Hon({ api, school, newKey, onSignedOut }: { api: StaffApi; schoo
       </View>
     );
   }
-  const { askable, webOnly, ready } = load.agents;
-  if (!askable.length && !webOnly.length) {
+  const { askable, webOnly, ready, kai } = load.agents;
+  // HON first, then Kai, then the analysis agents.
+  const chips: (AskableAgent | 'kai')[] = [...askable.filter(a => a === 'hon'), ...(kai ? ['kai' as const] : []), ...askable.filter(a => a !== 'hon')];
+  if (!chips.length && !webOnly.length) {
     return (
       <View style={[s.card, s.white]}>
         <Text style={s.cardTitle}>No AI agents yet</Text>
@@ -111,7 +115,7 @@ export function Hon({ api, school, newKey, onSignedOut }: { api: StaffApi; schoo
       <View style={[s.card, s.panel]}>
         <Text style={s.panelTitle}>Your AI team</Text>
         <View style={s.strip}>
-          {askable.map(a => (
+          {chips.map(a => (
             <Pressable key={a} accessibilityRole="button" accessibilityLabel={`Ask ${AGENT_NAMES[a].name}, ${AGENT_NAMES[a].role}`} accessibilityState={{ selected: a === agent }}
               onPress={() => setAgent(a)} style={[s.chip, a === agent && s.chipOn]}>
               <Text style={[s.chipName, a === agent && s.chipNameOn]}>{AGENT_NAMES[a].name}</Text>
@@ -122,7 +126,8 @@ export function Hon({ api, school, newKey, onSignedOut }: { api: StaffApi; schoo
         {webOnly.length ? <Text style={s.panelMuted}>{webOnly.map(a => AGENT_NAMES[a].name).join(', ')}: on the web for now.</Text> : null}
         {!ready ? <Text style={s.panelMuted}>The AI team is not available at this school right now.</Text> : null}
       </View>
-      {entries.map(e => (
+      {agent === 'kai' ? <Kai api={api} school={school} newKey={newKey} onSignedOut={onSignedOut} /> : null}
+      {agent !== 'kai' && entries.map(e => (
         <View key={e.id} style={s.gap}>
           <View style={s.mine}><Text style={s.mineText}>{e.question}</Text></View>
           <View style={[s.card, s.white]}>
@@ -132,7 +137,7 @@ export function Hon({ api, school, newKey, onSignedOut }: { api: StaffApi; schoo
           </View>
         </View>
       ))}
-      {askable.length ? (
+      {agent !== 'kai' && askable.length ? (
         <View style={[s.card, s.white]}>
           <TextInput accessibilityLabel={`Question for ${AGENT_NAMES[agent].name}`} placeholder={`Ask ${AGENT_NAMES[agent].name} about your school`} placeholderTextColor={T.muted}
             value={text} onChangeText={setText} multiline maxLength={QUESTION_MAX} style={s.input} />

@@ -9,7 +9,8 @@ import { AccessNotice } from '../src/components/school-entry/access-notice';
 import { SchoolEntry } from '../src/components/school-entry/workbench';
 it.each(['en', 'ko', 'es'])('%s has persistent accessible status, labeled selectors, all three modes and honest unavailable budgets', language => {
   h.language = language; const f = vi.spyOn(globalThis, 'fetch'); const html = renderToStaticMarkup(<SchoolAccountStatus sessionSubject="synthetic-owner"/>);
-  for (const key of ['title', 'org', 'school', 'modern', 'classic', 'big', 'agentTitle', 'agentHelp'] as const) expect(html).toContain(accountText(language, key).replaceAll('&', '&amp;'));
+  for (const key of ['title', 'org', 'school', 'modern', 'big', 'agentTitle', 'agentHelp'] as const) expect(html).toContain(accountText(language, key).replaceAll('&', '&amp;'));
+  expect(html).not.toContain(`>${accountText(language, 'classic')}</button>`);
   expect(html).toContain('role="status"'); expect(html).toContain('aria-live="polite"'); expect(html).toContain('aria-atomic="true"'); expect(html).not.toContain('/staff/subscription'); expect(f).not.toHaveBeenCalled(); f.mockRestore();
 });
 it.each(['en', 'ko', 'es'])('%s recovery links remain fixed and discoverable without verified reporting access', language => {

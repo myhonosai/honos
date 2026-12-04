@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { RuntimeDatabaseService } from '../../../apps/api/dist/foundation/runtime-database.service.js';
 import { ProgramManagementService } from '../../../apps/api/dist/programs/program-management.service.js';
-// 0738 program display order: a school arranges its programs in Calendar settings > Programs and every program list and
+// 0736 program display order: a school arranges its programs in Calendar settings > Programs and every program list and
 // picker follows. Runs the real API service as the restricted runtime role inside a tenant-scoped transaction (forced RLS).
 // DISPOSABLE DATABASE ONLY. Synthetic rows, rolled back or removed. No network, provider or payment.
 await import('./test-champions-proof-target.mjs');

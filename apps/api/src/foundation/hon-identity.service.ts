@@ -54,6 +54,11 @@ const STAFF_MOBILE_ROUTES: readonly StaffMobileRoute[] = [
   { path: new RegExp(`^${SCHOOL}/conversations/${UUID}$`), methods: ['GET'] },
   { path: new RegExp(`^${SCHOOL}/conversations/${UUID}/read$`), methods: ['POST'] },
   { path: new RegExp(`^${SCHOOL}/conversations/${UUID}/replies$`), methods: ['POST'] },
+  // Kai lesson drafts (STAFF_MOBILE_KAI.md): the server resolves the school from the person; 'mine' stays web-only.
+  { path: /^\/v1\/staff\/teaching-assistant$/, methods: ['POST'] },
+  { path: /^\/v1\/staff\/teaching-assistant\/curricula$/, methods: ['GET'] },
+  { path: new RegExp(`^/v1/staff/teaching-assistant/${UUID}$`), methods: ['GET'] },
+  { path: new RegExp(`^/v1/staff/teaching-assistant/${UUID}/(?:retry|save-approved)$`), methods: ['POST'] },
 ];
 const staffRouteAllowed = (method: string, path: string) =>
   STAFF_MOBILE_ROUTES.some(route => route.path.test(path) && (route.methods === undefined || route.methods.includes(method)));

@@ -18,7 +18,7 @@ const GUIDANCE = [
 ] as const;
 
 /** What the one HON OS plan includes, in the website's words. Descriptive only: server entitlements decide every feature. */
-const INCLUDED = ['Leads, memberships and classes', 'Belt testing and attendance', 'Payments and marketing tools', 'HON and the AI team, with no per-message charges', 'No HON fee on tuition', 'All three views: Big Button, Modern and Classic'] as const;
+const INCLUDED = ['Leads, memberships and classes', 'Belt testing and attendance', 'Payments and marketing tools', 'HON and the AI team, with no per-message charges', 'No HON fee on tuition', 'Both views: Big Button and Modern'] as const;
 
 /**
  * The school's HON OS subscription page. HON OS is one plan (monthly or yearly, standard or founder): the prices and the

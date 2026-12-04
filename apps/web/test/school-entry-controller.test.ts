@@ -7,7 +7,7 @@ const a = { organizationId: id(1), schoolId: id(2) }, b = { organizationId: id(3
 const choices = [a, b].map((s, i) => ({ ...s, organizationName: `Private organization ${i}`, schoolName: `Private school ${i}` }));
 let api: SchoolEntryApi, c: SchoolEntryController;
 beforeEach(() => {
-  api = { identity: vi.fn().mockResolvedValue(undefined), current: vi.fn().mockResolvedValue({ state: 'RESOLVED', ...a }),
+  api = { identity: vi.fn().mockResolvedValue(undefined), current: vi.fn().mockResolvedValue({ state: 'RESOLVED', ...a }), currentName: vi.fn().mockResolvedValue(null),
     choices: vi.fn().mockResolvedValue({ state: 'SELECTION_REQUIRED', schools: choices }), verifySchool: vi.fn().mockResolvedValue(undefined) };
   c = new SchoolEntryController('school-a-owner', api);
 });

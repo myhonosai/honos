@@ -15,9 +15,9 @@ const receipt = (patch: Record<string, unknown> = {}) => ({ data: { turnId: TURN
   invocationId: null, reply: 'Three trials are booked this week.', replyDetail: detail(), ...patch } });
 
 describe('HON response checks', () => {
-  it('lists the agents the server says this person may ask, HON first; Kai stays on the web for now', () => {
-    expect(verifyMyAgents(readiness())).toEqual({ askable: ['hon', 'claire', 'jordan'], webOnly: ['kai'], ready: true });
-    expect(verifyMyAgents(readiness({ honReply: false, availableAgentKeys: [], availableAnalystKeys: [], businessPerformance: false }))).toEqual({ askable: [], webOnly: [], ready: true });
+  it('lists the agents the server says this person may ask, HON first, Kai has its own panel', () => {
+    expect(verifyMyAgents(readiness())).toEqual({ askable: ['hon', 'claire', 'jordan'], kai: true, webOnly: [], ready: true });
+    expect(verifyMyAgents(readiness({ honReply: false, availableAgentKeys: [], availableAnalystKeys: [], businessPerformance: false }))).toEqual({ askable: [], kai: false, webOnly: [], ready: true });
     expect(verifyMyAgents(readiness({ entitlement: false })).ready).toBe(false);
   });
   it('refuses extra, missing or out-of-set fields', () => {
@@ -75,7 +75,7 @@ describe('HON tab', () => {
     myAgents: jest.fn(async () => ({ ok: true as const, data: verifyMyAgents(readiness()) })),
     startConversation: jest.fn(async () => ({ ok: true as const, data: verifyConversation({ data: summary }) })),
     ask: jest.fn(async () => ({ ok: true as const, data: verifyTurnReceipt(receipt(), CONV, 'hon') })),
-    findContacts: jest.fn(), contactCard: jest.fn(), inbox: jest.fn(), conversation: jest.fn(), markRead: jest.fn(), reply: jest.fn(),
+    findContacts: jest.fn(), contactCard: jest.fn(), inbox: jest.fn(), conversation: jest.fn(), markRead: jest.fn(), reply: jest.fn(), kaiCurricula: jest.fn(), kaiAsk: jest.fn(), kaiRead: jest.fn(), kaiRetry: jest.fn(), kaiSave: jest.fn(),
     ...patch,
   });
   const open = async (api: StaffApi) => {
@@ -88,7 +88,8 @@ describe('HON tab', () => {
     expect(await screen.findByRole('button', { name: 'Ask HON, Your school assistant', selected: true })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Ask Claire, Business performance' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Ask Marcus/ })).toBeNull();
-    expect(screen.getByText('Kai: on the web for now.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ask Kai, Teaching' })).toBeTruthy();
+    expect(screen.queryByText(/on the web for now/)).toBeNull();
     await fireEvent.changeText(screen.getByLabelText('Question for HON'), 'How many trials this week?');
     await fireEvent.press(screen.getByRole('button', { name: 'Ask' }));
     expect(await screen.findByText('Three trials are booked this week.')).toBeTruthy();

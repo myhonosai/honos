@@ -180,7 +180,7 @@ GRANT UPDATE ON TABLE
   -- Durable human work-item transitions require no identity-directory access.
   hon.work_items
 TO hon_runtime;
--- Calendar settings > Programs (PR #727, 0728, 0738): version-checked program details, archive, restore and display order
+-- Calendar settings > Programs (PR #727, 0728, 0736): version-checked program details, archive, restore and display order
 -- under forced RLS and program.manage. Only these columns; never the program id, organization, school or creation time.
 GRANT UPDATE (name, description, minimum_age_months, maximum_age_months, status, archived_from_status, display_order, version, updated_at)
   ON TABLE hon.programs TO hon_runtime;
@@ -6256,5 +6256,21 @@ DO $$ DECLARE r text; f text; BEGIN
   END LOOP;
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
     GRANT EXECUTE ON FUNCTION hon.submit_public_form_with_client(text,jsonb,text,jsonb) TO hon_runtime;
+  END IF;
+END $$;
+
+-- 0729 school demo data v2: the loader, collect and plan guard stay migration-owner only; one runtime entry point, the
+-- current staff school's name for the home greeting (same identity rules as 0141's resolver).
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.read_current_staff_school_name(text)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0729 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.read_current_staff_school_name(text)','hon.school_demo_data_write(uuid,uuid,uuid,uuid,uuid,uuid)',
+      'hon.school_demo_data_collect(uuid,uuid,uuid)','hon.guard_membership_plan()'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_current_staff_school_name(text) TO hon_runtime;
   END IF;
 END $$;

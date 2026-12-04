@@ -1,6 +1,6 @@
 BEGIN;
 
--- 0738 Program display order. David chose (2026-12-03) that a school arranges its programs in Calendar settings > Programs
+-- 0736 Program display order. David chose (2026-12-03) that a school arranges its programs in Calendar settings > Programs
 -- and every program list and picker follows that order. hon.programs.display_order holds the place (1 = first) within
 -- one school. Existing programs are numbered in today's order (name, id), so nothing moves until someone rearranges;
 -- a new program from any path goes to the end (insert trigger; ascending order puts any NULL last). The runtime role may update display_order only through the version-checked
