@@ -151,7 +151,7 @@ export function draftOrder(page: PublicCheckoutPage, draft: SignUpDraft, persona
     participants.push({ name, answers });
   }
   if (participants.length < 1 || participants.length > page.maxParticipants) return 'invalid';
-  // MT3 (0739): through a personal link the server takes the buyer from the contact; the form sends none.
+  // MT3 (0738): through a personal link the server takes the buyer from the contact; the form sends none.
   if (personal) {
     if (page.hasWaiver && !draft.waiverAccepted) return 'waiverNeeded';
     return { expectedVersion: page.version, optionKey: draft.optionKey, waiverAccepted: page.hasWaiver ? draft.waiverAccepted : false,

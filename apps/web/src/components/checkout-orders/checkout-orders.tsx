@@ -78,7 +78,7 @@ export function CheckoutOrders(): React.ReactElement {
             <span className={s.badge} data-tone={order.status === 'PAID' ? 'ok' : order.status === 'REVIEW' ? 'bad' : undefined}>{ORDER_STATUS_LABEL[order.status] ?? order.status}</span>
             <span>{money(order.amountMinor, order.currency)}</span>
             <span className={s.muted}>{order.buyer.name} · {order.buyer.email}{order.buyer.mobile ? ` · ${order.buyer.mobile}` : ''} · {when(order.createdAt)}</span>
-            {/* MT3 (0739): came through a personal link, so it is on that contact. */}
+            {/* MT3 (0738): came through a personal link, so it is on that contact. */}
             {order.personId && <a href={cardLink(order.personId)} data-order-contact={order.personId}>Open contact</a>}</div>
           <ul>{order.participants.map((p, i) => <li key={i}>{p.name}
             {Object.keys(p.answers).length > 0 && <span className={s.muted}> · {Object.entries(p.answers).map(([k, v]) => `${k}: ${answerText(v)}`).join(' · ')}</span>}</li>)}</ul>

@@ -13,7 +13,7 @@ const HUMAN_SETTINGS = "SELECT set_config('app.hon_source','HUMAN_UI',true),set_
 const READ_LIMITS = "SET LOCAL statement_timeout='10s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0";
 const MINT = 'SELECT hon.create_school_checkout_contact_link($1,$2::jsonb) AS data';
 
-/** MT3 (0739): making a personal checkout link is its own browser command. */
+/** MT3 (0738): making a personal checkout link is its own browser command. */
 @Injectable()
 export class SchoolCheckoutContactLinkGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = 'people.contact.checkout_link';
@@ -61,7 +61,7 @@ export class SchoolMergeValuesService {
   }
 
   /**
-   * MT3 (0739): a new personal checkout link token for one contact and one live checkout page of the school, for a one-person
+   * MT3 (0738): a new personal checkout link token for one contact and one live checkout page of the school, for a one-person
    * text or email. The token is returned once (the database keeps only its SHA-256), so this is not replayable: each call
    * makes a new token. The database re-proves the direct human, live people.read and communication.message.create.
    */

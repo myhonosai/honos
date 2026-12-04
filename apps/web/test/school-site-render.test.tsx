@@ -54,9 +54,11 @@ it('renders every section type as escaped text with site links, theme variables 
   // Nav lists in-nav pages only; the promotion page is reachable by link, not the menu.
   expect(html).toContain('href="/sites/tiger-dojo/black-belt"');
   expect(html).not.toContain('>Halloween</a>');
-  // Unconnected form and the chat placeholder are invisible to visitors.
+  // Unconnected forms are invisible to visitors; a Chat section shows no block but turns on the chat bubble (0733).
   expect(html).not.toContain('Not connected');
   expect(html).not.toContain('data-section="CHAT"');
+  expect(html).toContain('data-site-chat="true"');
+  expect(html).toContain('aria-label="Chat with us"');
   // Empty list or contact sections are hidden from visitors but stay visible to the owner in preview.
   const empty = doc(); const home = empty.pages[0]!.sections;
   (home.find(s => s.id === 'quotes')!.props as Record<string, unknown>).items = [];
@@ -77,10 +79,10 @@ it('lays out proven school-site blocks: top announcement bar, offer band, form b
   expect(html).toContain('>Call +1 (555) 010-0000</a>');
   // Program ages sit on the card picture; testimonial authors get an initial.
   expect(html).toMatch(/<span class="[^"]*ages[^"]*">4-6<\/span>/);
-  // A form right after the hero becomes an offer band; in HIGH_CONVERSION it moves into the hero itself.
+  // A form right after the hero gets the form band (copy beside the form); in HIGH_CONVERSION it moves into the hero itself.
   const form = home.splice(home.findIndex(s => s.id === 'form'), 1)[0]!;
   home.splice(2, 0, form);
-  expect(render('public', 'home', d)).toMatch(/<section id="form" data-section="LEAD_FORM" class="[^"]*offerBand/);
+  expect(render('public', 'home', d)).toMatch(/<section id="form" data-section="LEAD_FORM"[^>]*><div class="[^"]*formBand/);
   d.theme.template = 'HIGH_CONVERSION';
   const conv = render('public', 'home', d);
   expect(conv).toMatch(/<section id="hero" data-section="HERO"[^>]*>(?:(?!<\/section>).)*<div id="form" data-section="LEAD_FORM"/s);
@@ -94,7 +96,8 @@ it('preview shows owner notes and never loads the live form; other pages render 
   const html = render('preview');
   expect(html).toContain('Choose a published form to show it here.');
   expect(html).toContain('data-preview-form="true"');
-  expect(html).toContain('Website chat will appear here once Conversation AI is connected.');
+  expect(html).toContain('Website chat is on: visitors see a chat button');
+  expect(html).not.toContain('data-site-chat="true"');
   const page = render('public', 'black-belt');
   expect(page).toContain('Black Belt Program');
   expect(page).toContain('aria-current="page"');
@@ -143,11 +146,11 @@ it('every template starts with shipped starter art that the site renders and the
   for (const template of WEBSITE_TEMPLATES) {
     const d = buildWebsiteFromTemplate(template, { schoolName: 'Tiger Dojo' });
     const home = d.pages[0]!; const hero = home.sections.find(s => s.type === 'HERO')!; const programs = home.sections.find(s => s.type === 'PROGRAMS')!;
-    expect(String(hero.props.imageUrl)).toMatch(/^\/site-art\/hero-[a-z]+\.webp$/);
-    expect((programs.props.items as { imageUrl: string }[]).map(i => i.imageUrl)).toEqual(['program-little', 'program-kids', 'program-adults'].map(n => websiteStarterArtUrl(n as never)));
+    expect(String(hero.props.imageUrl)).toMatch(/^\/site-art\/hero-[a-z-]+\.webp$/);
+    expect((programs.props.items as { imageUrl: string }[]).map(i => i.imageUrl)).toEqual(['program-little-photo', 'program-kids-photo', 'program-adults'].map(n => websiteStarterArtUrl(n as never)));
     const html = render('public', 'home', d);
     expect(html).toContain(`src="${String(hero.props.imageUrl)}"`);
-    expect(html).toContain(`src="${websiteStarterArtUrl('program-kids')}"`);
+    expect(html).toContain(`src="${websiteStarterArtUrl('program-kids-photo')}"`);
   }
   const heroes = WEBSITE_TEMPLATES.map(t => buildWebsiteFromTemplate(t, { schoolName: 'x' }).pages[0]!.sections.find(s => s.type === 'HERO')!.props.imageUrl);
   expect(new Set(heroes).size).toBe(WEBSITE_TEMPLATES.length);

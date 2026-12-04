@@ -54,7 +54,7 @@ export class PublicSchoolCheckoutService {
   }
 
   /**
-   * MT3 (0739): who a personal link (?c=<token>) is for, partly hidden ("Ana R.", "a***@gmail.com"), or null for anything else
+   * MT3 (0738): who a personal link (?c=<token>) is for, partly hidden ("Ana R.", "a***@gmail.com"), or null for anything else
    * (an unknown, expired or other page's token, or a contact no longer current), with no other difference.
    */
   async contact(publicId: string, value: unknown): Promise<PublicCheckoutContact | null> {
@@ -69,7 +69,7 @@ export class PublicSchoolCheckoutService {
 
   /**
    * Places the order (an exact repeat under the same key returns it again) and opens its processor page when not free.
-   * With a personal link token (0739) the form sends no buyer: the database takes the contact's name and email and ties the
+   * With a personal link token (0738) the form sends no buyer: the database takes the contact's name and email and ties the
    * order to the contact; a token no longer good is CONTACT_LINK (the page then shows the plain form).
    */
   async order(publicId: string, value: unknown): Promise<PublicCheckoutOutcome> {

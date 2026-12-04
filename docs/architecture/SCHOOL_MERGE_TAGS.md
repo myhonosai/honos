@@ -42,7 +42,7 @@ Where they work:
 - `@hon/contracts`: `SCHOOL_BLAST_MERGE_FIELDS`, the template tag check and `validateAutomationDefinition` take the same list,
   so the email designer and every composer pick them up.
 
-## MT3: personal checkout links (migration 0739)
+## MT3: personal checkout links (migration 0738)
 
 Owner decision (David, 2026-12-03 06:10Z, card "Fill in, partly hidden"): the page greets the person as "Paying as Ana R.
 (a***@gmail.com)" with "Not you?"; the full email never reaches the browser; the order lands on their contact card.

@@ -37,7 +37,7 @@ describe('checkout orders http', () => {
     await expect(loadPublicCheckoutOrders(scope)).rejects.toThrow();
     await expect(loadPublicCheckoutOrders(scope)).rejects.toBeInstanceOf(CheckoutOrdersAccessError);
   });
-  it('reads the contact a personal-link order (0739) belongs to', async () => {
+  it('reads the contact a personal-link order (0738) belongs to', async () => {
     const link = { orderId: C, checkoutId: A, title: 'Camp - Week', optionKey: 'week', buyer: { name: 'Jo Kim', email: 'jo@example.com', mobile: null },
       participants: [{ name: 'Ana Kim', answers: {} }], addOnKeys: [], waiverAccepted: true, amountMinor: 5000, currency: 'USD', status: 'OPEN',
       createdAt: '2026-11-21T10:00:00.000Z', settledAt: null, personId: B };

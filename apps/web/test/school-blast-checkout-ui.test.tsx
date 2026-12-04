@@ -49,7 +49,7 @@ it('emails and texts both offer the checkout picker; it shows Live pages, or say
   expect(renderToStaticMarkup(<SchoolBlastsView {...props({ draft: null })} />)).not.toContain('data-testid="blast-checkouts"');
 });
 
-// MT3 (0739): the blast picker can insert a personal link; each person's own token is put in when the blast is queued.
+// MT3 (0738): the blast picker can insert a personal link; each person's own token is put in when the blast is queued.
 it('offers a personal link option only while the picker is open, and hands the choice to the caller', () => {
   expect(renderToStaticMarkup(<SchoolBlastsView {...props()} />)).not.toContain('data-insert-personal');
   const open = renderToStaticMarkup(<SchoolBlastsView {...props({ checkoutPickerOpen: true, draft: draft('SMS') })} />);

@@ -45,7 +45,7 @@ const COPY: Record<InsertKind, { button: string; title: string; none: string; de
 };
 
 /**
- * MT3 (0739): a personal checkout link. The message keeps `?c={{contact}}`; each person's own token is put in when it is
+ * MT3 (0738): a personal checkout link. The message keeps `?c={{contact}}`; each person's own token is put in when it is
  * written for them (one-person sends by the composer, blasts and automations by the database). The page then greets them
  * partly hidden and their order lands on their contact. A person without an email gets the plain link.
  */

@@ -4,6 +4,7 @@ import {
   SOCIAL_POST_CREATE_COMMAND, SOCIAL_POST_EDIT_COMMAND, SOCIAL_POST_RESOLVE_COMMAND, SOCIAL_READ_COMMAND,
   SOCIAL_INBOX_CHANGE_COMMAND, SOCIAL_INBOX_COMMENT_COMMAND, SOCIAL_INBOX_REPLY_COMMAND, SOCIAL_INBOX_RESOLVE_COMMAND,
   SOCIAL_ADS_BUDGET_COMMAND, SOCIAL_AD_CANCEL_COMMAND, SOCIAL_AD_CREATE_COMMAND, SOCIAL_AD_OPERATION_COMMAND, SOCIAL_AD_RESOLVE_COMMAND, SOCIAL_GOOGLE_AD_CREATE_COMMAND,
+  REVIEW_DRAFT_COMMAND, REVIEW_REPLY_COMMAND, REVIEW_RESOLVE_COMMAND, REVIEW_SYNC_COMMAND,
 } from '@hon/contracts';
 import { MembershipActivationHumanUiGuard } from '../../billing/membership-activation-human-ui.guard.js';
 
@@ -90,4 +91,22 @@ export class SchoolSocialAdCancelHumanUiGuard extends MembershipActivationHumanU
 @Injectable()
 export class SchoolSocialAdResolveHumanUiGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = SOCIAL_AD_RESOLVE_COMMAND;
+}
+
+/** 0734 Google reviews: the list and a draft read are same-origin GETs (the 0347 read command); each change is its own browser command. */
+@Injectable()
+export class SchoolReviewSyncHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = REVIEW_SYNC_COMMAND;
+}
+@Injectable()
+export class SchoolReviewReplyHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = REVIEW_REPLY_COMMAND;
+}
+@Injectable()
+export class SchoolReviewResolveHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = REVIEW_RESOLVE_COMMAND;
+}
+@Injectable()
+export class SchoolReviewDraftHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = REVIEW_DRAFT_COMMAND;
 }

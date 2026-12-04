@@ -33,7 +33,7 @@ export interface SchoolPublicCheckoutOrder {
   orderId: string; checkoutId: string; title: string; optionKey: string; buyer: { name: string; email: string; mobile: string | null };
   participants: { name: string; answers: Record<string, FamilyCheckoutAnswer> }[]; addOnKeys: string[]; waiverAccepted: boolean;
   amountMinor: number; currency: string; status: FamilyCheckoutOrderStatus; createdAt: string; settledAt: string | null;
-  /** The contact a personal link order came from (0739), or null. */
+  /** The contact a personal link order came from (0738), or null. */
   personId: string | null;
 }
 export interface SchoolPublicCheckoutOrders { orders: SchoolPublicCheckoutOrder[] }
@@ -153,7 +153,7 @@ export function verifySchoolPublicCheckoutOrders(value: unknown): SchoolPublicCh
 }
 
 /**
- * Personal checkout links (MT3, 0739). A message carries <site>/checkout/<publicId>?c=<token>; the token (24 random bytes,
+ * Personal checkout links (MT3, 0738). A message carries <site>/checkout/<publicId>?c=<token>; the token (24 random bytes,
  * base64url) names one contact of the school for 60 days. The page then greets them partly hidden ("Ana R.",
  * "a***@gmail.com") and the order takes their name and email on the server: the form sends no buyer.
  */

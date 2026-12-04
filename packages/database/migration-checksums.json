@@ -471,6 +471,11 @@
     "0730_contact_notes_tasks.sql": "27c78b488fbfa9e77373fafec5adb68fdac9efbc75a9a17f7f407d41c0cd81d8",
     "0731_email_ai_draft.sql": "b584b90c152df4a4e2e96edb206831e5a04ee498b996dab810b417118811311c",
     "0732_school_contact_merge_tags.sql": "17c17988d665dca33d6e8c639c33caf799368d185e58ab0a02bd449ac2e82df6",
-    "0739_school_checkout_contact_links.sql": "b3b3e08fd41dbdc9359e6ba5e6668b246a795b5786d33b25c66c2ca0864a1e1e"
+    "0733_school_website_chat.sql": "bfb662956c85e21f2d42e02120a1a9612d4344e6dc9458b2ec4cd745baa64600",
+    "0734_school_google_reviews.sql": "47ae752c04216c92a454bb2071d81c67f965c859e1113e2aeb6e5adbe7d3ca0d",
+    "0735_website_templates_v2.sql": "62e5f7ab777cc7f2ec6addad523488330a3d2ce1360b9c75d84c9deb1879845c",
+    "0736_program_display_order.sql": "bfc7bee4435a2fefe592db11be4367c6bb47719eb1ebbf7c807fc29bcc59dcfd",
+    "0737_hq_school_locations.sql": "7e3839a34dda6b1f43cffb12118068cd3c6e17358045afccae47c0e9dd981b2c",
+    "0738_school_checkout_contact_links.sql": "53d3775e9cfe3cd9d505485a11d82d6f37e700ef97fa4bf9076dc9bdb4250833"
   }
 }

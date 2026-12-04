@@ -151,25 +151,25 @@ export function websiteText(language: string, key: WebsiteKey, vars?: Record<str
 /** Section and field names shown in the editor. */
 const SECTION_NAMES: Record<string, Record<string, string>> = {
   en: { HERO: 'Main banner', PROGRAMS: 'Programs', SCHEDULE: 'Schedule', TRIAL_CTA: 'Trial offer', LEAD_FORM: 'Enquiry form', BOOKING: 'Booking button', FAQ: 'Questions',
-    TESTIMONIALS: 'Reviews', INSTRUCTORS: 'Instructors', TEXT: 'Text', IMAGE: 'Image', VIDEO: 'Video', CONTACT: 'Contact', PROMO_BANNER: 'Offer banner', CHAT: 'Website chat' },
+    TESTIMONIALS: 'Reviews', INSTRUCTORS: 'Instructors', TEXT: 'Text', IMAGE: 'Image', VIDEO: 'Video', CONTACT: 'Contact', PROMO_BANNER: 'Offer banner', CHAT: 'Website chat', BENEFITS: 'Why choose us', HERO_POINTS: 'Banner checkmarks' },
   ko: { HERO: '메인 배너', PROGRAMS: '프로그램', SCHEDULE: '시간표', TRIAL_CTA: '체험 안내', LEAD_FORM: '문의 양식', BOOKING: '예약 버튼', FAQ: '자주 묻는 질문',
-    TESTIMONIALS: '후기', INSTRUCTORS: '사범', TEXT: '글', IMAGE: '이미지', VIDEO: '동영상', CONTACT: '연락처', PROMO_BANNER: '혜택 배너', CHAT: '웹사이트 채팅' },
+    TESTIMONIALS: '후기', INSTRUCTORS: '사범', TEXT: '글', IMAGE: '이미지', VIDEO: '동영상', CONTACT: '연락처', PROMO_BANNER: '혜택 배너', CHAT: '웹사이트 채팅', BENEFITS: '선택하는 이유', HERO_POINTS: '배너 체크 항목' },
   es: { HERO: 'Banner principal', PROGRAMS: 'Programas', SCHEDULE: 'Horario', TRIAL_CTA: 'Oferta de prueba', LEAD_FORM: 'Formulario de consulta', BOOKING: 'Botón de reserva', FAQ: 'Preguntas',
-    TESTIMONIALS: 'Opiniones', INSTRUCTORS: 'Instructores', TEXT: 'Texto', IMAGE: 'Imagen', VIDEO: 'Video', CONTACT: 'Contacto', PROMO_BANNER: 'Banner de oferta', CHAT: 'Chat del sitio' },
+    TESTIMONIALS: 'Opiniones', INSTRUCTORS: 'Instructores', TEXT: 'Texto', IMAGE: 'Imagen', VIDEO: 'Video', CONTACT: 'Contacto', PROMO_BANNER: 'Banner de oferta', CHAT: 'Chat del sitio', BENEFITS: 'Por qué elegirnos', HERO_POINTS: 'Puntos del banner' },
 };
 const FIELD_NAMES: Record<string, Record<string, string>> = {
   en: { heading: 'Heading', subheading: 'Text under the heading', ctaLabel: 'Button text', ctaHref: 'Button link (#section, /page or https://)', imageUrl: 'Image (https address)', layout: 'Layout',
     intro: 'Introduction', name: 'Name', ages: 'Ages', description: 'Description', note: 'Note', day: 'Day', time: 'Time', className: 'Class', body: 'Text', publicFormId: 'Form',
     bookingPublicId: 'Booking page', question: 'Question', answer: 'Answer', quote: 'Quote', author: 'Who said it', title: 'Title', bio: 'About', alt: 'Image description', caption: 'Caption',
-    provider: 'Video site', videoId: 'Video id', address: 'Address', phone: 'Phone', email: 'Email', hours: 'Hours', text: 'Text', CENTER: 'Centered', SPLIT: 'Text beside image', YOUTUBE: 'YouTube', VIMEO: 'Vimeo' },
+    provider: 'Video site', videoId: 'Video id', address: 'Address', phone: 'Phone', email: 'Email', hours: 'Hours', text: 'Text', CENTER: 'Centered', SPLIT: 'Text beside image', YOUTUBE: 'YouTube', VIMEO: 'Vimeo', icon: 'Icon', SHIELD: 'Shield', LEVELS: 'Levels', COMMUNITY: 'People', CALENDAR: 'Calendar', BELT: 'Belt', HEART: 'Heart', FOCUS: 'Focus', STAR: 'Star' },
   ko: { heading: '제목', subheading: '제목 아래 글', ctaLabel: '버튼 글자', ctaHref: '버튼 링크 (#섹션, /페이지, https://)', imageUrl: '이미지 (https 주소)', layout: '배치',
     intro: '소개', name: '이름', ages: '나이', description: '설명', note: '안내', day: '요일', time: '시간', className: '수업', body: '글', publicFormId: '양식',
     bookingPublicId: '예약 페이지', question: '질문', answer: '답변', quote: '후기', author: '작성자', title: '직함', bio: '소개', alt: '이미지 설명', caption: '설명 문구',
-    provider: '동영상 사이트', videoId: '동영상 ID', address: '주소', phone: '전화', email: '이메일', hours: '운영 시간', text: '글', CENTER: '가운데', SPLIT: '이미지 옆 글', YOUTUBE: 'YouTube', VIMEO: 'Vimeo' },
+    provider: '동영상 사이트', videoId: '동영상 ID', address: '주소', phone: '전화', email: '이메일', hours: '운영 시간', text: '글', CENTER: '가운데', SPLIT: '이미지 옆 글', YOUTUBE: 'YouTube', VIMEO: 'Vimeo', icon: '아이콘', SHIELD: '방패', LEVELS: '단계', COMMUNITY: '사람들', CALENDAR: '달력', BELT: '띠', HEART: '하트', FOCUS: '집중', STAR: '별' },
   es: { heading: 'Título', subheading: 'Texto bajo el título', ctaLabel: 'Texto del botón', ctaHref: 'Enlace del botón (#sección, /página o https://)', imageUrl: 'Imagen (dirección https)', layout: 'Diseño',
     intro: 'Introducción', name: 'Nombre', ages: 'Edades', description: 'Descripción', note: 'Nota', day: 'Día', time: 'Hora', className: 'Clase', body: 'Texto', publicFormId: 'Formulario',
     bookingPublicId: 'Página de reservas', question: 'Pregunta', answer: 'Respuesta', quote: 'Cita', author: 'Quién lo dijo', title: 'Cargo', bio: 'Acerca de', alt: 'Descripción de la imagen', caption: 'Pie de foto',
-    provider: 'Sitio de video', videoId: 'Id del video', address: 'Dirección', phone: 'Teléfono', email: 'Correo', hours: 'Horario', text: 'Texto', CENTER: 'Centrado', SPLIT: 'Texto junto a la imagen', YOUTUBE: 'YouTube', VIMEO: 'Vimeo' },
+    provider: 'Sitio de video', videoId: 'Id del video', address: 'Dirección', phone: 'Teléfono', email: 'Correo', hours: 'Horario', text: 'Texto', CENTER: 'Centrado', SPLIT: 'Texto junto a la imagen', YOUTUBE: 'YouTube', VIMEO: 'Vimeo', icon: 'Icono', SHIELD: 'Escudo', LEVELS: 'Niveles', COMMUNITY: 'Personas', CALENDAR: 'Calendario', BELT: 'Cinturón', HEART: 'Corazón', FOCUS: 'Enfoque', STAR: 'Estrella' },
 };
 const lang = (language: string) => (['ko', 'es'].includes(language.slice(0, 2)) ? language.slice(0, 2) : 'en');
 export const sectionName = (language: string, type: string) => SECTION_NAMES[lang(language)]![type] ?? type;

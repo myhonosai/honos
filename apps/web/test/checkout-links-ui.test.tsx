@@ -105,7 +105,7 @@ it('is a dynamic noindex public route in the route manifest that never reads a s
   const route = readFileSync('src/app/checkout/[publicId]/page.tsx', 'utf8');
   expect(route).toContain("export const dynamic = 'force-dynamic'"); expect(route).toContain('index: false'); expect(route).toContain("referrer: 'no-referrer'");
   expect(route).not.toMatch(/requireVerifiedWebSession|cookies\(/);
-  // MT3 (0739): the only search value read is ?c, kept only when it has the exact personal token shape.
+  // MT3 (0738): the only search value read is ?c, kept only when it has the exact personal token shape.
   expect(route.match(/searchParams\)\.(\w+)/g)).toEqual(['searchParams).c']); expect(route).toContain('/^[A-Za-z0-9_-]{32}$/.test(c)');
   const manifest = JSON.parse(readFileSync('public/manus-routes.json', 'utf8'));
   expect(manifest.routes.filter((r: { path: string }) => r.path === '/checkout/:publicId')).toEqual([{ path: '/checkout/:publicId', title: 'Sign up' }]);
@@ -202,7 +202,7 @@ it('sends each order step as cookie-less JSON to its own path and accepts only a
   expect(newOrderKey()).toMatch(PUBLIC_CHECKOUT_ORDER_KEY); expect(newOrderKey()).not.toBe(newOrderKey());
 });
 
-// MT3 (0739): a personal checkout link fills in the contact, shows only part of the email, and offers "Not you?".
+// MT3 (0738): a personal checkout link fills in the contact, shows only part of the email, and offers "Not you?".
 it('sends a personal order with no buyer, and still checks everything else', () => {
   const page = payable();
   const personal = draftOrder(page, filled(page, { buyer: { name: '', email: '', mobile: '' } }), true);

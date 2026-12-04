@@ -1,6 +1,6 @@
 BEGIN;
 
--- Personal checkout links (MT3, 0739, assigned by the coordinator 2026-12-03; docs/architecture/SCHOOL_MERGE_TAGS.md).
+-- Personal checkout links (MT3, 0738, assigned by the coordinator 2026-12-03; docs/architecture/SCHOOL_MERGE_TAGS.md).
 -- Owner ask (David, 2026-12-03): a checkout page link in texts and emails "that is connected to the contact". Owner
 -- decision (06:10Z, "Fill in, partly hidden"): the page greets the person as "Ana R. (a***@gmail.com)" with "Not you?";
 -- the full email never reaches the browser; the order lands on their contact.
@@ -276,8 +276,8 @@ BEGIN
   RETURN jsonb_build_object('orders',items);
 END $$;
 
-COMMENT ON TABLE hon.school_checkout_contact_links IS '0739 personal checkout link tokens (SHA-256 only, 60 days, one page and one contact). Private.';
-COMMENT ON TABLE hon.public_checkout_order_contacts IS '0739 the contact a share link order came from. Private, insert-only.';
+COMMENT ON TABLE hon.school_checkout_contact_links IS '0738 personal checkout link tokens (SHA-256 only, 60 days, one page and one contact). Private.';
+COMMENT ON TABLE hon.public_checkout_order_contacts IS '0738 the contact a share link order came from. Private, insert-only.';
 
 DO $$ DECLARE r text; f text;
   entry text[]:=ARRAY['hon.create_school_checkout_contact_link(text,jsonb)','hon.read_public_school_checkout_contact(text,text)',

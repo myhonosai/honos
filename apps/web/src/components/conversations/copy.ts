@@ -15,6 +15,9 @@ export type ConversationsCopy = {
   reply: (name: string) => string; replyHint: string; send: string; sending: string; queued: string; cannotReply: string; readOnly: string;
   counter: (n: number, max: number) => string;
   back: string; showContact: string; hideContact: string; segments: (n: number) => string; insertTag: string; history: string; noMessages: string; pickConversation: string;
+  visitor: string; visitorEmail: string; visitorPhone: string; notGiven: string; visitorNote: string;
+  possibleMatch: (name: string, by: 'EMAIL' | 'MOBILE') => string; linkMatch: string; linked: string; unknownLink: string;
+  webChatOff: string; webChatSent: string; webChatHint: string;
   delivery: Record<ConversationDeliveryState, string>;
   refusal: Record<string, string>;
 };
@@ -41,8 +44,15 @@ const en: ConversationsCopy = {
   queued: 'Reply queued. It is sent from the school number once the delivery checks pass.',
   cannotReply: 'Replies need a linked person who agreed to texts and an active school number.', readOnly: 'You can read conversations. Changing them needs the manage permission.',
   counter: (n, max) => `${n} / ${max}`,
+  visitor: 'Website visitor', visitorEmail: 'Email', visitorPhone: 'Mobile', notGiven: 'Not given',
+  visitorNote: 'What the visitor typed in the website chat. HON has not checked it.',
+  possibleMatch: (name, by) => `Possible match: ${name} has the same ${by === 'EMAIL' ? 'email' : 'mobile number'}. Link only if you are sure it is them.`,
+  linkMatch: 'Link to this person', linked: 'Linked.', unknownLink: 'We could not confirm the link. Refresh to see the current state.',
+  webChatOff: 'Website chat is off (the Chat section was removed from the published website), so replies cannot reach the visitor.',
+  webChatSent: 'Reply sent. It shows in the visitor’s chat window on your website.', webChatHint: 'Shows in the visitor’s chat window. No text or email is sent.',
   delivery: { QUEUED: 'Queued', CANCELLED: 'Cancelled', PENDING: 'Waiting to send', SENDING: 'Sending', ACCEPTED: 'Sent', DELIVERED: 'Delivered', BOUNCED: 'Not delivered', FAILED: 'Failed', SUPPRESSED: 'Not sent (opted out or quiet hours)', UNKNOWN: 'Unknown' },
   refusal: {
+    CONVERSATION_CHAT_OFF: 'Website chat is off, so the reply was not sent. Add the Chat section back to the website and publish to turn it on.',
     VALIDATION_FAILED: 'That was not accepted. Replies are plain text of 1 to 1,600 characters; tags are letters, numbers, spaces or dashes.',
     CONVERSATION_NOT_FOUND: 'That conversation is not available.', CONVERSATION_VERSION_CONFLICT: 'The conversation changed. It has been reloaded; try again.',
     IDEMPOTENCY_KEY_REUSED: 'This could not be matched to the earlier attempt. Refresh and try again.',
@@ -81,8 +91,15 @@ const ko: ConversationsCopy = {
   queued: '답장이 대기열에 들어갔습니다. 발송 확인을 통과하면 학교 번호로 보내집니다.',
   cannotReply: '답장하려면 문자 수신에 동의한 연결된 사람과 사용 중인 학교 번호가 필요합니다.', readOnly: '대화를 볼 수 있습니다. 변경하려면 관리 권한이 필요합니다.',
   counter: (n, max) => `${n} / ${max}`,
+  visitor: '웹사이트 방문자', visitorEmail: '이메일', visitorPhone: '휴대폰', notGiven: '입력 안 함',
+  visitorNote: '방문자가 웹사이트 채팅에 입력한 내용입니다. HON이 확인하지 않았습니다.',
+  possibleMatch: (name, by) => `일치 가능: ${name}님의 ${by === 'EMAIL' ? '이메일' : '휴대폰 번호'}가 같습니다. 본인이 확실할 때만 연결하세요.`,
+  linkMatch: '이 사람과 연결', linked: '연결했습니다.', unknownLink: '연결을 확인하지 못했습니다. 새로 고쳐 현재 상태를 확인하세요.',
+  webChatOff: '웹사이트 채팅이 꺼져 있어(게시된 웹사이트에서 채팅 섹션이 삭제됨) 답장이 방문자에게 전달되지 않습니다.',
+  webChatSent: '답장을 보냈습니다. 웹사이트의 방문자 채팅 창에 표시됩니다.', webChatHint: '방문자의 채팅 창에 표시됩니다. 문자나 이메일은 보내지 않습니다.',
   delivery: { QUEUED: '대기 중', CANCELLED: '취소됨', PENDING: '발송 대기', SENDING: '보내는 중', ACCEPTED: '보냄', DELIVERED: '전달됨', BOUNCED: '전달 안 됨', FAILED: '실패', SUPPRESSED: '보내지 않음 (수신 거부 또는 조용한 시간)', UNKNOWN: '알 수 없음' },
   refusal: {
+    CONVERSATION_CHAT_OFF: '웹사이트 채팅이 꺼져 있어 답장을 보내지 않았습니다. 웹사이트에 채팅 섹션을 다시 추가하고 게시하면 켜집니다.',
     VALIDATION_FAILED: '받아들여지지 않았습니다. 답장은 1~1,600자의 일반 텍스트이고, 태그는 글자, 숫자, 공백, 하이픈만 쓸 수 있습니다.',
     CONVERSATION_NOT_FOUND: '이 대화를 사용할 수 없습니다.', CONVERSATION_VERSION_CONFLICT: '대화가 바뀌어 다시 불러왔습니다. 다시 시도하세요.',
     IDEMPOTENCY_KEY_REUSED: '이전 시도와 맞출 수 없습니다. 새로고침 후 다시 시도하세요.',
@@ -121,8 +138,15 @@ const es: ConversationsCopy = {
   queued: 'Respuesta en cola. Se envía desde el número de la escuela cuando pasan las revisiones de envío.',
   cannotReply: 'Para responder hace falta una persona vinculada que aceptó recibir textos y un número de escuela activo.', readOnly: 'Puedes leer las conversaciones. Para cambiarlas necesitas el permiso de gestión.',
   counter: (n, max) => `${n} / ${max}`,
+  visitor: 'Visitante del sitio web', visitorEmail: 'Correo', visitorPhone: 'Celular', notGiven: 'No lo dio',
+  visitorNote: 'Lo que el visitante escribió en el chat del sitio web. HON no lo ha verificado.',
+  possibleMatch: (name, by) => `Posible coincidencia: ${name} tiene el mismo ${by === 'EMAIL' ? 'correo' : 'número de celular'}. Vincule solo si está seguro de que es esa persona.`,
+  linkMatch: 'Vincular a esta persona', linked: 'Vinculado.', unknownLink: 'No pudimos confirmar el vínculo. Actualice para ver el estado actual.',
+  webChatOff: 'El chat del sitio web está apagado (se quitó la sección de chat del sitio publicado), así que las respuestas no llegan al visitante.',
+  webChatSent: 'Respuesta enviada. Aparece en la ventana de chat del visitante en su sitio web.', webChatHint: 'Aparece en la ventana de chat del visitante. No se envía texto ni correo.',
   delivery: { QUEUED: 'En cola', CANCELLED: 'Cancelado', PENDING: 'Esperando envío', SENDING: 'Enviando', ACCEPTED: 'Enviado', DELIVERED: 'Entregado', BOUNCED: 'No entregado', FAILED: 'Falló', SUPPRESSED: 'No enviado (baja u horario de silencio)', UNKNOWN: 'Desconocido' },
   refusal: {
+    CONVERSATION_CHAT_OFF: 'El chat del sitio web está apagado, así que la respuesta no se envió. Vuelva a añadir la sección de chat al sitio y publíquelo para encenderlo.',
     VALIDATION_FAILED: 'No se aceptó. Las respuestas son texto simple de 1 a 1,600 caracteres; las etiquetas usan letras, números, espacios o guiones.',
     CONVERSATION_NOT_FOUND: 'Esa conversación no está disponible.', CONVERSATION_VERSION_CONFLICT: 'La conversación cambió y se volvió a cargar. Inténtalo otra vez.',
     IDEMPOTENCY_KEY_REUSED: 'No se pudo relacionar con el intento anterior. Actualiza e inténtalo otra vez.',

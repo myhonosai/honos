@@ -755,6 +755,28 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
     await this.assertRuntimePosture();
     return (await this.getPool().query<{ data: unknown }>('SELECT hon.read_published_school_website($1) data', [slug])).rows[0]!.data;
   }
+  /** 0733: the three public website chat calls. One short transaction each, no tenant settings; the token is passed only as its hash. */
+  private async schoolWebChat(sql: string, args: unknown[]): Promise<unknown> {
+    await this.assertRuntimePosture();
+    const client = await this.getPool().connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
+      const result = await client.query<{ data: unknown }>(sql, args);
+      await client.query('COMMIT');
+      return result.rows[0]!.data;
+    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    finally { client.release(); }
+  }
+  async startSchoolWebChat(slug: string, input: object, tokenHash: Buffer): Promise<unknown> {
+    return this.schoolWebChat('SELECT hon.start_school_web_chat($1,$2::jsonb,$3::bytea) data', [slug, JSON.stringify(input), tokenHash]);
+  }
+  async sendSchoolWebChat(slug: string, tokenHash: Buffer, input: object): Promise<unknown> {
+    return this.schoolWebChat('SELECT hon.send_school_web_chat($1,$2::bytea,$3::jsonb) data', [slug, tokenHash, JSON.stringify(input)]);
+  }
+  async readSchoolWebChat(slug: string, tokenHash: Buffer): Promise<unknown> {
+    return this.schoolWebChat('SELECT hon.read_school_web_chat($1,$2::bytea) data', [slug, tokenHash]);
+  }
   /** 0499: what one membership agreement signing link shows, or null. One fixed call, no tenant settings. */
   async readMembershipAgreementLink(token: string): Promise<unknown> {
     await this.assertRuntimePosture();
@@ -1584,6 +1606,25 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
     const provisioned = result.rows[0]?.data;
     if (!provisioned) throw new Error('HON HQ tenant provisioning did not return a result.');
     return provisioned;
+  }
+
+  /** 0737: add a location to an existing organization. Authority and the expected-principal binding are decided in the database. */
+  async addSchoolLocationFromHq(command: { externalSubject: string; expectedPrincipalId: string; organizationId: string;
+    input: { schoolName: string; schoolSlug: string; timezone: string }; idempotencyKey: string; requestId: string; correlationId: string }): Promise<unknown> {
+    await this.assertRuntimePosture();
+    const client = await this.getPool().connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SET LOCAL statement_timeout='10s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
+      const result = await client.query<{ data: unknown }>('SELECT hon.add_school_location_from_hq_human($1,$2::uuid,$3::uuid,$4::jsonb,$5,$6::uuid,$7::uuid) AS data',
+        [command.externalSubject, command.expectedPrincipalId, command.organizationId, JSON.stringify(command.input), command.idempotencyKey, command.requestId, command.correlationId]);
+      await client.query('COMMIT');
+      if (result.rows.length !== 1) throw new Error('HON HQ location did not return a result.');
+      return result.rows[0]!.data;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally { client.release(); }
   }
 
   async readAiControlPlaneFromHq(externalSubject: string): Promise<AiControlPlaneSnapshot> {

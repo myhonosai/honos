@@ -154,13 +154,14 @@ import { BillingImportService } from './migration/billing-import.service.js';
 import { HistoryImportController } from './migration/history-import.controller.js';
 import { HistoryImportService } from './migration/history-import.service.js';
 import { PublishedSchoolWebsiteController, SchoolWebsiteController } from './website/school-website.controller.js';
+import { PublicSiteChatController, PublicSiteChatService } from './website/public-site-chat.js';
 import { SchoolWebsiteService } from './website/school-website.service.js';
 import { SchoolWebsiteAiController } from './website/website-ai.controller.js';
 import { WebsiteAiService } from './website/website-ai.service.js';
 import { WEBSITE_PROVIDER_RUNTIME, OpenRouterWebsiteRuntime } from './ai/website-provider-runtime.js';
 import { MerchAiController } from './commerce/shopify/merch-ai.controller.js';
 import { MerchAiService } from './commerce/shopify/merch-ai.service.js';
-import { COMMERCE_REVIEW_PROVIDER_RUNTIME, COMMERCE_REVIEW_TEXT_PROFILE, MERCH_PROVIDER_RUNTIME, OpenRouterMerchRuntime, RANK_CHART_PROVIDER_RUNTIME, RANK_CHART_TEXT_PROFILE, DESIGN_DRAFT_PROVIDER_RUNTIME, DESIGN_DRAFT_TEXT_PROFILE, EMAIL_DRAFT_PROVIDER_RUNTIME, EMAIL_DRAFT_TEXT_PROFILE } from './commerce/shopify/merch-provider-runtime.js';
+import { COMMERCE_REVIEW_PROVIDER_RUNTIME, COMMERCE_REVIEW_TEXT_PROFILE, MERCH_PROVIDER_RUNTIME, OpenRouterMerchRuntime, RANK_CHART_PROVIDER_RUNTIME, RANK_CHART_TEXT_PROFILE, DESIGN_DRAFT_PROVIDER_RUNTIME, DESIGN_DRAFT_TEXT_PROFILE, EMAIL_DRAFT_PROVIDER_RUNTIME, EMAIL_DRAFT_TEXT_PROFILE, REVIEW_REPLY_PROVIDER_RUNTIME, REVIEW_REPLY_TEXT_PROFILE } from './commerce/shopify/merch-provider-runtime.js';
 import { CommerceReviewController } from './commerce/shopify/commerce-review.controller.js';
 import { CommerceReviewService } from './commerce/shopify/commerce-review.service.js';
 import { AlexPlanController } from './alex-delegation/alex-plan.controller.js';
@@ -203,6 +204,8 @@ import { SchoolSocialPostsController } from './marketing/social/school-social-po
 import { SchoolSocialPostsService } from './marketing/social/school-social-posts.service.js';
 import { SchoolSocialInboxController } from './marketing/social/school-social-inbox.controller.js';
 import { SchoolSocialInboxService } from './marketing/social/school-social-inbox.service.js';
+import { SchoolReviewsController } from './marketing/social/school-reviews.controller.js';
+import { SchoolReviewsService } from './marketing/social/school-reviews.service.js';
 import { SchoolSocialAdsController } from './marketing/social/school-social-ads.controller.js';
 import { SchoolSocialAdsService } from './marketing/social/school-social-ads.service.js';
 import { SocialPostDispatcher } from './marketing/social/social-post-dispatcher.js';
@@ -416,7 +419,7 @@ import { ProgramController } from './programs/program.controller.js';
 import { ProgramService } from './programs/program.service.js';
 import { ProgramManagementController } from './programs/program-management.controller.js';
 import { ProgramManagementService } from './programs/program-management.service.js';
-import { ProgramArchiveGuard, ProgramRestoreGuard, ProgramUpdateGuard } from './programs/program-human-ui.guard.js';
+import { ProgramArchiveGuard, ProgramReorderGuard, ProgramRestoreGuard, ProgramUpdateGuard } from './programs/program-human-ui.guard.js';
 import { ClassSessionController } from './schedule/class-session.controller.js';
 import { ClassSessionHumanUiGuard } from './schedule/class-session-human-ui.guard.js';
 import { ClassSessionService } from './schedule/class-session.service.js';
@@ -762,6 +765,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     ChadLeadPlanController,
     MayaCheckInController,
     PublishedSchoolWebsiteController,
+    PublicSiteChatController,
     SchoolOnboardingController,
     SchoolSupportController,
     CustomToolController,
@@ -770,6 +774,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolSocialController,
     SchoolSocialPostsController,
     SchoolSocialInboxController,
+    SchoolReviewsController,
     SchoolSocialAdsController,
     TuitionPaymentController,
     SimpleInvoiceController,
@@ -999,6 +1004,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     ProgramUpdateGuard,
     ProgramArchiveGuard,
     ProgramRestoreGuard,
+    ProgramReorderGuard,
     ClassSessionService,
     ClassSessionHumanUiGuard,
     ClassSessionsReadService,
@@ -1093,6 +1099,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     BillingImportService,
     HistoryImportService,
     SchoolWebsiteService,
+    PublicSiteChatService,
     WebsiteAiService,
     { provide: WEBSITE_PROVIDER_RUNTIME, useFactory: () => new OpenRouterWebsiteRuntime() },
     MerchAiService,
@@ -1118,6 +1125,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     { provide: CANVA_APP, useFactory: () => canvaAppFromEnvironment(process.env) },
     { provide: DESIGN_DRAFT_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, DESIGN_DRAFT_TEXT_PROFILE) },
     { provide: EMAIL_DRAFT_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, EMAIL_DRAFT_TEXT_PROFILE) },
+    { provide: REVIEW_REPLY_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, REVIEW_REPLY_TEXT_PROFILE) },
     ConversationAiTestService,
     { provide: CONVERSATION_TEST_PROVIDER_RUNTIME, useFactory: () => new OpenRouterConversationTestRuntime() },
     SchoolOnboardingService,
@@ -1129,6 +1137,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolSocialService,
     SchoolSocialPostsService,
     SchoolSocialInboxService,
+    SchoolReviewsService,
     SchoolSocialAdsService,
     SocialPostDispatcher,
     ClassSeriesService,

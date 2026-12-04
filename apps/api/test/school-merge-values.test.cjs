@@ -57,7 +57,7 @@ test('the contract checks the answer exactly', () => {
   }
 });
 
-// MT3 (0739): the personal checkout link command. communication.message.create scope, no key, no query, a closed body,
+// MT3 (0738): the personal checkout link command. communication.message.create scope, no key, no query, a closed body,
 // the token checked exactly; every call is a new token (nothing to replay).
 const PUBLIC_ID = 'a'.repeat(48);
 const TOKEN = 'AbCdEfGhIjKlMnOpQrStUvWxYz012345';

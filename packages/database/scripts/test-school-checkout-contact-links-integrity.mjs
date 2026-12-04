@@ -1,5 +1,5 @@
 /**
- * Personal checkout links proof (MT3, 0739): signed HTTP for staff (HON session cookie -> HonIdentityGuard + human UI guards ->
+ * Personal checkout links proof (MT3, 0738): signed HTTP for staff (HON session cookie -> HonIdentityGuard + human UI guards ->
  * SchoolMergeValuesController / SchoolBlastController -> protected definers on the restricted runtime role, forced RLS) and
  * PublicSchoolCheckoutService for the public page and orders (0627, TEST mode, in-process processor simulator), on the guarded
  * disposable CRM-close fixture only. Synthetic contacts only; messages are only QUEUED; no provider is called, nothing is paid.
@@ -379,7 +379,7 @@ try {
     ok(!(await sql("SELECT has_function_privilege($1,$2::regprocedure,'EXECUTE') x", [CRM_CLOSE_RUNTIME_ROLE, f])).rows[0].x, `${f} is not runtime-callable`);
   }
   { const verify = await readFile(resolve(repo, 'infra/postgres/011_verify_supabase_hon_runtime.sql'), 'utf8');
-    for (const [start, end] of [['-- Personal checkout links exact verification (0739)', '-- End personal checkout links exact verification.'],
+    for (const [start, end] of [['-- Personal checkout links exact verification (0738)', '-- End personal checkout links exact verification.'],
       ['-- Contact merge tags exact verification (0732)', '-- End contact merge tags exact verification.']]) {
       const section = verify.split(start)[1]?.split(end)[0];
       ok(section, `${start} section`);
@@ -388,7 +388,7 @@ try {
   ok((await sql("SELECT (SELECT count(*) FROM hon.payment_attempts WHERE organization_id=ANY($1::uuid[])) + (SELECT count(*) FROM hon.invoices WHERE organization_id=ANY($1::uuid[])) n",
     [[ids.organization, ids.otherOrganization]])).rows[0].n === '0', 'no payment attempt or invoice');
 
-  console.log(`PASS: personal checkout links (0739): ${checks} checks.`);
+  console.log(`PASS: personal checkout links (0738): ${checks} checks.`);
 } finally {
   if (app) await app.close();
   await cleanup().catch((error) => console.error('cleanup failed', error));

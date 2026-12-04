@@ -94,7 +94,7 @@ export async function loadContactMergeValues(scope: ComposeScope, personId: stri
 }
 
 /**
- * MT3 (0739): puts this person's own token into each personal checkout link (`/checkout/<publicId>?c={{contact}}`) of the
+ * MT3 (0738): puts this person's own token into each personal checkout link (`/checkout/<publicId>?c={{contact}}`) of the
  * text, one new token per link (POST .../contacts/:personId/checkout-link; the token is shown once). A person the server
  * cannot make a link for (no email it accepts, or a page no longer Live) gets the plain link. Any other failure refuses
  * the send (ComposeRefusal LINK) before anything is written.

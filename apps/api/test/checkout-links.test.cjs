@@ -191,7 +191,7 @@ test('0627 transport: order steps are JSON POSTs of at most 8 KiB with their own
     const r = await post(t, step, JSON.stringify({ key: KEY }));
     assert.equal(r.next, true, step); assert.deepEqual(r.parsed, { key: KEY }); assert.equal(r.headers['Cache-Control'], 'no-store');
   }
-  // MT3 (0739): the personal link read is a POST (the token never sits in an address) on the read limit.
+  // MT3 (0738): the personal link read is a POST (the token never sits in an address) on the read limit.
   assert.deepEqual(seen, ['book', 'book', 'read', 'cancel', 'read']);
   for (const step of ['contact/x', 'orders/contact', 'contacts']) assert.equal((await post(t, step, '{}')).status, 400, step);
   assert.equal((await post(t, 'orders', JSON.stringify({ key: 'x'.repeat(9000) }))).status, 400);

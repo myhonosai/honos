@@ -180,9 +180,9 @@ GRANT UPDATE ON TABLE
   -- Durable human work-item transitions require no identity-directory access.
   hon.work_items
 TO hon_runtime;
--- Calendar settings > Programs (PR #727, 0728): version-checked program details, archive and restore under forced RLS and
--- program.manage. Only these columns; never the program id, organization, school or creation time.
-GRANT UPDATE (name, description, minimum_age_months, maximum_age_months, status, archived_from_status, version, updated_at)
+-- Calendar settings > Programs (PR #727, 0728, 0736): version-checked program details, archive, restore and display order
+-- under forced RLS and program.manage. Only these columns; never the program id, organization, school or creation time.
+GRANT UPDATE (name, description, minimum_age_months, maximum_age_months, status, archived_from_status, display_order, version, updated_at)
   ON TABLE hon.programs TO hon_runtime;
 GRANT USAGE ON TYPE
   hon.principal_type,
@@ -3976,6 +3976,21 @@ BEGIN
     FOREACH f IN ARRAY entry LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO hon_runtime',f); END LOOP;
   END IF;
 END $$;
+-- 0733 school website chat: one private table; the runtime gets exactly three public entry points (start, send, read).
+DO $$ DECLARE r text; f text;
+  entry text[]:=ARRAY['hon.start_school_web_chat(text,jsonb,bytea)','hon.send_school_web_chat(text,bytea,jsonb)','hon.read_school_web_chat(text,bytea)'];
+BEGIN
+  IF to_regprocedure('hon.read_school_web_chat(text,bytea)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0733 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.guard_school_web_chat_message()','hon.guard_school_web_chat_session()','hon.school_web_chat_live(uuid)','hon.school_web_chat_text(jsonb)','hon.school_web_chat_view(hon.school_web_chat_sessions)','hon.school_web_chat_session_for(uuid,bytea)','hon.school_web_chat_record(hon.school_web_chat_sessions,text,text,boolean)']||entry LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  EXECUTE 'REVOKE ALL ON TABLE hon.school_web_chat_sessions FROM PUBLIC';
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP EXECUTE format('REVOKE ALL ON TABLE hon.school_web_chat_sessions FROM %I',r); END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    FOREACH f IN ARRAY entry LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO hon_runtime',f); END LOOP;
+  END IF;
+END $$;
 -- 0388 paper import (photos and scans): three private tables reached only through ten runtime entry points; guards,
 -- helpers, the erasure and the school-wide expiry purge are migration-owner only.
 DO $$ DECLARE r text; t text; f text;
@@ -6340,10 +6355,56 @@ DO $$ DECLARE r text; f text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_school_contact_merge_values(text,jsonb) TO hon_runtime; END IF;
 END $$;
 
--- 0739 personal checkout links: three runtime entry points plus the 0627 orders read; two private forced-RLS tables;
+-- 0734 Google reviews: three private forced-RLS tables, private helpers and the REVIEW_REPLY kind on the shared AI text
+-- proposals; thirteen runtime entry points, every helper closed.
+DO $$ DECLARE r text; f regprocedure; t text; BEGIN
+  IF to_regclass('hon.school_google_reviews') IS NULL THEN RAISE EXCEPTION 'Apply migration 0734 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['school_google_reviews','school_google_review_replies','school_google_review_syncs'] LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM PUBLIC',t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM %I',t,r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_school_google_reviews()','hon.school_google_review_reply_json(hon.school_google_review_replies)',
+    'hon.school_google_review_json(hon.school_google_reviews)','hon.read_school_google_reviews(text,jsonb)','hon.start_school_google_review_sync(text,uuid,uuid)',
+    'hon.record_school_google_reviews(text,uuid,uuid,jsonb,uuid,uuid)','hon.school_google_review_at(uuid,uuid,uuid)',
+    'hon.start_school_google_review_reply(text,uuid,jsonb,text,uuid,uuid)','hon.record_school_google_review_reply_result(text,uuid,uuid,text,uuid,uuid)',
+    'hon.resolve_school_google_review_reply(text,uuid,jsonb,text,uuid,uuid)','hon.review_reply_draft_ok(jsonb)','hon.review_reply_brief_ok(jsonb)',
+    'hon.review_reply_ai_actor(text)','hon.review_reply_facts(jsonb)','hon.review_reply_view(uuid,uuid)','hon.begin_review_reply_draft(text,jsonb,uuid)',
+    'hon.plan_review_reply_draft(text,uuid)','hon.prepare_review_reply_draft(text,uuid,uuid,boolean)','hon.fail_review_reply_draft(text,uuid,text,text)',
+    'hon.record_review_reply_draft(text,uuid,jsonb)','hon.read_review_reply_draft(text,uuid)','hon.close_review_reply_draft(text,uuid,text)']::regprocedure[] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_google_reviews(text,jsonb),hon.start_school_google_review_sync(text,uuid,uuid),
+      hon.record_school_google_reviews(text,uuid,uuid,jsonb,uuid,uuid),hon.start_school_google_review_reply(text,uuid,jsonb,text,uuid,uuid),
+      hon.record_school_google_review_reply_result(text,uuid,uuid,text,uuid,uuid),hon.resolve_school_google_review_reply(text,uuid,jsonb,text,uuid,uuid),
+      hon.begin_review_reply_draft(text,jsonb,uuid),hon.plan_review_reply_draft(text,uuid),hon.prepare_review_reply_draft(text,uuid,uuid,boolean),
+      hon.fail_review_reply_draft(text,uuid,text,text),hon.record_review_reply_draft(text,uuid,jsonb),hon.read_review_reply_draft(text,uuid),
+      hon.close_review_reply_draft(text,uuid,text) TO hon_runtime;
+  END IF;
+END $$;
+
+-- 0737 HQ school locations: one runtime entry point (add a location to an existing organization, HQ provisioning
+-- authority bound to the verified HQ principal); the 0729 demo loader, replaced to vary by location, stays migration-owner only.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.add_school_location_from_hq_human(text,uuid,uuid,jsonb,text,uuid,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0737 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.add_school_location_from_hq_human(text,uuid,uuid,jsonb,text,uuid,uuid)','hon.school_demo_data_write(uuid,uuid,uuid,uuid,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.add_school_location_from_hq_human(text,uuid,uuid,jsonb,text,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;
+
+-- 0738 personal checkout links: three runtime entry points plus the 0627 orders read; two private forced-RLS tables;
 -- the token, fill and live helpers stay private.
 DO $$ DECLARE r text; f text; t text; BEGIN
-  IF to_regclass('hon.school_checkout_contact_links') IS NULL THEN RAISE EXCEPTION 'Apply migration 0739 first'; END IF;
+  IF to_regclass('hon.school_checkout_contact_links') IS NULL THEN RAISE EXCEPTION 'Apply migration 0738 first'; END IF;
   FOREACH t IN ARRAY ARRAY['school_checkout_contact_links','public_checkout_order_contacts'] LOOP
     EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM PUBLIC', t);
     FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
