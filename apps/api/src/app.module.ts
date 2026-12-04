@@ -206,6 +206,8 @@ import { SchoolSocialInboxController } from './marketing/social/school-social-in
 import { SchoolSocialInboxService } from './marketing/social/school-social-inbox.service.js';
 import { SchoolReviewsController } from './marketing/social/school-reviews.controller.js';
 import { SchoolReviewsService } from './marketing/social/school-reviews.service.js';
+import { SchoolReviewRequestsController } from './marketing/social/school-review-requests.controller.js';
+import { SchoolReviewRequestsService } from './marketing/social/school-review-requests.service.js';
 import { SchoolSocialAdsController } from './marketing/social/school-social-ads.controller.js';
 import { SchoolSocialAdsService } from './marketing/social/school-social-ads.service.js';
 import { SocialPostDispatcher } from './marketing/social/social-post-dispatcher.js';
@@ -775,6 +777,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolSocialPostsController,
     SchoolSocialInboxController,
     SchoolReviewsController,
+    SchoolReviewRequestsController,
     SchoolSocialAdsController,
     TuitionPaymentController,
     SimpleInvoiceController,
@@ -1137,6 +1140,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolSocialPostsService,
     SchoolSocialInboxService,
     SchoolReviewsService,
+    SchoolReviewRequestsService,
     SchoolSocialAdsService,
     SocialPostDispatcher,
     ClassSeriesService,

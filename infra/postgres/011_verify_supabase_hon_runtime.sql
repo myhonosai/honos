@@ -8430,3 +8430,45 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
   END IF;
 END $$;
 -- End Google reviews exact verification.
+
+-- Google review requests exact verification (0739): the two private forced-RLS tables with their guard triggers, the
+-- REVIEW_REQUEST message origin and social command operations, every private helper and the four runtime entry points.
+DO $$ DECLARE f record; safe boolean; t text; BEGIN
+  FOR f IN SELECT * FROM (VALUES
+('hon.guard_school_review_requests()',true,false,'search_path=pg_catalog, hon','436946d5326f5856b4d6cdcca060952ce7afe0c364a7c53a41f89d4031627262'),
+('hon.read_school_review_requests(text)',true,true,'search_path=pg_catalog, hon','fb51fbb3f4ab1c6a317a1925f96d6603ab33ada28d18c01608ee29226d35d5ca'),
+('hon.review_request_channel(uuid,text)',true,false,'search_path=pg_catalog, hon','4e63daf8ed2ab18c403c675656dacb8ea4cd0230e051823a44f2d8fa2d5f69d7'),
+('hon.review_request_link_ok(text)',false,false,'search_path=pg_catalog, hon','689bf77fd7a34c4eb8e6eadb326d69ee008e2e1a82d672815b27246fc67f160e'),
+('hon.review_request_person_name(text,text)',false,false,'search_path=pg_catalog, hon','c3a7afbaa54c3adbe61c85e04cb0db1cc06accb670eb8efecefb446097db995a'),
+('hon.review_request_ready(uuid,uuid,boolean,integer)',false,false,'search_path=pg_catalog, hon','ada7b17a05aea202f97da8f6f94847632b754a60435c7c418fc53d30d6bef0a5'),
+('hon.review_request_recipient(uuid,uuid,uuid)',false,false,'search_path=pg_catalog, hon','d0817ef7de550eeaeee3e9a1987288db2f5a1ba8595150eacb25466f637d4a2a'),
+('hon.review_request_text_ok(text,integer)',false,false,'search_path=pg_catalog, hon','a21a10e8ef48fc15c16a8d2280f955aae86fcfc609a64fdb488221cac5e14f64'),
+('hon.save_school_review_request_settings(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','e87aeb8895f68e39f6e23be47a8b477e7e8419a2dfde8d952dc137b5783ecc91'),
+('hon.school_review_request_settings_json(uuid,uuid)',false,false,'search_path=pg_catalog, hon','823e1b633e43c93e1ccf0356005522ab4b27d582eb9d2b287cbb514d405fd40a'),
+('hon.send_school_review_requests(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','bc5b9ba11d445421188fd9680b7532ccdd960632dc099347a5214537e6c0970c'),
+('hon.skip_school_review_request(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','76de140489c559a22451e4864c614d2d944153e2c61724b16e58b66e4ee19495'))
+ e(signature,definer,runtime_allowed,config,body_hash) LOOP
+    SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
+      AND (NOT f.definer OR owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
+      AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR NOT f.runtime_allowed OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure;
+    IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe review request function: %',f.signature; END IF;
+  END LOOP;
+  FOREACH t IN ARRAY ARRAY['school_review_request_settings','school_review_requests'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=('hon.'||t)::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid=('hon.'||t)::regclass AND a.grantee<>c.relowner)
+      OR (SELECT count(*) FROM pg_trigger g WHERE g.tgrelid=('hon.'||t)::regclass AND NOT g.tgisinternal AND g.tgenabled='O'
+        AND g.tgfoid='hon.guard_school_review_requests()'::regprocedure)<>2 THEN
+      RAISE EXCEPTION 'Unsafe review request table: %',t; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='hon.communication_messages'::regclass AND conname='communication_messages_origin_kind_check'
+      AND convalidated AND pg_get_constraintdef(oid) LIKE '%REVIEW_REQUEST%')
+    OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='hon.school_social_commands'::regclass AND conname='school_social_commands_operation_check'
+      AND convalidated AND pg_get_constraintdef(oid) LIKE '%REVIEW_REQUEST_SEND%') THEN
+    RAISE EXCEPTION 'Review request origin or command operation missing';
+  END IF;
+END $$;
+-- End Google review requests exact verification.
