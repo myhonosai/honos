@@ -11,7 +11,7 @@ BEGIN;
 --       month, each with its minutes a UTC month (hon.agent_live_limits addonMinutes), or PAY_AS_YOU_GO (David 21:25Z:
 --       "Add pay as you go"): billed per minute used, with a 1,000-minute monthly safety cap. Prices (David's cards
 --       2026-12-04): $20 = 200, $50 = 500, $100 = 1,000 minutes a month; pay as you go 10 cents a minute. HQ owners set it per school
---       (hon.command_school_live_call_addon, versioned, append-only command log) until live payments exist. No add-on,
+--       (hon.command_school_live_voice_addon, versioned, append-only command log) until live payments exist. No add-on,
 --       no live call. A call lasts at most 10 minutes, a person talks at most 30 minutes a UTC day, at most 2 calls run
 --       at once per school, and a call's length is cut to what is left of the person's day and the school's add-on month.
 --   L4  Spend: the add-on pays for the minutes, so a call never uses customer credits. Internally it holds 1 unit per
@@ -47,7 +47,7 @@ CREATE FUNCTION hon.agent_live_max_cost(p_seconds integer) RETURNS bigint LANGUA
 $$;
 
 -- ---- L3: the paid add-on per school, set by an HQ owner ----
-CREATE TABLE hon.school_live_call_addons (
+CREATE TABLE hon.school_live_voice_addons (
   school_id uuid PRIMARY KEY,
   organization_id uuid NOT NULL,
   plan text NOT NULL CHECK (plan IN ('OFF','LIVE_20','LIVE_50','LIVE_100','PAY_AS_YOU_GO')),
@@ -58,7 +58,7 @@ CREATE TABLE hon.school_live_call_addons (
   FOREIGN KEY (school_id, organization_id) REFERENCES hon.schools(id, organization_id) ON DELETE RESTRICT
 );
 -- Append-only command log: who, when, which school, from which plan to which, why; also the idempotency record.
-CREATE TABLE hon.school_live_call_addon_commands (
+CREATE TABLE hon.school_live_voice_addon_commands (
   command_key uuid PRIMARY KEY,
   fingerprint text NOT NULL CHECK (fingerprint ~ '^[0-9a-f]{64}$'),
   actor_principal_id uuid NOT NULL REFERENCES hon.principals(id) ON DELETE RESTRICT,
@@ -72,28 +72,28 @@ CREATE TABLE hon.school_live_call_addon_commands (
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   FOREIGN KEY (school_id, organization_id) REFERENCES hon.schools(id, organization_id) ON DELETE RESTRICT
 );
-CREATE FUNCTION hon.guard_live_call_addon_commands() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
-BEGIN RAISE EXCEPTION 'LIVE_CALL_ADDON_COMMAND_IMMUTABLE' USING ERRCODE='55000'; END $$;
-CREATE TRIGGER school_live_call_addon_commands_immutable BEFORE UPDATE OR DELETE ON hon.school_live_call_addon_commands
-  FOR EACH ROW EXECUTE FUNCTION hon.guard_live_call_addon_commands();
-CREATE TRIGGER school_live_call_addon_commands_no_truncate BEFORE TRUNCATE ON hon.school_live_call_addon_commands
-  FOR EACH STATEMENT EXECUTE FUNCTION hon.guard_live_call_addon_commands();
-CREATE FUNCTION hon.guard_live_call_addons() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+CREATE FUNCTION hon.guard_live_voice_addon_commands() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
+BEGIN RAISE EXCEPTION 'LIVE_VOICE_ADDON_COMMAND_IMMUTABLE' USING ERRCODE='55000'; END $$;
+CREATE TRIGGER school_live_voice_addon_commands_immutable BEFORE UPDATE OR DELETE ON hon.school_live_voice_addon_commands
+  FOR EACH ROW EXECUTE FUNCTION hon.guard_live_voice_addon_commands();
+CREATE TRIGGER school_live_voice_addon_commands_no_truncate BEFORE TRUNCATE ON hon.school_live_voice_addon_commands
+  FOR EACH STATEMENT EXECUTE FUNCTION hon.guard_live_voice_addon_commands();
+CREATE FUNCTION hon.guard_live_voice_addons() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog AS $$
 BEGIN
   IF TG_OP <> 'UPDATE' OR NEW.school_id <> OLD.school_id OR NEW.organization_id <> OLD.organization_id OR NEW.version <> OLD.version + 1 THEN
-    RAISE EXCEPTION 'LIVE_CALL_ADDON_IMMUTABLE' USING ERRCODE='55000';
+    RAISE EXCEPTION 'LIVE_VOICE_ADDON_IMMUTABLE' USING ERRCODE='55000';
   END IF;
   RETURN NEW;
 END $$;
-CREATE TRIGGER school_live_call_addons_guard BEFORE UPDATE OR DELETE ON hon.school_live_call_addons FOR EACH ROW EXECUTE FUNCTION hon.guard_live_call_addons();
-CREATE TRIGGER school_live_call_addons_no_truncate BEFORE TRUNCATE ON hon.school_live_call_addons FOR EACH STATEMENT EXECUTE FUNCTION hon.guard_live_call_addons();
-ALTER TABLE hon.school_live_call_addons ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.school_live_call_addons FORCE ROW LEVEL SECURITY;
-ALTER TABLE hon.school_live_call_addon_commands ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.school_live_call_addon_commands FORCE ROW LEVEL SECURITY;
+CREATE TRIGGER school_live_voice_addons_guard BEFORE UPDATE OR DELETE ON hon.school_live_voice_addons FOR EACH ROW EXECUTE FUNCTION hon.guard_live_voice_addons();
+CREATE TRIGGER school_live_voice_addons_no_truncate BEFORE TRUNCATE ON hon.school_live_voice_addons FOR EACH STATEMENT EXECUTE FUNCTION hon.guard_live_voice_addons();
+ALTER TABLE hon.school_live_voice_addons ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.school_live_voice_addons FORCE ROW LEVEL SECURITY;
+ALTER TABLE hon.school_live_voice_addon_commands ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.school_live_voice_addon_commands FORCE ROW LEVEL SECURITY;
 
 -- The school's add-on seconds a UTC month; 0 without an add-on.
 CREATE FUNCTION hon.agent_live_addon_seconds(p_school uuid) RETURNS integer
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
-  SELECT coalesce((SELECT (hon.agent_live_limits()->'addonMinutes'->>a.plan)::integer * 60 FROM hon.school_live_call_addons a
+  SELECT coalesce((SELECT (hon.agent_live_limits()->'addonMinutes'->>a.plan)::integer * 60 FROM hon.school_live_voice_addons a
     WHERE a.school_id = p_school AND a.plan <> 'OFF'), 0)
 $$;
 
@@ -316,8 +316,8 @@ BEGIN
 END $$;
 
 -- One more token window for a call in progress: only for the caller's own open call, only in the last 30 seconds of the
--- current window (never after it closed), never past the call's length, and only while the person still holds the agent
--- and the school still has its add-on. The API makes the next Google token only after this succeeds.
+-- current window (never after it closed), never past the call's length, and only while the person still holds the agent,
+-- the school still has its add-on and no spend hold applies. The API makes the next Google token only after this succeeds.
 CREATE FUNCTION hon.extend_agent_live_session(p_subject text, p_session uuid) RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 DECLARE actor uuid := hon.ai_evidence_actor(p_subject); c hon.agent_live_sessions%ROWTYPE; lim jsonb := hon.agent_live_limits();
@@ -336,6 +336,10 @@ BEGIN
   END IF;
   IF hon.agent_live_actor(p_subject, c.agent_key) IS DISTINCT FROM actor OR hon.agent_live_addon_seconds(c.school_id) = 0 THEN
     RAISE EXCEPTION 'AGENT_LIVE_FORBIDDEN' USING ERRCODE = '42501';
+  END IF;
+  -- An HQ pause (or a school or organization spend hold) stops new windows, as it stops new calls (review P3).
+  IF hon.ai_spend_allowed(c.organization_id, c.school_id, clock_timestamp(), 'AGENT_INFERENCE') IS NOT NULL THEN
+    RAISE EXCEPTION 'AGENT_LIVE_UNAVAILABLE' USING ERRCODE = '55000';
   END IF;
   granted := least(c.max_seconds, c.granted_seconds + (lim->>'tokenWindowSeconds')::integer);
   UPDATE hon.agent_live_sessions SET granted_seconds = granted, updated_at = clock_timestamp() WHERE id = c.id;
@@ -758,10 +762,10 @@ BEGIN
   RETURN result;
 END $$;
 -- ---- L3: HQ sets a school's live call add-on (owners only), and reads every school that has one ----
-CREATE FUNCTION hon.command_school_live_call_addon(p_subject text, p_input jsonb, p_key uuid) RETURNS jsonb
+CREATE FUNCTION hon.command_school_live_voice_addon(p_subject text, p_input jsonb, p_key uuid) RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 DECLARE actor uuid; v_school uuid; v_org uuid; v_plan text; v_reason text; v_expected integer; fp text; at timestamptz;
-  m hon.school_live_call_addons%ROWTYPE; cmd hon.school_live_call_addon_commands%ROWTYPE; cur integer; prior text;
+  m hon.school_live_voice_addons%ROWTYPE; cmd hon.school_live_voice_addon_commands%ROWTYPE; cur integer; prior text;
 BEGIN
   actor := hon.require_saas_hq_actor(p_subject, true);
   IF p_key IS NULL OR p_input IS NULL OR jsonb_typeof(p_input) <> 'object'
@@ -781,24 +785,24 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended('live-call.addon.key:' || p_key::text, 0));
   PERFORM pg_advisory_xact_lock(hashtextextended('agent.live.school:' || v_school::text, 0));
   IF hon.require_saas_hq_actor(p_subject, true) IS DISTINCT FROM actor THEN RAISE EXCEPTION 'SAAS_FORBIDDEN' USING ERRCODE='42501'; END IF;
-  SELECT * INTO cmd FROM hon.school_live_call_addon_commands WHERE command_key = p_key;
+  SELECT * INTO cmd FROM hon.school_live_voice_addon_commands WHERE command_key = p_key;
   IF FOUND THEN
     IF cmd.fingerprint <> fp THEN RAISE EXCEPTION 'SAAS_KEY_REUSED' USING ERRCODE='23505'; END IF;
     RETURN jsonb_build_object('schoolId',cmd.school_id,'organizationId',cmd.organization_id,'plan',cmd.plan,'version',cmd.resulting_version,'replayed',true);
   END IF;
-  SELECT * INTO m FROM hon.school_live_call_addons WHERE school_id = v_school FOR UPDATE;
+  SELECT * INTO m FROM hon.school_live_voice_addons WHERE school_id = v_school FOR UPDATE;
   cur := CASE WHEN FOUND THEN m.version ELSE 0 END; prior := coalesce(m.plan, 'OFF');
   IF cur <> v_expected THEN RAISE EXCEPTION 'SAAS_VERSION_CONFLICT' USING ERRCODE='40001'; END IF;
-  IF v_plan = prior THEN RAISE EXCEPTION 'LIVE_CALL_ADDON_UNCHANGED' USING ERRCODE='23514'; END IF;
+  IF v_plan = prior THEN RAISE EXCEPTION 'LIVE_VOICE_ADDON_UNCHANGED' USING ERRCODE='23514'; END IF;
   at := clock_timestamp();
   IF cur = 0 THEN
-    INSERT INTO hon.school_live_call_addons(school_id, organization_id, plan, reason, version, updated_by_principal_id, updated_at)
+    INSERT INTO hon.school_live_voice_addons(school_id, organization_id, plan, reason, version, updated_by_principal_id, updated_at)
       VALUES (v_school, v_org, v_plan, v_reason, 1, actor, at);
   ELSE
-    UPDATE hon.school_live_call_addons SET plan = v_plan, reason = v_reason, version = version + 1, updated_by_principal_id = actor, updated_at = at
+    UPDATE hon.school_live_voice_addons SET plan = v_plan, reason = v_reason, version = version + 1, updated_by_principal_id = actor, updated_at = at
       WHERE school_id = v_school;
   END IF;
-  INSERT INTO hon.school_live_call_addon_commands(command_key, fingerprint, actor_principal_id, school_id, organization_id,
+  INSERT INTO hon.school_live_voice_addon_commands(command_key, fingerprint, actor_principal_id, school_id, organization_id,
       prior_plan, plan, reason, prior_version, resulting_version, created_at)
     VALUES (p_key, fp, actor, v_school, v_org, prior, v_plan, v_reason, cur, cur + 1, at);
   RETURN jsonb_build_object('schoolId',v_school,'organizationId',v_org,'plan',v_plan,'version',cur + 1,'replayed',false);
@@ -806,7 +810,7 @@ END $$;
 
 -- HQ read (owner and billing operators): every school with an add-on row (at most 500), its plan, minutes and minutes used
 -- this UTC month (finished calls count what they used, open or unknown calls their whole length).
-CREATE FUNCTION hon.read_school_live_call_addons_from_hq(p_subject text) RETURNS jsonb
+CREATE FUNCTION hon.read_school_live_voice_addons_from_hq(p_subject text) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 DECLARE actor uuid := hon.require_saas_hq_actor(p_subject, false); at timestamptz := clock_timestamp(); result jsonb;
   month_start timestamptz := date_trunc('month', clock_timestamp() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC';
@@ -817,7 +821,7 @@ BEGIN
           'usedSeconds',(SELECT coalesce(sum(hon.agent_live_counted_seconds(c.status, c.used_seconds, c.max_seconds)),0)::integer
              FROM hon.agent_live_sessions c WHERE c.school_id = a.school_id AND c.created_at >= month_start),
           'version',a.version,'reason',a.reason,'updatedAt',hon.saas_ts(a.updated_at)) AS v
-        FROM hon.school_live_call_addons a JOIN hon.schools s ON s.id = a.school_id AND s.organization_id = a.organization_id
+        FROM hon.school_live_voice_addons a JOIN hon.schools s ON s.id = a.school_id AND s.organization_id = a.organization_id
        ORDER BY s.name, a.school_id LIMIT 500) z), '[]'::jsonb),
     'plans', hon.agent_live_limits()->'addonMinutes', 'pricesUsdCents', hon.agent_live_limits()->'addonPriceUsdCents',
     'payAsYouGoUsdCentsPerMinute', hon.agent_live_limits()->'payAsYouGoUsdCentsPerMinute', 'asOf', hon.saas_ts(at));
@@ -831,19 +835,19 @@ DO $$ DECLARE r text; f text; BEGIN
       'hon.agent_live_counted_seconds(text,integer,integer)','hon.agent_live_record(uuid,integer,text)','hon.agent_live_settle_expired(uuid)',
       'hon.read_agent_live_status(text,text,boolean)','hon.begin_agent_live_session(text,text,text,boolean)',
       'hon.fail_agent_live_session(text,uuid,text,text)','hon.end_agent_live_session(text,uuid,integer)',
-      'hon.extend_agent_live_session(text,uuid)','hon.guard_live_call_addon_commands()','hon.guard_live_call_addons()','hon.agent_live_addon_seconds(uuid)',
-      'hon.command_school_live_call_addon(text,jsonb,uuid)','hon.read_school_live_call_addons_from_hq(text)'] LOOP
+      'hon.extend_agent_live_session(text,uuid)','hon.guard_live_voice_addon_commands()','hon.guard_live_voice_addons()','hon.agent_live_addon_seconds(uuid)',
+      'hon.command_school_live_voice_addon(text,jsonb,uuid)','hon.read_school_live_voice_addons_from_hq(text)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
     FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
   END LOOP;
-  REVOKE ALL ON TABLE hon.agent_live_sessions, hon.school_live_call_addons, hon.school_live_call_addon_commands FROM PUBLIC;
+  REVOKE ALL ON TABLE hon.agent_live_sessions, hon.school_live_voice_addons, hon.school_live_voice_addon_commands FROM PUBLIC;
   FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
-    EXECUTE format('REVOKE ALL ON TABLE hon.agent_live_sessions, hon.school_live_call_addons, hon.school_live_call_addon_commands FROM %I',r);
+    EXECUTE format('REVOKE ALL ON TABLE hon.agent_live_sessions, hon.school_live_voice_addons, hon.school_live_voice_addon_commands FROM %I',r);
   END LOOP;
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
     GRANT EXECUTE ON FUNCTION hon.read_agent_live_status(text,text,boolean), hon.begin_agent_live_session(text,text,text,boolean),
       hon.fail_agent_live_session(text,uuid,text,text), hon.end_agent_live_session(text,uuid,integer), hon.extend_agent_live_session(text,uuid),
-      hon.command_school_live_call_addon(text,jsonb,uuid), hon.read_school_live_call_addons_from_hq(text) TO hon_runtime;
+      hon.command_school_live_voice_addon(text,jsonb,uuid), hon.read_school_live_voice_addons_from_hq(text) TO hon_runtime;
   END IF;
 END $$;
 

@@ -39,8 +39,8 @@ not included (children's data; can be a later owner decision). HQ HON can follow
 ## Paid add-on and limits (David, 2026-12-04)
 
 Live calls are a paid add-on per school, not part of the included AI team. Without an add-on a school gets the free talking
-flow only. Until live payments exist, an HQ owner sets the add-on per school (`hon.command_school_live_call_addon`, versioned,
-append-only command log) and HQ reads plans and minutes used (`hon.read_school_live_call_addons_from_hq`).
+flow only. Until live payments exist, an HQ owner sets the add-on per school (`hon.command_school_live_voice_addon`, versioned,
+append-only command log) and HQ reads plans and minutes used (`hon.read_school_live_voice_addons_from_hq`).
 
 | Plan | Price | Minutes a UTC month |
 | --- | --- | --- |

@@ -40,7 +40,7 @@ const status = (p, agent, ready = true) => run(p, 'SELECT hon.read_agent_live_st
 const begin = (p, agent, key = K(), ready = true) => run(p, 'SELECT hon.begin_agent_live_session($1,$2,$3,$4) d', [p.subject, agent, key, ready]);
 const end = (p, id, seconds) => run(p, 'SELECT hon.end_agent_live_session($1,$2,$3) d', [p.subject, id, seconds]);
 const fail = (p, id, outcome, reason) => run(p, 'SELECT hon.fail_agent_live_session($1,$2,$3,$4) d', [p.subject, id, outcome, reason]);
-const addon = async (hq, o, plan, expectedVersion, key = K()) => (await runtime.query('SELECT hon.command_school_live_call_addon($1,$2::jsonb,$3) d',
+const addon = async (hq, o, plan, expectedVersion, key = K()) => (await runtime.query('SELECT hon.command_school_live_voice_addon($1,$2::jsonb,$3) d',
   [hq.subject, JSON.stringify({ schoolId: o.school, plan, reason: 'Synthetic add-on for the AL1 proof.', expectedVersion }), key])).rows[0].d;
 const refused = async (promise, pattern, label) => { const r = await settle(promise); assert.ok(r.error, `${label}: expected ${pattern}`); assert.match(r.error.message, pattern, label); };
 const call = (id) => row('SELECT * FROM hon.agent_live_sessions WHERE id=$1', [id]);
@@ -103,18 +103,18 @@ try {
   assert.equal((await addon(HQ, A, 'LIVE_20', 0, k1)).replayed, true);
   await refused(addon(HQ, A, 'LIVE_50', 0, k1), /SAAS_KEY_REUSED/, 'key reused');
   await refused(addon(HQ, A, 'LIVE_50', 0), /SAAS_VERSION_CONFLICT/, 'stale version');
-  await refused(addon(HQ, A, 'LIVE_20', 1), /LIVE_CALL_ADDON_UNCHANGED/, 'same plan');
+  await refused(addon(HQ, A, 'LIVE_20', 1), /LIVE_VOICE_ADDON_UNCHANGED/, 'same plan');
   await refused(addon(HQ, A, 'LIVE_500', 1), /INVALID_SAAS_INPUT/, 'unknown plan');
   assert.equal((await addon(HQ, A, 'OFF', 1)).version, 2);
   assert.deepEqual(await status(A, 'hon'), { live: false, reason: 'ADDON_REQUIRED', callSeconds: 0 });
   assert.equal((await addon(HQ, A, 'LIVE_100', 2)).plan, 'LIVE_100');
   for (const o of [B]) await addon(HQ, o, 'PAY_AS_YOU_GO', 0);
   await addon(HQ, CORE, 'LIVE_20', 0);
-  const log = await row('SELECT count(*) n FROM hon.school_live_call_addon_commands WHERE school_id=$1', [A.school]);
+  const log = await row('SELECT count(*) n FROM hon.school_live_voice_addon_commands WHERE school_id=$1', [A.school]);
   assert.equal(Number(log.n), 3);
-  await refused(admin.query("UPDATE hon.school_live_call_addon_commands SET reason='changed history' WHERE school_id=$1", [A.school]), /LIVE_CALL_ADDON_COMMAND_IMMUTABLE/, 'log is append-only');
-  await refused(admin.query('DELETE FROM hon.school_live_call_addons WHERE school_id=$1', [A.school]), /LIVE_CALL_ADDON_IMMUTABLE/, 'no delete');
-  const hqRead = (await runtime.query('SELECT hon.read_school_live_call_addons_from_hq($1) d', [HQ.subject])).rows[0].d;
+  await refused(admin.query("UPDATE hon.school_live_voice_addon_commands SET reason='changed history' WHERE school_id=$1", [A.school]), /LIVE_VOICE_ADDON_COMMAND_IMMUTABLE/, 'log is append-only');
+  await refused(admin.query('DELETE FROM hon.school_live_voice_addons WHERE school_id=$1', [A.school]), /LIVE_VOICE_ADDON_IMMUTABLE/, 'no delete');
+  const hqRead = (await runtime.query('SELECT hon.read_school_live_voice_addons_from_hq($1) d', [HQ.subject])).rows[0].d;
   const aRow = hqRead.schools.find((x) => x.schoolId === A.school);
   assert.equal(aRow.plan, 'LIVE_100'); assert.equal(aRow.monthlyMinutes, 1000); assert.equal(aRow.usedSeconds, 0); assert.equal(aRow.version, 3);
   assert.deepEqual(hqRead.plans, { LIVE_20: 200, LIVE_50: 500, LIVE_100: 1000, PAY_AS_YOU_GO: 1000 });
@@ -231,9 +231,12 @@ try {
   await addon(HQ, S, 'OFF', 1);
   await refused(extend(S, w4.sessionId), /AGENT_LIVE_FORBIDDEN/, 'add-on turned off');
   await addon(HQ, S, 'LIVE_20', 2);
+  await admin.query("INSERT INTO hon.ai_school_cost_limits(school_id,organization_id,ceiling_micros,paused,reason,version,updated_by_principal_id) VALUES($1,$2,1000000000,true,'AL1 synthetic HQ pause.',1,$3)", [S.school, S.id, S.principal]);
+  await refused(extend(S, w4.sessionId), /AGENT_LIVE_UNAVAILABLE/, 'HQ pause stops new windows');
+  await admin.query("UPDATE hon.ai_school_cost_limits SET paused=false, version=2 WHERE school_id=$1", [S.school]);
   for (let g = 60; g < w4.maxSeconds; g += 60) { assert.equal((await extend(S, w4.sessionId)).grantedSeconds, Math.min(w4.maxSeconds, g + 60)); await age(w4.sessionId, 60); }
   await refused(extend(S, w4.sessionId), /AGENT_LIVE_CALL_LIMIT|AGENT_LIVE_CALL_OVER/, 'never past the call');
-  pass('token windows: early hang-up pays the issued window; renew only near the end, never after or past the call; add-on re-checked');
+  pass('token windows: early hang-up pays the issued window; renew only near the end, never after or past the call; add-on and HQ pause re-checked');
 
   // 5. HQ: an open call is in the queue as AGENT_LIVE, usage is attributed, HQ resolves it per started minute.
   const lost = await begin(B, 'hon');

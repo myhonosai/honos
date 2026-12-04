@@ -8536,9 +8536,9 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
   FOR f IN SELECT * FROM (VALUES
 ('hon.agent_live_limits()',false,false,'search_path=pg_catalog','32d30995f932dd257e56bdec7528af1f6d66d5670227e6eadd20326ce230b23a'),
 ('hon.agent_live_max_cost(integer)',false,false,'search_path=pg_catalog, hon','46e2a7c90b225f7a591cc768dbe64808cb04e97d48743c4f55ab901f8b70ac12'),
-('hon.guard_live_call_addon_commands()',false,false,'search_path=pg_catalog','a871dd41cf882af9b1a9d7cbd8ec0e9a147b76f4a7b44ef491473d8f0f2c2497'),
-('hon.guard_live_call_addons()',false,false,'search_path=pg_catalog','7fe2c66026334cdf24b3da5888f2f6725c3089862cf0eb6af9e978d7f7a79ebd'),
-('hon.agent_live_addon_seconds(uuid)',true,false,'search_path=pg_catalog, hon','55444c09b8c0eb819c479e4725837851894ecd849b7c6121eff424c56da67b86'),
+('hon.guard_live_voice_addon_commands()',false,false,'search_path=pg_catalog','b17397907e9a57939abcffefdc074fe2f1745306a8f5082d687b4ac60a0412e4'),
+('hon.guard_live_voice_addons()',false,false,'search_path=pg_catalog','0c48cad9026e91bf6a03b455993702aa2cdafbe18f8ca64c6568879f5dbcb017'),
+('hon.agent_live_addon_seconds(uuid)',true,false,'search_path=pg_catalog, hon','5f5d72d66af0b8b40e53cc794b7cd63e67ec7b243ff60bf4a9b9bb220599eecd'),
 ('hon.agent_live_actor(text,text)',true,false,'search_path=pg_catalog, hon','972e73b0c8d9259f9c343e74ae9b40608450244f71616838c3d6eef4a0668f7e'),
 ('hon.agent_live_counted_seconds(text,integer,integer)',false,false,'search_path=pg_catalog','f8ecddc68f5f238f16d3568bcadeda03120641eafcc60edb6e32402ea5f3732c'),
 ('hon.agent_live_record(uuid,integer,text)',true,false,'search_path=pg_catalog, hon','240be464648d385387e0f64d5d2a20cf036f3b05237b51ef44a82ee4984ac4a6'),
@@ -8547,9 +8547,9 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
 ('hon.begin_agent_live_session(text,text,text,boolean)',true,true,'search_path=pg_catalog, hon','365d7a967c6f429e42ecbd09c5c6f8e4103c307300d3de63554fadb325b4d29a'),
 ('hon.fail_agent_live_session(text,uuid,text,text)',true,true,'search_path=pg_catalog, hon','a03bdd82688adf26e65cca1083df31dbc1ade694b26024663f007317e88ef899'),
 ('hon.end_agent_live_session(text,uuid,integer)',true,true,'search_path=pg_catalog, hon','4e881952b24c1b5e0ccfb1196adc749f54314b323b6b6adf2fa632d06f920680'),
-('hon.extend_agent_live_session(text,uuid)',true,true,'search_path=pg_catalog, hon','b224b32b81c18e672db4706efb7eab7329d994233aaeb89862ed9a2d22360fb3'),
-('hon.command_school_live_call_addon(text,jsonb,uuid)',true,true,'search_path=pg_catalog, hon','989f33cd36a8c60817247dd216d4314636da6f095ed2b15ef27067e64c8424c6'),
-('hon.read_school_live_call_addons_from_hq(text)',true,true,'search_path=pg_catalog, hon','6266766c373ff3f0ef62944ad5b8ca8b83cfcdacc689052959ac6766f2e2e966'))
+('hon.extend_agent_live_session(text,uuid)',true,true,'search_path=pg_catalog, hon','7426da19ca2e834918240d5021728c2c608c2f246569b5eba9e5abb3608ae685'),
+('hon.command_school_live_voice_addon(text,jsonb,uuid)',true,true,'search_path=pg_catalog, hon','7d066609c78b2343f239139de67251e5b51ee7acc93ca5b14dcb181a986329f6'),
+('hon.read_school_live_voice_addons_from_hq(text)',true,true,'search_path=pg_catalog, hon','7f4807614c3f3edd675903dcae08ec46570a7c0ce71b6d779c91a85c53aef927'))
  e(signature,definer,runtime_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
       AND (NOT f.definer OR owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
@@ -8577,12 +8577,12 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
     RAISE EXCEPTION 'Gemini Live call S4 triggers missing';
   END IF;
   -- The paid add-on per school and its append-only command log: forced RLS, no grant to anyone, guard triggers on.
-  FOREACH t IN ARRAY ARRAY['school_live_call_addons','school_live_call_addon_commands'] LOOP
+  FOREACH t IN ARRAY ARRAY['school_live_voice_addons','school_live_voice_addon_commands'] LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=('hon.'||t)::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
       OR EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid=('hon.'||t)::regclass)
       OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid=('hon.'||t)::regclass AND a.grantee<>c.relowner)
       OR (SELECT count(*) FROM pg_trigger g WHERE g.tgrelid=('hon.'||t)::regclass AND NOT g.tgisinternal AND g.tgenabled='O'
-        AND g.tgfoid IN ('hon.guard_live_call_addons()'::regprocedure,'hon.guard_live_call_addon_commands()'::regprocedure))<>2 THEN
+        AND g.tgfoid IN ('hon.guard_live_voice_addons()'::regprocedure,'hon.guard_live_voice_addon_commands()'::regprocedure))<>2 THEN
       RAISE EXCEPTION 'Unsafe live call add-on table: %',t; END IF;
   END LOOP;
 END $$;
