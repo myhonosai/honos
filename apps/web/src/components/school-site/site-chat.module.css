@@ -11,7 +11,7 @@
    site's palette and font variables from its wrapper. */
 .chat { position: fixed; right: 18px; bottom: 18px; z-index: 40; display: grid; justify-items: end; gap: 12px;
   font-family: var(--site-font, system-ui, sans-serif); color: var(--site-text, #111); }
-@media (max-width: 700px) { .chat { right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); } }
+@media (max-width: 860px) { .chat { right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); } }
 
 .bubble { position: relative; display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; border: 0; cursor: pointer;
   background: var(--site-primary, #1f3a8a); color: var(--site-on-primary, #fff);
