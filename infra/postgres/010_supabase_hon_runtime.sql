@@ -6448,7 +6448,7 @@ DO $$ DECLARE r text; f regprocedure; t text; BEGIN
   END IF;
 END $$;
 
--- 0742 Gemini Live calls: three private tables (calls, the paid add-on per school, its command log), private helpers, four
+-- 0742 Gemini Live calls: three private tables (calls, the paid add-on per school, its command log), private helpers, five
 -- runtime call entry points and two HQ add-on entry points. The runtime gets no table privilege; the shared S4 functions
 -- it re-creates keep the grants set in their own sections above.
 DO $$ DECLARE r text; f text; BEGIN
@@ -6457,7 +6457,7 @@ DO $$ DECLARE r text; f text; BEGIN
       'hon.agent_live_counted_seconds(text,integer,integer)','hon.agent_live_record(uuid,integer,text)','hon.agent_live_settle_expired(uuid)',
       'hon.read_agent_live_status(text,text,boolean)','hon.begin_agent_live_session(text,text,text,boolean)',
       'hon.fail_agent_live_session(text,uuid,text,text)','hon.end_agent_live_session(text,uuid,integer)',
-      'hon.guard_live_call_addon_commands()','hon.guard_live_call_addons()','hon.agent_live_addon_seconds(uuid)',
+      'hon.extend_agent_live_session(text,uuid)','hon.guard_live_call_addon_commands()','hon.guard_live_call_addons()','hon.agent_live_addon_seconds(uuid)',
       'hon.command_school_live_call_addon(text,jsonb,uuid)','hon.read_school_live_call_addons_from_hq(text)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
     FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
@@ -6468,7 +6468,7 @@ DO $$ DECLARE r text; f text; BEGIN
   END LOOP;
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
     GRANT EXECUTE ON FUNCTION hon.read_agent_live_status(text,text,boolean), hon.begin_agent_live_session(text,text,text,boolean),
-      hon.fail_agent_live_session(text,uuid,text,text), hon.end_agent_live_session(text,uuid,integer),
+      hon.fail_agent_live_session(text,uuid,text,text), hon.end_agent_live_session(text,uuid,integer), hon.extend_agent_live_session(text,uuid),
       hon.command_school_live_call_addon(text,jsonb,uuid), hon.read_school_live_call_addons_from_hq(text) TO hon_runtime;
   END IF;
 END $$;

@@ -17,7 +17,10 @@ BEGIN;
 --   L4  Spend: the add-on pays for the minutes, so a call never uses customer credits. Internally it holds 1 unit per
 --       started minute (the S4 reservation, so the organization ceiling, pauses and UNKNOWN recovery still apply), the
 --       whole call reserved under the organization budget lock before the browser gets a token, and settled to the
---       minutes used when the call ends. A call never ended is settled at its whole length once it must be over. The
+--       minutes used when the call ends. Google tokens are issued one 60-second window at a time (begin, then
+--       hon.extend_agent_live_session in the last 30 s of each window), and a call is never settled below the token
+--       time issued, so hanging up early cannot keep a token talking for free. A call never ended is settled at the
+--       token time issued once its last window has closed. The
 --       provider reports Live usage only to the browser, so the ledger records the per-minute maximum as the cost
 --       estimate for the minutes used; HQ reconciles with Google's bill.
 --   L5  The facts a call may talk about are read here, with the same readers and permissions as written answers.
@@ -34,7 +37,7 @@ CREATE FUNCTION hon.agent_live_limits() RETURNS jsonb LANGUAGE sql IMMUTABLE SET
   SELECT jsonb_build_object('maxCallSeconds',600,'dailySecondsPerPerson',1800,'concurrentPerSchool',2,
     'addonMinutes',jsonb_build_object('LIVE_20',200,'LIVE_50',500,'LIVE_100',1000,'PAY_AS_YOU_GO',1000),
     'addonPriceUsdCents',jsonb_build_object('LIVE_20',2000,'LIVE_50',5000,'LIVE_100',10000),'payAsYouGoUsdCentsPerMinute',10,
-    'creditsPerMinute',1,'maxProviderCostMicrounitsPerMinute',60000,'settleGraceSeconds',120,
+    'creditsPerMinute',1,'maxProviderCostMicrounitsPerMinute',60000,'settleGraceSeconds',120,'tokenWindowSeconds',60,'renewWithinSeconds',30,
     'providerId','GOOGLE_GEMINI','modelId','gemini-3.1-flash-live-preview',
     'voices',jsonb_build_object('hon','Kore','claire','Despina','alex','Orus','jordan','Iapetus','lena','Aoede'))
 $$;
@@ -102,6 +105,9 @@ CREATE TABLE hon.agent_live_sessions (
   status text NOT NULL CHECK (status IN ('SENDING', 'COMPLETED', 'FAILED', 'UNKNOWN')),
   reason text CHECK (reason IS NULL OR reason ~ '^[A-Z][A-Z0-9_]{1,63}$'),
   max_seconds integer NOT NULL CHECK (max_seconds BETWEEN 60 AND 600),
+  -- Seconds of Google token time issued so far (one 60-second window at begin, one more per renewal). A call is never
+  -- settled below this, so ending early cannot keep a token talking for free (review P2 on #763).
+  granted_seconds integer NOT NULL CHECK (granted_seconds BETWEEN 1 AND max_seconds),
   used_seconds integer CHECK (used_seconds IS NULL OR used_seconds BETWEEN 0 AND max_seconds),
   reserved_credits integer NOT NULL DEFAULT 0 CHECK (reserved_credits >= 0),
   held_at timestamptz,
@@ -146,7 +152,7 @@ LANGUAGE sql IMMUTABLE SET search_path=pg_catalog AS $$
   SELECT CASE WHEN p_status = 'COMPLETED' THEN coalesce(p_used, 0) WHEN p_status IN ('SENDING', 'UNKNOWN') THEN p_max ELSE 0 END
 $$;
 
--- One ledger row for one call (S4-a): minutes started, 5 credits each, cost estimated at the per-minute maximum.
+-- One ledger row for one call (S4-a): minutes started, creditsPerMinute (1 internal unit) each, cost estimated at the per-minute maximum.
 CREATE FUNCTION hon.agent_live_record(p_id uuid, p_seconds integer, p_reason text) RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 DECLARE c hon.agent_live_sessions%ROWTYPE; lim jsonb := hon.agent_live_limits(); minutes integer; uid uuid;
@@ -168,14 +174,14 @@ BEGIN
     'credits', minutes * (lim->>'creditsPerMinute')::integer);
 END $$;
 
--- A call that must be over by now (its length plus a grace) and was never ended is settled at its whole length.
+-- A call whose last token window closed (plus a grace) and was never ended is settled at the token time issued.
 CREATE FUNCTION hon.agent_live_settle_expired(p_org uuid) RETURNS integer
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 DECLARE r record; n integer := 0; grace interval := make_interval(secs => (hon.agent_live_limits()->>'settleGraceSeconds')::integer);
 BEGIN
-  FOR r IN SELECT id, max_seconds FROM hon.agent_live_sessions WHERE organization_id = p_org AND status = 'SENDING' AND usage_id IS NULL
-      AND held_at IS NOT NULL AND held_at + make_interval(secs => max_seconds) + grace < clock_timestamp() ORDER BY held_at, id FOR UPDATE SKIP LOCKED LOOP
-    PERFORM hon.agent_live_record(r.id, r.max_seconds, 'NOT_ENDED'); n := n + 1;
+  FOR r IN SELECT id, granted_seconds FROM hon.agent_live_sessions WHERE organization_id = p_org AND status = 'SENDING' AND usage_id IS NULL
+      AND held_at IS NOT NULL AND held_at + make_interval(secs => granted_seconds) + grace < clock_timestamp() ORDER BY held_at, id FOR UPDATE SKIP LOCKED LOOP
+    PERFORM hon.agent_live_record(r.id, r.granted_seconds, 'NOT_ENDED'); n := n + 1;
   END LOOP;
   RETURN n;
 END $$;
@@ -217,6 +223,8 @@ BEGIN
     RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE = '22023';
   END IF;
   actor := hon.ai_evidence_actor(p_subject);
+  -- The per-key lock comes before ai.budget:<org> (0194 asks the budget lock first) because nothing else ever takes this
+  -- key's lock while holding the budget lock: it only serializes replays of one key, so it cannot close a cycle.
   PERFORM pg_advisory_xact_lock(hashtextextended('agent.live:' || actor::text || ':' || p_key, 0));
   SELECT * INTO c FROM hon.agent_live_sessions WHERE requested_by = actor AND idempotency_key = p_key;
   IF FOUND THEN
@@ -259,16 +267,17 @@ BEGIN
   END;
   -- Authority again after every lock and read of the command, before anything is reserved.
   IF hon.agent_live_actor(p_subject, p_agent) IS DISTINCT FROM actor THEN RAISE EXCEPTION 'AGENT_LIVE_FORBIDDEN' USING ERRCODE = '42501'; END IF;
-  INSERT INTO hon.agent_live_sessions (organization_id, school_id, agent_key, requested_by, idempotency_key, status, max_seconds, reserved_credits)
-    VALUES (org, school, p_agent, actor, p_key, 'SENDING', secs, credits)
+  INSERT INTO hon.agent_live_sessions (organization_id, school_id, agent_key, requested_by, idempotency_key, status, max_seconds, granted_seconds, reserved_credits)
+    VALUES (org, school, p_agent, actor, p_key, 'SENDING', secs, least(secs, (lim->>'tokenWindowSeconds')::integer), credits)
     RETURNING * INTO c;
   RETURN jsonb_build_object('sessionId', c.id, 'status', c.status, 'replayed', false, 'agent', c.agent_key, 'maxSeconds', c.max_seconds,
+    'grantedSeconds', c.granted_seconds, 'windowEndsAt', hon.saas_ts(c.held_at + make_interval(secs => c.granted_seconds)),
     'providerId', lim->>'providerId', 'modelId', lim->>'modelId', 'voice', lim->'voices'->>c.agent_key, 'providerRequestId', c.provider_request_id,
     'facts', coalesce(facts, jsonb_build_object('availability', 'NOT_AUTHORIZED'))::text);
 END $$;
 
 -- The token could not be made. PRE_SEND and FAILED release the hold (no call can have started); UNKNOWN keeps it and the
--- call settles at its whole length once it must be over.
+-- call settles at the token time issued once that window has closed.
 CREATE FUNCTION hon.fail_agent_live_session(p_subject text, p_session uuid, p_outcome text, p_reason text) RETURNS void
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 DECLARE actor uuid := hon.ai_evidence_actor(p_subject); c hon.agent_live_sessions%ROWTYPE;
@@ -287,7 +296,8 @@ BEGIN
 END $$;
 
 -- The browser ended the call: the seconds it reports, never more than the call's length or the time since it began
--- (plus 30 seconds for the network), are settled. Ending twice returns the first result.
+-- (plus 30 seconds for the network), and never less than the token time already issued, are settled. Ending twice
+-- returns the first result.
 CREATE FUNCTION hon.end_agent_live_session(p_subject text, p_session uuid, p_seconds integer) RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 DECLARE actor uuid := hon.ai_evidence_actor(p_subject); c hon.agent_live_sessions%ROWTYPE; elapsed integer;
@@ -302,7 +312,35 @@ BEGIN
   END IF;
   IF c.status <> 'SENDING' THEN RETURN jsonb_build_object('sessionId', c.id, 'status', c.status, 'usedSeconds', 0, 'credits', 0); END IF;
   elapsed := ceil(extract(epoch FROM clock_timestamp() - c.held_at))::integer + 30;
-  RETURN hon.agent_live_record(c.id, least(p_seconds, elapsed), 'ENDED');
+  RETURN hon.agent_live_record(c.id, least(c.max_seconds, greatest(least(p_seconds, elapsed), c.granted_seconds)), 'ENDED');
+END $$;
+
+-- One more token window for a call in progress: only for the caller's own open call, only in the last 30 seconds of the
+-- current window (never after it closed), never past the call's length, and only while the person still holds the agent
+-- and the school still has its add-on. The API makes the next Google token only after this succeeds.
+CREATE FUNCTION hon.extend_agent_live_session(p_subject text, p_session uuid) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
+DECLARE actor uuid := hon.ai_evidence_actor(p_subject); c hon.agent_live_sessions%ROWTYPE; lim jsonb := hon.agent_live_limits();
+  ends timestamptz; granted integer;
+BEGIN
+  IF p_session IS NULL THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE = '22023'; END IF;
+  SELECT * INTO c FROM hon.agent_live_sessions WHERE id = p_session AND organization_id = hon.current_organization_id()
+    AND school_id = hon.current_school_id() AND requested_by = actor FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'AGENT_LIVE_NOT_FOUND' USING ERRCODE = 'P0002'; END IF;
+  IF c.status <> 'SENDING' OR c.usage_id IS NOT NULL THEN RAISE EXCEPTION 'AGENT_LIVE_CALL_OVER' USING ERRCODE = '55000'; END IF;
+  ends := c.held_at + make_interval(secs => c.granted_seconds);
+  IF clock_timestamp() >= ends THEN RAISE EXCEPTION 'AGENT_LIVE_CALL_OVER' USING ERRCODE = '55000'; END IF;
+  IF c.granted_seconds >= c.max_seconds THEN RAISE EXCEPTION 'AGENT_LIVE_CALL_LIMIT' USING ERRCODE = '54000'; END IF;
+  IF clock_timestamp() < ends - make_interval(secs => (lim->>'renewWithinSeconds')::integer) THEN
+    RAISE EXCEPTION 'AGENT_LIVE_TOO_EARLY' USING ERRCODE = '55000';
+  END IF;
+  IF hon.agent_live_actor(p_subject, c.agent_key) IS DISTINCT FROM actor OR hon.agent_live_addon_seconds(c.school_id) = 0 THEN
+    RAISE EXCEPTION 'AGENT_LIVE_FORBIDDEN' USING ERRCODE = '42501';
+  END IF;
+  granted := least(c.max_seconds, c.granted_seconds + (lim->>'tokenWindowSeconds')::integer);
+  UPDATE hon.agent_live_sessions SET granted_seconds = granted, updated_at = clock_timestamp() WHERE id = c.id;
+  RETURN jsonb_build_object('sessionId', c.id, 'grantedSeconds', granted, 'maxSeconds', c.max_seconds,
+    'windowEndsAt', hon.saas_ts(c.held_at + make_interval(secs => granted)));
 END $$;
 
 -- ---- S4 enumerations: Gemini Live calls join every shared spend function as AGENT_LIVE ----
@@ -793,7 +831,7 @@ DO $$ DECLARE r text; f text; BEGIN
       'hon.agent_live_counted_seconds(text,integer,integer)','hon.agent_live_record(uuid,integer,text)','hon.agent_live_settle_expired(uuid)',
       'hon.read_agent_live_status(text,text,boolean)','hon.begin_agent_live_session(text,text,text,boolean)',
       'hon.fail_agent_live_session(text,uuid,text,text)','hon.end_agent_live_session(text,uuid,integer)',
-      'hon.guard_live_call_addon_commands()','hon.guard_live_call_addons()','hon.agent_live_addon_seconds(uuid)',
+      'hon.extend_agent_live_session(text,uuid)','hon.guard_live_call_addon_commands()','hon.guard_live_call_addons()','hon.agent_live_addon_seconds(uuid)',
       'hon.command_school_live_call_addon(text,jsonb,uuid)','hon.read_school_live_call_addons_from_hq(text)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
     FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
@@ -804,7 +842,7 @@ DO $$ DECLARE r text; f text; BEGIN
   END LOOP;
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
     GRANT EXECUTE ON FUNCTION hon.read_agent_live_status(text,text,boolean), hon.begin_agent_live_session(text,text,text,boolean),
-      hon.fail_agent_live_session(text,uuid,text,text), hon.end_agent_live_session(text,uuid,integer),
+      hon.fail_agent_live_session(text,uuid,text,text), hon.end_agent_live_session(text,uuid,integer), hon.extend_agent_live_session(text,uuid),
       hon.command_school_live_call_addon(text,jsonb,uuid), hon.read_school_live_call_addons_from_hq(text) TO hon_runtime;
   END IF;
 END $$;

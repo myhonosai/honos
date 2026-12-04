@@ -8529,12 +8529,12 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
 END $$;
 -- End Google review requests exact verification.
 -- Gemini Live calls exact verification (0742): the private call table (seconds, never the words or the sound) with its four
--- S4 triggers, the paid add-on table and its append-only command log, the private helpers, four runtime call entry points
+-- S4 triggers, the paid add-on table and its append-only command log, the private helpers, five runtime call entry points
 -- and two HQ add-on entry points. The eight S4 shared functions that gained AGENT_LIVE are
 -- pinned in the 0550 section above with their 0742 bodies.
 DO $$ DECLARE f record; safe boolean; t text; BEGIN
   FOR f IN SELECT * FROM (VALUES
-('hon.agent_live_limits()',false,false,'search_path=pg_catalog','ea8154b0fffa335882e2d16718f9ff65055e54c0403ea2ac6b85bb8756492075'),
+('hon.agent_live_limits()',false,false,'search_path=pg_catalog','32d30995f932dd257e56bdec7528af1f6d66d5670227e6eadd20326ce230b23a'),
 ('hon.agent_live_max_cost(integer)',false,false,'search_path=pg_catalog, hon','46e2a7c90b225f7a591cc768dbe64808cb04e97d48743c4f55ab901f8b70ac12'),
 ('hon.guard_live_call_addon_commands()',false,false,'search_path=pg_catalog','a871dd41cf882af9b1a9d7cbd8ec0e9a147b76f4a7b44ef491473d8f0f2c2497'),
 ('hon.guard_live_call_addons()',false,false,'search_path=pg_catalog','7fe2c66026334cdf24b3da5888f2f6725c3089862cf0eb6af9e978d7f7a79ebd'),
@@ -8542,11 +8542,12 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
 ('hon.agent_live_actor(text,text)',true,false,'search_path=pg_catalog, hon','972e73b0c8d9259f9c343e74ae9b40608450244f71616838c3d6eef4a0668f7e'),
 ('hon.agent_live_counted_seconds(text,integer,integer)',false,false,'search_path=pg_catalog','f8ecddc68f5f238f16d3568bcadeda03120641eafcc60edb6e32402ea5f3732c'),
 ('hon.agent_live_record(uuid,integer,text)',true,false,'search_path=pg_catalog, hon','240be464648d385387e0f64d5d2a20cf036f3b05237b51ef44a82ee4984ac4a6'),
-('hon.agent_live_settle_expired(uuid)',true,false,'search_path=pg_catalog, hon','a13e95769d70eaf3ca5c83fffe02d0dc96d56b0a14c6ec0069479728510b6305'),
+('hon.agent_live_settle_expired(uuid)',true,false,'search_path=pg_catalog, hon','61b53137e675098c725090771a43feb4cd3b868ac06f02986c62f42cdb14c1b6'),
 ('hon.read_agent_live_status(text,text,boolean)',true,true,'search_path=pg_catalog, hon','8664711300be21f5987a22c06f404b1cdb5e83036bc10d0c83fcc8e92278c013'),
-('hon.begin_agent_live_session(text,text,text,boolean)',true,true,'search_path=pg_catalog, hon','145f85d6672465682f24fd8174563b70a41cd9bfc90b652593ce383c2b02011b'),
+('hon.begin_agent_live_session(text,text,text,boolean)',true,true,'search_path=pg_catalog, hon','365d7a967c6f429e42ecbd09c5c6f8e4103c307300d3de63554fadb325b4d29a'),
 ('hon.fail_agent_live_session(text,uuid,text,text)',true,true,'search_path=pg_catalog, hon','a03bdd82688adf26e65cca1083df31dbc1ade694b26024663f007317e88ef899'),
-('hon.end_agent_live_session(text,uuid,integer)',true,true,'search_path=pg_catalog, hon','00a807140ee31279e7d9660b5b5c7dfd7ff87881b4e2d48edc8e53a7d36daf9f'),
+('hon.end_agent_live_session(text,uuid,integer)',true,true,'search_path=pg_catalog, hon','4e881952b24c1b5e0ccfb1196adc749f54314b323b6b6adf2fa632d06f920680'),
+('hon.extend_agent_live_session(text,uuid)',true,true,'search_path=pg_catalog, hon','b224b32b81c18e672db4706efb7eab7329d994233aaeb89862ed9a2d22360fb3'),
 ('hon.command_school_live_call_addon(text,jsonb,uuid)',true,true,'search_path=pg_catalog, hon','989f33cd36a8c60817247dd216d4314636da6f095ed2b15ef27067e64c8424c6'),
 ('hon.read_school_live_call_addons_from_hq(text)',true,true,'search_path=pg_catalog, hon','6266766c373ff3f0ef62944ad5b8ca8b83cfcdacc689052959ac6766f2e2e966'))
  e(signature,definer,runtime_allowed,config,body_hash) LOOP
@@ -8567,7 +8568,7 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
   END IF;
   -- The table can hold no words and no sound: exactly these columns.
   IF (SELECT array_agg(a.attname::text ORDER BY a.attname::text) FROM pg_attribute a WHERE a.attrelid='hon.agent_live_sessions'::regclass AND a.attnum>0 AND NOT a.attisdropped)
-     <> ARRAY['agent_key','created_at','ended_at','held_at','id','idempotency_key','max_seconds','organization_id','provider_request_id','reason','requested_by','reserved_credits','school_id','status','updated_at','usage_id','used_seconds'] THEN
+     <> ARRAY['agent_key','created_at','ended_at','granted_seconds','held_at','id','idempotency_key','max_seconds','organization_id','provider_request_id','reason','requested_by','reserved_credits','school_id','status','updated_at','usage_id','used_seconds'] THEN
     RAISE EXCEPTION 'Gemini Live call columns changed';
   END IF;
   IF (SELECT count(*) FROM pg_trigger t WHERE t.tgrelid='hon.agent_live_sessions'::regclass AND t.tgenabled='O' AND (t.tgname, t.tgfoid) IN (

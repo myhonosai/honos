@@ -135,7 +135,7 @@ try {
   // 2. Begin: the whole call reserved before any token, the fixed voice, the facts read with the written answers' readers.
   const honKey = K();
   const h = await begin(A, 'hon', honKey);
-  assert.equal(h.replayed, false); assert.equal(h.status, 'SENDING'); assert.equal(h.maxSeconds, 600); assert.equal(h.voice, 'Kore');
+  assert.equal(h.replayed, false); assert.equal(h.status, 'SENDING'); assert.equal(h.maxSeconds, 600); assert.equal(h.grantedSeconds, 60); assert.ok(h.windowEndsAt); assert.equal(h.voice, 'Kore');
   assert.equal(h.providerId, 'GOOGLE_GEMINI'); assert.equal(h.modelId, MODEL); assert.match(h.providerRequestId, /^[0-9a-f-]{36}$/);
   assert.equal(typeof h.facts, 'string'); assert.notEqual(JSON.parse(h.facts).availability, 'NOT_AUTHORIZED');
   let c = await call(h.sessionId);
@@ -173,7 +173,7 @@ try {
   assert.deepEqual(await end(A, h.sessionId, 500), e1, 'ending twice returns the first result');
   assert.equal(Number((await row('SELECT count(*) n FROM hon.ai_usage_ledger WHERE source_invocation_id=$1', [h.sessionId])).n), 1);
   const e2 = await end(A, cl.sessionId, 86400);
-  assert.ok(e2.usedSeconds <= 40 && e2.usedSeconds >= 30, `capped by the time since it began: ${e2.usedSeconds}`); assert.equal(e2.credits, 1);
+  assert.equal(e2.usedSeconds, 60, 'the clock caps the report at ~31 s, the issued 60-second window is the floor'); assert.equal(e2.credits, 1);
   await refused(end(B, cl.sessionId, 10), /AGENT_LIVE_NOT_FOUND/, 'another school cannot end it');
   await refused(end(honStaff, cl.sessionId, 10), /AGENT_LIVE_NOT_FOUND/, 'another person cannot end it');
   for (const s of [-1, 86401, null]) await refused(end(A, cl.sessionId, s), /VALIDATION_FAILED/, `end ${s}`);
@@ -197,16 +197,43 @@ try {
   const ledger = Number((await row("SELECT coalesce(sum(customer_credits),0)::int c FROM hon.ai_usage_ledger WHERE organization_id=$1 AND spend_class='AGENT_INFERENCE'", [A.id])).c);
   assert.equal(committed, ledger + 20, 'the two open calls count against the budget');
   await age(f2.sessionId, 600 + 125); await age(f3.sessionId, 600 + 125);
-  const dayUsed = 0 + 61 + e2.usedSeconds + 600 + 600;
+  const dayUsed = 61 + e2.usedSeconds + 60 + 60;
   const next = await begin(A, 'hon');
   for (const id of [f2.sessionId, f3.sessionId]) {
-    c = await call(id); assert.equal(c.status, 'COMPLETED'); assert.equal(c.reason, 'NOT_ENDED'); assert.equal(c.used_seconds, 600); assert.equal(c.reserved_credits, 0);
+    c = await call(id); assert.equal(c.status, 'COMPLETED'); assert.equal(c.reason, 'NOT_ENDED'); assert.equal(c.used_seconds, 60, 'settled at the token time issued'); assert.equal(c.reserved_credits, 0);
   }
   const left = 1800 - dayUsed;
-  assert.equal(next.maxSeconds, left - (left % 60), 'cut to what is left of the day');
+  assert.equal(next.maxSeconds, Math.min(600, left - (left % 60)), 'cut to what is left of the day');
   assert.equal((await call(next.sessionId)).reserved_credits, (next.maxSeconds / 60) * 1);
   await end(A, next.sessionId, 0);
-  pass('failures release or keep the hold; two calls at once; never-ended calls settle at their length; cut to the day left');
+  pass('failures release or keep the hold; two calls at once; never-ended calls settle at the token time issued');
+
+  // 5b. Token windows (review P2): hanging up at once still pays the issued window; one more window only near its end,
+  // never after it closed or past the call; the person and the add-on are checked again.
+  const extend = (p, id) => run(p, 'SELECT hon.extend_agent_live_session($1,$2) d', [p.subject, id]);
+  const w = await begin(A, 'claire');
+  await refused(extend(A, w.sessionId), /AGENT_LIVE_TOO_EARLY/, 'too early');
+  await age(w.sessionId, 40);
+  const w2 = await extend(A, w.sessionId);
+  assert.equal(w2.grantedSeconds, 120); assert.equal(w2.maxSeconds, w.maxSeconds);
+  await refused(extend(honStaff, w.sessionId), /AGENT_LIVE_NOT_FOUND/, 'not your call');
+  await refused(extend(A, w.sessionId), /AGENT_LIVE_TOO_EARLY/, 'next window not due');
+  const quick = await end(A, w.sessionId, 0);
+  assert.equal(quick.usedSeconds, 120, 'ending at 0 still settles the 120 s of token time issued'); assert.equal(quick.credits, 2);
+  await refused(extend(A, w.sessionId), /AGENT_LIVE_CALL_OVER/, 'ended');
+  const w3 = await begin(A, 'claire');
+  await age(w3.sessionId, 61);
+  await refused(extend(A, w3.sessionId), /AGENT_LIVE_CALL_OVER/, 'window closed');
+  await end(A, w3.sessionId, 61);
+  const S = await makeOrg('window'); await addon(HQ, S, 'LIVE_20', 0);
+  const w4 = await begin(S, 'hon');
+  await age(w4.sessionId, 45);
+  await addon(HQ, S, 'OFF', 1);
+  await refused(extend(S, w4.sessionId), /AGENT_LIVE_FORBIDDEN/, 'add-on turned off');
+  await addon(HQ, S, 'LIVE_20', 2);
+  for (let g = 60; g < w4.maxSeconds; g += 60) { assert.equal((await extend(S, w4.sessionId)).grantedSeconds, Math.min(w4.maxSeconds, g + 60)); await age(w4.sessionId, 60); }
+  await refused(extend(S, w4.sessionId), /AGENT_LIVE_CALL_LIMIT|AGENT_LIVE_CALL_OVER/, 'never past the call');
+  pass('token windows: early hang-up pays the issued window; renew only near the end, never after or past the call; add-on re-checked');
 
   // 5. HQ: an open call is in the queue as AGENT_LIVE, usage is attributed, HQ resolves it per started minute.
   const lost = await begin(B, 'hon');
@@ -242,8 +269,8 @@ try {
   const M = await makeOrg('monthly'); await addon(HQ, M, 'LIVE_20', 0);
   const filler = await addStaff(M, 'filler', ['ai.invocation.plan', 'ai.agent.hon.use']);
   await admin.query('ALTER TABLE hon.agent_live_sessions DISABLE TRIGGER USER');
-  await admin.query(`INSERT INTO hon.agent_live_sessions(organization_id,school_id,agent_key,requested_by,idempotency_key,status,max_seconds,reserved_credits)
-    SELECT $1,$2,'hon',$3,'old-'||g,'UNKNOWN',600,0 FROM generate_series(1,20) g`, [M.id, M.school, filler.principal]);
+  await admin.query(`INSERT INTO hon.agent_live_sessions(organization_id,school_id,agent_key,requested_by,idempotency_key,status,max_seconds,granted_seconds,reserved_credits)
+    SELECT $1,$2,'hon',$3,'old-'||g,'UNKNOWN',600,60,0 FROM generate_series(1,20) g`, [M.id, M.school, filler.principal]);
   await admin.query('ALTER TABLE hon.agent_live_sessions ENABLE TRIGGER USER');
   assert.deepEqual(await status(M, 'hon'), { live: false, reason: 'MONTHLY_LIMIT', callSeconds: 0 });
   await refused(begin(M, 'hon'), /AGENT_LIVE_MONTHLY_LIMIT/, 'monthly limit');

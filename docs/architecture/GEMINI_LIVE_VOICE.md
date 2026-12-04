@@ -20,15 +20,18 @@ not included (children's data; can be a later owner decision). HQ HON can follow
    permission and per-staff switch (0635), the school's AI switch and S4 spend holds, the realtime switch, and the minute limits.
    It reserves the session's worst case (`maxMinutes`) against the limits and returns the facts snapshot built by the same
    database readers HON's written answers use (no new data reach).
-2. The API asks Google for an **ephemeral token** with the server's key (`GEMINI_API_KEY`, never sent to the browser):
-   `uses: 1`, `newSessionExpireTime` 60 s, `expireTime` = `maxMinutes`, and `liveConnectConstraints` locking the model, the voice,
+2. Tokens are issued **one 60-second window at a time**: the first at start, then one more per
+   `hon.extend_agent_live_session` call in the last 30 s of each window (never after it closed or past the call). A call is
+   never settled below the token time issued, so hanging up early cannot keep a token talking for free (review P2, #763).
+   For each window the API asks Google for an **ephemeral token** with the server's key (`GEMINI_API_KEY`, never sent to the browser):
+   `uses: 1`, `newSessionExpireTime` 60 s, `expireTime` = the end of the window (with session resumption), and `liveConnectConstraints` locking the model, the voice,
    audio-only output and the system instruction (HON's rules + the facts snapshot + "this is a live spoken conversation"). The
    browser cannot change the model, voice, instructions or length.
 3. The browser opens the Live WebSocket to Google with that token and streams microphone audio; Google does voice activity
    detection, barge-in and echo handling. Audio never passes through HON's servers and HON stores no audio or transcript.
 4. **End** (`POST .../live-sessions/:id/end`, `hon.end_agent_live_session`): records the seconds the browser reports, capped at the
    call's length and at the time since it began plus 30 s, as 1 internal unit per started minute, and releases the rest. A call never
-   ended is settled at its whole length once it must be over (length + 2 min), the next time anyone at that organization starts a call.
+   ended is settled at the token time issued once its last window has closed (+ 2 min), the next time anyone at that organization starts a call.
    Google reports Live usage only to the browser, so the ledger records the per-minute maximum as the cost estimate; HQ reconciles
    with Google's bill. A token that may have been made but was not confirmed (UNKNOWN) keeps its hold; HQ can resolve it with the
    seconds as `inputTokens` (credits per started minute, never more than reserved).
@@ -72,3 +75,5 @@ holds 1 internal unit per started minute so the organization ceiling, pauses and
 
 1. Done: add-on plans and prices above.
 2. Confirm Google's no-training terms for the paid Gemini API and add the key at switch-on.
+
+Prices are recorded for HQ only: nothing is charged until live payments exist, and no screen may imply billing before then.
