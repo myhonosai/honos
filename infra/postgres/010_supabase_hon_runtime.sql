@@ -6325,3 +6325,17 @@ DO $$ DECLARE r text; f text; t text; BEGIN
       hon.change_school_contact_task(text,jsonb,uuid) TO hon_runtime;
   END IF;
 END $$;
+
+-- 0732 contact merge tags: one runtime entry point (the four values for one contact); the fill helpers and the
+-- communication_messages trigger function stay private.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.read_school_contact_merge_values(text,jsonb)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0732 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.school_merge_clean(text)','hon.school_merge_values(uuid,uuid,uuid,timestamptz)','hon.school_merge_fill(text,uuid,uuid,uuid)',
+    'hon.communication_messages_fill_contact_tags()','hon.work_items_fill_contact_tags()','hon.read_school_contact_merge_values(text,jsonb)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_contact_merge_values(text,jsonb) TO hon_runtime; END IF;
+END $$;

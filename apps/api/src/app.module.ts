@@ -217,6 +217,7 @@ import { MembershipStatusReportController } from './reports/membership-status-re
 import { AttendanceReportController, SchoolReportsController, SchoolReportsDashboardController } from './reports/school-reports.controller.js';
 import { SchoolContactsController } from './people/school-contacts.controller.js';
 import { SchoolContactsService } from './people/school-contacts.service.js';
+import { SchoolMergeValuesController, SchoolMergeValuesService } from './people/school-merge-values.controller.js';
 import { SchoolContactAdminController } from './people/school-contact-admin.controller.js';
 import { SchoolContactAdminService } from './people/school-contact-admin.service.js';
 import { PersonMembershipStartController } from './billing/person-membership-start.controller.js';
@@ -799,6 +800,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolReportsDashboardController,
     AttendanceReportController,
     SchoolContactsController,
+    SchoolMergeValuesController,
     SchoolContactAdminController,
     PersonMembershipStartController,
     MonthlyGoalPlanController,
@@ -1134,6 +1136,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     CalendarSettingsService,
     SchoolReportsService,
     SchoolContactsService,
+    SchoolMergeValuesService,
     SchoolContactAdminService,
     PersonMembershipStartService,
     MonthlyGoalPlanService,
