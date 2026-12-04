@@ -12,6 +12,23 @@ import { EmailPreview } from './preview';
 import styles from './email-designer.module.css';
 
 /**
+ * MT3 (0738): a checkout button may carry a personal link for each person. The link keeps `?c={{contact}}`, which the database
+ * fills with each person's token when the blast is written for them (or drops for someone without an email); the page then
+ * greets them and puts the order on their contact. The sender draws such a button only when it points at HON's own site.
+ */
+const CHECKOUT_BUTTON = /^(https:\/\/[^\s?#]+\/checkout\/[a-f0-9]{48})(\?c=\{\{contact\}\})?$/;
+/** null when the link is not a checkout page link; else whether it is the personal one. */
+export function checkoutButtonPersonal(url: string): boolean | null {
+  const m = CHECKOUT_BUTTON.exec(url);
+  return m ? m[2] !== undefined : null;
+}
+/** The same checkout link with the personal marker on or off. Any other link is returned unchanged. */
+export function withPersonalCheckout(url: string, on: boolean): string {
+  const m = CHECKOUT_BUTTON.exec(url);
+  return m ? on ? `${m[1]}?c={{contact}}` : m[1]! : url;
+}
+
+/**
  * Email designer M1 (/mnt/project-files/email-designer/SPEC.md). The email body as blocks: heading, text, picture, video,
  * button and divider. The blocks are only a view of the body text (packages/contracts/src/email-design.ts): every change is
  * written back as body text through onBody, so saving, sending and every server check stay exactly as for any blast.
@@ -144,6 +161,7 @@ function BlockFields({ c, p, row, byId, library, picking, checkoutOpen, onBlock,
     case 'BUTTON': {
       const bad = b.url.trim() !== '' && emailButtonUrl(b.url) === null;
       const read = p.checkouts ?? null;
+      const personal = checkoutButtonPersonal(b.url);
       return <div className={styles.fields}>
         <label className={styles.field}>{c.labelField}
           <input value={b.label} maxLength={EMAIL_DESIGN_LIMITS.buttonLabel} disabled={p.locked} onChange={(e) => onBlock({ ...b, label: e.target.value })}
@@ -153,9 +171,12 @@ function BlockFields({ c, p, row, byId, library, picking, checkoutOpen, onBlock,
             onChange={(e) => onBlock({ ...b, url: e.target.value })} data-block-field="url"/>
           <span className={bad ? styles.warn : styles.meta}>{bad ? c.linkBad : c.linkHint}</span></label>
         <div><button type="button" className={styles.small} disabled={p.locked} aria-expanded={checkoutOpen} onClick={() => onCheckout(!checkoutOpen)} data-use-checkout="">{c.useCheckout}</button></div>
+        {personal !== null ? <label className={styles.meta}><input type="checkbox" checked={personal} disabled={p.locked}
+          onChange={(e) => onBlock({ ...b, url: withPersonalCheckout(b.url, e.target.checked) })} data-button-personal=""/> {c.personalLink}<br/>
+          <span>{c.personalLinkHint}</span></label> : null}
         {checkoutOpen ? read?.state === 'READY' ? read.pages.length
           ? <ul className={styles.picker}>{read.pages.map(page => <li key={page.pageId}><button type="button" className={styles.pick} disabled={p.locked}
-            onClick={() => { onBlock({ ...b, label: b.label || page.title.slice(0, EMAIL_DESIGN_LIMITS.buttonLabel), url: p.checkoutLink(page.publicId) }); onCheckout(false); }}
+            onClick={() => { onBlock({ ...b, label: b.label || page.title.slice(0, EMAIL_DESIGN_LIMITS.buttonLabel), url: withPersonalCheckout(p.checkoutLink(page.publicId), personal === true) }); onCheckout(false); }}
             data-pick-checkout={page.pageId}>{page.title}</button></li>)}</ul>
           : <p className={styles.meta}>{c.noCheckouts}</p>
           : <p className={styles.meta}>{read?.state === 'DENIED' ? c.checkoutsDenied : read?.state === 'UNAVAILABLE' ? c.checkoutsUnavailable : c.reading}</p> : null}
