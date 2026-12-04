@@ -83,7 +83,7 @@ export function verifyStripeSignature(rawBody: Buffer, header: string | undefine
   if (!signatures.some(s => s.length === expected.length && timingSafeEqual(s, expected))) throw new WebhookVerificationError('BAD_SIGNATURE');
 }
 
-async function boundedJson(response: Response, limit: number): Promise<unknown> {
+export async function boundedJson(response: Response, limit: number): Promise<unknown> {
   if (!response.body) throw new Error('MISSING_BODY');
   const reader = response.body.getReader(); let bytes = 0; const chunks: Uint8Array[] = [];
   try {

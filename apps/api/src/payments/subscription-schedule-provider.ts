@@ -17,19 +17,40 @@ export interface ProviderSubscriptionScheduleAdapter {
   creditCustomerBalance(request: ProviderBalanceCreditRequest): Promise<ProviderBalanceCreditObservation>;
   /** 0709: stop a switched plan's schedule now, with no proration and no refund (TEST adapter only). Idempotent. */
   stopScheduleNoRefund(request: ProviderScheduleCancelRequest): Promise<ProviderScheduleStopObservation>;
+  /**
+   * B0 P2, hosted-checkout providers only (Stripe test mode). The school pays the first period on the provider's own page;
+   * the binding is observed later from the provider's signed checkout-completed event, never from the browser.
+   */
+  openCheckout?(request: ProviderScheduleCheckoutRequest): Promise<ProviderScheduleCheckoutObservation>;
+  /** Signature-verified raw provider event (test mode only). Throws WebhookVerificationError. */
+  verifyScheduleEvent?(rawBody: Buffer, signatureHeader: string | undefined): Record<string, unknown>;
+  /** Server-side lookup (authenticated provider API) of the binding a charge belongs to. Null when it is not a schedule charge. */
+  resolveChargeBinding?(chargeReference: string): Promise<ProviderChargeBinding | null>;
 }
+export type ProviderScheduleIdentity = 'DETERMINISTIC_FAKE' | 'STRIPE_TEST';
+export interface ProviderScheduleCheckoutRequest extends ProviderScheduleBindingRequest {
+  /** What the hosted page charges now: the locked price, or a lifetime switch's amount due after its credit. */
+  readonly amountMinor: number; readonly productName: string; readonly successUrl: string; readonly cancelUrl: string;
+  /** True when the original start command is replayed: the provider is checked for a payment already made first. */
+  readonly reopen: boolean;
+}
+export interface ProviderScheduleCheckoutObservation {
+  readonly outcome: 'OPENED' | 'ALREADY_PAID'; readonly bindingId: string;
+  readonly sessionReference: string | null; readonly checkoutUrl: string | null;
+}
+export interface ProviderChargeBinding { readonly bindingId: string; readonly relatedReference: string }
 export interface ProviderScheduleStopObservation { outcome: 'STOPPED_NO_REFUND'; bindingId: string; scheduleReference: string; refundSent: false }
 export interface ProviderBalanceCreditRequest { accountReference: string; amountMinor: number; currency: 'USD'; creditKey: string }
 export interface ProviderBalanceCreditObservation { outcome: 'CREDITED'; creditKey: string; amountMinor: number }
 export interface ProviderScheduleLookupMiss {
-  readonly identity: 'DETERMINISTIC_FAKE'; readonly mode: 'TEST'; readonly outcome: 'NOT_FOUND' | 'TERMS_MISMATCH' | 'UNKNOWN';
+  readonly identity: ProviderScheduleIdentity; readonly mode: 'TEST'; readonly outcome: 'NOT_FOUND' | 'TERMS_MISMATCH' | 'UNKNOWN';
   readonly bindingId: string; readonly bindingKey: string; readonly requirementsDigest: string;
 }
 export interface ProviderScheduleCancelRequest {
   readonly bindingId: string; readonly accountReference: string; readonly subscriptionReference: string; readonly scheduleReference: string;
 }
 export interface ProviderScheduleCancelObservation {
-  readonly identity: 'DETERMINISTIC_FAKE'; readonly mode: 'TEST'; readonly outcome: 'CANCELLED_NOTHING_COLLECTED' | 'COLLECTED' | 'UNKNOWN';
+  readonly identity: ProviderScheduleIdentity; readonly mode: 'TEST'; readonly outcome: 'CANCELLED_NOTHING_COLLECTED' | 'COLLECTED' | 'UNKNOWN';
   readonly bindingId: string; readonly accountReference: string; readonly subscriptionReference: string; readonly scheduleReference: string;
 }
 export interface ProviderScheduleRequirements {
@@ -55,12 +76,15 @@ export interface ProviderScheduleObservation {
 }
 export interface ProviderScheduleBindingRequest {
   readonly bindingId: string; readonly bindingKey: string; readonly requirementsDigest: string; readonly requirements: ProviderScheduleRequirements;
+  /** Hosted-checkout providers: the completed checkout session named by the provider's signed event. */
+  readonly checkoutSessionReference?: string;
 }
+/** The fake never collects or moves phases; Stripe test mode charges the saved card and moves phases by the calendar (recurring only). */
 export interface ProviderScheduleBindingObservation {
-  readonly identity: 'DETERMINISTIC_FAKE'; readonly mode: 'TEST'; readonly outcome: 'BOUND' | 'ALREADY_BOUND';
+  readonly identity: ProviderScheduleIdentity; readonly mode: 'TEST'; readonly outcome: 'BOUND' | 'ALREADY_BOUND';
   readonly bindingId: string; readonly bindingKey: string; readonly requirementsDigest: string;
   readonly accountReference: string; readonly subscriptionReference: string; readonly scheduleReference: string;
-  readonly automaticCalendarTransition: false; readonly automaticCollectionEnabled: false;
+  readonly automaticCalendarTransition: boolean; readonly automaticCollectionEnabled: boolean;
 }
 const canonical = (value: unknown): string => {
   if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
