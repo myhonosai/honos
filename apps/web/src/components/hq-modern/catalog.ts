@@ -4,7 +4,7 @@ export type HqView = 'big-button' | 'modern' | 'classic';
 export type HqArt = 'realistic' | 'anime' | 'chibi';
 
 export const HQ_VIEWS: readonly { key: HqView; label: string }[] = [
-  { key: 'big-button', label: 'Big Button' }, { key: 'modern', label: 'Modern' }, { key: 'classic', label: 'Classic' },
+  { key: 'big-button', label: 'Big Button' }, { key: 'modern', label: 'Modern' },
 ];
 export const HQ_ART: readonly { key: HqArt; label: string }[] = [
   { key: 'realistic', label: 'Realistic' }, { key: 'anime', label: 'Anime' }, { key: 'chibi', label: 'Chibi' },

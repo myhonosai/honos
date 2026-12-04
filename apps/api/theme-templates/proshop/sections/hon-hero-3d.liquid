@@ -1,0 +1,182 @@
+{%- comment -%}
+  HON 3D drop hero.
+  Shows every product in the chosen collection as a rotating 3D model (the product's 3D media),
+  with its real Color options as swatches. A swatch swaps the model's texture when a matching
+  theme asset exists: assets/tex-{product-handle}-{color-handle}.jpg. Otherwise the model keeps
+  its own colors and the swatch still selects that color for the "Choose size" link.
+{%- endcomment -%}
+{%- liquid
+  assign coll = section.settings.collection
+  if coll == blank
+    assign coll = collections['all']
+  endif
+  assign kids_list = ''
+  assign other_list = ''
+  for p in coll.products limit: 12
+    assign t = p.title | downcase
+    if section.settings.kids_first and t contains 'kid'
+      assign kids_list = kids_list | append: p.handle | append: ','
+    else
+      assign other_list = other_list | append: p.handle | append: ','
+    endif
+  endfor
+  assign ordered = kids_list | append: other_list | split: ','
+-%}
+
+<section class="hon-hero" id="HonHero-{{ section.id }}" data-section="{{ section.id }}"{% if section.settings.show_snow %} data-snow="on"{% endif %}>
+  <div class="hon-hero__flakes" data-flakes-bg aria-hidden="true"></div>
+  <div class="hon-hero__in page-width">
+    <div class="hon-hero__copy">
+      {%- if section.settings.kicker != blank -%}<span class="hon-hero__kicker">{{ section.settings.kicker | escape }}</span>{%- endif -%}
+      <h1 class="hon-hero__title">{{ section.settings.heading | escape | newline_to_br }}</h1>
+      <span class="hon-hero__who" data-who></span>
+      <p class="hon-hero__name" data-name></p>
+      <p class="hon-hero__desc" data-desc></p>
+      <div class="hon-hero__colors" role="group" aria-labelledby="HonColor-{{ section.id }}">
+        <span class="hon-hero__color-label" id="HonColor-{{ section.id }}">Color: <b data-color-name></b> <span data-color-count></span></span>
+        <div class="hon-hero__swatches" data-swatches></div>
+      </div>
+      <div class="hon-hero__price-row"><span class="hon-hero__price" data-price></span><span class="hon-hero__ship">{{ section.settings.ship_note | escape }}</span></div>
+      <div class="hon-hero__btns">
+        <a class="button hon-hero__go" data-go href="#">Choose size</a>
+        {%- if section.settings.button_label != blank -%}<a class="hon-hero__ghost" href="{{ section.settings.button_link }}">{{ section.settings.button_label | escape }}</a>{%- endif -%}
+      </div>
+    </div>
+
+    <div class="hon-hero__stage" data-stage tabindex="0" aria-label="Product view. Drag or use arrow keys to spin.">
+      <div class="hon-hero__glow"></div>
+      <div class="hon-hero__floor"></div>
+      <div class="hon-hero__bob">
+        <div class="hon-hero__view" data-view>
+          <model-viewer data-mv environment-image="neutral" exposure="1.15" shadow-intensity="0" camera-orbit="0deg 82deg 105%" field-of-view="28deg" interaction-prompt="none" disable-zoom disable-pan disable-tap loading="eager"></model-viewer>
+          <div class="hon-hero__flat" data-flat hidden><img data-flat-img alt="" width="800" height="800"></div>
+        </div>
+      </div>
+      <span class="hon-hero__loading" data-loading>Loading 3D view…</span>
+      <span class="hon-hero__badge"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 4 0 1 1-4-3.3"></path><path d="M17 5l1.5 3.5L15 9.5"></path></svg>3D view. Pick a color, drag to spin.</span>
+    </div>
+
+    <aside class="hon-hero__picker" aria-label="{{ section.settings.list_title | escape }}">
+      <h2 class="hon-hero__list-title">{{ section.settings.list_title | escape }}</h2>
+      <div class="hon-hero__list" data-list></div>
+      <div class="hon-hero__arrows">
+        <button class="hon-hero__arrow" type="button" data-prev aria-label="Previous item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg></button>
+        <button class="hon-hero__arrow" type="button" data-next aria-label="Next item"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg></button>
+      </div>
+    </aside>
+  </div>
+  <div class="hon-hero__flakes hon-hero__flakes--fg" data-flakes-fg aria-hidden="true"></div>
+
+  <script type="application/json" data-products>
+    [
+    {%- assign first = true -%}
+    {%- for h in ordered -%}
+      {%- if h == blank -%}{%- continue -%}{%- endif -%}
+      {%- assign p = all_products[h] -%}
+      {%- if p == blank or p.available == false -%}{%- continue -%}{%- endif -%}
+      {%- liquid
+        assign glb = ''
+        for m in p.media
+          if m.media_type == 'model'
+            for s in m.sources
+              if s.format == 'glb'
+                assign glb = s.url
+              endif
+            endfor
+            break
+          endif
+        endfor
+        assign t = p.title | downcase
+        assign who = 'Everyone'
+        if t contains 'kid'
+          assign who = 'Kids'
+        elsif t contains 'adult'
+          assign who = 'Adult'
+        endif
+        assign clean = p.title | remove: '-Kids-' | remove: '-kids-' | remove: '-Adult-' | remove: '-adult-' | strip
+        assign color_opt = nil
+        assign cidx = 0
+        for o in p.options_with_values
+          assign on = o.name | downcase
+          if on == 'color' or on == 'colour'
+            assign color_opt = o
+            assign cidx = o.position | minus: 1
+          endif
+        endfor
+      -%}
+      {%- unless first -%},{%- endunless -%}{%- assign first = false -%}
+      {
+        "handle": {{ p.handle | json }},
+        "who": {{ who | json }},
+        "name": {{ clean | json }},
+        "url": {{ p.url | json }},
+        "desc": {{ p.description | strip_html | truncatewords: 26 | json }},
+        "img": {{ p.featured_image | image_url: width: 900 | json }},
+        "thumb": {{ p.featured_image | image_url: width: 160 | json }},
+        "glb": {{ glb | json }},
+        "colors": [
+          {%- if color_opt -%}
+            {%- for v in color_opt.values -%}
+              {%- liquid
+                assign vid = ''
+                assign vprice = p.price
+                assign vimg = p.featured_image
+                for var in p.variants
+                  assign vv = var.options[cidx]
+                  if vv == v.name
+                    assign vid = var.id
+                    assign vprice = var.price
+                    if var.featured_image
+                      assign vimg = var.featured_image
+                    endif
+                    break
+                  endif
+                endfor
+                assign tex_name = 'tex-' | append: p.handle | append: '-' | append: v.name | handleize | append: '.jpg'
+                assign swatch = ''
+                if v.swatch.color
+                  assign swatch = v.swatch.color
+                endif
+              -%}
+              {
+                "name": {{ v.name | json }},
+                "swatch": {{ swatch | json }},
+                "variant": {{ vid | json }},
+                "price": {{ vprice | money | json }},
+                "img": {{ vimg | image_url: width: 900 | json }},
+                "tex": {{ tex_name | asset_url | json }}
+              }{%- unless forloop.last -%},{%- endunless -%}
+            {%- endfor -%}
+          {%- else -%}
+            {"name": "", "swatch": "", "variant": {{ p.selected_or_first_available_variant.id | json }}, "price": {{ p.price | money | json }}, "img": {{ p.featured_image | image_url: width: 900 | json }}, "tex": ""}
+          {%- endif -%}
+        ]
+      }
+    {%- endfor -%}
+    ]
+  </script>
+</section>
+
+{{ 'hon-hero-3d.css' | asset_url | stylesheet_tag }}
+<script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@3.5.0/dist/model-viewer.min.js"></script>
+<script src="{{ 'hon-hero-3d.js' | asset_url }}" defer="defer"></script>
+
+{% schema %}
+{
+  "name": "3D drop hero",
+  "tag": "div",
+  "class": "section",
+  "settings": [
+    { "type": "collection", "id": "collection", "label": "Collection to show", "info": "Products with a 3D model show in 3D. Others show their photo." },
+    { "type": "checkbox", "id": "kids_first", "label": "Show kids items first", "default": true },
+    { "type": "text", "id": "kicker", "label": "Small label", "default": "New drop" },
+    { "type": "textarea", "id": "heading", "label": "Heading", "default": "Fresh\ngear" },
+    { "type": "text", "id": "ship_note", "label": "Shipping note", "default": "Ships to your home" },
+    { "type": "text", "id": "list_title", "label": "List title", "default": "The drop" },
+    { "type": "text", "id": "button_label", "label": "Second button label", "default": "Shop all apparel" },
+    { "type": "url", "id": "button_link", "label": "Second button link" },
+    { "type": "checkbox", "id": "show_snow", "label": "Show snowflakes", "default": false }
+  ],
+  "presets": [{ "name": "3D drop hero" }]
+}
+{% endschema %}

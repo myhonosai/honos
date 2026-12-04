@@ -163,7 +163,7 @@ it('an unmounted preparatory read cannot broadcast a late real-transport 401 int
   expect(event).not.toHaveBeenCalled(); expect(posts).toHaveLength(0); expect(text(render())).not.toContain(t('en', 'success'));
 });
 it('presentation and language changes do not read invitation data or dispatch commands', async () => {
-  await ready(); const count = vi.mocked(fetch).mock.calls.length; click('classic'); render(); h.language = 'ko'; render(); click('big'); render(); h.language = 'es'; render();
+  await ready(); const count = vi.mocked(fetch).mock.calls.length; click('modern'); render(); h.language = 'ko'; render(); click('big'); render(); h.language = 'es'; render();
   expect(vi.mocked(fetch)).toHaveBeenCalledTimes(count); expect(posts).toHaveLength(0); expect(text(render())).toContain(t('es', 'title'));
 });
 it('inside the school shell opens on the signed-in school once, with no school fields or IDs', async () => {

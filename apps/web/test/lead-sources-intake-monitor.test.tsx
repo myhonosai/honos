@@ -59,7 +59,7 @@ describe('Lead Sources & Intake Monitor', () => {
     expect(html).toContain('UNAVAILABLE');
     expect(html).toContain('CRM WON state is not enrollment or payment');
     expect(html).toContain('Modern HON');
-    expect(html).toContain('Classic CRM');
+    expect(html).not.toContain('Classic CRM');
     expect(html).toContain('Big-Button / Phone');
     expect(html).not.toContain('Website enquiries');
   });
@@ -259,8 +259,6 @@ describe('Lead Sources & Intake Monitor', () => {
     button(tree, 'Load authorized intake facts').props.onClick(); await settle(); tree = render();
     const expectedLinks = hrefs(tree); const requested = fetcher.mock.calls.length;
     expect(main(tree).props['data-presentation']).toBe('modern');
-    button(tree, 'Classic CRM').props.onClick(); tree = render();
-    expect(main(tree).props['data-presentation']).toBe('classic');
     expect(text(tree)).toContain('Website enquiries'); expect(hrefs(tree)).toEqual(expectedLinks);
     button(tree, 'Big-Button / Phone').props.onClick(); tree = render();
     expect(main(tree).props['data-presentation']).toBe('big-button');
@@ -292,6 +290,6 @@ describe('Lead Sources & Intake Monitor', () => {
     expect(component).toContain('loadLeadIntakeMonitor');
     expect(component).toContain('HON_SESSION_INVALIDATED_EVENT'); expect(component).toContain('HON_SCHOOL_CONTEXT_CHANGED_EVENT');
     expect(component).not.toMatch(/StaffLeadForm|formStaffRequest|localStorage|sessionStorage|invokeLLM|ActionEngine|PaymentService|loadCrmLeads|fetch\(/);
-    expect(css).toContain('.bigButton'); expect(css).toContain('.classic'); expect(css).toContain('.modern');
+    expect(css).toContain('.bigButton'); expect(css).toContain('.modern');
   });
 });

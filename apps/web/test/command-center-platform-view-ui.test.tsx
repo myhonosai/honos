@@ -146,24 +146,24 @@ describe('School Command Center verified Platform View selector', () => {
     const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (path, options) => {
       if (path === reportPath()) return response({ commandCenter: report() });
       if (path === themePath() && (options as RequestInit | undefined)?.method === 'GET') return response({ interfaceTheme: 'modern', selectedVia: 'DEFAULT' });
-      if (path === themePath() && (options as RequestInit | undefined)?.method === 'PUT') return response({ interfaceTheme: 'classic', selectedVia: 'SETTINGS', updatedAt: generatedAt });
+      if (path === themePath() && (options as RequestInit | undefined)?.method === 'PUT') return response({ interfaceTheme: 'big-button', selectedVia: 'SETTINGS', updatedAt: generatedAt });
       return { ok: false, status: 403 } as Response;
     });
     fillVerifiedScope();
     await submit();
     await vi.waitFor(() => expect(text(render())).toContain('Modern HON is the visual default'));
 
-    (pickerButton('Classic CRM').props.onClick as () => void)();
+    (pickerButton('Big-Button / Phone').props.onClick as () => void)();
     await vi.waitFor(() => {
       const tree = render();
-      expect(tree.props['data-interface-theme']).toBe('classic');
+      expect(tree.props['data-interface-theme']).toBe('big-button');
       expect(text(tree)).toContain('Saved for your current user and this verified current school only');
     });
     const save = fetch.mock.calls.find(([, options]) => (options as RequestInit | undefined)?.method === 'PUT');
     expect(save).toEqual([themePath(), {
       method: 'PUT',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'Idempotency-Key': id('9') },
-      body: JSON.stringify({ interfaceTheme: 'classic', selectedVia: 'SETTINGS' }),
+      body: JSON.stringify({ interfaceTheme: 'big-button', selectedVia: 'SETTINGS' }),
       credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer',
     }]);
     const copy = text(render());
@@ -201,12 +201,12 @@ describe('School Command Center verified Platform View selector', () => {
   it('also clears the verified preference surface immediately when the entered school changes before another aggregate can verify it', async () => {
     const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (path) => {
       if (path === reportPath()) return response({ commandCenter: report() });
-      if (path === themePath()) return response({ interfaceTheme: 'classic', selectedVia: 'SETTINGS', updatedAt: generatedAt });
+      if (path === themePath()) return response({ interfaceTheme: 'big-button', selectedVia: 'SETTINGS', updatedAt: generatedAt });
       return { ok: false, status: 403 } as Response;
     });
     fillVerifiedScope();
     await submit();
-    await vi.waitFor(() => expect(render().props['data-interface-theme']).toBe('classic'));
+    await vi.waitFor(() => expect(render().props['data-interface-theme']).toBe('big-button'));
     (input(1).props.onChange as (event: { target: { value: string } }) => void)({ target: { value: nextSchoolId } });
     const tree = render();
     expect(text(tree)).toContain('No verified school is selected');
@@ -244,7 +244,7 @@ describe('School Command Center verified Platform View selector', () => {
     await submit();
     await vi.waitFor(() => { render(); expect(fetch.mock.calls.filter(([path]) => path === themePath())).toHaveLength(1); });
     (input(1).props.onChange as (event: { target: { value: string } }) => void)({ target: { value: nextSchoolId } });
-    delayedPreference.resolve(response({ interfaceTheme: 'classic', selectedVia: 'SETTINGS', updatedAt: generatedAt }));
+    delayedPreference.resolve(response({ interfaceTheme: 'big-button', selectedVia: 'SETTINGS', updatedAt: generatedAt }));
     await Promise.resolve(); await Promise.resolve();
     const tree = render();
     expect(text(tree)).toContain('No verified school is selected');

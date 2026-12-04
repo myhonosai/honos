@@ -97,7 +97,7 @@ it('scope edits retire stale read callbacks and later query props cannot silentl
 });
 it.each(['en', 'ko', 'es'])('%s supports all three presentation modes without extra reads or commercial controls', async language => {
   h.language = language; await billing(); const count = vi.mocked(fetch).mock.calls.length;
-  for (const mode of ['modern', 'classic', 'big'] as const) {
+  for (const mode of ['modern', 'big'] as const) {
     const button = nodes(render()).find(node => node.type === 'button' && text(node) === t(language, mode))!; button.props.onClick(); expect((render() as E).props['data-interface-theme']).toBe(mode);
   }
   expect(fetch).toHaveBeenCalledTimes(count); expect(text(render())).toContain(t(language, 'agentTitle'));

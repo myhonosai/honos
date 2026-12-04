@@ -53,7 +53,7 @@ it('every other HQ page still needs the overview: the refused account sees the d
   for (const path of ['/hq', '/hq/revenue', '/hq/schools', '/hq/ai-providers', '/hq/communications/numbers', '/hq/support/not-a-case']) {
     const tree = await shellAt(path, () => Promise.reject(denied));
     expect(hasPage(tree), path).toBe(false);
-    expect(text(tree)).toContain('This account has no current HQ authority for this page.');
+    expect(text(tree)).toContain("Your account can't open this HQ page.");
     expect(elements(tree).some((e) => e.props.href === '/hq/support')).toBe(true);
   }
 });

@@ -157,8 +157,8 @@ export function HqModernShell({ children }: { children: ReactNode }): React.Reac
       : <main id="hq-main" tabIndex={-1} className={styles.accessState}>
         <HonCore small/>
         <p className={styles.eyebrow}>{access.kind === 'loading' ? t("Verifying HQ access") : access.kind === 'limited' ? t("HQ access denied") : access.kind === 'unauthorized' ? t("Account required") : t("HQ unavailable")}</p>
-        <h2>{access.kind === 'loading' ? t("Loading your company workspace…") : access.kind === 'limited' ? t("This account has no current HQ authority for this page.") : access.kind === 'unauthorized' ? t("Sign in to verify HQ access.") : t("The HQ overview could not be verified.")}</h2>
-        <p role="status">{access.kind === 'loading' ? t("Company information will appear after HQ access is verified.") : t("No cached, sample or inferred company data is displayed.")}</p>
+        <h2>{access.kind === 'loading' ? t("Loading your company workspace…") : access.kind === 'limited' ? t("Your account can't open this HQ page.") : access.kind === 'unauthorized' ? t("Sign in to verify HQ access.") : t("The HQ overview could not be verified.")}</h2>
+        <p role="status">{access.kind === 'loading' ? t("Company information will appear after HQ access is verified.") : t("Nothing from HQ is shown until your access is confirmed.")}</p>
         {access.kind === 'limited' ? <p><Link href="/hq/support">{t("Open Support")}</Link> · <Link href="/hq/communications">{t("Open Texts & Email")}</Link></p> : null}
         {access.kind === 'unauthorized' ? <Link href="/auth/login" className={styles.primary}>{t("Sign in to HON")}</Link> : access.kind !== 'loading' && <button type="button" className={styles.primary} onClick={() => setRevision((value) => value + 1)}>{t("Check access again")}</button>}
       </main>}

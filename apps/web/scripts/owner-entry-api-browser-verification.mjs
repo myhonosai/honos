@@ -237,7 +237,7 @@ try {
     await context.close();
   }
   pass('mounted real 403 revocation and real 401 loss have distinct local/global privacy outcomes');
-  for (const language of ['en', 'ko', 'es']) for (const mode of ['modern', 'classic', 'big']) for (const width of [390, 834, 1440]) {
+  for (const language of ['en', 'ko', 'es']) for (const mode of ['modern', 'big']) for (const width of [390, 834, 1440]) {
     const context = await browser.newContext({ viewport: { width, height: 1000 }, serviceWorkers: 'block' });
     const { createHmac } = await import('node:crypto');
     const presentationScope = createHmac('sha256', auth.secret).update(JSON.stringify(['hon-local-presentation-v1', auth.mode, auth.audience, a.subject])).digest('hex');
@@ -264,7 +264,7 @@ try {
       const url = new URL(await link.getAttribute('href'), origin); assert.deepEqual([...url.searchParams.entries()], [['organizationId', a.org], ['schoolId', a.school]]);
     }
     const beforeModeReads = calls.filter(r => /current-reporting-school|reporting-schools|reports\/operations/.test(r.path)).length;
-    const otherMode = mode === 'modern' ? 'classic' : 'modern';
+    const otherMode = mode === 'modern' ? 'big' : 'modern';
     await page.getByRole('button', { name: entryText(language, otherMode), exact: true }).click();
     await page.getByRole('button', { name: entryText(language, mode), exact: true }).click();
     // Exercise the real locale utility's unavailable-remote fallback. Persisted

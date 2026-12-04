@@ -150,7 +150,7 @@ describe('shell frame', () => {
     const frame = SchoolShellFrame({ ...base, menuOpen: true, onMenu });
     const html = renderToStaticMarkup(frame);
     expect(html).toMatch(/data-menu-scrim="panel"/);
-    expect(renderToStaticMarkup(<SchoolShellFrame {...base} mode="classic" menuOpen />)).toMatch(/data-menu-scrim="drawer"/);
+    expect(renderToStaticMarkup(<SchoolShellFrame {...base} mode="classic" menuOpen />)).toMatch(/data-menu-scrim="panel"/);
     expect(renderToStaticMarkup(<SchoolShellFrame {...base} />)).not.toContain('data-menu-scrim');
     const find = (node: unknown): React.ReactElement<{ onClick?: () => void }> | null => {
       if (!node || typeof node !== 'object') return null;

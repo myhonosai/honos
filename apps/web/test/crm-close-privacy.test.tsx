@@ -37,7 +37,7 @@ const settle=async()=>{for(let i=0;i<100;i++)await Promise.resolve();};
 function cleanup(f:Frame){for(const v of f.values)if(v&&typeof v==='object'&&'cleanup' in v)(v as {cleanup?:(()=>void)|undefined}).cleanup?.();}
 beforeEach(()=>{parent=frame();child=frame();childKey=null;subject='close-staff';vi.stubGlobal('window',new EventTarget());vi.stubGlobal('document',new EventTarget());});
 afterEach(()=>{cleanup(parent);vi.restoreAllMocks();vi.unstubAllGlobals();});
-async function open(){const f=vi.spyOn(globalThis,'fetch').mockResolvedValueOnce(response([row]));workbench();elements(workbench()).find(e=>e.type==='form')!.props.onSubmit({preventDefault(){}});await settle();click('Prepare CRM-only close');panel();return f;}
+async function open(){const f=vi.spyOn(globalThis,'fetch').mockResolvedValueOnce(response([row]));workbench();elements(workbench()).find(e=>e.type==='form')!.props.onSubmit({preventDefault(){}});await settle();click('Mark won or lost');panel();return f;}
 function command(status:'WON'|'LOST'){elements(panel()).find(e=>e.type==='select')!.props.onChange({target:{value:status}});elements(panel()).find(e=>e.type==='textarea')!.props.onChange({target:{value:'Private close note'}});elements(panel()).find(e=>e.type==='input')!.props.onChange({target:{checked:true}});const submit=elements(panel()).find(e=>e.type==='form')!.props.onSubmit;submit({preventDefault(){}});submit({preventDefault(){}});}
 function authorize(f:Awaited<ReturnType<typeof open>>,status:'OPEN'|'WON'|'LOST'='WON'){f.mockResolvedValueOnce(identity()).mockResolvedValueOnce(response([{...row,status,version:status==='OPEN'?1:2}])).mockResolvedValueOnce(identity());}
 // Use the actual parent and child handlers with separate persistent hook frames.
@@ -45,28 +45,28 @@ it.each(['WON','LOST'] as const)('%s settles behind the shield and restores the 
  const f=await open();let finish!:(r:Response)=>void;f.mockImplementationOnce(()=>new Promise(yes=>{finish=yes;}));const reload=elements(workbench()).find(e=>e.type==='form')!.props.onSubmit;command(status);reload({preventDefault(){}});expect(f).toHaveBeenCalledTimes(2);
  const key=panelElement().key;window.dispatchEvent(new Event('blur'));expect(hidden()).toBe(true);expect(button(workbench(),'Verify access and resume').props.disabled).toBe(true);const discard=elements(workbench()).find(e=>e.type===CrmEnrollmentDiscard)!;discard.props.onDiscard();expect(panelElement()).toBeDefined();expect(discard.props.disabled).toBe(true);
  finish(response(receipt(status)));await settle();expect(hidden()).toBe(true);expect(button(workbench(),'Verify access and resume').props.disabled).toBe(false);expect(elements(workbench()).find(e=>e.type===CrmEnrollmentDiscard)!.props.disabled).toBe(false);
- authorize(f,status);click('Verify access and resume');await settle();expect(hidden()).toBe(false);expect(panelElement().key).toBe(key);expect(text(panel())).toContain('Returned CRM-only close receipt');expect(panelElement().props.currentRow.status).toBe(status);expect(f.mock.calls[3]![0]).not.toContain('status=');expect(f).toHaveBeenCalledTimes(5);
+ authorize(f,status);click('Verify access and resume');await settle();expect(hidden()).toBe(false);expect(panelElement().key).toBe(key);expect(text(panel())).toContain('is now marked');expect(panelElement().props.currentRow.status).toBe(status);expect(f.mock.calls[3]![0]).not.toContain('status=');expect(f).toHaveBeenCalledTimes(5);
 });
 it.each(['network','timeout','503','rejected'] as const)('%s completion clears busy and retains only genuinely uncertain exact retries across repeated focus loss',async outcome=>{
  const f=await open();let finish!:(r:Response)=>void,reject!:(e:Error)=>void;f.mockImplementationOnce(()=>new Promise((yes,no)=>{finish=yes;reject=no;}));command('LOST');window.dispatchEvent(new Event('blur'));
  if(outcome==='network'||outcome==='timeout')reject(outcome==='timeout'?new DOMException('Timed out','TimeoutError'):new Error('Lost response'));else finish(response({},outcome==='503'?503:409));await settle();
  expect(button(workbench(),'Verify access and resume').props.disabled).toBe(false);window.dispatchEvent(new Event('blur'));expect(panelElement()).toBeDefined();authorize(f,outcome==='rejected'?'OPEN':'LOST');click('Verify access and resume');await settle();expect(hidden()).toBe(false);
- const retry=button(panel(),'Retry exact retained close request');if(outcome==='rejected'){expect(retry).toBeUndefined();return;}expect(retry).toBeDefined();expect(f).toHaveBeenCalledTimes(5);
- f.mockResolvedValueOnce(response(receipt('LOST')));retry.props.onClick();retry.props.onClick();await settle();expect(f).toHaveBeenCalledTimes(6);expect(f.mock.calls[1]).toEqual(f.mock.calls[5]);expect(text(panel())).toContain('Returned CRM-only close receipt');
+ const retry=button(panel(),'Try saving again');if(outcome==='rejected'){expect(retry).toBeUndefined();return;}expect(retry).toBeDefined();expect(f).toHaveBeenCalledTimes(5);
+ f.mockResolvedValueOnce(response(receipt('LOST')));retry.props.onClick();retry.props.onClick();await settle();expect(f).toHaveBeenCalledTimes(6);expect(f.mock.calls[1]).toEqual(f.mock.calls[5]);expect(text(panel())).toContain('is now marked');
 });
 it('never accepts late lifecycle callbacks from discarded, other-lead, other-school or session-unmounted panels',async()=>{
  const f=await open(),old=panelElement();old.props.onBusy(true);window.dispatchEvent(new Event('blur'));old.props.onBusy(false);elements(workbench()).find(e=>e.type===CrmEnrollmentDiscard)!.props.onDiscard();
  const input=elements(workbench()).find(e=>e.type==='input'&&e.props.value===scope.schoolId)!;input.props.onChange({target:{value:id(22)}});
- f.mockResolvedValueOnce(response([{...row,id:id(33)}]));elements(workbench()).find(e=>e.type==='form')!.props.onSubmit({preventDefault(){}});await settle();click('Prepare CRM-only close');const current=panelElement();current.props.onBusy(true);old.props.onBusy(false);old.props.onCancel();old.props.onStarted();window.dispatchEvent(new Event('blur'));expect(button(workbench(),'Verify access and resume').props.disabled).toBe(true);expect(panelElement().props.row.id).toBe(id(33));current.props.onBusy(false);expect(button(workbench(),'Verify access and resume').props.disabled).toBe(false);
+ f.mockResolvedValueOnce(response([{...row,id:id(33)}]));elements(workbench()).find(e=>e.type==='form')!.props.onSubmit({preventDefault(){}});await settle();click('Mark won or lost');const current=panelElement();current.props.onBusy(true);old.props.onBusy(false);old.props.onCancel();old.props.onStarted();window.dispatchEvent(new Event('blur'));expect(button(workbench(),'Verify access and resume').props.disabled).toBe(true);expect(panelElement().props.row.id).toBe(id(33));current.props.onBusy(false);expect(button(workbench(),'Verify access and resume').props.disabled).toBe(false);
  cleanup(parent);parent=frame();subject='other-session';workbench();old.props.onBusy(true);current.props.onBusy(true);window.dispatchEvent(new Event('blur'));expect(hidden()).toBe(false);
 });
 it('requires deliberate abandonment after settlement; never loses a close retry through stale Discard during replay',async()=>{
  const f=await open();f.mockRejectedValueOnce(new Error('unknown'));command('WON');await settle();const discard=elements(panel()).find(e=>e.type===CrmEnrollmentDiscard)!;
- let finish!:(r:Response)=>void;f.mockImplementationOnce(()=>new Promise(yes=>{finish=yes;}));button(panel(),'Retry exact retained close request').props.onClick();discard.props.onDiscard();expect(panelElement()).toBeDefined();window.dispatchEvent(new Event('blur'));expect(elements(workbench()).find(e=>e.type===CrmEnrollmentDiscard)!.props.disabled).toBe(true);finish(response({},503));await settle();
+ let finish!:(r:Response)=>void;f.mockImplementationOnce(()=>new Promise(yes=>{finish=yes;}));button(panel(),'Try saving again').props.onClick();discard.props.onDiscard();expect(panelElement()).toBeDefined();window.dispatchEvent(new Event('blur'));expect(elements(workbench()).find(e=>e.type===CrmEnrollmentDiscard)!.props.disabled).toBe(true);finish(response({},503));await settle();
  elements(workbench()).find(e=>e.type===CrmEnrollmentDiscard)!.props.onDiscard();expect(hidden()).toBe(false);expect(panelElement()).toBeUndefined();expect(f).toHaveBeenCalledTimes(3);
 });
 it('invalidates a late restoration on repeated blur without unmounting the exact retry',async()=>{
- const f=await open();f.mockRejectedValueOnce(new Error('unknown'));command('WON');await settle();window.dispatchEvent(new Event('blur'));let finish!:(r:Response)=>void;f.mockResolvedValueOnce(identity()).mockImplementationOnce(()=>new Promise(yes=>{finish=yes;})).mockResolvedValueOnce(identity());click('Verify access and resume');await settle();window.dispatchEvent(new Event('blur'));finish(response([{...row,status:'WON',version:2}]));await settle();expect(hidden()).toBe(true);expect(button(panel(),'Retry exact retained close request')).toBeDefined();authorize(f);click('Verify access and resume');await settle();expect(hidden()).toBe(false);
+ const f=await open();f.mockRejectedValueOnce(new Error('unknown'));command('WON');await settle();window.dispatchEvent(new Event('blur'));let finish!:(r:Response)=>void;f.mockResolvedValueOnce(identity()).mockImplementationOnce(()=>new Promise(yes=>{finish=yes;})).mockResolvedValueOnce(identity());click('Verify access and resume');await settle();window.dispatchEvent(new Event('blur'));finish(response([{...row,status:'WON',version:2}]));await settle();expect(hidden()).toBe(true);expect(button(panel(),'Try saving again')).toBeDefined();authorize(f);click('Verify access and resume');await settle();expect(hidden()).toBe(false);
 });
 it.each(['expired','revoked','changed-user','missing','unavailable'] as const)('fails closed during %s restoration without replaying a command',async reason=>{
  const f=await open();f.mockRejectedValueOnce(new Error('unknown'));command('WON');await settle();window.dispatchEvent(new Event('blur'));
@@ -81,7 +81,7 @@ it('blocks new close commands after a changed version while retaining only exact
 });
 
 it('ignores a completed callback from an earlier instance of the same lead',async()=>{
- await open();const old=panelElement();old.props.onCancel();click('Prepare CRM-only close');const current=panelElement();expect(current.key).not.toBe(old.key);current.props.onBusy(true);old.props.onBusy(false);window.dispatchEvent(new Event('blur'));expect(button(workbench(),'Verify access and resume').props.disabled).toBe(true);current.props.onBusy(false);expect(button(workbench(),'Verify access and resume').props.disabled).toBe(false);
+ await open();const old=panelElement();old.props.onCancel();click('Mark won or lost');const current=panelElement();expect(current.key).not.toBe(old.key);current.props.onBusy(true);old.props.onBusy(false);window.dispatchEvent(new Event('blur'));expect(button(workbench(),'Verify access and resume').props.disabled).toBe(true);current.props.onBusy(false);expect(button(workbench(),'Verify access and resume').props.disabled).toBe(false);
 });
 
 // Exercise the actual authenticated transport, not a mocked invalidation callback.
@@ -115,8 +115,8 @@ it.each(['WON','LOST'] as const)('%s close settles after session invalidation an
  // A second invalidation must also preserve a settled uncertain command.
  window.dispatchEvent(new Event(HON_SESSION_INVALIDATED_EVENT));expect(panelElement().key).toBe(key);
  authorize(f,status);click('Verify access and resume');await settle();expect(hidden()).toBe(false);expect(f.mock.calls.filter(([,o])=>o?.method==='POST'&&String(o.body).includes('Private close note'))).toHaveLength(1);
- f.mockResolvedValueOnce(response(receipt(status)));const retry=button(panel(),'Retry exact retained close request');retry.props.onClick();retry.props.onClick();await settle();
- expect(f.mock.calls.at(-1)).toEqual(f.mock.calls[1]);expect(text(panel())).toContain('Returned CRM-only close receipt');
+ f.mockResolvedValueOnce(response(receipt(status)));const retry=button(panel(),'Try saving again');retry.props.onClick();retry.props.onClick();await settle();
+ expect(f.mock.calls.at(-1)).toEqual(f.mock.calls[1]);expect(text(panel())).toContain('is now marked');
 });
 it('removes the session listener on unmount and rejects old read callbacks',async()=>{
  let finish!:(r:Response)=>void;vi.spyOn(globalThis,'fetch').mockImplementationOnce(()=>new Promise(yes=>{finish=yes;}));

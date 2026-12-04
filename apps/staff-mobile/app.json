@@ -30,6 +30,11 @@
       "allowBackup": false,
       "predictiveBackGestureEnabled": false
     },
-    "plugins": ["expo-secure-store", "expo-web-browser"]
+    "plugins": ["expo-secure-store", "expo-web-browser"],
+    "extra": {
+      "eas": {
+        "projectId": "5f45e2f0-f76d-43b9-a8f2-d67cdf4ba9a6"
+      }
+    }
   }
 }

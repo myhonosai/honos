@@ -26,7 +26,7 @@ export async function runSchoolMembershipJourneyBrowserChecks({ activationFixtur
   const prefix = `/v1/organizations/${scope.organizationId}/schools/${scope.schoolId}`;
   const modes = [
     { value: 'modern', viewport: { width: 1440, height: 1000 } },
-    { value: 'classic', viewport: { width: 834, height: 1000 } },
+    { value: 'modern', viewport: { width: 834, height: 1000 } },
     { value: 'big', viewport: { width: 390, height: 844 } },
   ];
   const evidence = report.schoolMembershipJourney ??= [];

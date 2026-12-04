@@ -9,7 +9,8 @@ import { staffInvitationText as t } from '../src/components/staff-invitations/co
 it.each(['en', 'ko', 'es'])('%s keeps status announcements, three modes and truthful unavailable/delivery boundaries', language => {
   h.language = language; const f = vi.spyOn(globalThis, 'fetch');
   const html = renderToStaticMarkup(<StaffInvitations sessionSubject="synthetic-manager"/>);
-  for (const key of ['title', 'modern', 'classic', 'big', 'boundary', 'selectors'] as const) expect(html).toContain(t(language, key));
+  for (const key of ['title', 'modern', 'big', 'boundary', 'selectors'] as const) expect(html).toContain(t(language, key));
+  expect(html).not.toContain(`>${t(language, 'classic')}</button>`);
   expect(html).toContain('role="status"'); expect(html).toContain('aria-atomic="true"'); expect(html).not.toContain('staff@example.test'); expect(f).not.toHaveBeenCalled(); f.mockRestore();
 });
 it.each(['en', 'ko', 'es'])('%s acceptance requires authentication, separate ID/token and explicit confirmation; no fake success', language => {
