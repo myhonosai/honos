@@ -34,6 +34,7 @@ fill-in fields, then prints one certificate per student who passed a test day, a
 ## Boundaries
 - Read-only for testing data: printing never changes results, ranks or certificate records. (Recording issued
   certificates in bulk = possible later step, not in v1.)
+- By default only the OWNER role holds testing.certificate.read; other staff who print certificates need it granted in team permissions.
 - Student names only reach the signed-in staff browser with testing.certificate.read in the current school;
   HUMAN_UI only, no AI/agent path (same rules as the other pickers). No new external service, no credits.
 - Names are drawn as text on the canvas; long names shrink to fit the text box.
