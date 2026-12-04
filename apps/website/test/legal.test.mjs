@@ -169,6 +169,7 @@ test('privacy, SMS Terms and the Texts from HON page meet the carrier texting ru
   const OPT_IN_DATA = /We do not sell or share your SMS opt-in data or personal information with third parties for marketing purposes\./;
   assert.match(privacy(), OPT_IN_DATA, 'privacy policy has the exact opt-in data statement');
   assert.match(privacy(), /HON OS Labs LLC/, 'privacy policy names the registered brand');
+  assert.match(privacy(), /Message frequency varies, and message and data rates may apply\./, 'privacy policy notes frequency and rates for HQ texts');
   const t = terms();
   assert.match(read('terms/index.html'), /<h2 id="sms-terms">SMS Terms<\/h2>/, 'terms have an SMS Terms section');
   const sms = t.slice(t.indexOf('SMS Terms These SMS Terms'));
