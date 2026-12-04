@@ -421,7 +421,7 @@ import { ProgramController } from './programs/program.controller.js';
 import { ProgramService } from './programs/program.service.js';
 import { ProgramManagementController } from './programs/program-management.controller.js';
 import { ProgramManagementService } from './programs/program-management.service.js';
-import { ProgramArchiveGuard, ProgramRestoreGuard, ProgramUpdateGuard } from './programs/program-human-ui.guard.js';
+import { ProgramArchiveGuard, ProgramReorderGuard, ProgramRestoreGuard, ProgramUpdateGuard } from './programs/program-human-ui.guard.js';
 import { ClassSessionController } from './schedule/class-session.controller.js';
 import { ClassSessionHumanUiGuard } from './schedule/class-session-human-ui.guard.js';
 import { ClassSessionService } from './schedule/class-session.service.js';
@@ -1007,6 +1007,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     ProgramUpdateGuard,
     ProgramArchiveGuard,
     ProgramRestoreGuard,
+    ProgramReorderGuard,
     ClassSessionService,
     ClassSessionHumanUiGuard,
     ClassSessionsReadService,

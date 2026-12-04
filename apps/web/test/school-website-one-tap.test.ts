@@ -21,7 +21,7 @@ it('uses the school programs, with matching starter art, in order and without du
   const d = buildWebsiteFromTemplate('MODERN_CLEAN', { schoolName: 'Tiger Dojo', programs: ['Little Tigers', 'Junior Karate', 'Adult Karate', 'little tigers', '  '] });
   const items = ofType(d, 'PROGRAMS')[0]!.props.items as { name: string; imageUrl: string; ages: string; description: string }[];
   expect(items.map(i => i.name)).toEqual(['Little Tigers', 'Junior Karate', 'Adult Karate']);
-  expect(items.map(i => i.imageUrl)).toEqual([websiteStarterArtUrl('program-little'), websiteStarterArtUrl('program-kids'), websiteStarterArtUrl('program-adults')]);
+  expect(items.map(i => i.imageUrl)).toEqual([websiteStarterArtUrl('program-little-photo'), websiteStarterArtUrl('program-kids-photo'), websiteStarterArtUrl('program-adults')]);
   expect(items.every(i => i.ages === '' && i.description === '')).toBe(true);
 });
 

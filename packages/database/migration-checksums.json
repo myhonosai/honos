@@ -473,6 +473,8 @@
     "0732_school_contact_merge_tags.sql": "17c17988d665dca33d6e8c639c33caf799368d185e58ab0a02bd449ac2e82df6",
     "0733_school_website_chat.sql": "bfb662956c85e21f2d42e02120a1a9612d4344e6dc9458b2ec4cd745baa64600",
     "0734_school_google_reviews.sql": "47ae752c04216c92a454bb2071d81c67f965c859e1113e2aeb6e5adbe7d3ca0d",
+    "0735_website_templates_v2.sql": "62e5f7ab777cc7f2ec6addad523488330a3d2ce1360b9c75d84c9deb1879845c",
+    "0736_program_display_order.sql": "bfc7bee4435a2fefe592db11be4367c6bb47719eb1ebbf7c807fc29bcc59dcfd",
     "0739_school_review_requests.sql": "042065fc2cbbc237de7ff9ea8b65b952e3b7d6fe7e9b123ab494e16ff2ea9b46"
   }
 }

@@ -56,6 +56,7 @@ export const ACTION_CATALOG: readonly RegisteredAction[] = [
   { code: 'program.update', requiredPermission: 'program.manage', minimumTier: 'ESSENTIAL', platformAuthorityFloor: 'CONFIRM', riskClass: 'MODERATE' },
   { code: 'program.archive', requiredPermission: 'program.manage', minimumTier: 'ESSENTIAL', platformAuthorityFloor: 'CONFIRM', riskClass: 'MODERATE' },
   { code: 'program.restore', requiredPermission: 'program.manage', minimumTier: 'ESSENTIAL', platformAuthorityFloor: 'CONFIRM', riskClass: 'MODERATE' },
+  { code: 'program.reorder', requiredPermission: 'program.manage', minimumTier: 'ESSENTIAL', platformAuthorityFloor: 'CONFIRM', riskClass: 'MODERATE' },
   { code: 'schedule.session.create', requiredPermission: 'schedule.session.manage', minimumTier: 'ESSENTIAL', platformAuthorityFloor: 'CONFIRM', riskClass: 'MODERATE' },
   { code: 'attendance.record', requiredPermission: 'attendance.record', minimumTier: 'ESSENTIAL', platformAuthorityFloor: 'AUTO', riskClass: 'SENSITIVE' },
   {

@@ -164,8 +164,8 @@ describe('attendance correction lists', () => {
     expect(roster).toHaveBeenCalledTimes(10);
   });
 
-  it('lists the school’s programs by name', async () => {
+  it('lists the school’s programs in the school’s own order, as the server sends them', async () => {
     const list = vi.fn().mockResolvedValue({ localToday: '2026-11-17', timezone: 'UTC', fillLimit: '2027-02-09', topUpDue: false, series: [], programs: [{ programId: id('d'), name: 'Teens' }, { programId: id('e'), name: 'Kids' }] });
-    await expect(loadProgramChoices({ list }, school, never, owned)).resolves.toEqual({ items: [{ id: id('e'), label: 'Kids' }, { id: id('d'), label: 'Teens' }], truncated: false });
+    await expect(loadProgramChoices({ list }, school, never, owned)).resolves.toEqual({ items: [{ id: id('d'), label: 'Teens' }, { id: id('e'), label: 'Kids' }], truncated: false });
   });
 });

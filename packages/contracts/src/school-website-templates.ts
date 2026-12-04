@@ -7,7 +7,7 @@ import {
 } from './school-website.js';
 
 /** 0660: each template starts with its own starter hero and the shared program art (see WEBSITE_STARTER_ART). */
-const HERO_ART = { MODERN_CLEAN: 'hero-modern', FAMILY_FRIENDLY: 'hero-family', BOLD_POWERFUL: 'hero-bold', TRADITIONAL: 'hero-traditional', HIGH_CONVERSION: 'hero-conversion', NEON_GRID: 'hero-neon', EDITORIAL: 'hero-editorial', BENTO: 'hero-bento' } as const satisfies Record<WebsiteTemplate, WebsiteStarterArt>;
+const HERO_ART = { MODERN_CLEAN: 'hero-modern', FAMILY_FRIENDLY: 'hero-family-photo', BOLD_POWERFUL: 'hero-bold', TRADITIONAL: 'hero-traditional', HIGH_CONVERSION: 'hero-conversion', NEON_GRID: 'hero-neon', EDITORIAL: 'hero-editorial', BENTO: 'hero-bento' } as const satisfies Record<WebsiteTemplate, WebsiteStarterArt>;
 
 /** A weekly class as HON's timetable holds it: ISO weekdays (1 = Monday) and a school-time start "HH:MM". */
 export interface WebsiteSchoolClass { name: string; weekdays: readonly number[]; localStartTime: string }
@@ -25,7 +25,7 @@ const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
 const LITTLE = /little|tiny|tot|mini|ninja|pee ?wee|preschool|cubs?\b|dragons?\b|ages? ?[3-6]\b/i;
 const KIDS = /kid|junior|child|youth|teen|tween|school ?age|ages? ?([7-9]|1[0-7])\b/i;
 /** Program art follows the name: little ones, kids and teens, or adults. */
-function programArt(name: string): WebsiteStarterArt { return LITTLE.test(name) ? 'program-little' : KIDS.test(name) ? 'program-kids' : 'program-adults'; }
+function programArt(name: string): WebsiteStarterArt { return LITTLE.test(name) ? 'program-little-photo' : KIDS.test(name) ? 'program-kids-photo' : 'program-adults'; }
 function clockLabel(time: string): string {
   const [, h, m] = CLOCK.exec(time)!; const hour = Number(h);
   return `${hour % 12 || 12}:${m} ${hour < 12 ? 'AM' : 'PM'}`;
@@ -52,11 +52,11 @@ function schoolSchedule(classes: readonly WebsiteSchoolClass[] | undefined): { d
 const publicId = (value: string | undefined) => (typeof value === 'string' && PUBLIC_ID.test(value) ? value : '');
 
 const THEMES: Record<WebsiteTemplate, Omit<WebsiteTheme, 'template' | 'logoUrl'>> = {
-  MODERN_CLEAN: { font: 'MODERN', palette: { primary: '#1f3a8a', accent: '#f59e0b', background: '#ffffff', surface: '#f3f4f6', text: '#111827' } },
-  FAMILY_FRIENDLY: { font: 'FRIENDLY', palette: { primary: '#0f766e', accent: '#fbbf24', background: '#fffdf7', surface: '#fef3c7', text: '#1f2937' } },
-  BOLD_POWERFUL: { font: 'BOLD', palette: { primary: '#111111', accent: '#ef4444', background: '#ffffff', surface: '#f1f1f1', text: '#111111' } },
-  TRADITIONAL: { font: 'CLASSIC', palette: { primary: '#7f1d1d', accent: '#d4a017', background: '#fbf7f0', surface: '#f1e7d6', text: '#1c1917' } },
-  HIGH_CONVERSION: { font: 'MODERN', palette: { primary: '#0b3b5c', accent: '#22c55e', background: '#ffffff', surface: '#eef6fb', text: '#0f172a' } },
+  MODERN_CLEAN: { font: 'MODERN', palette: { primary: '#1d2b4f', accent: '#e4572e', background: '#ffffff', surface: '#f5f3ef', text: '#1a1d24' } },
+  FAMILY_FRIENDLY: { font: 'FRIENDLY', palette: { primary: '#0f5c55', accent: '#f5b638', background: '#fffaf0', surface: '#fbefd6', text: '#1f2a2a' } },
+  BOLD_POWERFUL: { font: 'BOLD', palette: { primary: '#141414', accent: '#ffc400', background: '#0c0c0c', surface: '#181818', text: '#f4f4f2' } },
+  TRADITIONAL: { font: 'CLASSIC', palette: { primary: '#7a1c1c', accent: '#9e2a2a', background: '#faf6ee', surface: '#efe6d6', text: '#1d1915' } },
+  HIGH_CONVERSION: { font: 'MODERN', palette: { primary: '#0e1630', accent: '#2f5bff', background: '#ffffff', surface: '#f4f5f8', text: '#121a2e' } },
   NEON_GRID: { font: 'TECH', palette: { primary: '#7c3aed', accent: '#22d3ee', background: '#05060a', surface: '#11142a', text: '#e8eaf6' } },
   EDITORIAL: { font: 'EDITORIAL', palette: { primary: '#141414', accent: '#e11d48', background: '#f6f4ef', surface: '#ebe6dc', text: '#141414' } },
   BENTO: { font: 'TECH', palette: { primary: '#2563eb', accent: '#f97316', background: '#f1f5f9', surface: '#ffffff', text: '#0f172a' } },
@@ -73,6 +73,35 @@ const COPY: Record<WebsiteTemplate, { hero: string; sub: string; cta: string; tr
   EDITORIAL: { hero: 'Discipline, in motion.', sub: '{name}. Martial arts for people who want more than a workout.', cta: 'Visit a class', trial: 'Begin.', trialBody: 'One class is enough to know. Come and see how we train.' },
   BENTO: { hero: 'Your next class is one tap away', sub: 'See this week at {name}, book a spot in seconds and keep track of every class.', cta: 'See this week', trial: 'Try a class free', trialBody: 'New here? Book any beginner class this week at no cost.' },
 };
+
+/** v2 (0735): the line right under the hero, in each template's voice. General truths about training, never claims about results. */
+const STATEMENT: Record<WebsiteTemplate, { heading: string; body: string }> = {
+  MODERN_CLEAN: { heading: 'Good teaching, every class', body: 'Small steps, clear feedback and instructors who notice progress. That is how beginners become confident students.' },
+  FAMILY_FRIENDLY: { heading: 'Where kids grow in confidence', body: 'Kids come for the kicks and stay for the friends, the belts and the feeling of getting better every week.' },
+  BOLD_POWERFUL: { heading: 'We teach kicks. Students keep the confidence.', body: 'Most people walk in for fitness or self-defense. They stay for the focus, the friends and who they become on the mat.' },
+  TRADITIONAL: { heading: 'Courtesy. Integrity. Perseverance. Self-control.', body: 'Our classes follow the traditions of the art: respect for the training hall, for each other and for the effort it takes.' },
+  HIGH_CONVERSION: { heading: 'Other places teach moves. We build confident people.', body: 'Most people walk in for fitness or self-defense. They stay for the focus, the friends and who they become on the mat.' },
+  NEON_GRID: { heading: 'How it works', body: 'Book a free class online. Meet your coach and train. Follow every class and belt in the app.' },
+  EDITORIAL: { heading: 'Why we train', body: 'Not to fight. To focus, to keep promises to ourselves, and to stay calm when it matters.' },
+  BENTO: { heading: 'Everything in one place', body: 'See the week, book a spot, and keep track of every class and belt from your phone.' },
+};
+/** v2 (0735): proof points under the hero and the why-choose-us list. Every line is true of any school that teaches beginners. */
+const POINTS = [{ text: 'Beginners welcome' }, { text: 'Kids, teens and adults' }, { text: 'Try a class first' }];
+const BENEFITS = [
+  { icon: 'SHIELD', title: 'Real self-defense', text: 'Practical skills built on timing and leverage, not size.' },
+  { icon: 'LEVELS', title: 'Every level welcome', text: 'Beginners train beside experienced students, with an instructor watching.' },
+  { icon: 'COMMUNITY', title: 'A friendly community', text: 'Families and students who know each other by name and cheer at every belt test.' },
+  { icon: 'CALENDAR', title: 'Classes that fit your week', text: 'A weekly schedule built around school and work.' },
+  { icon: 'BELT', title: 'Clear belt goals', text: 'Students always know what they are working on next.' },
+  { icon: 'FOCUS', title: 'Focus that carries over', text: 'Habits from the mat show up at school, at work and at home.' },
+];
+const FAQ = [
+  { question: 'Do I need any experience?', answer: 'No. Most students start as complete beginners, and the first class is built to welcome them.' },
+  { question: 'What should I wear to my first class?', answer: 'Comfortable workout clothes. We train barefoot, and a uniform comes later if you join.' },
+  { question: 'How young can my child start?', answer: 'Ask us about the youngest class. Little ones train in short classes built for their age.' },
+  { question: 'Am I locked into a contract?', answer: 'Ask us about membership options at your free class. We will explain everything before you decide.' },
+  { question: 'What happens at the free class?', answer: 'You meet the instructor, take a real class and talk about which program fits you or your child.' },
+];
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const clip = (text: string, max: number) => text.slice(0, max).trim();
@@ -105,37 +134,39 @@ export function buildWebsiteFromTemplate(template: WebsiteTemplate, facts: Websi
   const hero = section('HERO', 'hero', { heading: fill(copy.hero, 120), subheading: fill(copy.sub, 300), ctaLabel: copy.cta, ctaHref: '#trial', imageUrl: websiteStarterArtUrl(HERO_ART[template]) });
   const known = schoolPrograms(facts.programs), times = schoolSchedule(facts.classes);
   const formId = publicId(facts.formPublicId), bookingId = publicId(facts.bookingPublicId);
-  const programs = section('PROGRAMS', 'programs', { heading: 'Programs', intro: '', items: known.length ? known : [
-    { name: 'Little Ninjas', ages: 'Ages 4-6', description: 'Listening, balance and confidence through play.', imageUrl: websiteStarterArtUrl('program-little') },
-    { name: 'Kids', ages: 'Ages 7-12', description: 'Focus, respect and real technique, one belt at a time.', imageUrl: websiteStarterArtUrl('program-kids') },
-    { name: 'Teens and adults', ages: 'Ages 13+', description: 'Fitness, self-defense and skill for every level.', imageUrl: websiteStarterArtUrl('program-adults') }] });
+  const programs = section('PROGRAMS', 'programs', { heading: 'Find the right class', intro: 'Every program is grouped by age, so students grow up through the school.', items: known.length ? known : [
+    { name: 'Little Ninjas', ages: 'Ages 4 to 6', description: 'Listening, balance and confidence through play, in short classes built for little ones.', imageUrl: websiteStarterArtUrl('program-little-photo') },
+    { name: 'Kids', ages: 'Ages 7 to 12', description: 'Focus, respect and real technique, one belt at a time, with goals parents can follow.', imageUrl: websiteStarterArtUrl('program-kids-photo') },
+    { name: 'Teens and adults', ages: 'Ages 13 and up', description: 'Fitness, self-defense and skill for every level, mornings and evenings.', imageUrl: websiteStarterArtUrl('program-adults') }] });
   const trial = section('TRIAL_CTA', 'trial', { heading: copy.trial, body: copy.trialBody,
-    ...(bookingId ? { ctaLabel: 'Book a class', ctaHref: '#book' } : { ctaLabel: 'Ask about a class', ctaHref: '#enquire' }) });
+    ...(bookingId ? { ctaLabel: 'Book a class', ctaHref: '#book' } : { ctaLabel: copy.cta, ctaHref: '#enquire' }) });
   const form = section('LEAD_FORM', 'enquire', { heading: 'Ask us anything', body: 'Leave your details and we will get back to you.', publicFormId: formId });
-  const booking = section('BOOKING', 'book', { heading: 'Book a time', body: '', ctaLabel: 'See open times', bookingPublicId: bookingId });
-  const faq = section('FAQ', 'faq', { heading: 'Questions', items: [
-    { question: 'Do I need experience?', answer: 'No. Most students start as complete beginners.' },
-    { question: 'What should I wear?', answer: 'Comfortable workout clothes. We can help with a uniform later.' }] });
+  const booking = section('BOOKING', 'book', { heading: 'Book a time', body: 'Pick a class that suits you and save your spot.', ctaLabel: 'See open times', bookingPublicId: bookingId });
+  const faq = section('FAQ', 'faq', { heading: 'Questions new students ask', items: clone(FAQ) });
+  const points = section('HERO_POINTS', 'points', { items: clone(POINTS) });
+  const statement = section('TEXT', 'statement', { heading: STATEMENT[template].heading, body: STATEMENT[template].body });
+  const benefits = section('BENEFITS', 'benefits', { heading: `Why families choose ${name}`.slice(0, 120), intro: '', items: clone(BENEFITS) });
+  const reviews = section('TESTIMONIALS', 'reviews', { heading: template === 'BOLD_POWERFUL' || template === 'NEON_GRID' ? 'What members say' : 'What families say', items: [] });
+  const week = section('SCHEDULE', 'week', { heading: 'Train around your life', note: times.length ? '' : 'Your weekly classes show here.', items: clone(times) });
+  const team = section('INSTRUCTORS', 'coaches', { heading: 'Meet your instructors', items: [] });
   const about = page('about', 'CUSTOM', 'About', [
     section('TEXT', 'story', { heading: `About ${name}`.slice(0, 120), body: 'Tell visitors who you are, how long you have taught, and what makes your school special.' }),
     section('INSTRUCTORS', 'team', { heading: 'Our instructors', items: [] })]);
   const schedule = page('schedule', 'CUSTOM', 'Schedule', [section('SCHEDULE', 'times', { heading: 'Class schedule', note: times.length ? '' : 'Add your weekly classes here.', items: times })]);
-  // Conversion looks put the enquiry form right under the hero (an offer band, or beside the hero text in HIGH_CONVERSION).
-  const offer = section('LEAD_FORM', 'enquire', { heading: 'Claim your free first class', body: 'Tell us where to reach you and we will help you pick the right class.', publicFormId: formId });
-  const home: WebsiteSection[] = template === 'HIGH_CONVERSION'
-    ? [section('PROMO_BANNER', 'promo', { text: 'Free trial class for new students', ctaLabel: 'Book now', ctaHref: '#trial' }), hero, offer, programs,
-      section('TESTIMONIALS', 'reviews', { heading: 'What families say', items: [] }), trial, booking, faq, contact]
-    : template === 'BOLD_POWERFUL' ? [hero, offer, programs, trial, faq, contact]
-      : template === 'TRADITIONAL' ? [hero, section('TEXT', 'values', { heading: 'Our values', body: 'Courtesy. Integrity. Perseverance. Self-control.' }), programs, trial, form, contact]
-        : template === 'FAMILY_FRIENDLY' ? [hero, programs, section('TESTIMONIALS', 'reviews', { heading: 'What families say', items: [] }), trial, faq, form, contact]
-          : template === 'NEON_GRID' ? [section('PROMO_BANNER', 'promo', { text: 'Book online. Track progress in the app.', ctaLabel: 'Start free', ctaHref: '#trial' }), hero, programs,
-            section('TEXT', 'how', { heading: 'How it works', body: '1. Book a free class online.\n2. Meet your coach and train.\n3. Follow every class and belt in the app.' }),
-            section('TESTIMONIALS', 'reviews', { heading: 'What members say', items: [] }), trial, form, contact]
-            : template === 'EDITORIAL' ? [hero, section('TEXT', 'manifesto', { heading: 'Why we train', body: 'Not to fight. To focus, to keep promises to ourselves, and to stay calm when it matters.' }),
-              programs, section('TESTIMONIALS', 'reviews', { heading: 'In their words', items: [] }), trial, form, contact]
-              : template === 'BENTO' ? [hero, section('SCHEDULE', 'week', { heading: 'This week', note: times.length ? '' : 'Your weekly classes show here.', items: clone(times) }),
-                booking, programs, section('TESTIMONIALS', 'reviews', { heading: 'Members say', items: [] }), faq, form, contact]
-                : [hero, programs, trial, faq, form, contact];
+  // Conversion looks put the enquiry form right under the hero (beside the hero text in HIGH_CONVERSION).
+  const offer = section('LEAD_FORM', 'enquire', { heading: 'Book a free class', body: 'No experience needed. Takes 30 seconds.', publicFormId: formId });
+  const promo = (text: string, cta: string) => section('PROMO_BANNER', 'promo', { text, ctaLabel: cta, ctaHref: '#trial' });
+  // v2 (0735): every home page carries the full structure of the proven school sites, in each template's own order.
+  const home: WebsiteSection[] = {
+    HIGH_CONVERSION: [promo('Free trial class for new students', 'Book now'), hero, points, offer, statement, programs, benefits, reviews, week, team, faq, booking, trial, contact],
+    BOLD_POWERFUL: [hero, points, statement, programs, benefits, reviews, week, team, faq, trial, offer, contact],
+    MODERN_CLEAN: [hero, points, programs, benefits, statement, week, reviews, team, faq, trial, form, contact],
+    FAMILY_FRIENDLY: [hero, points, programs, statement, benefits, reviews, team, week, faq, trial, form, contact],
+    TRADITIONAL: [hero, points, statement, programs, team, benefits, week, reviews, faq, trial, form, contact],
+    NEON_GRID: [promo('Book online. Track progress in the app.', 'Start free'), hero, points, programs, statement, benefits, week, reviews, team, faq, trial, form, contact],
+    EDITORIAL: [hero, points, statement, programs, team, benefits, reviews, week, faq, trial, form, contact],
+    BENTO: [hero, points, week, booking, programs, benefits, reviews, team, faq, trial, form, contact],
+  }[template];
   // A connected booking page gets its own section just before the contact details (HIGH_CONVERSION already has one).
   if (bookingId && !home.includes(booking)) home.splice(home.indexOf(contact), 0, booking);
   const doc: WebsiteDocument = { schemaVersion: 1, theme: { template, logoUrl: '', ...clone(THEMES[template]) }, pages: [
@@ -168,7 +199,7 @@ const DEMO_REVIEWS = [
   { quote: 'Booking the free class took a minute and they called us the same day.', author: 'Sample parent review' },
 ];
 const DEMO_TEAM = [
-  { name: 'Head Instructor', title: '5th degree black belt', bio: 'Your head instructor\'s story, rank and teaching years go here.', imageUrl: '' },
+  { name: 'Head Instructor', title: '5th degree black belt', bio: 'Your head instructor\'s story goes here: rank, years teaching, and what every new student can expect in their first month.', imageUrl: websiteStarterArtUrl('instructor-photo') },
   { name: 'Kids Program Lead', title: '3rd degree black belt', bio: 'Who leads the kids classes and what parents love about them.', imageUrl: '' },
 ];
 
@@ -183,6 +214,7 @@ export function buildWebsiteTemplateDemo(template: WebsiteTemplate): WebsiteDocu
   for (const page of doc.pages) for (const s of page.sections) {
     if (s.type === 'TESTIMONIALS') s.props.items = clone(DEMO_REVIEWS);
     if (s.type === 'INSTRUCTORS') s.props.items = clone(DEMO_TEAM);
+    if (s.type === 'INSTRUCTORS' && s.id === 'coaches') s.props.items = clone(DEMO_TEAM.slice(0, 1));
     if (s.type === 'CONTACT') s.props.hours = 'Mon-Fri 3:30 PM - 8:30 PM\nSat 9:30 AM - 1:00 PM';
     if (s.type === 'TEXT' && s.id === 'story') s.props.body = 'Summit Martial Arts is a sample school. This is where your story goes: when you opened, who you teach, and what a first class feels like.';
   }

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CalendarSettings, ManagedProgram } from '@hon/contracts';
 import { CalendarSettingsView } from '../src/components/school-calendar/settings';
-import { ProgramsView, emptyProgramDraft, programDraftOf, programInput, type ProgramsViewProps } from '../src/components/school-calendar/programs-manager';
+import { ProgramsView, emptyProgramDraft, movedProgramOrder, programDraftOf, programInput, type ProgramsViewProps } from '../src/components/school-calendar/programs-manager';
 import { ProgramError, programErrorKind, programsApi } from '../src/components/school-calendar/programs-http';
 import { SETTINGS_LANGUAGES, settingsText } from '../src/components/school-calendar/settings-copy';
 import { id } from './account-status-fixtures';
@@ -107,6 +107,37 @@ describe('Calendar settings → Programs: add, edit, archive and restore in the 
     expect(programErrorKind(403, null)).toBe('DENIED');
     expect(programErrorKind(409, 'IDEMPOTENCY_IN_PROGRESS')).toBe('UNKNOWN');
     expect(programErrorKind(500, null)).toBe('UNKNOWN');
+  });
+
+  it('shows Move up and Move down on active programs only, the ends disabled, and says the order is used everywhere', () => {
+    const html = view();
+    expect(html).toContain('Programs appear everywhere in the order shown here.');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Move up: Kids Karate"/);
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*aria-label="Move down: Kids Karate"/);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Move down: Adult Karate"/);
+    expect(html).not.toContain('Move up: 2nd trial');
+    expect(view({ read: { state: 'READY', programs: [program()] } })).not.toContain('Move up');
+  });
+
+  it('moves one active program one place and refuses a move past either end', () => {
+    const [a, b, c] = [program(), program({ programId: adults, name: 'Adult Karate' }), program({ programId: id(704), name: 'Tots' })];
+    expect(movedProgramOrder([a, b, c], 2, -1)?.map((g) => g.name)).toEqual(['Kids Karate', 'Tots', 'Adult Karate']);
+    expect(movedProgramOrder([a, b, c], 0, 1)?.map((g) => g.name)).toEqual(['Adult Karate', 'Kids Karate', 'Tots']);
+    expect(movedProgramOrder([a, b, c], 0, -1)).toBeNull(); expect(movedProgramOrder([a, b, c], 2, 1)).toBeNull();
+  });
+
+  it('sends reorder with the fixed command header, a key and every active program with its version, and reads the list back', async () => {
+    const f = stub(json({ data: { programs }, meta: {} }));
+    const order = [{ programId: adults, expectedVersion: 1 }, { programId: kids, expectedVersion: 3 }];
+    await expect(programsApi.reorder(scope, order, key, signal(), () => true)).resolves.toEqual({ programs });
+    const [path, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(path).toBe(`/api/v1/organizations/${org}/schools/${school}/programs/reorder`);
+    expect(init).toMatchObject({ method: 'POST', headers: { 'X-HON-Human-Command': 'program.reorder', 'Idempotency-Key': key } });
+    expect(JSON.parse(init.body as string)).toEqual({ programs: order });
+    const none = stub(json({ data: { programs }, meta: {} }));
+    expect((await fails(programsApi.reorder(scope, [], key, signal(), () => true))).kind).toBe('INVALID');
+    expect((await fails(programsApi.reorder(scope, [order[0]!, order[0]!], key, signal(), () => true))).kind).toBe('INVALID');
+    expect(none).not.toHaveBeenCalled();
   });
 
   it('every language has every program key', () => {

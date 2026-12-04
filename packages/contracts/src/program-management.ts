@@ -9,7 +9,7 @@ export const PROGRAM_DESCRIPTION_MAX_LENGTH = 2000;
 /** 99 years, in months. */
 export const PROGRAM_AGE_MONTHS_MAX = 1188;
 export const PROGRAM_LIST_MAX = 500;
-export const PROGRAM_COMMANDS = { update: 'program.update', archive: 'program.archive', restore: 'program.restore' } as const;
+export const PROGRAM_COMMANDS = { update: 'program.update', archive: 'program.archive', restore: 'program.restore', reorder: 'program.reorder' } as const;
 export type ProgramManagedStatus = 'ACTIVE' | 'ARCHIVED';
 
 export interface ManagedProgram {
@@ -21,6 +21,8 @@ export interface UpdateProgramInput {
   expectedVersion: number; name: string; description: string | null; minimumAgeMonths: number | null; maximumAgeMonths: number | null;
 }
 export interface ProgramVersionInput { expectedVersion: number }
+/** The school's active programs in their new order (first = top of every program list and picker), each with the version read. */
+export interface ReorderProgramsInput { programs: { programId: string; expectedVersion: number }[] }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // eslint-disable-next-line no-control-regex
@@ -70,6 +72,16 @@ export function validateUpdateProgramInput(value: unknown): UpdateProgramInput {
 export function validateProgramVersionInput(value: unknown): ProgramVersionInput {
   const row = record(value, ['expectedVersion']);
   return { expectedVersion: version(row.expectedVersion) };
+}
+export function validateReorderProgramsInput(value: unknown): ReorderProgramsInput {
+  const row = record(value, ['programs']);
+  if (!Array.isArray(row.programs) || !row.programs.length || row.programs.length > PROGRAM_LIST_MAX) invalid();
+  const programs = row.programs.map((entry: unknown) => {
+    const e = record(entry, ['programId', 'expectedVersion']);
+    return { programId: validateProgramId(e.programId), expectedVersion: version(e.expectedVersion) };
+  });
+  if (new Set(programs.map((p) => p.programId)).size !== programs.length) invalid();
+  return { programs };
 }
 export function validateProgramId(value: unknown): string {
   if (typeof value !== 'string' || !UUID.test(value)) invalid();
