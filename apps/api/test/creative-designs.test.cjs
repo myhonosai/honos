@@ -26,9 +26,10 @@ const png = (extra = []) => Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'
 const PNG = png();
 
 test('sizes are the approved print and screen list; blank documents have one page per side', () => {
-  assert.deepEqual([...contracts.CREATIVE_DESIGN_SIZE_CODES], ['FLYER_LETTER', 'FLYER_HALF', 'POSTER_11X17', 'POSTER_18X24', 'POSTCARD_4X6', 'POSTCARD_5X7', 'SOCIAL_SQUARE', 'SOCIAL_STORY', 'EVENT_COVER']);
+  assert.deepEqual([...contracts.CREATIVE_DESIGN_SIZE_CODES], ['FLYER_LETTER', 'FLYER_HALF', 'POSTER_11X17', 'POSTER_18X24', 'POSTCARD_4X6', 'POSTCARD_5X7', 'SOCIAL_SQUARE', 'SOCIAL_STORY', 'EVENT_COVER', 'CERTIFICATE_LETTER']);
   assert.deepEqual([contracts.CREATIVE_DESIGN_SIZES.FLYER_LETTER.width / 72, contracts.CREATIVE_DESIGN_SIZES.FLYER_LETTER.height / 72], [8.5, 11]);
   assert.deepEqual([contracts.CREATIVE_DESIGN_SIZES.POSTCARD_4X6.width / 72, contracts.CREATIVE_DESIGN_SIZES.POSTCARD_4X6.height / 72, contracts.CREATIVE_DESIGN_SIZES.POSTCARD_4X6.sides], [6, 4, 2]);
+  assert.deepEqual([contracts.CREATIVE_DESIGN_SIZES.CERTIFICATE_LETTER.width / 72, contracts.CREATIVE_DESIGN_SIZES.CERTIFICATE_LETTER.height / 72, contracts.CREATIVE_DESIGN_SIZES.CERTIFICATE_LETTER.sides, contracts.CREATIVE_DESIGN_SIZES.CERTIFICATE_LETTER.medium], [11, 8.5, 1, 'PRINT']);
   assert.equal(contracts.blankCreativeDesignDocument('POSTCARD_5X7').pages.length, 2);
   assert.deepEqual(contracts.validateCreativeDesignDocument(contracts.blankCreativeDesignDocument('SOCIAL_STORY'), 'SOCIAL_STORY'), { v: 1, pages: [{ background: '#FFFFFF', elements: [] }] });
 });

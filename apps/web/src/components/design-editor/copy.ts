@@ -40,6 +40,8 @@ const en = {
   aiCost: 'Each design uses {n} creative credits. You have {left}.', aiIncluded: 'Included in your plan\'s AI for now.', aiNoCredits: 'Not enough creative credits for an AI design. Nothing was sent.',
   aiUnknown: 'The answer did not come back. It is held for HON to check and is never sent again.',
   startFrom: 'Start from', blank: 'Blank page', checkOffers: 'Check dates, prices and offers before you print or post.',
+  printTestDay: 'Print for a test day', insertField: 'Insert a fill-in field', insertFieldHint: 'Fields fill in for each student when you print certificates for a test day.',
+  fieldStudent: 'Student name', fieldRank: 'New rank', fieldProgram: 'Program', fieldDate: 'Date', fieldSchool: 'School name', fieldInstructor: 'Instructor',
   photosLoading: 'Photos are still loading. Try the download again in a moment.',
   fontsFallback: 'A font could not load, so the download uses a similar standard font. Try again for the exact font.',
 };
@@ -84,6 +86,8 @@ const ko: Record<DesignKey, string> = {
   aiCost: '디자인 하나에 크리에이티브 크레딧 {n}개를 씁니다. 남은 크레딧: {left}개.', aiIncluded: '지금은 요금제의 AI에 포함되어 있습니다.', aiNoCredits: 'AI 디자인에 쓸 크리에이티브 크레딧이 부족합니다. 아무것도 보내지 않았습니다.',
   aiUnknown: '답이 돌아오지 않았습니다. HON이 확인할 때까지 보관되며 다시 보내지 않습니다.',
   startFrom: '시작 방법', blank: '빈 페이지', checkOffers: '인쇄하거나 게시하기 전에 날짜, 가격, 혜택을 확인하세요.',
+  printTestDay: '심사일 증서 인쇄', insertField: '자동 입력 항목 넣기', insertFieldHint: '심사일 증서를 인쇄할 때 수련생마다 자동으로 채워집니다.',
+  fieldStudent: '수련생 이름', fieldRank: '새 띠', fieldProgram: '프로그램', fieldDate: '날짜', fieldSchool: '도장 이름', fieldInstructor: '사범',
   photosLoading: '사진을 아직 불러오는 중입니다. 잠시 후 다시 내려받으세요.',
   fontsFallback: '글꼴을 불러오지 못해 비슷한 기본 글꼴로 내려받았습니다. 정확한 글꼴은 다시 시도하세요.',
 };
@@ -126,6 +130,8 @@ const es: Record<DesignKey, string> = {
   aiCost: 'Cada diseño usa {n} créditos creativos. Tienes {left}.', aiIncluded: 'Por ahora está incluido en la IA de tu plan.', aiNoCredits: 'No hay suficientes créditos creativos para un diseño con IA. No se envió nada.',
   aiUnknown: 'La respuesta no volvió. Queda guardada para que HON la revise y nunca se vuelve a enviar.',
   startFrom: 'Empezar con', blank: 'Página en blanco', checkOffers: 'Revisa fechas, precios y ofertas antes de imprimir o publicar.',
+  printTestDay: 'Imprimir para un examen', insertField: 'Insertar un campo', insertFieldHint: 'Los campos se llenan para cada alumno al imprimir los certificados de un examen.',
+  fieldStudent: 'Nombre del alumno', fieldRank: 'Nuevo grado', fieldProgram: 'Programa', fieldDate: 'Fecha', fieldSchool: 'Nombre de la escuela', fieldInstructor: 'Instructor',
   photosLoading: 'Las fotos aún se están cargando. Intenta la descarga de nuevo en un momento.',
   fontsFallback: 'Una fuente no se pudo cargar, así que la descarga usa una fuente estándar parecida. Inténtalo de nuevo para la fuente exacta.',
 };
@@ -140,15 +146,15 @@ export function designText(language: string, key: DesignKey, vars?: Record<strin
 
 const SIZE_NAMES: Record<string, Record<CreativeDesignSizeCode, string>> = {
   en: { FLYER_LETTER: 'Flyer, letter', FLYER_HALF: 'Flyer, half page', POSTER_11X17: 'Poster, small', POSTER_18X24: 'Poster, large', POSTCARD_4X6: 'Postcard', POSTCARD_5X7: 'Postcard, large',
-    SOCIAL_SQUARE: 'Instagram post', SOCIAL_STORY: 'Story or reel cover', EVENT_COVER: 'Facebook event cover' },
+    SOCIAL_SQUARE: 'Instagram post', SOCIAL_STORY: 'Story or reel cover', EVENT_COVER: 'Facebook event cover', CERTIFICATE_LETTER: 'Certificate' },
   ko: { FLYER_LETTER: '전단지 (레터)', FLYER_HALF: '전단지 (반 페이지)', POSTER_11X17: '포스터 (소)', POSTER_18X24: '포스터 (대)', POSTCARD_4X6: '엽서', POSTCARD_5X7: '엽서 (대)',
-    SOCIAL_SQUARE: '인스타그램 게시물', SOCIAL_STORY: '스토리 또는 릴스 표지', EVENT_COVER: '페이스북 이벤트 표지' },
+    SOCIAL_SQUARE: '인스타그램 게시물', SOCIAL_STORY: '스토리 또는 릴스 표지', EVENT_COVER: '페이스북 이벤트 표지', CERTIFICATE_LETTER: '수료증' },
   es: { FLYER_LETTER: 'Volante, carta', FLYER_HALF: 'Volante, media página', POSTER_11X17: 'Cartel, pequeño', POSTER_18X24: 'Cartel, grande', POSTCARD_4X6: 'Postal', POSTCARD_5X7: 'Postal, grande',
-    SOCIAL_SQUARE: 'Publicación de Instagram', SOCIAL_STORY: 'Portada de historia o reel', EVENT_COVER: 'Portada de evento de Facebook' },
+    SOCIAL_SQUARE: 'Publicación de Instagram', SOCIAL_STORY: 'Portada de historia o reel', EVENT_COVER: 'Portada de evento de Facebook', CERTIFICATE_LETTER: 'Certificado' },
 };
 const SIZE_MEASURE: Record<CreativeDesignSizeCode, string> = {
   FLYER_LETTER: '8.5 × 11 in', FLYER_HALF: '5.5 × 8.5 in', POSTER_11X17: '11 × 17 in', POSTER_18X24: '18 × 24 in', POSTCARD_4X6: '6 × 4 in', POSTCARD_5X7: '7 × 5 in',
-  SOCIAL_SQUARE: '1080 × 1080 px', SOCIAL_STORY: '1080 × 1920 px', EVENT_COVER: '1920 × 1005 px',
+  SOCIAL_SQUARE: '1080 × 1080 px', SOCIAL_STORY: '1080 × 1920 px', EVENT_COVER: '1920 × 1005 px', CERTIFICATE_LETTER: '11 × 8.5 in',
 };
 export function sizeName(language: string, code: CreativeDesignSizeCode): string { return (SIZE_NAMES[language.slice(0, 2)] ?? SIZE_NAMES.en!)[code]; }
 export function sizeMeasure(code: CreativeDesignSizeCode): string { return SIZE_MEASURE[code]; }

@@ -103,6 +103,8 @@ export const SCHOOL_SHELL_NAV: readonly SchoolShellItem[] = [
 export const SCHOOL_SHELL_UNLISTED_ROUTES: readonly string[] = [
   '/staff/entry',
   '/staff/schedule/sessions/create',
+  // Belt certificates (0741): printing is opened from Tests > Certificates and from a certificate design in Creative Studio.
+  '/staff/testing/certificates/print',
   // Part of Classes > Calendar (2026-11-16): the booking page is opened from other pages with a class chosen; the other
   // three redirect to the matching Calendar tab for old links and bookmarks.
   '/staff/schedule/bookings',

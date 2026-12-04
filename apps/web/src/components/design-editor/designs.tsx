@@ -13,7 +13,8 @@ import {
 import { DesignEditor, type EditorApi } from './editor';
 import { CANVA_RETURN_KEY, canvaApi, readCanvaReturn } from './canva-http';
 import { DesignCommands } from './commands';
-import { NO_BRAND, templateDocument, templateName, type Brand, type TemplateCopy, type TemplateId } from './templates';
+import { NO_BRAND, type Brand, type TemplateCopy } from './templates';
+import { anyTemplateDocument, anyTemplateName, type AnyTemplateId } from './certificate-templates';
 import { TemplateGallery } from './gallery';
 import { DesignAiBox, type AiChoice } from './ai-draft';
 import { designDraftApi, type DesignDraftApi } from './draft-http';
@@ -57,11 +58,11 @@ export function refusalKey(error: unknown): DesignKey {
 }
 
 /** The create command a new design sends: the trimmed name and a blank page per side. Null while the name is not usable. */
-export function createInput(name: string, sizeCode: CreativeDesignSizeCode, template: TemplateId | null = null, language = 'en', brand: Brand = NO_BRAND, copy: TemplateCopy | null = null) {
+export function createInput(name: string, sizeCode: CreativeDesignSizeCode, template: AnyTemplateId | null = null, language = 'en', brand: Brand = NO_BRAND, copy: TemplateCopy | null = null) {
   const trimmed = name.trim();
   if (!creativeDesignNameOk(trimmed)) return null;
   return { designId: null, expectedVersion: 0, name: trimmed, sizeCode,
-    document: template ? templateDocument(template, sizeCode, language, brand, copy) : blankCreativeDesignDocument(sizeCode) };
+    document: template ? anyTemplateDocument(template, sizeCode, language, brand, copy) : blankCreativeDesignDocument(sizeCode) };
 }
 
 /**
@@ -88,7 +89,7 @@ export function Designs({ api = DESIGNS_API, fixedScope }: { api?: DesignsApi;
   const [open, setOpen] = useState<Open>({ state: 'NONE' });
   const [newName, setNewName] = useState('');
   const [newSize, setNewSize] = useState<CreativeDesignSizeCode>('FLYER_LETTER');
-  const [newTemplate, setNewTemplate] = useState<TemplateId | ''>('');
+  const [newTemplate, setNewTemplate] = useState<AnyTemplateId | ''>('');
   // A Marcus option, when one is picked instead of a gallery template.
   const [aiChoice, setAiChoice] = useState<AiChoice | null>(null);
   const [brand, setBrand] = useState<Brand>(NO_BRAND);
@@ -150,7 +151,7 @@ export function Designs({ api = DESIGNS_API, fixedScope }: { api?: DesignsApi;
 
   const create = async () => {
     const template = aiChoice ? aiChoice.template : newTemplate || null;
-    const input = createInput(newName || (template ? templateName(language, template) : t('newNameDefault')), newSize, template, language, brand, aiChoice?.copy ?? null);
+    const input = createInput(newName || (template ? anyTemplateName(language, template) : t('newNameDefault')), newSize, template, language, brand, aiChoice?.copy ?? null);
     const usedDraft = aiChoice?.draftId ?? null;
     if (!scope || !input || busy) return;
     setBusy(true); setNotice(null);
@@ -209,7 +210,7 @@ export function Designs({ api = DESIGNS_API, fixedScope }: { api?: DesignsApi;
               <input name="newDesignName" value={newName} maxLength={CREATIVE_DESIGN_LIMITS.name} placeholder={t('newNameDefault')} onChange={event => setNewName(event.target.value)} />
             </label>
             <label className={s.field}>{t('newSize')}
-              <select name="newDesignSize" value={newSize} onChange={event => setNewSize(event.target.value as CreativeDesignSizeCode)}>
+              <select name="newDesignSize" value={newSize} onChange={event => { setNewSize(event.target.value as CreativeDesignSizeCode); setNewTemplate(''); }}>
                 {CREATIVE_DESIGN_SIZE_CODES.map(code => <option key={code} value={code}>{sizeName(language, code)} ({sizeMeasure(code)})</option>)}
               </select>
             </label>
@@ -240,6 +241,9 @@ export function Designs({ api = DESIGNS_API, fixedScope }: { api?: DesignsApi;
                     <strong>{row.name}</strong>
                     <span className={s.meta}>{sizeName(language, row.sizeCode)}, {sizeMeasure(row.sizeCode)}. {t('updated', { when: when(row.updatedAt) })}</span>
                   </span>
+                  {row.sizeCode === 'CERTIFICATE_LETTER' && !fixedScope && row.status === 'ACTIVE' ? (
+                    <a className={s.secondary} href={`/staff/testing/certificates/print?design=${encodeURIComponent(row.designId)}`}>{t('printTestDay')}</a>
+                  ) : null}
                   <button type="button" className={s.button} disabled={open.state === 'LOADING'} onClick={() => openDesign(row.designId)}>
                     {open.state === 'LOADING' && open.designId === row.designId ? t('loading') : t('open')}
                   </button>
