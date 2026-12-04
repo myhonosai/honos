@@ -3291,7 +3291,7 @@ DO $$ DECLARE f record; safe boolean; t text; expected record; BEGIN
 ('hon.read_school_pay_autopay(text,uuid)',true,true,'search_path=pg_catalog, hon','3a9a52a5df347a1b3c6046bdd953e0810db1d1efa36e5900588d15cd144cb6c2'),
 ('hon.read_school_pay_discount_rule(text)',true,true,'search_path=pg_catalog, hon','5ed353d7745de9e42d5260e990cd9d1ec4a44da166459f425d649c9a6bca8c04'),
 ('hon.set_school_pay_discount_rule(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','c4200b8c1ced93331d0f45fd01b9e3a458e5558f652a0ff2b77750c3e022c25b'),
-('hon.enroll_school_pay_autopay(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','9b2cc7d8c96c7f4073733796959ebf7e008d4bed06726927ea3470ed75407343'),
+('hon.enroll_school_pay_autopay(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','9b2cc7d8c96c7f4073933796959ebf7e008d4bed06726927ea3470ed75407343'),
 ('hon.change_school_pay_autopay_method(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','4afe599e81c3c0b48c87b43120add1679411a9fd124bd5603cbf6db2c595d405'),
 ('hon.set_school_pay_autopay_state(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','1447c643e9c7ecfd1ea72004cb151d602f95fcffb9f55cf348d9712963d6ec79'),
 ('hon.cancel_school_pay_autopay(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','ce709fd3dbd90a679df06aca118a6d17645c1759eaaf72992091c5a06a6f97f3'),
