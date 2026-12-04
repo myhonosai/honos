@@ -54,6 +54,8 @@ const STAFF_MOBILE_ROUTES: readonly StaffMobileRoute[] = [
   { path: new RegExp(`^${SCHOOL}/conversations/${UUID}$`), methods: ['GET'] },
   { path: new RegExp(`^${SCHOOL}/conversations/${UUID}/read$`), methods: ['POST'] },
   { path: new RegExp(`^${SCHOOL}/conversations/${UUID}/replies$`), methods: ['POST'] },
+  // Voice chat (STAFF_MOBILE_VOICE.md): an askable agent's own voice (0652). The agent's switch is re-decided per call.
+  { path: new RegExp(`^${SCHOOL}/agents/(?:hon|claire|alex|jordan|lena)/speech$`), methods: ['GET', 'POST'] },
   // Kai lesson drafts (STAFF_MOBILE_KAI.md): the server resolves the school from the person; 'mine' stays web-only.
   { path: /^\/v1\/staff\/teaching-assistant$/, methods: ['POST'] },
   { path: /^\/v1\/staff\/teaching-assistant\/curricula$/, methods: ['GET'] },
