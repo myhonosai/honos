@@ -267,10 +267,15 @@ export class ShopifyService {
     if (!storefront.connected) refuse('SHOPIFY_NOT_CONNECTED', 409);
     let built: BuiltTheme;
     try {
-      built = buildTheme({ style: input.style, hero3d: input.hero3d, heroHeading: input.heroHeading, heroText: input.heroText, sections: input.sections,
+      built = buildTheme({ style: input.style, hero3d: input.hero3d, heroHeading: input.heroHeading, heroText: input.heroText, heroLabel: input.heroLabel, heroButton: input.heroButton,
+        heroShipNote: input.heroShipNote, heroListTitle: input.heroListTitle, heroPhoto: input.heroPhoto, sections: input.sections,
         primaryColor: input.primaryColor ?? storefront.settings?.primaryColor ?? THEME_TEMPLATE_COLORS.primary,
         accentColor: input.accentColor ?? storefront.settings?.accentColor ?? THEME_TEMPLATE_COLORS.accent });
-    } catch { throw new ServiceUnavailableException({ code: 'SHOPIFY_UNAVAILABLE' }); }
+    } catch (e) {
+      // A photo that is not a real JPEG of an allowed size is the caller's mistake; anything else is ours.
+      if ((e as Error)?.message === 'THEME_OPTIONS_INVALID') refuse('SHOPIFY_INVALID', 400);
+      throw new ServiceUnavailableException({ code: 'SHOPIFY_UNAVAILABLE' });
+    }
     return this.checked(verifyShopifyThemeFile, { schoolId: storefront.schoolId, style: input.style, primaryColor: built.primaryColor, accentColor: built.accentColor,
       hero3d: input.hero3d, fileName: built.fileName, bytes: built.zip.length, zipBase64: built.zip.toString('base64') });
   }

@@ -26,7 +26,10 @@ export function themeAccentIsLight(hex: string): boolean { const [r, g, b] = rgb
 
 export type ThemePreviewProps = Readonly<{
   language: string; shopName: string; shopDomain: string; primaryColor: string; accentColor: string; hero3d: boolean;
-  heroHeading: string | null; heroText: string | null; sections: readonly ShopifyThemeSection[];
+  heroHeading: string | null; heroText: string | null; heroLabel?: string | null; heroButton?: string | null; heroShipNote?: string | null; heroListTitle?: string | null;
+  /** The picked hero photo as a data: URL made in this browser, or null. */
+  heroPhotoUrl?: string | null;
+  sections: readonly ShopifyThemeSection[];
 }>;
 
 export function ThemePreview(p: ThemePreviewProps): React.ReactElement {
@@ -36,13 +39,19 @@ export function ThemePreview(p: ThemePreviewProps): React.ReactElement {
   const vars = { '--tp-primary': primary, '--tp-primary-lit': tint(primary, 0.25), '--tp-primary-dark': shade(primary, 0.4), '--tp-ink': ink,
     '--tp-accent': accent, '--tp-on-accent': light ? ink : '#FFFFFF', '--tp-accent-text': light ? primary : accent, '--tp-accent-lit': tint(accent, 0.12) } as React.CSSProperties;
   const has = (k: ShopifyThemeSection) => p.sections.includes(k);
+  // Only a JPEG data: URL made by this page is ever used as a background.
+  const photo = p.heroPhotoUrl && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p.heroPhotoUrl) ? p.heroPhotoUrl : null;
   const heading = p.heroHeading ?? (p.hero3d ? t('tp_hero3dHeading') : t('tp_heroHeading'));
   return <figure className={styles.frame} style={{ ...vars, margin: 0 }} data-theme-preview="" data-theme-preview-primary={primary} aria-label={t('tp_label')}>
     <div className={styles.bar} aria-hidden="true"><i /><i /><i /><span>{p.shopDomain}</span></div>
     <div className={styles.header}><strong>{p.shopName}</strong><span>{t('tp_menu')}</span></div>
     {p.hero3d
-      ? <div className={`${styles.hero} ${styles.hero3d}`} data-theme-preview-section="hero3d"><div style={{ display: 'grid', gap: 10, justifyItems: 'start' }}><h3>{heading}</h3><span className={styles.button}>{t('tp_chooseSize')}</span></div><div className={styles.model}>3D</div></div>
-      : <div className={styles.hero} data-theme-preview-section="hero"><h3>{heading}</h3><p>{p.heroText ?? t('tp_heroText')}</p><span className={styles.button}>{t('tp_shopAll')}</span></div>}
+      ? <div className={`${styles.hero} ${styles.hero3d}`} data-theme-preview-section="hero3d"><div style={{ display: 'grid', gap: 10, justifyItems: 'start' }}><span className={styles.kicker}>{p.heroLabel ?? t('tp_kicker')}</span><h3>{heading}</h3>
+        <span>$25.00 · {p.heroShipNote ?? t('tp_shipNote')}</span>
+        <span><span className={styles.button}>{t('tp_chooseSize')}</span> <span className={styles.ghost}>{p.heroButton ?? t('tp_shopAll')}</span></span></div>
+        <div style={{ display: 'grid', gap: 8, justifyItems: 'center' }}><div className={styles.model}>3D</div><b>{p.heroListTitle ?? t('tp_listTitle')}</b></div></div>
+      : <div className={`${styles.hero} ${photo ? styles.heroPhoto : ''}`} data-theme-preview-section="hero" data-theme-preview-photo={photo ? 'yes' : 'no'}
+          style={photo ? { backgroundImage: `linear-gradient(rgba(0,0,0,.4), rgba(0,0,0,.4)), url("${photo}")` } : undefined}>{p.heroLabel && <span className={styles.kicker}>{p.heroLabel}</span>}<h3>{heading}</h3><p>{p.heroText ?? t('tp_heroText')}</p><span className={styles.button}>{p.heroButton ?? t('tp_shopAll')}</span></div>}
     {has('shipping') && <div className={styles.ship} data-theme-preview-section="shipping">
       <div className={styles.card}><b>{t('tp_ship1')}</b><span>{t('tp_ship1d')}</span></div>
       <div className={styles.card}><b>{t('tp_ship2')}</b><span>{t('tp_ship2d')}</span></div></div>}

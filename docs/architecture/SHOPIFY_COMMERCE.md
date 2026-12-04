@@ -582,3 +582,25 @@ in Shopify admin (Online Store > Themes > Add theme > Upload zip file) needs no 
 - **Default wording.** The template no longer promises delivery times or describes one school's uniform line.
 - **Still open.** The 3D hero loads `model-viewer` from jsDelivr without an integrity hash (to be replaced by a
   Shopify-hosted or vendored viewer in the 3D piece); downloads are not throttled.
+
+## TM3: Theme Maker hero fields and a shipped hero photo (no migration)
+
+- **HON's own hero.** The home page hero is now `sections/hon-hero.liquid` instead of Dawn's image banner, so all of its text
+  settings are plain text that the section escapes where it prints them (`| escape`). `hon-hero-3d.liquid` escapes its text
+  the same way. This replaces the TM2 rule above: the builder writes typed text as typed (one line, bounded) and no longer
+  escapes it itself, so entities never show in Shopify's theme editor.
+- **More fields.** The download input gains `heroLabel` (30), `heroButton` (24), and for the 3D hero `heroShipNote` (60) and
+  `heroListTitle` (30). The hero text line is not used by the 3D hero.
+- **Hero photo.** `heroPhoto` is an optional base64 JPEG. The browser re-encodes the picked image on a canvas (at most 2000 px
+  wide, quality stepped down until the base64 is at most 900,000 characters) so the request stays inside the API's general
+  2 MB JSON limit and carries no original metadata. The API accepts only canonical base64 that is a JPEG (start and end
+  markers, a frame header, sides 200 to 4000 px), ships it as `assets/hon-hero-photo.jpg` and sets `shipped_photo: true`.
+  The section shows a photo picked in Shopify's Customize first, else the shipped one, else a plain color band. The photo is
+  not stored by HON and is ignored with the 3D hero.
+- **3D color pictures.** With the 3D hero on, the owner can add pictures that re-color a model per product color. The hero
+  looks for `assets/tex-{product-handle}-{color-handle}.jpg`. These files are about 1 MB each, so they are not sent to the
+  API: the browser re-draws each as a JPEG (long side at most 2048 px, at most 2.5 MB), and after the server's zip arrives
+  and is verified, `theme-zip-add.ts` appends them as stored entries on the device. Only names matching
+  `assets/tex-<handle>-<handle>.jpg` that are not already in the zip are accepted, at most 40; otherwise nothing is saved.
+  The name comes from a pasted product link (or handle) and the color name, or from a file already named `tex-….jpg`.
+- **Still open.** As in TM2 (the `model-viewer` script source, download throttling).

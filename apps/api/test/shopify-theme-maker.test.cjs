@@ -102,7 +102,7 @@ test('TM1 build: light colors stay readable; the 3D hero is only there when aske
   assert.equal(maker.isLightAccent('#0F8A2A'), false); assert.equal(maker.isLightAccent('#FFD100'), true);
 
   const plain = jsonOf(unzip(build({}).zip), 'templates/index.json'), with3d = jsonOf(unzip(build({ hero3d: true }).zip), 'templates/index.json');
-  assert.equal(plain.sections.hero.type, 'image-banner');
+  assert.equal(plain.sections.hero.type, 'hon-hero');
   assert.ok(!JSON.stringify(plain).includes('hon-hero-3d'));
   assert.equal(with3d.sections.hero.type, 'hon-hero-3d'); assert.equal(with3d.sections.hero.settings.show_snow, false);
   assert.deepEqual(with3d.order, plain.order);
@@ -110,10 +110,10 @@ test('TM1 build: light colors stay readable; the 3D hero is only there when aske
 });
 
 test('TM1 contract: closed input, and a file that must be a zip of the stated size', () => {
-  const ok = { schoolId: SCHOOL, style: 'proshop', primaryColor: null, accentColor: '#FFD100', hero3d: false, heroHeading: null, heroText: 'Gear for our students', sections: ['shipping', 'band'] };
+  const ok = { schoolId: SCHOOL, style: 'proshop', primaryColor: null, accentColor: '#FFD100', hero3d: false, heroHeading: null, heroText: 'Gear for our students', heroLabel: 'New', heroButton: null, heroShipNote: null, heroListTitle: null, heroPhoto: null, sections: ['shipping', 'band'] };
   assert.deepEqual(JSON.parse(JSON.stringify(contracts.validateShopifyThemeDownload(ok))), ok);
   assert.deepEqual([...contracts.validateShopifyThemeDownload({ ...ok, sections: ['band', 'tiles', 'shipping'] }).sections], ['shipping', 'tiles', 'band'], 'kept in the style\'s own order');
-  for (const bad of [{ heroHeading: 'x'.repeat(41) }, { heroText: 'x'.repeat(161) }, { heroHeading: '' }, { heroHeading: 'two\nlines' }, { sections: ['hero'] }, { sections: ['band', 'band'] }, { sections: 'band' }, { sections: undefined }])
+  for (const bad of [{ heroHeading: 'x'.repeat(41) }, { heroText: 'x'.repeat(161) }, { heroHeading: '' }, { heroHeading: 'two\nlines' }, { heroLabel: 'x'.repeat(31) }, { heroButton: 'x'.repeat(25) }, { heroShipNote: 'x'.repeat(61) }, { heroListTitle: 'x'.repeat(25) }, { sections: ['hero'] }, { sections: ['band', 'band'] }, { sections: 'band' }, { sections: undefined }])
     assert.throws(() => contracts.validateShopifyThemeDownload({ ...ok, ...bad }), /SHOPIFY_INPUT_INVALID/, JSON.stringify(bad).slice(0, 50));
   for (const bad of [{ style: 'dawn' }, { primaryColor: '#c8102e' }, { accentColor: 'gold' }, { hero3d: 'yes' }, { schoolId: 'x' }, { shopDomain: SHOP }])
     assert.throws(() => contracts.validateShopifyThemeDownload({ ...ok, ...bad }), /SHOPIFY_INPUT_INVALID/, JSON.stringify(bad));
@@ -131,7 +131,7 @@ test('TM1 service: the storefront read decides who may download; a connected sto
     settingsVersion: 1, savedAt: '2026-12-01T10:00:00.000Z', publishedVersion: null, publishedAt: null, publishStatus: 'NEVER', failureCode: null, busy: false, ...over });
   const calls = [];
   const service = raw => new ShopifyService({ async callShopify(op, params) { calls.push([op, params]); if (raw instanceof Error) throw raw; return raw; } }, null);
-  const body = { schoolId: SCHOOL, style: 'proshop', primaryColor: null, accentColor: null, hero3d: false, heroHeading: null, heroText: null, sections: ['shipping', 'tiles', 'featured', 'band'] };
+  const body = { schoolId: SCHOOL, style: 'proshop', primaryColor: null, accentColor: null, hero3d: false, heroHeading: null, heroText: null, heroLabel: null, heroButton: null, heroShipNote: null, heroListTitle: null, heroPhoto: null, sections: ['shipping', 'tiles', 'featured', 'band'] };
 
   const file = await service(view()).themeDownload(req, body);
   assert.deepEqual(calls, [['storefront', ['owner-1', SCHOOL]]], 'one read, as the signed-in person, and no write');
@@ -142,7 +142,7 @@ test('TM1 service: the storefront read decides who may download; a connected sto
   // What the person typed reaches the theme; sections they left out do not.
   const custom = await service(view()).themeDownload(req, { ...body, heroHeading: 'Tiger Dojo Shop', sections: ['featured'] });
   const home = jsonOf(unzip(Buffer.from(custom.zipBase64, 'base64')), 'templates/index.json');
-  assert.equal(home.sections.hero.blocks.heading.settings.heading, 'Tiger Dojo Shop'); assert.deepEqual(home.order, ['hero', 'featured']);
+  assert.equal(home.sections.hero.settings.heading, 'Tiger Dojo Shop'); assert.deepEqual(home.order, ['hero', 'featured']);
   // Colors typed on the page win over the saved ones.
   assert.equal((await service(view()).themeDownload(req, { ...body, primaryColor: '#111111', accentColor: '#FFD100' })).primaryColor, '#111111');
 
@@ -160,20 +160,77 @@ test('TM2 home page: typed text is escaped, sections can be left out, and nothin
   assert.deepEqual(home({}), template, 'no choices: the template home page');
   assert.deepEqual(home({ heroHeading: null, heroText: null, sections: ['shipping', 'tiles', 'featured', 'band'] }), template);
 
-  const typed = home({ heroHeading: '<script>alert(1)</script> & "Co"', heroText: "Kids' gear {{ shop.name }} <b>bold</b>" });
-  const heading = typed.sections.hero.blocks.heading.settings.heading, text = typed.sections.hero.blocks.text.settings.text;
-  assert.equal(heading, '&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;Co&quot;');
-  assert.equal(text, 'Kids&#39; gear &#123;&#123; shop.name &#125;&#125; &lt;b&gt;bold&lt;/b&gt;');
-  for (const v of [heading, text]) assert.doesNotMatch(v, /[<>{}"']/, 'nothing that HTML or Liquid could read as markup');
+  // Typed text goes into plain text settings exactly as typed; the sections escape it wherever they print it.
+  const typed = home({ heroHeading: '<script>alert(1)</script> & "Co"', heroText: "Kids' gear {{ shop.name }} <b>bold</b>", heroLabel: 'Fall <2026>', heroButton: 'Shop "now" & save' }).sections.hero;
+  assert.equal(typed.type, 'hon-hero');
+  assert.deepEqual([typed.settings.heading, typed.settings.text, typed.settings.kicker, typed.settings.button_label],
+    ['<script>alert(1)</script> & "Co"', "Kids' gear {{ shop.name }} <b>bold</b>", 'Fall <2026>', 'Shop "now" & save']);
+  assert.equal(typed.settings.shipped_photo, false);
+  const escapedWherePrinted = (file, fields) => {
+    const liquid = readFileSync(join(TEMPLATE, file), 'utf8');
+    for (const field of fields) {
+      const printed = [...liquid.matchAll(new RegExp(`\\{\\{-? section\\.settings\\.${field}\\b([^}]*)\\}\\}`, 'g'))];
+      assert.ok(printed.length >= 1, `${file} prints ${field}`);
+      for (const m of printed) assert.match(m[1], /\| escape/, `${file}: ${field} is escaped where it is printed`);
+    }
+  };
+  escapedWherePrinted('sections/hon-hero.liquid', ['kicker', 'heading', 'text', 'button_label']);
+  escapedWherePrinted('sections/hon-hero-3d.liquid', ['kicker', 'heading', 'ship_note', 'button_label', 'list_title']);
 
   const some = home({ sections: ['tiles', 'band'] });
   assert.deepEqual(some.order, ['hero', 'tiles', 'band']); assert.deepEqual(Object.keys(some.sections), ['hero', 'tiles', 'band']);
   assert.deepEqual(home({ sections: [] }).order, ['hero'], 'the hero always stays');
 
-  // With the 3D hero the headline moves into it, still escaped; the line of text has no place there.
-  const hero = home({ hero3d: true, heroHeading: 'Tiger <Dojo>', heroText: 'ignored' }).sections.hero;
-  assert.equal(hero.type, 'hon-hero-3d'); assert.equal(hero.settings.heading, 'Tiger &lt;Dojo&gt;'); assert.equal(hero.blocks, undefined);
+  // With the 3D hero every field is plain text that the section itself escapes; the line of text has no place there.
+  const hero = home({ hero3d: true, heroHeading: 'Tiger <Dojo>', heroText: 'ignored', heroLabel: 'Fall drop', heroButton: 'See all', heroShipNote: 'Ships in <2> weeks', heroListTitle: 'Pick one' }).sections.hero;
+  assert.equal(hero.type, 'hon-hero-3d'); assert.equal(hero.blocks, undefined);
+  assert.deepEqual([hero.settings.heading, hero.settings.kicker, hero.settings.button_label, hero.settings.ship_note, hero.settings.list_title],
+    ['Tiger <Dojo>', 'Fall drop', 'See all', 'Ships in <2> weeks', 'Pick one']);
   assert.doesNotMatch(JSON.stringify(template) + JSON.stringify(hero), /\d[–-]\d weeks|About 1 week/, 'no delivery-time promise by default');
 
-  for (const bad of [{ heroHeading: 'x'.repeat(41) }, { heroText: 'x'.repeat(161) }, { heroHeading: '   ' }, { sections: ['hero'] }]) assert.throws(() => build(bad), /THEME_OPTIONS_INVALID/);
+  for (const bad of [{ heroHeading: 'x'.repeat(41) }, { heroText: 'x'.repeat(161) }, { heroHeading: '   ' }, { heroLabel: 'x'.repeat(31) }, { heroButton: '' }, { sections: ['hero'] }]) assert.throws(() => build(bad), /THEME_OPTIONS_INVALID/);
+});
+
+/** A tiny but real JPEG header: SOI, a baseline frame header with the given size, then padding and EOI. */
+function jpeg(width, height, bytes = 600) {
+  const sof = Buffer.from([0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 255, width >> 8, width & 255, 0x03, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]);
+  const app0 = Buffer.from([0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0]);
+  return Buffer.concat([Buffer.from([0xff, 0xd8]), app0, sof, Buffer.alloc(Math.max(0, bytes - 41), 0x11), Buffer.from([0xff, 0xd9])]);
+}
+
+test('TM3 hero photo: a real JPEG ships in assets and is switched on; anything else is refused', async () => {
+  const photo = jpeg(2000, 1000), base64 = photo.toString('base64');
+  const files = unzip(build({ heroPhoto: base64 }).zip);
+  assert.ok(files.get('assets/hon-hero-photo.jpg').equals(photo), 'the photo ships byte for byte');
+  assert.equal(jsonOf(files, 'templates/index.json').sections.hero.settings.shipped_photo, true);
+  const liquid = readFileSync(join(TEMPLATE, 'sections/hon-hero.liquid'), 'utf8');
+  assert.match(liquid, /if img == blank and section\.settings\.shipped_photo/, 'a photo picked in Shopify wins over the shipped one');
+  assert.match(liquid, /'hon-hero-photo\.jpg' \| asset_url/);
+  // Without a photo nothing is added; with the 3D hero the photo has no place and is left out.
+  assert.equal(unzip(build({}).zip).has('assets/hon-hero-photo.jpg'), false);
+  const three = unzip(build({ heroPhoto: base64, hero3d: true }).zip);
+  assert.equal(three.has('assets/hon-hero-photo.jpg'), false); assert.equal(jsonOf(three, 'templates/index.json').sections.hero.type, 'hon-hero-3d');
+
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(600)]);
+  const noEnd = Buffer.from(photo); noEnd[noEnd.length - 1] = 0;
+  const noFrame = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xda, 0, 4, 0, 0]), Buffer.alloc(600), Buffer.from([0xff, 0xd9])]);
+  for (const [bad, why] of [[png, 'not a JPEG'], [noEnd, 'no end marker'], [noFrame, 'no frame header'], [jpeg(100, 100), 'too small'], [jpeg(5000, 1000), 'too wide'],
+    [jpeg(2000, 1000, maker.THEME_HERO_PHOTO.maxBytes + 1), 'too many bytes'], [Buffer.from('<svg onload=alert(1)>'.repeat(20)), 'markup']])
+    assert.throws(() => build({ heroPhoto: bad.toString('base64') }), /THEME_OPTIONS_INVALID/, why);
+  assert.throws(() => build({ heroPhoto: base64.slice(0, -2) + '!!' }), /THEME_OPTIONS_INVALID/, 'not base64');
+
+  // Contract: only base64 that starts like a JPEG, within the size limit.
+  const ok = { schoolId: SCHOOL, style: 'proshop', primaryColor: null, accentColor: null, hero3d: false, heroHeading: null, heroText: null, heroLabel: null, heroButton: null,
+    heroShipNote: null, heroListTitle: null, heroPhoto: base64, sections: [] };
+  assert.equal(contracts.validateShopifyThemeDownload(ok).heroPhoto, base64);
+  for (const bad of [png.toString('base64'), 'data:image/jpeg;base64,' + base64, base64 + '=', 42, '/9j/' + 'A'.repeat(Math.ceil(contracts.SHOPIFY_THEME_PHOTO_MAX_BYTES / 3) * 4)])
+    assert.throws(() => contracts.validateShopifyThemeDownload({ ...ok, heroPhoto: bad }), /SHOPIFY_INPUT_INVALID/, String(bad).slice(0, 30));
+
+  // Service: a picture that passes the contract but is not a real JPEG is a 400, not a server fault.
+  const view = { schoolId: SCHOOL, connected: true, shopDomain: SHOP, settings: null, settingsVersion: null, savedAt: null, publishedVersion: null, publishedAt: null, publishStatus: 'NEVER', failureCode: null, busy: false };
+  const service = new ShopifyService({ async callShopify() { return view; } }, null), req = { honIdentity: { externalSubject: 'owner-1' } };
+  const fake = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(600)]).toString('base64');
+  await assert.rejects(() => service.themeDownload(req, { ...ok, heroPhoto: fake }), e => e.getStatus() === 400 && e.getResponse().code === 'SHOPIFY_INVALID');
+  const good = await service.themeDownload(req, ok);
+  assert.ok(unzip(Buffer.from(good.zipBase64, 'base64')).has('assets/hon-hero-photo.jpg'));
 });

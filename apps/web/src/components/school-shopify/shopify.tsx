@@ -14,6 +14,7 @@ import { rememberGrant, shopifyGrantUrl, takeGrant } from './grant';
 import type { ShopifyCatalog, ShopifyChangeResult, ShopifyFinanceView, ShopifyOrders, ShopifyProductChange, ShopifyProductChanges } from '@hon/contracts';
 import type { ProposeRequest } from './editor';
 import type { StorefrontCommand, StorefrontOutcome, StorefrontState } from './storefront';
+import type { ThemeExtraFile } from './theme-zip-add';
 import { saveThemeFile, type ThemeMakerOptions, type ThemeMakerState } from './theme-maker';
 import { SHOPIFY_SECTIONS, ShopifyReturnView, ShopifyView, type ListState, type OverviewState, type ReturnState, type ShopifyAction, type ShopifyOutcome, type ShopifySection } from './view';
 
@@ -160,7 +161,7 @@ export function SchoolShopify({ api = shopifyApi, branding = brandingApi, merchA
   }, [api, schoolId, storefront]);
 
   /** TM1: builds the theme on the server and saves the zip on this device. One at a time; nothing reaches Shopify. */
-  const onThemeDownload = useCallback(async (options: ThemeMakerOptions) => {
+  const onThemeDownload = useCallback(async (options: ThemeMakerOptions, extras: readonly ThemeExtraFile[]) => {
     if (building.current || !schoolId) return;
     building.current = true; const shown = privacy.current;
     setThemeMaker({ kind: 'SENDING' });
@@ -168,7 +169,8 @@ export function SchoolShopify({ api = shopifyApi, branding = brandingApi, merchA
     try {
       const file = await api.themeDownload(schoolId, options, AbortSignal.timeout(60000), () => mounted.current && shown === privacy.current);
       if (shown !== privacy.current || !mounted.current) return;
-      next = saveThemeFile(file) ? { kind: 'DONE', fileName: file.fileName, bytes: file.bytes, asked: options.primaryColor, primaryColor: file.primaryColor } : { kind: 'ERROR', error: 'UNKNOWN' };
+      const saved = saveThemeFile(file, extras);
+      next = saved > 0 ? { kind: 'DONE', fileName: file.fileName, bytes: saved, asked: options.primaryColor, primaryColor: file.primaryColor } : { kind: 'ERROR', error: 'UNKNOWN' };
     } catch (error) { next = { kind: 'ERROR', error: kindOf(error) }; }
     finally { building.current = false; }
     if (shown !== privacy.current || !mounted.current) return;
@@ -269,7 +271,7 @@ export function SchoolShopify({ api = shopifyApi, branding = brandingApi, merchA
       changes={changes} onPropose={onPropose} onApprove={onApprove} onCancelChange={onCancelChange} onAllowEditing={() => { void onConnect('allowEditing'); }}
       finance={finance} onAllowFinance={() => { void onConnect('allowFinance'); }} onAllowOrders={() => { void onConnect('allowOrders'); }} onAllowStock={() => { void onConnect('allowStock'); }}
       storefront={storefront} storefrontOutcome={storefrontOutcome} onStorefrontCommand={(c) => { void onStorefrontCommand(c); }}
-      themeMaker={themeMaker} onThemeDownload={(o) => { void onThemeDownload(o); }}
+      themeMaker={themeMaker} onThemeDownload={(o, extras) => { void onThemeDownload(o, extras); }}
       schoolName={shell.schoolName} brand={brand} merchAi={marcus} review={reviewer} />
   </div>;
 }
