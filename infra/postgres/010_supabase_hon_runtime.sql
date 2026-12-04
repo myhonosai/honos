@@ -3976,6 +3976,21 @@ BEGIN
     FOREACH f IN ARRAY entry LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO hon_runtime',f); END LOOP;
   END IF;
 END $$;
+-- 0733 school website chat: one private table; the runtime gets exactly three public entry points (start, send, read).
+DO $$ DECLARE r text; f text;
+  entry text[]:=ARRAY['hon.start_school_web_chat(text,jsonb,bytea)','hon.send_school_web_chat(text,bytea,jsonb)','hon.read_school_web_chat(text,bytea)'];
+BEGIN
+  IF to_regprocedure('hon.read_school_web_chat(text,bytea)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0733 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.guard_school_web_chat_message()','hon.guard_school_web_chat_session()','hon.school_web_chat_live(uuid)','hon.school_web_chat_text(jsonb)','hon.school_web_chat_view(hon.school_web_chat_sessions)','hon.school_web_chat_session_for(uuid,bytea)','hon.school_web_chat_record(hon.school_web_chat_sessions,text,text,boolean)']||entry LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  EXECUTE 'REVOKE ALL ON TABLE hon.school_web_chat_sessions FROM PUBLIC';
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP EXECUTE format('REVOKE ALL ON TABLE hon.school_web_chat_sessions FROM %I',r); END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    FOREACH f IN ARRAY entry LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO hon_runtime',f); END LOOP;
+  END IF;
+END $$;
 -- 0388 paper import (photos and scans): three private tables reached only through ten runtime entry points; guards,
 -- helpers, the erasure and the school-wide expiry purge are migration-owner only.
 DO $$ DECLARE r text; t text; f text;

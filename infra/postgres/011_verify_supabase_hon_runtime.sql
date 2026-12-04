@@ -3995,9 +3995,9 @@ DO $$ DECLARE f record; safe boolean; t text; worker_oid oid:=(SELECT oid FROM p
 ('hon.conversation_staff_has(uuid,uuid,uuid,text)',true,false,false,'search_path=pg_catalog, hon','099455284fb85ee72eba82d4feff10cc21fa8d9c47517101ac8c89a285801102'),
 ('hon.require_conversation_actor(text,boolean)',true,false,false,'search_path=pg_catalog, hon','edae19e955bee3b56686346f1da36671937638e54b9d5e26ba6475cebbe829d9'),
 ('hon.conversation_time(timestamp with time zone)',false,false,false,'search_path=pg_catalog','e4a86c6f3c7e0d57791518a05be7b1552ebb4b274f34c42dc0e8b86bf6a93d46'),
-('hon.conversation_row_json(hon.school_conversations)',true,false,false,'search_path=pg_catalog, hon','c5f308674824deb7c11243a12a618768aea35d2e3306aebbc774461e3032e73a'),
-('hon.conversation_message_json(hon.school_conversation_messages)',true,false,false,'search_path=pg_catalog, hon','a20b62d3e23323bbc459db8f02084618e2e620cd4df3f4cf7cd249c0e79b9881'),
-('hon.conversation_contact_json(hon.school_conversations)',true,false,false,'search_path=pg_catalog, hon','ad40a3bbdd7fa13c368753de22ae909ef2a9af15c689459400adeacf42705429'),
+('hon.conversation_row_json(hon.school_conversations)',true,false,false,'search_path=pg_catalog, hon','ac4347b3ee48e5bc5ba6bd38923170e6a973cc670c3b5c764e9b8a0ed1245288'),
+('hon.conversation_message_json(hon.school_conversation_messages)',true,false,false,'search_path=pg_catalog, hon','569b27fe19dd449cc4ae47767cbec234911323ebdf35c7b7c7e4b92be48d1ec6'),
+('hon.conversation_contact_json(hon.school_conversations)',true,false,false,'search_path=pg_catalog, hon','7208a15f6a0cc84059fe07eb03d0b78f958b07776350954edf4196069cf238ce'),
 ('hon.conversation_command_begin(uuid,text,text)',true,false,false,'search_path=pg_catalog, hon','ab1a5d9b6f613a0882b3d242846da5cbaa3f5c5487410b76e0969d02494762d6'),
 ('hon.conversation_command_finish(uuid,text,hon.school_conversations,text,jsonb,jsonb,text,jsonb,uuid,uuid)',true,false,false,'search_path=pg_catalog, hon','282f93a23aee60b82021287a1e749c262feb4be4b64f62e20dd7b73657cb1060'),
 ('hon.conversation_lock(uuid,integer)',true,false,false,'search_path=pg_catalog, hon','5ce2e4cbe2ea3b846812129706723a12869189503758c7f3753238d61cdc9f91'),
@@ -4006,11 +4006,11 @@ DO $$ DECLARE f record; safe boolean; t text; worker_oid oid:=(SELECT oid FROM p
 ('hon.record_inbound_conversation_text(text,text,text,integer,text,timestamp with time zone)',true,false,true,'search_path=pg_catalog, hon','921f318c14478446e461d6bad2471004f2db30ba878f8bdd8358ec41b4e7765b'),
 ('hon.read_school_conversations(text,jsonb)',true,true,false,'search_path=pg_catalog, hon','d493be27bcfd5509b0bcd083f2a44878c02ccd69820cfefe777ea61c70002bb3'),
 ('hon.read_school_conversation(text,uuid,uuid)',true,true,false,'search_path=pg_catalog, hon','19d0090964fc107f4f20aa7d7ac80bf3b7635c4d8be1d839b25ec6a193875501'),
-('hon.reply_school_conversation(text,jsonb,text,uuid,uuid)',true,true,false,'search_path=pg_catalog, hon','b54d6237a05a1cfc800508d54c7ff43d36933a51da533877b8d6b962a25d5c40'),
+('hon.reply_school_conversation(text,jsonb,text,uuid,uuid)',true,true,false,'search_path=pg_catalog, hon','8c0747d9a7670a93fefb3d570e9e2080ee439ee0767d00b2df1b1d72710afe9f'),
 ('hon.update_school_conversation(text,jsonb,text,uuid,uuid)',true,true,false,'search_path=pg_catalog, hon','f197b90014fd5eb9037473da92ca7eae2b651107b0133b05612030e4e3d28117'),
 ('hon.mark_school_conversation_read(text,jsonb,uuid,uuid)',true,true,false,'search_path=pg_catalog, hon','404969e8ff05628486e02f3115ed22a562a5e605c8b9e021af5067be97f32d44'),
 ('hon.link_school_conversation(text,jsonb,text,uuid,uuid)',true,true,false,'search_path=pg_catalog, hon','0118b5cc31a599a80cb9e08fa49489089cb5d0ab2b5dec0b2152e6559e730603'),
-('hon.create_school_conversation_lead(text,jsonb,text,uuid,uuid)',true,true,false,'search_path=pg_catalog, hon','7f250d1096a83eb0c2da67066403b07ec031f341ae4d9ab490709381a6e93b74')) e(signature,definer,runtime_allowed,worker_allowed,config,body_hash) LOOP
+('hon.create_school_conversation_lead(text,jsonb,text,uuid,uuid)',true,true,false,'search_path=pg_catalog, hon','0f8541dcb502a4378c38d00db75bf544b23774123e0f26976ea539a66dda0de8')) e(signature,definer,runtime_allowed,worker_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
       AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
       AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
@@ -4032,6 +4032,39 @@ DO $$ DECLARE f record; safe boolean; t text; worker_oid oid:=(SELECT oid FROM p
   END LOOP;
 END $$;
 -- End school conversations exact verification.
+-- School website chat exact verification (0733): private helpers and guards, one private forced-RLS table, three public
+-- runtime entry points; the five 0364 staff functions it extends are pinned in the section above.
+DO $$ DECLARE f record; safe boolean; BEGIN
+  FOR f IN SELECT * FROM (VALUES
+('hon.guard_school_web_chat_message()',false,false,'search_path=pg_catalog, hon','2e046c0deddec7325e1178333d5de71f737e04ff232fb49ee1d191f280d6a9a5'),
+('hon.guard_school_web_chat_session()',false,false,'search_path=pg_catalog, hon','1632f1be71159faa94c0035bdb06f3f602ab3d35735b8e2186c55094f944143b'),
+('hon.school_web_chat_live(uuid)',true,false,'search_path=pg_catalog, hon','3a8cdec9d5d02096c9bd4f92591dd4263ec58476e4a30c2832fdfa7420d03956'),
+('hon.school_web_chat_text(jsonb)',false,false,'search_path=pg_catalog','2ef5eddd7835de010e4adbd774a3d7b8cff8ba4e8207d445e858bd4375532f77'),
+('hon.school_web_chat_view(hon.school_web_chat_sessions)',true,false,'search_path=pg_catalog, hon','9d6fa554a4b234139b8a957569921a15590d3dafda89954d622667052ec62974'),
+('hon.school_web_chat_session_for(uuid,bytea)',true,false,'search_path=pg_catalog, hon','063a121152c0df18304239be12e80a764694f5047aa040bfa09a8c4745ed73c8'),
+('hon.school_web_chat_record(hon.school_web_chat_sessions,text,text,boolean)',true,false,'search_path=pg_catalog, hon','026387a27e390fab2d845bf11cb2b020dbd0ca80d0af4c0d1b2d041097b16d1c'),
+('hon.school_web_chat_possible_match(hon.school_conversations,hon.school_web_chat_sessions)',false,false,'search_path=pg_catalog, hon','ce8efa1abf9e0809578c43c5cf1a65eba9ee63a89d789cc83a5269b3a99834a9'),
+('hon.start_school_web_chat(text,jsonb,bytea)',true,true,'search_path=pg_catalog, hon','28d3a7d2ab4b13914149d9363106c342cbaa0419ed4e4811fe391ae29e6abc17'),
+('hon.send_school_web_chat(text,bytea,jsonb)',true,true,'search_path=pg_catalog, hon','c5292bdee23baeaf63196f17b8a72c76adbaed46999e1362a80f088c32ff57af'),
+('hon.read_school_web_chat(text,bytea)',true,true,'search_path=pg_catalog, hon','6f4ead030f9ee5b28ee8cc93392709816ddd2af719121683acb1d558c13093a3')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
+    SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
+      AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
+      AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.is_grantable OR a.privilege_type<>'EXECUTE'
+          OR NOT (a.grantee=(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') AND f.runtime_allowed)))
+    INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure;
+    IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe school website chat function: %',f.signature; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid='hon.school_web_chat_sessions'::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid='hon.school_web_chat_sessions'::regclass)
+    OR has_table_privilege('hon_runtime','hon.school_web_chat_sessions','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege('hon_runtime','hon.school_web_chat_sessions','SELECT,INSERT,UPDATE,REFERENCES') THEN
+    RAISE EXCEPTION 'Unsafe school website chat table';
+  END IF;
+END $$;
+-- End school website chat exact verification.
 -- Paper import exact verification (0388)
 DO $$ DECLARE f text; t text;
   entry text[]:=ARRAY['hon.create_paper_import(text,jsonb,text,uuid,uuid)','hon.add_paper_import_page(text,uuid,jsonb,text,uuid,uuid)',

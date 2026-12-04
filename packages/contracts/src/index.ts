@@ -1159,6 +1159,7 @@ export * from './parent-family-picker.js';
 export * from './parent-school-bookings.js';
 export * from './family-messages.js';
 export * from './school-conversations.js';
+export * from './school-website-chat.js';
 export * from './school-calls.js';
 export * from './hq-calls.js';
 export * from './conversation-ai.js';
