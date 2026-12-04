@@ -17,6 +17,8 @@ import { spokenAnswer, StaffVoiceContext, TALK_LIMIT, TALK_PAUSED, VOICE_HINTS, 
  * question, like a phone call. It ends when the person goes quiet, taps End, switches agent, leaves the tab, a question
  * fails, or after TALK_LIMIT questions in a row. Tapping while an answer is being read stops it and listens.
  */
+/** After an answer, silent listens (each ends on the phone's own pause detection) before voice chat ends. */
+export const QUIET_LISTENS = 2;
 type Entry = { id: string; agent: AskableAgent; question: string; answer: string | null; note: string | null };
 type Load = { kind: 'loading' } | { kind: 'failed'; state: Exclude<StaffFailureState, 'signed-out'> } | { kind: 'ready'; agents: MyAgents };
 
@@ -59,6 +61,8 @@ export function Hon({ api, school, newKey, onSignedOut }: { api: StaffApi; schoo
   const hearing = useRef<{ stop(): void; cancel(): void } | null>(null);
   const talking = useRef(false);
   const talks = useRef(0);
+  /** Quiet listens in a row after an answer; the chat stays open through a short pause, like a call (owner 2026-12-04). */
+  const quiet = useRef(0);
   /** True while a question is out; voice callbacks outlive a render, so `busy` alone is not enough. */
   const asking = useRef(false);
   const agentNow = useRef(agent);
@@ -99,7 +103,9 @@ export function Hon({ api, school, newKey, onSignedOut }: { api: StaffApi; schoo
       end: result => {
         hearing.current = null;
         if (!talking.current) return;
-        if (result.kind === 'heard') { talks.current += 1; void ask(result.text); return; }
+        if (result.kind === 'heard') { talks.current += 1; quiet.current = 0; void ask(result.text); return; }
+        // A short pause after an answer keeps the chat going: listen again a couple of times before ending it.
+        if (result.kind === 'nothing' && talks.current > 0 && quiet.current < QUIET_LISTENS) { quiet.current += 1; hear(); return; }
         // Going quiet just ends the chat; it is not a mistake to explain.
         endTalk(); setText('');
         if (result.kind !== 'nothing' || talks.current === 0) setVoiceNote(VOICE_NOTE[result.kind]);
@@ -118,7 +124,7 @@ export function Hon({ api, school, newKey, onSignedOut }: { api: StaffApi; schoo
   };
   const startTalk = () => {
     if (!voice || !canTalk || busy || agent === 'kai') return;
-    talks.current = 0; talking.current = true; setVoiceNote(null); setNote(null);
+    talks.current = 0; quiet.current = 0; talking.current = true; setVoiceNote(null); setNote(null);
     hear();
   };
   const interrupt = () => {
@@ -150,7 +156,7 @@ export function Hon({ api, school, newKey, onSignedOut }: { api: StaffApi; schoo
       }
       const signature = `${conversation.current}|${from}|${question}`;
       if (pending.current?.signature !== signature) pending.current = { signature, key: newKey() };
-      const result = await api.ask(school, conversation.current, from, question, pending.current.key);
+      const result = await api.ask(school, conversation.current, from, question, pending.current.key, spoken !== undefined);
       if (!result.ok) {
         if (result.state === 'signed-out') { onSignedOut(); return; }
         if (result.state !== 'unknown' && result.state !== 'offline') pending.current = null;

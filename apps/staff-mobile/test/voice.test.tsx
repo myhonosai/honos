@@ -141,12 +141,18 @@ describe('voice chat in the HON tab', () => {
     expect(screen.getByDisplayValue('How many trials')).toBeTruthy();
     await heard(listens[0]!, { kind: 'heard', text: 'How many trials this week?' });
     expect(await screen.findByText('**Three** trials this week.')).toBeTruthy();
-    expect(api.ask).toHaveBeenCalledWith(school, CONV, 'hon', 'How many trials this week?', expect.any(String));
+    expect(api.ask).toHaveBeenCalledWith(school, CONV, 'hon', 'How many trials this week?', expect.any(String), true);
     expect(voice.speak).toHaveBeenCalledWith('hon', 'Three trials this week.', expect.any(Function));
     await act(async () => { await new Promise(r => setTimeout(r, 5)); });
     expect(listens.length).toBe(2);
-    // Going quiet ends the chat without a scolding note.
+    // A short pause keeps the chat open (owner 2026-12-04, "like ChatGPT voice"): it listens again QUIET_LISTENS times.
     await heard(listens[1]!, { kind: 'nothing' });
+    expect(listens.length).toBe(3);
+    await heard(listens[2]!, { kind: 'nothing' });
+    expect(listens.length).toBe(4);
+    // Then going quiet ends the chat without a scolding note.
+    await heard(listens[3]!, { kind: 'nothing' });
+    expect(listens.length).toBe(4);
     expect(screen.getByRole('button', { name: 'Talk with HON' })).toBeTruthy();
     expect(screen.queryByText(/didn't catch that/)).toBeNull();
   });
