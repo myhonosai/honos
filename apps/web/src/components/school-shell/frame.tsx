@@ -13,7 +13,7 @@ import { SchoolHelpDot } from '../school-support/help-dot';
 import { SCHOOL_TOUR_STEPS, SchoolTourDialog } from './tour';
 import { tourCopy } from './tour-copy';
 import { SignOutButton } from '../auth/sign-out-button';
-import { demoCopy } from '../school-demo-data/copy';
+import { DEMO_STALE_DAYS, demoAgeDays, demoCopy } from '../school-demo-data/copy';
 import { PlanLockMark, PlanLockedPage } from './plan-features';
 import styles from './shell.module.css';
 
@@ -31,6 +31,8 @@ export type SchoolShellFrameProps = {
   asleep?: boolean; onWake?: () => void;
   /** 0459: this school has demo data loaded (read for the verified school only). Presentation only. */
   demoLoaded?: boolean;
+  /** 0729: when the loaded demo set was loaded; a week or more on, the banner suggests refreshing its dates. */
+  demoLoadedAt?: string | null;
   /** The top-bar search (field + pop-up). Without it the bar links to the Search page. */
   search?: ReactNode;
   /** Account switcher under the logo (HQ and multi-school people). Navigation only. */
@@ -166,8 +168,7 @@ export function SchoolShellFrame(props: SchoolShellFrameProps): React.ReactEleme
       {active && !active.steps && tabRoutes.length > 1 && <nav className={styles.tabs} aria-label={t('sectionNav')} data-wrap={active.key === 'settings' ? 'true' : undefined} data-shell-tabs="">
         {tabRoutes.map(route => <a key={route.href} href={schoolShellHref(route, verified)} aria-current={activeRoute?.href === route.href ? 'page' : undefined}>{t(route.titleKey)}</a>)}
       </nav>}
-      {verified && props.demoLoaded ? <p className={styles.demoBanner} role="status" data-demo-banner="">
-        <span>{demoCopy(language).banner}</span>{path === '/staff/settings/demo-data' ? null : <a href="/staff/settings/demo-data">{demoCopy(language).bannerLink}</a>}</p> : null}
+      {verified && props.demoLoaded ? <DemoBanner language={language} path={path} loadedAt={props.demoLoadedAt ?? null} /> : null}
       <div id="hon-main" tabIndex={-1} className={styles.main}>{active && locked(active)
         ? <PlanLockedPage language={language} page={t(active.titleKey)} planName={props.planName ?? null} /> : children}</div>
     </div>
@@ -215,4 +216,12 @@ export function SchoolScreensaver({ language, schoolName, onWake }: { language: 
     <button type="button" className={styles.screensaverTap} autoFocus onClick={onWake}>{t('screensaverTap')}</button>
     <small className={styles.screensaverHint}>{t('screensaverHint')}</small>
   </div>;
+}
+
+/** 0459 demo banner; from 0729 it says how old the demo is once it is a week old, and links to Refresh dates. */
+function DemoBanner({ language, path, loadedAt }: { language: string; path: string; loadedAt: string | null }): React.ReactElement {
+  const c = demoCopy(language), days = loadedAt ? demoAgeDays(loadedAt) : 0, stale = days >= DEMO_STALE_DAYS;
+  return <p className={styles.demoBanner} role="status" data-demo-banner={stale ? 'stale' : ''}>
+    <span>{stale ? c.staleBanner(days) : c.banner}</span>
+    {path === '/staff/settings/demo-data' ? null : <a href="/staff/settings/demo-data">{stale ? c.staleBannerLink : c.bannerLink}</a>}</p>;
 }

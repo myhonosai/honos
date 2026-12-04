@@ -570,6 +570,22 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
     return { organizationId: scope.organizationId, schoolId: scope.schoolId };
   }
 
+  /** 0729: the name of the school the 0141 resolver gives this subject, for the home greeting. Null unless it is exactly `scope`. */
+  async readCurrentStaffSchoolName(externalSubject: string, scope: ResolvedStaffReportingScope): Promise<string | null> {
+    await this.assertRuntimePosture();
+    const result = await this.getPool().query<{ organizationId: unknown; schoolId: unknown; schoolName: unknown }>(
+      'SELECT organization_id AS "organizationId", school_id AS "schoolId", school_name AS "schoolName" FROM hon.read_current_staff_school_name($1)',
+      [externalSubject],
+    );
+    if (result.rows.length !== 1) return null;
+    const row = result.rows[0]!;
+    const unsafeName = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/u;
+    if (typeof row.organizationId !== 'string' || typeof row.schoolId !== 'string' || typeof row.schoolName !== 'string'
+      || row.organizationId.toLowerCase() !== scope.organizationId.toLowerCase() || row.schoolId.toLowerCase() !== scope.schoolId.toLowerCase()
+      || !row.schoolName.length || Array.from(row.schoolName).length > 120 || row.schoolName.trim() !== row.schoolName || unsafeName.test(row.schoolName)) return null;
+    return row.schoolName;
+  }
+
   /** Dashboard-only subject read. No tenant GUC, caller selector or table query. */
   async readStaffReportingSchools(externalSubject: string): Promise<StaffReportingSchoolChoice[]> {
     await this.assertRuntimePosture();
