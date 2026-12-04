@@ -4732,8 +4732,9 @@ DO $$ DECLARE f record; safe boolean; t text; workers oid[]:=ARRAY(SELECT oid FR
       RAISE EXCEPTION 'Unsafe school demo data table: %',t;
     END IF;
   END LOOP;
+  -- 42 guards patched by 0459, plus 0729's guard_membership_plan and 0730's guard_contact_work_rows (notes and tasks on sample contacts go with them).
   IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hon'
-      AND p.prosrc LIKE E'%\n  IF TG_OP=''DELETE'' AND hon.demo_data_removal_allows(TG_TABLE_NAME,to_jsonb(OLD)) THEN RETURN OLD; END IF; -- 0459 demo data removal\n%')<>43
+      AND p.prosrc LIKE E'%\n  IF TG_OP=''DELETE'' AND hon.demo_data_removal_allows(TG_TABLE_NAME,to_jsonb(OLD)) THEN RETURN OLD; END IF; -- 0459 demo data removal\n%')<>44
     OR EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hon' AND p.prosrc LIKE '%demo_data_removal_allows%'
       AND p.proname<>'demo_data_removal_allows' AND array_length(string_to_array(p.prosrc,'demo_data_removal_allows'),1)<>2) THEN
     RAISE EXCEPTION 'Unexpected demo data removal check in append-only guards'; END IF;
@@ -8299,3 +8300,27 @@ DO $$ BEGIN
     RAISE EXCEPTION 'Unsafe current staff school name function'; END IF;
 END $$;
 -- End current staff school name exact verification.
+-- Contact notes and tasks exact verification (0730): two private forced-RLS tables the runtime cannot touch, three runtime
+-- entry points, private helpers not runnable by it.
+DO $$ DECLARE f text; t text;
+  entry text[]:=ARRAY['hon.read_school_contact_work(text,uuid,uuid)','hon.change_school_contact_note(text,jsonb,uuid)',
+    'hon.change_school_contact_task(text,jsonb,uuid)'];
+  closed text[]:=ARRAY['hon.guard_contact_work_rows()','hon.contact_work_json(uuid,uuid,uuid,uuid,boolean)','hon.contact_work_begin(text,uuid,uuid,text,text)'];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['hon.contact_notes','hon.contact_tasks'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=t::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=t::regclass)
+      OR has_table_privilege('hon_runtime',t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN
+      RAISE EXCEPTION 'Unsafe contact work table posture: %',t; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY entry LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)) THEN
+      RAISE EXCEPTION 'Unsafe contact work function: %',f; END IF;
+    IF NOT has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN RAISE EXCEPTION 'Contact work entry not runnable: %',f; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY closed LOOP
+    IF has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN RAISE EXCEPTION 'Contact work helper runnable by runtime: %',f; END IF;
+  END LOOP;
+END $$;
+-- End contact notes and tasks exact verification.
