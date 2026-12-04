@@ -1,7 +1,7 @@
 # School website templates v2 (commercial quality) — spec
 
 Owner decision: David, 2026-12-03, decision card "Rebuild the school website templates in this new direction?" →
-"Yes, rebuild all 8 this way". Migration 0737 (coordinator ledger).
+"Yes, rebuild all 8 this way". Migration 0735 (coordinator ledger; first allocated 0737, moved to 0735 on 2026-12-04).
 
 References David gave on 2026-11-18: tfijiujitsu.com/carmel-valley, alliancehuntingtonbeach.com,
 bushidoacademykingsport.com, lincolnkarate.org, revolutionselfdefense.com, apolloafterschool.com/monterey; inspiration
@@ -31,7 +31,7 @@ galleries horizonx.so, getlayers.ai, jiro.build. Approved direction mockups: `/m
   domains, billing or credits. No new public entry points, tables or grants.
 - No invented trust signals: no star ratings, review counts or "#1" claims. Demo reviews stay labelled samples.
 
-## Document model (contracts + 0737)
+## Document model (contracts + 0735)
 
 Additive only; every stored draft and published version stays valid.
 
@@ -41,7 +41,7 @@ Additive only; every stored draft and published version stays valid.
 - New section `HERO_POINTS` — items (max 4): `text l40`. Placed directly after a HERO it renders inside the hero as
   checkmark proof points; anywhere else it renders as a slim strip.
 - Image field: the allowlisted same-origin `/site-art/` paths widen to include the new art files.
-- `hon.school_website_section_spec`, `hon.school_website_field_ok` are re-created in 0737 with those additions only.
+- `hon.school_website_section_spec`, `hon.school_website_field_ok` are re-created in 0735 with those additions only.
 
 Existing HERO / TEXT / etc. keep their exact keys (the database requires exact key sets, so new fields would break old
 documents).
@@ -79,5 +79,5 @@ statement) is generic and true for any school; nothing claims ratings, years in 
 
 - Unit: new section specs validate; old documents (fixtures from 0361/0660 shape) still validate; every template and
   demo validates; HERO_POINTS/BENEFITS render escaped; no rating text in any template.
-- DB: 0737 accepts a v2 demo document and every pre-0737 template document; rejects unknown icon / extra keys.
+- DB: 0735 accepts a v2 demo document and every pre-0735 template document; rejects unknown icon / extra keys.
 - Visual: desktop 1440 and phone 390 screenshots of all 8 demos reviewed against the reference sites.

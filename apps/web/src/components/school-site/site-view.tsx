@@ -9,7 +9,7 @@ import styles from './school-site.module.css';
  * Every value comes from a validated document and is rendered as escaped text; links, images and video players go
  * through site-links. No HTML, style or script from a document is ever rendered.
  *
- * v2 (0737): the page follows the structure of proven school sites: a contact bar, a header with a menu button on phones,
+ * v2 (0735): the page follows the structure of proven school sites: a contact bar, a header with a menu button on phones,
  * a hero with proof points (and the enquiry form beside it on HIGH_CONVERSION), alternating section bands, a day-grouped
  * schedule, a featured instructor, and a fixed Call + main action bar on phones. Each template's look lives in CSS.
  */

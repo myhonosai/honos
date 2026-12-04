@@ -70,7 +70,7 @@ it('each template says what it is built for, in every language', () => {
   expect(websiteText('en', 'fo_DESIGN')).toBe('Design focus');
 });
 
-// v2 (0737): commercial-quality templates.
+// v2 (0735): commercial-quality templates.
 it('BENEFITS and HERO_POINTS are closed section types: drawn icons from a fixed list, short proof points', () => {
   const demo = buildWebsiteTemplateDemo('HIGH_CONVERSION');
   const home = demo.pages[0]!;

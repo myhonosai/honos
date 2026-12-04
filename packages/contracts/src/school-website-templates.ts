@@ -74,7 +74,7 @@ const COPY: Record<WebsiteTemplate, { hero: string; sub: string; cta: string; tr
   BENTO: { hero: 'Your next class is one tap away', sub: 'See this week at {name}, book a spot in seconds and keep track of every class.', cta: 'See this week', trial: 'Try a class free', trialBody: 'New here? Book any beginner class this week at no cost.' },
 };
 
-/** v2 (0737): the line right under the hero, in each template's voice. General truths about training, never claims about results. */
+/** v2 (0735): the line right under the hero, in each template's voice. General truths about training, never claims about results. */
 const STATEMENT: Record<WebsiteTemplate, { heading: string; body: string }> = {
   MODERN_CLEAN: { heading: 'Good teaching, every class', body: 'Small steps, clear feedback and instructors who notice progress. That is how beginners become confident students.' },
   FAMILY_FRIENDLY: { heading: 'Where kids grow in confidence', body: 'Kids come for the kicks and stay for the friends, the belts and the feeling of getting better every week.' },
@@ -85,7 +85,7 @@ const STATEMENT: Record<WebsiteTemplate, { heading: string; body: string }> = {
   EDITORIAL: { heading: 'Why we train', body: 'Not to fight. To focus, to keep promises to ourselves, and to stay calm when it matters.' },
   BENTO: { heading: 'Everything in one place', body: 'See the week, book a spot, and keep track of every class and belt from your phone.' },
 };
-/** v2 (0737): proof points under the hero and the why-choose-us list. Every line is true of any school that teaches beginners. */
+/** v2 (0735): proof points under the hero and the why-choose-us list. Every line is true of any school that teaches beginners. */
 const POINTS = [{ text: 'Beginners welcome' }, { text: 'Kids, teens and adults' }, { text: 'Try a class first' }];
 const BENEFITS = [
   { icon: 'SHIELD', title: 'Real self-defense', text: 'Practical skills built on timing and leverage, not size.' },
@@ -156,7 +156,7 @@ export function buildWebsiteFromTemplate(template: WebsiteTemplate, facts: Websi
   // Conversion looks put the enquiry form right under the hero (beside the hero text in HIGH_CONVERSION).
   const offer = section('LEAD_FORM', 'enquire', { heading: 'Book a free class', body: 'No experience needed. Takes 30 seconds.', publicFormId: formId });
   const promo = (text: string, cta: string) => section('PROMO_BANNER', 'promo', { text, ctaLabel: cta, ctaHref: '#trial' });
-  // v2 (0737): every home page carries the full structure of the proven school sites, in each template's own order.
+  // v2 (0735): every home page carries the full structure of the proven school sites, in each template's own order.
   const home: WebsiteSection[] = {
     HIGH_CONVERSION: [promo('Free trial class for new students', 'Book now'), hero, points, offer, statement, programs, benefits, reviews, week, team, faq, booking, trial, contact],
     BOLD_POWERFUL: [hero, points, statement, programs, benefits, reviews, week, team, faq, trial, offer, contact],

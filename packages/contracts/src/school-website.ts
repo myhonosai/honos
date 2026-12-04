@@ -46,7 +46,7 @@ export const WEBSITE_SECTION_SPECS = {
   CONTACT: { fields: { heading: line(120), address: para(300), phone: line(40), email: line(254), hours: para(300) } },
   PROMO_BANNER: { fields: { text: line(200), ctaLabel: line(40), ctaHref: href } },
   CHAT: { fields: { heading: line(120), body: para(300) } },
-  // 0737: why-choose-us benefits with drawn icons from a closed list, and short proof points shown inside the hero.
+  // 0735: why-choose-us benefits with drawn icons from a closed list, and short proof points shown inside the hero.
   BENEFITS: { fields: { heading: line(120), intro: para(400) }, items: { max: 12, fields: { icon: { kind: 'enum', values: ['SHIELD', 'LEVELS', 'COMMUNITY', 'CALENDAR', 'BELT', 'HEART', 'FOCUS', 'STAR'] }, title: line(80), text: para(300) } } },
   HERO_POINTS: { fields: {}, items: { max: 4, fields: { text: line(40) } } },
 } as const satisfies Record<string, SectionSpec>;
@@ -121,11 +121,11 @@ export function websiteHrefOk(value: unknown): boolean {
 }
 /**
  * 0660: HON's own starter art, made once with Higgsfield and shipped with the app under /site-art/. Templates start with
- * it so a new site never looks empty. 0660 drew children only in illustrations; 0737 photographs show children only from behind or as hands, never a face. The list is closed and
+ * it so a new site never looks empty. 0660 drew children only in illustrations; 0735 photographs show children only from behind or as hands, never a face. The list is closed and
  * mirrored by the database validator; a school's own images stay https.
  */
 export const WEBSITE_STARTER_ART = ['hero-bold', 'hero-family', 'hero-traditional', 'hero-modern', 'hero-conversion', 'program-little', 'program-kids', 'program-adults', 'hero-neon', 'hero-editorial', 'hero-bento',
-  // 0737: photographs that replace the illustrated family hero and kids program art (children never show a face), plus an instructor and a belt-wall photo.
+  // 0735: photographs that replace the illustrated family hero and kids program art (children never show a face), plus an instructor and a belt-wall photo.
   'hero-family-photo', 'program-little-photo', 'program-kids-photo', 'instructor-photo', 'belts-photo'] as const;
 export type WebsiteStarterArt = (typeof WEBSITE_STARTER_ART)[number];
 export function websiteStarterArtUrl(name: WebsiteStarterArt): string { return `/site-art/${name}.webp`; }

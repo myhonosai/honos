@@ -115,7 +115,7 @@ try{
  for(const url of ['/site-art/other.webp','/site-art/hero-bold.png','/site-art/hero-bold.webp?x=1','/site-art/../hero-bold.webp','/x/site-art/hero-bold.webp','site-art/hero-bold.webp','/site-art/hero-bold.webp/','//site-art/hero-bold.webp']){
   const d=structuredClone(good);d.pages[0].sections[0].props.imageUrl=url;
   assert.equal((await q('SELECT hon.school_website_document_ok($1::jsonb) ok',[d]))[0].ok,false,'not starter art '+url);assert.throws(()=>validateWebsiteDocument(d),/Invalid website/,url);}
- // 0737 templates v2: every template's demo and a school's own starting site are accepted by the database exactly as the
+ // 0735 templates v2: every template's demo and a school's own starting site are accepted by the database exactly as the
  // shared validator accepts them; a BENEFITS icon outside the closed list, a fifth HERO_POINTS item, or an extra field is refused by both.
  for(const template of WEBSITE_TEMPLATES)for(const d of [buildWebsiteTemplateDemo(template),buildWebsiteFromTemplate(template,{schoolName:'Tiger Dojo'})]){
   assert(d.pages[0].sections.some(s=>s.type==='BENEFITS')&&d.pages[0].sections.some(s=>s.type==='HERO_POINTS'),'v2 sections '+template);
@@ -139,7 +139,7 @@ try{
  for(const [n,expected]of [[room,true],[room+1,false]]){const d=sized(n);
   assert.equal((await q('SELECT hon.school_website_document_ok($1::jsonb) ok',[d]))[0].ok,expected,'database size '+n);
   if(expected)assert.doesNotThrow(()=>validateWebsiteDocument(d));else assert.throws(()=>validateWebsiteDocument(d),/document size/);}
- pass('database and shared rules refuse script links, data/http images, unknown fields and types, bidi/newline/line-separator characters, bad colours, page and link rules, limits; accept exactly the sixteen 0660/0737 starter-art paths, every shared template and font, and every 0737 template demo and starting site; agree on text starting with / and on the exact size boundary');
+ pass('database and shared rules refuse script links, data/http images, unknown fields and types, bidi/newline/line-separator characters, bad colours, page and link rules, limits; accept exactly the sixteen 0660/0735 starter-art paths, every shared template and font, and every 0735 template demo and starting site; agree on text starting with / and on the exact size boundary');
 
  const module=await Test.createTestingModule({controllers:[SchoolWebsiteController,PublishedSchoolWebsiteController],providers:[SchoolWebsiteService,...Object.values(guards),HonIdentityService,{provide:RuntimeDatabaseService,useValue:database}]}).compile();
  app=module.createNestApplication({logger:false});app.use(publicSiteTransport());app.setGlobalPrefix('v1');await app.listen(0,'127.0.0.1');origin=await app.getUrl();process.env.HON_PUBLIC_ORIGIN=origin;

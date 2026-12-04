@@ -1,6 +1,6 @@
 BEGIN;
 
--- 0737 (coordinator ledger, 2026-12-03): school website templates v2. David approved rebuilding all eight templates to the
+-- 0735 (coordinator ledger, 2026-12-03): school website templates v2. David approved rebuilding all eight templates to the
 -- standard of the school sites he gave as examples (decision card 2026-12-03). The document model only widens:
 --   * two section types: BENEFITS (why-choose-us items with an icon from a closed list) and HERO_POINTS (up to four short
 --     proof points shown inside the hero);
@@ -11,7 +11,7 @@ DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=current_user AND (rolsuper OR rolbypassrls)
     AND rolname NOT IN ('hon_runtime','anon','authenticated','service_role')) THEN RAISE EXCEPTION 'Trusted migration owner required'; END IF;
   IF to_regprocedure('hon.school_website_field_ok(text,jsonb)') IS NULL OR to_regprocedure('hon.school_website_section_spec(text)') IS NULL THEN
-    RAISE EXCEPTION '0737 requires 0361 and 0660';
+    RAISE EXCEPTION '0735 requires 0361 and 0660';
   END IF;
 END $$;
 
@@ -39,7 +39,7 @@ LANGUAGE sql IMMUTABLE SET search_path=pg_catalog,hon AS $$
   END::jsonb
 $$;
 
--- Same function as 0660 except the image branch, which adds the five 0737 photographs.
+-- Same function as 0660 except the image branch, which adds the five 0735 photographs.
 CREATE OR REPLACE FUNCTION hon.school_website_field_ok(p_kind text,v jsonb) RETURNS boolean
 LANGUAGE plpgsql IMMUTABLE SET search_path=pg_catalog,hon AS $$
 DECLARE s text;
