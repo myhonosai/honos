@@ -4712,7 +4712,7 @@ DO $$ DECLARE f record; safe boolean; t text; workers oid[]:=ARRAY(SELECT oid FR
 ('hon.school_demo_data_delete(uuid)',true,false,false,'search_path=pg_catalog, hon','fe51977f55482eaa96325f0a8e898c1a5bb2dacee62c00c90b959e8bc885752c'),
 ('hon.school_demo_data_finish(text,uuid,text,jsonb)',true,false,false,'search_path=pg_catalog, hon','2db6dba17630bfcd60c5da56566743fce553eef9b9d95a7b0db7d594013fb9bf'),
 ('hon.school_demo_data_view(uuid,uuid)',true,false,false,'search_path=pg_catalog, hon','de29ae37237d85ab520b884e443fdfeee5c2a1628807faca2f7f39b8d5b48021'),
-('hon.school_demo_data_write(uuid,uuid,uuid,uuid,uuid,uuid)',true,false,false,'search_path=pg_catalog, hon','1d1af9e69b753673123a877dbe26c816823fa79ea2d443d620aad69b8f057965')) e(signature,definer,runtime_allowed,worker_allowed,config,body_hash) LOOP
+('hon.school_demo_data_write(uuid,uuid,uuid,uuid,uuid,uuid)',true,false,false,'search_path=pg_catalog, hon','c3ea38511cc7878d9ce0a410c751d6775b73c6103061ec97e25a3e8027deede8')) e(signature,definer,runtime_allowed,worker_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
       AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
       AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
@@ -8242,3 +8242,17 @@ DO $$ BEGIN
     RAISE EXCEPTION 'Unsafe current staff school name function'; END IF;
 END $$;
 -- End current staff school name exact verification.
+-- HQ school locations exact verification (0739): one runtime entry point, a volatile definer owned by the migration owner,
+-- runtime EXECUTE only (no grant option, no other grantee).
+DO $$ BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner
+      WHERE p.oid='hon.add_school_location_from_hq_human(text,uuid,uuid,jsonb,text,uuid,uuid)'::regprocedure AND p.prosecdef AND p.provolatile='v'
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)
+        AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')='7a182fe33f5920f66543b59c6982ee8ed4adbf8e4d84e4c3dbf2b33f0431ddff'
+        AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+        AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee<>p.proowner
+          AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE')))
+    OR NOT has_function_privilege('hon_runtime','hon.add_school_location_from_hq_human(text,uuid,uuid,jsonb,text,uuid,uuid)'::regprocedure,'EXECUTE') THEN
+    RAISE EXCEPTION 'Unsafe HQ school location function'; END IF;
+END $$;
+-- End HQ school locations exact verification.

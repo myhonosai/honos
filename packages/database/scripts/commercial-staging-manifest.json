@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "d34dfa17854c9f7b67c6107dd89eac1e9d94b8747a1d1be301f10bf82af8208a",
+  "chainSha256": "eb00bb1f748730773d99d523f6e3f407e62e498220ecb5d45664a55dc881f223",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1181,6 +1181,10 @@
     {
       "file": "0729_school_demo_data_v2.sql",
       "sha256": "c0e06650b612ebfac4b7cbbebfa4abcaace531cb1ae795c65ab6a9998073ce62"
+    },
+    {
+      "file": "0739_hq_school_locations.sql",
+      "sha256": "de4eee12d0cd33f53b116657dfe5cc662007ba5f6233579a99b8781e6798691a"
     }
   ]
 }

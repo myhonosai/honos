@@ -8,13 +8,15 @@ import { HqSchoolHealthCard } from '../hq-school-health/parts';
 import { healthApi as defaultHealthApi, type HealthApi } from '../hq-school-health/http';
 import { HqSchoolPlanCard } from '../hq-school-plan/plan-card';
 import { schoolPlanApi as defaultPlanApi, type SchoolPlanApi } from '../hq-school-plan/http';
+import { HqSchoolLocationsCard } from '../hq-school-locations/locations-card';
+import { locationApi as defaultLocationApi, type LocationApi } from '../hq-school-locations/http';
 
 /**
  * HQ school detail (C-HQ-3). Read only. A session end hides every fact
  * and retires the read; "Show again" reads fresh. The server decides who may read, on every read.
  */
-export function HqSchoolDetail({ schoolId, api = schoolDetailApi, healthApi = defaultHealthApi, planApi = defaultPlanApi }:
-  { schoolId: string; api?: SchoolDetailApi; healthApi?: HealthApi; planApi?: SchoolPlanApi }): React.ReactElement {
+export function HqSchoolDetail({ schoolId, api = schoolDetailApi, healthApi = defaultHealthApi, planApi = defaultPlanApi, locationApi = defaultLocationApi }:
+  { schoolId: string; api?: SchoolDetailApi; healthApi?: HealthApi; planApi?: SchoolPlanApi; locationApi?: LocationApi }): React.ReactElement {
   const { preferences, formattingLocale } = useLocale();
   const valid = schoolDetailId(schoolId) !== null;
   const [state, setState] = useState<SchoolDetailState>(valid ? { state: 'LOADING' } : { state: 'INVALID' });
@@ -51,5 +53,10 @@ export function HqSchoolDetail({ schoolId, api = schoolDetailApi, healthApi = de
     onRefresh={onRefresh} onReveal={onReveal}
     // Shown only with a ready detail; a refresh or concealment unmounts it, so each showing reads fresh.
     plan={state.state === 'READY' && !concealed ? <HqSchoolPlanCard key={refresh} schoolId={schoolId} language={preferences.language} formattingLocale={formattingLocale} api={planApi}/> : null}
+    // 0739: HQ owner only, for an active organization and school; the server decides authority again.
+    locations={(v) => v.viewer.canManageOwnership && v.organization.organizationStatus === 'ACTIVE' && v.school.schoolStatus === 'ACTIVE'
+      ? <HqSchoolLocationsCard key={`${refresh}-${v.organization.organizationId}`} organizationId={v.organization.organizationId}
+        organizationName={v.organization.organizationDisplayName}
+        schools={v.organization.schools} currentSchoolId={v.school.schoolId} timezone={v.school.timezone} language={preferences.language} api={locationApi}/> : null}
     health={state.state === 'READY' && !concealed ? <HqSchoolHealthCard key={refresh} schoolId={schoolId} language={preferences.language} formattingLocale={formattingLocale} api={healthApi}/> : null}/>;
 }

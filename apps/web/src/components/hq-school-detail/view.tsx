@@ -8,7 +8,7 @@ export type SchoolDetailState =
   | { state: 'LOADING' } | { state: 'DENIED' } | { state: 'GONE' } | { state: 'INVALID' } | { state: 'UNAVAILABLE' }
   | { state: 'READY'; view: HqSchoolDetail };
 export type SchoolDetailViewProps = Readonly<{ language: string; formattingLocale: string; concealed: boolean; state: SchoolDetailState; busy: boolean;
-  onRefresh: () => void; onReveal: () => void; health?: React.ReactNode; plan?: React.ReactNode }>;
+  onRefresh: () => void; onReveal: () => void; health?: React.ReactNode; plan?: React.ReactNode; locations?: (view: HqSchoolDetail) => React.ReactNode }>;
 
 const STATUS = new Set(['ACTIVE', 'SUSPENDED', 'ARCHIVED']);
 const tone = (status: string) => status === 'PAID_ACCESS' || status === 'PROVISIONED_ACCESS' || status === 'EXCEPTION_IN_EFFECT' ? 'ready'
@@ -80,6 +80,8 @@ export function HqSchoolDetailView(props: SchoolDetailViewProps): React.ReactEle
           <tbody>{counts('OWNER', v.invitations.owner)}{counts('STAFF', v.invitations.staff)}{counts('FAMILY', v.invitations.family)}</tbody></table>
       </div>
     </article>
+
+    {props.locations?.(v)}
 
     <article className={styles.card} aria-labelledby="hq-sd-people"><div className={styles.cardHead}><h2 id="hq-sd-people">{t('sectionPeople')}</h2></div>
       <Facts rows={[[t('staffWithAccess'), String(v.people.staffWithAccess)], [t('familyMembersWithAccess'), String(v.people.familyMembersWithAccess)],
