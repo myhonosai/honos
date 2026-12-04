@@ -1,5 +1,5 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { HonAskFailure, StaffApi, StaffFailureState, StaffSchool } from './api/client';
 import { AGENT_NAMES, QUESTION_MAX, turnNote, type AskableAgent, type MyAgents } from './api/hon';
 import { Kai } from './Kai';
@@ -85,6 +85,11 @@ export function Hon({ api, school, newKey, onSignedOut }: { api: StaffApi; schoo
   }, [voice]);
   // Nothing keeps listening or talking after the person switches agent or leaves the tab.
   useEffect(() => endTalk, [agent, endTalk]);
+  // Or once the app leaves the screen (home button, lock, another app): voice chat never runs in the background.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => { if (state !== 'active') endTalk(); });
+    return () => sub?.remove();
+  }, [endTalk]);
 
   const hear = () => {
     if (!voice || !talking.current || hearing.current) return;

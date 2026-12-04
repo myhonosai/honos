@@ -13,7 +13,7 @@ with S0-S4 and Kai.**
   microphone opens again for the next question, like a phone call.
 - While listening: "Listening… tap when done". While waiting: "{Agent} is thinking…". While reading: "{Agent} is
   speaking… tap to interrupt" (stops reading and listens). **End** stops at any time.
-- Voice chat ends when the person goes quiet, taps End, switches agent, leaves the tab, a question fails (the words stay
+- Voice chat ends when the person goes quiet, taps End, switches agent, leaves the tab, the app goes to the background, a question fails (the words stay
   in the box to retry with Ask), or after 20 questions in a row ("Voice chat paused. Tap Talk to keep going.").
 - Kai's lesson-draft panel has no voice chat (it is a form, not a conversation).
 

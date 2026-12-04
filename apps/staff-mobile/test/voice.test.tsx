@@ -1,5 +1,6 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { AppState } from 'react-native';
 import { StaffApp } from '../src/StaffApp';
 import { createStaffApi, type StaffApi } from '../src/api/client';
 import { verifyConversation, verifyMyAgents, verifyTurnReceipt } from '../src/api/hon';
@@ -173,6 +174,18 @@ describe('voice chat in the HON tab', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Ask Claire, Business performance' }));
     expect(cancel).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('button', { name: 'Talk with Claire' })).toBeTruthy();
+  });
+
+  it('going to the background ends the chat', async () => {
+    const handlers: ((s: string) => void)[] = [];
+    const spy = jest.spyOn(AppState, 'addEventListener').mockImplementation((_t, h) => { handlers.push(h as (s: string) => void); return { remove: jest.fn() } as never; });
+    const { voice, cancel } = fakeVoice();
+    await open(fakeApi(), voice);
+    await fireEvent.press(await screen.findByRole('button', { name: 'Talk with HON' }));
+    await act(async () => { handlers.forEach(h => h('background')); });
+    expect(cancel).toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Talk with HON' })).toBeTruthy();
+    spy.mockRestore();
   });
 
   it('a failed question ends the chat and keeps the words to retry by tapping Ask', async () => {
