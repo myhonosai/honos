@@ -1,6 +1,6 @@
 import { activationText } from './membership-activation-catalog';
 export const membershipRecoveryCopy = {
-  title: ['Saved CRM memberships', 'CRM에서 생성된 회원권', 'Membresías guardadas del CRM'],
+  title: ['Lead memberships', '문의별 회원권', 'Membresías por prospecto'],
   intro: ['Find memberships created through this lead’s adult or guardian/child registration. This is not a school-wide directory.', '이 리드의 성인 또는 보호자·자녀 등록으로 생성된 회원권을 찾습니다. 학교 전체 회원 목록은 아닙니다.', 'Busca membresías creadas mediante el registro adulto o familiar de este lead. No es un directorio de toda la escuela.'],
   selectors: ['Lead reference · not authority', '리드 참조 정보 · 권한이 아님', 'Referencia del lead · no concede autoridad'],
   idle: ['No membership facts loaded. Verify access explicitly to read this lead’s saved memberships.', '불러온 회원권 정보가 없습니다. 접근 권한을 명시적으로 확인하여 저장된 회원권을 조회하세요.', 'No hay datos de membresía cargados. Verifica el acceso para consultar las membresías de este lead.'],

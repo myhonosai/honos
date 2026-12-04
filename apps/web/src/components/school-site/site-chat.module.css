@@ -1,0 +1,62 @@
+/* The site's font stacks (the same names as school-site.module.css), for the chat's wrapper outside the site container. */
+.theme {
+  --site-font-modern: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --site-font-friendly: ui-rounded, "Nunito", "Segoe UI", system-ui, sans-serif;
+  --site-font-bold: "Montserrat", "Arial Black", "Helvetica Neue", system-ui, sans-serif;
+  --site-font-classic: "Iowan Old Style", "Palatino Linotype", Georgia, "Times New Roman", serif;
+  --site-font-tech: "Space Grotesk", "Eurostile", "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+  --site-font-editorial: "Didot", "Bodoni 72", "Playfair Display", "Times New Roman", Georgia, serif;
+}
+/* 0733 website chat bubble. Sits outside the site's container (container-type would trap position: fixed) and reads the
+   site's palette and font variables from its wrapper. */
+.chat { position: fixed; right: 18px; bottom: 18px; z-index: 40; display: grid; justify-items: end; gap: 12px;
+  font-family: var(--site-font, system-ui, sans-serif); color: var(--site-text, #111); }
+@media (max-width: 700px) { .chat { right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); } }
+
+.bubble { position: relative; display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; border: 0; cursor: pointer;
+  background: var(--site-primary, #1f3a8a); color: var(--site-on-primary, #fff);
+  box-shadow: 0 14px 30px -12px color-mix(in srgb, var(--site-primary, #1f3a8a) 70%, transparent), 0 2px 6px rgb(0 0 0 / 18%);
+  transition: transform 120ms ease; }
+.bubble:hover { transform: translateY(-2px); }
+.bubble:focus-visible, .panel button:focus-visible, .panel input:focus-visible, .panel textarea:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--site-accent, #f59e0b) 70%, transparent); outline-offset: 2px; }
+.badge { position: absolute; top: -2px; right: -2px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; display: grid; place-items: center;
+  background: var(--site-accent, #f59e0b); color: var(--site-text, #111); font-size: 0.78rem; font-weight: 800; }
+
+.panel { width: min(370px, calc(100vw - 24px)); max-height: min(600px, calc(100vh - 120px)); display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto;
+  border-radius: 18px; overflow: hidden; background: var(--site-bg, #fff); border: 1px solid color-mix(in srgb, var(--site-text, #111) 10%, transparent);
+  box-shadow: 0 30px 60px -20px rgb(0 0 0 / 45%); }
+@media (max-width: 700px) { .panel { max-height: calc(100vh - 170px); } }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px;
+  background: var(--site-primary, #1f3a8a); color: var(--site-on-primary, #fff); }
+.top div { display: grid; gap: 2px; min-width: 0; }
+.top strong { font-size: 1.05rem; }
+.top span { font-size: 0.82rem; opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.close { width: 36px; height: 36px; border-radius: 50%; border: 0; cursor: pointer; font-size: 1.5rem; line-height: 1; background: transparent; color: inherit; }
+
+.log { list-style: none; margin: 0; padding: 14px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; min-height: 80px;
+  background: color-mix(in srgb, var(--site-surface, #f3f4f6) 60%, var(--site-bg, #fff)); }
+.log li { max-width: 82%; display: grid; gap: 3px; }
+.log p { margin: 0; padding: 9px 12px; border-radius: 14px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.95rem; line-height: 1.4; }
+.log small { font-size: 0.72rem; opacity: 0.65; padding: 0 4px; }
+.school { align-self: flex-start; }
+.school p { background: var(--site-bg, #fff); border: 1px solid color-mix(in srgb, var(--site-text, #111) 10%, transparent); border-bottom-left-radius: 4px; }
+.visitor { align-self: flex-end; justify-items: end; }
+.visitor p { background: var(--site-primary, #1f3a8a); color: var(--site-on-primary, #fff); border-bottom-right-radius: 4px; }
+
+.status { margin: 0; padding: 8px 16px; font-size: 0.85rem; background: color-mix(in srgb, var(--site-accent, #f59e0b) 16%, var(--site-bg, #fff)); }
+
+.start fieldset { border: 0; margin: 0; padding: 14px 16px 16px; display: grid; gap: 9px; }
+.start label { display: grid; gap: 4px; font-size: 0.85rem; font-weight: 700; }
+.start input, .start textarea, .compose textarea { font: inherit; font-size: 0.95rem; padding: 9px 11px; border-radius: 10px; resize: vertical;
+  border: 1px solid color-mix(in srgb, var(--site-text, #111) 22%, transparent); background: var(--site-bg, #fff); color: var(--site-text, #111); }
+.hint { margin: 0; font-size: 0.78rem; opacity: 0.75; }
+.start button, .compose button[type="submit"] { min-height: 44px; border-radius: 999px; border: 0; cursor: pointer; font: inherit; font-weight: 800;
+  background: var(--site-accent, #f59e0b); color: var(--site-text, #111); }
+.start button:disabled, .compose button:disabled { opacity: 0.6; cursor: default; }
+.compose { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid color-mix(in srgb, var(--site-text, #111) 10%, transparent); }
+.compose button[type="submit"] { padding: 0 18px; align-self: end; }
+.link { grid-column: 1 / -1; justify-self: start; border: 0; background: none; padding: 2px 0; cursor: pointer; font: inherit; font-size: 0.78rem; text-decoration: underline; color: inherit; opacity: 0.7; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { .bubble { transition: none; } }

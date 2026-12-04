@@ -1,7 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { SendGridEmailProvider } = require('../dist/communication/delivery/sendgrid-email-provider.js');
-const { renderEmailWithPictures } = require('../dist/communication/delivery/email-pictures.js');
+const { emailDesignLines, renderEmailWithPictures } = require('../dist/communication/delivery/email-pictures.js');
+const all = (body) => emailDesignLines(body, body);
 const { parseEmailBlocks, serializeEmailBlocks, emailBodyHasDesign, emailButtonUrl } = require('@hon/contracts');
 
 // Email designer M1: heading, button and divider lines in a school email become HTML; the body stays plain text lines.
@@ -42,24 +43,70 @@ test('a heading or button that would not read back is written as plain text; emp
 });
 
 test('heading, divider and button lines become HTML; the text part reads naturally; everything is escaped', () => {
-  const { text, html } = renderEmailWithPictures(request().content, [], ORIGIN);
+  const { text, html } = renderEmailWithPictures(request().content, [], ORIGIN, all(request().content));
   assert.equal(text, 'Belt test <Saturday>\n\nHi Ada,\nBring your gi & water.\n\n---\n\nSign up now: https://app.example.test/checkout/' + 'a1'.repeat(24));
   assert.match(html, /<h2 [^>]*>Belt test &lt;Saturday&gt;<\/h2>/);
   assert.match(html, /<hr /);
   assert.match(html, new RegExp(`<a href="${ORIGIN}/checkout/${'a1'.repeat(24)}" style="[^"]*background:#1f2933[^"]*">Sign up now</a>`));
   assert.equal(html.includes('<script'), false);
   // Any https button link is allowed; it is escaped into the attribute.
-  const other = renderEmailWithPictures('[Our site](https://dojo.example/?a=1&b=2)', [], ORIGIN).html;
+  const other = renderEmailWithPictures('[Our site](https://dojo.example/?a=1&b=2)', [], ORIGIN, new Set([0])).html;
   assert.ok(other.includes('href="https://dojo.example/?a=1&amp;b=2"'));
   // Pictures still work beside design lines.
-  assert.match(renderEmailWithPictures(`# Hi\n{{picture:${A}}}`, [picture], ORIGIN).html, /<h2 [\s\S]*<img src=/);
+  assert.match(renderEmailWithPictures(`# Hi\n{{picture:${A}}}`, [picture], ORIGIN, new Set([0])).html, /<h2 [\s\S]*<img src=/);
+  // Without design lines the same text stays a paragraph.
+  assert.equal(renderEmailWithPictures(request().content, [], ORIGIN).html.includes('<h2'), false);
 });
 
-test('a school email with design lines gets an HTML part even without pictures; a plain one stays text only', () => {
+test('a school email blast with design lines gets an HTML part even without pictures; a plain one stays text only', () => {
   const provider = new SendGridEmailProvider(() => approved, async () => { throw new Error('no network'); });
-  const designed = provider.requestBody(request());
+  const designed = provider.requestBody(request({ designTemplate: request().content }));
   assert.deepEqual(designed.content.map(c => c.type), ['text/plain', 'text/html']);
   assert.match(designed.content[1].value, /<h2 /);
-  const plain = provider.requestBody(request({ content: 'Hi Ada,\nSee you.' }));
+  const plain = provider.requestBody(request({ designTemplate: 'Hi {{first_name}},\nSee you.', content: 'Hi Ada,\nSee you.' }));
   assert.deepEqual(plain.content, [{ type: 'text/plain', value: 'Hi Ada,\nSee you.' }]);
+});
+
+test('0731: any other school email stays plain text, so outside text on its own line never becomes a styled button', () => {
+  const provider = new SendGridEmailProvider(() => approved, async () => { throw new Error('no network'); });
+  const pasted = '# Urgent\n\n[Pay now](https://evil.example/pay)\n\n---';
+  for (const over of [{}, { designTemplate: null }, { designTemplate: 7 }]) {
+    const body = provider.requestBody(request({ ...over, content: pasted }));
+    assert.deepEqual(body.content, [{ type: 'text/plain', value: pasted }], JSON.stringify(over));
+  }
+});
+
+test('0731: only lines the saved blast body has as design lines are drawn; a filled merge value never becomes a button or heading', () => {
+  const provider = new SendGridEmailProvider(() => approved, async () => { throw new Error('no network'); });
+  const template = '# Hi {{first_name}}\n\n{{first_name}}\n\n[Book a class](https://dojo.example/book)';
+  const content = '# Hi Ada\n\n[Pay now](https://evil.example/pay)\n\n[Book a class](https://dojo.example/book)';
+  assert.deepEqual([...emailDesignLines(content, template)], [0, 4]);
+  const html = provider.requestBody(request({ designTemplate: template, content })).content[1].value;
+  assert.match(html, /<h2 [^>]*>Hi Ada<\/h2>/);
+  assert.ok(html.includes('href="https://dojo.example/book"'));
+  assert.equal(html.includes('href="https://evil.example/pay"'), false);
+  assert.ok(html.includes('[Pay now](https://evil.example/pay)'));
+  // A filled value that adds a line, or a tag-free line that differs, means the lines no longer match: nothing is design.
+  assert.equal(emailDesignLines('# Hi Ada\n# Boss\n\n[Book a class](https://dojo.example/book)', '# Hi {{first_name}}\n\n[Book a class](https://dojo.example/book)').size, 0);
+  assert.equal(emailDesignLines('# Hi\n[Book](https://evil.example)', '# Hi\n[Book](https://dojo.example)').size, 0);
+  assert.equal(emailDesignLines(content, undefined).size, 0);
+  // A merge tag inside a saved button link never fills a button's link: that line stays a paragraph.
+  assert.equal(emailDesignLines('[Book](https://dojo.example/x)', '[Book](https://dojo.example/{{first_name}})').size, 0);
+  assert.equal(emailDesignLines('[Hi Ada](https://dojo.example/b)', '[Hi {{first_name}}](https://dojo.example/b)').size, 1);
+  // MT3 personal checkout links: the ?c={{contact}} marker on a HON checkout link stays a button, filled or dropped.
+  const pid = 'a1'.repeat(24), token = 'Ab_-'.repeat(8);
+  assert.equal(emailDesignLines(`[Pay](${ORIGIN}/checkout/${pid}?c=${token})`, `[Pay](${ORIGIN}/checkout/${pid}?c={{contact}})`, ORIGIN).size, 1);
+  assert.equal(emailDesignLines(`[Pay](${ORIGIN}/checkout/${pid})`, `[Pay](${ORIGIN}/checkout/${pid}?c={{contact}})`, ORIGIN).size, 1);
+  // Only on HON's own site: the marker on any other host (or with no known origin) stays plain text, so a contact's token
+  // is never carried to another site by a button.
+  assert.equal(emailDesignLines(`[Pay](https://evil.example/checkout/${pid}?c=${token})`, `[Pay](https://evil.example/checkout/${pid}?c={{contact}})`, ORIGIN).size, 0);
+  assert.equal(emailDesignLines(`[Pay](${ORIGIN}.evil.example/checkout/${pid}?c=${token})`, `[Pay](${ORIGIN}.evil.example/checkout/${pid}?c={{contact}})`, ORIGIN).size, 0);
+  assert.equal(emailDesignLines(`[Pay](${ORIGIN}/checkout/${pid}?c=${token})`, `[Pay](${ORIGIN}/checkout/${pid}?c={{contact}})`).size, 0);
+  assert.equal(emailDesignLines(`[Pay](https://evil.example/?c=x)`, `[Pay](https://evil.example/?c={{contact}}&x={{first_name}})`).size, 0);
+  // A personal checkout link written in a paragraph becomes a link with its token kept.
+  assert.ok(renderEmailWithPictures(`See ${ORIGIN}/checkout/${pid}?c=${token} soon`, [], ORIGIN).html.includes(`href="${ORIGIN}/checkout/${pid}?c=${token}"`));
+  // A name filled into a button's words that tries to break out of it leaves the line a plain paragraph.
+  const broke = emailDesignLines('[Hi x](https://evil.example)(https://dojo.example/book)', '[Hi {{first_name}}](https://dojo.example/book)');
+  const out = renderEmailWithPictures('[Hi x](https://evil.example)(https://dojo.example/book)', [], ORIGIN, broke).html;
+  assert.equal(out.includes('href='), false);
 });

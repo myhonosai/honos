@@ -27,7 +27,8 @@ export const CHANNELS = ['TEXT', 'EMAIL', 'TASK', 'NOTIFY'] as const;
 export type Channel = typeof CHANNELS[number];
 export const DELAY_UNITS = ['NOW', 'HOURS', 'DAYS'] as const;
 export type DelayUnit = typeof DELAY_UNITS[number];
-export const MERGE_FIELDS = ['first_name', 'school_name'] as const;
+/** MT2 (0732) added the contact fields, filled per person when the message is written. */
+export const MERGE_FIELDS = ['first_name', 'school_name', 'child_name', 'belt', 'next_class', 'plan_name'] as const;
 
 export type Send = { channel: Channel; delayUnit: DelayUnit; delayAmount: number; subject: string; text: string; videoUrl: string };
 export type SimpleAutomation = {
@@ -82,7 +83,7 @@ export function problems(a: SimpleAutomation): Problem[] {
 }
 /** Every {{...}} must be one of the merge fields the automation engine fills in today. */
 export function mergeOk(text: string): boolean {
-  return !/(\{\{|\}\})/.test(text.replace(/\{\{(first_name|school_name)\}\}/g, ''));
+  return !/(\{\{|\}\})/.test(text.replace(/\{\{(first_name|school_name|child_name|belt|next_class|plan_name)\}\}/g, ''));
 }
 
 function trigger(a: SimpleAutomation): AutomationDefinition['trigger'] {

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { MERGE_TAGS, fillMergeTags, unknownMergeTags, insertAt, mergeTagsIn } from '../src/components/comms-kit/merge-tags';
+import { MERGE_TAGS, emptyContactTags, fillMergeTags, unknownMergeTags, insertAt, mergeTagsIn } from '../src/components/comms-kit/merge-tags';
 import { smsSegments } from '../src/components/comms-kit/sms-segments';
 
 // Texts and Email pages (TE3a): merge tags are the BL1 closed list, filled in the browser from the chosen contact for one-to-one sends.
 describe('merge tags', () => {
   const values = { first_name: 'Ana', last_name: 'Rivera', school_name: 'Sunrise Dojo', staff_name: 'Sam' };
   it('is the closed BL1 list', () => {
-    expect(MERGE_TAGS.map(t => t.tag)).toEqual(['{{first_name}}', '{{last_name}}', '{{school_name}}', '{{staff_name}}']);
+    expect(MERGE_TAGS.map(t => t.tag)).toEqual(['{{first_name}}', '{{last_name}}', '{{school_name}}', '{{staff_name}}', '{{child_name}}', '{{belt}}', '{{next_class}}', '{{plan_name}}']);
   });
   it('fills known tags, tolerates spaces, and leaves plain text alone', () => {
     expect(fillMergeTags('Hi {{first_name}} {{ last_name }} from {{school_name}}, {{staff_name}}', values)).toBe('Hi Ana Rivera from Sunrise Dojo, Sam');
@@ -22,6 +22,18 @@ describe('merge tags', () => {
   it('inserts a tag at the cursor', () => {
     expect(insertAt('Hi !', 3, '{{first_name}}')).toEqual({ text: 'Hi {{first_name}}!', cursor: 17 });
     expect(insertAt('Hi', 99, '{{first_name}}').text).toBe('Hi{{first_name}}');
+  });
+});
+
+describe('contact merge tags (MT2)', () => {
+  const values = { first_name: 'Gina', last_name: 'Park', school_name: 'Sunrise Dojo', staff_name: '' };
+  it('fills the contact tags when their values are given, and leaves them otherwise', () => {
+    expect(fillMergeTags('{{child_name}} is {{belt}}', { ...values, child_name: 'Mia', belt: 'Yellow' })).toBe('Mia is Yellow');
+    expect(fillMergeTags('{{child_name}} is {{belt}}', values)).toBe(' is ');
+    expect(unknownMergeTags('{{child_name}} {{belt}} {{next_class}} {{plan_name}}')).toEqual([]);
+  });
+  it('names the contact tags that are empty for this contact, once each', () => {
+    expect(emptyContactTags('{{belt}} {{belt}} {{plan_name}} {{first_name}} {{child_name}}', { child_name: 'Mia', belt: '', plan_name: ' ' })).toEqual(['belt', 'plan_name']);
   });
 });
 

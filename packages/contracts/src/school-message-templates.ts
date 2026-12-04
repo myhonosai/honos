@@ -10,7 +10,7 @@ export const SCHOOL_TEMPLATE_STATUSES = ['ACTIVE', 'ARCHIVED'] as const;
 export type SchoolTemplateStatus = (typeof SCHOOL_TEMPLATE_STATUSES)[number];
 export const SCHOOL_TEMPLATE_LIMITS = { name: 80, subject: 150, smsBody: 1000, emailBody: 3500, list: 500 } as const;
 /** The closed merge-tag list (the blasts list, BL1). */
-export const SCHOOL_TEMPLATE_MERGE_TAGS = ['first_name', 'last_name', 'school_name', 'staff_name'] as const;
+export const SCHOOL_TEMPLATE_MERGE_TAGS = ['first_name', 'last_name', 'school_name', 'staff_name', 'child_name', 'belt', 'next_class', 'plan_name'] as const;
 
 /** Same-origin browser command names (the X-HON-Human-Command header). */
 export const SCHOOL_TEMPLATES_READ_COMMAND = 'school.messages.templates.read';

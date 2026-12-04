@@ -99,7 +99,7 @@ it('a session end retires the registry, the forms and any held save; late answer
     .mockImplementationOnce(() => new Promise((ok) => { late = ok; }));
   vi.stubGlobal('fetch', f);
   const page = mount(); page.render(); await settle(); let tree = page.render();
-  expect(text(tree)).toContain('REGISTERED1');
+  expect(text(tree)).toContain('Registered1');
   await submit(providerForm(tree)); await settle(); tree = page.render();
   const notice = uncertain(tree)!;
   notice.props.onRetry(); await settle();
@@ -121,9 +121,9 @@ it('only the newest registry read can land; an older answer arriving later is dr
   // Retry the access check while the first read is still out.
   const retry = elements(tree).find((e) => e.type === 'button' && text(e).includes('Checking access'))!;
   retry.props.onClick(); await settle(); tree = page.render();
-  expect(text(tree)).toContain('REGISTERED1');
+  expect(text(tree)).toContain('Registered1');
   expect((f.mock.calls[0]![1] as RequestInit).signal?.aborted).toBe(true);
   older(two); await settle(); tree = page.render();
-  expect(text(tree)).toContain('REGISTERED1');
+  expect(text(tree)).toContain('Registered1');
   expect(f).toHaveBeenCalledTimes(2);
 });

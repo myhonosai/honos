@@ -75,6 +75,7 @@ export class CommunicationDispatcher {
           content: delivery.content, schoolName: delivery.schoolName, attempt: delivery.attempt,
           ...(delivery.subject ? { subject: delivery.subject } : {}),
           ...(delivery.pictures ? { pictures: delivery.pictures } : {}),
+          ...(typeof delivery.designTemplate === 'string' ? { designTemplate: delivery.designTemplate } : {}),
           senderAddress: delivery.senderAddress, senderServiceId: delivery.senderServiceId,
         }), SEND_TIMEOUT_MS);
         result = { outcome: 'ACCEPTED', provider: adapter.provider, ...accepted };

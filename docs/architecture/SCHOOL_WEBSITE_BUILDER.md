@@ -22,7 +22,7 @@ Status: SPEC. Nothing here is deployed. Custom domains, paid hosting, real AI pr
 | Owner workspace (Websites & Landing Pages), desktop/mobile preview, manual editing | **Absent** | — |
 | Conversational editing ("make the hero more exciting") | **Absent** | — |
 | Landing pages tied to campaigns, page analytics, conversion counts | **Absent** (attribution exists, page analytics do not) | — |
-| Website chat (Conversation AI on the site) | **Absent**; depends on the Conversation AI thread's public web-chat channel | sibling thread |
+| Website chat (Conversation AI on the site) | **0733 backend + bubble** (SCHOOL_WEBSITE_CHAT.md); staff answer, AI later | this repo |
 | Custom domains, SSL, managed hosting per school | **Absent**; needs David's OK (Render custom domains, DNS, cost) | — |
 
 Reusable: public-form intake and attribution (the only way a site creates leads, no second customer database), public booking types, campaigns, knowledge, creative wallet + 0344 WEBSITE rate, C3 media storage, the school shell/catalog, the existing tenant/permission/entitlement/idempotency/audit patterns.
@@ -64,6 +64,7 @@ Rejected:
 - `apps/web` routes `/sites/[slug]` and `/sites/[slug]/[page]`, server-rendered from `GET /v1/public/sites/:slug`. Theme via CSS variables from validated hex. All text escaped. LEAD_FORM embeds the existing `PublishedLeadFormView` (so leads go through 0075 unchanged; landing-page campaign attribution comes from the form's campaign). BOOKING links/embeds `/book/:id`. UTM query parameters on the page are copied into the form's `source` field (≤80 chars) as an extra attribution note.
 - `noindex` until David approves indexing; SEO title/description per page; sitemap later.
 - Working address: `<app origin>/sites/<slug>` (works on Render once David deploys). Subdomains (`<slug>.myhonos.com`) and custom domains are WB8 and need David's OK.
+- Free temporary address (2026-12-03, David): every site gets this HON address until the school connects its own domain (WB8). The start form fills the address from the website name and keeps following it until the person types their own (clearing it hands it back). If the server answers TAKEN for an address HON filled in, the form swaps in a numbered one (`summit` -> `summit-2`) and asks the person to press Create again; a typed address is never changed for them. Frontend only, no migration.
 
 ### 4.4 Templates and build-from-brief (WB4)
 Five templates = theme + default page/section sets: MODERN_CLEAN, FAMILY_FRIENDLY, BOLD_POWERFUL, TRADITIONAL, HIGH_CONVERSION. "Start a site" fills a template with school facts HON already holds (school name, programs/plans, published booking types and forms). This step is deterministic and labelled as a template fill, not AI.

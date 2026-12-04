@@ -11,7 +11,7 @@ import styles from './people.module.css';
 /** The contact card (C2, 0522) as read for the open person. */
 export type CardState =
   | Readonly<{ state: 'NONE' }> | Readonly<{ state: 'LOADING' }> | Readonly<{ state: 'UNAVAILABLE' }> | Readonly<{ state: 'READY'; card: SchoolContactCard }>;
-export const CARD_TABS = ['overview', 'family', 'appointments', 'tasks', 'membership', 'billing', 'messages', 'timeline'] as const;
+export const CARD_TABS = ['overview', 'notes', 'family', 'appointments', 'tasks', 'membership', 'billing', 'messages', 'timeline'] as const;
 export type CardTab = typeof CARD_TABS[number];
 type T = (key: CardKey, vars?: Readonly<Record<string, string | number>>) => string;
 
@@ -43,7 +43,11 @@ export type CardSlots = Readonly<{ membershipSlot?: MembershipSlot | undefined; 
   /** Send agreement in the membership tab (students only; the panel's own read decides access). */
   agreementSlot?: AgreementSlot | undefined;
   /** This contact's tags under Overview (0416; their own read and commands). */
-  tagsSlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined }>;
+  tagsSlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined;
+  /** 0730: this contact's notes (Notes tab), own tasks (top of Follow-ups) and the pinned note and next task (Overview). One shared read. */
+  notesSlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined;
+  workTasksSlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined;
+  workSummarySlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined }>;
 export function ContactCard({ language, card, initialTab = 'overview', tab: shownTab, onTab, onEditProfile, onOpenPerson, ...slots }: { language: string; card: CardState; initialTab?: CardTab;
   /** When given, the page owns the tab (it is kept in the address); otherwise the card keeps it. */
   tab?: CardTab | undefined; onTab?: ((tab: CardTab) => void) | undefined;
@@ -60,7 +64,8 @@ export function ContactCard({ language, card, initialTab = 'overview', tab: show
   if (card.state === 'UNAVAILABLE') return <p className={styles.notice} role="status">{t('unavailable')}</p>;
   const c = card.card;
   const students = guardianOf(c);
-  const allowed = (k: CardTab) => k === 'overview' || k === 'timeline' || (c[k] as { allowed: boolean }).allowed;
+  const allowed = (k: CardTab) => k === 'overview' || k === 'timeline' || (k === 'notes' ? Boolean(slots.notesSlot)
+    : k === 'tasks' && slots.workTasksSlot ? true : (c[k] as { allowed: boolean }).allowed);
   return <article className={styles.card} aria-label={`${c.person.givenName} ${c.person.familyName}`} data-testid="contact-card">
     <header className={styles.personHead}>
       <span className={styles.headTools}>
@@ -110,6 +115,7 @@ function Body({ language, c, tab, t, slots }: { language: string; c: SchoolConta
           <span className={styles.swatch} style={r.color ? { background: r.color } : undefined} aria-hidden="true"/>{r.curriculum}: {r.rank}</span>) : t('noBelt')}</dd></div>
         <div><dt>{t('added')}</dt><dd>{t('addedOn', { date: day(language, c.person.createdAt) })}{o.openLead ? ` · ${t('openLead')}` : ''}</dd></div>
       </dl></Fold>
+      {slots.workSummarySlot?.(c) ?? null}
       {slots.tagsSlot?.(c) ?? null}</>;
     }
     case 'family':
@@ -124,11 +130,18 @@ function Body({ language, c, tab, t, slots }: { language: string; c: SchoolConta
       if (!c.appointments.items.length) return none;
       return <Fold id="appointments" title={t('appointments')} count={c.appointments.items.length}><ul className={styles.plain}>{c.appointments.items.map((a, i) => <li key={i}>
         <strong>{when(language, a.startsAt)}</strong> · {codeLabel(language, a.type)} · {codeLabel(language, a.status)}</li>)}</ul></Fold>;
-    case 'tasks':
+    case 'notes':
+      return <>{slots.notesSlot?.(c) ?? denied}</>;
+    case 'tasks': {
+      // 0730: the contact's own tasks first (their own read decides access), then any lead follow-ups (0079) the card read.
+      const own = slots.workTasksSlot?.(c);
+      if (own) return <>{own}{c.tasks.allowed && c.tasks.items.length ? <Fold id="tasks" title={t('leadFollowUps')} count={c.tasks.items.length}><ul className={styles.plain}>{c.tasks.items.map((a, i) => <li key={i}>
+        <strong>{a.title}</strong> · {t(`priority_${a.priority}` as CardKey)}{a.dueAt ? ` · ${t('due', { date: day(language, a.dueAt) })}` : ''}</li>)}</ul></Fold> : null}</>;
       if (!c.tasks.allowed) return denied;
       if (!c.tasks.items.length) return none;
       return <Fold id="tasks" title={t('tasks')} count={c.tasks.items.length}><ul className={styles.plain}>{c.tasks.items.map((a, i) => <li key={i}>
         <strong>{a.title}</strong> · {t(`priority_${a.priority}` as CardKey)}{a.dueAt ? ` · ${t('due', { date: day(language, a.dueAt) })}` : ''}</li>)}</ul></Fold>;
+    }
     case 'membership': {
       // The agreement panel makes its own read, so a role that may send agreements sees it even without the membership section.
       const sign = agreement ? agreement() : null;
