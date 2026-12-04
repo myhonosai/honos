@@ -1817,7 +1817,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
   }
 
   /** B-CRM-1a person record: the subject is the verified session subject; the database decides school authority. */
-  async callSchoolPersonRecord(operation: 'read'|'update'|'birthDate'|'detailsRead'|'details', params: readonly (string|null)[]): Promise<unknown> {
+  async callSchoolPersonRecord(operation: 'read'|'update'|'birthDate'|'detailsRead'|'details'|'workRead'|'note'|'task', params: readonly (string|null)[]): Promise<unknown> {
     const calls = {
       read: {sql: 'SELECT hon.read_school_person($1,$2::uuid,$3::uuid) data',arity:3,readOnly:true},
       // 0656: gender, guardian, notes, contact labels and other phones/emails for the Edit profile pop-up.
@@ -1825,6 +1825,10 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       details: {sql: 'SELECT hon.update_school_person_details($1,$2::jsonb,$3::uuid) data',arity:3,readOnly:false},
       update: {sql: 'SELECT hon.update_school_person($1,$2::jsonb,$3::uuid) data',arity:3,readOnly:false},
       birthDate: {sql: 'SELECT hon.update_school_student_birth_date($1,$2::jsonb,$3::uuid) data',arity:3,readOnly:false},
+      // 0730: notes and follow-up tasks on any contact.
+      workRead: {sql: 'SELECT hon.read_school_contact_work($1,$2::uuid,$3::uuid) data',arity:3,readOnly:true},
+      note: {sql: 'SELECT hon.change_school_contact_note($1,$2::jsonb,$3::uuid) data',arity:3,readOnly:false},
+      task: {sql: 'SELECT hon.change_school_contact_task($1,$2::jsonb,$3::uuid) data',arity:3,readOnly:false},
     } as const;
     const call=calls[operation];
     if(!call||params.length!==call.arity) throw new Error('PERSON_UNAVAILABLE');

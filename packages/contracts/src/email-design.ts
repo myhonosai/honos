@@ -94,4 +94,3 @@ export function serializeEmailBlocks(blocks: readonly EmailBlock[]): string {
   }
   return out.join('\n\n');
 }
-

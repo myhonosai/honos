@@ -21,7 +21,7 @@
 .workspace h2:focus-visible { outline: 3px solid var(--hon-accent); outline-offset: 4px; border-radius: 6px; }
 
 .visuallyHidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.kicker { margin: 0; color: var(--hon-accent); font-size: var(--hon-text-xs, 12px); font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.kicker { margin: 0; color: var(--hon-accent); font-size: var(--hon-text-xs, 12px); font-weight: 800; }
 .meta { display: block; margin: 4px 0 0; color: var(--hon-muted); font-size: 13px; line-height: 1.5; }
 .lede { margin: 0 0 14px; color: var(--hon-muted); line-height: 1.55; }
 .note { margin: 12px 0; padding: 11px 13px; border: 1px solid #5d5a3a; border-left: 4px solid #ffc65b; border-radius: 10px; background: #221f12; color: #f5e7c4; font-size: 13px; line-height: 1.5; }
@@ -103,9 +103,9 @@
 .teachingAi { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; margin-top: 16px; padding: 16px; border: 1px dashed #3c4c66; border-radius: 14px; background: #0f1826; min-width: 0; }
 .teachingAi h3 { margin: 4px 0 2px; font-size: 18px; }
 .teachingAi h3 small { color: #c3cee0; font-size: 12px; font-weight: 600; }
-.teachingAi h4 { margin: 12px 0 4px; color: var(--hon-accent); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+.teachingAi h4 { margin: 12px 0 4px; color: var(--hon-accent); font-size: 12px; }
 .teachingAi p { margin: 6px 0; line-height: 1.5; }
-.detail h4 { margin: 14px 0 4px; color: var(--hon-accent); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+.detail h4 { margin: 14px 0 4px; color: var(--hon-accent); font-size: 12px; }
 .detail p { margin: 0; line-height: 1.55; }
 .back { width: fit-content; }
 .detailHead { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 16px; border: 1px solid var(--agent); border-radius: var(--hon-radius); background: linear-gradient(135deg, color-mix(in srgb, var(--agent) 18%, #0f2033), #0f2033 65%); }

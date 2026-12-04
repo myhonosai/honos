@@ -3,7 +3,7 @@
 .page { --ok: #34d399; --bad: #f87171; --warn: #fbbf24; display: grid; gap: var(--hon-space-4, 16px); max-width: 1120px; margin: 0 auto;
   padding: var(--hon-space-5, 24px) var(--hon-space-4, 16px) 72px; color: var(--hon-text, #eef3ff); }
 .page > header { display: grid; gap: 6px; }
-.page > header p:first-child { margin: 0; font-size: var(--hon-text-xs, 12px); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--hon-accent-2, #22d3ee); }
+.page > header p:first-child { margin: 0; font-size: var(--hon-text-xs, 12px); font-weight: 700; color: var(--hon-accent-2, #22d3ee); }
 .page h1 { margin: 0; font-size: clamp(26px, 4vw, 34px); line-height: 1.15; }
 .page h2 { margin: 0 0 8px; font-size: var(--hon-text-lg, 18px); }
 .page h3 { margin: 0; font-size: var(--hon-text-md, 15px); }

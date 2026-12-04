@@ -19,5 +19,5 @@
 .guide li[data-state="NOW"]::before { background: linear-gradient(135deg, #8de3d8, #5fb8f0); color: #04202a; }
 .guide strong { font-size: 15px; }
 .guide p { margin: 0; }
-.stepState { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: var(--hon-muted, #9fb4c8); }
+.stepState { font-size: 12px; font-weight: 800; color: var(--hon-muted, #9fb4c8); }
 .guide li[data-state="NOW"] .stepState { color: #8de3d8; }

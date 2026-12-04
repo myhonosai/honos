@@ -4408,7 +4408,7 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
 ('hon.automation_int(jsonb,integer,integer)',false,false,'search_path=pg_catalog, hon','764aedb78b2fed9116d90ad7dbc096dbde300580e5b95c6e1f128503dbc83a45'),
 ('hon.automation_uuid(jsonb)',false,false,'search_path=pg_catalog, hon','7a661b3976739abb58c7969252328431a554fd9e9ebcb0f7672d3f7f346df3ba'),
 ('hon.automation_enum(jsonb,text[])',false,false,'search_path=pg_catalog, hon','891c8038d1a890a45222528aafa9856eaa76b7c825d3fd5084d6f1bb74844e43'),
-('hon.automation_text(jsonb,integer,integer,boolean)',false,false,'search_path=pg_catalog, hon','cbb4cb9e2349fdc7c2422033afc0d1a77f273f2d409c0691629e8827742ac3a1'),
+('hon.automation_text(jsonb,integer,integer,boolean)',false,false,'search_path=pg_catalog, hon','5cfef067734b0ded0f82c595899c9522d962a0f7b35b2289dce07084a9580238'),
 ('hon.automation_tag_ok(jsonb)',false,false,'search_path=pg_catalog, hon','985cf4e1bef08e166e5ba39d7e8fc3039b29d4c0e2e329f2fd71254d494171ed'),
 ('hon.automation_tool_key_ok(jsonb)',false,false,'search_path=pg_catalog, hon','4f50dcf44e8b3cdb72c7d7646682ef4341834c0b197e992d4634dadf1d899191'),
 ('hon.automation_local_time(jsonb)',false,false,'search_path=pg_catalog, hon','bdff9a57b7b35c3e473d96a5d07794441a3d8f268c29148bfe549c138aa46c0a'),
@@ -4765,8 +4765,9 @@ DO $$ DECLARE f record; safe boolean; t text; workers oid[]:=ARRAY(SELECT oid FR
       RAISE EXCEPTION 'Unsafe school demo data table: %',t;
     END IF;
   END LOOP;
+  -- 42 guards patched by 0459, plus 0729's guard_membership_plan and 0730's guard_contact_work_rows (notes and tasks on sample contacts go with them).
   IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hon'
-      AND p.prosrc LIKE E'%\n  IF TG_OP=''DELETE'' AND hon.demo_data_removal_allows(TG_TABLE_NAME,to_jsonb(OLD)) THEN RETURN OLD; END IF; -- 0459 demo data removal\n%')<>43
+      AND p.prosrc LIKE E'%\n  IF TG_OP=''DELETE'' AND hon.demo_data_removal_allows(TG_TABLE_NAME,to_jsonb(OLD)) THEN RETURN OLD; END IF; -- 0459 demo data removal\n%')<>44
     OR EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hon' AND p.prosrc LIKE '%demo_data_removal_allows%'
       AND p.proname<>'demo_data_removal_allows' AND array_length(string_to_array(p.prosrc,'demo_data_removal_allows'),1)<>2) THEN
     RAISE EXCEPTION 'Unexpected demo data removal check in append-only guards'; END IF;
@@ -7568,7 +7569,8 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
     END IF;
   END LOOP;
   -- 0706 adds DESIGN_DRAFT -> design.generate (owner decision 2026-11-28: AI designs on creative credits).
-  IF (SELECT array_agg(kind||'='||operation_code ORDER BY kind) FROM hon.ai_text_creative_billing) IS DISTINCT FROM ARRAY['DESIGN_DRAFT=design.generate','WEBSITE_EDIT=website.edit'] THEN
+  -- 0731 adds EMAIL_DRAFT -> email.generate (owner decision 2026-12-03: AI emails on creative credits, 2 credits).
+  IF (SELECT array_agg(kind||'='||operation_code ORDER BY kind) FROM hon.ai_text_creative_billing) IS DISTINCT FROM ARRAY['DESIGN_DRAFT=design.generate','EMAIL_DRAFT=email.generate','WEBSITE_EDIT=website.edit'] THEN
     RAISE EXCEPTION 'Website AI creative billing registry changed';
   END IF;
   IF (SELECT count(*) FROM pg_trigger t WHERE t.tgenabled='O' AND (t.tgrelid, t.tgname, t.tgfoid) IN (
@@ -8190,6 +8192,62 @@ BEGIN
 END $$;
 -- End HQ creative digital twins exact verification.
 
+-- Email AI draft exact verification (0731): the EMAIL_DRAFT kind row on the shared AI text proposals (0550), the closed
+-- brief, text and draft shapes, the private actor, facts and view helpers, the eight runtime entry points (with the
+-- price read on the 0690 creative-credit path). The registry row (EMAIL_DRAFT -> email.generate) is checked in the 0690
+-- section above.
+DO $$ DECLARE f record; safe boolean; BEGIN
+  FOR f IN SELECT * FROM (VALUES
+('hon.begin_email_draft(text,jsonb,uuid)',true,true,'search_path=pg_catalog, hon','fa4b48e19e481c8a4c43545dd281c3d96ad1fc8411822355caa985a5105bbbe4'),
+('hon.close_email_draft(text,uuid,text)',true,true,'search_path=pg_catalog, hon','11651a39a236a2a0e9ccd32b7d2a049f8365882ff8b2543a0b315703dabef9cf'),
+('hon.email_draft_ai_actor(text)',true,false,'search_path=pg_catalog, hon','4122233ca8b4ae146b5afc968e9a288c6e18174d3fd69153f620dbc4e51c4425'),
+('hon.email_draft_brief_ok(jsonb)',false,false,'search_path=pg_catalog, hon','8e35d3960ee0ad9591368e4b265f91f2d873807a7c66853a70445dc127b47bfd'),
+('hon.email_draft_facts(jsonb)',true,false,'search_path=pg_catalog, hon','9a32a8937417448be2239b8c74a6701317b63555c7574e907ba6fa82ce31d284'),
+('hon.email_draft_ok(jsonb)',false,false,'search_path=pg_catalog, hon','d3a0ee176435d7051e55dc2d84375640adfcb40303d961d1fb8023ec71c3a024'),
+('hon.email_draft_text_ok(jsonb,integer,integer,boolean)',false,false,'search_path=pg_catalog, hon','510033b1b4b65745084f5994dd16ca80b526fd26731a60913d2307046d2dcbd3'),
+('hon.email_draft_view(uuid,uuid)',true,false,'search_path=pg_catalog, hon','b571c084bccab9ec5594ba8cf41236c93c8925291ddb45781b42438e9592d041'),
+('hon.fail_email_draft(text,uuid,text,text)',true,true,'search_path=pg_catalog, hon','bd61474224899e8f68c86340031ba4afec887300274ce4e00e7375997cc748cd'),
+('hon.plan_email_draft(text,uuid)',true,true,'search_path=pg_catalog, hon','4e0d54293cd96eb475d83188859297b509a90e2af4991a123701baf3451648b7'),
+('hon.prepare_email_draft(text,uuid,uuid,boolean)',true,true,'search_path=pg_catalog, hon','eb323af9738fc850b4d787da619ffc6d934219302ae778ced5a0f30cf6437c7a'),
+('hon.read_email_draft_price(text)',true,true,'search_path=pg_catalog, hon','d8abc8340673ff3d6e0bf59383f0bff39ad5e2d237ae8ab061a8b23e128f3784'),
+('hon.read_email_drafts(text,uuid)',true,true,'search_path=pg_catalog, hon','7593db7836c8a169a3595f0706405a76e521bf34e8e85ec322cb76b02497e003'),
+('hon.record_email_draft(text,uuid,jsonb)',true,true,'search_path=pg_catalog, hon','8b43aae1b65f5ee4248cdbb2219755e11aebc94699aba5ce7a9058a66cf6dd28'))
+ e(signature,definer,runtime_allowed,config,body_hash) LOOP
+    SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
+      AND (NOT f.definer OR owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
+      AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR NOT f.runtime_allowed OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure;
+    IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe email AI draft function: %',f.signature; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc p WHERE p.pronamespace='hon'::regnamespace AND p.proname LIKE '%email\_draft%')<>14 THEN
+    RAISE EXCEPTION 'Unexpected email AI draft functions';
+  END IF;
+  IF NOT EXISTS(SELECT 1 FROM hon.ai_text_kinds k WHERE k.kind='EMAIL_DRAFT' AND k.agent_key='marcus' AND k.task_class='DRAFT_MARKETING'
+      AND k.input_budget=6000 AND k.output_budget=6000 AND k.max_cost_microunits=60000 AND k.max_result_bytes=16384
+      AND k.caller='HUMAN_UI' AND k.subject_type='SCHOOL' AND k.usage_agent='EMAIL_DRAFT') THEN
+    RAISE EXCEPTION 'Email AI draft kind row missing or changed';
+  END IF;
+END $$;
+-- End email AI draft exact verification.
+
+-- Email designer blast-only lookup exact verification (0731)
+-- The delivery worker's read of the saved body of the sent email blast a lease is sending (NULL for any other email); a
+-- heading, button or divider is drawn as HTML only on a line the saved body has as one. Definer, exact body, runnable
+-- only by hon_communication_worker (013), never by the runtime.
+DO $$ DECLARE safe boolean; worker_oid oid:=(SELECT oid FROM pg_roles WHERE rolname='hon_communication_worker'); BEGIN
+  SELECT p.prosecdef AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)
+    AND NOT has_function_privilege('hon_runtime',p.oid,'EXECUTE')
+    AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')='1c3f2390d51691cff9d67294093d50729fcff8c799bcfd33b8a55206a18c0eab'
+    AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+    AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+      WHERE a.grantee<>p.proowner AND (a.grantee IS DISTINCT FROM worker_oid OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+  INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid='hon.communication_email_design_template(uuid,uuid)'::regprocedure;
+  IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe designed-email lookup'; END IF;
+END $$;
+-- End email designer blast-only lookup exact verification.
 -- HQ California sales tax exact verification (0725): two private forced-RLS tables the runtime cannot touch, two runtime
 -- entry points, private helpers not runnable by it.
 DO $$ DECLARE f text; t text;
@@ -8275,3 +8333,48 @@ DO $$ BEGIN
     RAISE EXCEPTION 'Unsafe current staff school name function'; END IF;
 END $$;
 -- End current staff school name exact verification.
+-- Contact notes and tasks exact verification (0730): two private forced-RLS tables the runtime cannot touch, three runtime
+-- entry points, private helpers not runnable by it.
+DO $$ DECLARE f text; t text;
+  entry text[]:=ARRAY['hon.read_school_contact_work(text,uuid,uuid)','hon.change_school_contact_note(text,jsonb,uuid)',
+    'hon.change_school_contact_task(text,jsonb,uuid)'];
+  closed text[]:=ARRAY['hon.guard_contact_work_rows()','hon.contact_work_json(uuid,uuid,uuid,uuid,boolean)','hon.contact_work_begin(text,uuid,uuid,text,text)'];
+BEGIN
+  FOREACH t IN ARRAY ARRAY['hon.contact_notes','hon.contact_tasks'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=t::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=t::regclass)
+      OR has_table_privilege('hon_runtime',t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN
+      RAISE EXCEPTION 'Unsafe contact work table posture: %',t; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY entry LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)) THEN
+      RAISE EXCEPTION 'Unsafe contact work function: %',f; END IF;
+    IF NOT has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN RAISE EXCEPTION 'Contact work entry not runnable: %',f; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY closed LOOP
+    IF has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN RAISE EXCEPTION 'Contact work helper runnable by runtime: %',f; END IF;
+  END LOOP;
+END $$;
+-- End contact notes and tasks exact verification.
+
+-- Contact merge tags exact verification (0732): one runtime entry point; the fill helpers and the communication_messages
+-- trigger function are definer functions the runtime cannot run; the trigger is in place.
+DO $$ DECLARE f text; BEGIN
+  FOREACH f IN ARRAY ARRAY['hon.school_merge_values(uuid,uuid,uuid,timestamptz)','hon.school_merge_fill(text,uuid,uuid,uuid)',
+    'hon.communication_messages_fill_contact_tags()','hon.work_items_fill_contact_tags()','hon.read_school_contact_merge_values(text,jsonb)'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)) THEN
+      RAISE EXCEPTION 'Unsafe contact merge tag function: %',f; END IF;
+  END LOOP;
+  IF NOT has_function_privilege('hon_runtime','hon.read_school_contact_merge_values(text,jsonb)','EXECUTE') THEN RAISE EXCEPTION 'Contact merge values read not runnable'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.school_merge_clean(text)','hon.school_merge_values(uuid,uuid,uuid,timestamptz)','hon.school_merge_fill(text,uuid,uuid,uuid)',
+    'hon.communication_messages_fill_contact_tags()','hon.work_items_fill_contact_tags()'] LOOP
+    IF has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN RAISE EXCEPTION 'Contact merge tag helper runnable by runtime: %',f; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.communication_messages'::regclass AND tgname='communication_messages_fill_contact_tags' AND tgenabled='O') THEN
+    RAISE EXCEPTION 'Contact merge tag trigger missing'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.work_items'::regclass AND tgname='work_items_fill_contact_tags' AND tgenabled='O') THEN
+    RAISE EXCEPTION 'Contact merge tag task trigger missing'; END IF;
+END $$;
+-- End contact merge tags exact verification.

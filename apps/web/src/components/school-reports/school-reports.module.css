@@ -4,6 +4,6 @@
 .table caption { text-align: left; padding: 0 0 6px; color: var(--hon-muted, #9fb4c8); font-size: 13px; }
 .table th, .table td { padding: 8px 10px; border-bottom: 1px solid #1c3349; text-align: right; white-space: nowrap; }
 .table th:first-child, .table td:first-child { text-align: left; }
-.table thead th { color: #b6c8da; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; }
+.table thead th { color: #b6c8da; font-size: 12px; font-weight: 800; }
 .table tbody th { font-weight: 700; }
 .partial { margin-left: 6px; color: var(--hon-muted, #9fb4c8); font-size: 12px; font-weight: 600; }

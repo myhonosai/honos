@@ -93,7 +93,7 @@ describe('bounded conventional CRM lead list', () => {
     const dashboard = readFileSync('src/components/staff-dashboard.tsx', 'utf8');
     const commandCenter = readFileSync('src/components/school-command-center.tsx', 'utf8');
     const manifest = JSON.parse(readFileSync('public/manus-routes.json', 'utf8'));
-    expect(source).toContain('Prepare trial appointment');
+    expect(source).toContain('Book a trial');
     expect(source).toContain('trialHref(organizationId, schoolId, lead.id)');
     expect(source).not.toMatch(/localStorage|sessionStorage|invokeLLM|sendMessage|executeAction|fetch\(/);
     expect(trial).toContain('initialScope');

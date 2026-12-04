@@ -17,7 +17,8 @@ One model for the visual editor and for workflows HON or an AI agent proposes:
 - Step types: SEND_SMS, SEND_EMAIL (fixed wording, or AI-written with fixed fallback wording), CREATE_TASK,
   NOTIFY_STAFF, ASSIGN_LEAD, ADD_TAG, REMOVE_TAG, MOVE_STAGE, START_WORKFLOW, WAIT, WAIT_FOR, IF, REQUEST_APPROVAL, STOP.
 - Text is plain, trimmed, without control characters; the only `{{...}}` allowed are `first_name`, `school_name`,
-  `program_name`, `trial_time`, `booking_link`, `staff_name`. No expressions, code, SQL, URLs, recipients or tool calls.
+  `program_name`, `trial_time`, `booking_link`, `staff_name`, and since 0732 `child_name`, `belt`, `next_class`, `plan_name`
+  (filled for the run's contact; docs/architecture/SCHOOL_MERGE_TAGS.md). No expressions, code, SQL, URLs, recipients or tool calls.
 - `validateAutomationDefinition` (`@hon/contracts`) and `hon.validate_automation_definition` implement the same rules;
   the database proof runs a shared corpus (`packages/database/scripts/automation-definition-corpus.mjs`) through both.
   The 64 KB size limit is measured on JSON text in TypeScript and on jsonb text in PostgreSQL, so very near the limit

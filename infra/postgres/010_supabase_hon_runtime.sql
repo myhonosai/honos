@@ -6213,6 +6213,33 @@ DO $$ DECLARE r text; f text; t text; BEGIN
       hon.read_hq_creative_twin_media(text,uuid,text), hon.delete_hq_creative_twin(text,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0731 email AI draft: the EMAIL_DRAFT kind on the shared AI text proposals (creative-billed as email.generate); eight runtime
+-- entry points (seven draft commands and reads plus the price read), every helper closed.
+DO $$ DECLARE r text; f regprocedure; BEGIN
+  IF to_regprocedure('hon.begin_email_draft(text,jsonb,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0731 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.email_draft_text_ok(jsonb,integer,integer,boolean)','hon.email_draft_ok(jsonb)','hon.email_draft_brief_ok(jsonb)',
+    'hon.email_draft_ai_actor(text)','hon.email_draft_facts(jsonb)','hon.email_draft_view(uuid,uuid)',
+    'hon.begin_email_draft(text,jsonb,uuid)','hon.plan_email_draft(text,uuid)','hon.prepare_email_draft(text,uuid,uuid,boolean)',
+    'hon.fail_email_draft(text,uuid,text,text)','hon.record_email_draft(text,uuid,jsonb)','hon.read_email_drafts(text,uuid)',
+    'hon.close_email_draft(text,uuid,text)','hon.read_email_draft_price(text)']::regprocedure[] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.begin_email_draft(text,jsonb,uuid), hon.plan_email_draft(text,uuid),
+      hon.prepare_email_draft(text,uuid,uuid,boolean), hon.fail_email_draft(text,uuid,text,text),
+      hon.record_email_draft(text,uuid,jsonb), hon.read_email_drafts(text,uuid), hon.close_email_draft(text,uuid,text),
+      hon.read_email_draft_price(text) TO hon_runtime;
+  END IF;
+END $$;
+-- 0731 email designer: the blast design template lookup is runnable only by the communication worker (013), never the runtime.
+DO $$ DECLARE r text; f text:='hon.communication_email_design_template(uuid,uuid)'; BEGIN
+  IF to_regprocedure(f) IS NULL THEN RAISE EXCEPTION 'Apply migration 0731 first'; END IF;
+  EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+END $$;
 
 -- 0725 HQ California sales tax: two private forced-RLS tables, private helpers; two runtime entry points (the HQ report
 -- read and the HQ-owner rate add).
@@ -6288,4 +6315,42 @@ DO $$ DECLARE r text; f text; BEGIN
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
     GRANT EXECUTE ON FUNCTION hon.read_current_staff_school_name(text) TO hon_runtime;
   END IF;
+END $$;
+
+-- 0730 contact notes and tasks: two private forced-RLS tables, private helpers; three runtime entry points.
+DO $$ DECLARE r text; f text; t text; BEGIN
+  IF to_regclass('hon.contact_notes') IS NULL OR to_regprocedure('hon.change_school_contact_task(text,jsonb,uuid)') IS NULL THEN
+    RAISE EXCEPTION 'Apply migration 0730 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['contact_notes','contact_tasks'] LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM PUBLIC', t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM %I', t, r);
+    END LOOP;
+  END LOOP;
+  FOR f IN SELECT p.oid::regprocedure::text FROM pg_proc p WHERE p.pronamespace = 'hon'::regnamespace
+      AND p.proname IN ('guard_contact_work_rows','contact_work_json','contact_work_begin','read_school_contact_work',
+        'change_school_contact_note','change_school_contact_task') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r);
+    END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_contact_work(text,uuid,uuid), hon.change_school_contact_note(text,jsonb,uuid),
+      hon.change_school_contact_task(text,jsonb,uuid) TO hon_runtime;
+  END IF;
+END $$;
+
+-- 0732 contact merge tags: one runtime entry point (the four values for one contact); the fill helpers and the
+-- communication_messages trigger function stay private.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.read_school_contact_merge_values(text,jsonb)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0732 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.school_merge_clean(text)','hon.school_merge_values(uuid,uuid,uuid,timestamptz)','hon.school_merge_fill(text,uuid,uuid,uuid)',
+    'hon.communication_messages_fill_contact_tags()','hon.work_items_fill_contact_tags()','hon.read_school_contact_merge_values(text,jsonb)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_contact_merge_values(text,jsonb) TO hon_runtime; END IF;
 END $$;

@@ -2,7 +2,7 @@
 .dashboard { display: grid; gap: var(--hon-space-4, 16px); min-width: 0; }
 .kpis { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--hon-space-3, 12px); }
 .kpi { display: grid; gap: 4px; align-content: start; padding: var(--hon-space-4, 16px); border-radius: var(--hon-radius-md, 12px); background: var(--hon-surface, #0f2033); border: 1px solid var(--hon-border, #1c3349); min-width: 0; }
-.kpiLabel { color: var(--hon-text-muted, #b6c8da); font-size: var(--hon-text-xs, 12px); font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
+.kpiLabel { color: var(--hon-text-muted, #b6c8da); font-size: var(--hon-text-xs, 12px); font-weight: 700; }
 .kpiValue { font-family: var(--hon-font-display, inherit); font-size: clamp(20px, 5.4vw, var(--hon-text-2xl, 26px)); font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kpi small { color: var(--hon-text-muted, #b6c8da); font-size: var(--hon-text-xs, 12px); line-height: 1.4; }
 .kpiHelp { opacity: .85; }

@@ -82,7 +82,7 @@ export function SchoolShellFrame(props: SchoolShellFrameProps): React.ReactEleme
     <span className={styles.schoolMark} aria-hidden="true"><ShellIcon name="school" /></span>
     <div className={styles.schoolText}>
       {phase === 'READY' ? <strong key="school-name" data-shell-private="">{props.schoolName ?? t('READY')}</strong> : <strong key="school-phase">{t(phase)}</strong>}
-      <small>{phase === 'READY' ? t('verified') : t('schoolLabel')}</small>
+      <small>{t('schoolLabel')}</small>
     </div>
     {ended ? <a className={styles.schoolAction} href="/auth/login">{t('signIn')}</a>
       : phase === 'CONCEALED' ? <button type="button" className={styles.schoolAction} onClick={props.onRestore}>{t('showSchool')}</button>

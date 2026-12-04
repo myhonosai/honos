@@ -9,7 +9,8 @@ export const SCHOOL_BLAST_CHANNELS = ['EMAIL', 'SMS'] as const;
 export type SchoolBlastChannel = typeof SCHOOL_BLAST_CHANNELS[number];
 export const SCHOOL_BLAST_AUDIENCE_GROUPS = ['ACTIVE_STUDENTS', 'PROSPECTS', 'TRIAL', 'FORMER_STUDENTS', 'ALL_CONTACTS'] as const;
 export type SchoolBlastAudienceGroup = typeof SCHOOL_BLAST_AUDIENCE_GROUPS[number];
-export const SCHOOL_BLAST_MERGE_FIELDS = ['first_name', 'last_name', 'school_name', 'staff_name'] as const;
+/** 0732 added the contact tags (child_name, belt, next_class, plan_name), filled per recipient by the database. */
+export const SCHOOL_BLAST_MERGE_FIELDS = ['first_name', 'last_name', 'school_name', 'staff_name', 'child_name', 'belt', 'next_class', 'plan_name'] as const;
 export type SchoolBlastMergeField = typeof SCHOOL_BLAST_MERGE_FIELDS[number];
 export const SCHOOL_BLAST_STATUSES = ['DRAFT', 'QUEUED', 'CANCELLED'] as const;
 export type SchoolBlastStatus = typeof SCHOOL_BLAST_STATUSES[number];
@@ -75,7 +76,9 @@ const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const TAG = /^[A-Za-z0-9](?:[A-Za-z0-9 _-]{0,38}[A-Za-z0-9])?$/;
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+/** The tags renderSchoolBlast fills; the 0732 contact tags are filled later, per recipient, when the message row is written. */
 const MERGE = /\{\{(first_name|last_name|school_name|staff_name)\}\}/g;
+const ALLOWED = /\{\{(first_name|last_name|school_name|staff_name|child_name|belt|next_class|plan_name)\}\}/g;
 
 function invalid(): never { throw new Error('Invalid school blast data.'); }
 function record(value: unknown, keys: readonly string[]): Record<string, unknown> {
@@ -96,7 +99,7 @@ const oneOf = <T extends string>(v: unknown, allowed: readonly T[]): T => { if (
 /** Plain text: trimmed, min..max characters, no control characters except tab and line breaks, every {{...}} a merge tag. */
 const EDGE_SPACE = /^[ \t\n\r]|[ \t\n\r]$/;
 export function schoolBlastTextOk(v: unknown, min: number, max: number): v is string {
-  return typeof v === 'string' && !EDGE_SPACE.test(v) && v.length >= min && v.length <= max && !CONTROL.test(v) && !/(\{\{|\}\})/.test(v.replace(MERGE, ''));
+  return typeof v === 'string' && !EDGE_SPACE.test(v) && v.length >= min && v.length <= max && !CONTROL.test(v) && !/(\{\{|\}\})/.test(v.replace(ALLOWED, ''));
 }
 /**
  * 0653: an email body may hold up to 10 picture lines, each a whole line {{picture:<assetId>}} (lower-case id). For the plain
@@ -217,7 +220,7 @@ export function validateCancelSchoolBlast(value: unknown): CancelSchoolBlastInpu
 /** Fills the merge tags exactly as the database does: an empty first name is "there", an empty last name is nothing. */
 export function renderSchoolBlast(text: string, values: Readonly<{ firstName: string; lastName: string; schoolName: string; staffName: string }>): string {
   const first = values.firstName.trim() || 'there';
-  return text.replace(MERGE, (_m, field: SchoolBlastMergeField) =>
+  return text.replace(MERGE, (_m, field: 'first_name' | 'last_name' | 'school_name' | 'staff_name') =>
     field === 'first_name' ? first : field === 'last_name' ? values.lastName.trim() : field === 'school_name' ? values.schoolName : values.staffName);
 }
 

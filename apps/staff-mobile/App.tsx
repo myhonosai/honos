@@ -9,10 +9,22 @@ import { createSessionStore } from './src/session/session-store';
 import { base64url, pkceChallenge } from './src/session/pkce';
 import { signIn } from './src/session/sign-in';
 import { StaffApp } from './src/StaffApp';
+import { createExpoClipPlayer } from './src/voice/expo-clip-player';
+import { createExpoStaffVoice } from './src/voice/expo-voice';
+import { createNaturalStaffVoice } from './src/voice/natural-voice';
+import { StaffVoiceContext, type StaffVoiceFactory } from './src/voice/voice';
 
 const session = createSessionStore();
 const API = process.env.EXPO_PUBLIC_HON_API_URL ?? '';
 const WEB = process.env.EXPO_PUBLIC_HON_WEB_URL ?? '';
+const newKey = () => Crypto.randomUUID();
+
+/** Voice chat: the phone listens and speaks; each agent's own voice reads answers when the school has it on. */
+const phone = createExpoStaffVoice();
+const player = createExpoClipPlayer();
+const voiceFor: StaffVoiceFactory | null = phone
+  ? speech => (player ? createNaturalStaffVoice({ api: speech, phone, player, newKey }) : phone)
+  : null;
 
 function webOrigin(raw: string): string | null {
   try {
@@ -47,7 +59,9 @@ export default function App() {
   return (
     <>
       <StatusBar style="auto" />
-      <StaffApp api={api} session={session} onSignIn={onSignIn} version={appConfig.expo.version} newKey={() => Crypto.randomUUID()} />
+      <StaffVoiceContext.Provider value={voiceFor}>
+        <StaffApp api={api} session={session} onSignIn={onSignIn} version={appConfig.expo.version} newKey={newKey} />
+      </StaffVoiceContext.Provider>
     </>
   );
 }

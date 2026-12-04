@@ -10,6 +10,9 @@ const key = () => randomBytes(32);
 const pair = { accessToken: 'access-token-value', refreshToken: 'refresh-token-value', accessExpiresAt: '2030-01-01T00:00:00.000Z' };
 const env = (patch = {}) => ({ HON_CANVA_APPROVED: 'true', HON_CANVA_CLIENT_ID: 'OC-unitOnlyClient', HON_CANVA_CLIENT_SECRET: 'unit-only-not-a-secret-value',
   HON_CANVA_VAULT_KEY: randomBytes(32).toString('base64'), HON_CANVA_VAULT_KEY_ID: 'canva-1', HON_PUBLIC_ORIGIN: 'https://app.example.test', ...patch });
+// Change one fully significant character of the tag. Overwriting the last two with a fixed 'AA' sometimes left the
+// bytes unchanged (the tag already ended that way, or the last character's spare bits hide the edit): about 1 run in 275.
+const tamperTag = (sealed) => sealed.slice(0, -2) + (sealed.at(-2) === 'A' ? 'B' : 'A') + sealed.at(-1);
 const json = (v, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json' } });
 
 test('the vault seals a token pair to one connection and one Canva user, and never opens it anywhere else', () => {
@@ -19,7 +22,7 @@ test('the vault seals a token pair to one connection and one Canva user, and nev
   assert.deepEqual(vault.open(binding, 'canva-1', sealed), pair);
   assert.notEqual(vault.seal(binding, pair), sealed, 'a fresh IV each time');
   for (const [b, kid, s] of [[{ ...binding, connectionId: other }, 'canva-1', sealed], [{ ...binding, canvaUserId: 'UAuser2' }, 'canva-1', sealed], [binding, 'canva-2', sealed],
-    [binding, 'canva-1', sealed.slice(0, -2) + 'AA'], [binding, 'canva-1', 'v2' + sealed.slice(2)]]) assert.throws(() => vault.open(b, kid, s), /CANVA_VAULT_REFUSED/);
+    [binding, 'canva-1', tamperTag(sealed)], [binding, 'canva-1', 'v2' + sealed.slice(2)]]) assert.throws(() => vault.open(b, kid, s), /CANVA_VAULT_REFUSED/);
   assert.throws(() => new CanvaVault(k, 'canva-1').open(binding, 'canva-1', new CanvaVault(key(), 'canva-1').seal(binding, pair)), /CANVA_VAULT_REFUSED/);
   for (const bad of [{ ...pair, accessToken: 'has space' }, { ...pair, accessExpiresAt: '2030-01-01' }, { ...pair, extra: 1 }]) assert.throws(() => vault.seal(binding, bad), /CANVA_VAULT_REFUSED/);
   assert.throws(() => new CanvaVault(randomBytes(16), 'canva-1')); assert.throws(() => new CanvaVault(k, 'Bad Id'));

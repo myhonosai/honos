@@ -66,7 +66,7 @@
 .progressDescription { max-width: 800px; margin: 9px 0 0; color: #c1d0e0; font-size: 13px; line-height: 1.5; }
 .progressSteps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin: 17px 0 0; }
 .progressSteps > div { min-width: 0; padding: 12px; border: 1px solid #416d70; border-radius: 9px; background: #0b1c2b; }
-.progressSteps dt { color: #b9cbdb; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.progressSteps dt { color: #b9cbdb; font-size: 11px; font-weight: 700; }
 .progressSteps dd { display: grid; gap: 4px; margin: 6px 0 0; color: #e4f0ef; font-size: 13px; overflow-wrap: anywhere; }
 .progressSteps strong { color: #f3f7fc; font-size: 14px; }
 .progressSteps span { color: #b9cbdb; font-size: 12px; line-height: 1.35; }

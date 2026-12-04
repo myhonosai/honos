@@ -25,6 +25,8 @@ import { GuardianSuggestion } from './card-family-guardian';
 import { CardFamilyMessages } from './card-family-messages';
 import { CardTexts } from './card-texts';
 import { CardTags } from './card-tags';
+import { CardNotesView, CardWorkSummary, CardWorkTasksView, useContactWork, workFor } from './card-work';
+import { workApi, type WorkApi } from './card-work-http';
 import { tagsApi, type TagsApi } from './tags-http';
 
 /** The open contact's email, only when the card is read and that person is a guardian of the family shown. */
@@ -95,7 +97,7 @@ export function contactDeepLink(search: string): string | null {
  * a child's birth date. Blur, a hidden tab, page hide, a school change or a session end hide the page at once, retire
  * every read and drop any kept save; reads start again only after the shell re-verifies the school.
  */
-export function People({ api = peopleApi, consents = consentApi, contacts = contactsApi, admin = contactAdminApi, photos = photoApi, details = detailsApi, memberships = membershipDetailsApi, tags = tagsApi, sessionSubject = null }: { api?: PeopleApi; consents?: ConsentApi; tags?: TagsApi;
+export function People({ api = peopleApi, consents = consentApi, contacts = contactsApi, admin = contactAdminApi, photos = photoApi, details = detailsApi, memberships = membershipDetailsApi, tags = tagsApi, work: workClient = workApi, sessionSubject = null }: { api?: PeopleApi; consents?: ConsentApi; tags?: TagsApi; work?: WorkApi;
   contacts?: ContactsApi; admin?: ContactAdminApi; photos?: PhotoApi; details?: DetailsApi; memberships?: MembershipDetailsApi;
   /** The verified signed-in subject, for the family access checks inside the card (they re-check identity before each step). */
   sessionSubject?: string | null }): React.ReactElement {
@@ -375,6 +377,14 @@ export function People({ api = peopleApi, consents = consentApi, contacts = cont
   const onTagsChanged = useCallback(() => { if (mounted.current && filters.tag) setListRefresh(n => n + 1); }, [filters.tag]);
   const tagsSlot = useCallback((c: SchoolContactCard) => tagScope ? <CardTags key={`tags:${lower(tagScope.scope.schoolId)}:${c.person.personId}`} language={preferences.language}
     scope={tagScope.scope} personId={c.person.personId} api={tagScope.api} onChanged={onTagsChanged}/> : null, [tagScope, preferences.language, onTagsChanged]);
+  // 0730 notes and tasks: one read for the open contact, shown on the Notes tab, the top of Follow-ups and the Overview.
+  const work = useContactWork(selection ? selection.schoolId : null, selectedId, workClient);
+  const notesSlot = useCallback((c: SchoolContactCard) => <CardNotesView key={`notes:${c.person.personId}`} language={preferences.language}
+    state={workFor(work, c.person.personId)} busy={work.busy} notice={work.notice} onChange={work.note}/>, [work, preferences.language]);
+  const workTasksSlot = useCallback((c: SchoolContactCard) => <CardWorkTasksView key={`tasks:${c.person.personId}`} language={preferences.language}
+    state={workFor(work, c.person.personId)} busy={work.busy} notice={work.notice} onChange={work.task}/>, [work, preferences.language]);
+  const workSummarySlot = useCallback((c: SchoolContactCard) => <CardWorkSummary language={preferences.language} state={workFor(work, c.person.personId)}/>,
+    [work, preferences.language]);
   // Add contact: the new main contact's card opens (the student when there is one) and the list is read again.
   const onContactAdded = useCallback((added: ContactAdded) => {
     // Owner 2026-11-28: the student is the main contact, so the student's card opens (on Family when a parent was linked).
@@ -392,6 +402,6 @@ export function People({ api = peopleApi, consents = consentApi, contacts = cont
     <PeopleView language={preferences.language} waiting={shell.phase === 'IDLE' || shell.phase === 'LOADING'} concealed={shell.phase === 'CONCEALED'}
       hasSchool={selection !== null} list={list} record={record} selectedId={selectedId} outcome={outcome} locked={lock !== 'NONE'} canRetry={lock === 'KEPT'}
       filters={filters} options={options} card={card} cardTab={cardTab} membershipSlot={membershipSlot} membershipTools={membershipTools} agreementSlot={agreementSlot}
-      cardMode={cardMode} onCardMode={onCardMode} onClose={onClose} onCardTab={onCardTab} familySlot={familySlot} messagesSlot={messagesSlot} tags={tagScope} onTagsChanged={onTagsChanged} tagsSlot={tagsSlot} actionsSlot={actionsSlot} actionNotice={actionNotice} onFilters={onFilters} onMore={onMore} onOpen={onOpen} onReload={onReload} onSaveContact={onSaveContact} onSaveBirth={onSaveBirth} onTryAgain={onTryAgain} onDiscard={onDiscard} consentSlot={consentSlot} addSlot={addSlot}/>
+      cardMode={cardMode} onCardMode={onCardMode} onClose={onClose} onCardTab={onCardTab} familySlot={familySlot} messagesSlot={messagesSlot} tags={tagScope} onTagsChanged={onTagsChanged} tagsSlot={tagsSlot} notesSlot={notesSlot} workTasksSlot={workTasksSlot} workSummarySlot={workSummarySlot} actionsSlot={actionsSlot} actionNotice={actionNotice} onFilters={onFilters} onMore={onMore} onOpen={onOpen} onReload={onReload} onSaveContact={onSaveContact} onSaveBirth={onSaveBirth} onTryAgain={onTryAgain} onDiscard={onDiscard} consentSlot={consentSlot} addSlot={addSlot}/>
   </div>;
 }
