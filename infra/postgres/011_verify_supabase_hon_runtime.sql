@@ -8668,7 +8668,7 @@ BEGIN
 END $$;
 -- End HQ trial emails exact verification.
 
--- Organization CRM exact verification (0746, 0747 membership plans, 0748 membership agreement): four private forced-RLS tables nobody but the owner can use, four runtime
+-- Organization CRM exact verification (0746, 0747 membership plans, 0748 membership agreement, 0749 belt charts): six private forced-RLS tables nobody but the owner can use, four runtime
 -- entry points and private helpers pinned by body, the program guard and new-location triggers in place, and the program
 -- sync number not writable by the runtime.
 DO $$ DECLARE f record; tb text; BEGIN
@@ -8679,7 +8679,7 @@ DO $$ DECLARE f record; tb text; BEGIN
     ('hon.organization_crm_program_manager(text)','acab3f9aac072fbfed5f12da752a46df','s',true,false),
     ('hon.organization_crm_program_content(jsonb)','d0dd9ad8e702ba1aea929eff456fdc97','i',false,false),
     ('hon.organization_crm_deliver_program(uuid,uuid,uuid,uuid,uuid,boolean)','acf32fef94ea7b39892595d4adb57937','v',true,false),
-    ('hon.organization_crm_item_json(uuid)','93a057d26b408cff498c47d99339be4c','s',true,false),
+    ('hon.organization_crm_item_json(uuid)','435cbd55d9c6fb501a564829e4bc191f','s',true,false),
     ('hon.guard_organization_crm_program()','00f01c7aa92d3da77a3a16c0f4f5baf2','v',true,false),
     ('hon.organization_crm_new_location()','a403ac27bb4ebed45d9bcc82aceda1ef','v',true,false),
     ('hon.read_organization_crm(text)','34eaa133ba048d96b2e3dcf8f3f1c76a','s',true,true),
@@ -8690,22 +8690,33 @@ DO $$ DECLARE f record; tb text; BEGIN
     ('hon.organization_crm_plan_content(jsonb)','57ccd8e7961a7192ca0196322ba3a315','v',true,false),
     ('hon.organization_crm_publish_plan_version(uuid,uuid,jsonb,uuid,uuid,integer,uuid,uuid)','db5446376e6c77532740f2c0d2e07dd6','v',true,false),
     ('hon.organization_crm_deliver_membership_plan(uuid,uuid,uuid,uuid,uuid,boolean)','866ab28d397bc149d5f6e8a52f202792','v',true,false),
-    ('hon.organization_crm_deliver(uuid,uuid,uuid,uuid,uuid,boolean)','913582158a0cbcd12e4fadff5610f078','v',true,false),
+    ('hon.organization_crm_deliver(uuid,uuid,uuid,uuid,uuid,boolean)','454e3c0fee608ce51318100667528809','v',true,false),
     ('hon.guard_organization_crm_membership_plan()','e0c866c3a8358a0bb048ce78844dfcc9','v',true,false),
     ('hon.read_school_organization_membership_plans(text)','30f7364ed0223b477502efdb64e89409','s',true,true),
     ('hon.take_organization_membership_plan_update(text,uuid,uuid,uuid)','19ba4a681fcddc5179d96d554f539725','v',true,true),
-    ('hon.organization_crm_kind_ok(text)','615caf85e757d20ee6392efe3a16dd08','i',false,false),
+    ('hon.organization_crm_kind_ok(text)','60f1428374aa4bd968b7e0a6c517200a','i',false,false),
     ('hon.organization_crm_agreement_manager(text)','32d377e3ad1bea6ed39eecaf4a2548da','s',true,false),
     ('hon.organization_crm_agreement_content(jsonb)','2c7d1f9cd819ad8a2e94d0ac4e5e08ed','i',false,false),
-    ('hon.organization_crm_checked_content(text,jsonb,uuid,uuid,text)','dfb41a037fd137142e096e35a51a97e8','v',true,false),
-    ('hon.organization_crm_content_name(text,jsonb)','03cd4420374341ef5661f05ce98a2952','i',false,false),
+    ('hon.organization_crm_checked_content(text,jsonb,uuid,uuid,text)','7416b62eeab3ed7d3790d0480fa5eb9d','v',true,false),
+    ('hon.organization_crm_content_name(text,jsonb)','36d94b8a9e269ffc65513b6cd855d567','i',false,false),
     ('hon.organization_crm_agreement_digests(uuid)','3758c0dff3986d62a6b730bc1c0945ed','s',true,false),
     ('hon.organization_crm_content_digests(jsonb)','ef4ace7a823a4048fb1c40077108107b','i',false,false),
     ('hon.organization_crm_publish_agreement(uuid,jsonb,uuid,integer,uuid,uuid)','5ebd3ec2b1724951ee32ed3f310289f3','v',true,false),
     ('hon.organization_crm_deliver_agreement(uuid,uuid,uuid,uuid,uuid,boolean)','ad9789284e5e16216fccc636420b5ea2','v',true,false),
     ('hon.guard_organization_crm_agreement()','b1f74f34514e6b3da0483d692191e955','v',true,false),
     ('hon.read_school_organization_agreement(text)','0b2df930db9fbbb56893fa3d0cf5bcf0','s',true,true),
-    ('hon.take_organization_agreement_update(text,uuid,uuid,uuid)','687c8d6fba06d00006971bdaf23dc2b7','v',true,true)) x(f,t,c,d,r) LOOP
+    ('hon.take_organization_agreement_update(text,uuid,uuid,uuid)','687c8d6fba06d00006971bdaf23dc2b7','v',true,true),
+    ('hon.organization_crm_curriculum_manager(text)','48753880f11348aed6adc404e0aa4ca6','s',true,false),
+    ('hon.organization_crm_rank_chart_content(jsonb)','86176d0455a87b00d00abee602151d4b','i',false,false),
+    ('hon.organization_crm_rank_rule(jsonb)','aac6fd315fec3517c2472648121c808d','i',false,false),
+    ('hon.organization_crm_curriculum_chart(uuid)','4159777f8534defc66031fb1e053e547','s',true,false),
+    ('hon.organization_crm_chart_shape(jsonb)','b823c25c9ae896edaff7b8887f170dd9','i',false,false),
+    ('hon.organization_crm_sync_rank_chart(uuid,uuid,jsonb,boolean)','1f5fc8cd6e34c172f8cde1be35c36169','v',true,false),
+    ('hon.organization_crm_deliver_rank_chart(uuid,uuid,uuid,uuid,uuid,boolean)','a3fb6b3b0b056478fbcf7dcfe93934ff','v',true,false),
+    ('hon.guard_organization_crm_curriculum()','585bc254ea6a9b2cde078df1d1480bb3','v',true,false),
+    ('hon.guard_organization_crm_rank()','f3082455c8325a9927c7f55ff8f02435','v',true,false),
+    ('hon.read_school_organization_rank_charts(text)','10fbec3525783e88aea8a536d8132590','s',true,true),
+    ('hon.take_organization_rank_chart_update(text,uuid,uuid,uuid)','74a39a73f7989b1989f76e18e770cfa3','v',true,true)) x(f,t,c,d,r) LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.f::regprocedure AND md5(p.prosrc)=f.t
         AND p.provolatile=f.c AND p.prosecdef=f.d AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
       OR has_function_privilege('hon_runtime',f.f::regprocedure,'EXECUTE')<>f.r
@@ -8721,9 +8732,13 @@ DO $$ DECLARE f record; tb text; BEGIN
       'guard_organization_crm_membership_plan','read_school_organization_membership_plans','take_organization_membership_plan_update',
       'organization_crm_kind_ok','organization_crm_agreement_manager','organization_crm_agreement_content','organization_crm_checked_content',
       'organization_crm_content_name','organization_crm_agreement_digests','organization_crm_content_digests','organization_crm_publish_agreement',
-      'organization_crm_deliver_agreement','guard_organization_crm_agreement','read_school_organization_agreement','take_organization_agreement_update'))<>33 THEN
+      'organization_crm_deliver_agreement','guard_organization_crm_agreement','read_school_organization_agreement','take_organization_agreement_update',
+      'organization_crm_curriculum_manager','organization_crm_rank_chart_content','organization_crm_rank_rule','organization_crm_curriculum_chart',
+      'organization_crm_chart_shape','organization_crm_sync_rank_chart','organization_crm_deliver_rank_chart','guard_organization_crm_curriculum',
+      'guard_organization_crm_rank','read_school_organization_rank_charts','take_organization_rank_chart_update'))<>44 THEN
     RAISE EXCEPTION 'Unexpected Organization CRM overload'; END IF;
-  FOREACH tb IN ARRAY ARRAY['organization_crm_items','organization_crm_item_versions','organization_crm_deliveries','organization_crm_requests'] LOOP
+  FOREACH tb IN ARRAY ARRAY['organization_crm_items','organization_crm_item_versions','organization_crm_deliveries','organization_crm_requests',
+      'organization_crm_rank_links','organization_crm_sync_marks'] LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=('hon.'||tb)::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
       OR EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='hon' AND tablename=tb)
       OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid=('hon.'||tb)::regclass AND a.grantee<>c.relowner) THEN
@@ -8741,7 +8756,11 @@ DO $$ DECLARE f record; tb text; BEGIN
     OR has_column_privilege('hon_runtime','hon.membership_plan_versions','organization_item_version','INSERT,UPDATE')
     OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.membership_agreement_versions'::regclass AND tgname='organization_crm_agreement'
       AND tgfoid='hon.guard_organization_crm_agreement()'::regprocedure AND tgenabled='O')
-    OR has_column_privilege('hon_runtime','hon.membership_agreement_versions','organization_item_version','INSERT,UPDATE') THEN
+    OR has_column_privilege('hon_runtime','hon.membership_agreement_versions','organization_item_version','INSERT,UPDATE')
+    OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.curricula'::regclass AND tgname='organization_crm_curriculum'
+      AND tgfoid='hon.guard_organization_crm_curriculum()'::regprocedure AND tgenabled='O')
+    OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.curriculum_ranks'::regclass AND tgname='organization_crm_rank'
+      AND tgfoid='hon.guard_organization_crm_rank()'::regprocedure AND tgenabled='O' AND tgtype=31) THEN
     RAISE EXCEPTION 'Organization CRM triggers or program sync column posture drift'; END IF;
 END $$;
 -- End Organization CRM exact verification.
