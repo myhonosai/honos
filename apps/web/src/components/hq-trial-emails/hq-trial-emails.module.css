@@ -1,0 +1,18 @@
+/* TE3 HQ trial emails. Page chrome comes from comms-kit/comms.module.css. */
+.layout { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.switchRow { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.state { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; font-weight: 800; }
+.state::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--hon-text-subtle, #7486aa); }
+.state[data-on="true"]::before { background: var(--ok, #39d98a); }
+.ask { display: grid; gap: 10px; margin-top: 12px; padding: 12px; border: 1px dashed var(--hon-border-strong, #35506d); border-radius: 10px; }
+.steps { display: grid; gap: 12px; margin: 12px 0 0; padding: 0; list-style: none; }
+.step { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--hon-border, #24405a); border-radius: 10px; min-width: 0; }
+.step h3 { margin: 0; font-size: 15px; }
+.when { margin: 0; color: var(--hon-text-muted, #a9b8d6); font-size: 12px; }
+.subject { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; }
+.tableWrap { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.table th { text-align: left; padding: 8px; color: var(--hon-text-muted, #a9b8d6); font-size: 12px; font-weight: 700; border-bottom: 1px solid var(--hon-border, #24405a); white-space: nowrap; }
+.table td { padding: 8px; border-bottom: 1px solid var(--hon-border, #24405a); vertical-align: top; overflow-wrap: anywhere; }
+.table td[data-status="SKIPPED"] { color: var(--hon-text-muted, #a9b8d6); }

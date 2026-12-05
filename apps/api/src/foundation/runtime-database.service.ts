@@ -319,6 +319,8 @@ const SAAS_BILLING_CALLS = {
   cancelHqBlast: { sql: 'SELECT hon.cancel_hq_blast($1,$2::jsonb,$3::uuid,$4::uuid,$5::uuid) AS data', arity: 5, readOnly: false },
   saveHqBlastTemplate: { sql: 'SELECT hon.save_hq_blast_template($1,$2::jsonb,$3::uuid,$4::uuid,$5::uuid) AS data', arity: 5, readOnly: false },
   readHqBlastTemplates: { sql: 'SELECT hon.read_hq_blast_templates($1) AS data', arity: 1, readOnly: true },
+  readHqTrialEmails: { sql: 'SELECT hon.read_hq_trial_emails($1) AS data', arity: 1, readOnly: true },
+  setHqTrialEmails: { sql: 'SELECT hon.set_hq_trial_emails($1,$2::jsonb,$3::uuid,$4::uuid,$5::uuid) AS data', arity: 5, readOnly: false },
   queueHqMessage: { sql: 'SELECT hon.queue_hq_message($1,$2::uuid,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
   cancelHqMessage: { sql: 'SELECT hon.cancel_hq_message($1,$2::uuid,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
   readMyHqContact: { sql: 'SELECT hon.read_my_hq_contact($1) AS data', arity: 1, readOnly: true },

@@ -209,7 +209,7 @@ export function HqInboxView(p: InboxViewProps): React.ReactElement {
   const c = (k: CommsKey) => commsText(p.language, k);
   const when = (at: string) => shortWhen(at, p.timeZone ? { locale: p.formattingLocale, timeZone: p.timeZone } : { locale: p.formattingLocale });
   const head = <header className={s.head}><div><h1>{t('title')}</h1><p>{t('intro')}</p>
-    <p className={s.actions}><a className={s.ghost} href="/hq/communications/blasts">{t('blasts')}</a><a className={s.ghost} href="/hq/communications/settings">{t('settings')}</a><a className={s.ghost} href="/hq/communications/numbers">{t('numbers')}</a></p></div>
+    <p className={s.actions}><a className={s.ghost} href="/hq/communications/blasts">{t('blasts')}</a><a className={s.ghost} href="/hq/communications/trial-emails">{t('trialEmails')}</a><a className={s.ghost} href="/hq/communications/settings">{t('settings')}</a><a className={s.ghost} href="/hq/communications/numbers">{t('numbers')}</a></p></div>
     {!p.concealed && <p className={s.actions}><button type="button" className={s.ghost} onClick={p.onRefresh}>{t('refresh')}</button>
       {p.list.state === 'READY' && <button type="button" className={`${s.button} ${s.primary}`} disabled={p.locked} onClick={p.onNew}>{t('newMessage')}</button>}</p>}</header>;
   if (p.concealed) return <main className={s.page} data-hq-inbox="concealed">{head}
@@ -284,7 +284,7 @@ function Thread(p: InboxViewProps & { open: OpenSchool; t: (k: InboxKey, v?: Rec
         : <li key={item.id} className={s.bubble} data-from="out" data-hq-message={item.id}>
           {item.message.subject && <p style={{ margin: 0, fontWeight: 700 }} data-hq-message-subject="true">{item.message.subject}</p>}
           <p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{item.message.content}</p>
-          <span className={s.bubbleMeta}><span>{`${item.message.createdBy.displayName} · ${c(item.message.channel)} · ${c(item.message.purpose)}`}</span>
+          <span className={s.bubbleMeta}><span>{`${item.message.createdBy.displayName} · ${c(item.message.channel)} · ${c(item.message.purpose)}${item.message.trialEmailStep ? ` · ${t('trialEmail')}` : ''}`}</span>
             <time dateTime={item.message.createdAt}>{p.when(item.message.createdAt)}</time></span>
           <span className={s.bubbleMeta}><span>{item.message.status === 'QUEUED' ? deliveryLine(t, item.message) || c('QUEUED') : c(item.message.status)}</span>
             <a href={`/hq/communications/${item.message.messageId}`}>{t('details')}</a></span></li>)}

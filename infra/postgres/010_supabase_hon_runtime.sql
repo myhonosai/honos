@@ -6496,3 +6496,17 @@ DO $$ DECLARE r text; f regprocedure; BEGIN
       hon.read_hq_school_number_transfers(text,text) TO hon_runtime;
   END IF;
 END $$;
+-- HQ trial emails 0744: no table privileges; the HQ read and the HQ-owner switch. Queuing due steps stays the worker's (013).
+DO $$ DECLARE t text; r text; BEGIN
+  IF to_regprocedure('hon.read_hq_trial_emails(text)') IS NOT NULL THEN
+    FOREACH t IN ARRAY ARRAY['hq_trial_email_settings','hq_trial_email_requests','hq_trial_emails'] LOOP
+      EXECUTE format('ALTER TABLE hon.%I ENABLE ROW LEVEL SECURITY', t); EXECUTE format('ALTER TABLE hon.%I FORCE ROW LEVEL SECURITY', t);
+      EXECUTE format('REVOKE ALL ON hon.%I FROM PUBLIC', t);
+      FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role') LOOP EXECUTE format('REVOKE ALL ON hon.%I FROM %I', t, r); END LOOP;
+    END LOOP;
+    REVOKE ALL ON FUNCTION hon.queue_due_hq_trial_emails(integer), hon.hq_trial_email_facts(uuid,uuid,timestamptz,timestamptz),
+      hon.hq_trial_email_render(text,text,text,jsonb,date), hon.hq_trial_email_locale(uuid,uuid),
+      hon.hq_trial_email_settings_json(hon.hq_trial_email_settings) FROM PUBLIC, hon_runtime;
+    GRANT EXECUTE ON FUNCTION hon.read_hq_trial_emails(text), hon.set_hq_trial_emails(text,jsonb,uuid,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;

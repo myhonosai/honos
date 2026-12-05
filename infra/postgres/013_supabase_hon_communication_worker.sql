@@ -304,4 +304,13 @@ BEGIN
 END;
 $$;
 
+-- HQ trial emails 0744: the worker queues due trial email steps, when 0744 is applied.
+DO $$
+BEGIN
+  IF to_regprocedure('hon.queue_due_hq_trial_emails(integer)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION hon.queue_due_hq_trial_emails(integer) TO hon_communication_worker;
+  END IF;
+END;
+$$;
+
 COMMIT;

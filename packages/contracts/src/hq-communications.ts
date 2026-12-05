@@ -116,6 +116,8 @@ export interface HqMessage {
   updatedAt: string; version: number; deliverySummary: HqMessageDeliverySummary;
   /** 0712: the email subject of a blast message (null for one-off messages and texts) and the blast it came from. */
   subject: string | null; blastId: string | null;
+  /** 0744: the trial email step (DAY0..DAY13) of an automatic trial email, null for every other message. */
+  trialEmailStep: 'DAY0' | 'DAY2' | 'DAY5' | 'DAY10' | 'DAY13' | null;
 }
 export interface HqMessageDelivery {
   deliveryId: string; recipient: HqCommunicationPerson; status: typeof HQ_MESSAGE_DELIVERY_STATUSES[number];
@@ -156,7 +158,7 @@ function message(value: unknown): HqMessage {
   const m = record(value, drift);
   exactKeys(m, ['messageId', 'organizationId', 'organizationDisplayName', 'schoolId', 'schoolDisplayName', 'purpose', 'channel', 'content',
     'supportCaseId', 'status', 'recipientCount', 'createdBy', 'createdAt', 'queuedAt', 'cancelledAt', 'updatedAt', 'version', 'deliverySummary',
-    'subject', 'blastId'], drift);
+    'subject', 'blastId', 'trialEmailStep'], drift);
   if (!isUuid(m.messageId) || !isUuid(m.organizationId) || !label(m.organizationDisplayName, 300) || !isUuid(m.schoolId) || !label(m.schoolDisplayName, 300)
     || !has(HQ_MESSAGE_PURPOSES, m.purpose) || !has(HQ_MESSAGE_CHANNELS, m.channel)
     || !text(m.content, 1, hqMessageMaxLength(m.channel as HqMessageChannel)) || !nullable(m.supportCaseId, isUuid)
@@ -165,8 +167,10 @@ function message(value: unknown): HqMessage {
     || (m.status === 'CANCELLED') !== (m.cancelledAt !== null) || (m.status === 'QUEUED' && (m.queuedAt === null || (m.recipientCount as number) < 1))
     || (m.status === 'DRAFT' && (m.queuedAt !== null || m.recipientCount !== 0)) || !isInt(m.version, 1, 999_999_999)
     || !nullable(m.blastId, isUuid) || (m.subject !== null && (!text(m.subject, 1, 300) || /[\t\n\r]/.test(m.subject as string)))
-    || (m.blastId === null && (m.subject !== null || m.purpose === 'ANNOUNCEMENT'))
-    || (m.blastId !== null && ((m.channel === 'EMAIL') !== (m.subject !== null) || !has(['ANNOUNCEMENT', 'SUPPORT', 'ONBOARDING'], m.purpose)))) drift();
+    || !(m.trialEmailStep === null || has(['DAY0', 'DAY2', 'DAY5', 'DAY10', 'DAY13'], m.trialEmailStep))
+    || (m.blastId === null && m.trialEmailStep === null && (m.subject !== null || m.purpose === 'ANNOUNCEMENT'))
+    || (m.blastId !== null && (m.trialEmailStep !== null || (m.channel === 'EMAIL') !== (m.subject !== null) || !has(['ANNOUNCEMENT', 'SUPPORT', 'ONBOARDING'], m.purpose)))
+    || (m.trialEmailStep !== null && (m.blastId !== null || m.channel !== 'EMAIL' || m.subject === null || m.purpose !== 'ONBOARDING'))) drift();
   person(m.createdBy);
   const s = record(m.deliverySummary, drift); exactKeys(s, ['pending', 'accepted', 'delivered', 'suppressed', 'failed', 'unknown'], drift);
   if (Object.values(s).some((n) => !isInt(n, 0, COUNT_MAX))) drift();
