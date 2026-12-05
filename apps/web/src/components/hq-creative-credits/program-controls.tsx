@@ -6,7 +6,7 @@ import styles from './hq-creative-credits.module.css';
 
 /**
  * Credit prices David approved on 2026-11-14 (docs/architecture/CREATIVE_AI_IMAGE_VIDEO_PROVIDERS.md §3), plus the AI website edit
- * (2026-11-24) and AI design (2026-11-28) prices; 1 credit = $0.01.
+ * (2026-11-24), AI design (2026-11-28) and AI email design (2026-12-03) prices; 1 credit = $0.01.
  * Max units follow the providers doc §4: up to 4 images, 10-second clips, one avatar, 60-second avatar videos.
  */
 export const APPROVED_CREATIVE_RATES: SaasCreativeRatesInput = Object.freeze({
@@ -21,6 +21,8 @@ export const APPROVED_CREATIVE_RATES: SaasCreativeRatesInput = Object.freeze({
     // always provisional. Publishing replaces the whole price list, so these must be in the same list as the Creative Studio prices.
     { operationCode: 'website.edit', mediaKind: 'WEBSITE', displayName: 'AI website edit', billingUnit: 'REQUEST', creditsPerUnit: 5, maxUnitsPerRequest: 1, costEvidenceId: null },
     { operationCode: 'design.generate', mediaKind: 'WEBSITE', displayName: 'AI design', billingUnit: 'REQUEST', creditsPerUnit: 2, maxUnitsPerRequest: 1, costEvidenceId: null },
+    // Owner card 2026-12-03 (0731, ED4): AI email designs cost 2 credits, the same as AI designs, on the same 0690 path.
+    { operationCode: 'email.generate', mediaKind: 'WEBSITE', displayName: 'AI email design', billingUnit: 'REQUEST', creditsPerUnit: 2, maxUnitsPerRequest: 1, costEvidenceId: null },
   ],
 }) as SaasCreativeRatesInput;
 
