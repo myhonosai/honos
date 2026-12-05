@@ -126,16 +126,17 @@ test('has the basics a public page needs', () => {
   }
 });
 
-test('presents online family tuition payments as coming soon, not available', () => {
+test('presents online family tuition payments as included (owner decision, 2026-12-05)', () => {
   const pay = html.match(/<section id="payments"[\s\S]*?<\/section>/)?.[0];
   assert.ok(pay, 'payments section exists');
   assert.doesNotMatch(pay, /Families pay you directly/);
-  assert.match(pay, /<li class="later">Online tuition payments from families[^<]*<em>soon/);
-  assert.match(pay.match(/<div class="card paycard"[\s\S]*?<\/div>\s*<\/div>\s*<\/section>/)?.[0] ?? '', /coming soon/i, 'diagram card is labelled coming soon');
+  assert.match(pay, /<li>Online tuition payments from families<\/li>/);
+  assert.match(pay, /families can pay you online through that account/);
   assert.match(pay, /Record cash, check and card-terminal payments/);
+  assert.match(pay, /<li class="later">Autopay[^<]*<em>soon/, 'autopay is still marked soon');
   const faq = html.match(/<summary>Does HON take a cut of my tuition\?<\/summary><p>([^<]*)<\/p>/)?.[1] ?? '';
-  assert.match(faq, /coming soon/i);
-  assert.doesNotMatch(faq, /goes straight/i);
+  assert.match(faq, /HON takes no fee on your tuition/);
+  assert.doesNotMatch(faq, /coming soon|goes straight/i);
 });
 
 test('yearly savings are stated per plan and never rounded up to a false figure', () => {

@@ -150,14 +150,12 @@
  "Big Button mode, made for the mat.": "매트 위를 위한 큰 버튼 모드.",
  "Choose Modern or Big Button. Big Button keeps the same school in large, easy taps for instructors between classes.": "모던과 큰 버튼 중에서 고르세요. 큰 버튼 모드는 같은 도장을 크고 쉬운 터치로 보여 주어, 수업 사이 사범님들이 쓰기 좋습니다.",
  "Chapter six · Get paid your way": "여섯 번째 챕터 · 원하는 방식으로 결제받기",
- "Connect your own Stripe or Square account. HON takes no fee on the tuition you collect. Online payments from families are coming soon.": "도장의 Stripe 또는 Square 계정을 연결하세요. 받은 수업료에 HON 수수료는 없습니다. 가족의 온라인 결제는 곧 제공됩니다.",
  "Invoices and unpaid balances in one list": "청구서와 미납 금액을 한 목록에",
  "Record cash, check and card-terminal payments": "현금, 수표, 카드 단말기 결제 기록",
  "Checkout page settings in English, Korean and Spanish": "영어, 한국어, 스페인어 결제 페이지 설정",
  "Online tuition payments from families": "가족의 온라인 수업료 결제",
  "Autopay with saved cards and failed-payment retries": "저장된 카드 자동 결제와 실패한 결제 재시도",
  "Card-expiry notices, one payer for several students, sibling discounts": "카드 만료 알림, 여러 수련생을 한 명이 결제, 형제 할인",
- "where online tuition will go": "온라인 수업료가 가는 곳",
  "Family": "가족",
  "pays tuition": "수업료 결제",
  "&rarr;": "&rarr;",
@@ -212,7 +210,6 @@
  "Do I pay for AI messages?": "AI 메시지에 비용을 내나요?",
  "No. The AI team is included in your subscription. There are no per-message charges and chatting with HON never uses credits.": "아니요. AI 팀은 구독에 포함되어 있습니다. 메시지별 요금이 없고, HON과의 채팅에는 크레딧이 쓰이지 않습니다.",
  "Does HON take a cut of my tuition?": "HON이 수업료에서 수수료를 떼나요?",
- "No. You connect your own Stripe or Square account and HON takes no fee on your tuition. Online payments from families through that account are coming soon; today you record cash, check and card-terminal payments in HON. Your processor's own fees still apply.": "아니요. 도장의 Stripe 또는 Square 계정을 연결하며, HON은 수업료에 수수료를 받지 않습니다. 이 계정을 통한 가족의 온라인 결제는 곧 제공되며, 지금은 현금, 수표, 카드 단말기 결제를 HON에 기록합니다. 결제 대행사의 자체 수수료는 별도입니다.",
  "Can I move my students over?": "기존 수련생을 옮겨 올 수 있나요?",
  "Yes. Import students and guardians from a CSV file exported from your current system.": "네. 지금 쓰는 시스템에서 내보낸 CSV 파일로 수련생과 보호자를 가져올 수 있습니다.",
  "What languages does HON OS support?": "HON OS는 어떤 언어를 지원하나요?",
@@ -322,5 +319,8 @@
  "Yes. Texting is included with no limit, with no per-text charge from HON.": "네. 문자는 제한 없이 포함되며, HON은 문자당 요금을 받지 않습니다.",
  "Social media posting": "소셜 미디어 게시",
  "Facebook and Google ads": "Facebook·Google 광고",
- "AI agent that plans and runs your ads": "광고를 기획하고 운영하는 AI 에이전트"
+ "AI agent that plans and runs your ads": "광고를 기획하고 운영하는 AI 에이전트",
+ "Connect your own Stripe or Square account. HON takes no fee on the tuition you collect, and families can pay you online through that account.": "도장 소유의 Stripe 또는 Square 계정을 연결하세요. HON은 받는 수업료에 수수료를 받지 않으며, 가족은 그 계정으로 온라인 결제할 수 있습니다.",
+ "where online tuition goes": "온라인 수업료가 가는 곳",
+ "No. You connect your own Stripe or Square account and HON takes no fee on your tuition. Families pay online through that account, and you can also record cash, check and card-terminal payments in HON. Your processor's own fees still apply.": "아니요. 도장 소유의 Stripe 또는 Square 계정을 연결하며, HON은 수업료에 수수료를 받지 않습니다. 가족은 그 계정으로 온라인 결제하고, 현금·수표·카드 단말기 결제도 HON에 기록할 수 있습니다. 결제사 자체 수수료는 별도입니다."
 }
