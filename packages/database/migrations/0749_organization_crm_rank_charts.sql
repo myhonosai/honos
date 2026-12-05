@@ -128,7 +128,7 @@ $$;
 CREATE FUNCTION hon.organization_crm_sync_rank_chart(p_delivery uuid, p_curriculum uuid, c jsonb, p_apply boolean) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 DECLARE cu hon.curricula%ROWTYPE; k hon.curriculum_ranks%ROWTYPE; r jsonb; n integer:=jsonb_array_length(c->'ranks'); ids uuid[];
-  pos integer; rid uuid; rules jsonb;
+  pos integer; rid uuid; rules jsonb; orig jsonb;
 BEGIN
   SELECT * INTO cu FROM hon.curricula WHERE id=p_curriculum FOR UPDATE;
   PERFORM 1 FROM hon.curriculum_ranks WHERE curriculum_id=p_curriculum ORDER BY id FOR UPDATE;
@@ -153,8 +153,11 @@ BEGIN
       IF EXISTS(SELECT 1 FROM hon.curriculum_requirements q WHERE q.curriculum_rank_id=k.id) THEN RAISE EXCEPTION 'RANK_IN_USE' USING ERRCODE='55000'; END IF;
       DELETE FROM hon.curriculum_ranks WHERE id=k.id;
     END LOOP;
-    -- Out of the way first, so no two belts share an order while they move.
-    UPDATE hon.curriculum_ranks SET progression_order=progression_order+100000 WHERE curriculum_id=p_curriculum;
+    -- Out of the way first, so no two belts share an order or a name while they move or swap names (UNIQUE (curriculum_id, name)
+    -- is not deferrable). The originals are kept for the version comparison.
+    SELECT coalesce(jsonb_object_agg(q.id::text,jsonb_build_array(q.name,q.progression_order)),'{}'::jsonb) INTO orig
+      FROM hon.curriculum_ranks q WHERE q.curriculum_id=p_curriculum;
+    UPDATE hon.curriculum_ranks SET progression_order=progression_order+100000, name='~'||id::text WHERE curriculum_id=p_curriculum;
     FOR pos IN 1..n LOOP
       r:=c->'ranks'->(pos-1);
       IF ids[pos] IS NULL THEN
@@ -166,7 +169,7 @@ BEGIN
         SELECT * INTO k FROM hon.curriculum_ranks WHERE id=ids[pos];
         rules:=hon.rank_setup_rules(k.promotion_requirement,(r->>'classes')::integer,(r->>'days')::integer);
         UPDATE hon.curriculum_ranks SET name=r->>'name', display_color=r->>'color', progression_order=pos, promotion_requirement=rules,
-            version=version+CASE WHEN (k.name,k.display_color,k.progression_order-100000,k.promotion_requirement)
+            version=version+CASE WHEN (orig->k.id::text->>0,k.display_color,(orig->k.id::text->>1)::integer,k.promotion_requirement)
               IS NOT DISTINCT FROM (r->>'name',r->>'color',pos,rules) THEN 0 ELSE 1 END, updated_at=clock_timestamp()
           WHERE id=k.id;
       END IF;
@@ -193,7 +196,12 @@ BEGIN
   SELECT content INTO c FROM hon.organization_crm_item_versions WHERE item_id=i.id AND version=i.content_version;
   IF NOT EXISTS(SELECT 1 FROM hon.schools s WHERE s.id=p_school AND s.organization_id=i.organization_id AND s.status='ACTIVE') THEN
     RETURN jsonb_build_object('schoolId',p_school,'result','SKIPPED','reason','LOCATION_NOT_ACTIVE'); END IF;
-  SELECT * INTO d FROM hon.organization_crm_deliveries WHERE item_id=i.id AND school_id=p_school;
+  -- Lock the program and its belts before reading the delivery (as 0747 does for plans): a school edit in flight holds a belt or the
+  -- delivery row, so local_changed is read after it commits and a Starting point edit is never overwritten unseen.
+  PERFORM 1 FROM hon.curricula g JOIN hon.organization_crm_deliveries x ON x.curriculum_id=g.id WHERE x.item_id=i.id AND x.school_id=p_school FOR UPDATE OF g;
+  PERFORM 1 FROM hon.curriculum_ranks q JOIN hon.organization_crm_deliveries x ON x.curriculum_id=q.curriculum_id
+    WHERE x.item_id=i.id AND x.school_id=p_school ORDER BY q.id FOR UPDATE OF q;
+  SELECT * INTO d FROM hon.organization_crm_deliveries WHERE item_id=i.id AND school_id=p_school FOR UPDATE;
   IF FOUND THEN
     IF d.status<>'ACTIVE' THEN RETURN jsonb_build_object('schoolId',p_school,'result','SKIPPED','reason','DETACHED'); END IF;
     IF d.delivered_version=i.content_version AND NOT d.local_changed THEN
@@ -232,6 +240,8 @@ BEGIN
     WHEN foreign_key_violation OR restrict_violation OR object_not_in_prerequisite_state THEN
       RETURN jsonb_build_object('schoolId',p_school,'result','SKIPPED','reason','RANK_IN_USE');
     WHEN unique_violation THEN
+      -- Belt names are parked before sync, so the only unique clash left is the program name (curricula per school) on create
+      -- or rename; that is the reason given. A chart's own belt names are unique by its content check.
       RETURN jsonb_build_object('schoolId',p_school,'result','SKIPPED','reason','PROGRAM_NAME_EXISTS');
   END;
   INSERT INTO hon.audit_events(organization_id,school_id,actor_principal_id,source,action_code,entity_type,entity_id,prior_state,next_state,result,request_id,correlation_id,occurred_at)

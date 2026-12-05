@@ -158,7 +158,22 @@ try{
  const rd=(await schoolCharts(solo,org,north)).rankCharts;
  assert.deepEqual(rd.map(c=>[c.curriculumId,c.mode,c.localChanged,c.newerVersion,c.deliveredVersion]),[[byS[north].curriculumId,'LOCKED',false,false,4]]);
  await deny(take(solo,org,north,byS[north].curriculumId),'P0002');
- pass('School CRM (rank setup commands and direct writes) cannot change a LOCKED program or its belts; requirements stay editable; a group update renames, moves and adds belts keeping each row; a dropped belt in use skips that location unchanged');
+ // A chained rename (Blue takes Snow's name and is listed first, Snow takes Orange's) and then a straight swap must not trip
+ // UNIQUE (curriculum_id, name): North is UPDATED and every belt keeps its row.
+ const nProgram=byS[north].curriculumId,[nSnow,nOrange,nBlue]=(await belts(nProgram)).map(b=>b.id);
+ const v5=chart('Kids Karate',[belt('blue','Snow','#0000FF',40,60),belt('white','Orange','#ffffff'),{...belt('green','Purple','#FF8800',5,0)}]);
+ const u5=await manage(g1,org,down,{operation:'UPDATE',itemId:lock.item.itemId,expectedRevision:5,content:v5});
+ assert.equal(Object.fromEntries(u5.locations.map(l=>[l.schoolId,l.result]))[north],'UPDATED');
+ let nk=await belts(nProgram);
+ assert.deepEqual(nk.map(b=>[b.id,b.name,b.o]),[[nBlue,'Snow',1],[nSnow,'Orange',2],[nOrange,'Purple',3]]);
+ const blueV=nk[0].version;
+ const v6=chart('Kids Karate',[belt('blue','Snow','#0000FF',40,60),belt('white','Purple','#ffffff'),{...belt('green','Orange','#FF8800',5,0)}]);
+ const u6=await manage(g1,org,down,{operation:'UPDATE',itemId:lock.item.itemId,expectedRevision:6,content:v6});
+ assert.equal(Object.fromEntries(u6.locations.map(l=>[l.schoolId,l.result]))[north],'UPDATED');
+ nk=await belts(nProgram);
+ assert.deepEqual(nk.map(b=>[b.id,b.name,b.o]),[[nBlue,'Snow',1],[nSnow,'Purple',2],[nOrange,'Orange',3]]);
+ assert.equal(nk[0].version,blueV,'an unchanged belt keeps its version through the parking');
+ pass('School CRM (rank setup commands and direct writes) cannot change a LOCKED program or its belts; requirements stay editable; a group update renames, moves and adds belts keeping each row; chained renames and name swaps keep every row; a dropped belt in use skips that location unchanged');
 
  // ---------- STARTING_POINT, new location, stop ----------
  // North has its own "Adult BJJ" program with White and Blue.
@@ -192,7 +207,7 @@ try{
  // A location added later gets both charts; STOP detaches and School CRM edits are free again.
  const east=(await add(org,'east')).schoolId;
  assert.deepEqual((await belts((await program(east,'Adult BJJ')).id)).map(b=>b.name),['White','Blue','Purple','Brown']);
- assert.deepEqual((await belts((await program(east,'Kids Karate')).id)).map(b=>b.name),['Snow','Orange','Blue']);
+ assert.deepEqual((await belts((await program(east,'Kids Karate')).id)).map(b=>b.name),['Snow','Purple','Orange']);
  const rev=(await read(g1,org,down)).items.find(i=>i.itemId===lock.item.itemId).revision;
  const stop=await manage(g1,org,down,{operation:'STOP',itemId:lock.item.itemId,expectedRevision:rev});
  assert(stop.item.deliveries.every(d=>d.state==='DETACHED'));
