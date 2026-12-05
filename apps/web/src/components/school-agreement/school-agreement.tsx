@@ -98,6 +98,13 @@ export function SchoolAgreementView(p: SchoolAgreementViewProps): React.ReactEle
   </section>;
 }
 
+/** Only a refused organization read (for example HQ viewing the school) means "not from the organization"; any other failure makes
+ * the page unavailable, so a transient error never shows a LOCKED agreement as editable or hides Take update. */
+export function organizationReadFallback(error: unknown): { agreement: null } {
+  if (error instanceof OrganizationCrmError && error.kind === 'DENIED') return { agreement: null };
+  throw error instanceof OrganizationCrmError && error.kind === 'SESSION' ? new AgreementError('SESSION') : new AgreementError('UNKNOWN');
+}
+
 /** Container: reads the agreement and whether it came from the organization; each command is one key kept for Try again when its outcome is unknown. */
 export function SchoolAgreementSettings({ api = schoolAgreementApi, orgApi = schoolOrganizationAgreementApi }: { api?: SchoolAgreementApi; orgApi?: OrgApi }): React.ReactElement {
   const { preferences } = useLocale();
@@ -124,7 +131,7 @@ export function SchoolAgreementSettings({ api = schoolAgreementApi, orgApi = sch
     setView((v) => v.state === 'READY' ? v : { state: 'LOADING' });
     const owned = () => mounted.current && current === gen.current && shown === privacy.current;
     const abort = new AbortController(), signal = AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]);
-    Promise.all([api.read(schoolId, signal, owned), orgApi.read({ organizationId: orgId, schoolId }, signal, owned).catch(() => ({ agreement: null }))]).then(
+    Promise.all([api.read(schoolId, signal, owned), orgApi.read({ organizationId: orgId, schoolId }, signal, owned).catch(organizationReadFallback)]).then(
       ([read, org]) => { if (owned()) setView({ state: 'READY', read, org: org.agreement }); },
       (error) => { if (owned() && !abort.signal.aborted) setView({ state: error instanceof AgreementError && error.kind === 'DENIED' ? 'DENIED' : 'UNAVAILABLE' }); });
     return () => abort.abort();

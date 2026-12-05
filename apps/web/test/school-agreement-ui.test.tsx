@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MembershipAgreementRead, SchoolOrganizationAgreement } from '@hon/contracts';
-import { SchoolAgreementView, publishDrafts, shownText, unsaved, type SchoolAgreementViewProps } from '../src/components/school-agreement/school-agreement';
+import { SchoolAgreementView, organizationReadFallback, publishDrafts, shownText, unsaved, type SchoolAgreementViewProps } from '../src/components/school-agreement/school-agreement';
 import { AgreementError, agreementErrorKind, schoolAgreementApi } from '../src/components/school-agreement/http';
 import { schoolAgreementText } from '../src/components/school-agreement/copy';
-import { schoolOrganizationAgreementApi } from '../src/components/organization-crm/http';
+import { OrganizationCrmError, schoolOrganizationAgreementApi } from '../src/components/organization-crm/http';
 import { SCHOOL_SHELL_NAV, schoolShellActiveRoute } from '../src/components/school-shell/catalog';
 import { id } from './account-status-fixtures';
 
@@ -85,5 +85,14 @@ describe('School CRM membership agreement page', () => {
     expect(manifest.routes.filter((r: { path: string }) => r.path === '/staff/settings/membership-agreement')).toHaveLength(1);
     for (const file of ['src/components/school-agreement/school-agreement.tsx', 'src/components/school-agreement/http.ts'])
       expect(readFileSync(file, 'utf8')).not.toMatch(/localStorage|sessionStorage|indexedDB/);
+  });
+  it('treats only a refused organization read as "not from the organization"', () => {
+    expect(organizationReadFallback(new OrganizationCrmError('DENIED'))).toEqual({ agreement: null });
+    for (const [kind, out] of [['UNKNOWN', 'UNKNOWN'], ['GONE', 'UNKNOWN'], ['SESSION', 'SESSION']] as const) {
+      let caught: unknown; try { organizationReadFallback(new OrganizationCrmError(kind)); } catch (e) { caught = e; }
+      expect(caught instanceof AgreementError && caught.kind).toBe(out);
+    }
+    let other: unknown; try { organizationReadFallback(new TypeError('network')); } catch (e) { other = e; }
+    expect(other instanceof AgreementError && other.kind).toBe('UNKNOWN');
   });
 });
