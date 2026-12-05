@@ -30,7 +30,7 @@ async function expectError(code, work, message) {
 }
 
 const ids = Object.fromEntries(['org', 'org2', 'schoolA', 'schoolB', 'ownerUser', 'ownerPrincipal', 'staffUser', 'staffPrincipal', 'hqUser', 'hqPrincipal',
-  'ownerRole', 'staffRole', 'ownerRole2'].map((key) => [key, randomUUID()]));
+  'ownerRole', 'staffRole', 'ownerRole2', 'hqSender'].map((key) => [key, randomUUID()]));
 const subject = { owner: `transfer-owner-${ids.ownerUser}`, staff: `transfer-staff-${ids.staffUser}`, hq: `transfer-hq-${ids.hqUser}` };
 const acct = (c) => `AC${c.repeat(32)}`;
 const pn = (c) => `PN${c.repeat(32)}`;
@@ -79,6 +79,9 @@ async function cleanup() {
       await admin.query('DELETE FROM hon.role_permissions WHERE organization_id = $1', [org]);
       await admin.query('DELETE FROM hon.roles WHERE organization_id = $1', [org]);
     }
+    await admin.query('ALTER TABLE hon.hq_communication_senders DISABLE TRIGGER guarded');
+    await admin.query('DELETE FROM hon.hq_communication_senders WHERE id = $1', [ids.hqSender]);
+    await admin.query('ALTER TABLE hon.hq_communication_senders ENABLE TRIGGER guarded');
     await admin.query('DELETE FROM hon.hq_operator_grants WHERE principal_id = $1', [ids.hqPrincipal]);
     await admin.query('DELETE FROM hon.principals WHERE id = ANY($1::uuid[])', [[ids.ownerPrincipal, ids.staffPrincipal, ids.hqPrincipal]]);
     await admin.query('DELETE FROM hon.users WHERE id = ANY($1::uuid[])', [[ids.ownerUser, ids.staffUser, ids.hqUser]]);
@@ -139,6 +142,10 @@ try {
   await expectError('55000', () => request(ideal, `key-${randomUUID()}`, ids.schoolB, ids.org2), 'the same number cannot be claimed by another school');
   check((await owner('SELECT hon.read_school_number_transfers($1) AS data', [subject.owner])).transfers.length === 1, 'the owner reads the one transfer');
   check((await owner('SELECT hon.read_school_number_transfers($1) AS data', [subject.owner], ids.schoolB, ids.org2)).transfers.length === 0, 'another school sees none of it');
+  // Reviewer P3: HON HQ's own texting number is never a school's to move.
+  await admin.query(`INSERT INTO hon.hq_communication_senders (id, channel, status, sms_service_sid, sms_reply_number, a2p_state, mms_converter_confirmed, created_by, created_at, retired_by, retired_at)
+    VALUES ($1,'SMS','RETIRED',$2,'+16265550147','NOT_REGISTERED',true,$3,now(),$3,now())`, [ids.hqSender, mg('7'), ids.hqPrincipal]);
+  await expectError('55000', () => request({ ...ideal, phoneE164: '+16265550147' }, `key-${randomUUID()}`, ids.schoolB, ids.org2), "HQ's own texting number cannot be brought by a school");
   check((await admin.query("SELECT count(*)::int n FROM hon.audit_events WHERE entity_id = $1 AND action_code = 'communication.number_transfer.requested'", [first.transferId])).rows[0].n === 1, 'the request is audited');
 
   // 4. HQ decides; only an HQ owner; versioned.

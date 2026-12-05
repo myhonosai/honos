@@ -184,6 +184,10 @@ test('owner request: exact body only, sent to the 0743 function with the key; no
   assert.deepEqual(call.values, ['subject-1', JSON.stringify(good), 'transfer-key-1']);
   await assert.rejects(service.request(context({ idempotencyKey: 'transfer-key-1' }), { ...good, confirmed: false }), (e) => e.getResponse().code === 'INVALID_NUMBER_TRANSFER');
   await assert.rejects(service.request(context(), good), (e) => e.getResponse().code === 'SENDER_MANAGE_FORBIDDEN');
+  const before = database.calls.length;
+  service.parentAccountSid = () => losing;
+  await assert.rejects(service.request(context({ idempotencyKey: 'transfer-key-p' }), good), (e) => e.getResponse().code === 'NUMBER_ALREADY_IN_HON');
+  assert.equal(database.calls.length, before, 'HON\'s parent account is refused before the database');
   await assert.rejects(service.request(context({ idempotencyKey: 'k1', principalType: 'AI_AGENT' }), good), (e) => e.getStatus() === 403);
 });
 

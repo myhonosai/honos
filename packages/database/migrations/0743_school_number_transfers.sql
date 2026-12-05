@@ -10,7 +10,8 @@ DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=current_user AND (rolsuper OR rolbypassrls)
     AND rolname NOT IN ('hon_runtime','anon','authenticated','service_role','hon_communication_worker')) THEN RAISE EXCEPTION 'Trusted migration owner required'; END IF;
   IF to_regclass('hon.school_number_orders') IS NULL OR to_regprocedure('hon.require_school_sender_manager(text)') IS NULL
-    OR to_regclass('hon.school_a2p_registrations') IS NULL THEN RAISE EXCEPTION '0743 requires 0352 and 0553'; END IF;
+    OR to_regclass('hon.school_a2p_registrations') IS NULL
+    OR to_regclass('hon.hq_communication_senders') IS NULL OR to_regclass('hon.hq_number_orders') IS NULL THEN RAISE EXCEPTION '0743 requires 0281, 0352, 0553 and 0704'; END IF;
 END $$;
 
 CREATE TABLE hon.school_number_transfers (
@@ -131,7 +132,10 @@ BEGIN
   -- The number is HON's already (a school's subaccount or an open purchase): it cannot be moved in again.
   IF EXISTS(SELECT 1 FROM hon.school_text_senders t WHERE t.phone_e164=phone AND t.twilio_account_sid IS NOT NULL)
     OR EXISTS(SELECT 1 FROM hon.school_number_orders o WHERE o.phone_e164=phone AND (o.status IN ('REQUESTED','APPROVED','PURCHASING','PURCHASED') OR (o.status='FAILED' AND o.outcome_unknown)))
-    OR EXISTS(SELECT 1 FROM hon.school_twilio_accounts a WHERE a.account_sid=losing) THEN
+    OR EXISTS(SELECT 1 FROM hon.school_twilio_accounts a WHERE a.account_sid=losing)
+    -- HON HQ's own texting number (0281 sender, 0704 order) is never a school's to move.
+    OR EXISTS(SELECT 1 FROM hon.hq_communication_senders h WHERE h.channel='SMS' AND h.sms_reply_number=phone)
+    OR EXISTS(SELECT 1 FROM hon.hq_number_orders o WHERE o.phone_e164=phone) THEN
     RAISE EXCEPTION 'NUMBER_ALREADY_IN_HON' USING ERRCODE='55000'; END IF;
   BEGIN
     INSERT INTO hon.school_number_transfers (organization_id, school_id, phone_e164, losing_account_sid, requested_by, idempotency_key)

@@ -44,6 +44,9 @@ function translate(error: unknown): never {
 export class SchoolNumberTransferService {
   constructor(private readonly database: RuntimeDatabaseService) {}
 
+  /** HON's own parent Twilio account; a school can never name it as the account it moves a number from. Tests replace it. */
+  parentAccountSid: () => string | undefined = () => process.env.TWILIO_ACCOUNT_SID;
+
   async list(context: SchoolNumberContext): Promise<SchoolNumberTransfer[]> {
     this.assertHuman(context, false);
     const data = await this.call<{ transfers?: unknown }>(context, 'SELECT hon.read_school_number_transfers($1) AS data', [context.externalSubject]);
@@ -56,6 +59,7 @@ export class SchoolNumberTransferService {
     let input;
     try { input = validateSchoolNumberTransferRequest(body); } catch { throw new BadRequestException({ code: 'INVALID_NUMBER_TRANSFER' }); }
     if (!KEY.test(context.idempotencyKey)) throw new BadRequestException({ code: 'IDEMPOTENCY_KEY_REQUIRED' });
+    if (input.losingAccountSid === this.parentAccountSid()?.trim()) throw ERRORS.NUMBER_ALREADY_IN_HON![1]('NUMBER_ALREADY_IN_HON');
     const transfer = this.verify(await this.call(context, 'SELECT hon.request_school_number_transfer($1,$2::jsonb,$3) AS data',
       [context.externalSubject, JSON.stringify(input), context.idempotencyKey]));
     if (transfer.phoneE164 !== input.phoneE164 || transfer.schoolId !== context.schoolId) throw new ServiceUnavailableException({ code: 'NUMBER_TRANSFER_UNAVAILABLE' });

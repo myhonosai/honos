@@ -8539,19 +8539,29 @@ DO $$ DECLARE f record; BEGIN
       AND indexname IN ('school_number_transfers_one_open','school_number_transfers_one_number')) <> 2
     OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='school_number_transfers_connected' AND conrelid='hon.school_number_transfers'::regclass) THEN
     RAISE EXCEPTION 'Unsafe school number transfer table posture'; END IF;
+  -- Every 0743 function: definer, pinned search_path, trusted owner, exact body; runtime EXECUTE only on the seven entry
+  -- points; never anon, authenticated or service_role.
   FOR f IN SELECT * FROM (VALUES
-    ('hon.request_school_number_transfer(text,jsonb,text)',true),('hon.cancel_school_number_transfer(text,uuid,integer)',true),
-    ('hon.mark_school_number_transfer_filed(text,uuid,integer)',true),('hon.read_school_number_transfers(text)',true),
-    ('hon.decide_school_number_transfer_from_hq(text,uuid,text,text,integer)',true),('hon.update_school_number_transfer_from_hq(text,uuid,text,text,integer)',true),
-    ('hon.read_hq_school_number_transfers(text,text)',true),('hon.claim_school_number_transfers(integer,integer)',false),
-    ('hon.record_school_number_transfer(uuid,uuid,text,text,text,text,text,integer)',false),('hon.guard_school_number_transfer()',false),
-    ('hon.audit_school_number_transfer(hon.school_number_transfers,uuid,text,text,jsonb)',false)) e(signature,runtime_allowed) LOOP
-    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure AND p.prosecdef
-        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
-      OR has_function_privilege('hon_runtime',f.signature::regprocedure,'EXECUTE') IS DISTINCT FROM f.runtime_allowed THEN
+    ('hon.request_school_number_transfer(text,jsonb,text)',true,true,'6e9bd7222e9685a7b2b820eacc7b1f69dd873e7b861a1dbfd53d33a283304d52'),
+    ('hon.cancel_school_number_transfer(text,uuid,integer)',true,true,'f2ee4b2ec3473dbace901eb80304e5889add0b89d5cb75876ce2ac68b7fbf0d9'),
+    ('hon.mark_school_number_transfer_filed(text,uuid,integer)',true,true,'6c944d565bb535043dd2aebcbbfab851147e17037eb26ad4db1aa6e9d0b9e392'),
+    ('hon.read_school_number_transfers(text)',true,true,'c04b48f1fa6c1db5e6509b8105880624c211a61902faee2b65946a90ca9757b7'),
+    ('hon.decide_school_number_transfer_from_hq(text,uuid,text,text,integer)',true,true,'cc0fa9288e89a9ed4499d57a0b34eb17bbf8ef66b45c1346c9dbf7e8a4810566'),
+    ('hon.update_school_number_transfer_from_hq(text,uuid,text,text,integer)',true,true,'1705dd165659d7c09c56571b55f010691736249b547b492920722bf242f639c4'),
+    ('hon.read_hq_school_number_transfers(text,text)',true,true,'83b575edf654457817c4d414a1d8cc00c229ef2f4fd65ae846ad92b823a771cc'),
+    ('hon.claim_school_number_transfers(integer,integer)',false,true,'0d194bae53c3d2e8ec9900eb71b4403a4ee6a78373ad0e59f4332dc2f95d6907'),
+    ('hon.record_school_number_transfer(uuid,uuid,text,text,text,text,text,integer)',false,true,'10ba877a7a918969e5688ac7083fc6560702f19790df0f67c5322787cfc690a0'),
+    ('hon.guard_school_number_transfer()',false,true,'d0305fab9a90e9cd850d7e57e86f8f0b99a719b586c6147090d914b32636f411'),
+    ('hon.audit_school_number_transfer(hon.school_number_transfers,uuid,text,text,jsonb)',false,true,'53ac9d25d68017fe937bab34758751c3a0cf2ec631385921874deb01087f33e5'),
+    ('hon.school_number_transfer_json(hon.school_number_transfers)',false,false,'ec4f043d7162d9786e90917ac80bafbec15c595a2ded63bbca17429f6bfce9b4')
+  ) e(signature,runtime_allowed,definer,body_hash) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure AND p.prosecdef=f.definer
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)
+        AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash)
+      OR has_function_privilege('hon_runtime',f.signature::regprocedure,'EXECUTE') IS DISTINCT FROM f.runtime_allowed
+      OR EXISTS(SELECT 1 FROM pg_roles r WHERE r.rolname IN ('anon','authenticated','service_role')
+        AND has_function_privilege(r.oid,f.signature::regprocedure,'EXECUTE')) THEN
       RAISE EXCEPTION 'Unsafe school number transfer function: %',f.signature; END IF;
   END LOOP;
-  IF has_function_privilege('hon_runtime','hon.school_number_transfer_json(hon.school_number_transfers)','EXECUTE') THEN
-    RAISE EXCEPTION 'School number transfer helper runnable by runtime'; END IF;
 END $$;
 -- End school number transfers exact verification.
