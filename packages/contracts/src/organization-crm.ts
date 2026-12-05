@@ -5,34 +5,49 @@
  * The first item kind is PROGRAM. The database checks every rule again; these validators keep the web and the API on one shape.
  */
 import { PROGRAM_AGE_MONTHS_MAX, PROGRAM_DESCRIPTION_MAX_LENGTH, PROGRAM_NAME_MAX_LENGTH } from './program-management.js';
+import { MEMBERSHIP_PLAN_CHANGE_CONFIRMATION } from './school-membership-plans.js';
+import { validateCreateMembershipPlanWithOptionsInput, type MembershipPaymentOption, type MembershipPaymentOptionInput } from './school-membership-plan-setup.js';
 
 export const ORGANIZATION_CRM_COMMAND = 'organization-crm.item';
 export const ORGANIZATION_PROGRAM_TAKE_UPDATE_COMMAND = 'organization-crm.program.take-update';
+export const ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND = 'organization-crm.membership-plan.take-update';
 export const ORGANIZATION_CRM_MAX_LOCATIONS = 200;
 export const ORGANIZATION_CRM_MODES = ['LOCKED', 'STARTING_POINT'] as const;
 export type OrganizationCrmMode = (typeof ORGANIZATION_CRM_MODES)[number];
-export type OrganizationCrmKind = 'PROGRAM';
+export const ORGANIZATION_CRM_KINDS = ['PROGRAM', 'MEMBERSHIP_PLAN'] as const;
+export type OrganizationCrmKind = (typeof ORGANIZATION_CRM_KINDS)[number];
 export type OrganizationDeliveryState = 'CURRENT' | 'NEWER_VERSION_WAITING' | 'CHANGED_LOCALLY' | 'DETACHED';
 export type OrganizationDeliveryResult = 'CREATED' | 'LINKED' | 'UPDATED' | 'CURRENT' | 'NEWER_VERSION_WAITING' | 'SKIPPED';
 
 export interface OrganizationProgramContent {
   name: string; description: string | null; minimumAgeMonths: number | null; maximumAgeMonths: number | null;
 }
+/** 0747: a membership plan (0175 terms + 0642 payment options) sent to locations. programItemId names a group PROGRAM item. */
+export interface OrganizationMembershipPlanContentInput {
+  planCode: string; displayName: string; description?: string | null; programItemId?: string | null; availability: 'AVAILABLE' | 'UNAVAILABLE';
+  currency: string; classesPerWeek?: number | null; features?: string[]; paymentOptions: MembershipPaymentOptionInput[];
+}
+export interface OrganizationMembershipPlanContent {
+  planCode: string; displayName: string; description: string | null; programItemId: string | null; availability: 'AVAILABLE' | 'UNAVAILABLE';
+  currency: string; classesPerWeek: number | null; features: string[]; paymentOptions: MembershipPaymentOption[];
+}
 export interface OrganizationCrmLocation { schoolId: string; name: string; timezone: string }
 export interface OrganizationCrmDelivery {
-  schoolId: string; programId: string; deliveredVersion: number; localChanged: boolean; status: 'ACTIVE' | 'DETACHED';
+  schoolId: string; programId: string | null; membershipPlanId: string | null; deliveredVersion: number; localChanged: boolean; status: 'ACTIVE' | 'DETACHED';
   state: OrganizationDeliveryState;
 }
-export interface OrganizationCrmItem {
-  itemId: string; kind: OrganizationCrmKind; mode: OrganizationCrmMode; status: 'ACTIVE' | 'STOPPED'; name: string;
-  contentVersion: number; revision: number; sendToNewLocations: boolean; content: OrganizationProgramContent;
-  deliveries: OrganizationCrmDelivery[];
+interface OrganizationCrmItemBase {
+  itemId: string; mode: OrganizationCrmMode; status: 'ACTIVE' | 'STOPPED'; name: string;
+  contentVersion: number; revision: number; sendToNewLocations: boolean; deliveries: OrganizationCrmDelivery[];
 }
+export interface OrganizationCrmProgramItem extends OrganizationCrmItemBase { kind: 'PROGRAM'; content: OrganizationProgramContent }
+export interface OrganizationCrmPlanItem extends OrganizationCrmItemBase { kind: 'MEMBERSHIP_PLAN'; content: OrganizationMembershipPlanContent }
+export type OrganizationCrmItem = OrganizationCrmProgramItem | OrganizationCrmPlanItem;
 export interface OrganizationCrm {
   organizationId: string; organizationName: string; locations: OrganizationCrmLocation[]; items: OrganizationCrmItem[];
 }
 export interface OrganizationLocationResult {
-  schoolId: string; result: OrganizationDeliveryResult; programId?: string; reason?: string;
+  schoolId: string; result: OrganizationDeliveryResult; programId?: string; membershipPlanId?: string; reason?: string;
 }
 export interface OrganizationCrmCommandResult {
   operation: OrganizationCrmCommand['operation']; item: OrganizationCrmItem; locations: OrganizationLocationResult[]; replayed: boolean;
@@ -40,7 +55,8 @@ export interface OrganizationCrmCommandResult {
 export type OrganizationSchoolTargets = 'ALL' | string[];
 export type OrganizationCrmCommand =
   | { operation: 'CREATE'; kind: 'PROGRAM'; mode: OrganizationCrmMode; sendToNewLocations: boolean; content: OrganizationProgramContent; schoolIds: OrganizationSchoolTargets }
-  | { operation: 'UPDATE'; itemId: string; expectedRevision: number; content: OrganizationProgramContent }
+  | { operation: 'CREATE'; kind: 'MEMBERSHIP_PLAN'; mode: OrganizationCrmMode; sendToNewLocations: boolean; content: OrganizationMembershipPlanContentInput; schoolIds: OrganizationSchoolTargets }
+  | { operation: 'UPDATE'; itemId: string; expectedRevision: number; content: OrganizationProgramContent | OrganizationMembershipPlanContentInput }
   | { operation: 'SEND'; itemId: string; expectedRevision: number; schoolIds: OrganizationSchoolTargets }
   | { operation: 'STOP'; itemId: string; expectedRevision: number };
 /** School CRM: a program at this location that came from the organization. */
@@ -49,6 +65,12 @@ export interface SchoolOrganizationProgram {
   localChanged: boolean; newerVersion: boolean;
 }
 export interface SchoolOrganizationPrograms { programs: SchoolOrganizationProgram[] }
+/** School CRM: a membership plan at this location that came from the organization. */
+export interface SchoolOrganizationMembershipPlan {
+  planId: string; itemId: string; mode: OrganizationCrmMode; deliveredVersion: number; latestVersion: number;
+  localChanged: boolean; newerVersion: boolean;
+}
+export interface SchoolOrganizationMembershipPlans { plans: SchoolOrganizationMembershipPlan[] }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // eslint-disable-next-line no-control-regex
@@ -91,6 +113,21 @@ export function validateOrganizationProgramContent(value: unknown): Organization
   if (minimumAgeMonths !== null && maximumAgeMonths !== null && maximumAgeMonths < minimumAgeMonths) invalid();
   return { name, description, minimumAgeMonths, maximumAgeMonths };
 }
+/** Same rules as a School CRM plan with payment options (0642); programItemId instead of programId. */
+export function validateOrganizationMembershipPlanContent(value: unknown): OrganizationMembershipPlanContentInput {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) invalid();
+  const { programItemId, ...rest } = value as Record<string, unknown>;
+  if (Object.hasOwn(rest, 'programId') || Object.hasOwn(rest, 'confirmation')) invalid();
+  const program = programItemId === undefined || programItemId === null ? null : uuid(programItemId);
+  const v = validateCreateMembershipPlanWithOptionsInput({ ...rest, confirmation: MEMBERSHIP_PLAN_CHANGE_CONFIRMATION });
+  const out: OrganizationMembershipPlanContentInput = { planCode: v.planCode, displayName: v.displayName, availability: v.availability, currency: v.currency,
+    paymentOptions: v.paymentOptions, programItemId: program };
+  if (v.description !== undefined) out.description = v.description;
+  if (v.classesPerWeek !== undefined) out.classesPerWeek = v.classesPerWeek;
+  if (v.features !== undefined) out.features = v.features;
+  return out;
+}
+const isPlanContent = (value: unknown) => !!value && typeof value === 'object' && Object.hasOwn(value as object, 'planCode');
 function targets(value: unknown): OrganizationSchoolTargets {
   if (value === 'ALL') return 'ALL';
   if (!Array.isArray(value) || value.length > ORGANIZATION_CRM_MAX_LOCATIONS) invalid();
@@ -103,13 +140,16 @@ export function validateOrganizationCrmCommand(value: unknown): OrganizationCrmC
   const op = (value as Record<string, unknown>).operation;
   if (op === 'CREATE') {
     const r = exact(value, ['operation', 'kind', 'mode', 'sendToNewLocations', 'content', 'schoolIds']);
-    if (r.kind !== 'PROGRAM' || !ORGANIZATION_CRM_MODES.includes(r.mode as OrganizationCrmMode) || typeof r.sendToNewLocations !== 'boolean') invalid();
-    return { operation: 'CREATE', kind: 'PROGRAM', mode: r.mode as OrganizationCrmMode, sendToNewLocations: r.sendToNewLocations,
-      content: validateOrganizationProgramContent(r.content), schoolIds: targets(r.schoolIds) };
+    if (!ORGANIZATION_CRM_KINDS.includes(r.kind as OrganizationCrmKind) || !ORGANIZATION_CRM_MODES.includes(r.mode as OrganizationCrmMode)
+      || typeof r.sendToNewLocations !== 'boolean') invalid();
+    const common = { operation: 'CREATE' as const, mode: r.mode as OrganizationCrmMode, sendToNewLocations: r.sendToNewLocations, schoolIds: targets(r.schoolIds) };
+    return r.kind === 'MEMBERSHIP_PLAN' ? { ...common, kind: 'MEMBERSHIP_PLAN', content: validateOrganizationMembershipPlanContent(r.content) }
+      : { ...common, kind: 'PROGRAM', content: validateOrganizationProgramContent(r.content) };
   }
   if (op === 'UPDATE') {
     const r = exact(value, ['operation', 'itemId', 'expectedRevision', 'content']);
-    return { operation: 'UPDATE', itemId: uuid(r.itemId), expectedRevision: positive(r.expectedRevision), content: validateOrganizationProgramContent(r.content) };
+    return { operation: 'UPDATE', itemId: uuid(r.itemId), expectedRevision: positive(r.expectedRevision),
+      content: isPlanContent(r.content) ? validateOrganizationMembershipPlanContent(r.content) : validateOrganizationProgramContent(r.content) };
   }
   if (op === 'SEND') {
     const r = exact(value, ['operation', 'itemId', 'expectedRevision', 'schoolIds']);
@@ -131,20 +171,43 @@ function text(value: unknown, max = 500): string {
 function content(value: unknown): OrganizationProgramContent {
   try { return validateOrganizationProgramContent(value); } catch { return unverified(); }
 }
+const PLAN_CONTENT_KEYS = ['planCode', 'displayName', 'description', 'programItemId', 'availability', 'currency', 'classesPerWeek', 'features', 'paymentOptions'];
+const OPTION_KEYS = ['optionNo', 'label', 'priceMinor', 'billingFrequency', 'payments', 'termMonths', 'downPaymentMinor', 'checkoutEnabled'];
+function planContent(value: unknown): OrganizationMembershipPlanContent {
+  const r = exact(value, PLAN_CONTENT_KEYS, unverified);
+  if (!Array.isArray(r.paymentOptions) || !Array.isArray(r.features)) unverified();
+  const options = r.paymentOptions.map((o: unknown, i: number) => {
+    const x = exact(o, OPTION_KEYS, unverified);
+    if (x.optionNo !== i + 1) unverified();
+    return x;
+  });
+  try {
+    const input = { ...r, paymentOptions: options.map(({ optionNo: _o, ...rest }) => { void _o; return rest; }) };
+    const v = validateOrganizationMembershipPlanContent(input);
+    return { planCode: v.planCode, displayName: v.displayName, description: (r.description as string | null), programItemId: v.programItemId ?? null,
+      availability: v.availability, currency: v.currency, classesPerWeek: (r.classesPerWeek as number | null), features: v.features ?? [],
+      paymentOptions: options.map((x) => ({ optionNo: x.optionNo as number, label: x.label as string, priceMinor: x.priceMinor as number,
+        billingFrequency: x.billingFrequency as MembershipPaymentOption['billingFrequency'], payments: x.payments as number | null,
+        termMonths: x.termMonths as number | null, downPaymentMinor: x.downPaymentMinor as number | null, checkoutEnabled: x.checkoutEnabled as boolean })) };
+  } catch { return unverified(); }
+}
 const STATES: readonly OrganizationDeliveryState[] = ['CURRENT', 'NEWER_VERSION_WAITING', 'CHANGED_LOCALLY', 'DETACHED'];
 function delivery(value: unknown): OrganizationCrmDelivery {
-  const r = exact(value, ['schoolId', 'programId', 'deliveredVersion', 'localChanged', 'status', 'state'], unverified);
+  const r = exact(value, ['schoolId', 'programId', 'membershipPlanId', 'deliveredVersion', 'localChanged', 'status', 'state'], unverified);
+  if ((r.programId === null) === (r.membershipPlanId === null)) unverified();
   if (typeof r.localChanged !== 'boolean' || (r.status !== 'ACTIVE' && r.status !== 'DETACHED') || !STATES.includes(r.state as OrganizationDeliveryState)) unverified();
-  return { schoolId: uuid(r.schoolId, unverified), programId: uuid(r.programId, unverified), deliveredVersion: positive(r.deliveredVersion, unverified),
+  return { schoolId: uuid(r.schoolId, unverified), programId: r.programId === null ? null : uuid(r.programId, unverified),
+    membershipPlanId: r.membershipPlanId === null ? null : uuid(r.membershipPlanId, unverified), deliveredVersion: positive(r.deliveredVersion, unverified),
     localChanged: r.localChanged, status: r.status, state: r.state as OrganizationDeliveryState };
 }
 function item(value: unknown): OrganizationCrmItem {
   const r = exact(value, ['itemId', 'kind', 'mode', 'status', 'name', 'contentVersion', 'revision', 'sendToNewLocations', 'content', 'deliveries'], unverified);
-  if (r.kind !== 'PROGRAM' || !ORGANIZATION_CRM_MODES.includes(r.mode as OrganizationCrmMode) || (r.status !== 'ACTIVE' && r.status !== 'STOPPED')
+  if (!ORGANIZATION_CRM_KINDS.includes(r.kind as OrganizationCrmKind) || !ORGANIZATION_CRM_MODES.includes(r.mode as OrganizationCrmMode) || (r.status !== 'ACTIVE' && r.status !== 'STOPPED')
     || typeof r.sendToNewLocations !== 'boolean' || !Array.isArray(r.deliveries)) unverified();
-  return { itemId: uuid(r.itemId, unverified), kind: 'PROGRAM', mode: r.mode as OrganizationCrmMode, status: r.status, name: text(r.name, PROGRAM_NAME_MAX_LENGTH),
+  const base = { itemId: uuid(r.itemId, unverified), mode: r.mode as OrganizationCrmMode, status: r.status as 'ACTIVE' | 'STOPPED', name: text(r.name, PROGRAM_NAME_MAX_LENGTH),
     contentVersion: positive(r.contentVersion, unverified), revision: positive(r.revision, unverified), sendToNewLocations: r.sendToNewLocations,
-    content: content(r.content), deliveries: r.deliveries.map(delivery) };
+    deliveries: r.deliveries.map(delivery) };
+  return r.kind === 'MEMBERSHIP_PLAN' ? { ...base, kind: 'MEMBERSHIP_PLAN', content: planContent(r.content) } : { ...base, kind: 'PROGRAM', content: content(r.content) };
 }
 export function verifyOrganizationCrm(value: unknown, organizationId: string): OrganizationCrm {
   const r = exact(value, ['organizationId', 'organizationName', 'locations', 'items'], unverified);
@@ -159,9 +222,10 @@ const RESULTS: readonly OrganizationDeliveryResult[] = ['CREATED', 'LINKED', 'UP
 function locationResult(value: unknown): OrganizationLocationResult {
   if (!value || typeof value !== 'object' || Array.isArray(value)) unverified();
   const r = value as Record<string, unknown>;
-  if (!RESULTS.includes(r.result as OrganizationDeliveryResult) || Object.keys(r).some((k) => !['schoolId', 'result', 'programId', 'reason'].includes(k))) unverified();
+  if (!RESULTS.includes(r.result as OrganizationDeliveryResult) || Object.keys(r).some((k) => !['schoolId', 'result', 'programId', 'membershipPlanId', 'reason'].includes(k))) unverified();
   const out: OrganizationLocationResult = { schoolId: uuid(r.schoolId, unverified), result: r.result as OrganizationDeliveryResult };
   if (r.programId !== undefined) out.programId = uuid(r.programId, unverified);
+  if (r.membershipPlanId !== undefined) out.membershipPlanId = uuid(r.membershipPlanId, unverified);
   if (r.reason !== undefined) out.reason = text(r.reason, 80);
   return out;
 }
@@ -177,6 +241,17 @@ export function verifySchoolOrganizationPrograms(value: unknown): SchoolOrganiza
     const x = exact(p, ['programId', 'itemId', 'mode', 'deliveredVersion', 'latestVersion', 'localChanged', 'newerVersion'], unverified);
     if (!ORGANIZATION_CRM_MODES.includes(x.mode as OrganizationCrmMode) || typeof x.localChanged !== 'boolean' || typeof x.newerVersion !== 'boolean') unverified();
     return { programId: uuid(x.programId, unverified), itemId: uuid(x.itemId, unverified), mode: x.mode as OrganizationCrmMode,
+      deliveredVersion: positive(x.deliveredVersion, unverified), latestVersion: positive(x.latestVersion, unverified),
+      localChanged: x.localChanged, newerVersion: x.newerVersion };
+  }) };
+}
+export function verifySchoolOrganizationMembershipPlans(value: unknown): SchoolOrganizationMembershipPlans {
+  const r = exact(value, ['plans'], unverified);
+  if (!Array.isArray(r.plans)) unverified();
+  return { plans: r.plans.map((p: unknown) => {
+    const x = exact(p, ['planId', 'itemId', 'mode', 'deliveredVersion', 'latestVersion', 'localChanged', 'newerVersion'], unverified);
+    if (!ORGANIZATION_CRM_MODES.includes(x.mode as OrganizationCrmMode) || typeof x.localChanged !== 'boolean' || typeof x.newerVersion !== 'boolean') unverified();
+    return { planId: uuid(x.planId, unverified), itemId: uuid(x.itemId, unverified), mode: x.mode as OrganizationCrmMode,
       deliveredVersion: positive(x.deliveredVersion, unverified), latestVersion: positive(x.latestVersion, unverified),
       localChanged: x.localChanged, newerVersion: x.newerVersion };
   }) };

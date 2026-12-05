@@ -1,6 +1,7 @@
 import {
-  ORGANIZATION_CRM_COMMAND, validateOrganizationCrmCommand, verifyOrganizationCrm, verifyOrganizationCrmCommandResult,
-  type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmCommandResult,
+  ORGANIZATION_CRM_COMMAND, ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND, validateOrganizationCrmCommand, verifyOrganizationCrm, verifyOrganizationCrmCommandResult,
+  verifyOrganizationLocationResult, verifySchoolOrganizationMembershipPlans,
+  type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmCommandResult, type OrganizationLocationResult, type SchoolOrganizationMembershipPlans,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
@@ -36,13 +37,13 @@ const codeOf = (v: unknown): string | null => {
   return typeof o.code === 'string' ? o.code : typeof inner === 'string' ? inner : null;
 };
 
-async function exchange<T>(path: string, verify: (v: unknown) => T, signal: AbortSignal, owned: Owned, command?: Readonly<{ body: unknown; key: string }>): Promise<T> {
+async function exchange<T>(path: string, verify: (v: unknown) => T, signal: AbortSignal, owned: Owned, command?: Readonly<{ body: unknown; key: string; name?: string }>): Promise<T> {
   if (command && !UUID.test(command.key)) throw new OrganizationCrmError('INVALID');
   let r: Response;
   try {
     r = await fetch(path, { method: command ? 'POST' : 'GET', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error',
       referrerPolicy: 'no-referrer', signal,
-      headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': ORGANIZATION_CRM_COMMAND, 'Idempotency-Key': command.key } : {}) },
+      headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': command.name ?? ORGANIZATION_CRM_COMMAND, 'Idempotency-Key': command.key } : {}) },
       ...(command ? { body: JSON.stringify(command.body) } : {}) });
   } catch (error) { if (signal.aborted) throw error; throw new OrganizationCrmError('UNKNOWN'); }
   signal.throwIfAborted();
@@ -74,5 +75,17 @@ export const organizationCrmApi: OrganizationCrmApi = {
       try { body = validateOrganizationCrmCommand(input); } catch { throw new OrganizationCrmError('INVALID'); }
       return exchange(`${base(scope)}/items`, (v) => verifyOrganizationCrmCommandResult(v, body.operation), signal, owned, { body, key });
     });
+  },
+};
+
+/** School CRM (0747): which membership plans here came from the organization, and taking a newer Starting point version. */
+const plansBase = (scope: OrganizationCrmScope) => `/api/v1/organizations/${id(scope.organizationId)}/schools/${id(scope.schoolId)}/billing/membership-plans`;
+export const schoolOrganizationPlansApi = {
+  read(scope: OrganizationCrmScope, signal: AbortSignal, owned: Owned): Promise<SchoolOrganizationMembershipPlans> {
+    return Promise.resolve().then(() => exchange(`${plansBase(scope)}/organization`, verifySchoolOrganizationMembershipPlans, signal, owned));
+  },
+  takeUpdate(scope: OrganizationCrmScope, planId: string, key: string, signal: AbortSignal, owned: Owned): Promise<OrganizationLocationResult> {
+    return Promise.resolve().then(() => exchange(`${plansBase(scope)}/${id(planId)}/take-organization-update`, verifyOrganizationLocationResult, signal, owned,
+      { body: {}, key, name: ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND }));
   },
 };

@@ -6534,3 +6534,20 @@ DO $$ DECLARE t text; r text; f text; BEGIN
       hon.read_school_organization_programs(text), hon.take_organization_program_update(text,uuid,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0747 Organization CRM membership plans: two more runtime entry points (the School CRM read of plans the organization sent and
+-- taking a newer version); the plan helpers, the plan-version guard and the kind dispatcher stay private.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.read_school_organization_membership_plans(text)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0747 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.organization_crm_plan_manager(text)','hon.organization_crm_plan_content(jsonb)',
+    'hon.organization_crm_publish_plan_version(uuid,uuid,jsonb,uuid,uuid,integer,uuid,uuid)',
+    'hon.organization_crm_deliver_membership_plan(uuid,uuid,uuid,uuid,uuid,boolean)','hon.organization_crm_deliver(uuid,uuid,uuid,uuid,uuid,boolean)',
+    'hon.guard_organization_crm_membership_plan()','hon.read_school_organization_membership_plans(text)',
+    'hon.take_organization_membership_plan_update(text,uuid,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_organization_membership_plans(text), hon.take_organization_membership_plan_update(text,uuid,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;

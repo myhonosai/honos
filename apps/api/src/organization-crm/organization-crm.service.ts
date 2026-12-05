@@ -4,8 +4,9 @@ import {
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import {
-  verifyOrganizationCrm, verifyOrganizationCrmCommandResult, verifyOrganizationLocationResult, verifySchoolOrganizationPrograms,
-  type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmCommandResult, type OrganizationLocationResult, type SchoolOrganizationPrograms,
+  verifyOrganizationCrm, verifyOrganizationCrmCommandResult, verifyOrganizationLocationResult, verifySchoolOrganizationMembershipPlans, verifySchoolOrganizationPrograms,
+  type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmCommandResult, type OrganizationLocationResult, type SchoolOrganizationMembershipPlans,
+  type SchoolOrganizationPrograms,
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 
@@ -25,6 +26,7 @@ const CODES: Record<string, (code: string) => HttpException> = {
   ORGANIZATION_CRM_NO_CHANGE: code => new ConflictException({ code }),
   ORGANIZATION_CRM_LOCATION_NOT_FOUND: code => new BadRequestException({ code }),
   ORGANIZATION_CRM_ITEM_NOT_FOUND: code => new NotFoundException({ code }),
+  ORGANIZATION_CRM_PLAN_UNAVAILABLE: code => new ConflictException({ code }),
 };
 
 /** Map a database refusal to an HTTP answer without leaking anything else. */
@@ -74,6 +76,21 @@ export class OrganizationCrmService {
         [context.externalSubject, programId, context.requestId, context.correlationId])).rows[0]?.data));
   }
 
+  schoolPlans(context: OrganizationCrmContext, inside?: PoolClient): Promise<SchoolOrganizationMembershipPlans> {
+    const work = async (client: PoolClient) => {
+      await client.query(HUMAN_SETTINGS, [context.externalSubject]);
+      return verifySchoolOrganizationMembershipPlans((await client.query<{ data: unknown }>('SELECT hon.read_school_organization_membership_plans($1) AS data',
+        [context.externalSubject])).rows[0]?.data);
+    };
+    return inside ? work(inside) : this.run(context, true, work);
+  }
+
+  takePlanUpdate(context: OrganizationCrmContext, planId: string): Promise<OrganizationLocationResult> {
+    return this.run(context, false, async client => verifyOrganizationLocationResult(
+      (await client.query<{ data: unknown }>('SELECT hon.take_organization_membership_plan_update($1,$2,$3,$4) AS data',
+        [context.externalSubject, planId, context.requestId, context.correlationId])).rows[0]?.data));
+  }
+
   private async run<T>(context: OrganizationCrmContext, readOnly: boolean, work: (client: PoolClient) => Promise<T>): Promise<T> {
     const subject = context.externalSubject;
     if (context.principalType !== 'HUMAN_USER' || context.source !== 'HUMAN_UI' || typeof subject !== 'string' || !subject || subject.trim() !== subject || subject.length > 200) {
@@ -88,9 +105,9 @@ export class OrganizationCrmService {
 
 /** Build the context from the verified session: the school in the route must be the one the person is authorized at. */
 export async function organizationCrmContext(database: RuntimeDatabaseService, externalSubject: string | undefined, organizationId: string,
-  schoolId: string, idempotencyKey: string): Promise<OrganizationCrmContext> {
+  schoolId: string, idempotencyKey: string, permission = 'program.manage'): Promise<OrganizationCrmContext> {
   if (!externalSubject) throw new ForbiddenException('HON identity context is missing.');
-  const scope = await database.resolveAuthorizedScope(externalSubject, schoolId, 'program.manage');
+  const scope = await database.resolveAuthorizedScope(externalSubject, schoolId, permission);
   if (!scope || scope.organizationId.toLowerCase() !== organizationId.toLowerCase() || scope.schoolId.toLowerCase() !== schoolId.toLowerCase()) {
     throw new ForbiddenException({ code: 'ORGANIZATION_CRM_FORBIDDEN' });
   }

@@ -22,6 +22,8 @@ function human(context: MembershipPlanContext, command: boolean, family: Family)
 // Named outcomes the reviewing human can act on; everything else is generic and never implies success.
 const NAMED: Record<string, (code: string) => HttpException> = {
   MEMBERSHIP_PLAN_CODE_TAKEN: code => new ConflictException({ code }),
+  // 0747: a plan the organization set as Locked gets new versions only from Organization CRM.
+  ORGANIZATION_LOCKED: code => new ConflictException({ code, detail: 'Your organization manages this plan.' }),
   MEMBERSHIP_PLAN_VERSION_STALE: code => new ConflictException({ code, detail: 'A newer version of this plan was published. Reload the plan and review it again.' }),
   MEMBERSHIP_PLAN_CURRENCY_MISMATCH: code => new ConflictException({ code }),
   MEMBERSHIP_PLAN_LIMIT: code => new ConflictException({ code }),

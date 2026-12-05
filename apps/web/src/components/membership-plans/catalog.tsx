@@ -1,6 +1,7 @@
 'use client';
 import React, { useEffect, useRef, useState } from 'react';
-import type { MembershipPlanCatalog, MembershipPlanListing, MembershipPlanSetup, MembershipPlanVersionSummary } from '@hon/contracts';
+import type { MembershipPlanCatalog, MembershipPlanListing, MembershipPlanSetup, MembershipPlanVersionSummary, SchoolOrganizationMembershipPlan } from '@hon/contracts';
+import { schoolOrganizationPlansApi } from '../organization-crm/http';
 import { useLocale } from '../localization/provider';
 import { loadCurrentStaffReportingSchool } from '../current-staff-reporting-school-http';
 import { loadStaffReportingSchools, type StaffReportingSchoolChoice } from '../staff-reporting-schools-http';
@@ -17,8 +18,11 @@ export function SchoolMembershipCatalog(): React.ReactElement {
   const [catalog, setCatalog] = useState<MembershipPlanCatalog | null>(null), [setups, setSetups] = useState<Record<string, MembershipPlanSetup>>({}), [editing, setEditing] = useState<{ plan: MembershipPlanListing | null } | null>(null);
   const [receipt, setReceipt] = useState<MembershipPlanVersionSummary | null>(null), [pending, setPending] = useState<PlanRequest | null>(null);
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [error, setError] = useState('');
+  // 0747: plans this location got from its organization (Organization CRM). Without an answer every plan shows as the school's own;
+  // the server still refuses a new version of a Locked plan.
+  const [fromOrg, setFromOrg] = useState<ReadonlyMap<string, SchoolOrganizationMembershipPlan>>(new Map());
   const active = useRef(false), epoch = useRef(0), abort = useRef<AbortController | null>(null), feedback = useRef<HTMLParagraphElement | null>(null);
-  function clear(): void { epoch.current++; abort.current?.abort(); active.current = false; setBusy(false); setScope(null); setChoices([]); setChoice(''); setCatalog(null); setSetups({}); setEditing(null); setReceipt(null); setPending(null); setMessage(''); setError(''); }
+  function clear(): void { epoch.current++; abort.current?.abort(); active.current = false; setBusy(false); setScope(null); setFromOrg(new Map()); setChoices([]); setChoice(''); setCatalog(null); setSetups({}); setEditing(null); setReceipt(null); setPending(null); setMessage(''); setError(''); }
   function denied(): void { clear(); setError('Your session or plan-management access is unavailable. Sign in again or choose an authorized school.'); }
   useEffect(() => {
     const leave = (): void => clear(), hidden = (): void => { if (document.visibilityState === 'hidden') leave(); };
@@ -51,6 +55,8 @@ export function SchoolMembershipCatalog(): React.ReactElement {
       // Only setups of the exact listed version are shown; anything else waits for a reload.
       setSetups(Object.fromEntries(options.setups.filter(x => data.plans.some(p => p.planId === x.planId && p.version === x.version)).map(x => [x.planId, x])));
       setScope(target); setCatalog(data); setMessage(data.plans.length ? 'Current published plans loaded.' : 'This school has no published membership plans yet.');
+      schoolOrganizationPlansApi.read(target, controller.signal, () => generation === epoch.current)
+        .then(o => { if (generation === epoch.current) setFromOrg(new Map(o.plans.map(x => [x.planId, x]))); }, () => { if (generation === epoch.current) setFromOrg(new Map()); });
     } catch (e) {
       if (generation !== epoch.current) return;
       if (e instanceof PlanAccessError || e instanceof StaffDashboardAccessError && [401, 403].includes(e.status)) denied();
@@ -77,6 +83,20 @@ export function SchoolMembershipCatalog(): React.ReactElement {
       }
     } finally { if (generation === epoch.current) { active.current = false; setBusy(false); } }
   }
+  async function takeUpdate(plan: MembershipPlanListing): Promise<void> {
+    if (active.current || !scope) return;
+    const generation = epoch.current, controller = new AbortController(); abort.current = controller; active.current = true;
+    setBusy(true); setError(''); setMessage('Taking your organization\u2019s newest version…');
+    try {
+      await schoolOrganizationPlansApi.takeUpdate(scope, plan.planId, crypto.randomUUID(), controller.signal, () => generation === epoch.current);
+      if (generation !== epoch.current) return;
+      setCatalog(null); setSetups({}); setFromOrg(new Map());
+      setMessage(`${plan.displayName} now has your organization\u2019s newest terms as a new version. People already on it keep theirs. Reload the catalog to see it.`);
+    } catch {
+      if (generation !== epoch.current) return;
+      setMessage(''); setError('The update could not be confirmed. Reload the catalog before trying again.');
+    } finally { if (generation === epoch.current) { active.current = false; setBusy(false); } }
+  }
   const selectedName = scope ? choices.find(c => c.schoolId === scope.schoolId)?.schoolName : null;
   return <main className={styles.page}>
     <nav aria-label="Membership navigation"><a href="/staff/crm/leads">CRM leads and enrollment</a><a href="/staff/launch">School setup</a><a href="/staff/command-center">School Command Center</a><a href="/staff/billing/membership-changes">Pause and cancel rules</a></nav>
@@ -96,16 +116,19 @@ export function SchoolMembershipCatalog(): React.ReactElement {
     {editing && scope && catalog && <MembershipPlanEditor key={`${scope.schoolId}:${editing.plan?.planId ?? 'new'}:${editing.plan?.version ?? 0}`} scope={scope} selected={editing.plan} setup={editing.plan ? setups[editing.plan.planId] ?? null : null} programs={catalog.programs} disabled={busy || pending !== null} onPublish={request => void publish(request)} onCancel={() => { setEditing(null); setError(''); }} />}
     {receipt && <section className={styles.panel} aria-labelledby="plan-receipt"><h2 id="plan-receipt">Recorded publication: {receipt.displayName}</h2><p>Historical publication receipt. Reload the catalog for the current version.</p><MembershipPlanTerms plan={receipt}/></section>}
     {catalog && <section aria-labelledby="catalog-plans"><h2 id="catalog-plans">Plans</h2>{!catalog.plans.length ? <p>No plans yet. Add the first plan for this school.</p> : <div className={styles.grid}>{catalog.plans.map(plan => {
-      const setup = setups[plan.planId];
-      return <article key={plan.planId} className={styles.card}>
+      const setup = setups[plan.planId], org = fromOrg.get(plan.planId), locked = org?.mode === 'LOCKED';
+      return <article key={plan.planId} className={styles.card} data-organization={org?.mode}>
         <p className={styles.kicker}>{plan.availability === 'AVAILABLE' ? 'OFFERED' : 'HIDDEN FROM NEW STUDENTS'}</p><h3>{plan.displayName}</h3>
+        {org && <p data-testid="plan-organization">{locked ? 'Set by your organization. Only Organization CRM can change it.' : 'From your organization. You can change it here.'}</p>}
+        {org?.newerVersion && <p>Your organization has a newer version.{' '}
+          <button type="button" disabled={busy || pending !== null || editing !== null} onClick={() => void takeUpdate(plan)}>Take update for {plan.displayName}</button></p>}
         <p>{plan.programName ?? 'No program'}{setup?.classesPerWeek ? ` · ${setup.classesPerWeek} classes a week` : ''}</p>
         {setup ? <ul className={styles.options} aria-label={`${plan.displayName} payment options`}>{setup.paymentOptions.map(o => <li key={o.optionNo}>
           <strong>{o.label ?? OPTION_FREQUENCY_LABELS[o.billingFrequency]}</strong><br/>{optionSummary(o, plan.currency, money)}{o.checkoutEnabled ? '' : ' · not on checkout pages'}</li>)}</ul>
           : <MembershipPlanTerms plan={plan} programName={plan.programName}/>}
         {!!setup?.features.length && <ul className={styles.features}>{setup.features.map(f => <li key={f}>{f}</li>)}</ul>}
         {plan.description && <p>{plan.description}</p>}
-        <button type="button" disabled={busy || pending !== null || editing !== null} onClick={() => { setEditing({ plan }); setReceipt(null); setMessage(''); setError(''); }}>Edit {plan.displayName}</button>
+        {!locked && <button type="button" disabled={busy || pending !== null || editing !== null} onClick={() => { setEditing({ plan }); setReceipt(null); setMessage(''); setError(''); }}>Edit {plan.displayName}</button>}
       </article>; })}</div>}</section>}
   </main>;
 }

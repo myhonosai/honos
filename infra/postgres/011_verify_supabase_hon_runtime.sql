@@ -8668,7 +8668,7 @@ BEGIN
 END $$;
 -- End HQ trial emails exact verification.
 
--- Organization CRM exact verification (0746): four private forced-RLS tables nobody but the owner can use, four runtime
+-- Organization CRM exact verification (0746, 0747 membership plans): four private forced-RLS tables nobody but the owner can use, four runtime
 -- entry points and private helpers pinned by body, the program guard and new-location triggers in place, and the program
 -- sync number not writable by the runtime.
 DO $$ DECLARE f record; tb text; BEGIN
@@ -8678,14 +8678,22 @@ DO $$ DECLARE f record; tb text; BEGIN
     ('hon.require_organization_crm_actor(text)','b8a84919883d26eabf41b0127de89d4e','s',true,false),
     ('hon.organization_crm_program_manager(text)','acab3f9aac072fbfed5f12da752a46df','s',true,false),
     ('hon.organization_crm_program_content(jsonb)','d0dd9ad8e702ba1aea929eff456fdc97','i',false,false),
-    ('hon.organization_crm_deliver_program(uuid,uuid,uuid,uuid,uuid,boolean)','c9133b84ecca4418b36d72e3c5d3f55d','v',true,false),
-    ('hon.organization_crm_item_json(uuid)','38e52a4495a06ca3a529089de333831d','s',true,false),
+    ('hon.organization_crm_deliver_program(uuid,uuid,uuid,uuid,uuid,boolean)','acf32fef94ea7b39892595d4adb57937','v',true,false),
+    ('hon.organization_crm_item_json(uuid)','9f33efa6c4e42cb741d2fd84f6caf790','s',true,false),
     ('hon.guard_organization_crm_program()','00f01c7aa92d3da77a3a16c0f4f5baf2','v',true,false),
-    ('hon.organization_crm_new_location()','d129bc59f91fa7358134e72e4da3dfb9','v',true,false),
+    ('hon.organization_crm_new_location()','94f03e68c3b981880eb47bc4836a54ce','v',true,false),
     ('hon.read_organization_crm(text)','34eaa133ba048d96b2e3dcf8f3f1c76a','s',true,true),
-    ('hon.manage_organization_crm_item(text,jsonb,uuid,uuid,uuid)','e70e6e36516f7bc1382f88d460272cef','v',true,true),
-    ('hon.read_school_organization_programs(text)','48f654663cf92d57060529b696f818b1','s',true,true),
-    ('hon.take_organization_program_update(text,uuid,uuid,uuid)','be982cd080de2c058e618aeb00fc6c93','v',true,true)) x(f,t,c,d,r) LOOP
+    ('hon.manage_organization_crm_item(text,jsonb,uuid,uuid,uuid)','b9253a723c327f1cf0b2fb89a5b04d81','v',true,true),
+    ('hon.read_school_organization_programs(text)','7c4ccd8a9f7baa6d018810e512abcc85','s',true,true),
+    ('hon.take_organization_program_update(text,uuid,uuid,uuid)','be982cd080de2c058e618aeb00fc6c93','v',true,true),
+    ('hon.organization_crm_plan_manager(text)','ad6a048cad7b5f447c7a5bf85af669b2','s',true,false),
+    ('hon.organization_crm_plan_content(jsonb)','57ccd8e7961a7192ca0196322ba3a315','v',true,false),
+    ('hon.organization_crm_publish_plan_version(uuid,uuid,jsonb,uuid,uuid,integer,uuid,uuid)','db5446376e6c77532740f2c0d2e07dd6','v',true,false),
+    ('hon.organization_crm_deliver_membership_plan(uuid,uuid,uuid,uuid,uuid,boolean)','866ab28d397bc149d5f6e8a52f202792','v',true,false),
+    ('hon.organization_crm_deliver(uuid,uuid,uuid,uuid,uuid,boolean)','2b5e60f7ab2ba811b80c4a944752472b','v',true,false),
+    ('hon.guard_organization_crm_membership_plan()','e0c866c3a8358a0bb048ce78844dfcc9','v',true,false),
+    ('hon.read_school_organization_membership_plans(text)','30f7364ed0223b477502efdb64e89409','s',true,true),
+    ('hon.take_organization_membership_plan_update(text,uuid,uuid,uuid)','19ba4a681fcddc5179d96d554f539725','v',true,true)) x(f,t,c,d,r) LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.f::regprocedure AND md5(p.prosrc)=f.t
         AND p.provolatile=f.c AND p.prosecdef=f.d AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
       OR has_function_privilege('hon_runtime',f.f::regprocedure,'EXECUTE')<>f.r
@@ -8696,7 +8704,9 @@ DO $$ DECLARE f record; tb text; BEGIN
   IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('guard_organization_crm_history','organization_crm_human',
       'require_organization_crm_actor','organization_crm_program_manager','organization_crm_program_content','organization_crm_deliver_program',
       'organization_crm_item_json','guard_organization_crm_program','organization_crm_new_location','read_organization_crm',
-      'manage_organization_crm_item','read_school_organization_programs','take_organization_program_update'))<>13 THEN
+      'manage_organization_crm_item','read_school_organization_programs','take_organization_program_update','organization_crm_plan_manager',
+      'organization_crm_plan_content','organization_crm_publish_plan_version','organization_crm_deliver_membership_plan','organization_crm_deliver',
+      'guard_organization_crm_membership_plan','read_school_organization_membership_plans','take_organization_membership_plan_update'))<>21 THEN
     RAISE EXCEPTION 'Unexpected Organization CRM overload'; END IF;
   FOREACH tb IN ARRAY ARRAY['organization_crm_items','organization_crm_item_versions','organization_crm_deliveries','organization_crm_requests'] LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=('hon.'||tb)::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
@@ -8710,7 +8720,10 @@ DO $$ DECLARE f record; tb text; BEGIN
       AND tgfoid='hon.guard_organization_crm_program()'::regprocedure AND tgenabled='O')
     OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.schools'::regclass AND tgname='organization_crm_new_location'
       AND tgfoid='hon.organization_crm_new_location()'::regprocedure AND tgenabled='O')
-    OR has_column_privilege('hon_runtime','hon.programs','organization_sync_seq','UPDATE') THEN
+    OR has_column_privilege('hon_runtime','hon.programs','organization_sync_seq','UPDATE')
+    OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.membership_plan_versions'::regclass AND tgname='organization_crm_membership_plan'
+      AND tgfoid='hon.guard_organization_crm_membership_plan()'::regprocedure AND tgenabled='O')
+    OR has_column_privilege('hon_runtime','hon.membership_plan_versions','organization_item_version','INSERT,UPDATE') THEN
     RAISE EXCEPTION 'Organization CRM triggers or program sync column posture drift'; END IF;
 END $$;
 -- End Organization CRM exact verification.
