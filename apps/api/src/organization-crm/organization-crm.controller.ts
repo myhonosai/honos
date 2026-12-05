@@ -1,5 +1,5 @@
 import { BadRequestException, Body, ConflictException, Controller, Get, Header, Headers, HttpCode, HttpStatus, Injectable, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
-import { ORGANIZATION_AGREEMENT_TAKE_UPDATE_COMMAND, ORGANIZATION_CRM_COMMAND, ORGANIZATION_RANK_CHART_TAKE_UPDATE_COMMAND, ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND, ORGANIZATION_PROGRAM_TAKE_UPDATE_COMMAND, validateOrganizationCrmCommand } from '@hon/contracts';
+import { ORGANIZATION_AGREEMENT_TAKE_UPDATE_COMMAND, ORGANIZATION_CRM_COMMAND, ORGANIZATION_CRM_STAFF_COMMAND, validateOrganizationCrmStaffCommand, ORGANIZATION_RANK_CHART_TAKE_UPDATE_COMMAND, ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND, ORGANIZATION_PROGRAM_TAKE_UPDATE_COMMAND, validateOrganizationCrmCommand } from '@hon/contracts';
 import { HonIdentityGuard } from '../foundation/hon-identity.guard.js';
 import type { HonRequest } from '../foundation/hon-identity.service.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
@@ -21,6 +21,9 @@ function noSelectors(request: HonRequest): void {
 }
 @Injectable() export class OrganizationCrmCommandHumanUiGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = ORGANIZATION_CRM_COMMAND;
+}
+@Injectable() export class OrganizationCrmStaffHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = ORGANIZATION_CRM_STAFF_COMMAND;
 }
 @Injectable() export class OrganizationProgramTakeUpdateHumanUiGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = ORGANIZATION_PROGRAM_TAKE_UPDATE_COMMAND;
@@ -64,6 +67,30 @@ export class OrganizationCrmController {
     try { input = validateOrganizationCrmCommand(body); } catch { throw new BadRequestException({ code: 'INVALID_ORGANIZATION_CRM_INPUT' }); }
     const context = await organizationCrmContext(this.database, request.honIdentity?.externalSubject, organizationId, schoolId, idempotencyKey);
     const result = await this.crm.command(context, input);
+    return { data: result, meta: { requestId: context.requestId, correlationId: context.correlationId, replayed: result.replayed } };
+  }
+
+  /** Group staff (0750): every location's staff, roles each location offers, and regions with their regional managers. */
+  @Get('staff') @UseGuards(OrganizationCrmReadHumanUiGuard)
+  @Header('Cache-Control', 'private, no-store') @Header('Referrer-Policy', 'no-referrer')
+  async staff(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Headers('idempotency-key') key: string | undefined, @Req() request: HonRequest) {
+    if (key !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
+    noSelectors(request);
+    const context = await organizationCrmContext(this.database, request.honIdentity?.externalSubject, organizationId, schoolId, '');
+    return { data: await this.crm.staff(context), meta: { requestId: context.requestId } };
+  }
+
+  @Post('staff') @HttpCode(HttpStatus.OK) @UseGuards(OrganizationCrmStaffHumanUiGuard)
+  @Header('Cache-Control', 'private, no-store')
+  async staffCommand(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Headers('idempotency-key') key: string, @Body() body: unknown, @Req() request: HonRequest) {
+    noSelectors(request);
+    const idempotencyKey = requireKey(key);
+    let input;
+    try { input = validateOrganizationCrmStaffCommand(body); } catch { throw new BadRequestException({ code: 'INVALID_ORGANIZATION_CRM_INPUT' }); }
+    const context = await organizationCrmContext(this.database, request.honIdentity?.externalSubject, organizationId, schoolId, idempotencyKey);
+    const result = await this.crm.staffCommand(context, input);
     return { data: result, meta: { requestId: context.requestId, correlationId: context.correlationId, replayed: result.replayed } };
   }
 }

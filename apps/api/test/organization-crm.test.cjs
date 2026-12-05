@@ -212,3 +212,40 @@ test('0749 School CRM belt chart routes use curriculum.manage, their own command
  }finally{process.env=saved;}
  assert.ok(SchoolOrganizationRankChartsController);
 });
+
+test('0750 group staff commands are closed shapes; staff answers are verified; one definer call each with their own command marker',async()=>{
+ const {OrganizationCrmStaffHumanUiGuard}=require('../dist/organization-crm/organization-crm.controller.js');
+ const p=randomUUID(),r=randomUUID(),g=randomUUID(),reg=randomUUID();
+ assert.deepEqual(c.validateOrganizationCrmStaffCommand({operation:'ASSIGN',principalId:p.toUpperCase(),schoolId:school,roleId:r}),{operation:'ASSIGN',principalId:p,schoolId:school,roleId:r});
+ assert.deepEqual(c.validateOrganizationCrmStaffCommand({operation:'REGION_CREATE',name:'South Bay',schoolIds:[school,school]}).schoolIds,[school]);
+ for(const bad of [{operation:'ASSIGN',principalId:p,schoolId:school},{operation:'ASSIGN',principalId:p,schoolId:school,roleId:r,extra:1},{operation:'END_GRANT',grantId:'x'},
+   {operation:'REGION_CREATE',name:' South',schoolIds:[school]},{operation:'REGION_CREATE',name:'<b>',schoolIds:[school]},{operation:'REGION_CREATE',name:'S',schoolIds:[]},
+   {operation:'REGION_UPDATE',regionId:reg,expectedVersion:0,name:'S',schoolIds:[school]},{operation:'MANAGER_ADD',regionId:reg},{operation:'GRANT_OWNER',principalId:p}])
+  assert.throws(()=>c.validateOrganizationCrmStaffCommand(bad));
+ const staff={locations:[{schoolId:school,name:'Downtown'}],people:[{principalId:p,name:'Ana',email:'ana@example.invalid',grants:[{grantId:g,schoolId:school,roleId:r,roleName:'Front desk',owner:false,regional:false}]}],
+  roles:[{schoolId:school,roleId:r,roleName:'Front desk'}],regions:[{regionId:reg,name:'South Bay',version:1,schoolIds:[school],managers:[]}]};
+ assert.equal(c.verifyOrganizationCrmStaff(staff).people[0].grants[0].roleName,'Front desk');
+ assert.throws(()=>c.verifyOrganizationCrmStaff({...staff,secret:1}));
+ assert.throws(()=>c.verifyOrganizationCrmStaff({...staff,people:[{...staff.people[0],grants:[{...staff.people[0].grants[0],owner:'no'}]}]}));
+ const scope={organizationId:org,schoolId:school,principalId:randomUUID()};
+ const context=await organizationCrmContext({resolveAuthorizedScope:async()=>scope},'subj',org,school,randomUUID());
+ const sql=[];const client={query:async(text,args)=>{sql.push([text,args]);
+  if(/read_organization_crm_staff/.test(text))return {rows:[{data:staff}]};
+  if(/manage_organization_crm_staff/.test(text))return {rows:[{data:{operation:'END_GRANT',entityId:g,staff,replayed:false}}]};return {rows:[]};}};
+ const service=new OrganizationCrmService({withTenantTransaction:async(ctx,work)=>work(client),withTenantReadOnlyTransaction:async(ctx,work)=>work(client)});
+ assert.equal((await service.staff(context)).regions[0].name,'South Bay');
+ assert.equal((await service.staffCommand(context,{operation:'END_GRANT',grantId:g})).entityId,g);
+ const call=sql.find(([t])=>/manage_organization_crm_staff/.test(t));assert.deepEqual(JSON.parse(call[1][1]),{operation:'END_GRANT',grantId:g});
+ await assert.rejects(service.staffCommand(context,{operation:'ASSIGN',principalId:p,schoolId:school,roleId:r}));
+ const code=(message,s)=>{try{translateOrganizationCrmError(Object.assign(new Error(message),{code:s}));}catch(e){return [e.status,e.response.code];}};
+ assert.deepEqual(code('ORGANIZATION_CRM_STAFF_EXISTS','23505'),[409,'ORGANIZATION_CRM_STAFF_EXISTS']);
+ assert.deepEqual(code('ORGANIZATION_CRM_STAFF_GONE','P0002'),[404,'ORGANIZATION_CRM_STAFF_GONE']);
+ assert.deepEqual(code('ORGANIZATION_CRM_STAFF_INVALID','22023'),[400,'ORGANIZATION_CRM_STAFF_INVALID']);
+ const saved={...process.env};process.env.HON_WEB_ORIGIN='https://hon.example';
+ try{
+  const guard=new OrganizationCrmStaffHumanUiGuard();
+  const ctx=h=>({switchToHttp:()=>({getRequest:()=>({method:'POST',...h})})});
+  assert.throws(()=>guard.canActivate(ctx({headers:{origin:'https://hon.example','content-type':'application/json','x-hon-human-command':c.ORGANIZATION_CRM_COMMAND}})));
+ }finally{process.env=saved;}
+ assert.equal(c.ORGANIZATION_CRM_STAFF_COMMAND,'organization-crm.staff');
+});

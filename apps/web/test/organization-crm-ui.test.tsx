@@ -4,8 +4,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CalendarSettings, ManagedProgram, OrganizationCrm, OrganizationCrmAgreementItem, OrganizationCrmItem, OrganizationCrmPlanItem, OrganizationCrmProgramItem, OrganizationCrmRankChartItem, SchoolOrganizationProgram } from '@hon/contracts';
 import { chartContent, chartForm, emptyBelt, moveBelt } from '../src/components/organization-crm/rank-chart';
+import { OrganizationStaffView, assignableRoles, regionCommand, regionFormFor } from '../src/components/organization-crm/staff';
+import type { OrganizationCrmStaff } from '@hon/contracts';
 import { OrganizationCrmView, editProgramForm, newProgramForm, programContent, resultLines } from '../src/components/organization-crm/organization-crm';
-import { OrganizationCrmError, organizationCrmApi, organizationCrmErrorKind, schoolOrganizationPlansApi, schoolOrganizationRankChartsApi } from '../src/components/organization-crm/http';
+import { OrganizationCrmError, organizationCrmApi, organizationCrmErrorKind, schoolOrganizationPlansApi, schoolOrganizationRankChartsApi, organizationStaffApi } from '../src/components/organization-crm/http';
 import { organizationCrmText } from '../src/components/organization-crm/copy';
 import { planContentFromRequest, planListing, planSetup } from '../src/components/organization-crm/plans';
 import { agreementContent, agreementTexts } from '../src/components/organization-crm/agreement';
@@ -311,5 +313,62 @@ describe('Organization CRM belt chart (0749)', () => {
     await expect(schoolOrganizationRankChartsApi.takeUpdate(scope, curriculumId, id(99), signal(), () => true)).rejects.toMatchObject({ kind: 'IN_USE' });
     vi.stubGlobal('fetch', vi.fn(async () => json({ data: { rankCharts: [{ curriculumId: 'nope' }] } })));
     await expect(schoolOrganizationRankChartsApi.read(scope, signal(), () => true)).rejects.toBeInstanceOf(OrganizationCrmError);
+  });
+});
+
+describe('Organization CRM staff and regions (0750)', () => {
+  const ana = id(120), owner = id(121), desk = id(122), coach = id(123), region = id(124), grant = id(125), mgr = id(126);
+  const staff = (over: Partial<OrganizationCrmStaff> = {}): OrganizationCrmStaff => ({
+    locations: [{ schoolId: down, name: 'Downtown' }, { schoolId: west, name: 'Westside' }, { schoolId: north, name: 'Northside' }],
+    people: [
+      { principalId: ana, name: 'Ana Sample', email: 'ana@example.invalid', grants: [{ grantId: grant, schoolId: down, roleId: desk, roleName: 'Front desk', owner: false, regional: false },
+        { grantId: id(127), schoolId: west, roleId: id(128), roleName: 'Regional manager', owner: false, regional: true }] },
+      { principalId: owner, name: 'Owner Sample', email: 'owner@example.invalid', grants: [{ grantId: id(129), schoolId: down, roleId: id(130), roleName: 'School Owner', owner: true, regional: false }] }],
+    roles: [{ schoolId: down, roleId: desk, roleName: 'Front desk' }, { schoolId: west, roleId: coach, roleName: 'Coach' }],
+    regions: [{ regionId: region, name: 'South Bay', version: 2, schoolIds: [down, west], managers: [{ managerId: mgr, principalId: ana }] }], ...over });
+  const render = (over: Partial<React.ComponentProps<typeof OrganizationStaffView>> = {}) =>
+    renderToStaticMarkup(<OrganizationStaffView t={t} read={{ state: 'READY', staff: staff() }} busy={false} {...over}/>);
+
+  it('lists each person with their role at each location; only ordinary roles can be ended; owners cannot be added elsewhere', () => {
+    const html = render();
+    expect(html.match(/data-testid="organization-staff-person"/g)).toHaveLength(2);
+    expect(html).toContain('Downtown: Front desk'); expect(html).toContain('Westside: ' + t('staffRegional')); expect(html).toContain('Downtown: ' + t('staffOwner'));
+    expect(html.match(new RegExp(`>${t('staffEnd')}<`, 'g'))).toHaveLength(1);
+    expect(html.match(new RegExp(`>${t('staffAddTo')}<`, 'g'))).toHaveLength(1);
+    expect(html).toContain(t('staffInviteNote').replace('>', '&gt;'));
+    expect(render({ read: { state: 'READY', staff: staff({ people: [] }) } })).toContain(t('staffNone'));
+    expect(render({ read: { state: 'UNAVAILABLE' } })).toContain(t('staffUnavailable'));
+  });
+
+  it('shows regions with their locations and managers, and the region form with location checkboxes', () => {
+    const html = render();
+    expect(html).toContain('data-testid="organization-region"'); expect(html).toContain('Downtown, Westside'); expect(html).toContain(`${t('regionEndManager')}: Ana Sample`);
+    const form = render({ initialRegion: regionFormFor(staff().regions[0]!) });
+    expect(form).toContain('data-testid="organization-region-form"'); expect(form).toContain('value="South Bay"');
+    expect(form.match(/type="checkbox" checked=""/g)).toHaveLength(2);
+    expect(render({ read: { state: 'READY', staff: staff({ regions: [] }) } })).toContain(t('regionsNone'));
+  });
+
+  it('builds region commands and offers only roles a person does not hold there', () => {
+    expect(regionCommand({ regionId: null, version: 1, name: ' Bay ', schoolIds: [west, down, west] })).toEqual({ operation: 'REGION_CREATE', name: 'Bay', schoolIds: [down, west].sort() });
+    expect(regionCommand(regionFormFor(staff().regions[0]!))).toEqual({ operation: 'REGION_UPDATE', regionId: region, expectedVersion: 2, name: 'South Bay', schoolIds: [down, west].sort() });
+    expect(regionCommand({ regionId: null, version: 1, name: '', schoolIds: [down] })).toBeNull();
+    expect(regionCommand({ regionId: null, version: 1, name: 'Bay <b>', schoolIds: [down] })).toBeNull();
+    expect(regionCommand({ regionId: null, version: 1, name: 'Bay', schoolIds: [] })).toBeNull();
+    expect(assignableRoles(staff(), ana, down)).toEqual([]);
+    expect(assignableRoles(staff(), ana, west).map((r) => r.roleId)).toEqual([coach]);
+  });
+
+  it('reads and commands through the staff route with its own command marker; a duplicate is EXISTS', async () => {
+    const calls: [string, RequestInit][] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => { calls.push([url, init]);
+      return init.method === 'POST' ? json({ data: { operation: 'END_GRANT', entityId: grant, staff: staff(), replayed: false } }) : json({ data: staff() }); }));
+    expect((await organizationStaffApi.read(scope, signal(), () => true)).regions[0]!.name).toBe('South Bay');
+    expect(calls[0]![0]).toBe(`/api/v1/organizations/${org}/schools/${down}/organization-crm/staff`);
+    await organizationStaffApi.command(scope, { operation: 'END_GRANT', grantId: grant }, id(131), signal(), () => true);
+    expect((calls[1]![1].headers as Record<string, string>)['X-HON-Human-Command']).toBe('organization-crm.staff');
+    await expect(organizationStaffApi.command(scope, { operation: 'END_GRANT', grantId: 'nope' }, id(132), signal(), () => true)).rejects.toMatchObject({ kind: 'INVALID' });
+    vi.stubGlobal('fetch', vi.fn(async () => json({ code: 'ORGANIZATION_CRM_STAFF_EXISTS' }, 409)));
+    await expect(organizationStaffApi.command(scope, { operation: 'ASSIGN', principalId: ana, schoolId: west, roleId: coach }, id(133), signal(), () => true)).rejects.toMatchObject({ kind: 'EXISTS' });
   });
 });
