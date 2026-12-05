@@ -38,6 +38,19 @@ describe('Today screen', () => {
     expect(screen.getByRole('button', { name: 'Adult BJJ, 7:00 PM – 8:00 PM, cancelled' })).toBeTruthy();
     expect(screen.queryByText('Tomorrow Class')).toBeNull();
   });
+  it('shows my hours this week: closed entries plus the open one up to now, and whether the week is approved', async () => {
+    const closed = entry({ entryId: '12121212-1212-4212-8212-121212121212', localDate: '2026-11-21', clockInAt: '2026-11-21T17:00:00.000Z', clockOutAt: '2026-11-21T19:30:00.000Z', workedMinutes: 150, version: 2 });
+    const open = entry();
+    const data = clock(open).data;
+    const week = verifyMyTimeClock({ ...data, entries: [open, closed], approval: null });
+    await app(fakeApi({ clock: async () => ({ ok: true, data: week }) }));
+    expect(await screen.findByText('This week')).toBeTruthy();
+    // 2 h 30 min closed + 1 h open (23:00 to the server's now 00:00).
+    expect(screen.getByText('3 h 30 min')).toBeTruthy();
+    expect(screen.getByText('2 h 30 min')).toBeTruthy();
+    expect(screen.getByText('working')).toBeTruthy();
+    expect(screen.getByText(/Week of Mon, Nov 16 · Not approved yet/)).toBeTruthy();
+  });
   it('clock in: one punch at version 0, then the clock is read again', async () => {
     const api = fakeApi();
     await app(api);

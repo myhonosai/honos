@@ -18,6 +18,7 @@ import { DesignSaver, type SaveState } from './saver';
 import { decodePhoto, preparePhoto } from './photos';
 import { DesignsAccessError, DesignsRefusal, DesignsUnknown, type DesignsScope } from './http';
 import { useDesignWords } from './words';
+import { CERTIFICATE_FIELDS, fieldTag, type CertificateField } from './certificate-fields';
 import { buildDesignPptx } from './pptx';
 import { CanvaPanel } from './canva';
 import type { CanvaApi } from './canva-http';
@@ -425,7 +426,7 @@ export function DesignEditor({ scope, design: initial, language, api, onBack, on
           </div>
         </div>
         <aside className={s.side}>
-          {element ? <Properties element={element} language={language} editable={editable} patch={patch} layer={layer} remove={remove} duplicate={duplicate} swatch={brand.accent} />
+          {element ? <Properties element={element} language={language} editable={editable} patch={patch} layer={layer} remove={remove} duplicate={duplicate} swatch={brand.accent} fields={initial.sizeCode === 'CERTIFICATE_LETTER'} />
             : (
               <section className={s.panel} aria-label={t('pageSettings')}>
                 <h2>{t('pageSettings')}</h2>
@@ -493,6 +494,16 @@ function DraftText({ value, disabled, onChange }: { value: string; disabled: boo
   );
 }
 
+const FIELD_KEYS: Readonly<Record<CertificateField, DesignKey>> = {
+  student_name: 'fieldStudent', rank: 'fieldRank', program: 'fieldProgram', date: 'fieldDate', school_name: 'fieldSchool', instructor: 'fieldInstructor',
+};
+/** The text with a field added at the end (after a space), or null when the field is unknown or the text would be too long. */
+export function withField(text: string, field: string): string | null {
+  if (!(CERTIFICATE_FIELDS as readonly string[]).includes(field)) return null;
+  const next = `${text}${text === '' || /\s$/.test(text) ? '' : ' '}${fieldTag(field as CertificateField)}`;
+  return next.length <= CREATIVE_DESIGN_LIMITS.text && creativeDesignTextOk(next) ? next : null;
+}
+
 /** The QR text box: typing keeps a local draft and only valid text (1-200 printable characters) reaches the design. */
 function QrDataField({ value, label, hint, disabled, onChange }: { value: string; label: string; hint: string; disabled: boolean; onChange: (value: string) => void }): React.ReactElement {
   const [draft, setDraft] = useState(value);
@@ -508,10 +519,12 @@ function QrDataField({ value, label, hint, disabled, onChange }: { value: string
 }
 
 /** The panel for the selected item: its own settings first, then place, size and layer order. */
-export function Properties({ element: e, language, editable, patch, layer, remove, duplicate, swatch = null }: {
+export function Properties({ element: e, language, editable, patch, layer, remove, duplicate, swatch = null, fields = false }: {
   element: CreativeDesignElement; language: string; editable: boolean;
   patch: (field: string, value: Partial<CreativeDesignElement>) => void; layer: (move: LayerMove) => void; remove: () => void; duplicate: () => void;
   swatch?: string | null;
+  /** Certificate designs: offer the fill-in fields (student name, rank...) that printing for a test day fills in. */
+  fields?: boolean;
 }): React.ReactElement {
   const words = useDesignWords();
   const t = (key: DesignKey) => designText(language, words[key] ?? key);
@@ -527,6 +540,18 @@ export function Properties({ element: e, language, editable, patch, layer, remov
           <label className={s.field}>{t('text')}
             <DraftText value={e.text} disabled={off} onChange={v => patch('text', { text: v })} />
           </label>
+          {fields ? (
+            <label className={s.field}>{t('insertField')}
+              <select name="insertField" value="" disabled={off} onChange={event => {
+                const next = withField(e.text, event.target.value);
+                if (next !== null) patch('text', { text: next });
+              }}>
+                <option value="">…</option>
+                {CERTIFICATE_FIELDS.map(f => <option key={f} value={f}>{t(FIELD_KEYS[f])}</option>)}
+              </select>
+              <span className={s.meta}>{t('insertFieldHint')}</span>
+            </label>
+          ) : null}
           <div className={s.pair}>
             <label className={s.field}>{t('font')}
               <select value={e.font} disabled={off} onChange={event => patch('font', { font: event.target.value as typeof e.font })}>

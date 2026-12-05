@@ -5,7 +5,7 @@
  * charges or calls an AI service.
  */
 export const CREATIVE_DESIGN_SIZE_CODES = ['FLYER_LETTER', 'FLYER_HALF', 'POSTER_11X17', 'POSTER_18X24', 'POSTCARD_4X6', 'POSTCARD_5X7',
-  'SOCIAL_SQUARE', 'SOCIAL_STORY', 'EVENT_COVER'] as const;
+  'SOCIAL_SQUARE', 'SOCIAL_STORY', 'EVENT_COVER', 'CERTIFICATE_LETTER'] as const;
 export type CreativeDesignSizeCode = (typeof CREATIVE_DESIGN_SIZE_CODES)[number];
 export type CreativeDesignSize = Readonly<{ code: CreativeDesignSizeCode; medium: 'PRINT' | 'SCREEN'; width: number; height: number; sides: 1 | 2 }>;
 /** Print sizes in points (72 per inch, exported at 300 dpi); screen sizes in pixels. Postcards are landscape with a back. */
@@ -19,6 +19,8 @@ export const CREATIVE_DESIGN_SIZES: Readonly<Record<CreativeDesignSizeCode, Crea
   SOCIAL_SQUARE: { code: 'SOCIAL_SQUARE', medium: 'SCREEN', width: 1080, height: 1080, sides: 1 },
   SOCIAL_STORY: { code: 'SOCIAL_STORY', medium: 'SCREEN', width: 1080, height: 1920, sides: 1 },
   EVENT_COVER: { code: 'EVENT_COVER', medium: 'SCREEN', width: 1920, height: 1005, sides: 1 },
+  /** 0741 belt certificates: US letter landscape, 11 x 8.5 in. */
+  CERTIFICATE_LETTER: { code: 'CERTIFICATE_LETTER', medium: 'PRINT', width: 792, height: 612, sides: 1 },
 };
 /** The six original system-font families (0617) and, from 0703, 16 open-licence designer fonts the web app ships. */
 export const CREATIVE_DESIGN_FONTS = ['SANS', 'SERIF', 'DISPLAY', 'ROUNDED', 'HANDWRITING', 'MONO',

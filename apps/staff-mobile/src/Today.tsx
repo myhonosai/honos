@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { MyTimeClock } from '@hon/contracts/staff-time-clock';
 import type { StaffApi, StaffCommandFailure, StaffFailureState, StaffSchool } from './api/client';
-import { ROSTER_MARKS, localTime, type ClassSessionRosterEntry, type FoundStudent, type StudentSearch, type CurrentSchoolClassSession, type RosterMark, type RosterPage, type TodayClasses } from './api/today';
+import { ROSTER_MARKS, hoursText, localDay, localTime, myWeekMinutes, type ClassSessionRosterEntry, type FoundStudent, type StudentSearch, type CurrentSchoolClassSession, type RosterMark, type RosterPage, type TodayClasses } from './api/today';
 import { T } from './ui/theme';
 
 /**
@@ -104,9 +104,32 @@ function ClockCard({ api, school, newKey, onSignedOut }: TodayProps) {
         <View style={s.gap}>
           <Text style={s.cardBody}>{clock.data.open ? `Clocked in since ${localTime(clock.data.open.clockInAt, clock.data.timezone)}` : 'You are not clocked in.'}</Text>
           <Button label={clock.data.open ? 'Clock out' : 'Clock in'} disabled={busy} onPress={() => void punch(clock.data)} />
+          <MyWeek clock={clock.data} />
         </View>
       ) : null}
       {message ? <Text accessibilityLiveRegion="polite" style={s.note}>{message}</Text> : null}
+    </View>
+  );
+}
+
+/** My hours this week (0478 hours only): the total, each entry, and whether a manager has approved the week. */
+function MyWeek({ clock }: { clock: MyTimeClock }) {
+  const entries = [...clock.entries].sort((a, b) => a.clockInAt.localeCompare(b.clockInAt));
+  const total = myWeekMinutes(clock);
+  return (
+    <View style={s.week} accessibilityLabel="My hours this week">
+      <View style={s.weekTop}>
+        <Text style={s.weekTitle}>This week</Text>
+        <Text style={s.weekTotal}>{hoursText(total)}</Text>
+      </View>
+      <Text style={s.weekMeta}>Week of {localDay(clock.weekStart, clock.timezone)} · {clock.approval?.status === 'APPROVED' ? 'Approved by your manager' : 'Not approved yet'}</Text>
+      {entries.length === 0 ? <Text style={s.weekMeta}>No hours yet this week.</Text> : entries.map(e => (
+        <View key={e.entryId} style={s.weekRow}>
+          <Text style={s.weekDay}>{localDay(e.clockInAt, clock.timezone)}</Text>
+          <Text style={s.weekTimes}>{localTime(e.clockInAt, clock.timezone)} – {e.clockOutAt ? localTime(e.clockOutAt, clock.timezone) : 'now'}</Text>
+          <Text style={s.weekHours}>{e.clockOutAt ? hoursText(e.workedMinutes ?? 0) : 'working'}</Text>
+        </View>
+      ))}
     </View>
   );
 }
@@ -286,6 +309,15 @@ export function Today(props: TodayProps) {
 
 const s = StyleSheet.create({
   stack: { gap: 16 },
+  week: { gap: 8, marginTop: 4, paddingTop: 14, borderTopWidth: 1, borderTopColor: 'rgba(10,20,60,0.18)' },
+  weekTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
+  weekTitle: { color: T.ink, fontSize: 17, fontWeight: '700' },
+  weekTotal: { color: T.ink, fontFamily: T.serif, fontSize: 22 },
+  weekMeta: { color: T.ink, fontSize: 14, opacity: 0.75 },
+  weekRow: { flexDirection: 'row', gap: 10, alignItems: 'baseline' },
+  weekDay: { color: T.ink, fontSize: 15, fontWeight: '600', width: 96 },
+  weekTimes: { color: T.ink, fontSize: 15, flex: 1 },
+  weekHours: { color: T.ink, fontSize: 15, fontWeight: '600' },
   gap: { gap: 10 },
   flex: { flex: 1, gap: 2 },
   card: { borderRadius: T.radius.card, padding: 22, gap: 12 },

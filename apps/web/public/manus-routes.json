@@ -649,6 +649,10 @@
       "title": "HON | Human-issued testing certificates"
     },
     {
+      "path": "/staff/testing/certificates/print",
+      "title": "HON | Print belt certificates"
+    },
+    {
       "path": "/staff/testing/scorecards",
       "title": "HON | Human testing scorecards"
     },

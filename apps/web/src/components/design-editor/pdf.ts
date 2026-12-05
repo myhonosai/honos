@@ -12,8 +12,12 @@ export const PRINT_MARGIN = PRINT_BLEED + MARK_GAP + MARK_LENGTH + 6; // trim to
 
 export type PdfImage = Readonly<{ jpeg: Uint8Array; width: number; height: number }>;
 
-/** Page geometry in points: paper, bleed and trim boxes as [x0, y0, x1, y1]. */
-export function printBoxes(size: Pick<CreativeDesignSize, 'width' | 'height'>) {
+/**
+ * Page geometry in points: paper, bleed and trim boxes as [x0, y0, x1, y1]. A home print (belt certificates, 0741) has no
+ * bleed or marks: the paper is exactly the design size, so it prints on ordinary letter paper without scaling.
+ */
+export function printBoxes(size: Pick<CreativeDesignSize, 'width' | 'height'>, home = false) {
+  if (home) { const page = [0, 0, size.width, size.height] as const; return { media: page, bleed: page, trim: page } as const; }
   const m = PRINT_MARGIN, b = PRINT_BLEED, w = size.width, h = size.height;
   return { media: [0, 0, w + 2 * m, h + 2 * m], bleed: [m - b, m - b, m + w + b, m + h + b], trim: [m, m, m + w, m + h] } as const;
 }
@@ -34,11 +38,11 @@ export function trimMarks(size: Pick<CreativeDesignSize, 'width' | 'height'>): n
 const n = (v: number) => (Math.round(v * 1000) / 1000).toString();
 const latin1 = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0) & 0xff);
 
-/** A PDF with one page per image, each image filling the bleed box of a page of this size. */
-export function buildPrintPdf(size: Pick<CreativeDesignSize, 'width' | 'height'>, images: readonly PdfImage[], title = 'Design'): Uint8Array {
-  const boxes = printBoxes(size), box = (b: readonly number[]) => `[${b.map(n).join(' ')}]`;
+/** A PDF with one page per image, each image filling the bleed box of a page of this size (the whole page for a home print). */
+export function buildPrintPdf(size: Pick<CreativeDesignSize, 'width' | 'height'>, images: readonly PdfImage[], title = 'Design', home = false): Uint8Array {
+  const boxes = printBoxes(size, home), box = (b: readonly number[]) => `[${b.map(n).join(' ')}]`;
   const [bx0, by0, bx1, by1] = boxes.bleed;
-  const marks = trimMarks(size).map(([a, b, c, d]) => `${n(a!)} ${n(b!)} m ${n(c!)} ${n(d!)} l S`).join('\n');
+  const marks = home ? '' : trimMarks(size).map(([a, b, c, d]) => `${n(a!)} ${n(b!)} m ${n(c!)} ${n(d!)} l S`).join('\n');
   // Objects: 1 catalog, 2 pages, 3 info, then for page i: page, content, image.
   const objects: (string | Uint8Array)[][] = [];
   const kids: string[] = [];

@@ -17,7 +17,10 @@ export const PICKER_LIMIT = 50;
 /** A school's belt list across all its curricula is longer than one page of students, so ranks get a larger cap. */
 export const RANK_LIMIT = 200;
 export const ENROLLMENT_PURPOSES = { progress: 'curriculum.progress.record', readiness: 'testing.promotion.readiness.read', testing: 'testing.manage' } as const;
-export const CANDIDATE_PURPOSES = { grade: 'testing.manage', decision: 'testing.promotion.decide' } as const;
+/** certificate: printing belt certificates for a test day (0741) lists students who PASSED and were PROMOTED (testing.certificate.read). */
+export const CANDIDATE_PURPOSES = { grade: 'testing.manage', decision: 'testing.promotion.decide', certificate: 'testing.certificate.read' } as const;
+/** A whole test day prints at once, so the certificate list gets a larger cap than one page of a picker. */
+export const CERTIFICATE_LIMIT = 200;
 /** attendance: front-desk check-in by name, for any active student (a booking is never required to attend). */
 /** curriculum: Rank setup places a student on a program's belt (0070 ENROLL needs curriculum.progress.record). */
 export const STUDENT_PURPOSES = { teaching: 'teaching.studio.read', achievements: 'achievement.award.read', attendance: 'attendance.record', curriculum: 'curriculum.progress.record' } as const;
@@ -151,11 +154,15 @@ export class SchoolPickersService {
 
   /**
    * Candidates waiting on the next human step: for grading, those still PENDING; for a promotion decision, graded
-   * candidates with no final decision yet. Soonest event first.
+   * candidates with no final decision yet, soonest event first. For certificates (0741): candidates who PASSED and whose
+   * promotion to that rank was PROMOTED, newest test day first, optionally one test day only.
    */
-  async candidates(context: CommandContext, subject: string, purpose: CandidatePurpose, search: string | null): Promise<PickerCandidate[]> {
+  async candidates(context: CommandContext, subject: string, purpose: CandidatePurpose, search: string | null, testingEventId: string | null = null): Promise<PickerCandidate[]> {
     const waiting = purpose === 'grade'
       ? `k.result = 'PENDING'`
+      : purpose === 'certificate'
+      ? `k.result = 'PASSED' AND EXISTS (SELECT 1 FROM hon.promotion_decisions AS d WHERE d.testing_candidate_id = k.id
+           AND d.organization_id = k.organization_id AND d.school_id = k.school_id AND d.status = 'PROMOTED' AND d.target_rank_id = k.target_rank_id)`
       : `k.result IN ('PASSED', 'DEFERRED', 'NOT_PASSED') AND NOT EXISTS (SELECT 1 FROM hon.promotion_decisions AS d
            WHERE d.testing_candidate_id = k.id AND d.organization_id = k.organization_id AND d.school_id = k.school_id)`;
     return this.read<PickerCandidate>(context, subject, CANDIDATE_PURPOSES[purpose], (query) => query(
@@ -171,8 +178,9 @@ export class SchoolPickersService {
          JOIN hon.curriculum_ranks AS r ON r.id = k.target_rank_id AND r.organization_id = k.organization_id AND r.school_id = k.school_id
         WHERE k.organization_id = $1 AND k.school_id = $2 AND ${waiting}
           AND ($3::text IS NULL OR (p.given_name || ' ' || p.family_name) ILIKE ${LIKE})
-        ORDER BY t.starts_at, p.family_name, p.given_name, k.id
-        LIMIT ${PICKER_LIMIT}`, [context.organizationId, context.schoolId, search]));
+          AND ($4::uuid IS NULL OR t.id = $4::uuid)
+        ORDER BY ${purpose === 'certificate' ? 't.starts_at DESC, t.id' : 't.starts_at'}, p.family_name, p.given_name, k.id
+        LIMIT ${purpose === 'certificate' ? CERTIFICATE_LIMIT : PICKER_LIMIT}`, [context.organizationId, context.schoolId, search, testingEventId]));
   }
 }
 
@@ -214,12 +222,16 @@ export class SchoolPickersController {
 
   @Get('testing-candidates')
   async candidates(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
-    @Query('for') purpose: unknown, @Query('search') search: unknown, @Req() request: HonRequest, @Res({ passthrough: true }) response: Response) {
+    @Query('for') purpose: unknown, @Query('search') search: unknown, @Query('testingEventId') testingEventId: unknown, @Req() request: HonRequest, @Res({ passthrough: true }) response: Response) {
     response.setHeader('Cache-Control', 'private, no-store');
     if (typeof purpose !== 'string' || !Object.hasOwn(CANDIDATE_PURPOSES, purpose)) throw new BadRequestException({ code: 'PURPOSE_INVALID', detail: 'Say which screen this list is for.' });
+    // Only the certificate list narrows to one test day; the other lists keep their exact shape.
+    if (testingEventId !== undefined && (purpose !== 'certificate' || typeof testingEventId !== 'string' || !UUID.test(testingEventId))) throw new BadRequestException({ code: 'TESTING_EVENT_INVALID' });
     const text = needle(search);
     const { context, subject } = await this.scope(request, organizationId, schoolId, CANDIDATE_PURPOSES[purpose as CandidatePurpose]);
-    return { data: await this.pickers.candidates(context, subject, purpose as CandidatePurpose, text), meta: { requestId: context.requestId, correlationId: context.correlationId, limit: PICKER_LIMIT } };
+    const eventId = testingEventId === undefined ? null : (testingEventId as string).toLowerCase();
+    return { data: await this.pickers.candidates(context, subject, purpose as CandidatePurpose, text, eventId),
+      meta: { requestId: context.requestId, correlationId: context.correlationId, limit: purpose === 'certificate' ? CERTIFICATE_LIMIT : PICKER_LIMIT } };
   }
 
   @Get('students')

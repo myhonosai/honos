@@ -61,3 +61,10 @@ re-reads the record first and sends its version (same as the web roster).
   browser metadata, exact read header, authority headers, proxy host, body/selector rules); Authorization admitted only
   for the verified staff app; attendance and punch native command rule with exact command names.
 - Existing `class-sessions-read.test.cjs` (browser rule) unchanged and passing.
+
+## My hours this week (2026-12-04)
+Owner ask (David, 2026-12-04): "Where does it show tracking of hours?" Under the clock, Today shows the person's own
+week from the same `GET .../staff/time/clock` answer (no new route): the total (closed entries' worked minutes as the
+server counted them, plus the open entry up to the server's `now`), each entry (day, in, out or "now", hours) and whether
+a manager approved the week. Hours only, as decided on 2026-11-17: no breaks, overtime or pay. Everyone's timesheets stay
+on the web (Schedule, Timetable) for managers.
