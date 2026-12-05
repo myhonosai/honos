@@ -6551,3 +6551,22 @@ DO $$ DECLARE r text; f text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_school_organization_membership_plans(text), hon.take_organization_membership_plan_update(text,uuid,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0748 Organization CRM membership agreement: two more runtime entry points (the School CRM read of the agreement the organization
+-- sent and taking a newer version); the agreement helpers, the content dispatcher and the agreement-version guard stay private.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.read_school_organization_agreement(text)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0748 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.organization_crm_kind_ok(text)','hon.organization_crm_agreement_manager(text)','hon.organization_crm_agreement_content(jsonb)',
+    'hon.organization_crm_checked_content(text,jsonb,uuid,uuid,text)','hon.organization_crm_content_name(text,jsonb)',
+    'hon.organization_crm_agreement_digests(uuid)','hon.organization_crm_content_digests(jsonb)',
+    'hon.organization_crm_publish_agreement(uuid,jsonb,uuid,integer,uuid,uuid)',
+    'hon.organization_crm_deliver_agreement(uuid,uuid,uuid,uuid,uuid,boolean)','hon.organization_crm_deliver(uuid,uuid,uuid,uuid,uuid,boolean)',
+    'hon.guard_organization_crm_agreement()','hon.read_school_organization_agreement(text)',
+    'hon.take_organization_agreement_update(text,uuid,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_organization_agreement(text), hon.take_organization_agreement_update(text,uuid,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;
