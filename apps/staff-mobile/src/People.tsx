@@ -6,7 +6,8 @@ import { CONTACT_SEARCH_MAX, type ContactSearch, type StaffApi, type StaffFailur
 import { T } from './ui/theme';
 
 /**
- * S4 People (docs/architecture/STAFF_MOBILE_PEOPLE_TEXTS.md): search the school's contacts and open a short card.
+ * S4 People (docs/architecture/STAFF_MOBILE_PEOPLE_TEXTS.md): everyone at the school by name (owner ask 2026-12-04: "keep search
+ * but want list as well"), a search, and a short card.
  * The server decides everything shown: people.read for the list and card, and each card section's own permission
  * (a section the role does not include comes back not allowed and is left out). Call and Text hand the number to the
  * phone's own apps; HON sends nothing from here.
@@ -32,34 +33,60 @@ const money = (minor: number, currency: string) => {
 export function People({ api, school, onSignedOut }: { api: StaffApi; school: StaffSchool; onSignedOut: () => void }) {
   const [text, setText] = useState('');
   const [list, setList] = useState<ListState>({ kind: 'idle' });
+  const [more, setMore] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const asked = useRef(0);
 
-  const search = useCallback(async () => {
-    const q = text.trim();
-    if (!q) return;
+  /** Everyone at the school by name when the box is empty (the server's first page), else the matches. */
+  const load = useCallback(async (q: string) => {
     const ticket = ++asked.current;
-    setList({ kind: 'loading' });
+    setList({ kind: 'loading' }); setMore(false);
     const result = await api.findContacts(school, q);
     if (ticket !== asked.current) return;
     if (result.ok) setList({ kind: 'ready', search: q, result: result.data });
     else if (result.state === 'signed-out') onSignedOut();
     else setList({ kind: 'failed', state: result.state });
-  }, [api, school, text, onSignedOut]);
+  }, [api, school, onSignedOut]);
+  useEffect(() => { void load(''); }, [load]);
+
+  const search = () => void load(text.trim());
+  const showMore = async () => {
+    if (list.kind !== 'ready' || !list.result.nextCursor || more) return;
+    const ticket = asked.current;
+    setMore(true);
+    const result = await api.findContacts(school, list.search, list.result.nextCursor);
+    if (ticket !== asked.current) return;
+    setMore(false);
+    if (result.ok) {
+      const seen = new Set(list.result.rows.map(r => r.personId));
+      setList({ kind: 'ready', search: list.search, result: { ...result.data, rows: [...list.result.rows, ...result.data.rows.filter(r => !seen.has(r.personId))] } });
+    } else if (result.state === 'signed-out') onSignedOut();
+    else setList({ kind: 'failed', state: result.state });
+  };
+  const clear = () => { setText(''); void load(''); };
 
   if (open) return <ContactCard api={api} school={school} personId={open} onBack={() => setOpen(null)} onSignedOut={onSignedOut} />;
   return (
     <View style={s.stack}>
       <View style={[s.card, s.white]}>
         <TextInput accessibilityLabel="Search contacts" placeholder="Name, phone or email" placeholderTextColor={T.muted} value={text} onChangeText={setText}
-          onSubmitEditing={() => void search()} returnKeyType="search" maxLength={CONTACT_SEARCH_MAX} autoCorrect={false} style={s.input} />
-        <Pressable accessibilityRole="button" accessibilityLabel="Search" disabled={!text.trim()} onPress={() => void search()} style={[s.button, !text.trim() && s.disabled]}>
-          <Text style={s.buttonText}>Search</Text>
-        </Pressable>
+          onSubmitEditing={search} returnKeyType="search" maxLength={CONTACT_SEARCH_MAX} autoCorrect={false} style={s.input} />
+        <View style={s.actions}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Search" disabled={!text.trim()} onPress={search} style={[s.button, s.grow, !text.trim() && s.disabled]}>
+            <Text style={s.buttonText}>Search</Text>
+          </Pressable>
+          {list.kind === 'ready' && list.search ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Show everyone" onPress={clear} style={[s.button, s.light]}>
+              <Text style={s.lightText}>Show everyone</Text>
+            </Pressable>
+          ) : null}
+        </View>
       </View>
-      {list.kind === 'loading' ? <ActivityIndicator accessibilityLabel="Searching" color={T.ink} /> : null}
+      {list.kind === 'loading' ? <ActivityIndicator accessibilityLabel="Loading people" color={T.ink} /> : null}
       {list.kind === 'failed' ? <Text style={s.alert}>{NOTES[list.state]}</Text> : null}
-      {list.kind === 'ready' && list.result.rows.length === 0 ? <Text style={s.muted}>No contacts match “{list.search}”.</Text> : null}
+      {list.kind === 'ready' ? <Text style={s.listTitle}>{list.search ? `Matches for “${list.search}”` : 'Everyone, by name'}</Text> : null}
+      {list.kind === 'ready' && list.result.rows.length === 0
+        ? <Text style={s.muted}>{list.search ? `No contacts match “${list.search}”.` : 'No contacts yet.'}</Text> : null}
       {list.kind === 'ready' ? list.result.rows.map(row => (
         <Pressable key={row.personId} accessibilityRole="button" accessibilityLabel={`Open ${fullName(row)}`} onPress={() => setOpen(row.personId)} style={s.row}>
           <View style={s.grow}>
@@ -69,7 +96,11 @@ export function People({ api, school, onSignedOut }: { api: StaffApi; school: St
           <Text style={s.arrow}>›</Text>
         </Pressable>
       )) : null}
-      {list.kind === 'ready' && list.result.hasMore ? <Text style={s.muted}>Showing the first matches. Type more of the name to narrow it down.</Text> : null}
+      {list.kind === 'ready' && list.result.hasMore ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Show more people" disabled={more} onPress={() => void showMore()} style={[s.button, s.light, more && s.disabled]}>
+          {more ? <ActivityIndicator accessibilityLabel="Loading more" color={T.ink} /> : <Text style={s.lightText}>Show more</Text>}
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -86,7 +117,7 @@ function ContactCard({ api, school, personId, onBack, onSignedOut }: { api: Staf
   useEffect(() => { void read(); }, [read]);
 
   const back = (
-    <Pressable accessibilityRole="button" accessibilityLabel="Back to search" onPress={onBack} style={s.back}><Text style={s.backText}>‹ Search</Text></Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel="Back to people" onPress={onBack} style={s.back}><Text style={s.backText}>‹ People</Text></Pressable>
   );
   if (state.kind === 'loading') return <View style={s.stack}>{back}<ActivityIndicator accessibilityLabel="Loading contact" color={T.ink} /></View>;
   if (state.kind === 'failed') {
@@ -177,6 +208,9 @@ const s = StyleSheet.create({
   button: { backgroundColor: T.pill, borderRadius: T.radius.pill, paddingVertical: 14, alignItems: 'center' },
   buttonText: { color: T.pillText, fontSize: 16, fontWeight: '700' },
   disabled: { opacity: 0.5 },
+  light: { backgroundColor: T.card, borderWidth: 1, borderColor: T.line, paddingHorizontal: 18 },
+  lightText: { color: T.ink, fontSize: 16, fontWeight: '700' },
+  listTitle: { color: T.muted, fontSize: 13, fontWeight: '600', marginTop: 4 },
   row: { flexDirection: 'row', alignItems: 'center', backgroundColor: T.card, borderWidth: 1, borderColor: T.line, borderRadius: 18, paddingVertical: 14, paddingHorizontal: 16 },
   rowName: { color: T.ink, fontSize: 17, fontWeight: '600' },
   rowMeta: { color: T.muted, fontSize: 14 },

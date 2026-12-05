@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   HON_VOICE_LIMITS, HonVoiceController, honVoiceLang, isStopPhrase, meaningfulQuestion, parseWake, speakableText, detectHonVoiceSupport, onDeviceSpeech,
-  HON_AGENT_VOICES, honAgentVoice, type HonVoiceProfile,
+  HON_AGENT_VOICES, honAgentVoice, isBargeIn, isInterruptOnly, type HonVoiceProfile,
   type RecognitionAdapter, type RecognitionHandlers, type RecognitionOptions, type SpeechAdapter, type VoiceTimer,
 } from '../src/components/hon-command/hon-voice';
 
@@ -91,7 +91,7 @@ describe('browser support', () => {
 /* ------------------------------ controller ------------------------------ */
 
 type Session = { options: RecognitionOptions; handlers: RecognitionHandlers; stopped: boolean; aborted: boolean };
-function fakes() {
+function fakes(opts: { flow?: boolean } = {}) {
   const sessions: Session[] = [];
   const spoken: string[] = [];
   const profiles: (HonVoiceProfile | undefined)[] = [];
@@ -111,7 +111,7 @@ function fakes() {
   const timer: VoiceTimer = { set(fn) { const id = nextTimer++; timers.set(id, fn); return id; }, clear(id) { timers.delete(id as number); } };
   const asked: string[] = [];
   let accept = true;
-  const controller = new HonVoiceController({ recognition, speech, timer, lang: 'en-US', ask: (text) => { if (!accept) return false; asked.push(text); return true; } });
+  const controller = new HonVoiceController({ recognition, speech, timer, lang: 'en-US', ask: (text) => { if (!accept) return false; asked.push(text); return true; }, ...(opts.flow ? { flow: true } : {}) });
   return {
     controller, sessions, spoken, profiles, asked, timers,
     last: () => sessions[sessions.length - 1]!,
@@ -271,7 +271,7 @@ describe('HonVoiceController: Hey HON hands-free', () => {
       if (f.controller.snapshot().state === 'FOLLOW_UP') f.fireTimers();
     }
     expect(f.asked).toHaveLength(HON_VOICE_LIMITS.questionsInARow);
-    expect(f.controller.snapshot()).toMatchObject({ state: 'IDLE', handsFree: false, message: 'Paused after 10 spoken questions. Tap Talk or turn hands-free on to keep going.' });
+    expect(f.controller.snapshot()).toMatchObject({ state: 'IDLE', handsFree: false, message: 'Paused after 20 spoken questions. Tap Talk or turn hands-free on to keep going.' });
     f.controller.talk(); f.last().handlers.onFinal('one more question');
     expect(f.asked).toHaveLength(HON_VOICE_LIMITS.questionsInARow + 1);
   });
@@ -402,5 +402,121 @@ describe('HonVoiceController: team chat voices', () => {
     for (const k of ['hon', 'claire', 'alex', 'jordan', 'lena', 'marcus', 'chad', 'maya', 'kai']) expect(HON_AGENT_VOICES[k]).toBeDefined();
     expect(new Set(Object.values(HON_AGENT_VOICES).map((v) => `${v.pitch}/${v.rate}`)).size).toBe(9);
     expect(honAgentVoice('nobody')).toBe(HON_AGENT_VOICES.hon);
+  });
+});
+
+describe('conversation flow (owner 2026-12-04: "like ChatGPT voice")', () => {
+  it('tells real speech over an answer from the answer\'s own echo', () => {
+    const saying = 'You have three trials today. Ana and Ben are new.';
+    expect(isBargeIn('three trials today', saying, 'en-US')).toBe(false);
+    expect(isBargeIn('Ana and Ben', saying, 'en-US')).toBe(false);
+    expect(isBargeIn('uh', saying, 'en-US')).toBe(false);
+    expect(isBargeIn('what about tomorrow', saying, 'en-US')).toBe(true);
+    expect(isBargeIn('wait', saying, 'en-US')).toBe(true);
+    expect(isBargeIn('stop', saying, 'en-US')).toBe(true);
+    expect(isBargeIn('잠깐만', '오늘 체험 수업이 세 개 있어요', 'ko-KR')).toBe(true);
+    expect(isBargeIn('espera', 'Tienes tres clases', 'es-US')).toBe(true);
+    expect(isBargeIn('no', 'No, nobody missed class today.', 'en-US')).toBe(false);
+    expect(isBargeIn('thanks', 'Thanks for asking. Two leads.', 'en-US')).toBe(false);
+    expect(isBargeIn('thank you', 'Thanks for asking. Two leads.', 'en-US')).toBe(true);
+    expect(isInterruptOnly('Hold on', 'en-US')).toBe(true);
+    expect(isInterruptOnly('hold on, who is Ana', 'en-US')).toBe(false);
+  });
+
+  it('listens while speaking; echo is ignored and the answer is read to the end', () => {
+    const f = fakes({ flow: true });
+    f.controller.talk(); f.last().handlers.onFinal('How many trials today'); f.controller.reply('You have three trials today.');
+    expect(f.controller.snapshot().state).toBe('SPEAKING');
+    const barge = f.last();
+    expect(f.sessions).toHaveLength(2);
+    expect(barge.options.continuous).toBe(false);
+    barge.handlers.onInterim('three trials');
+    barge.handlers.onFinal('three trials today');
+    expect(f.controller.snapshot().state).toBe('SPEAKING');
+    expect(f.cancelled).toBe(0);
+    f.finishSpeaking();
+    expect(barge.aborted).toBe(true);
+    expect(f.controller.snapshot().state).toBe('FOLLOW_UP');
+    expect(f.asked).toEqual(['How many trials today']);
+  });
+
+  it('stops speaking at once when the person talks over it, and sends what they said from the same session', () => {
+    const f = fakes({ flow: true });
+    f.controller.talk(); f.last().handlers.onFinal('How many trials today'); f.controller.reply('You have three trials today. Ana and Ben are new.');
+    const barge = f.last();
+    barge.handlers.onInterim('what about tomorrow');
+    expect(f.cancelled).toBe(1);
+    expect(f.controller.snapshot()).toMatchObject({ state: 'LISTENING', heard: 'what about tomorrow' });
+    // A late "done" from the cancelled answer never moves the conversation.
+    f.finishSpeaking();
+    expect(f.controller.snapshot().state).toBe('LISTENING');
+    barge.handlers.onFinal('what about tomorrow morning');
+    expect(f.asked).toEqual(['How many trials today', 'what about tomorrow morning']);
+    expect(f.controller.snapshot().state).toBe('SENDING');
+  });
+
+  it('"wait" only stops HON and listens for the real question', () => {
+    const f = fakes({ flow: true });
+    f.controller.talk(); f.last().handlers.onFinal('Any new leads'); f.controller.reply('Two new leads came in.');
+    f.last().handlers.onFinal('wait');
+    expect(f.cancelled).toBe(1);
+    expect(f.asked).toEqual(['Any new leads']);
+    expect(f.controller.snapshot().state).toBe('LISTENING');
+    f.last().handlers.onFinal('who are they');
+    expect(f.asked).toEqual(['Any new leads', 'who are they']);
+  });
+
+  it('"stop" over an answer ends the conversation without sending anything', () => {
+    const f = fakes({ flow: true });
+    f.controller.talk(); f.last().handlers.onFinal('Any new leads'); f.controller.reply('Two new leads came in.');
+    f.last().handlers.onFinal('stop');
+    expect(f.asked).toEqual(['Any new leads']);
+    expect(f.controller.snapshot().state).toBe('IDLE');
+  });
+
+  it('reopens the microphone in pauses until the quiet stretch ends', () => {
+    const f = fakes({ flow: true });
+    f.controller.talk(); f.last().handlers.onFinal('Any new leads'); f.controller.reply('Two.'); f.finishSpeaking();
+    expect(f.controller.snapshot().state).toBe('FOLLOW_UP');
+    const before = f.sessions.length;
+    // The browser closes the microphone after a short pause: it is reopened (after a short delay) while the stretch lasts.
+    f.last().handlers.onEnd();
+    expect(f.controller.snapshot().state).toBe('FOLLOW_UP');
+    const [quiet, reopen] = [...f.timers.entries()].sort((a, b) => a[0] - b[0]);
+    f.timers.delete(reopen![0]); reopen![1]();
+    expect(f.sessions.length).toBe(before + 1);
+    f.last().handlers.onFinal('and tomorrow');
+    expect(f.asked).toEqual(['Any new leads', 'and tomorrow']);
+    expect(f.timers.has(quiet![0])).toBe(false);
+  });
+
+  it('ends after the quiet stretch even after reopening', () => {
+    const f = fakes({ flow: true });
+    f.controller.talk(); f.last().handlers.onFinal('Any new leads'); f.controller.reply('Two.'); f.finishSpeaking();
+    f.last().handlers.onEnd();
+    f.fireTimers();
+    // Both the reopen and the quiet stretch fired; whichever ran last, the conversation is over and nothing listens.
+    if (f.controller.snapshot().state === 'FOLLOW_UP') f.fireTimers();
+    expect(f.controller.snapshot().state).toBe('IDLE');
+    expect(f.sessions.every((s) => s.aborted || s === f.last())).toBe(true);
+  });
+
+  it('stopping or shutting down closes the listening-while-speaking microphone', () => {
+    const f = fakes({ flow: true });
+    f.controller.talk(); f.last().handlers.onFinal('Any new leads'); f.controller.reply('Two.');
+    const barge = f.last();
+    f.controller.stopSpeaking();
+    expect(barge.aborted).toBe(true);
+    expect(f.controller.snapshot().state).toBe('IDLE');
+    f.controller.talk(); f.last().handlers.onFinal('Any trials'); f.controller.reply('One.');
+    const barge2 = f.last();
+    f.controller.shutdown();
+    expect(barge2.aborted).toBe(true);
+  });
+
+  it('without flow, nothing listens while HON speaks (unchanged behaviour)', () => {
+    const f = fakes();
+    f.controller.talk(); f.last().handlers.onFinal('Any new leads'); f.controller.reply('Two.');
+    expect(f.sessions).toHaveLength(1);
   });
 });

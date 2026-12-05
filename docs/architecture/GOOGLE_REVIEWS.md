@@ -25,7 +25,7 @@ Nothing here posts a reply on Google or sends a text or email until David turns 
 |---|---|---|
 | R1 | Google reviews: the Reviews switch on a Google Business Profile, review sync from Zernio, Marcus reply drafts, staff-sent replies | 0734 |
 | R1-web | Marketing > Reviews page (list, filters, reply, Write with Marcus) and the Reviews switch on Social accounts; 3 languages | none |
-| R2 | Review requests: review link and message, "ready to ask" after promotions and classes, staff-sent requests through the communication queue | 0739 |
+| R2 | Review requests: review link and message, "ready to ask" after promotions and classes, staff-sent requests through the communication queue | 0739, 0740 |
 | R2-web | Ask for reviews section on the Google reviews page | none |
 
 ## 3. Rules for every piece
@@ -110,9 +110,11 @@ adapter isolates them:
 
 ## 5. R2 design (0739): review requests
 
-- **Settings** (one row per school, `marketing.social.manage`; defaults with version 0 until saved): `review_link` (https on
-  `g.page`, `google.com`, `www.google.com`, `search.google.com` or `maps.app.goo.gl`, ≤300), the text (≤320) and email body
-  (≤2,000), each with `[Review link]` and optionally `[First name]` and no other `[`; the email subject (≤120, only
+- **Settings** (one row per school, `marketing.social.manage`; defaults with version 0 until saved): `review_link` (https,
+  ≤300; since 0740 only `g.page/…`, `maps.app.goo.gl/…`, `google.com/maps…` with or without `www`, or
+  `search.google.com/local/…`, with no `/.` or `%2e` dot segments, so the google.com `/url` redirector is refused), the text (≤320) and email body (≤2,000), each
+  with `[Review link]` and optionally `[First name]`, since 0740 at most 3 of each, and no other `[` (the longest filled
+  message is 2,000 + 3 × 287 + 3 × 48 = 3,005 characters, inside the queue's 4,000); the email subject (≤120, only
   `[First name]`); `after_promotion` (default on); `after_classes` (off, or 10 / 20 / 50); `channel` (SMS, EMAIL or
   SMS_THEN_EMAIL, the default). `expectedVersion` guards every save.
 - **Ready to ask** (computed on read, `marketing.social.inbox`, up to 100): active students with a PROMOTED decision in the
@@ -131,6 +133,9 @@ adapter isolates them:
 - `GET …/marketing/review-requests` (settings, ready, the 50 most recent requests with delivery status, `sendEnabled`) and
   `POST …/marketing/review-requests/settings`. Every command is a human command with an idempotency key; request rows
   never change; audit and outbox carry identifiers and counts only.
+- **Contact history** keeps showing a sent review request as a Staff message (like the 0647 approved drafts): a person on the
+  staff picked the students and pressed Send. A separate "Review request" label would widen the closed origin list that the
+  contact and school message history contracts verify, for little gain, so it was left as Staff on purpose (0740 review note).
 
 ## 6. What David changes when a piece is approved
 

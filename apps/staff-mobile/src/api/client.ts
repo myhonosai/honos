@@ -47,7 +47,9 @@ export type HonAskFailure = StaffCommandFailure | 'agent-off' | 'paused' | 'full
 export type HonAsk = { ok: true; data: HonTurnReceipt } | { ok: false; state: HonAskFailure };
 
 /** S4: one page of contacts matching a search (people.read). */
-export interface ContactSearch { rows: SchoolContactRow[]; hasMore: boolean }
+export interface ContactSearch { rows: SchoolContactRow[]; hasMore: boolean; nextCursor: string | null }
+/** The server's signed list cursor is opaque; the app only checks it is a plain token before sending it back. */
+const CURSOR = /^[A-Za-z0-9._~-]{1,2000}$/;
 export const CONTACT_SEARCH_MAX = 100;
 
 /**
@@ -86,9 +88,10 @@ export interface StaffApi {
   /** Start one conversation for this app session. */
   startConversation(school: StaffSchool, key: string): Promise<StaffCommand<HonConversationSummary>>;
   /** Ask HON or one analysis agent a question. The same key is reused for a retry of the same question. */
-  ask(school: StaffSchool, conversationId: string, agent: AskableAgent, text: string, key: string): Promise<HonAsk>;
+  /** spoken: asked by voice chat, so the answer comes back short and conversational (X-HON-Reply-Style: SPOKEN). */
+  ask(school: StaffSchool, conversationId: string, agent: AskableAgent, text: string, key: string, spoken?: boolean): Promise<HonAsk>;
   /** S4 People: search contacts by name, phone or email (people.read). */
-  findContacts(school: StaffSchool, search: string): Promise<StaffRead<ContactSearch>>;
+  findContacts(school: StaffSchool, search: string, cursor?: string | null): Promise<StaffRead<ContactSearch>>;
   /** One contact's card; each section the person's role does not include comes back not allowed. */
   contactCard(school: StaffSchool, personId: string): Promise<StaffRead<SchoolContactCard>>;
   /** S4 Texts: the school inbox, newest first (conversation.read). */
@@ -267,11 +270,11 @@ export function createStaffApi(options: StaffApiOptions): StaffApi {
       return post(`${schoolPath(school)}/hon/conversations`, 'hon-conversation', key, { title: 'HON Staff app' }, verifyConversation);
     },
 
-    async ask(school, conversationId, agent, text, key) {
+    async ask(school, conversationId, agent, text, key, spoken) {
       const question = text.trim();
       if (!isUuid(conversationId) || question.length === 0 || question.length > QUESTION_MAX) return { ok: false, state: 'rejected' };
       const answer = await send('POST', `${schoolPath(school)}/hon/conversations/${conversationId.toLowerCase()}/turns`, {
-        headers: { 'X-HON-Human-Command': 'hon-conversation', 'Idempotency-Key': key },
+        headers: { 'X-HON-Human-Command': 'hon-conversation', 'Idempotency-Key': key, ...(spoken === true ? { 'X-HON-Reply-Style': 'SPOKEN' } : {}) },
         body: { text: question, delegation: agent === 'hon' ? null : { agentKey: agent } },
       });
       if (answer.kind !== 'answer') return { ok: false, state: answer.kind };
@@ -331,18 +334,19 @@ export function createStaffApi(options: StaffApiOptions): StaffApi {
       try { return { ok: true, data: verifyAgentSpeechClip(envelopeData(answer.body)) }; } catch { return { ok: false, state: 'failed' }; }
     },
 
-    findContacts(school, search) {
+    findContacts(school, search, cursor = null) {
       const text = search.trim().slice(0, CONTACT_SEARCH_MAX);
       let query;
       try { query = validateSchoolContactQuery(text ? { query: text } : {}); } catch { return Promise.resolve({ ok: false as const, state: 'unavailable' as const }); }
-      const params = new URLSearchParams(query.query ? { query: query.query } : {}).toString();
+      if (cursor !== null && !CURSOR.test(cursor)) return Promise.resolve({ ok: false as const, state: 'unavailable' as const });
+      const params = new URLSearchParams({ ...(query.query ? { query: query.query } : {}), ...(cursor ? { cursor } : {}) }).toString();
       return get(`${schoolPath(school)}/contacts${params ? `?${params}` : ''}`, body => {
         const data = envelopeData(body);
         if (!data || typeof data !== 'object' || Array.isArray(data) || !('nextCursor' in data)) throw new Error('shape');
         const { nextCursor, ...rest } = data as { nextCursor: unknown };
         const list = verifySchoolContactList(rest, query);
-        if ((nextCursor !== null) !== list.hasMore) throw new Error('cursor');
-        return { rows: list.rows, hasMore: list.hasMore };
+        if ((nextCursor !== null) !== list.hasMore || (nextCursor !== null && (typeof nextCursor !== 'string' || !CURSOR.test(nextCursor)))) throw new Error('cursor');
+        return { rows: list.rows, hasMore: list.hasMore, nextCursor: nextCursor as string | null };
       });
     },
 

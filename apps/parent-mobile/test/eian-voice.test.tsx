@@ -76,10 +76,16 @@ describe('Eian voice', () => {
     await act(async () => { state.on!.end({ kind: 'heard', text: 'When is the next belt test?' }); });
     await screen.findByText('Earlier');
     expect(state.spoken).toHaveLength(2);
-    // Going quiet ends it without a complaint.
     await act(async () => { state.done!(true); });
     expect(state.listens).toBe(3);
+    // A short pause keeps it going (owner 2026-12-04, "like ChatGPT voice"): the microphone reopens QUIET_LISTENS times.
     await act(async () => { state.on!.end({ kind: 'nothing' }); });
+    expect(state.listens).toBe(4);
+    await act(async () => { state.on!.end({ kind: 'nothing' }); });
+    expect(state.listens).toBe(5);
+    // Then going quiet ends it without a complaint.
+    await act(async () => { state.on!.end({ kind: 'nothing' }); });
+    expect(state.listens).toBe(5);
     expect(screen.queryByText(VOICE_NOTE.nothing)).toBeNull();
     expect(screen.queryByText(KEEP_TALKING)).toBeNull();
     expect(screen.getByRole('button', { name: 'Ask Eian by voice' })).toBeTruthy();

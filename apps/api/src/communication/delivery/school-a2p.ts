@@ -25,6 +25,8 @@ export interface SchoolA2pFacts {
   schoolId: string; brandType: SchoolA2pBrandType; useCase: 'ACCOUNT_NOTIFICATION' | 'MARKETING' | 'MIXED';
   draft: { answers: Record<string, string>; sampleMessages: { template: string; content: string }[]; helpResponseSample: string; stopResponseSample: string };
   business: SchoolA2pBusiness;
+  /** SIDs HON already recorded for this registration: the client reads these instead of searching (T3c). */
+  known?: SchoolA2pSids;
 }
 export interface TwilioA2pClient {
   readiness(): 'READY' | 'CONFIGURATION_REQUIRED';
@@ -109,16 +111,21 @@ export class SchoolA2pWorker {
       try { authToken = vault.open({ schoolId: claim.schoolId, accountSid: claim.accountSid }, row.vaultKeyId, row.sealedAuthToken); }
       catch { return done('RETRY', { failureCode: 'SUBACCOUNT_TOKEN_UNAVAILABLE', waitSeconds: RETRY_WAIT_SECONDS }); }
       const sub = { accountSid: claim.accountSid, authToken };
-      const facts: SchoolA2pFacts = { schoolId: claim.schoolId, brandType: claim.brandType, useCase: claim.useCase, draft: claim.draft, business: claim.business };
+      const known: SchoolA2pSids = {};
+      if (claim.customerProfileSid) known.customerProfileSid = claim.customerProfileSid;
+      if (claim.a2pProfileSid) known.a2pProfileSid = claim.a2pProfileSid;
+      if (claim.brandSid) known.brandSid = claim.brandSid;
+      if (claim.campaignSid) known.campaignSid = claim.campaignSid;
+      const facts: SchoolA2pFacts = { schoolId: claim.schoolId, brandType: claim.brandType, useCase: claim.useCase, draft: claim.draft, business: claim.business, known };
 
       const profile = await this.client.customerProfile(sub, facts);
       sids.customerProfileSid = profile.sid;
       if (profile.review === 'REJECTED') return done('FAILED', { failureCode: 'CUSTOMER_PROFILE_REJECTED' });
-      if (profile.review === 'PENDING') return pending('BRAND_PENDING');
+      // Twilio's ISV guide (T3c): a submitted profile need not be approved before the next step; the brand review
+      // waits for both profiles itself. A rejection found on a later check still stops the registration.
       const trust = await this.client.a2pProfile(sub, facts, profile.sid);
       sids.a2pProfileSid = trust.sid;
       if (trust.review === 'REJECTED') return done('FAILED', { failureCode: 'A2P_PROFILE_REJECTED' });
-      if (trust.review === 'PENDING') return pending('BRAND_PENDING');
       const brand = await this.client.brand(sub, facts, profile.sid, trust.sid);
       sids.brandSid = brand.sid;
       if (brand.review === 'REJECTED') return done('FAILED', { failureCode: 'BRAND_REJECTED' });

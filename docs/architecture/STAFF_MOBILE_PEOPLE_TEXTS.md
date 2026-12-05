@@ -67,3 +67,9 @@ No guard was changed.
   - the screens: search, then card; sections the role lacks are hidden; Call; no access; no match; open marks read;
     reply shown as sent; an unknown outcome reuses the key; blocked reasons; a read-only role sees no reply box
 - Screens: `/mnt/project-files/staff-app/s4/`.
+
+## People list (2026-12-04)
+Owner ask (David, 2026-12-04): "Keep search but want list as well". People opens with everyone at the school by name:
+the same `GET .../contacts` with no query (the server's first page, people.read). "Show more" sends back the server's
+signed `nextCursor` exactly as given (checked to be a plain token first); a search replaces the list with matches and
+"Show everyone" returns to the full list. No new route.

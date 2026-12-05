@@ -206,7 +206,7 @@ export function HonTeamChat({ school, mode, language, artStyle, api = HON_CONVER
     try {
       const outcome = await runTeamRound(round, {
         create: (prepared) => api.create(prepared, owned(shown)), sendTurn: (prepared) => api.sendTurn(prepared, owned(shown)),
-        prepare: (id, request) => prepareTurn(school, id, request), refresh: (id) => readThread(id, shown), live,
+        prepare: (id, request) => prepareTurn(school, id, request, { spoken: round.spoken === true }), refresh: (id) => readThread(id, shown), live,
         onBusy: (who) => { if (live()) setBusy(who); }, onConversation: (id) => { conversationId.current = id; },
       });
       if (outcome.kind === 'DONE') {

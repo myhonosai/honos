@@ -1,0 +1,148 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),{createHmac,randomUUID:K}=require('node:crypto');
+const c=require('@hon/contracts');
+const {StripeScheduleTestAdapter,scheduleProviderFromEnvironment}=require('../dist/payments/stripe-schedule-test-adapter.js');
+const {scheduleEvidenceDigest,pgJsonbText}=require('../dist/payments/stripe-schedule-evidence.js');
+const {SaasScheduleBillingService}=require('../dist/saas-pricing/saas-schedule-billing.service.js');
+
+// B0 P2: Stripe TEST schedule adapter and webhook route. Deterministic in-memory transport: no network, no database.
+const SECRET='whsec_fixtureSecretForTestsOnly0123456789',KEY='sk_test_fixtureKeyForTestsOnly0123456789',NOW=1_900_000_000;
+const sign=(body,t=NOW)=>`t=${t},v1=${createHmac('sha256',SECRET).update(`${t}.${body}`).digest('hex')}`;
+function sim(routes){const calls=[];return {calls,transport:async(url,init)=>{const u=new URL(url),key=`${init.method} ${u.pathname}`;calls.push({key,query:u.searchParams,body:new URLSearchParams(init.body??''),idem:init.headers['Idempotency-Key']??null,version:init.headers['Stripe-Version']});
+  const h=routes[key];if(!h)return new Response('{}',{status:404});const r=h({query:u.searchParams,body:new URLSearchParams(init.body??'')});return new Response(JSON.stringify(r),{status:200,headers:{'content-type':'application/json'}});}};}
+const adapter=s=>new StripeScheduleTestAdapter({secretKey:KEY,webhookSecret:SECRET,transport:s.transport,now:()=>NOW*1000});
+const reqs=(interval='MONTHLY')=>({generationId:K(),generationDigest:'a'.repeat(64),organizationId:K(),schoolId:K(),acceptanceId:K(),acceptanceDigest:'b'.repeat(64),scheduleDigest:'c'.repeat(64),offerId:K(),renewalOfferId:K(),offerSetId:K(),offerSetVersion:1,acceptedOfferDigest:'d'.repeat(64),disclosureVersion:'v1',disclosureText:'A complete immutable test disclosure.',termsReference:'SCHEDULE_TERMS_V1',refundTerms:{termsReference:'SCHEDULE_TERMS_V1',windowDays:30},cancellationTerms:{termsReference:'SCHEDULE_TERMS_V1',timing:interval==='ONE_TIME'?null:'END_OF_PAID_PERIOD'},lockedPriceMinor:interval==='ONE_TIME'?209700:24900,currency:'USD',billingInterval:interval,priceRule:interval==='ONE_TIME'?'ONE_TIME_PURCHASE':'LOCKED_WHILE_SUBSCRIBED',periodCountingRule:'DISTINCT_VERIFIED_PAID_PERIODS',automaticCalendarTransition:false,automaticCollectionEnabled:false});
+const binding=(interval='MONTHLY',status='PENDING_PROVIDER_BINDING')=>{const r=reqs(interval),bound=status!=='PENDING_PROVIDER_BINDING',one=interval==='ONE_TIME';return {bindingId:K(),bindingKey:K(),generationId:r.generationId,generationDigest:r.generationDigest,organizationId:r.organizationId,schoolId:r.schoolId,requirements:r,provider:'STRIPE',mode:'TEST',status,statusReason:bound?'BINDING_OBSERVED_TEST_ONLY':'BINDING_REQUESTED',version:bound?2:1,providerAccountReference:bound?'cus_A1':null,providerSubscriptionReference:bound?(one?'pi_P1':'sub_S1'):null,providerScheduleReference:bound?(one?'pi_P1':'sub_sched_C1'):null,requirementsDigest:'e'.repeat(64),qualifyingPaidPeriodCount:0,unresolvedReconciliation:false,accessDecidedSeparately:true,checkoutAvailable:false,billingEnabled:false,createdAt:'2031-01-01T00:00:00.000Z',boundAt:bound?'2031-01-01T00:00:01.000Z':null,activatedAt:null,terminalAt:null};};
+const event=(type,object,extra={})=>({id:'evt_'+K().replace(/-/g,''),object:'event',type,livemode:false,api_version:'2024-06-20',created:NOW-5,data:{object},...extra});
+
+test('B0 P2: selected only by the flag plus both TEST credentials; live keys are refused',()=>{
+  assert.equal(scheduleProviderFromEnvironment({STRIPE_TEST_SECRET_KEY:KEY,STRIPE_TEST_WEBHOOK_SECRET:SECRET}),null);
+  assert.equal(scheduleProviderFromEnvironment({HON_SAAS_SCHEDULE_STRIPE_TEST:'1',STRIPE_TEST_SECRET_KEY:KEY}),null);
+  assert.equal(scheduleProviderFromEnvironment({HON_SAAS_SCHEDULE_STRIPE_TEST:'true',STRIPE_TEST_SECRET_KEY:KEY,STRIPE_TEST_WEBHOOK_SECRET:SECRET}),null);
+  assert.equal(scheduleProviderFromEnvironment({HON_SAAS_SCHEDULE_STRIPE_TEST:'1',STRIPE_TEST_SECRET_KEY:KEY,STRIPE_TEST_WEBHOOK_SECRET:SECRET}).identity,'STRIPE_TEST');
+  assert.throws(()=>scheduleProviderFromEnvironment({HON_SAAS_SCHEDULE_STRIPE_TEST:'1',STRIPE_TEST_SECRET_KEY:'sk_live_abcdefghijk12345',STRIPE_TEST_WEBHOOK_SECRET:SECRET}),e=>e.reason==='LIVE_MODE_REFUSED');
+});
+
+test('B0 P2: evidence digest equals hon.saas_hon_os_digest (PostgreSQL jsonb text)',()=>{
+  // Expected value computed by PostgreSQL 16: encode(sha256(convert_to($1::jsonb::text,'UTF8')),'hex').
+  assert.equal(pgJsonbText({bb:1,a:{z:null,y:'x'},ccc:[1,'q']}),'{"a": {"y": "x", "z": null}, "bb": 1, "ccc": [1, "q"]}');
+  const p={provider:'STRIPE',mode:'TEST',eventId:'evt_1Ab',eventType:'invoice.paid',bindingId:'0f8fad5b-d9cb-469f-a165-70867728950e',accountReference:'cus_A',subscriptionReference:'sub_B',scheduleReference:'sub_sched_C',currency:'USD',occurredAt:'2031-01-01T00:00:00.000Z',invoiceReference:'in_X',relatedInvoiceReference:null,coveredPeriod:{startsAt:'2031-01-01T00:00:00.000Z',endsAt:'2031-02-01T00:00:00.000Z'},amountMinor:24900,x:'a"b\\c\n\u0001é/'};
+  assert.equal(scheduleEvidenceDigest(p),'21c228d5fd6fa5239dd3fc3809e3b099f3d331fffabf17e2c5a12c73671e247e');
+});
+
+test('B0 P2: openCheckout opens one card-only hosted page per binding; a replay never sells a paid binding twice',async()=>{
+  const b=binding();let created=0;
+  const s=sim({'POST /v1/checkout/sessions':({body})=>{created++;return {id:'cs_test_A1',object:'checkout.session',livemode:false,status:'open',url:'https://checkout.stripe.com/c/pay/cs_test_A1',client_reference_id:body.get('client_reference_id'),metadata:{honBindingId:body.get('metadata[honBindingId]')}};},
+    'GET /v1/subscriptions/search':({query})=>({data:query.get('query').includes(b.bindingId)?[{id:'sub_S1',metadata:{honBindingId:b.bindingId}}]:[]})});
+  const a=adapter(s),req={bindingId:b.bindingId,bindingKey:b.bindingKey,requirementsDigest:b.requirementsDigest,requirements:b.requirements,amountMinor:24900,productName:'HON OS (monthly)',successUrl:'https://hon.example/staff/subscription?result=success',cancelUrl:'https://hon.example/staff/subscription?result=cancelled'};
+  const o=await a.openCheckout({...req,reopen:false});
+  assert.deepEqual(o,{outcome:'OPENED',bindingId:b.bindingId,sessionReference:'cs_test_A1',checkoutUrl:'https://checkout.stripe.com/c/pay/cs_test_A1'});
+  const call=s.calls[0];assert.equal(call.idem,'hon-schedule-checkout-'+b.bindingKey);assert.equal(call.version,'2024-06-20');
+  assert.equal(call.body.get('mode'),'subscription');assert.equal(call.body.get('payment_method_types[0]'),'card');assert.equal(call.body.get('line_items[0][price_data][unit_amount]'),'24900');
+  assert.equal(call.body.get('line_items[0][price_data][recurring][interval]'),'month');assert.equal(call.body.get('subscription_data[metadata][honBindingKey]'),b.bindingKey);
+  // Replay after the school already paid: no second session.
+  assert.equal((await a.openCheckout({...req,reopen:true})).outcome,'ALREADY_PAID');assert.equal(created,1);
+  for(const bad of [{amountMinor:50},{successUrl:'http://x'},{bindingKey:'nope'}])await assert.rejects(()=>a.openCheckout({...req,...bad,reopen:false}),e=>e.outcome==='PRE_SEND');
+  // A lifetime binding is a one-time card payment.
+  const l=binding('ONE_TIME');await a.openCheckout({...req,bindingId:l.bindingId,bindingKey:l.bindingKey,requirements:l.requirements,amountMinor:209700,reopen:false}).catch(()=>{});
+  const lc=s.calls.at(-1);assert.equal(lc.body.get('mode'),'payment');assert.equal(lc.body.get('payment_intent_data[metadata][honBindingId]'),l.bindingId);assert.equal(lc.body.get('line_items[0][price_data][recurring][interval]'),null);
+});
+
+test('B0 P2: bind only from a completed paid session of this binding; schedule created from the subscription once',async()=>{
+  const b=binding(),sub={id:'sub_S1',customer:'cus_A1',schedule:null,metadata:{honBindingId:b.bindingId}};
+  const session=(over={})=>({id:'cs_test_A1',status:'complete',payment_status:'paid',mode:'subscription',customer:'cus_A1',subscription:sub,metadata:{honBindingId:b.bindingId,honBindingKey:b.bindingKey},...over});
+  let current=session();const s=sim({'GET /v1/checkout/sessions/cs_test_A1':()=>current,'POST /v1/subscription_schedules':({body})=>{assert.equal(body.get('from_subscription'),'sub_S1');return {id:'sub_sched_C1'};}});
+  const a=adapter(s),req={bindingId:b.bindingId,bindingKey:b.bindingKey,requirementsDigest:b.requirementsDigest,requirements:b.requirements,checkoutSessionReference:'cs_test_A1'};
+  const o=await a.bindOrFindSchedule(req);
+  assert.deepEqual(o,{identity:'STRIPE_TEST',mode:'TEST',outcome:'BOUND',bindingId:b.bindingId,bindingKey:b.bindingKey,requirementsDigest:b.requirementsDigest,accountReference:'cus_A1',subscriptionReference:'sub_S1',scheduleReference:'sub_sched_C1',automaticCalendarTransition:true,automaticCollectionEnabled:true});
+  assert.equal(s.calls.find(x=>x.key==='POST /v1/subscription_schedules').idem,'hon-schedule-'+b.bindingKey);
+  current=session({subscription:{...sub,schedule:'sub_sched_C9'}});const before=s.calls.length;
+  assert.equal((await a.bindOrFindSchedule(req)).scheduleReference,'sub_sched_C9');assert.equal(s.calls.slice(before).some(x=>x.key.startsWith('POST')),false);
+  for(const over of [{payment_status:'unpaid'},{status:'open'},{metadata:{honBindingId:K(),honBindingKey:b.bindingKey}},{mode:'payment'}]){current=session(over);await assert.rejects(()=>a.bindOrFindSchedule(req));}
+  await assert.rejects(()=>a.bindOrFindSchedule({...req,checkoutSessionReference:undefined}),e=>e.outcome==='PRE_SEND');
+  // Lifetime: the payment intent is both references; nothing is collected by HON.
+  const l=binding('ONE_TIME');current={id:'cs_test_A1',status:'complete',payment_status:'paid',mode:'payment',customer:'cus_A1',payment_intent:'pi_P1',metadata:{honBindingId:l.bindingId,honBindingKey:l.bindingKey}};
+  const lo=await a.bindOrFindSchedule({...req,bindingId:l.bindingId,bindingKey:l.bindingKey,requirements:l.requirements});
+  assert.deepEqual([lo.subscriptionReference,lo.scheduleReference,lo.automaticCollectionEnabled],['pi_P1','pi_P1',false]);
+});
+
+test('B0 P2: stop never refunds; cancel-unpaid refuses once money was collected; credit is idempotent on its key',async()=>{
+  let subStatus='active',paidInvoices=[];const s=sim({'GET /v1/subscriptions/sub_S1':()=>({id:'sub_S1',status:subStatus}),'DELETE /v1/subscriptions/sub_S1':()=>{subStatus='canceled';return {id:'sub_S1',status:'canceled'};},
+    'GET /v1/invoices':()=>({data:paidInvoices}),'POST /v1/customers/cus_A1/balance_transactions':({body})=>({id:'cbtxn_1',customer:'cus_A1',amount:Number(body.get('amount'))})});
+  const a=adapter(s),r={bindingId:K(),accountReference:'cus_A1',subscriptionReference:'sub_S1',scheduleReference:'sub_sched_C1'};
+  assert.deepEqual(await a.stopScheduleNoRefund(r),{outcome:'STOPPED_NO_REFUND',bindingId:r.bindingId,scheduleReference:'sub_sched_C1',refundSent:false});
+  const del=s.calls.find(x=>x.key==='DELETE /v1/subscriptions/sub_S1');assert.equal(del.query.get('prorate'),'false');assert.equal(del.query.get('invoice_now'),'false');
+  const n=s.calls.length;await a.stopScheduleNoRefund(r);assert.equal(s.calls.slice(n).filter(x=>x.key.startsWith('DELETE')).length,0);
+  assert.equal(s.calls.some(x=>/refund/.test(x.key)),false);
+  subStatus='active';paidInvoices=[{id:'in_1'}];assert.equal((await a.cancelUnpaidSchedule(r)).outcome,'COLLECTED');
+  paidInvoices=[];assert.equal((await a.cancelUnpaidSchedule(r)).outcome,'CANCELLED_NOTHING_COLLECTED');
+  const cr=await a.creditCustomerBalance({accountReference:'cus_A1',amountMinor:10000,currency:'USD',creditKey:'welcome-credit-key-1'});
+  assert.deepEqual(cr,{outcome:'CREDITED',creditKey:'welcome-credit-key-1',amountMinor:10000});
+  const call=s.calls.find(x=>x.key.endsWith('balance_transactions'));assert.equal(call.body.get('amount'),'-10000');assert.equal(call.idem,'hon-credit-welcome-credit-key-1');
+});
+
+function service(binding,provider,calls){
+  const billing={async call(op,args,validate){calls.push([op,args]);
+    if(op==='readScheduleBindingForProvider'){assert.equal(args[0],binding.bindingId);return validate({binding,replayed:true});}
+    if(op==='recordScheduleBindingObservation'){const o=JSON.parse(args[1]);Object.assign(binding,{status:'BOUND_TEST_ONLY',statusReason:'BINDING_OBSERVED_TEST_ONLY',version:2,providerAccountReference:o.accountReference,providerSubscriptionReference:o.subscriptionReference,providerScheduleReference:o.scheduleReference,boundAt:'2031-01-01T00:00:01.000Z'});return validate({binding,replayed:false});}
+    if(op==='ingestScheduleEvidence'){const e=JSON.parse(args[0]);assert.equal(args[1],scheduleEvidenceDigest(e));return {providerEventId:e.eventId,bindingId:binding.bindingId,outcome:'APPLIED',reason:'QUALIFYING_PERIOD_RECORDED',billingStatus:'ACTIVE',qualifyingPaidPeriodCount:1,access:{accessActivation:'APPLIED',accessGranted:true},checkoutAvailable:false,billingEnabled:false};}
+    throw Error('unexpected '+op);}};
+  return new SaasScheduleBillingService(billing,provider);
+}
+const deliver=(svc,e,sig)=>{const body=JSON.stringify(e);return svc.handleStripeWebhook(Buffer.from(body),sig??sign(body));};
+
+test('B0 P2 webhook: signed checkout completion binds; the invoice is applied as exact evidence; others go to B5',async()=>{
+  const b=binding(),calls=[];const sub={id:'sub_S1',customer:'cus_A1',schedule:'sub_sched_C1',metadata:{honBindingId:b.bindingId}};
+  const s=sim({'GET /v1/checkout/sessions/cs_test_A1':()=>({id:'cs_test_A1',status:'complete',payment_status:'paid',mode:'subscription',customer:'cus_A1',subscription:sub,metadata:{honBindingId:b.bindingId,honBindingKey:b.bindingKey}})});
+  const svc=service(b,adapter(s),calls);
+  const inv=event('invoice.paid',{id:'in_I1',object:'invoice',customer:'cus_A1',subscription:'sub_S1',currency:'usd',amount_paid:24900,billing_reason:'subscription_create',subscription_details:{metadata:{honBindingId:b.bindingId}},lines:{data:[{period:{start:NOW-10,end:NOW-10+31*86400}}]}});
+  // The paid invoice before the bind: refused (non-2xx), Stripe redelivers.
+  await assert.rejects(()=>deliver(svc,inv),e=>e.getStatus()===503);assert.equal(calls.some(x=>x[0]==='ingestScheduleEvidence'),false);
+  const done=await deliver(svc,event('checkout.session.completed',{id:'cs_test_A1',object:'checkout.session',metadata:{honBindingId:b.bindingId}}));
+  assert.deepEqual(done,{outcome:'BOUND',replayed:false});
+  const obs=JSON.parse(calls.find(x=>x[0]==='recordScheduleBindingObservation')[1][1]);assert.equal(obs.identity,'STRIPE_TEST');assert.equal(obs.scheduleReference,'sub_sched_C1');
+  assert.equal((await deliver(svc,inv)).outcome,'APPLIED');
+  const ev=JSON.parse(calls.find(x=>x[0]==='ingestScheduleEvidence')[1][0]);
+  assert.deepEqual(Object.keys(ev).sort(),['accountReference','amountMinor','bindingId','coveredPeriod','currency','eventId','eventType','invoiceReference','mode','occurredAt','provider','relatedInvoiceReference','scheduleReference','subscriptionReference']);
+  assert.deepEqual([ev.provider,ev.eventType,ev.invoiceReference,ev.amountMinor,ev.subscriptionReference],['STRIPE','invoice.paid','in_I1',24900,'sub_S1']);
+  // Not a schedule event: B5 handles it.
+  assert.equal(await deliver(svc,event('checkout.session.completed',{id:'cs_test_Z',metadata:{honCheckoutId:K()}})),null);
+  assert.equal(await deliver(svc,event('customer.created',{id:'cus_Z'})),null);
+  // Another binding's references, live mode, forged or stale signatures, bad metadata: refused, nothing applied.
+  const n=calls.filter(x=>x[0]==='ingestScheduleEvidence').length;
+  await assert.rejects(()=>deliver(svc,{...inv,id:'evt_other1',data:{object:{...inv.data.object,subscription:'sub_OTHER'}}}),e=>e.getStatus()===400);
+  await assert.rejects(()=>deliver(svc,{...inv,livemode:true}),e=>e.getStatus()===400);
+  await assert.rejects(()=>deliver(svc,inv,sign('{}')),e=>e.getStatus()===400);
+  await assert.rejects(()=>deliver(svc,inv,sign(JSON.stringify(inv),NOW-3600)),e=>e.getStatus()===400);
+  await assert.rejects(()=>deliver(svc,event('invoice.paid',{...inv.data.object,subscription_details:{metadata:{honBindingId:'x'}}})),e=>e.getStatus()===400);
+  assert.equal(calls.filter(x=>x[0]==='ingestScheduleEvidence').length,n);
+});
+
+test('B0 P2 webhook: lifetime checkout is its one payment; refunds resolve their binding server-side',async()=>{
+  const b=binding('ONE_TIME'),calls=[];
+  const s=sim({'GET /v1/checkout/sessions/cs_test_L1':()=>({id:'cs_test_L1',status:'complete',payment_status:'paid',mode:'payment',customer:'cus_A1',payment_intent:'pi_P1',metadata:{honBindingId:b.bindingId,honBindingKey:b.bindingKey}}),
+    'GET /v1/charges/ch_C1':()=>({id:'ch_C1',invoice:null,payment_intent:{id:'pi_P1',metadata:{honBindingId:b.bindingId}}}),'GET /v1/charges/ch_X':()=>({id:'ch_X',invoice:null,payment_intent:{id:'pi_Z',metadata:{}}})});
+  const svc=service(b,adapter(s),calls);
+  const r=await deliver(svc,event('checkout.session.completed',{id:'cs_test_L1',object:'checkout.session',customer:'cus_A1',payment_intent:'pi_P1',payment_status:'paid',amount_total:209700,currency:'usd',metadata:{honBindingId:b.bindingId}}));
+  assert.equal(r.outcome,'APPLIED');
+  const ev=JSON.parse(calls.find(x=>x[0]==='ingestScheduleEvidence')[1][0]);
+  assert.deepEqual([ev.eventType,ev.invoiceReference,ev.subscriptionReference,ev.coveredPeriod.endsAt,ev.amountMinor],['invoice.paid','pi_P1','pi_P1',null,209700]);
+  await deliver(svc,event('charge.refunded',{id:'ch_C1',object:'charge',amount_refunded:209700,currency:'usd'}));
+  const rf=JSON.parse(calls.filter(x=>x[0]==='ingestScheduleEvidence').at(-1)[1][0]);
+  assert.deepEqual([rf.eventType,rf.relatedInvoiceReference,rf.invoiceReference,rf.amountMinor],['charge.refunded','pi_P1',null,209700]);
+  assert.equal(await deliver(svc,event('charge.refunded',{id:'ch_X',object:'charge',amount_refunded:100,currency:'usd'})),null);
+});
+
+test('B0 P2 start: a hosted-checkout provider returns the page and leaves the binding pending; off by default nothing changes',async()=>{
+  const b=binding(),opened=[];const provider={async openCheckout(r){opened.push(r);return {outcome:'OPENED',bindingId:r.bindingId,sessionReference:'cs_test_A1',checkoutUrl:'https://checkout.stripe.com/c/pay/cs_test_A1'};},async bindOrFindSchedule(){throw Error('must not bind before payment');}};
+  const billing={async call(op){if(op==='startScheduleBinding')return {binding:b,replayed:opened.length>0};throw Error('unexpected '+op);}};
+  const old=process.env.HON_PUBLIC_ORIGIN;process.env.HON_PUBLIC_ORIGIN='https://hon.example';
+  try{const svc=new SaasScheduleBillingService(billing,provider),input={generationId:b.generationId,generationDigest:b.generationDigest,confirmation:c.SAAS_SCHEDULE_BINDING_CONFIRMATION};
+    const r=await svc.start('verified-purchaser',b.schoolId,input,K());
+    assert.deepEqual(r.checkout,{outcome:'OPENED',checkoutUrl:'https://checkout.stripe.com/c/pay/cs_test_A1'});assert.equal(r.binding.status,'PENDING_PROVIDER_BINDING');
+    assert.equal(opened[0].amountMinor,24900);assert.equal(opened[0].reopen,false);assert.match(opened[0].successUrl,/^https:\/\/hon\.example\/staff\/subscription\?binding=/);
+    await svc.start('verified-purchaser',b.schoolId,input,K());assert.equal(opened[1].reopen,true);
+    delete process.env.HON_PUBLIC_ORIGIN;await assert.rejects(()=>svc.start('verified-purchaser',b.schoolId,input,K()),e=>e.getResponse().code==='SAAS_PAYMENTS_NOT_CONFIGURED');
+    // The webhook route is inert without the Stripe schedule adapter.
+    assert.equal(await new SaasScheduleBillingService(billing,{}).handleStripeWebhook(Buffer.from('{}'),undefined),null);
+  }finally{if(old===undefined)delete process.env.HON_PUBLIC_ORIGIN;else process.env.HON_PUBLIC_ORIGIN=old;}
+});

@@ -23,6 +23,16 @@ import { AiTeamReadinessService } from '../ai-team/ai-team-readiness.controller.
 import { HonReplyService } from './hon-reply.service.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+/**
+ * Voice conversation (owner 2026-12-04): `X-HON-Reply-Style: SPOKEN` asks for a short spoken-style answer to this one
+ * question. Absent means written. Any other value is refused, so a typo is never silently ignored. It changes only the
+ * answer's wording instructions (see HON_SPOKEN_GUIDANCE), never access, budgets or spend.
+ */
+export function honReplyStyleSpoken(style: string | undefined): boolean {
+  if (style === undefined) return false;
+  if (style === 'SPOKEN') return true;
+  throw new BadRequestException({ code: 'INVALID_HON_REPLY_STYLE' });
+}
 type Scope = ResolvedPrincipalScope & { externalSubject: string };
 type Begun = { turnId: string; agentKey: HonDelegateAgentKey | 'hon' | HonAnalystAgentKey; delegation: Record<string, unknown> | null; handOff: boolean };
 type Failure = 'AGENT_NOT_AUTHORIZED' | 'AGENT_REQUEST_INVALID' | 'AGENT_TARGET_NOT_FOUND' | 'AGENT_REQUEST_CONFLICT';
@@ -140,15 +150,16 @@ export class HonConversationService {
     try { return validateHonConversationSummary(data); } catch { throw new ServiceUnavailableException({ code: 'HON_CONVERSATION_UNAVAILABLE' }); }
   }
 
-  async sendTurn(scope: Scope, conversationId: string, input: unknown, key: string | undefined): Promise<HonTurnReceipt> {
+  async sendTurn(scope: Scope, conversationId: string, input: unknown, key: string | undefined, style?: string): Promise<HonTurnReceipt> {
     if (typeof key !== 'string' || !UUID.test(key)) throw new BadRequestException({ code: 'IDEMPOTENCY_KEY_REQUIRED' });
+    const spoken = honReplyStyleSpoken(style);
     let normalized;
     try { normalized = validateHonTurnRequest(input); } catch { throw new BadRequestException({ code: 'INVALID_HON_TURN', detail: 'Ask HON (delegation null) or name one specialist (marcus, kai or chad with its own target, or claire, alex, jordan or lena to ask about the school numbers), with a safe message; never credentials or personal records.' }); }
     const begun = await this.transaction(scope, async (client) => (await client.query<{ data: Begun }>('SELECT hon.begin_hon_turn($1,$2::uuid,$3::jsonb,$4::uuid) data', [scope.externalSubject, conversationId, JSON.stringify(normalized), key])).rows[0]!.data);
     // HON's own answer, or an analysis specialist's (K2 Claire, 0260 Alex, Jordan, Lena): both are answered by the reply service.
     if (begun.agentKey === 'hon' || isHonAnalystAgent(begun.agentKey)) {
       try {
-        if (begun.handOff) await this.reply.run(scope, begun.turnId);
+        if (begun.handOff) await this.reply.run(scope, begun.turnId, spoken ? { spoken: true } : {});
         else await this.reply.releaseHeld(scope, begun.turnId);
       } catch (error) { boundaryError(error); }
       return this.receipt(scope, begun.turnId);
@@ -282,8 +293,8 @@ export class HonConversationController {
     this.noQuery(query); return { data: await this.conversations.orchestrations(await this.scope(req, org, school), id) };
   }
   @Header('Cache-Control', 'private, no-store') @Post('conversations/:conversationId/turns') @HttpCode(200)
-  async send(@Req() req: HonRequest, @Param('organizationId', new ParseUUIDPipe()) org: string, @Param('schoolId', new ParseUUIDPipe()) school: string, @Param('conversationId', new ParseUUIDPipe()) id: string, @Body() input: unknown, @Headers('idempotency-key') key: string | undefined, @Query() query: Record<string, unknown>) {
-    this.noQuery(query); return { data: await this.conversations.sendTurn(await this.scope(req, org, school), id, input, key) };
+  async send(@Req() req: HonRequest, @Param('organizationId', new ParseUUIDPipe()) org: string, @Param('schoolId', new ParseUUIDPipe()) school: string, @Param('conversationId', new ParseUUIDPipe()) id: string, @Body() input: unknown, @Headers('idempotency-key') key: string | undefined, @Query() query: Record<string, unknown>, @Headers('x-hon-reply-style') style?: string) {
+    this.noQuery(query); return { data: await this.conversations.sendTurn(await this.scope(req, org, school), id, input, key, style) };
   }
   @Header('Cache-Control', 'private, no-store') @Get('tone')
   async tone(@Req() req: HonRequest, @Param('organizationId', new ParseUUIDPipe()) org: string, @Param('schoolId', new ParseUUIDPipe()) school: string, @Query() query: Record<string, unknown>) {

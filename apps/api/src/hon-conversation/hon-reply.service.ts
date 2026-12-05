@@ -90,13 +90,14 @@ export class HonReplyService {
    * model reopens the reply once (the database decides, records the attempt and excludes that model); the second
    * attempt plans, prepares and calls exactly like the first. Anything else ends the turn as before.
    */
-  async run(scope: Scope, turnId: string): Promise<void> {
-    if (await this.attempt(scope, turnId) !== 'UNAVAILABLE') return;
+  async run(scope: Scope, turnId: string, options: { spoken?: boolean } = {}): Promise<void> {
+    const spoken = options.spoken === true;
+    if (await this.attempt(scope, turnId, spoken) !== 'UNAVAILABLE') return;
     const reopened = await this.transaction(scope, async (client) => (await client.query<{ r: boolean }>('SELECT hon.reopen_hon_reply_for_fallback($1,$2::uuid) r', [scope.externalSubject, turnId])).rows[0]!.r);
-    if (reopened) await this.attempt(scope, turnId);
+    if (reopened) await this.attempt(scope, turnId, spoken);
   }
 
-  private async attempt(scope: Scope, turnId: string): Promise<'DONE' | 'UNAVAILABLE'> {
+  private async attempt(scope: Scope, turnId: string, spoken: boolean): Promise<'DONE' | 'UNAVAILABLE'> {
     const ref = await this.transaction(scope, async (client) => (await client.query<{ data: Reference | null }>('SELECT hon.hon_reply_planning_reference($1,$2::uuid) data', [scope.externalSubject, turnId])).rows[0]!.data);
     if (!ref) return 'DONE';
     const limits = modeLimits(ref.limits);
@@ -123,7 +124,8 @@ export class HonReplyService {
     if (!invocation) return 'DONE';
     let result: HonReplyResult;
     try {
-      result = verified(await this.provider.generate(invocation), invocation.specialist);
+      // Voice conversation: only the wording instructions change; the database-prepared invocation is otherwise sent as is.
+      result = verified(await this.provider.generate(spoken ? { ...invocation, spoken: true } : invocation), invocation.specialist);
     } catch (error) {
       const failure = error instanceof HonReplyProviderRuntimeError ? error : new HonReplyProviderRuntimeError('UNKNOWN', 'PROVIDER_UNKNOWN');
       await this.transaction(scope, async (client) => { await client.query('SELECT hon.fail_hon_reply($1,$2::uuid,$3,$4)', [scope.externalSubject, turnId, failure.outcome, failure.reason]); });

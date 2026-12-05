@@ -10,14 +10,18 @@
 
 export type HonVoiceLang = 'en-US' | 'ko-KR' | 'es-US';
 export const HON_VOICE_LIMITS = Object.freeze({
-  /** Spoken questions in a row (hands-free or follow-ups) before voice pauses for a tap. */
-  questionsInARow: 10,
+  /** Spoken questions in a row (hands-free or follow-ups) before voice pauses for a tap. Same as the HON Staff app. */
+  questionsInARow: 20,
   /** How long HON listens for a follow-up after it finishes speaking. */
   followUpMs: 8000,
   /** Times the wake listener is restarted after the browser ends it, before hands-free turns itself off. */
   maxQuietRestarts: 30,
   /** Longest stretch of an answer read aloud; the rest stays on screen. */
   spokenCharacters: 600,
+  /** Conversation mode (owner 2026-12-04, "like ChatGPT voice"): how long HON keeps listening in silence after it answers. */
+  conversationQuietMs: 30000,
+  /** Conversation mode: times the microphone is reopened in one quiet stretch or one spoken answer when the browser closes it. */
+  maxListenRestarts: 12,
 });
 
 export function honVoiceLang(appLanguage: string | null | undefined): HonVoiceLang {
@@ -71,6 +75,39 @@ export function isStopPhrase(transcript: string, lang: HonVoiceLang): boolean {
   if (all.has(flat)) return true;
   const bare = flat.replace(FILLER, ' ').replace(/\s+/g, ' ').trim();
   return bare.length > 0 && all.has(bare);
+}
+
+/* ------------------------------ interrupting ------------------------------ */
+
+// Words that only mean "let me talk": HON stops and listens for the real question instead of sending them.
+const INTERRUPT: Record<HonVoiceLang, ReadonlySet<string>> = {
+  'en-US': new Set(['wait', 'wait wait', 'hold on', 'hang on', 'pause', 'one second', 'one sec', 'excuse me', 'sorry', 'hey hon', 'hon', 'hey', 'actually', 'no', 'no no']),
+  'ko-KR': new Set(['잠깐', '잠깐만', '잠깐만요', '저기', '아니', '아니요', '헤이 혼']),
+  'es-US': new Set(['espera', 'espera espera', 'un momento', 'un segundo', 'perdón', 'perdon', 'oye', 'oye hon', 'no', 'no no']),
+};
+const ALL_INTERRUPT = new Set([...INTERRUPT['en-US'], ...INTERRUPT['ko-KR'], ...INTERRUPT['es-US']]);
+const words = (text: string): string[] => normalize(text).split(' ').filter(Boolean);
+
+/** True when the whole utterance only asks HON to stop and listen ("wait", "hold on"), so it is never sent as a question. */
+export function isInterruptOnly(transcript: string, lang: HonVoiceLang): boolean {
+  const flat = normalize(transcript);
+  return flat.length > 0 && (INTERRUPT[lang].has(flat) || INTERRUPT['en-US'].has(flat));
+}
+
+/**
+ * While HON is reading an answer aloud the microphone may hear the answer itself through the speakers. Speech counts as the
+ * person talking over HON only when it is an interrupt or stop word, or at least two words of which most are not in what
+ * HON is saying. A short echo of HON's own words never interrupts it.
+ */
+export function isBargeIn(heard: string, saying: string, lang: HonVoiceLang): boolean {
+  const flat = normalize(heard);
+  if (!flat) return false;
+  const said = new Set(words(saying));
+  const all = words(heard);
+  const fresh = all.filter((w) => !said.has(w));
+  // An interrupt or stop word counts unless HON itself is saying it ("No, ...", "Thanks for asking").
+  if ((ALL_INTERRUPT.has(flat) || isStopPhrase(heard, lang)) && fresh.length > 0) return true;
+  return all.length >= 2 && fresh.length >= 2 && fresh.length * 2 >= all.length;
 }
 
 /** A question worth sending: at least four letters, so a cough or an "uh" never spends a question. */
@@ -300,8 +337,18 @@ export class HonVoiceController {
   private quietRestarts = 0;
   private inARow = 0;
   private awaiting = false;
+  /** Conversation mode: the recognition session that listens while HON speaks, so a person can talk over it. */
+  private bargeSession: RecognitionSession | null = null;
+  private bargeToken = 0;
+  /** Names the one live quiet-stretch timer after an answer (conversation mode reopens the microphone inside it). */
+  private followId = 0;
+  private listenRestarts = 0;
 
-  constructor(private readonly deps: { recognition: RecognitionAdapter; speech: SpeechAdapter; timer: VoiceTimer; lang: HonVoiceLang; ask: (text: string) => boolean }) {
+  /**
+   * `flow` (owner 2026-12-04, "like ChatGPT voice"): after an answer HON keeps listening for a quiet stretch instead of a
+   * short follow-up window, and while it speaks the microphone stays open so the person can interrupt by talking.
+   */
+  constructor(private readonly deps: { recognition: RecognitionAdapter; speech: SpeechAdapter; timer: VoiceTimer; lang: HonVoiceLang; ask: (text: string) => boolean; flow?: boolean }) {
     this.current = Object.freeze({ state: 'IDLE', handsFree: false, onDevice: false, heard: '', message: null });
   }
 
@@ -349,6 +396,7 @@ export class HonVoiceController {
       .filter((part) => part.text.length > 0);
     this.set({ state: 'SPEAKING', heard: '' });
     const mine = this.sessionId;
+    if (this.deps.flow && spoken.length > 0) { this.listenRestarts = 0; this.listenWhileSpeaking(spoken.map((part) => part.text).join(' ')); }
     const next = (index: number) => {
       if (mine !== this.sessionId || this.current.state !== 'SPEAKING') return;
       if (index >= spoken.length) { this.afterSpeaking(); return; }
@@ -367,7 +415,7 @@ export class HonVoiceController {
 
   stopSpeaking(): void {
     if (this.current.state !== 'SPEAKING') return;
-    this.sessionId++; this.deps.speech.cancel(); this.rest(null);
+    this.sessionId++; this.endBarge(); this.deps.speech.cancel(); this.rest(null);
   }
 
   /** Conceal, close or unmount: stop everything at once. Hands-free must be turned on again by a person. */
@@ -377,11 +425,52 @@ export class HonVoiceController {
   }
 
   private afterSpeaking(): void {
-    if (this.inARow >= HON_VOICE_LIMITS.questionsInARow) { this.set({ handsFree: false }); this.rest(MESSAGE.paused); return; }
+    if (this.inARow >= HON_VOICE_LIMITS.questionsInARow) { this.endSession(); this.set({ handsFree: false }); this.rest(MESSAGE.paused); return; }
     this.listen('FOLLOW_UP', false);
-    const mine = this.sessionId;
-    this.followTimer = this.deps.timer.set(() => { if (mine === this.sessionId && this.current.state === 'FOLLOW_UP') { this.endSession(); this.rest(null); } }, HON_VOICE_LIMITS.followUpMs);
+    this.listenRestarts = 0;
+    const mine = this.sessionId, follow = ++this.followId;
+    const ms = this.deps.flow ? HON_VOICE_LIMITS.conversationQuietMs : HON_VOICE_LIMITS.followUpMs;
+    // In conversation mode the microphone may be reopened inside the quiet stretch, so the stretch is named on its own.
+    const live = () => (this.deps.flow ? follow === this.followId : mine === this.sessionId);
+    this.followTimer = this.deps.timer.set(() => { this.followTimer = null; if (live() && this.current.state === 'FOLLOW_UP') { this.endSession(); this.rest(null); } }, ms);
   }
+
+  /**
+   * Conversation mode: listen while HON speaks. Echo of HON's own answer is ignored (isBargeIn); real speech stops HON at
+   * once and the same recognition session becomes the listening one, so the first words are not lost. If the microphone
+   * cannot be used here the answer is simply read to the end, as without conversation mode.
+   */
+  private listenWhileSpeaking(saying: string): void {
+    this.endBarge();
+    const token = ++this.bargeToken;
+    let id = -1;
+    const speaking = () => id === -1 && token === this.bargeToken && this.current.state === 'SPEAKING';
+    const listening = () => id !== -1 && id === this.sessionId;
+    const interrupt = (text: string) => {
+      this.deps.speech.cancel();
+      id = ++this.sessionId; this.session = this.bargeSession; this.bargeSession = null; this.heardFinal = false;
+      this.set({ state: 'LISTENING', heard: text, message: null });
+    };
+    this.bargeSession = this.deps.recognition.start({ lang: this.deps.lang, continuous: false, onDevice: this.current.onDevice && this.current.handsFree }, {
+      onInterim: (text) => { if (speaking()) { if (isBargeIn(text, saying, this.deps.lang)) interrupt(text); } else if (listening() && this.current.state === 'LISTENING') this.set({ heard: text }); },
+      onFinal: (text) => {
+        if (speaking()) { if (!isBargeIn(text, saying, this.deps.lang)) return; interrupt(text); }
+        if (listening()) this.final(text);
+      },
+      onError: (code) => { if (listening()) this.error(code); },
+      onEnd: () => {
+        if (listening()) { this.ended(); return; }
+        if (token !== this.bargeToken) return;
+        this.bargeSession = null;
+        if (!speaking() || this.listenRestarts >= HON_VOICE_LIMITS.maxListenRestarts) return;
+        this.listenRestarts++;
+        // Reopen after a short pause so a recogniser that ends at once never spins.
+        this.deps.timer.set(() => { if (speaking() && this.bargeSession === null) this.listenWhileSpeaking(saying); }, 200);
+      },
+    });
+  }
+
+  private endBarge(): void { this.bargeToken++; const s = this.bargeSession; this.bargeSession = null; s?.abort(); }
 
   private rest(message: string | null): void {
     this.clearFollow();
@@ -422,6 +511,8 @@ export class HonVoiceController {
     if (state !== 'LISTENING' && state !== 'FOLLOW_UP') return;
     this.heardFinal = true; this.clearFollow(); this.endSession();
     if (isStopPhrase(text, this.deps.lang)) { this.rest(state === 'FOLLOW_UP' ? null : MESSAGE.done); return; }
+    // "Wait" / "hold on" only asks HON to stop talking: listen for the actual question.
+    if (this.deps.flow && isInterruptOnly(text, this.deps.lang)) { this.listen('LISTENING', false); return; }
     if (!meaningfulQuestion(text)) { this.rest(MESSAGE.notCaught); return; }
     this.send(text);
   }
@@ -457,9 +548,16 @@ export class HonVoiceController {
         Math.min(250 * this.quietRestarts, 3000));
       return;
     }
-    if ((state === 'LISTENING' || state === 'FOLLOW_UP') && !this.heardFinal) { this.rest(state === 'LISTENING' ? MESSAGE.noSpeech : null); }
+    if (state === 'FOLLOW_UP' && !this.heardFinal && this.deps.flow && this.followTimer !== null && this.listenRestarts < HON_VOICE_LIMITS.maxListenRestarts) {
+      // Conversation mode: the browser closed the microphone in a pause; reopen it until the quiet stretch ends.
+      this.listenRestarts++;
+      const mine = this.sessionId;
+      this.deps.timer.set(() => { if (mine === this.sessionId && this.current.state === 'FOLLOW_UP' && this.followTimer !== null) this.listen('FOLLOW_UP', false); }, 150);
+      return;
+    }
+    if ((state === 'LISTENING' || state === 'FOLLOW_UP') && !this.heardFinal) { this.clearFollow(); this.rest(state === 'LISTENING' ? MESSAGE.noSpeech : null); }
   }
 
-  private endSession(): void { const s = this.session; this.session = null; s?.abort(); }
-  private clearFollow(): void { if (this.followTimer !== null) { this.deps.timer.clear(this.followTimer); this.followTimer = null; } }
+  private endSession(): void { this.endBarge(); const s = this.session; this.session = null; s?.abort(); }
+  private clearFollow(): void { this.followId++; if (this.followTimer !== null) { this.deps.timer.clear(this.followTimer); this.followTimer = null; } }
 }

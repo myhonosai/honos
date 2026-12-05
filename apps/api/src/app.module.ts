@@ -509,7 +509,8 @@ import { SchoolNumberController, SchoolNumberOrderHqController } from './communi
 import { SchoolNumberCancelHumanUiGuard, SchoolNumberOrderHumanUiGuard, SchoolNumberReadHumanUiGuard } from './communication/delivery/school-number.guard.js';
 import { SchoolNumberService } from './communication/delivery/school-number.service.js';
 import { SCHOOL_NUMBER_PURCHASE_SETUP, SCHOOL_NUMBER_PURCHASE_STORE, SchoolNumberPurchaseScheduler, SchoolNumberPurchaseWorker } from './communication/delivery/school-number-purchase.js';
-import { SCHOOL_A2P_SETUP, SCHOOL_A2P_STORE, SchoolA2pScheduler, SchoolA2pWorker, TWILIO_A2P_CLIENT, UnavailableTwilioA2pClient } from './communication/delivery/school-a2p.js';
+import { SCHOOL_A2P_SETUP, SCHOOL_A2P_STORE, SchoolA2pScheduler, SchoolA2pWorker, TWILIO_A2P_CLIENT } from './communication/delivery/school-a2p.js';
+import { TwilioRestA2pClient } from './communication/delivery/twilio-a2p-rest.js';
 import { SchoolA2pCancelHumanUiGuard, SchoolA2pController, SchoolA2pHqController, SchoolA2pReadHumanUiGuard, SchoolA2pRequestHumanUiGuard } from './communication/delivery/school-a2p.controller.js';
 import { SchoolA2pService } from './communication/delivery/school-a2p.service.js';
 import { TWILIO_NUMBER_CLIENT, TwilioRestNumberClient } from './communication/delivery/twilio-numbers.js';
@@ -574,6 +575,7 @@ import { LanguageCommandGuard, LanguagePreferencesService, LanguageReadGuard, My
 import { PAYMENT_PROVIDER_ADAPTER, UnconfiguredPaymentProvider } from './payments/payment-provider.js';
 import { SUBSCRIPTION_SCHEDULE_PROVIDER, UnconfiguredSubscriptionScheduleProvider } from './payments/subscription-schedule-provider.js';
 import { paymentProviderFromEnvironment } from './payments/stripe-test-mode-adapter.js';
+import { scheduleProviderFromEnvironment } from './payments/stripe-schedule-test-adapter.js';
 import { SaasCommandGuard, SaasReadGuard } from './saas-billing/saas-billing.guards.js';
 import { HqSchoolDirectoryService } from './hq/hq-school-directory.service.js';
 import { HqSchoolLifecycleController, HqSchoolLifecycleHumanGuard, HqSchoolLifecycleService } from './hq/hq-school-lifecycle.js';
@@ -1056,9 +1058,10 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolNumberCancelHumanUiGuard,
     SchoolNumberPurchaseWorker,
     SchoolNumberPurchaseScheduler,
-    // T3a (0553): school A2P registrations. Nothing is submitted without HON_TWILIO_A2P_SUBMIT_APPROVED and a READY A2P
-    // client; this piece wires only the never-ready client, so production cannot submit (the REST client is T3c).
-    { provide: TWILIO_A2P_CLIENT, useFactory: () => new UnavailableTwilioA2pClient() },
+    // T3a (0553) + T3c: school A2P registrations. The Twilio REST client is READY only with HON_TWILIO_A2P_SUBMIT_APPROVED
+    // exactly 'true' plus TWILIO_PRIMARY_CUSTOMER_PROFILE_SID and HON_TWILIO_A2P_NOTIFY_EMAIL; each submission also needs
+    // an HQ owner's approval row (SUBMIT_APPROVED). Unset in production until David approves switching it on.
+    { provide: TWILIO_A2P_CLIENT, useFactory: () => new TwilioRestA2pClient() },
     { provide: SCHOOL_A2P_STORE, useExisting: CommunicationWorkerDatabase },
     { provide: SCHOOL_A2P_SETUP, useFactory: () => ({ vault: () => twilioSubaccountVaultFromEnvironment() }) },
     SchoolA2pService,
@@ -1250,7 +1253,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     // Real Stripe test mode only when both test credentials are configured; otherwise every call is refused.
     { provide: PAYMENT_PROVIDER_ADAPTER, useFactory: () => paymentProviderFromEnvironment() ?? new UnconfiguredPaymentProvider() },
     // 0230 schedule billing never selects a provider from environment. Only tests may override this deterministic boundary.
-    { provide: SUBSCRIPTION_SCHEDULE_PROVIDER, useFactory: () => new UnconfiguredSubscriptionScheduleProvider() },
+    { provide: SUBSCRIPTION_SCHEDULE_PROVIDER, useFactory: () => scheduleProviderFromEnvironment() ?? new UnconfiguredSubscriptionScheduleProvider() },
     HqOverviewService,
     HqSchoolDirectoryService,
     HqSchoolLifecycleService,

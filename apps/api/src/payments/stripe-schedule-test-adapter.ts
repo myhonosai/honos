@@ -1,0 +1,246 @@
+import { PaymentProviderError, WebhookVerificationError } from './payment-provider.js';
+import { boundedJson, STRIPE_API_VERSION, supportedEventApiVersion, verifyStripeSignature } from './stripe-test-mode-adapter.js';
+import type { ProviderBalanceCreditObservation, ProviderBalanceCreditRequest, ProviderChargeBinding, ProviderScheduleBindingObservation,
+  ProviderScheduleBindingRequest, ProviderScheduleCancelObservation, ProviderScheduleCancelRequest, ProviderScheduleCheckoutObservation,
+  ProviderScheduleCheckoutRequest, ProviderScheduleLookupMiss, ProviderScheduleObservation, ProviderScheduleStopObservation,
+  ProviderSubscriptionScheduleAdapter } from './subscription-schedule-provider.js';
+
+/**
+ * B0 P2: HON OS subscriptions on Stripe TEST MODE. Live keys, live objects and live events are refused everywhere.
+ *  - openCheckout: a Stripe-hosted Checkout page (card details never reach HON), one per binding (idempotency = binding key).
+ *  - bindOrFindSchedule: only from a completed, paid checkout session named by Stripe's signed event. A recurring plan gets a
+ *    subscription schedule created from its subscription (one locked price, no proration); a lifetime purchase is the payment
+ *    intent itself. HON grants access only later, from verified paid-period evidence in the database.
+ *  - Never refunds. Never creates anything from a lookup.
+ */
+const API = 'https://api.stripe.com/v1';
+const RE = { cus: /^cus_[A-Za-z0-9]{1,100}$/, sub: /^sub_[A-Za-z0-9]{1,100}$/, sched: /^sub_sched_[A-Za-z0-9]{1,100}$/,
+  pi: /^pi_[A-Za-z0-9]{1,100}$/, in: /^in_[A-Za-z0-9]{1,100}$/, ch: /^ch_[A-Za-z0-9]{1,100}$/, cs: /^cs_test_[A-Za-z0-9_]{1,200}$/,
+  uuid: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/ };
+
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : {});
+const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
+const ref = (v: unknown): string | null => str(v) ?? str(obj(v).id);
+const must = (value: string | null, pattern: RegExp): string => {
+  if (!value || !pattern.test(value)) throw new PaymentProviderError('UNKNOWN', 'PROVIDER_UNKNOWN');
+  return value;
+};
+
+export interface StripeScheduleTestConfig {
+  secretKey: string; webhookSecret: string;
+  /** Deterministic simulator in tests; real fetch otherwise. */
+  transport?: typeof fetch; now?: () => number;
+}
+
+export class StripeScheduleTestAdapter implements ProviderSubscriptionScheduleAdapter {
+  readonly identity = 'STRIPE_TEST'; readonly mode = 'TEST' as const;
+  private readonly transport: typeof fetch;
+  private readonly now: () => number;
+  constructor(private readonly config: StripeScheduleTestConfig) {
+    if (!/^(sk|rk)_test_[A-Za-z0-9]{8,}$/.test(config.secretKey)) throw new PaymentProviderError('PRE_SEND', 'LIVE_MODE_REFUSED');
+    if (!/^whsec_[A-Za-z0-9+/=_-]{8,}$/.test(config.webhookSecret)) throw new PaymentProviderError('PRE_SEND', 'NOT_CONFIGURED');
+    this.transport = config.transport ?? fetch;
+    this.now = config.now ?? Date.now;
+  }
+
+  private async call(method: 'GET' | 'POST' | 'DELETE', path: string, form: URLSearchParams | null, idempotencyKey: string | null): Promise<Obj> {
+    const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 15000);
+    const query = method !== 'POST' && form ? `?${form}` : '';
+    try {
+      // Fixed host, no redirects, never retried here: a caller retries with the same idempotency key.
+      const response = await this.transport(`${API}${path}${query}`, {
+        method, redirect: 'error', signal: controller.signal,
+        headers: { Authorization: `Bearer ${this.config.secretKey}`, 'Stripe-Version': STRIPE_API_VERSION,
+          ...(method === 'POST' ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
+          ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}) },
+        ...(method === 'POST' ? { body: form?.toString() ?? '' } : {}),
+      });
+      if ([400, 401, 402, 403, 404, 409].includes(response.status)) { await response.body?.cancel().catch(() => {}); throw new PaymentProviderError('FAILED', 'PROVIDER_REJECTED'); }
+      if (!response.ok) throw new Error('UNCERTAIN_RESPONSE');
+      const body = obj(await boundedJson(response, 262144));
+      if (body.livemode === true) throw new PaymentProviderError('FAILED', 'LIVE_MODE_REFUSED');
+      return body;
+    } catch (error) {
+      if (error instanceof PaymentProviderError) throw error;
+      throw new PaymentProviderError(method === 'GET' ? 'FAILED' : 'UNKNOWN', 'PROVIDER_UNKNOWN');
+    } finally { clearTimeout(timer); }
+  }
+
+  private async search(kind: 'subscriptions' | 'payment_intents', field: 'honBindingId' | 'honBindingKey', value: string): Promise<Obj | null> {
+    if (!RE.uuid.test(value)) throw new PaymentProviderError('PRE_SEND', 'INVALID_REQUEST');
+    const list = await this.call('GET', `/${kind}/search`, new URLSearchParams({ query: `metadata['${field}']:'${value}'`, limit: '2' }), null);
+    const data = Array.isArray(list.data) ? list.data.map(obj).filter(o => obj(o.metadata)[field] === value) : [];
+    if (data.length > 1) throw new PaymentProviderError('UNKNOWN', 'PROVIDER_UNKNOWN');
+    return data[0] ?? null;
+  }
+
+  async openCheckout(request: ProviderScheduleCheckoutRequest): Promise<ProviderScheduleCheckoutObservation> {
+    const r = request.requirements, oneTime = r.billingInterval === 'ONE_TIME';
+    if (!RE.uuid.test(request.bindingId) || !RE.uuid.test(request.bindingKey) || r.currency !== 'USD'
+      || !Number.isSafeInteger(request.amountMinor) || request.amountMinor < 100 || request.amountMinor > 10_000_000
+      || !/^https:\/\//.test(request.successUrl) || !/^https:\/\//.test(request.cancelUrl)
+      || typeof request.productName !== 'string' || request.productName.length < 3 || request.productName.length > 200)
+      throw new PaymentProviderError('PRE_SEND', 'INVALID_REQUEST');
+    if (request.reopen) {
+      // A replayed start may come after the first session was paid but before Stripe's event bound it: never sell twice.
+      const paid = await this.search(oneTime ? 'payment_intents' : 'subscriptions', 'honBindingId', request.bindingId);
+      if (paid && (!oneTime || paid.status === 'succeeded' || paid.status === 'processing'))
+        return { outcome: 'ALREADY_PAID', bindingId: request.bindingId, sessionReference: null, checkoutUrl: null };
+    }
+    const f = new URLSearchParams();
+    f.set('mode', oneTime ? 'payment' : 'subscription');
+    f.set('client_reference_id', request.bindingId);
+    f.set('payment_method_types[0]', 'card');
+    for (const [k, v] of [['honBindingId', request.bindingId], ['honBindingKey', request.bindingKey], ['honMode', 'test']] as const) {
+      f.set(`metadata[${k}]`, v);
+      f.set(oneTime ? `payment_intent_data[metadata][${k}]` : `subscription_data[metadata][${k}]`, v);
+    }
+    if (oneTime) f.set('customer_creation', 'always');
+    f.set('line_items[0][quantity]', '1');
+    f.set('line_items[0][price_data][currency]', 'usd');
+    f.set('line_items[0][price_data][unit_amount]', String(request.amountMinor));
+    f.set('line_items[0][price_data][product_data][name]', request.productName);
+    if (!oneTime) f.set('line_items[0][price_data][recurring][interval]', r.billingInterval === 'ANNUAL' ? 'year' : 'month');
+    f.set('success_url', request.successUrl); f.set('cancel_url', request.cancelUrl);
+    const session = await this.call('POST', '/checkout/sessions', f, `hon-schedule-checkout-${request.bindingKey}`);
+    const id = must(str(session.id), RE.cs), url = str(session.url);
+    if (session.client_reference_id !== request.bindingId || obj(session.metadata).honBindingId !== request.bindingId)
+      throw new PaymentProviderError('UNKNOWN', 'PROVIDER_UNKNOWN');
+    if (session.status === 'complete') return { outcome: 'ALREADY_PAID', bindingId: request.bindingId, sessionReference: id, checkoutUrl: null };
+    if (session.status !== 'open' || !url || !/^https:\/\/(checkout\.stripe\.com|checkout\.simulated\.invalid)\//.test(url))
+      throw new PaymentProviderError('UNKNOWN', 'PROVIDER_UNKNOWN');
+    return { outcome: 'OPENED', bindingId: request.bindingId, sessionReference: id, checkoutUrl: url };
+  }
+
+  private observation(request: ProviderScheduleBindingRequest, outcome: 'BOUND' | 'ALREADY_BOUND', account: string, subscription: string, schedule: string): ProviderScheduleBindingObservation {
+    const recurring = request.requirements.billingInterval !== 'ONE_TIME';
+    return { identity: 'STRIPE_TEST', mode: 'TEST', outcome, bindingId: request.bindingId, bindingKey: request.bindingKey,
+      requirementsDigest: request.requirementsDigest, accountReference: account, subscriptionReference: subscription, scheduleReference: schedule,
+      automaticCalendarTransition: recurring, automaticCollectionEnabled: recurring };
+  }
+
+  /** A recurring subscription's schedule: the existing one, or one created from the subscription (idempotent on the binding key). */
+  private async scheduleFor(subscription: Obj, bindingKey: string): Promise<string> {
+    const existing = ref(subscription.schedule);
+    if (existing) return must(existing, RE.sched);
+    const sub = must(str(subscription.id), RE.sub);
+    try {
+      const created = await this.call('POST', '/subscription_schedules', new URLSearchParams({ from_subscription: sub }), `hon-schedule-${bindingKey}`);
+      return must(str(created.id), RE.sched);
+    } catch (error) {
+      // Another delivery may have attached a schedule first: read it back rather than create a second one.
+      if (!(error instanceof PaymentProviderError) || error.outcome !== 'FAILED') throw error;
+      return must(ref((await this.call('GET', `/subscriptions/${sub}`, null, null)).schedule), RE.sched);
+    }
+  }
+
+  async bindOrFindSchedule(request: ProviderScheduleBindingRequest): Promise<ProviderScheduleBindingObservation> {
+    const cs = request.checkoutSessionReference;
+    if (!cs || !RE.cs.test(cs)) throw new PaymentProviderError('PRE_SEND', 'INVALID_REQUEST');
+    const q = new URLSearchParams(); q.append('expand[]', 'subscription');
+    const s = await this.call('GET', `/checkout/sessions/${cs}`, q, null), meta = obj(s.metadata);
+    const oneTime = request.requirements.billingInterval === 'ONE_TIME';
+    if (meta.honBindingId !== request.bindingId || meta.honBindingKey !== request.bindingKey || s.status !== 'complete'
+      || s.payment_status !== 'paid' || s.mode !== (oneTime ? 'payment' : 'subscription'))
+      throw new PaymentProviderError('FAILED', 'PROVIDER_REJECTED');
+    const account = must(ref(s.customer), RE.cus);
+    if (oneTime) { const pi = must(ref(s.payment_intent), RE.pi); return this.observation(request, 'BOUND', account, pi, pi); }
+    const subscription = obj(s.subscription);
+    const sub = must(str(subscription.id), RE.sub);
+    if (obj(subscription.metadata).honBindingId !== request.bindingId || ref(subscription.customer) !== account)
+      throw new PaymentProviderError('FAILED', 'PROVIDER_REJECTED');
+    return this.observation(request, 'BOUND', account, sub, await this.scheduleFor(subscription, request.bindingKey));
+  }
+
+  /** Worker lookup by the original binding key. Never creates a schedule; anything not definite is UNKNOWN (records nothing). */
+  async findByBindingKey(request: ProviderScheduleBindingRequest): Promise<ProviderScheduleBindingObservation | ProviderScheduleLookupMiss> {
+    const unknown: ProviderScheduleLookupMiss = { identity: 'STRIPE_TEST', mode: 'TEST', outcome: 'UNKNOWN', bindingId: request.bindingId,
+      bindingKey: request.bindingKey, requirementsDigest: request.requirementsDigest };
+    const oneTime = request.requirements.billingInterval === 'ONE_TIME';
+    const found = await this.search(oneTime ? 'payment_intents' : 'subscriptions', 'honBindingKey', request.bindingKey);
+    if (!found || obj(found.metadata).honBindingId !== request.bindingId) return unknown;
+    const account = ref(found.customer);
+    if (!account || !RE.cus.test(account)) return unknown;
+    if (oneTime) {
+      const pi = str(found.id);
+      return pi && RE.pi.test(pi) && found.status === 'succeeded' ? this.observation(request, 'ALREADY_BOUND', account, pi, pi) : unknown;
+    }
+    const sub = str(found.id), sched = ref(found.schedule);
+    return sub && RE.sub.test(sub) && sched && RE.sched.test(sched) ? this.observation(request, 'ALREADY_BOUND', account, sub, sched) : unknown;
+  }
+
+  /** The parity check is a deterministic-fake proof only; a live Stripe schedule is checked by the database from its evidence. */
+  async inspectSchedule(): Promise<ProviderScheduleObservation> { throw new PaymentProviderError('PRE_SEND', 'NOT_CONFIGURED'); }
+
+  async cancelUnpaidSchedule(request: ProviderScheduleCancelRequest): Promise<ProviderScheduleCancelObservation> {
+    const base = { identity: 'STRIPE_TEST' as const, mode: 'TEST' as const, bindingId: request.bindingId, accountReference: request.accountReference,
+      subscriptionReference: request.subscriptionReference, scheduleReference: request.scheduleReference };
+    if (RE.pi.test(request.subscriptionReference)) {
+      const pi = await this.call('GET', `/payment_intents/${request.subscriptionReference}`, null, null);
+      if (pi.status === 'succeeded' || pi.status === 'processing') return { ...base, outcome: 'COLLECTED' };
+      if (pi.status !== 'canceled') await this.call('POST', `/payment_intents/${request.subscriptionReference}/cancel`, null, `hon-cancel-${request.bindingId}`);
+      return { ...base, outcome: 'CANCELLED_NOTHING_COLLECTED' };
+    }
+    must(request.subscriptionReference, RE.sub);
+    const paid = await this.call('GET', '/invoices', new URLSearchParams({ subscription: request.subscriptionReference, status: 'paid', limit: '1' }), null);
+    if (!Array.isArray(paid.data) || paid.data.length > 0) return { ...base, outcome: 'COLLECTED' };
+    const sub = await this.call('GET', `/subscriptions/${request.subscriptionReference}`, null, null);
+    if (sub.status !== 'canceled')
+      await this.call('DELETE', `/subscriptions/${request.subscriptionReference}`, new URLSearchParams({ prorate: 'false', invoice_now: 'false' }), null);
+    return { ...base, outcome: 'CANCELLED_NOTHING_COLLECTED' };
+  }
+
+  async creditCustomerBalance(request: ProviderBalanceCreditRequest): Promise<ProviderBalanceCreditObservation> {
+    must(request.accountReference, RE.cus);
+    if (request.currency !== 'USD' || !Number.isSafeInteger(request.amountMinor) || request.amountMinor < 1 || request.amountMinor > 10_000_000
+      || !/^[A-Za-z0-9_-]{8,200}$/.test(request.creditKey)) throw new PaymentProviderError('PRE_SEND', 'INVALID_REQUEST');
+    const f = new URLSearchParams({ amount: String(-request.amountMinor), currency: 'usd', 'metadata[honCreditKey]': request.creditKey });
+    const t = await this.call('POST', `/customers/${request.accountReference}/balance_transactions`, f, `hon-credit-${request.creditKey}`);
+    if (t.amount !== -request.amountMinor || ref(t.customer) !== request.accountReference) throw new PaymentProviderError('UNKNOWN', 'PROVIDER_UNKNOWN');
+    return { outcome: 'CREDITED', creditKey: request.creditKey, amountMinor: request.amountMinor };
+  }
+
+  /** Cancels the subscription now (which ends its schedule): no proration, no final invoice, never a refund. Safe to repeat. */
+  async stopScheduleNoRefund(request: ProviderScheduleCancelRequest): Promise<ProviderScheduleStopObservation> {
+    must(request.subscriptionReference, RE.sub); must(request.scheduleReference, RE.sched);
+    const sub = await this.call('GET', `/subscriptions/${request.subscriptionReference}`, null, null);
+    if (sub.status !== 'canceled')
+      await this.call('DELETE', `/subscriptions/${request.subscriptionReference}`, new URLSearchParams({ prorate: 'false', invoice_now: 'false' }), null);
+    return { outcome: 'STOPPED_NO_REFUND', bindingId: request.bindingId, scheduleReference: request.scheduleReference, refundSent: false };
+  }
+
+  verifyScheduleEvent(rawBody: Buffer, signatureHeader: string | undefined): Record<string, unknown> {
+    verifyStripeSignature(rawBody, signatureHeader, this.config.webhookSecret, Math.floor(this.now() / 1000));
+    let e: Obj;
+    try { e = obj(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(rawBody))); } catch { throw new WebhookVerificationError('MALFORMED_EVENT'); }
+    if (e.object !== 'event' || !str(e.type) || !/^evt_[A-Za-z0-9_]{1,200}$/.test(str(e.id) ?? '') || typeof e.livemode !== 'boolean'
+      || !Number.isSafeInteger(e.created)) throw new WebhookVerificationError('MALFORMED_EVENT');
+    if (e.livemode) throw new WebhookVerificationError('LIVE_MODE_REFUSED');
+    if (!supportedEventApiVersion(e.api_version)) throw new WebhookVerificationError('UNSUPPORTED_API_VERSION');
+    return e;
+  }
+
+  /** Which binding a refunded or disputed charge paid for, read over the authenticated API (charges carry no binding themselves). */
+  async resolveChargeBinding(chargeReference: string): Promise<ProviderChargeBinding | null> {
+    must(chargeReference, RE.ch);
+    const q = new URLSearchParams(); q.append('expand[]', 'invoice'); q.append('expand[]', 'payment_intent');
+    const charge = await this.call('GET', `/charges/${chargeReference}`, q, null);
+    const invoice = obj(charge.invoice), pi = obj(charge.payment_intent);
+    const invoiceBinding = obj(obj(invoice.subscription_details).metadata).honBindingId;
+    if (typeof invoiceBinding === 'string' && RE.uuid.test(invoiceBinding))
+      return { bindingId: invoiceBinding, relatedReference: must(str(invoice.id), RE.in) };
+    const piBinding = obj(pi.metadata).honBindingId;
+    if (typeof piBinding === 'string' && RE.uuid.test(piBinding) && !str(invoice.id))
+      return { bindingId: piBinding, relatedReference: must(str(pi.id), RE.pi) };
+    return null;
+  }
+}
+
+/** Selected only when HON_SAAS_SCHEDULE_STRIPE_TEST=1 and both Stripe TEST credentials are present. Default: unconfigured. */
+export function scheduleProviderFromEnvironment(env: Record<string, string | undefined> = process.env): StripeScheduleTestAdapter | null {
+  if (env.HON_SAAS_SCHEDULE_STRIPE_TEST?.trim() !== '1') return null;
+  const secretKey = env.STRIPE_TEST_SECRET_KEY?.trim(), webhookSecret = env.STRIPE_TEST_WEBHOOK_SECRET?.trim();
+  if (!secretKey || !webhookSecret) return null;
+  return new StripeScheduleTestAdapter({ secretKey, webhookSecret });
+}
