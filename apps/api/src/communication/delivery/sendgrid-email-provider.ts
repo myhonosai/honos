@@ -101,8 +101,9 @@ export class SendGridEmailProvider implements CommunicationProviderAdapter {
       from: { email: from, name: hq ? name : `${name} via HON` },
       // 0424: a school email carries its author's subject when there is one (one line, 150 characters, checked in 0423).
       // 0712: an HQ blast email carries the subject HQ wrote, names filled in (one line, at most 300 characters, checked at send).
-      // 0744: an HQ trial email (the only other HQ email with a subject, by hq_messages_blast_shape) carries its subject too.
-      subject: request.subject && (blast || hq ? BLAST_SUBJECT : SUBJECT)?.test(request.subject) ? request.subject : `A message from ${name}`,
+      // 0744: an HQ trial email (ONBOARDING; the only other HQ email with a subject, by hq_messages_blast_shape) keeps its subject.
+      // Any other one-off HQ email still gets the standard subject.
+      subject: request.subject && (blast || (hq && request.hqPurpose === 'ONBOARDING') ? BLAST_SUBJECT : !hq ? SUBJECT : null)?.test(request.subject) ? request.subject : `A message from ${name}`,
       content,
       mail_settings: { sandbox_mode: { enable: this.sandbox() }, ...(requiredNotice ? { bypass_unsubscribe_management: { enable: true } } : {}) },
       // 0712: opens and clicks are tracked for HQ blasts only (owner, 2026-11-28); every other email stays untracked.
