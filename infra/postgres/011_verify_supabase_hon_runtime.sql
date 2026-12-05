@@ -7971,7 +7971,7 @@ BEGIN
     OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.hq_prospect_deliveries'::regclass AND tgname='guarded' AND tgfoid='hon.guard_hq_prospect_delivery()'::regprocedure AND tgenabled='O') THEN
     RAISE EXCEPTION 'HQ lead delivery triggers missing'; END IF;
   IF (SELECT count(*) FROM pg_constraint WHERE conrelid='hon.hq_messages'::regclass AND contype='c' AND convalidated AND (
-      (conname='hq_messages_blast_shape' AND md5(pg_get_constraintdef(oid))='59cb56621a67131fa4b48abf52f48979') OR
+      (conname='hq_messages_blast_shape' AND md5(pg_get_constraintdef(oid))='533fcd8b66cea3f5b6dc2519e8bf969c') OR
       (conname='hq_messages_purpose_check' AND md5(pg_get_constraintdef(oid))='b0fb1e44c3c145ba089a838874edf5c2')))<>2 THEN
     RAISE EXCEPTION 'HQ message purpose or blast shape check drift'; END IF;
 END $$;
@@ -8529,3 +8529,44 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
   END IF;
 END $$;
 -- End Google review requests exact verification.
+-- HQ trial emails exact verification (0744): the runtime runs the HQ read and the HQ-owner switch, the communication
+-- worker only queues due steps; the three trial email tables are forced-RLS, policy-free and grant-free; hq_messages gains the trial email shape.
+DO $$ DECLARE f text; t text; c text; d boolean; s text; r boolean; w boolean; tb text;
+BEGIN
+  IF to_regprocedure('hon.queue_due_hq_trial_emails(integer)') IS NULL THEN RETURN; END IF;
+  FOR f,t,c,d,s,r,w IN SELECT * FROM (VALUES
+    ('hon.guard_hq_trial_email_settings()','bb210c54149ecd5b9a7b08f3b1f9313e','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_trial_email_facts(uuid,uuid,timestamp with time zone,timestamp with time zone)','d0f4ec5467d298953ce17a04fba88c01','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_trial_email_language(uuid,uuid)','bf080d9066e463b57009a024f758299b','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_trial_email_render(text,text,text,jsonb,date)','aa5a09e824baceebbcb2776bec49554f','i',false,'search_path=pg_catalog',false,false),
+    ('hon.hq_trial_email_settings_json(hon.hq_trial_email_settings)','4f03ca0307756a5196fb5ecf8d002497','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.queue_due_hq_trial_emails(integer)','f4e6dbe43b8e6bc721d41a70e1e82ac2','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.read_hq_trial_emails(text)','c5351da81ddc7f2de8988fc2187f7db6','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.set_hq_trial_emails(text,jsonb,uuid,uuid,uuid)','0b512a3fbad047cc2c3983a6e87a2246','v',true,'search_path=pg_catalog, hon',true,false)) x(f,t,c,d,s,r,w) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c AND p.prosecdef=d
+        AND p.proconfig IS NOT DISTINCT FROM ARRAY[s])
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
+      OR (EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_communication_worker') AND has_function_privilege('hon_communication_worker',f::regprocedure,'EXECUTE')<>w)
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee=0) THEN
+      RAISE EXCEPTION 'HQ trial email function body/posture drift: %',f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('guard_hq_trial_email_settings','hq_trial_email_facts',
+      'hq_trial_email_render','hq_trial_email_language','queue_due_hq_trial_emails','hq_trial_email_settings_json','read_hq_trial_emails','set_hq_trial_emails'))<>8 THEN
+    RAISE EXCEPTION 'Unexpected HQ trial email overload'; END IF;
+  FOREACH tb IN ARRAY ARRAY['hq_trial_email_settings','hq_trial_email_requests','hq_trial_emails'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=('hon.'||tb)::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='hon' AND tablename=tb)
+      OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid=('hon.'||tb)::regclass AND a.grantee<>c.relowner)
+      OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid=('hon.'||tb)::regclass AND tgname='no_truncate' AND tgenabled='O' AND NOT tgisinternal) THEN
+      RAISE EXCEPTION 'Unsafe HQ trial email table: %',tb; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_trigger WHERE tgrelid IN ('hon.hq_trial_email_requests'::regclass,'hon.hq_trial_emails'::regclass)
+      AND tgname='immutable' AND tgfoid='hon.guard_hq_communication_evidence()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>2
+    OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.hq_trial_email_settings'::regclass AND tgname='guarded'
+      AND tgfoid='hon.guard_hq_trial_email_settings()'::regprocedure AND tgenabled='O') THEN
+    RAISE EXCEPTION 'HQ trial email evidence triggers missing'; END IF;
+  IF (SELECT count(*) FROM pg_constraint WHERE conrelid='hon.hq_messages'::regclass AND contype='c' AND convalidated
+      AND conname='hq_messages_trial_email_step_check' AND md5(pg_get_constraintdef(oid))='197f9d71c56a8df77e4febc28e221d2a')<>1 THEN
+    RAISE EXCEPTION 'HQ trial email step check drift'; END IF;
+END $$;
+-- End HQ trial emails exact verification.

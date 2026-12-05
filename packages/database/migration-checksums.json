@@ -479,6 +479,7 @@
     "0738_school_checkout_contact_links.sql": "53d3775e9cfe3cd9d505485a11d82d6f37e700ef97fa4bf9076dc9bdb4250833",
     "0739_school_review_requests.sql": "042065fc2cbbc237de7ff9ea8b65b952e3b7d6fe7e9b123ab494e16ff2ea9b46",
     "0740_review_request_tightening.sql": "9198f185f54f9afc740ffb02fce5c291e3fe3c2b4878b081b1948baca34077df",
-    "0741_creative_design_certificate_size.sql": "028ff2f34576faa56e54b4d6fefb3c391b9a44299771f157790d05c936ef3529"
+    "0741_creative_design_certificate_size.sql": "028ff2f34576faa56e54b4d6fefb3c391b9a44299771f157790d05c936ef3529",
+    "0744_hq_trial_emails.sql": "d4d0c69064f95c003fc5e0629969c090c4a220d284529de250d0cb051aac5c95"
   }
 }
