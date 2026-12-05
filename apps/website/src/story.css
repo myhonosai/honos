@@ -271,6 +271,34 @@ html:not(.story) .inside .stage{padding:100px 0}
 .guarantee b{color:var(--ink);font-family:var(--serif);font-weight:400;font-size:26px;line-height:1.1}
 
 /* FAQ */
+.compare-sec{padding:120px 0 90px;border-top:1px solid var(--paper-line)}
+.cmp-fig{margin:0}
+.cmp-fig figcaption{font-size:12px;color:var(--paper-muted);margin-bottom:14px}
+.cmp-bars{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.cmp-bars li{display:grid;grid-template-columns:190px 1fr 96px;grid-template-areas:"who track amt" ". note note";column-gap:16px;align-items:center}
+.cmp-bars .who{grid-area:who;font-size:15px}
+.cmp-bars .track{grid-area:track;height:30px;background:#e6ecf8;border-radius:2px;overflow:hidden}
+.cmp-bars .track i{display:block;height:100%;width:var(--w);background:#b7d0ff}
+.cmp-bars li.hot .track i{background:#7aa7ff}
+.cmp-bars li.hot .who{font-weight:600}
+.cmp-bars b{grid-area:amt;font-family:var(--serif);font-weight:400;font-size:26px;text-align:right}
+.cmp-bars small{grid-area:note;font-size:12px;color:var(--paper-muted);margin-top:4px}
+.cmp-scroll{margin-top:56px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.cmp-scroll:focus-visible{outline:2px solid var(--sage);outline-offset:4px}
+.cmp{width:100%;min-width:920px;border-collapse:collapse;font-size:13px;line-height:1.4}
+.cmp caption{text-align:left;font-size:12px;color:var(--paper-muted);padding-bottom:10px;position:sticky;left:0;max-width:min(100%,calc(100vw - 40px))}
+.cmp th,.cmp td{min-width:130px;padding:11px 10px;border-bottom:1px solid var(--paper-line);text-align:left;vertical-align:top;font-weight:400}
+.cmp thead th{font-size:12px;color:var(--paper-muted);font-weight:600}
+.cmp th[scope=row]{position:sticky;left:0;background:var(--paper);font-weight:600;min-width:120px}
+.cmp .us{background:#e8efff;color:#1d3a8a}
+.cmp thead .us{color:#1d3a8a}
+@media (max-width:860px){
+  .compare-sec{padding:80px 0 60px}
+  .cmp-bars li{grid-template-columns:1fr 84px;grid-template-areas:"who amt" "track track" "note note";row-gap:6px}
+  .cmp-bars .track{height:22px}
+  .cmp-bars b{font-size:22px}
+  .cmp-scroll{margin-top:40px}
+}
 .faq-sec{padding:40px 0 140px}
 .faq{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:56px}
 .faq .label{display:block;margin-bottom:18px}
