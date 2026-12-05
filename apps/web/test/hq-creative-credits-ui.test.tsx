@@ -87,7 +87,7 @@ it('shows the program, packages, rates and school wallets, with only the program
   expect([...html.matchAll(/data-testid="credits-wallet"[^>]*data-attention="(\w+)"/g)].map((m) => m[1])).toEqual(['true', 'false']);
   // Read only: the only buttons are Refresh and one View wallet per school.
   const buttons = [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]);
-  expect(buttons).toEqual(['Refresh', 'Turn on', 'View wallet', 'View wallet']);
+  expect(buttons).toEqual(['Refresh', 'Update credit prices', 'Turn on', 'View wallet', 'View wallet']);
   expect(html).toContain('aria-label="View wallet for Synthetic Dojo North"');
   expect(html).not.toMatch(/<form|<input|<textarea|<select/);
 });
@@ -115,7 +115,7 @@ it('shows one school wallet: balance, provider expense, unknown outcomes, adjust
   expect(t).toContain('Waiting for a verified payment');
   expect(t).toContain('Payment collection: not connected');
   const buttons = [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]);
-  expect(buttons).toEqual(['Refresh', 'Turn on', 'View wallet', 'View wallet', 'Close']);
+  expect(buttons).toEqual(['Refresh', 'Update credit prices', 'Turn on', 'View wallet', 'View wallet', 'Close']);
   // An unknown provider cost is shown as unknown, never as zero.
   const unknown = wallet({ reservations: [{ ...wallet().reservations[1], status: 'RELEASED', statusReason: 'HQ_RESOLVED_NOT_CHARGED', settledAt: '2026-11-08T10:00:00.000Z', costStatus: 'UNKNOWN' }] });
   expect(text(view({ detail: { state: 'READY', schoolId: school, wallet: validateSaasCreativeHqWallet(unknown) } }))).toContain('Cost unknown (never counted as zero)');
