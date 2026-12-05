@@ -92,6 +92,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 $$;
 
 -- The organization's REGIONAL_MANAGER system role, made on first use with the closed staff-assignable permission list.
+-- The list is copied once: permissions made staff assignable later do not reach an existing REGIONAL_MANAGER role. It includes
+-- the staff role grant/revoke and custom role permissions, which suits a manager who runs the region's locations without owner rights.
 CREATE FUNCTION hon.organization_regional_manager_role(p_org uuid) RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 DECLARE v_role uuid;
@@ -110,6 +112,8 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 DECLARE m hon.organization_regional_managers%ROWTYPE; v_grant uuid;
 BEGIN
   SELECT * INTO m FROM hon.organization_regional_managers WHERE id=p_manager;
+  -- A region gaining a location re-checks the manager: someone no longer an active organization staff member gets no new grant.
+  IF NOT hon.organization_staff_member(m.principal_id,m.organization_id) THEN RETURN; END IF;
   IF EXISTS(SELECT 1 FROM hon.organization_regional_manager_grants x JOIN hon.principal_role_grants g ON g.id=x.grant_id
       WHERE x.manager_id=m.id AND x.school_id=p_school AND g.revoked_at IS NULL AND (g.effective_until IS NULL OR g.effective_until>clock_timestamp())) THEN RETURN; END IF;
   INSERT INTO hon.principal_role_grants(organization_id,school_id,principal_id,role_id,granted_by_principal_id)
@@ -175,6 +179,11 @@ BEGIN
     RAISE EXCEPTION 'ORGANIZATION_CRM_STAFF_INVALID' USING ERRCODE='22023'; END IF;
   actor:=hon.require_organization_crm_actor(p_subject);
   PERFORM pg_advisory_xact_lock(hashtextextended('organization_crm:'||org::text,0));
+  -- The IAM lock envelope (as 0191/0745): an owner END, a 0059 role command or a grant change in flight holds these until it commits,
+  -- so this command either sees its result (the actor check below) or is refused at once (55P03) and retried; it never grants on an
+  -- authority that ended under it.
+  LOCK TABLE hon.users, hon.principals, hon.principal_role_grants, hon.hq_operator_grants, hon.family_access_grants, hon.roles,
+    hon.role_permissions, hon.organization_group_owners IN SHARE ROW EXCLUSIVE MODE NOWAIT;
   actor:=hon.require_organization_crm_actor(p_subject);
   fp:=encode(sha256(convert_to(p_input::text,'UTF8')),'hex');
   SELECT r.response INTO prior FROM hon.organization_crm_staff_requests r WHERE r.organization_id=org AND r.principal_id=actor AND r.idempotency_key=p_key AND r.fingerprint=fp;

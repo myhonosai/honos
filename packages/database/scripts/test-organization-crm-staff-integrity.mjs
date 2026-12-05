@@ -125,7 +125,13 @@ try{
  await deny(manage(g1,org,down,{operation:'END_GRANT',grantId:first.entityId}),'P0002');
  const ownerGrant=(await live(solo.principal,north))[0].id;
  await deny(manage(g1,org,down,{operation:'END_GRANT',grantId:ownerGrant}),'22023',/STAFF_INVALID/);
- pass('ASSIGN gives an organization staff member a role another location offers (and so access there); duplicates, OWNER, a role of another location, outsiders, HQ, the owner themselves, another organization and bad input are refused; a replay writes nothing; END_GRANT ends a staff grant but never an owner grant');
+ // An owner END or role command in flight holds the IAM locks (0191/0745): the command is refused at once (55P03), never granted on it.
+ await admin.query('BEGIN');
+ try{
+  await admin.query('LOCK TABLE hon.principal_role_grants, hon.organization_group_owners IN SHARE ROW EXCLUSIVE MODE');
+  await deny(manage(g1,org,down,{operation:'ASSIGN',principalId:ben,schoolId:north,roleId:northDesk}),'55P03');
+ }finally{await admin.query('ROLLBACK');}
+ pass('ASSIGN gives an organization staff member a role another location offers (and so access there); duplicates, OWNER, a role of another location, outsiders, HQ, the owner themselves, another organization and bad input are refused; a replay writes nothing; END_GRANT ends a staff grant but never an owner grant; a command meeting an IAM change in flight is refused (55P03)');
 
  // ---------- regions + regional manager ----------
  const rc=await manage(g1,org,down,{operation:'REGION_CREATE',name:'South Bay',schoolIds:[down,west]});

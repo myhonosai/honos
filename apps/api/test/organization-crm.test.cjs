@@ -241,6 +241,7 @@ test('0750 group staff commands are closed shapes; staff answers are verified; o
  assert.deepEqual(code('ORGANIZATION_CRM_STAFF_EXISTS','23505'),[409,'ORGANIZATION_CRM_STAFF_EXISTS']);
  assert.deepEqual(code('ORGANIZATION_CRM_STAFF_GONE','P0002'),[404,'ORGANIZATION_CRM_STAFF_GONE']);
  assert.deepEqual(code('ORGANIZATION_CRM_STAFF_INVALID','22023'),[400,'ORGANIZATION_CRM_STAFF_INVALID']);
+ assert.deepEqual(code('could not obtain lock on relation','55P03'),[409,'ORGANIZATION_CRM_BUSY']);
  const saved={...process.env};process.env.HON_WEB_ORIGIN='https://hon.example';
  try{
   const guard=new OrganizationCrmStaffHumanUiGuard();

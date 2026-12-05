@@ -41,6 +41,8 @@ export function translateOrganizationCrmError(error: unknown): never {
   const sqlState = (error as { code?: string })?.code ?? '';
   const message = (error as { message?: string })?.message ?? '';
   if (sqlState === '42501') throw new ForbiddenException({ code: message === 'ORGANIZATION_LOCKED' ? 'ORGANIZATION_LOCKED' : 'ORGANIZATION_CRM_FORBIDDEN' });
+  // 55P03: another account or staff change holds the IAM locks right now; nothing was written, so the same request may be retried.
+  if (sqlState === '55P03') throw new ConflictException({ code: 'ORGANIZATION_CRM_BUSY', outcome: 'NOT_SUBMITTED' });
   const known = CODES[message];
   if (known) throw known(message);
   if (['22023', '22P02'].includes(sqlState)) throw new BadRequestException({ code: 'INVALID_ORGANIZATION_CRM_INPUT' });

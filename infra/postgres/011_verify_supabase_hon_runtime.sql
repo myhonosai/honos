@@ -8771,12 +8771,12 @@ DO $$ DECLARE f record; tb text; BEGIN
   FOR f IN SELECT * FROM (VALUES
     ('hon.organization_staff_member(uuid,uuid)','d83906597f21cae022d44041ee00725c','s',true,false),
     ('hon.organization_regional_manager_role(uuid)','a852d4331746dccafcb83e3d704a3dba','v',true,false),
-    ('hon.organization_regional_grant(uuid,uuid,uuid)','a2a8a9a2f144babc9820b5d68d0ffd93','v',true,false),
+    ('hon.organization_regional_grant(uuid,uuid,uuid)','bc51a02ddd9113e783476f640b511089','v',true,false),
     ('hon.organization_regional_end_grants(uuid,uuid,uuid)','fbd0241344945b2be49bb39d43a8f8c7','v',true,false),
     ('hon.organization_crm_staff_json(uuid,uuid)','43c74faa9a75b8c2e803261c6ceb2fb6','s',true,false),
     ('hon.organization_crm_staff_uuid(jsonb,text)','8242ba2ee9a03ab970fd3d5134cd279f','i',false,false),
     ('hon.read_organization_crm_staff(text)','2a43e743af1fbabf2250e05c30658719','s',true,true),
-    ('hon.manage_organization_crm_staff(text,jsonb,uuid,uuid,uuid)','206e0edd18685ca309db99381e0b90ad','v',true,true)) x(f,t,c,d,r) LOOP
+    ('hon.manage_organization_crm_staff(text,jsonb,uuid,uuid,uuid)','90eff72c5f69114211ea49d4aa3765a7','v',true,true)) x(f,t,c,d,r) LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.f::regprocedure AND md5(p.prosrc)=f.t
         AND p.provolatile=f.c AND p.prosecdef=f.d AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
       OR has_function_privilege('hon_runtime',f.f::regprocedure,'EXECUTE')<>f.r
