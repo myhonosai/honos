@@ -1,4 +1,5 @@
 import type { SchoolNumberPurchaseResult } from './school-number-purchase.js';
+import type { SchoolNumberTransferClaim, SchoolNumberTransferResult } from './school-number-transfer.js';
 import type { SchoolA2pClaim, SchoolA2pResult } from './school-a2p.js';
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { Pool } from 'pg';
@@ -493,6 +494,21 @@ export class CommunicationWorkerDatabase implements CommunicationWorkerStore, Tw
     const row = (await this.query<{ data: { status: string; version: number } }>('SELECT hon.record_school_number_purchase($1, $2, $3, $4, $5, $6, $7) AS data',
       [result.orderId, result.leaseToken, result.outcome, result.numberSid ?? null, result.serviceSid ?? null, result.accountSid ?? null, result.failureCode ?? null]))[0];
     if (!row?.data) throw new Error('NUMBER_PURCHASE_NOT_RECORDED');
+    return row.data;
+  }
+  /** 0743: approved "bring my number" transfers to set up or check, each under a fresh lease. */
+  async claimSchoolNumberTransfers(limit: number, leaseSeconds: number): Promise<SchoolNumberTransferClaim[]> {
+    const rows = await this.query<{ transfer_id: string; lease_token: string; school_id: string; organization_id: string; phone_e164: string;
+      gaining_account_sid: string | null; attempt: number; outcome_unknown: boolean }>('SELECT * FROM hon.claim_school_number_transfers($1, $2)', [limit, leaseSeconds]);
+    return rows.map((r) => ({ transferId: r.transfer_id, leaseToken: r.lease_token, schoolId: r.school_id, organizationId: r.organization_id,
+      phoneE164: r.phone_e164, gainingAccountSid: r.gaining_account_sid, attempt: r.attempt, outcomeUnknown: r.outcome_unknown }));
+  }
+
+  async recordSchoolNumberTransfer(result: SchoolNumberTransferResult) {
+    const row = (await this.query<{ data: { status: string; version: number } }>('SELECT hon.record_school_number_transfer($1, $2, $3, $4, $5, $6, $7, $8) AS data',
+      [result.transferId, result.leaseToken, result.outcome, result.accountSid ?? null, result.numberSid ?? null, result.serviceSid ?? null,
+        result.failureCode ?? null, result.waitSeconds ?? null]))[0];
+    if (!row?.data) throw new Error('NUMBER_TRANSFER_NOT_RECORDED');
     return row.data;
   }
   /** T3a (0553): approved A2P registrations to submit or check, each under a fresh lease, with the frozen facts. */

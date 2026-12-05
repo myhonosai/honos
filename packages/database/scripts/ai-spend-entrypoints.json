@@ -4,6 +4,7 @@
   "baselineCommit": "b234be7f14c49d07349219dfb4ae3b9c2a05d3f9",
   "migrationFiles": 185,
   "spendTables": [
+    "agent_live_sessions",
     "agent_speech_clips",
     "ai_text_proposals",
     "ai_usage_ledger",
@@ -43,6 +44,7 @@
     "hon.settle_saas_premium_credits(text,uuid,jsonb,uuid,uuid,uuid)"
   ],
   "ledgerWriters": [
+    "hon.agent_live_record(uuid,integer,text)",
     "hon.ai_text_record(uuid,uuid,jsonb,jsonb,jsonb)",
     "hon.record_agent_speech_result(text,uuid,jsonb)",
     "hon.record_chad_follow_up_result(text,uuid,jsonb)",
@@ -56,9 +58,11 @@
     "hon.saas_record_provider_usage(hon.saas_credit_reservations,uuid,bigint,bigint,bigint)"
   ],
   "reservationWriters": [
+    "hon.agent_live_record(uuid,integer,text)",
     "hon.ai_text_fail(uuid,uuid,text,text)",
     "hon.ai_text_prepare(uuid,uuid,uuid,boolean,text)",
     "hon.ai_text_record(uuid,uuid,jsonb,jsonb,jsonb)",
+    "hon.fail_agent_live_session(text,uuid,text,text)",
     "hon.fail_agent_speech(text,uuid,text,text)",
     "hon.fail_chad_follow_up_invocation(text,uuid,text,text)",
     "hon.fail_eian_speech(text,uuid,text,text)",
@@ -99,6 +103,7 @@
     "hon.ai_org_display_ceiling(uuid,timestamp with time zone)"
   ],
   "spendReferences": [
+    "hon.agent_live_record(uuid,integer,text)",
     "hon.ai_org_committed_credits(uuid,timestamp with time zone)",
     "hon.ai_org_open_agent_holds(uuid)",
     "hon.ai_school_committed_cost_micros(uuid,uuid,timestamp with time zone)",
@@ -113,12 +118,14 @@
     "hon.ai_trial_ceiling_terms(uuid,timestamp with time zone)",
     "hon.ai_unknown_receipt(hon.ai_unknown_resolutions,boolean)",
     "hon.ask_hq_hon(text,jsonb,uuid)",
+    "hon.begin_agent_live_session(text,text,text,boolean)",
     "hon.begin_creative_provider_submission(text,uuid)",
     "hon.begin_hq_creative_provider_submission(text,uuid)",
     "hon.command_saas_credit_allowance(text,jsonb,uuid,uuid,uuid)",
     "hon.create_hq_creative_generation(text,jsonb,jsonb,uuid)",
     "hon.creative_generation_json(hon.creative_generations)",
     "hon.estimate_saas_premium_operation(text,uuid,text,integer)",
+    "hon.fail_agent_live_session(text,uuid,text,text)",
     "hon.fail_agent_speech(text,uuid,text,text)",
     "hon.fail_chad_follow_up_invocation(text,uuid,text,text)",
     "hon.fail_eian_speech(text,uuid,text,text)",
@@ -206,6 +213,11 @@
   "b3ReservationsInAgentFunctions": [],
   "agentTablesInB3Functions": [],
   "grants": {
+    "hon.agent_live_record(uuid,integer,text)": {
+      "runtime": false,
+      "public": false,
+      "security_definer": true
+    },
     "hon.ai_org_ceiling(uuid,timestamp with time zone)": {
       "runtime": false,
       "public": false,
@@ -252,6 +264,11 @@
       "security_definer": true
     },
     "hon.command_saas_credit_allowance(text,jsonb,uuid,uuid,uuid)": {
+      "runtime": true,
+      "public": false,
+      "security_definer": true
+    },
+    "hon.fail_agent_live_session(text,uuid,text,text)": {
       "runtime": true,
       "public": false,
       "security_definer": true
@@ -408,6 +425,13 @@
     }
   },
   "runtimeSpendTablePrivileges": {
+    "agent_live_sessions": {
+      "select": false,
+      "insert": false,
+      "update": false,
+      "delete": false,
+      "truncate": false
+    },
     "agent_speech_clips": {
       "select": false,
       "insert": false,
@@ -501,6 +525,12 @@
     }
   },
   "spendTableTriggers": {
+    "agent_live_sessions": [
+      "ai_spend_reserve_guard",
+      "ai_spend_reserve_guard_insert",
+      "ai_spend_start_guard",
+      "zz_ai_hold_origin"
+    ],
     "agent_speech_clips": [
       "ai_spend_reserve_guard",
       "ai_spend_reserve_guard_insert",

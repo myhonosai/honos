@@ -31,6 +31,8 @@ export interface TwilioNumberClient {
   configureService(sub: TwilioSubaccountCredential, serviceSid: string, urls: SchoolServiceUrls): Promise<void>;
   serviceHasNumber(sub: TwilioSubaccountCredential, serviceSid: string, numberSid: string): Promise<boolean>;
   addNumberToService(sub: TwilioSubaccountCredential, serviceSid: string, numberSid: string): Promise<void>;
+  /** 0743: points a number that moved onto the subaccount at HON's voice URL (a transfer drops its old settings). */
+  configureNumber(sub: TwilioSubaccountCredential, numberSid: string, voiceUrl: string): Promise<void>;
 }
 
 /** The school's Messaging Service name on its subaccount: HON's school id only. */
@@ -198,6 +200,14 @@ export class TwilioRestNumberClient implements TwilioNumberClient {
     if (!SERVICE_SID.test(serviceSid) || !NUMBER_SID.test(numberSid)) throw new TwilioProvisioningError('FAILED', 'INVALID_SERVICE');
     await this.post(`https://messaging.twilio.com/v1/Services/${serviceSid}/PhoneNumbers`, sub, { PhoneNumberSid: numberSid });
   }
+
+  async configureNumber(credential: TwilioSubaccountCredential, numberSid: string, voiceUrl: string) {
+    const sub = this.sub(credential);
+    if (!NUMBER_SID.test(numberSid)) throw new TwilioProvisioningError('FAILED', 'INVALID_NUMBER');
+    const body = await this.post(`https://api.twilio.com/2010-04-01/Accounts/${sub.accountSid}/IncomingPhoneNumbers/${numberSid}.json`, sub,
+      { VoiceUrl: voiceUrl, VoiceMethod: 'POST' });
+    if (body.sid !== numberSid) throw new TwilioProvisioningError('UNKNOWN');
+  }
 }
 
 /**
@@ -283,5 +293,18 @@ export class FakeTwilioNumberClient implements TwilioNumberClient {
     this.calls.push('addNumber');
     this.service(sub, serviceSid).numbers.add(numberSid);
     this.lost('add');
+  }
+  readonly voiceUrls = new Map<string, string>(); // number SID -> voice URL set by configureNumber
+  async configureNumber(sub: TwilioSubaccountCredential, numberSid: string, voiceUrl: string) {
+    this.calls.push('configureNumber');
+    if (![...(this.owned.get(sub.accountSid)?.values() ?? [])].includes(numberSid)) throw new TwilioProvisioningError('FAILED', 'PROVIDER_REJECTED');
+    this.voiceUrls.set(numberSid, voiceUrl);
+  }
+  /** Test helper: Twilio Support moved a number onto this account (the only way a transferred number appears). */
+  arrive(accountSid: string, phoneE164: string): string {
+    const sid = FakeTwilioNumberClient.sid('PN', `transfer:${accountSid}:${phoneE164}`);
+    if (!this.owned.has(accountSid)) this.owned.set(accountSid, new Map());
+    this.owned.get(accountSid)!.set(phoneE164, sid);
+    return sid;
   }
 }

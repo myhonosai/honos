@@ -6448,6 +6448,54 @@ DO $$ DECLARE r text; f regprocedure; t text; BEGIN
   END IF;
 END $$;
 
+-- 0742 Gemini Live calls: three private tables (calls, the paid add-on per school, its command log), private helpers, five
+-- runtime call entry points and two HQ add-on entry points. The runtime gets no table privilege; the shared S4 functions
+-- it re-creates keep the grants set in their own sections above.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.read_school_live_voice_addons_from_hq(text)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0742 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.agent_live_limits()','hon.agent_live_max_cost(integer)','hon.agent_live_actor(text,text)',
+      'hon.agent_live_counted_seconds(text,integer,integer)','hon.agent_live_record(uuid,integer,text)','hon.agent_live_settle_expired(uuid)',
+      'hon.read_agent_live_status(text,text,boolean)','hon.begin_agent_live_session(text,text,text,boolean)',
+      'hon.fail_agent_live_session(text,uuid,text,text)','hon.end_agent_live_session(text,uuid,integer)',
+      'hon.extend_agent_live_session(text,uuid)','hon.guard_live_voice_addon_commands()','hon.guard_live_voice_addons()','hon.agent_live_addon_seconds(uuid)',
+      'hon.command_school_live_voice_addon(text,jsonb,uuid)','hon.read_school_live_voice_addons_from_hq(text)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  REVOKE ALL ON TABLE hon.agent_live_sessions, hon.school_live_voice_addons, hon.school_live_voice_addon_commands FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.agent_live_sessions, hon.school_live_voice_addons, hon.school_live_voice_addon_commands FROM %I',r);
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_agent_live_status(text,text,boolean), hon.begin_agent_live_session(text,text,text,boolean),
+      hon.fail_agent_live_session(text,uuid,text,text), hon.end_agent_live_session(text,uuid,integer), hon.extend_agent_live_session(text,uuid),
+      hon.command_school_live_voice_addon(text,jsonb,uuid), hon.read_school_live_voice_addons_from_hq(text) TO hon_runtime;
+  END IF;
+END $$;
+-- 0743 school number transfers ("bring my number"): seven runtime entry points (owner request/cancel/filed/read, HQ
+-- decide/update/read), no table privilege; claim/record are worker-only (013); the guard, JSON and audit helpers are private.
+DO $$ DECLARE r text; f regprocedure; BEGIN
+  IF to_regclass('hon.school_number_transfers') IS NULL THEN RAISE EXCEPTION 'Apply migration 0743 first'; END IF;
+  REVOKE ALL ON TABLE hon.school_number_transfers FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.school_number_transfers FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_school_number_transfer()','hon.school_number_transfer_json(hon.school_number_transfers)',
+    'hon.audit_school_number_transfer(hon.school_number_transfers,uuid,text,text,jsonb)','hon.request_school_number_transfer(text,jsonb,text)',
+    'hon.cancel_school_number_transfer(text,uuid,integer)','hon.mark_school_number_transfer_filed(text,uuid,integer)','hon.read_school_number_transfers(text)',
+    'hon.decide_school_number_transfer_from_hq(text,uuid,text,text,integer)','hon.update_school_number_transfer_from_hq(text,uuid,text,text,integer)',
+    'hon.read_hq_school_number_transfers(text,text)','hon.claim_school_number_transfers(integer,integer)',
+    'hon.record_school_number_transfer(uuid,uuid,text,text,text,text,text,integer)']::regprocedure[] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.request_school_number_transfer(text,jsonb,text), hon.cancel_school_number_transfer(text,uuid,integer),
+      hon.mark_school_number_transfer_filed(text,uuid,integer), hon.read_school_number_transfers(text),
+      hon.decide_school_number_transfer_from_hq(text,uuid,text,text,integer), hon.update_school_number_transfer_from_hq(text,uuid,text,text,integer),
+      hon.read_hq_school_number_transfers(text,text) TO hon_runtime;
+  END IF;
+END $$;
 -- HQ trial emails 0744: no table privileges; the HQ read and the HQ-owner switch. Queuing due steps stays the worker's (013).
 DO $$ DECLARE t text; r text; BEGIN
   IF to_regprocedure('hon.read_hq_trial_emails(text)') IS NOT NULL THEN
