@@ -64,6 +64,7 @@ export const HQ_INBOX = [
   { path: '/hq/communications', title: 'Texts & Email', icon: 'support' },
   { path: '/hq/communications/calls', title: 'Calls', icon: 'support' },
   { path: '/hq/communications/blasts', title: 'Blasts', icon: 'support' },
+  { path: '/hq/communications/trial-emails', title: 'Trial emails', icon: 'support' },
   { path: '/hq/communications/numbers', title: 'School texting numbers', icon: 'settings' },
 ] as const;
 export const HQ_SETTINGS = [
