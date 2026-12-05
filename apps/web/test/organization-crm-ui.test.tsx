@@ -2,10 +2,12 @@ import React from 'react';
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CalendarSettings, ManagedProgram, OrganizationCrm, OrganizationCrmItem, SchoolOrganizationProgram } from '@hon/contracts';
+import type { CalendarSettings, ManagedProgram, OrganizationCrm, OrganizationCrmItem, OrganizationCrmPlanItem, OrganizationCrmProgramItem, SchoolOrganizationProgram } from '@hon/contracts';
 import { OrganizationCrmView, editProgramForm, newProgramForm, programContent, resultLines } from '../src/components/organization-crm/organization-crm';
-import { OrganizationCrmError, organizationCrmApi, organizationCrmErrorKind } from '../src/components/organization-crm/http';
+import { OrganizationCrmError, organizationCrmApi, organizationCrmErrorKind, schoolOrganizationPlansApi } from '../src/components/organization-crm/http';
 import { organizationCrmText } from '../src/components/organization-crm/copy';
+import { planContentFromRequest, planListing, planSetup } from '../src/components/organization-crm/plans';
+import { createPlanWithOptionsRequest } from '../src/components/membership-plans/http';
 import { ProgramsView } from '../src/components/school-calendar/programs-manager';
 import { programErrorKind } from '../src/components/school-calendar/programs-http';
 import { settingsText } from '../src/components/school-calendar/settings-copy';
@@ -15,12 +17,12 @@ import { id } from './account-status-fixtures';
 
 const org = id(1), down = id(2), west = id(3), north = id(4), itemId = id(50), programId = id(60), key = id(77);
 const scope = { organizationId: org, schoolId: down };
-const item = (over: Partial<OrganizationCrmItem> = {}): OrganizationCrmItem => ({
+const item = (over: Partial<OrganizationCrmProgramItem> = {}): OrganizationCrmProgramItem => ({
   itemId, kind: 'PROGRAM', mode: 'LOCKED', status: 'ACTIVE', name: 'Little Dragons', contentVersion: 2, revision: 3, sendToNewLocations: true,
   content: { name: 'Little Dragons', description: 'Ages 4 to 6', minimumAgeMonths: 48, maximumAgeMonths: 72 },
   deliveries: [
-    { schoolId: down, programId, deliveredVersion: 2, localChanged: false, status: 'ACTIVE', state: 'CURRENT' },
-    { schoolId: west, programId: id(61), deliveredVersion: 1, localChanged: true, status: 'ACTIVE', state: 'CHANGED_LOCALLY' },
+    { schoolId: down, programId, membershipPlanId: null, deliveredVersion: 2, localChanged: false, status: 'ACTIVE', state: 'CURRENT' },
+    { schoolId: west, programId: id(61), membershipPlanId: null, deliveredVersion: 1, localChanged: true, status: 'ACTIVE', state: 'CHANGED_LOCALLY' },
   ], ...over });
 const crm = (items: OrganizationCrmItem[] = [item()]): OrganizationCrm => ({ organizationId: org, organizationName: 'Demo Martial Arts Group',
   locations: [{ schoolId: down, name: 'Downtown', timezone: 'America/Los_Angeles' }, { schoolId: west, name: 'Westside', timezone: 'America/Los_Angeles' },
@@ -164,5 +166,56 @@ describe('Getting to Organization CRM', () => {
     expect(manifest.routes.filter((r: { path: string }) => r.path === '/staff/organization')).toHaveLength(1);
     for (const file of ['src/components/organization-crm/organization-crm.tsx', 'src/components/organization-crm/http.ts'])
       expect(readFileSync(file, 'utf8')).not.toMatch(/localStorage|sessionStorage|indexedDB/);
+  });
+});
+
+describe('Organization CRM membership plans (0747)', () => {
+  const planItemId = id(80), planAtDown = id(81);
+  const plan = (over: Partial<OrganizationCrmPlanItem> = {}): OrganizationCrmPlanItem => ({ itemId: planItemId, kind: 'MEMBERSHIP_PLAN', mode: 'STARTING_POINT', status: 'ACTIVE',
+    name: 'Kids Unlimited', contentVersion: 1, revision: 1, sendToNewLocations: true,
+    content: { planCode: 'KIDS-UNLIMITED', displayName: 'Kids Unlimited', description: null, programItemId: itemId, availability: 'AVAILABLE', currency: 'USD', classesPerWeek: 2,
+      features: ['Uniform'], paymentOptions: [{ optionNo: 1, label: 'Monthly', priceMinor: 15900, billingFrequency: 'MONTHLY', payments: null, termMonths: null, downPaymentMinor: null, checkoutEnabled: true }] },
+    deliveries: [{ schoolId: down, programId: null, membershipPlanId: planAtDown, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
+  const withPlan = crm([item(), plan()]);
+
+  it('lists group plans apart from programs, with their payment options and per-location state, and an Add membership plan button', () => {
+    const html = view({ read: { state: 'READY', crm: withPlan } });
+    expect(html).toContain('data-testid="organization-plans"'); expect(html).toContain(t('plans')); expect(html).toContain(t('addPlan'));
+    expect(html).toContain('data-testid="organization-plan"'); expect(html).toContain('data-testid="organization-plan-options"'); expect(html).toContain('Monthly: ');
+    expect(html).toContain('Little Dragons · 2×/week');
+    expect((html.match(/data-testid="organization-program"/g) ?? []).length).toBe(1);
+    expect(view({ read: { state: 'READY', crm: crm([item()]) } })).toContain(t('plansNone'));
+  });
+
+  it('a new plan chooses mode and locations and uses the School CRM plan editor with group programs and the group publish note', () => {
+    const html = view({ read: { state: 'READY', crm: withPlan }, initialPlanEdit: { item: null } });
+    expect(html).toContain('data-testid="organization-plan-editor"'); expect(html).toContain('name="plan-mode"'); expect(html).toContain(t('planProgramNote'));
+    expect(html).toContain('New membership plan'); expect(html).toContain('>Little Dragons</option>');
+    const edit = view({ read: { state: 'READY', crm: withPlan }, initialPlanEdit: { item: plan() } });
+    expect(edit).toContain('Edit Kids Unlimited'); expect(edit).not.toContain('name="plan-mode"');
+  });
+
+  it('maps between the editor and group content: the editor program is a group program item; the plan code stays', () => {
+    const listing = planListing(plan(), withPlan);
+    expect([listing.planId, listing.programId, listing.programName, listing.priceMinor, listing.termKind]).toEqual([planItemId, itemId, 'Little Dragons', 15900, 'OPEN_ENDED']);
+    expect(planSetup(plan()).paymentOptions).toHaveLength(1);
+    const request = createPlanWithOptionsRequest({ organizationId: org, schoolId: down }, { planCode: 'TEENS', displayName: 'Teens', description: null, programId: itemId,
+      availability: 'AVAILABLE', currency: 'USD', classesPerWeek: 3, features: [], paymentOptions: [{ label: 'Monthly', priceMinor: 100, billingFrequency: 'MONTHLY', checkoutEnabled: true }],
+      confirmation: 'I_CONFIRM_DIRECT_HUMAN_MEMBERSHIP_PLAN_CHANGE' }, key);
+    const content = planContentFromRequest(request);
+    expect(content).toMatchObject({ planCode: 'TEENS', programItemId: itemId, classesPerWeek: 3 });
+    expect(content).not.toHaveProperty('programId'); expect(content).not.toHaveProperty('confirmation');
+    expect(planContentFromRequest(request, 'KIDS-UNLIMITED').planCode).toBe('KIDS-UNLIMITED');
+  });
+
+  it('School CRM reads which plans came from the organization and takes an update with its own command marker', async () => {
+    const f = vi.fn(async () => json({ data: { plans: [{ planId: planAtDown, itemId: planItemId, mode: 'LOCKED', deliveredVersion: 1, latestVersion: 1, localChanged: false, newerVersion: false }] } }));
+    vi.stubGlobal('fetch', f);
+    expect((await schoolOrganizationPlansApi.read(scope, signal(), () => true)).plans[0]!.mode).toBe('LOCKED');
+    expect(String((f.mock.calls[0] as unknown as [string])[0])).toBe(`/api/v1/organizations/${org}/schools/${down}/billing/membership-plans/organization`);
+    const g = vi.fn(async () => json({ data: { schoolId: down, result: 'UPDATED', membershipPlanId: planAtDown } })); vi.stubGlobal('fetch', g);
+    await schoolOrganizationPlansApi.takeUpdate(scope, planAtDown, key, signal(), () => true);
+    const [, init] = g.mock.calls[0] as unknown as [string, RequestInit];
+    expect((init.headers as Record<string, string>)['X-HON-Human-Command']).toBe('organization-crm.membership-plan.take-update');
   });
 });

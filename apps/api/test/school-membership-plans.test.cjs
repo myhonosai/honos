@@ -167,7 +167,7 @@ test('service runs one fixed function each, verifies the result against the requ
   assert.equal((await service.draftAdultMembershipFromPlan(context(), input)).receipt.planCode, 'ADULT-MONTHLY');
   data = { receipt: receipt(), plan, replayed: false, extra: 1 };
   await assert.rejects(service.draftAdultMembershipFromPlan(context(), input), e => e.getStatus() === 503);
-  for (const [message, code, status] of [['MEMBERSHIP_PLAN_VERSION_STALE', '40001', 409], ['MEMBERSHIP_PLAN_CODE_TAKEN', '23505', 409], ['IDEMPOTENCY_KEY_REUSED', '23505', 409],
+  for (const [message, code, status] of [['MEMBERSHIP_PLAN_VERSION_STALE', '40001', 409], ['ORGANIZATION_LOCKED', '42501', 409], ['MEMBERSHIP_PLAN_CODE_TAKEN', '23505', 409], ['IDEMPOTENCY_KEY_REUSED', '23505', 409],
     ['MEMBERSHIP_PLAN_CURRENCY_MISMATCH', '22023', 409], ['MEMBERSHIP_PLAN_UNCHANGED', '22023', 400], ['MEMBERSHIP_PLAN_UNAVAILABLE', 'P0002', 404], ['MEMBERSHIP_PLAN_LIMIT', '54000', 409],
     ['CRM_ADULT_MEMBERSHIP_UNAVAILABLE', 'P0002', 404], ['CRM_ADULT_MEMBERSHIP_FORBIDDEN', '42501', 403], ['x', '40P01', 409], ['x', '22023', 400], ['x', '57014', 503]]) {
     failure = Object.assign(new Error(message), { code });

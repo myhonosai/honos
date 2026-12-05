@@ -1,5 +1,5 @@
 import { BadRequestException, Body, ConflictException, Controller, Get, Header, Headers, HttpCode, HttpStatus, Injectable, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
-import { ORGANIZATION_CRM_COMMAND, ORGANIZATION_PROGRAM_TAKE_UPDATE_COMMAND, validateOrganizationCrmCommand } from '@hon/contracts';
+import { ORGANIZATION_CRM_COMMAND, ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND, ORGANIZATION_PROGRAM_TAKE_UPDATE_COMMAND, validateOrganizationCrmCommand } from '@hon/contracts';
 import { HonIdentityGuard } from '../foundation/hon-identity.guard.js';
 import type { HonRequest } from '../foundation/hon-identity.service.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
@@ -24,6 +24,9 @@ function noSelectors(request: HonRequest): void {
 }
 @Injectable() export class OrganizationProgramTakeUpdateHumanUiGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = ORGANIZATION_PROGRAM_TAKE_UPDATE_COMMAND;
+}
+@Injectable() export class OrganizationPlanTakeUpdateHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND;
 }
 
 /**
@@ -84,5 +87,34 @@ export class SchoolOrganizationProgramsController {
     if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length) throw new BadRequestException({ code: 'INVALID_ORGANIZATION_CRM_INPUT' });
     const context = await organizationCrmContext(this.database, request.honIdentity?.externalSubject, organizationId, schoolId, idempotencyKey);
     return { data: await this.crm.takeUpdate(context, programId.toLowerCase()), meta: { requestId: context.requestId, correlationId: context.correlationId } };
+  }
+}
+
+/** School CRM: which membership plans at this location came from the organization, and taking a newer Starting point version. */
+@Controller('organizations/:organizationId/schools/:schoolId/billing/membership-plans')
+@UseGuards(HonIdentityGuard)
+export class SchoolOrganizationMembershipPlansController {
+  constructor(private readonly database: RuntimeDatabaseService, private readonly crm: OrganizationCrmService) {}
+
+  @Get('organization') @UseGuards(OrganizationCrmReadHumanUiGuard)
+  @Header('Cache-Control', 'private, no-store') @Header('Referrer-Policy', 'no-referrer')
+  async read(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Headers('idempotency-key') key: string | undefined, @Req() request: HonRequest) {
+    if (key !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
+    noSelectors(request);
+    const context = await organizationCrmContext(this.database, request.honIdentity?.externalSubject, organizationId, schoolId, '', 'billing.membership_plan.manage');
+    return { data: await this.crm.schoolPlans(context), meta: { requestId: context.requestId } };
+  }
+
+  @Post(':planId/take-organization-update') @HttpCode(HttpStatus.OK) @UseGuards(OrganizationPlanTakeUpdateHumanUiGuard)
+  @Header('Cache-Control', 'private, no-store')
+  async take(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Param('planId', new ParseUUIDPipe()) planId: string, @Headers('idempotency-key') key: string, @Body() body: unknown, @Req() request: HonRequest) {
+    noSelectors(request);
+    const idempotencyKey = requireKey(key);
+    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length) throw new BadRequestException({ code: 'INVALID_ORGANIZATION_CRM_INPUT' });
+    const context = await organizationCrmContext(this.database, request.honIdentity?.externalSubject, organizationId, schoolId, idempotencyKey,
+      'billing.membership_plan.manage');
+    return { data: await this.crm.takePlanUpdate(context, planId.toLowerCase()), meta: { requestId: context.requestId, correlationId: context.correlationId } };
   }
 }

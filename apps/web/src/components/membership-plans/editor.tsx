@@ -25,9 +25,11 @@ const PROBLEMS: Record<NonNullable<ReturnType<typeof membershipPaymentOptionProb
  * Membership plan editor (0642), laid out like the owner's previous CRM: one membership type with several payment options.
  * Publishing records terms only; no agreement, payment schedule or charge is created.
  */
-export function MembershipPlanEditor({ scope, selected, setup, programs, disabled, onPublish, onCancel }: {
+export function MembershipPlanEditor({ scope, selected, setup, programs, disabled, onPublish, onCancel, publishNote }: {
   scope: PlanScope; selected: MembershipPlanListing | null; setup: MembershipPlanSetup | null; programs: MembershipPlanProgramOption[]; disabled: boolean;
   onPublish(request: PlanRequest): void; onCancel(): void;
+  /** Organization CRM (0747) explains what publishing does across locations instead of the one-school sentence. */
+  publishNote?: string;
 }): React.ReactElement {
   const { money } = useLocale();
   const currency0 = selected?.currency ?? 'USD';
@@ -108,7 +110,7 @@ export function MembershipPlanEditor({ scope, selected, setup, programs, disable
           downPaymentMinor: o.downPaymentMinor ?? null }, review.currency, money)}{o.checkoutEnabled ? '' : ' · not on checkout pages'}</li>)}</ol>
         {!!review.features?.length && <ul>{review.features.map(f => <li key={f}>{f}</li>)}</ul>}
         {review.description && <p>{review.description}</p>}
-        <p>Publishing saves these as version {selected ? selected.version + 1 : 1}. People already on this plan keep the version they joined with. Nothing is charged.</p>
+        <p>{publishNote ?? `Publishing saves these as version ${selected ? selected.version + 1 : 1}. People already on this plan keep the version they joined with. Nothing is charged.`}</p>
         <label className={styles.check}><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />I checked this plan and want to publish it.</label>
         <div className={styles.actions}><button disabled={!confirmed}>{selected ? 'Publish changes' : 'Publish plan'}</button><button type="button" onClick={() => { setReview(null); setConfirmed(false); }}>Back to editing</button></div>
       </div> : <>
