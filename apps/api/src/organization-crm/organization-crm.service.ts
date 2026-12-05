@@ -1,0 +1,100 @@
+import {
+  BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException, ServiceUnavailableException,
+} from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import type { PoolClient } from 'pg';
+import {
+  verifyOrganizationCrm, verifyOrganizationCrmCommandResult, verifyOrganizationLocationResult, verifySchoolOrganizationPrograms,
+  type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmCommandResult, type OrganizationLocationResult, type SchoolOrganizationPrograms,
+} from '@hon/contracts';
+import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
+
+/** The verified signed-in human at the school in use; the route ids are never authority. */
+export interface OrganizationCrmContext {
+  organizationId: string; schoolId: string; principalId: string; principalType: 'HUMAN_USER'; requestId: string; correlationId: string;
+  idempotencyKey: string; source: 'HUMAN_UI'; externalSubject: string;
+}
+const HUMAN_SETTINGS = "SELECT set_config('app.hon_source','HUMAN_UI',true),set_config('app.hon_external_subject',$1,true),set_config('app.hon_action_request_id','',true),set_config('app.hon_delegated_by_principal_id','',true)";
+const LIMITS = "SET LOCAL statement_timeout='15s'; SET LOCAL lock_timeout='5s'; SET LOCAL log_parameter_max_length_on_error=0";
+const CODES: Record<string, (code: string) => HttpException> = {
+  ORGANIZATION_CRM_KEY_REUSED: code => new ConflictException({ code: 'IDEMPOTENCY_KEY_REUSED' }),
+  ORGANIZATION_CRM_NAME_EXISTS: code => new ConflictException({ code }),
+  ORGANIZATION_CRM_PROGRAM_NAME_EXISTS: code => new ConflictException({ code }),
+  ORGANIZATION_CRM_VERSION_CONFLICT: code => new ConflictException({ code: 'VERSION_CONFLICT' }),
+  ORGANIZATION_CRM_ITEM_STOPPED: code => new ConflictException({ code }),
+  ORGANIZATION_CRM_NO_CHANGE: code => new ConflictException({ code }),
+  ORGANIZATION_CRM_LOCATION_NOT_FOUND: code => new BadRequestException({ code }),
+  ORGANIZATION_CRM_ITEM_NOT_FOUND: code => new NotFoundException({ code }),
+};
+
+/** Map a database refusal to an HTTP answer without leaking anything else. */
+export function translateOrganizationCrmError(error: unknown): never {
+  if (error instanceof HttpException) throw error;
+  const sqlState = (error as { code?: string })?.code ?? '';
+  const message = (error as { message?: string })?.message ?? '';
+  if (sqlState === '42501') throw new ForbiddenException({ code: message === 'ORGANIZATION_LOCKED' ? 'ORGANIZATION_LOCKED' : 'ORGANIZATION_CRM_FORBIDDEN' });
+  const known = CODES[message];
+  if (known) throw known(message);
+  if (['22023', '22P02'].includes(sqlState)) throw new BadRequestException({ code: 'INVALID_ORGANIZATION_CRM_INPUT' });
+  throw new ServiceUnavailableException({ code: 'ORGANIZATION_CRM_UNAVAILABLE' });
+}
+
+/**
+ * Organization CRM (0746): the group library and School CRM's view of what the organization sent. Every call runs one
+ * SECURITY DEFINER function that re-proves the signed-in human (and, for Organization CRM, the live group membership) and
+ * does all the work in one transaction with its own audit rows. Nothing is sent, charged or called outside the database.
+ */
+@Injectable()
+export class OrganizationCrmService {
+  constructor(private readonly database: RuntimeDatabaseService) {}
+
+  read(context: OrganizationCrmContext): Promise<OrganizationCrm> {
+    return this.run(context, true, async client => verifyOrganizationCrm(
+      (await client.query<{ data: unknown }>('SELECT hon.read_organization_crm($1) AS data', [context.externalSubject])).rows[0]?.data, context.organizationId));
+  }
+
+  command(context: OrganizationCrmContext, input: OrganizationCrmCommand): Promise<OrganizationCrmCommandResult> {
+    return this.run(context, false, async client => verifyOrganizationCrmCommandResult(
+      (await client.query<{ data: unknown }>('SELECT hon.manage_organization_crm_item($1,$2::jsonb,$3,$4,$5) AS data',
+        [context.externalSubject, JSON.stringify(input), context.idempotencyKey, context.requestId, context.correlationId])).rows[0]?.data, input.operation));
+  }
+
+  schoolPrograms(context: OrganizationCrmContext, inside?: PoolClient): Promise<SchoolOrganizationPrograms> {
+    const work = async (client: PoolClient) => {
+      await client.query(HUMAN_SETTINGS, [context.externalSubject]);
+      return verifySchoolOrganizationPrograms((await client.query<{ data: unknown }>('SELECT hon.read_school_organization_programs($1) AS data',
+        [context.externalSubject])).rows[0]?.data);
+    };
+    return inside ? work(inside) : this.run(context, true, work);
+  }
+
+  takeUpdate(context: OrganizationCrmContext, programId: string): Promise<OrganizationLocationResult> {
+    return this.run(context, false, async client => verifyOrganizationLocationResult(
+      (await client.query<{ data: unknown }>('SELECT hon.take_organization_program_update($1,$2,$3,$4) AS data',
+        [context.externalSubject, programId, context.requestId, context.correlationId])).rows[0]?.data));
+  }
+
+  private async run<T>(context: OrganizationCrmContext, readOnly: boolean, work: (client: PoolClient) => Promise<T>): Promise<T> {
+    const subject = context.externalSubject;
+    if (context.principalType !== 'HUMAN_USER' || context.source !== 'HUMAN_UI' || typeof subject !== 'string' || !subject || subject.trim() !== subject || subject.length > 200) {
+      throw new ForbiddenException({ code: 'ORGANIZATION_CRM_FORBIDDEN' });
+    }
+    const body = async (client: PoolClient) => { await client.query(LIMITS); await client.query(HUMAN_SETTINGS, [subject]); return work(client); };
+    try {
+      return await (readOnly ? this.database.withTenantReadOnlyTransaction(context, body) : this.database.withTenantTransaction(context, body));
+    } catch (error) { return translateOrganizationCrmError(error); }
+  }
+}
+
+/** Build the context from the verified session: the school in the route must be the one the person is authorized at. */
+export async function organizationCrmContext(database: RuntimeDatabaseService, externalSubject: string | undefined, organizationId: string,
+  schoolId: string, idempotencyKey: string): Promise<OrganizationCrmContext> {
+  if (!externalSubject) throw new ForbiddenException('HON identity context is missing.');
+  const scope = await database.resolveAuthorizedScope(externalSubject, schoolId, 'program.manage');
+  if (!scope || scope.organizationId.toLowerCase() !== organizationId.toLowerCase() || scope.schoolId.toLowerCase() !== schoolId.toLowerCase()) {
+    throw new ForbiddenException({ code: 'ORGANIZATION_CRM_FORBIDDEN' });
+  }
+  const requestId = randomUUID();
+  return { organizationId: scope.organizationId, schoolId: scope.schoolId, principalId: scope.principalId, principalType: 'HUMAN_USER', requestId,
+    correlationId: requestId, idempotencyKey, source: 'HUMAN_UI', externalSubject };
+}

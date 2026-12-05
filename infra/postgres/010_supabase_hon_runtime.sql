@@ -6510,3 +6510,27 @@ DO $$ DECLARE t text; r text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_hq_trial_emails(text), hon.set_hq_trial_emails(text,jsonb,uuid,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0746 Organization CRM: four private forced-RLS tables with no grants; four runtime entry points (the Organization CRM read
+-- and commands for a live group owner, the School CRM read of programs the organization sent, and taking a newer version).
+DO $$ DECLARE t text; r text; f text; BEGIN
+  IF to_regprocedure('hon.read_organization_crm(text)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0746 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['organization_crm_items','organization_crm_item_versions','organization_crm_deliveries','organization_crm_requests'] LOOP
+    EXECUTE format('ALTER TABLE hon.%I ENABLE ROW LEVEL SECURITY', t); EXECUTE format('ALTER TABLE hon.%I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('REVOKE ALL ON hon.%I FROM PUBLIC', t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON hon.%I FROM %I', t, r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_organization_crm_history()','hon.organization_crm_human(text)','hon.require_organization_crm_actor(text)',
+    'hon.organization_crm_program_manager(text)','hon.organization_crm_program_content(jsonb)','hon.organization_crm_deliver_program(uuid,uuid,uuid,uuid,uuid,boolean)',
+    'hon.organization_crm_item_json(uuid)','hon.guard_organization_crm_program()','hon.organization_crm_new_location()',
+    'hon.read_organization_crm(text)','hon.manage_organization_crm_item(text,jsonb,uuid,uuid,uuid)','hon.read_school_organization_programs(text)',
+    'hon.take_organization_program_update(text,uuid,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_organization_crm(text), hon.manage_organization_crm_item(text,jsonb,uuid,uuid,uuid),
+      hon.read_school_organization_programs(text), hon.take_organization_program_update(text,uuid,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;

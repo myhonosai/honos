@@ -1,0 +1,220 @@
+'use client';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type {
+  OrganizationCrm, OrganizationCrmCommand, OrganizationCrmCommandResult, OrganizationCrmItem, OrganizationCrmMode, OrganizationProgramContent,
+} from '@hon/contracts';
+import { useLocale } from '../localization/provider';
+import { useSchoolShell } from '../school-shell/context';
+import { concealShellPrivateNow, onShellPrivacyEvent } from '../school-shell/privacy';
+import { HON_SCHOOL_CONTEXT_CHANGED_EVENT, HON_SESSION_INVALIDATED_EVENT } from '../session-invalidation';
+import { OrganizationCrmError, organizationCrmApi, type OrganizationCrmApi } from './http';
+import { organizationCrmText, type OrganizationCrmKey } from './copy';
+import styles from '../school-calendar/school-calendar.module.css';
+
+/**
+ * Organization CRM (0746): the level over a group's School CRMs, for the owner of the whole group. Shows the locations and the
+ * group program library; each program goes to locations as Locked or Starting point. The page decides nothing on its own: every
+ * change is one protected command and the page reads the library again after each answer.
+ */
+type T = (key: OrganizationCrmKey, vars?: Record<string, string | number>) => string;
+export type OrganizationCrmRead = Readonly<{ state: 'LOADING' | 'DENIED' | 'UNAVAILABLE' | 'NO_SCHOOL' } | { state: 'READY'; crm: OrganizationCrm }>;
+export type ProgramForm = Readonly<{
+  itemId: string | null; revision: number | null; name: string; description: string; minText: string; maxText: string;
+  mode: OrganizationCrmMode; sendToNewLocations: boolean; schoolIds: readonly string[];
+}>;
+
+const years = (months: number | null) => months === null ? '' : months % 12 === 0 ? String(months / 12) : (Math.round(months / 1.2) / 10).toString();
+export function newProgramForm(crm: OrganizationCrm): ProgramForm {
+  return { itemId: null, revision: null, name: '', description: '', minText: '', maxText: '', mode: 'STARTING_POINT', sendToNewLocations: true,
+    schoolIds: crm.locations.map((l) => l.schoolId) };
+}
+export function editProgramForm(item: OrganizationCrmItem): ProgramForm {
+  return { itemId: item.itemId, revision: item.revision, name: item.content.name, description: item.content.description ?? '',
+    minText: years(item.content.minimumAgeMonths), maxText: years(item.content.maximumAgeMonths), mode: item.mode,
+    sendToNewLocations: item.sendToNewLocations, schoolIds: [] };
+}
+/** The content for a form, or null while a field is not acceptable; an untouched non-whole-year age keeps its stored months. */
+export function programContent(f: ProgramForm, original?: OrganizationProgramContent): OrganizationProgramContent | null {
+  const months = (text: string, stored: number | null | undefined): number | null | undefined => {
+    const v = text.trim();
+    if (stored !== undefined && v === years(stored)) return stored;
+    if (!v) return null;
+    if (!/^\d{1,2}$/.test(v)) return undefined;
+    return Number(v) * 12;
+  };
+  const name = f.name.trim();
+  const min = months(f.minText, original?.minimumAgeMonths), max = months(f.maxText, original?.maximumAgeMonths);
+  if (!name || name.length > 140 || f.description.length > 2000 || min === undefined || max === undefined || (min !== null && max !== null && max < min)) return null;
+  return { name, description: f.description.trim() || null, minimumAgeMonths: min, maximumAgeMonths: max };
+}
+/** One line per location about what a command did there. */
+export function resultLines(t: T, crm: OrganizationCrm, result: OrganizationCrmCommandResult): string[] {
+  const names = new Map(crm.locations.map((l) => [l.schoolId, l.name]));
+  return result.locations.map((r) => `${names.get(r.schoolId) ?? r.schoolId}: ${t(`result${r.result}` as OrganizationCrmKey)}`
+    + (r.reason ? ` (${t(`reason${r.reason}` as OrganizationCrmKey)})` : ''));
+}
+
+export type OrganizationCrmViewProps = Readonly<{
+  t: T; read: OrganizationCrmRead; busy: boolean; message?: Readonly<{ text: string; lines?: readonly string[]; error?: boolean }> | null;
+  onRetry?: () => void; onCommand?: (input: OrganizationCrmCommand, label: string) => Promise<boolean>; reportsHref?: string;
+  initialForm?: ProgramForm | null; initialStopping?: OrganizationCrmItem | null; initialSending?: OrganizationCrmItem | null;
+}>;
+
+export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactElement {
+  const { t, read } = p;
+  const [form, setForm] = useState<ProgramForm | null>(p.initialForm ?? null);
+  const [stopping, setStopping] = useState<OrganizationCrmItem | null>(p.initialStopping ?? null);
+  const [sending, setSending] = useState<{ item: OrganizationCrmItem; schoolIds: readonly string[] } | null>(p.initialSending ? { item: p.initialSending, schoolIds: [] } : null);
+  const [invalid, setInvalid] = useState(false);
+  const header = <><h1 className={styles.title ?? undefined}>{t('title')}</h1></>;
+  if (read.state !== 'READY') {
+    const key: OrganizationCrmKey = read.state === 'LOADING' ? 'loading' : read.state === 'DENIED' ? 'denied' : read.state === 'NO_SCHOOL' ? 'noSchool' : 'unavailable';
+    return <section data-testid="organization-crm">{header}<div className={styles.notice} role={read.state === 'LOADING' ? 'status' : 'alert'} data-testid="organization-crm-state">
+      <p>{t(key)}</p>{read.state === 'UNAVAILABLE' ? <div><button type="button" className={styles.secondary} onClick={p.onRetry}>{t('retry')}</button></div> : null}</div></section>;
+  }
+  const crm = read.crm;
+  const names = new Map(crm.locations.map((l) => [l.schoolId, l.name]));
+  const set = (patch: Partial<ProgramForm>) => setForm((f) => f ? { ...f, ...patch } : f);
+  const toggle = (list: readonly string[], schoolId: string) => list.includes(schoolId) ? list.filter((s) => s !== schoolId) : [...list, schoolId];
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form) return;
+    const original = form.itemId ? crm.items.find((i) => i.itemId === form.itemId)?.content : undefined;
+    const content = programContent(form, original);
+    if (!content) { setInvalid(true); return; }
+    setInvalid(false);
+    const allChosen = form.schoolIds.length === crm.locations.length;
+    const input: OrganizationCrmCommand = form.itemId && form.revision
+      ? { operation: 'UPDATE', itemId: form.itemId, expectedRevision: form.revision, content }
+      : { operation: 'CREATE', kind: 'PROGRAM', mode: form.mode, sendToNewLocations: form.sendToNewLocations, content, schoolIds: allChosen ? 'ALL' : [...form.schoolIds] };
+    void p.onCommand?.(input, content.name).then((ok) => { if (ok) setForm(null); });
+  };
+  const programForm = (f: ProgramForm) => <form className={styles.settingsForm} onSubmit={submit} data-testid="organization-program-form" aria-label={f.itemId ? `${t('edit')}: ${f.name}` : t('add')}>
+    <label className={styles.field} data-wide="true">{t('name')}<input value={f.name} maxLength={140} required disabled={p.busy} onChange={(e) => set({ name: e.target.value })}/></label>
+    <label className={styles.field} data-wide="true">{t('description')}<textarea value={f.description} maxLength={2000} rows={2} disabled={p.busy} onChange={(e) => set({ description: e.target.value })}/></label>
+    <label className={styles.field}>{t('minAge')}<input value={f.minText} inputMode="numeric" maxLength={4} disabled={p.busy} onChange={(e) => set({ minText: e.target.value })}/></label>
+    <label className={styles.field}>{t('maxAge')}<input value={f.maxText} inputMode="numeric" maxLength={4} disabled={p.busy} onChange={(e) => set({ maxText: e.target.value })}/></label>
+    {f.itemId ? null : <>
+      <fieldset className={styles.field} data-wide="true"><legend>{t('mode')}</legend>
+        {(['STARTING_POINT', 'LOCKED'] as const).map((m) => <label key={m}><input type="radio" name="mode" value={m} checked={f.mode === m} disabled={p.busy} onChange={() => set({ mode: m })}/>
+          {' '}<strong>{t(m === 'LOCKED' ? 'locked' : 'starting')}</strong> <span className={styles.meta}>{t(m === 'LOCKED' ? 'lockedHelp' : 'startingHelp')}</span></label>)}
+      </fieldset>
+      <fieldset className={styles.field} data-wide="true"><legend>{t('sendTo')}</legend>
+        {crm.locations.map((l) => <label key={l.schoolId}><input type="checkbox" checked={f.schoolIds.includes(l.schoolId)} disabled={p.busy}
+          onChange={() => set({ schoolIds: toggle(f.schoolIds, l.schoolId) })}/> {l.name}</label>)}
+        <label><input type="checkbox" name="sendToNewLocations" checked={f.sendToNewLocations} disabled={p.busy} onChange={(e) => set({ sendToNewLocations: e.target.checked })}/> {t('newLocations')}</label>
+      </fieldset>
+    </>}
+    {invalid ? <p className={styles.meta} role="alert">{t('check')}</p> : null}
+    <div className={styles.actions} data-wide="true">
+      <button type="submit" className={styles.primary} disabled={p.busy}>{p.busy ? t('saving') : t('save')}</button>
+      <button type="button" className={styles.secondary} disabled={p.busy} onClick={() => { setForm(null); setInvalid(false); }}>{t('cancel')}</button>
+    </div>
+  </form>;
+  const ages = (c: OrganizationProgramContent) => [c.minimumAgeMonths, c.maximumAgeMonths].some((m) => m !== null)
+    ? `${years(c.minimumAgeMonths) || '0'}–${years(c.maximumAgeMonths) || '∞'}` : '';
+  const row = (item: OrganizationCrmItem) => {
+    if (form?.itemId === item.itemId) return <li key={item.itemId} className={styles.settingsRow} data-testid="organization-program">{programForm(form)}</li>;
+    const delivered = new Map(item.deliveries.map((d) => [d.schoolId, d]));
+    const notSent = crm.locations.filter((l) => !delivered.has(l.schoolId));
+    const live = item.status === 'ACTIVE';
+    return <li key={item.itemId} className={styles.settingsRow} data-testid="organization-program" data-mode={item.mode} data-status={item.status}>
+      <div><strong>{item.name}</strong> <span className={styles.meta}>· {t(item.mode === 'LOCKED' ? 'locked' : 'starting')} · {t('version', { n: item.contentVersion })}
+        {live ? '' : ` · ${t('stopped')}`}</span>
+        {item.content.description ? <p className={styles.meta}>{item.content.description}</p> : null}
+        {ages(item.content) ? <p className={styles.meta}>{ages(item.content)}</p> : null}
+        <ul className={styles.meta} data-testid="organization-program-locations">
+          {crm.locations.map((l) => { const d = delivered.get(l.schoolId);
+            return <li key={l.schoolId} data-state={d?.state ?? 'NOT_SENT'}>{l.name}: {d ? t(`state${d.state}` as OrganizationCrmKey) : t('notSent')}</li>; })}
+          {item.deliveries.filter((d) => !names.has(d.schoolId)).map((d) => <li key={d.schoolId} data-state={d.state}>{d.schoolId}: {t(`state${d.state}` as OrganizationCrmKey)}</li>)}
+        </ul>
+        {sending?.item.itemId === item.itemId ? <form className={styles.settingsForm} data-testid="organization-program-send" aria-label={`${t('sendMore')}: ${item.name}`}
+          onSubmit={(e) => { e.preventDefault(); if (!sending.schoolIds.length) return;
+            void p.onCommand?.({ operation: 'SEND', itemId: item.itemId, expectedRevision: item.revision, schoolIds: [...sending.schoolIds] }, item.name).then((ok) => { if (ok) setSending(null); }); }}>
+          {notSent.map((l) => <label key={l.schoolId}><input type="checkbox" checked={sending.schoolIds.includes(l.schoolId)} disabled={p.busy}
+            onChange={() => setSending({ item, schoolIds: toggle(sending.schoolIds, l.schoolId) })}/> {l.name}</label>)}
+          <div className={styles.actions}><button type="submit" className={styles.primary} disabled={p.busy || !sending.schoolIds.length}>{t('sendMore')}</button>
+            <button type="button" className={styles.secondary} disabled={p.busy} onClick={() => setSending(null)}>{t('cancel')}</button></div>
+        </form> : null}
+      </div>
+      {live ? <div className={styles.actions}>
+        <button type="button" className={styles.secondary} disabled={p.busy || form !== null} onClick={() => { setForm(editProgramForm(item)); setInvalid(false); }}
+          aria-label={`${t('edit')}: ${item.name}`}>{t('edit')}</button>
+        {notSent.length ? <button type="button" className={styles.secondary} disabled={p.busy} onClick={() => setSending({ item, schoolIds: notSent.map((l) => l.schoolId) })}
+          aria-label={`${t('sendMore')}: ${item.name}`}>{t('sendMore')}</button> : null}
+        <button type="button" className={styles.secondary} disabled={p.busy} onClick={() => setStopping(item)} aria-label={`${t('stop')}: ${item.name}`}>{t('stop')}</button>
+      </div> : null}
+    </li>;
+  };
+  return <section data-testid="organization-crm">
+    {header}
+    <p className={styles.intro}>{t('intro', { org: crm.organizationName })}</p>
+    {p.message ? <div className={styles.notice} role={p.message.error ? 'alert' : 'status'} data-testid="organization-crm-message"><p>{p.message.text}</p>
+      {p.message.lines?.length ? <ul>{p.message.lines.map((l) => <li key={l}>{l}</li>)}</ul> : null}</div> : null}
+    <div className={styles.settingsSection} data-testid="organization-locations">
+      <h2>{t('locations')}</h2>
+      <ul className={styles.settingsList}>{crm.locations.map((l) => <li key={l.schoolId} className={styles.settingsRow}>{l.name}</li>)}</ul>
+      {p.reportsHref ? <p><a href={p.reportsHref}>{t('allReports')}</a></p> : null}
+    </div>
+    <div className={styles.settingsSection} data-testid="organization-programs">
+      <h2>{t('programs')}</h2>
+      <p className={styles.intro}>{t('programsIntro')}</p>
+      {stopping ? <div className={styles.notice} role="alertdialog" aria-label={t('stop')} data-testid="organization-program-stop-ask">
+        <p>{t('stopAsk', { name: stopping.name })}</p>
+        <div className={styles.actions}>
+          <button type="button" className={styles.primary} disabled={p.busy} onClick={() => { const s = stopping;
+            void p.onCommand?.({ operation: 'STOP', itemId: s.itemId, expectedRevision: s.revision }, s.name).then(() => setStopping(null)); }}>{t('stopYes')}</button>
+          <button type="button" className={styles.secondary} disabled={p.busy} onClick={() => setStopping(null)}>{t('keep')}</button>
+        </div></div> : null}
+      {crm.items.length ? <ul className={styles.settingsList}>{crm.items.map(row)}</ul> : <p className={styles.notice}>{t('none')}</p>}
+      {form && !form.itemId ? programForm(form)
+        : <div><button type="button" className={styles.primary} disabled={p.busy || form !== null} onClick={() => { setForm(newProgramForm(crm)); setInvalid(false); }}>{t('add')}</button></div>}
+    </div>
+  </section>;
+}
+
+const signalFor = (abort: AbortController) => AbortSignal.any([abort.signal, AbortSignal.timeout(30000)]);
+
+export function OrganizationCrmPage({ api = organizationCrmApi, reportsHref = '/staff/reports' }: { api?: OrganizationCrmApi; reportsHref?: string }): React.ReactElement {
+  const { preferences } = useLocale();
+  const t: T = (key, vars) => organizationCrmText(preferences.language, key, vars);
+  const shell = useSchoolShell();
+  const selection = shell.phase === 'READY' ? shell.selection : null;
+  const orgId = selection?.organizationId ?? null, schoolId = selection?.schoolId ?? null;
+  const [read, setRead] = useState<OrganizationCrmRead>({ state: 'LOADING' });
+  const [refresh, setRefresh] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ text: string; lines?: string[]; error?: boolean } | null>(null);
+  const mounted = useRef(false), privacy = useRef(0);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; privacy.current++; }; }, []);
+  useEffect(() => onShellPrivacyEvent(() => { concealShellPrivateNow(); privacy.current++; setRead({ state: 'LOADING' }); setMessage(null); },
+    [HON_SESSION_INVALIDATED_EVENT, HON_SCHOOL_CONTEXT_CHANGED_EVENT]), []);
+  useEffect(() => {
+    if (shell.phase !== 'READY') { setRead({ state: 'LOADING' }); return; }
+    if (!orgId || !schoolId) { setRead({ state: 'NO_SCHOOL' }); return; }
+    const shown = privacy.current, abort = new AbortController();
+    const owned = () => mounted.current && shown === privacy.current && !abort.signal.aborted;
+    api.read({ organizationId: orgId, schoolId }, signalFor(abort), owned).then((crm) => { if (owned()) setRead({ state: 'READY', crm }); },
+      (error) => { if (owned()) setRead({ state: error instanceof OrganizationCrmError && error.kind === 'DENIED' ? 'DENIED' : 'UNAVAILABLE' }); });
+    return () => abort.abort();
+  }, [api, orgId, schoolId, refresh, shell.phase]);
+  const onCommand = useCallback((input: OrganizationCrmCommand, label: string) => {
+    if (busy || !orgId || !schoolId || read.state !== 'READY') return Promise.resolve(false);
+    const crm = read.crm, shown = privacy.current, abort = new AbortController();
+    const owned = () => mounted.current && shown === privacy.current;
+    setBusy(true); setMessage(null);
+    return api.command({ organizationId: orgId, schoolId }, input, crypto.randomUUID(), signalFor(abort), owned).then((result) => {
+      if (!owned()) return false;
+      setBusy(false);
+      setMessage({ text: t(input.operation === 'STOP' ? 'doneStop' : 'done', { name: label }), lines: resultLines(t, crm, result) });
+      setRefresh((n) => n + 1); return true;
+    }, (error) => {
+      if (!owned()) return false;
+      const kind = error instanceof OrganizationCrmError ? error.kind : 'UNKNOWN';
+      setBusy(false); setMessage({ text: t(`err${kind}` as OrganizationCrmKey), error: true });
+      if (['CHANGED', 'GONE', 'UNKNOWN', 'STOPPED'].includes(kind)) setRefresh((n) => n + 1);
+      return false;
+    });
+  }, [busy, orgId, schoolId, read, api, preferences.language]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <OrganizationCrmView t={t} read={read} busy={busy} message={message} onRetry={() => setRefresh((n) => n + 1)} onCommand={onCommand} reportsHref={reportsHref}/>;
+}

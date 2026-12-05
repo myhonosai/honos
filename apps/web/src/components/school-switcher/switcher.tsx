@@ -13,9 +13,9 @@ import styles from './switcher.module.css';
  * still verifies the school itself; the list grants nothing.
  */
 const copy = {
-  en: { label: 'Switch account', hq: 'HON HQ', hqSub: 'Company control plane', search: 'Find a school', none: 'No other schools', current: 'Current', goInside: 'Go inside another school…', goInsideSub: 'Pick from all HON schools' },
-  ko: { label: '계정 전환', hq: 'HON HQ', hqSub: '회사 관리', search: '도장 찾기', none: '다른 도장이 없습니다', current: '현재', goInside: '다른 도장에 들어가기…', goInsideSub: 'HON의 모든 도장에서 고르기' },
-  es: { label: 'Cambiar de cuenta', hq: 'HON HQ', hqSub: 'Panel de la empresa', search: 'Buscar escuela', none: 'No hay otras escuelas', current: 'Actual', goInside: 'Entrar en otra escuela…', goInsideSub: 'Elige entre todas las escuelas de HON' },
+  en: { label: 'Switch account', hq: 'HON HQ', hqSub: 'Company control plane', search: 'Find a school', none: 'No other schools', current: 'Current', goInside: 'Go inside another school…', goInsideSub: 'Pick from all HON schools', org: 'Organization CRM', orgSub: 'Manage every location together' },
+  ko: { label: '계정 전환', hq: 'HON HQ', hqSub: '회사 관리', search: '도장 찾기', none: '다른 도장이 없습니다', current: '현재', goInside: '다른 도장에 들어가기…', goInsideSub: 'HON의 모든 도장에서 고르기', org: '조직 CRM', orgSub: '모든 지점을 함께 관리' },
+  es: { label: 'Cambiar de cuenta', hq: 'HON HQ', hqSub: 'Panel de la empresa', search: 'Buscar escuela', none: 'No hay otras escuelas', current: 'Actual', goInside: 'Entrar en otra escuela…', goInsideSub: 'Elige entre todas las escuelas de HON', org: 'CRM de la organización', orgSub: 'Gestiona todas las sedes juntas' },
 } as const;
 const text = (language: string) => language === 'ko' ? copy.ko : language === 'es' ? copy.es : copy.en;
 
@@ -43,6 +43,10 @@ export function SchoolSwitcherView({ language, current, isHq, schools, query = '
   if (!isHq && schools.length < 2) return null;
   const q = query.trim().toLocaleLowerCase();
   const shown = schools.filter(s => !q || s.schoolName.toLocaleLowerCase().includes(q) || s.organizationName.toLocaleLowerCase().includes(q));
+  // Organization CRM entry: when this school's organization has two or more locations this person can open.
+  // Navigation only; the page and API check live group ownership.
+  const currentOrg = current.kind === 'school' ? schools.find(s => s.schoolId === current.schoolId)?.organizationId : undefined;
+  const showOrganization = !!currentOrg && schools.filter(s => s.organizationId === currentOrg).length >= 2;
   const currentLabel = current.kind === 'hq' ? c.hq : current.schoolName ?? schools.find(s => s.schoolId === current.schoolId)?.schoolName ?? c.label;
   return <details ref={menu} className={styles.switcher} data-account-switcher="" onToggle={e => { if ((e.currentTarget as HTMLDetailsElement).open) onOpen?.(); }}>
     <summary aria-label={`${c.label}: ${currentLabel}`}><span className={styles.current}>{currentLabel}</span><span aria-hidden="true" className={styles.caret}>▾</span></summary>
@@ -50,6 +54,7 @@ export function SchoolSwitcherView({ language, current, isHq, schools, query = '
       {schools.length > 6 && <input type="search" className={styles.search} aria-label={c.search} placeholder={c.search} value={query} onChange={e => onQuery(e.target.value)} />}
       {isHq && <a role="menuitem" href="/hq" data-switch-to="hq" aria-current={current.kind === 'hq' ? 'true' : undefined}><strong>{c.hq}</strong><small>{c.hqSub}</small></a>}
       {isHq && <a role="menuitem" href="/hq/schools" data-switch-to="hq-schools"><strong>{c.goInside}</strong><small>{c.goInsideSub}</small></a>}
+      {showOrganization && <a role="menuitem" href="/staff/organization" data-switch-to="organization-crm"><strong>{c.org}</strong><small>{c.orgSub}</small></a>}
       {shown.map(s => <a key={s.schoolId} role="menuitem" href={schoolHomeHref(s)} data-switch-to={s.schoolId}
         aria-current={current.kind === 'school' && current.schoolId === s.schoolId ? 'true' : undefined}><strong>{s.schoolName}</strong><small>{s.organizationName}</small></a>)}
       {shown.length === 0 && <p className={styles.none}>{c.none}</p>}

@@ -424,6 +424,8 @@ import { ProgramController } from './programs/program.controller.js';
 import { ProgramService } from './programs/program.service.js';
 import { ProgramManagementController } from './programs/program-management.controller.js';
 import { ProgramManagementService } from './programs/program-management.service.js';
+import { OrganizationCrmController, OrganizationCrmCommandHumanUiGuard, OrganizationCrmReadHumanUiGuard, OrganizationProgramTakeUpdateHumanUiGuard, SchoolOrganizationProgramsController } from './organization-crm/organization-crm.controller.js';
+import { OrganizationCrmService } from './organization-crm/organization-crm.service.js';
 import { ProgramArchiveGuard, ProgramReorderGuard, ProgramRestoreGuard, ProgramUpdateGuard } from './programs/program-human-ui.guard.js';
 import { ClassSessionController } from './schedule/class-session.controller.js';
 import { ClassSessionHumanUiGuard } from './schedule/class-session-human-ui.guard.js';
@@ -712,7 +714,9 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     PipelineController,
     CurriculumController,
     ProgramController,
+    SchoolOrganizationProgramsController,
     ProgramManagementController,
+    OrganizationCrmController,
     ClassSessionController,
     ClassSessionsReadController,
     ClassSessionPagesController,
@@ -1020,6 +1024,10 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     CurriculumRankService,
     ProgramService,
     ProgramManagementService,
+    OrganizationCrmService,
+    OrganizationCrmReadHumanUiGuard,
+    OrganizationCrmCommandHumanUiGuard,
+    OrganizationProgramTakeUpdateHumanUiGuard,
     ProgramUpdateGuard,
     ProgramArchiveGuard,
     ProgramRestoreGuard,

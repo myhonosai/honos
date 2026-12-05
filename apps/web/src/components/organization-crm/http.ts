@@ -1,0 +1,78 @@
+import {
+  ORGANIZATION_CRM_COMMAND, validateOrganizationCrmCommand, verifyOrganizationCrm, verifyOrganizationCrmCommandResult,
+  type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmCommandResult,
+} from '@hon/contracts';
+import { reportConfirmedSessionInvalidation } from '../session-invalidation';
+
+/**
+ * Organization CRM (0746) from the browser: one read and one command route at the school in use. Every command sends its own
+ * X-HON-Human-Command and Idempotency-Key; the server re-proves the live group owner and every rule.
+ */
+export type OrganizationCrmScope = Readonly<{ organizationId: string; schoolId: string }>;
+export type Owned = () => boolean;
+export type OrganizationCrmErrorKind = 'SESSION' | 'DENIED' | 'CHANGED' | 'EXISTS' | 'STOPPED' | 'NO_CHANGE' | 'INVALID' | 'GONE' | 'UNKNOWN';
+export class OrganizationCrmError extends Error { constructor(readonly kind: OrganizationCrmErrorKind) { super(kind); } }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const JSON_TYPE = /^application\/json(?:\s*;|$)/i;
+function id(value: string): string { if (!UUID.test(value)) throw new OrganizationCrmError('INVALID'); return value.toLowerCase(); }
+const base = (scope: OrganizationCrmScope) => `/api/v1/organizations/${id(scope.organizationId)}/schools/${id(scope.schoolId)}/organization-crm`;
+
+export function organizationCrmErrorKind(status: number, code: string | null): OrganizationCrmErrorKind {
+  if (status === 403) return 'DENIED';
+  if (status === 404) return 'GONE';
+  if (status === 400) return 'INVALID';
+  if (status === 409 && code === 'VERSION_CONFLICT') return 'CHANGED';
+  if (status === 409 && code === 'ORGANIZATION_CRM_NAME_EXISTS') return 'EXISTS';
+  if (status === 409 && code === 'ORGANIZATION_CRM_ITEM_STOPPED') return 'STOPPED';
+  if (status === 409 && code === 'ORGANIZATION_CRM_NO_CHANGE') return 'NO_CHANGE';
+  if (status === 409 && code === 'IDEMPOTENCY_KEY_REUSED') return 'INVALID';
+  return 'UNKNOWN';
+}
+const codeOf = (v: unknown): string | null => {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  const inner = o.message && typeof o.message === 'object' ? (o.message as Record<string, unknown>).code : undefined;
+  return typeof o.code === 'string' ? o.code : typeof inner === 'string' ? inner : null;
+};
+
+async function exchange<T>(path: string, verify: (v: unknown) => T, signal: AbortSignal, owned: Owned, command?: Readonly<{ body: unknown; key: string }>): Promise<T> {
+  if (command && !UUID.test(command.key)) throw new OrganizationCrmError('INVALID');
+  let r: Response;
+  try {
+    r = await fetch(path, { method: command ? 'POST' : 'GET', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error',
+      referrerPolicy: 'no-referrer', signal,
+      headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': ORGANIZATION_CRM_COMMAND, 'Idempotency-Key': command.key } : {}) },
+      ...(command ? { body: JSON.stringify(command.body) } : {}) });
+  } catch (error) { if (signal.aborted) throw error; throw new OrganizationCrmError('UNKNOWN'); }
+  signal.throwIfAborted();
+  if (r.status === 401) { if (owned()) reportConfirmedSessionInvalidation(); throw new OrganizationCrmError('SESSION'); }
+  let value: unknown = null;
+  if (!r.redirected && JSON_TYPE.test(r.headers.get('content-type') ?? '')) {
+    const text = await r.text();
+    if (text.length > 4_000_000) throw new OrganizationCrmError('UNKNOWN');
+    try { value = JSON.parse(text) as unknown; } catch { value = null; }
+  }
+  if (r.status !== 200) throw new OrganizationCrmError(organizationCrmErrorKind(r.status, codeOf(value)));
+  try {
+    if (!value || typeof value !== 'object' || Array.isArray(value) || !Object.hasOwn(value, 'data')) throw new Error('shape');
+    return verify((value as { data: unknown }).data);
+  } catch { throw new OrganizationCrmError('UNKNOWN'); }
+}
+
+export interface OrganizationCrmApi {
+  read(scope: OrganizationCrmScope, signal: AbortSignal, owned: Owned): Promise<OrganizationCrm>;
+  command(scope: OrganizationCrmScope, input: OrganizationCrmCommand, key: string, signal: AbortSignal, owned: Owned): Promise<OrganizationCrmCommandResult>;
+}
+export const organizationCrmApi: OrganizationCrmApi = {
+  read(scope, signal, owned) {
+    return Promise.resolve().then(() => exchange(base(scope), (v) => verifyOrganizationCrm(v, scope.organizationId), signal, owned));
+  },
+  command(scope, input, key, signal, owned) {
+    return Promise.resolve().then(() => {
+      let body: OrganizationCrmCommand;
+      try { body = validateOrganizationCrmCommand(input); } catch { throw new OrganizationCrmError('INVALID'); }
+      return exchange(`${base(scope)}/items`, (v) => verifyOrganizationCrmCommandResult(v, body.operation), signal, owned, { body, key });
+    });
+  },
+};

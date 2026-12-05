@@ -168,7 +168,14 @@ export class ProgramManagementService {
       if (action === 'program.restore' ? !archived : archived) {
         throw new ConflictException({ code: 'VERSION_CONFLICT', detail: 'The program is not in a state this command can change.' });
       }
-      const result = await write(client, { ...prior, version: input.expectedVersion });
+      let result;
+      try { result = await write(client, { ...prior, version: input.expectedVersion }); } catch (error) {
+        // 0746: a program the organization sent as Locked changes only in Organization CRM.
+        if ((error as { message?: string })?.message === 'ORGANIZATION_LOCKED') {
+          throw new ConflictException({ code: 'ORGANIZATION_LOCKED', detail: 'Your organization manages this program.' });
+        }
+        throw error;
+      }
       const row = result.rows[0];
       if (!row) throw new ConflictException({ code: 'VERSION_CONFLICT', detail: 'The program changed since it was read.' });
       const before = managedProgram(prior), program = managedProgram(row);
