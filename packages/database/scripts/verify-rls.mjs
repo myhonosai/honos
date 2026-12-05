@@ -252,6 +252,8 @@ const expectedRlsTables = [
   'public_checkout_rates',
   'school_locations',
   'school_location_versions',
+  'organization_group_owners',
+  'organization_group_owner_grants',
   'school_demo_data_sets',
   'school_demo_data_rows',
   'staff_shifts',

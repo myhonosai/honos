@@ -28,3 +28,13 @@ location loads fewer families, adult students and leads: 20/8/15, then 16/6/12, 
 else in 0729 is unchanged, so single-school demo data is identical to before.
 
 Proof: `packages/database/scripts/test-hq-school-locations-integrity.mjs` (champions-club fixture).
+
+## Group owner (0745)
+
+David, 2026-12-05: a multi-location owner should be invited once, not once per location.
+
+- HQ Owner invitations has a "Whole group" choice. It sends `scope: "GROUP"`; without it the request and database input are exactly as before.
+- Accepting a GROUP invitation gives an OWNER grant at the invited school and at every other ACTIVE school of the organization the person does not already own. Existing owners get the usual OWNER_ADDED notice; a school without a primary owner gets this one. The membership (`hon.organization_group_owners`) and every grant it made (`hon.organization_group_owner_grants`) are recorded in private FORCE RLS tables.
+- `hon.add_school_location_from_hq_human` gives each live group owner an OWNER grant at the new location (primary if first). The location receipt is unchanged.
+- Revoking the GROUP invitation ends the membership and every grant it made. Grants from separate per-school invitations are kept.
+- No new runtime entry point; receipts and read shapes unchanged. Proof: `test-hq-group-owner-integrity.mjs`.

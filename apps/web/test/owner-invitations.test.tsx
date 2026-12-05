@@ -117,3 +117,15 @@ it('HQ invitations do not hide on pagehide; school owners still do; both hide on
  for(const v of hooks.values)v?.cleanup?.();hooks.values=[];hooks.effects=[];hqMode=false;
  const school=listened();expect(school).toContain('pagehide');expect(school).toContain('hon:session-invalidated');
 });
+it('0745 the whole-group choice sends scope GROUP; leaving it off sends the per-school input',async()=>{
+ hqMode=true;const f=vi.spyOn(globalThis,'fetch').mockResolvedValueOnce(response({externalSubject:'hq-owner'})).mockResolvedValueOnce(response({hqRole:'HON_HQ_OWNER'}));
+ click('Verify access');await settle();f.mockResolvedValueOnce(response({directory:{schools:[productionRow]}}));click('Load approved schools');await settle();
+ nodes(render()).find(e=>e.type==='select')!.props.onChange({target:{value:id}});
+ nodes(render()).find(e=>e.type==='input'&&e.props.type==='email')!.props.onChange({target:{value:'owner@example.invalid'}});click('Generate private token');
+ const box=nodes(render()).find(e=>e.type==='input'&&e.props.name==='groupOwner')!;expect(box.props.checked).toBe(false);box.props.onChange({target:{checked:true}});
+ expect(text(render())).toContain('Whole group: owner of every location');
+ f.mockResolvedValueOnce(response({invitationId:id,schoolId:id,organizationId:'00000000-0000-4000-8000-000000000002',email:'owner@example.invalid',expiresAt:'2026-11-01T00:00:00.000Z',status:'PENDING'}));
+ click('Record owner invitation');await settle();
+ const submitted=JSON.parse(f.mock.calls[3]![1]!.body as string);expect(Object.keys(submitted).sort()).toEqual(['email','schoolId','scope','token','ttlHours']);
+ expect(validateOwnerInvitationInput(submitted).scope).toBe('GROUP');
+});
