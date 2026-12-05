@@ -1,7 +1,7 @@
 import {
-  ORGANIZATION_AGREEMENT_TAKE_UPDATE_COMMAND, ORGANIZATION_CRM_COMMAND, ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND, validateOrganizationCrmCommand, verifyOrganizationCrm, verifyOrganizationCrmCommandResult,
-  verifyOrganizationLocationResult, verifySchoolOrganizationAgreement, verifySchoolOrganizationMembershipPlans,
-  type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmCommandResult, type OrganizationLocationResult, type SchoolOrganizationAgreementRead, type SchoolOrganizationMembershipPlans,
+  ORGANIZATION_AGREEMENT_TAKE_UPDATE_COMMAND, ORGANIZATION_CRM_COMMAND, ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND, ORGANIZATION_RANK_CHART_TAKE_UPDATE_COMMAND, validateOrganizationCrmCommand, verifyOrganizationCrm, verifyOrganizationCrmCommandResult,
+  verifyOrganizationLocationResult, verifySchoolOrganizationAgreement, verifySchoolOrganizationMembershipPlans, verifySchoolOrganizationRankCharts,
+  type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmCommandResult, type OrganizationLocationResult, type SchoolOrganizationAgreementRead, type SchoolOrganizationMembershipPlans, type SchoolOrganizationRankCharts,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
@@ -11,7 +11,7 @@ import { reportConfirmedSessionInvalidation } from '../session-invalidation';
  */
 export type OrganizationCrmScope = Readonly<{ organizationId: string; schoolId: string }>;
 export type Owned = () => boolean;
-export type OrganizationCrmErrorKind = 'SESSION' | 'DENIED' | 'CHANGED' | 'EXISTS' | 'STOPPED' | 'NO_CHANGE' | 'INVALID' | 'GONE' | 'UNKNOWN';
+export type OrganizationCrmErrorKind = 'SESSION' | 'DENIED' | 'CHANGED' | 'EXISTS' | 'STOPPED' | 'NO_CHANGE' | 'IN_USE' | 'INVALID' | 'GONE' | 'UNKNOWN';
 export class OrganizationCrmError extends Error { constructor(readonly kind: OrganizationCrmErrorKind) { super(kind); } }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -27,6 +27,7 @@ export function organizationCrmErrorKind(status: number, code: string | null): O
   if (status === 409 && code === 'ORGANIZATION_CRM_NAME_EXISTS') return 'EXISTS';
   if (status === 409 && code === 'ORGANIZATION_CRM_ITEM_STOPPED') return 'STOPPED';
   if (status === 409 && code === 'ORGANIZATION_CRM_NO_CHANGE') return 'NO_CHANGE';
+  if (status === 409 && code === 'ORGANIZATION_CRM_RANK_IN_USE') return 'IN_USE';
   if (status === 409 && code === 'IDEMPOTENCY_KEY_REUSED') return 'INVALID';
   return 'UNKNOWN';
 }
@@ -99,5 +100,16 @@ export const schoolOrganizationAgreementApi = {
   takeUpdate(scope: OrganizationCrmScope, itemId: string, key: string, signal: AbortSignal, owned: Owned): Promise<OrganizationLocationResult> {
     return Promise.resolve().then(() => exchange(`${agreementBase(scope)}/${id(itemId)}/take-update`, verifyOrganizationLocationResult, signal, owned,
       { body: {}, key, name: ORGANIZATION_AGREEMENT_TAKE_UPDATE_COMMAND }));
+  },
+};
+/** School CRM (0749): which rank setup programs here came from the organization, and taking a newer Starting point belt chart. */
+const rankBase = (scope: OrganizationCrmScope) => `/api/v1/organizations/${id(scope.organizationId)}/schools/${id(scope.schoolId)}/rank-setup`;
+export const schoolOrganizationRankChartsApi = {
+  read(scope: OrganizationCrmScope, signal: AbortSignal, owned: Owned): Promise<SchoolOrganizationRankCharts> {
+    return Promise.resolve().then(() => exchange(`${rankBase(scope)}/organization`, verifySchoolOrganizationRankCharts, signal, owned));
+  },
+  takeUpdate(scope: OrganizationCrmScope, curriculumId: string, key: string, signal: AbortSignal, owned: Owned): Promise<OrganizationLocationResult> {
+    return Promise.resolve().then(() => exchange(`${rankBase(scope)}/programs/${id(curriculumId)}/take-organization-update`, verifyOrganizationLocationResult, signal, owned,
+      { body: {}, key, name: ORGANIZATION_RANK_CHART_TAKE_UPDATE_COMMAND }));
   },
 };

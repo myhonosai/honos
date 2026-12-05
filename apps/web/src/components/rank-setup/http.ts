@@ -19,6 +19,7 @@ const MESSAGES: Record<string, string> = {
   IDEMPOTENCY_KEY_REUSED: 'This change could not be matched to the earlier try. Refresh and make it again.',
   CURRICULUM_DUPLICATE_OR_KEY_REUSED: 'This student is already in that program, or this change was already made. Refresh to check.',
   INACTIVE_ENROLLMENT: 'This student is no longer active in the program.',
+  ORGANIZATION_LOCKED: 'Your organization sets this program and its belts. Change them in Organization CRM. Nothing changed.',
 };
 const UNKNOWN = 'The change could not be confirmed. It may or may not have been saved. Refresh to check before trying again.';
 function invalid(): never { throw new Error('The rank setup response could not be verified. Refresh to try again.'); }

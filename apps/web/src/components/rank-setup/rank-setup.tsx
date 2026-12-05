@@ -1,13 +1,14 @@
 'use client';
 import React, { useRef, useState, type FormEvent } from 'react';
 import { RANK_REQUIREMENT_KINDS, isValidRankSetupName, type RankRequirementKind, type RankSetupProgram, type RankSetupRank, type RankSetupRankInput, type RankSetupRequirement, type RankSetupStudent,
-  type StaffRankSetup as View } from '@hon/contracts';
+  type SchoolOrganizationRankChart, type StaffRankSetup as View } from '@hon/contracts';
 import { StudentPicker } from '../school-pickers/pickers';
 import type { PickerStudent } from '../school-pickers/http';
 import { useShellSchoolInto } from '../school-shell/page-school';
 import { rankSetupApi as api, requirementCode } from './http';
 import { QuickSetup, type QuickSetupAi } from './quick-setup';
 import { rankChartApi } from './ai-draft-http';
+import { OrganizationCrmError, schoolOrganizationRankChartsApi } from '../organization-crm/http';
 import s from '../curriculum-look/look.module.css';
 
 /**
@@ -40,6 +41,20 @@ export interface RankSetupActions {
   updateRequirement(p: RankSetupProgram, r: RankSetupRequirement, draft: RequirementDraft): Promise<boolean>;
   placeStudent(p: RankSetupProgram, student: PickerStudent, rankId: string | null): Promise<boolean>;
   setStudentRank(p: RankSetupProgram, x: RankSetupStudent, rankId: string | null): Promise<boolean>;
+  takeOrganizationUpdate?(p: RankSetupProgram): Promise<boolean>;
+}
+
+/** Plain words for a refused Take update (0749). */
+export const ORGANIZATION_TAKE_ERRORS: Record<string, string> = {
+  IN_USE: 'A belt your organization removed still has students, requirements or test history here. Move them first. Nothing changed.',
+  DENIED: 'Your access does not include setting up ranks at this school. Nothing changed.',
+  GONE: 'This program no longer follows your organization. Refresh to see the latest.',
+  SESSION: 'Your session has ended. Sign in again.',
+};
+/** Which programs came from the organization; null while unknown. Only a refused read (403) means "none". */
+export async function readOrganizationCharts(scope: { organizationId: string; schoolId: string }, api = schoolOrganizationRankChartsApi): Promise<SchoolOrganizationRankChart[] | null> {
+  try { return (await api.read(scope, AbortSignal.timeout(15000), () => true)).rankCharts; }
+  catch (e) { return e instanceof OrganizationCrmError && e.kind === 'DENIED' ? [] : null; }
 }
 
 export function StaffRankSetup(): React.ReactElement {
@@ -47,6 +62,7 @@ export function StaffRankSetup(): React.ReactElement {
   const [error, setError] = useState(''), [notice, setNotice] = useState(''), [loading, setLoading] = useState(true);
   const school = useRef(''), org = useRef(''), gate = useRef(false), reads = useRef(0), keys = useRef(new Map<string, string>());
   const [aiAvailable, setAiAvailable] = useState<boolean | null>(null), aiKeys = useRef(new Map<string, string>());
+  const [organization, setOrganization] = useState<SchoolOrganizationRankChart[] | null>([]);
   const shell = useShellSchoolInto((signedIn) => { school.current = signedIn.schoolId; org.current = signedIn.organizationId; setAiAvailable(null); void refresh();
     const asked = signedIn.schoolId; void rankChartApi.available(asked).then((on) => { if (school.current === asked) setAiAvailable(on); }); });
   /** One turn (the words and the list they apply to) keeps one idempotency key until it is answered, so a retry is never a second paid request. */
@@ -58,7 +74,8 @@ export function StaffRankSetup(): React.ReactElement {
   async function refresh(): Promise<void> {
     const token = ++reads.current; setLoading(true);
     // A read that a newer read or a confirmed command has overtaken is dropped, so it cannot put older data back.
-    try { const next = await api.read(school.current); if (token !== reads.current) return; setView(next); setSelected((current) => next.programs.some((p) => p.id === current) ? current : next.programs[0]?.id ?? ''); }
+    try { const [next, charts] = await Promise.all([api.read(school.current), readOrganizationCharts({ organizationId: org.current, schoolId: school.current })]);
+      if (token !== reads.current) return; setView(next); setOrganization(charts); setSelected((current) => next.programs.some((p) => p.id === current) ? current : next.programs[0]?.id ?? ''); }
     catch (e) { if (token !== reads.current) return; setView(null); setError(e instanceof Error ? e.message : 'Rank setup is unavailable right now.'); }
     finally { if (token === reads.current) setLoading(false); }
   }
@@ -88,15 +105,22 @@ export function StaffRankSetup(): React.ReactElement {
     setStudentRank: (p, x, rankId) => run(`belt:${x.enrollmentId}:${x.version}:${rankId}`, async (k) => {
       await api.setStudentRank(org.current, school.current, p.id, x.enrollmentId, rankId, x.version, k);
       return `${x.givenName}'s belt is now ${p.ranks.find((r) => r.id === rankId)?.name ?? 'not set'}.`; }, true),
+    takeOrganizationUpdate: (p) => run(`take:${p.id}:${p.version}`, async (k) => {
+      try { await schoolOrganizationRankChartsApi.takeUpdate({ organizationId: org.current, schoolId: school.current }, p.id, k, AbortSignal.timeout(30000), () => true); }
+      catch (e) { throw new Error(e instanceof OrganizationCrmError ? ORGANIZATION_TAKE_ERRORS[e.kind] ?? 'The change could not be confirmed. Refresh to check before trying again.' : 'The change could not be confirmed. Refresh to check before trying again.'); }
+      return `${p.name} now uses your organization's newest belt chart.`; }, true),
   };
   return <RankSetupPage view={view} selected={selected} onSelect={setSelected} busy={busy} loading={loading && !!shell} error={error} notice={notice}
-    scope={shell ? { organizationId: shell.organizationId, schoolId: shell.schoolId } : null} onRefresh={() => void refresh()} actions={actions} ai={ai} />;
+    scope={shell ? { organizationId: shell.organizationId, schoolId: shell.schoolId } : null} onRefresh={() => void refresh()} actions={actions} ai={ai} organization={organization} />;
 }
 
 /** Pure page: everything it shows comes from props, so it renders the same in tests. */
 export function RankSetupPage(p: { view: View | null; selected: string; onSelect: (id: string) => void; busy: boolean; loading: boolean; error: string; notice: string;
-  scope: { organizationId: string; schoolId: string } | null; onRefresh: () => void; actions: RankSetupActions; ai?: QuickSetupAi }): React.ReactElement {
+  scope: { organizationId: string; schoolId: string } | null; onRefresh: () => void; actions: RankSetupActions; ai?: QuickSetupAi;
+  organization?: readonly SchoolOrganizationRankChart[] | null }): React.ReactElement {
   const current = p.view?.programs.find((x) => x.id === p.selected) ?? null;
+  const fromOrg = (id: string) => p.organization?.find((x) => x.curriculumId === id) ?? null;
+  const from = current ? fromOrg(current.id) : null, locked = from?.mode === 'LOCKED';
   const [quick, setQuick] = useState(false);
   const create = (name: string, ranks: RankSetupRankInput[]) => p.actions.quickSetup(name, ranks).then((ok) => { if (ok) setQuick(false); return ok; });
   return <main className={s.page}>
@@ -107,6 +131,7 @@ export function RankSetupPage(p: { view: View | null; selected: string; onSelect
         <button type="button" className={s.button} disabled={p.busy || !p.scope} onClick={p.onRefresh}>Refresh</button></div></header>
     {p.error && <p role="alert" className={s.flash} data-tone="bad">{p.error}</p>}
     {p.notice && <p role="status" className={s.flash} data-tone="ok">{p.notice}</p>}
+    {p.view && p.organization === null && <p className={s.muted} data-testid="rank-setup-organization-unknown">We could not check which programs come from your organization. Refresh to check.</p>}
     {!p.scope && <p className={s.muted}>Open this page from your school&apos;s menu to set up its ranks.</p>}
     {p.loading && !p.view && <p role="status" className={s.muted}>Reading your programs…</p>}
     {p.view && !p.view.programs.length && <section className={s.panel} aria-labelledby="first-program">
@@ -122,14 +147,16 @@ export function RankSetupPage(p: { view: View | null; selected: string; onSelect
       <nav aria-label="Programs" className={s.list}><ul>{p.view.programs.map((x) => <li key={x.id}>
         <button type="button" className={s.row} aria-current={x.id === p.selected ? 'true' : undefined} onClick={() => p.onSelect(x.id)}>
           <span className={s.rowTitle}>{x.name}</span>
-          <span className={s.rowMeta}><span>{plural(x.ranks.length, 'belt')}</span>{p.view!.students !== null && <span>· {plural(studentsIn(p.view!, x.id).length, 'student')}</span>}</span>
+          <span className={s.rowMeta}><span>{plural(x.ranks.length, 'belt')}</span>{p.view!.students !== null && <span>· {plural(studentsIn(p.view!, x.id).length, 'student')}</span>}
+            {fromOrg(x.id) && <span>· {fromOrg(x.id)!.mode === 'LOCKED' ? 'Set by your organization' : 'From your organization'}</span>}</span>
         </button></li>)}
         <li><button type="button" className={s.primary} disabled={p.busy} aria-expanded={quick} onClick={() => setQuick(true)}>Quick setup for a new program</button></li>
         <li><NewProgram busy={p.busy} actions={p.actions} compact /></li></ul></nav>
       {quick && <div className={s.detail}><QuickSetup busy={p.busy} onCreate={create} onCancel={() => setQuick(false)} {...(p.ai ? { ai: p.ai } : {})} /></div>}
       {!quick && current && <div className={s.detail}>
-        <ProgramName key={`${current.id}:${current.version}`} program={current} busy={p.busy} actions={p.actions} />
-        <Belts program={current} busy={p.busy} actions={p.actions} />
+        {from && <OrganizationNote program={current} from={from} busy={p.busy} actions={p.actions} />}
+        <ProgramName key={`${current.id}:${current.version}`} program={current} busy={p.busy} actions={p.actions} locked={locked} />
+        <Belts program={current} busy={p.busy} actions={p.actions} locked={locked} />
         <Students program={current} students={p.view.students === null ? null : studentsIn(p.view, current.id)} scope={p.scope} busy={p.busy} actions={p.actions} />
       </div>}
     </div>}
@@ -143,14 +170,27 @@ function NewProgram({ busy, actions, compact = false }: { busy: boolean; actions
     <button className={compact ? s.button : s.primary} disabled={busy || !isValidRankSetupName(clean)}>Add program</button></form>;
 }
 
-function ProgramName({ program, busy, actions }: { program: RankSetupProgram; busy: boolean; actions: RankSetupActions }): React.ReactElement {
+/** A program the organization sent (0749): Locked is read-only here except requirements and students; Starting point may take a newer chart. */
+function OrganizationNote({ program, from, busy, actions }: { program: RankSetupProgram; from: SchoolOrganizationRankChart; busy: boolean; actions: RankSetupActions }): React.ReactElement {
+  return <section className={s.panel} aria-label="From your organization" data-testid="rank-setup-organization" data-mode={from.mode}>
+    {from.mode === 'LOCKED'
+      ? <p>Your organization sets this program and its belts, so they cannot be changed here. You can still write what each belt needs and place students on their belt.</p>
+      : <p>This program started from your organization&apos;s belt chart. You may change it here.</p>}
+    {from.mode === 'STARTING_POINT' && from.newerVersion && <div className={s.actions}>
+      <p className={s.muted}>Your organization has a newer belt chart (version {from.latestVersion}). Taking it replaces this program&apos;s belt names, colors, order, classes and days. Students keep their belt.</p>
+      <button type="button" className={s.primary} disabled={busy || !actions.takeOrganizationUpdate} onClick={() => void actions.takeOrganizationUpdate?.(program)}>Use the organization&apos;s newer belt chart</button>
+    </div>}
+  </section>;
+}
+
+function ProgramName({ program, busy, actions, locked = false }: { program: RankSetupProgram; busy: boolean; actions: RankSetupActions; locked?: boolean }): React.ReactElement {
   const [editing, setEditing] = useState(false), [name, setName] = useState(program.name); const clean = name.trim();
   return <section className={s.panel} aria-label="Program">
     {editing ? <form className={s.inline} onSubmit={(e) => { e.preventDefault(); if (isValidRankSetupName(clean)) void actions.renameProgram(program, clean).then((ok) => { if (ok) setEditing(false); }); }}>
       <label className={s.label}>Program name<input className={s.field} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} /></label>
       <button className={s.primary} disabled={busy || !isValidRankSetupName(clean) || clean === program.name}>Save</button>
       <button type="button" className={s.ghost} onClick={() => { setEditing(false); setName(program.name); }}>Cancel</button></form>
-      : <div className={s.beltHead}><h2>{program.name}</h2><button type="button" className={s.ghost} disabled={busy} onClick={() => setEditing(true)}>Rename</button></div>}
+      : <div className={s.beltHead}><h2>{program.name}</h2>{!locked && <button type="button" className={s.ghost} disabled={busy} onClick={() => setEditing(true)}>Rename</button>}</div>}
   </section>;
 }
 
@@ -173,23 +213,23 @@ function RuleFields(p: { classes: number; days: number; setClasses: (n: number) 
   </div><p className={s.muted}>Use 0 for no minimum. Tests &gt; Who is ready uses these numbers.</p></>;
 }
 
-function Belts({ program, busy, actions }: { program: RankSetupProgram; busy: boolean; actions: RankSetupActions }): React.ReactElement {
+function Belts({ program, busy, actions, locked = false }: { program: RankSetupProgram; busy: boolean; actions: RankSetupActions; locked?: boolean }): React.ReactElement {
   const [name, setName] = useState(''), [color, setColor] = useState<string | null>(BELT_COLORS[0]!.hex), [classes, setClasses] = useState(0), [days, setDays] = useState(0); const clean = name.trim();
   return <section className={s.panel} aria-labelledby={`belts-${program.id}`}>
     <h2 id={`belts-${program.id}`}>Belts, first to last</h2>
     {!program.ranks.length && <p className={s.muted}>No belts yet. Add the first belt a new student starts on, then the next one, and so on.</p>}
-    {program.ranks.length > 1 && <p className={s.muted}>Moving a belt up or down changes the order for everyone. Students keep the belt they have.</p>}
-    <ol className={s.cards}>{program.ranks.map((k, i) => <li key={k.id}><Belt program={program} rank={k} index={i} last={i === program.ranks.length - 1} busy={busy} actions={actions} /></li>)}</ol>
-    <form className={s.addForm} onSubmit={(e) => { e.preventDefault(); if (isValidRankSetupName(clean)) void actions.addRank(program, { name: clean, color, classes, days }).then((ok) => { if (ok) setName(''); }); }}>
+    {program.ranks.length > 1 && !locked && <p className={s.muted}>Moving a belt up or down changes the order for everyone. Students keep the belt they have.</p>}
+    <ol className={s.cards}>{program.ranks.map((k, i) => <li key={k.id}><Belt program={program} rank={k} index={i} last={i === program.ranks.length - 1} busy={busy} actions={actions} locked={locked} /></li>)}</ol>
+    {!locked && <form className={s.addForm} onSubmit={(e) => { e.preventDefault(); if (isValidRankSetupName(clean)) void actions.addRank(program, { name: clean, color, classes, days }).then((ok) => { if (ok) setName(''); }); }}>
       <label className={s.label}>Next belt<input className={s.field} required maxLength={120} value={name} placeholder={program.ranks.length ? 'Yellow belt' : 'White belt'} onChange={(e) => setName(e.target.value)} /></label>
       <ColorChoice value={color} onChange={setColor} disabled={busy} />
       <RuleFields classes={classes} days={days} setClasses={setClasses} setDays={setDays} busy={busy} />
       <div className={s.actions}><button className={s.primary} disabled={busy || !isValidRankSetupName(clean)}>Add belt</button></div>
-    </form>
+    </form>}
   </section>;
 }
 
-function Belt({ program, rank, index, last, busy, actions }: { program: RankSetupProgram; rank: RankSetupRank; index: number; last: boolean; busy: boolean; actions: RankSetupActions }): React.ReactElement {
+function Belt({ program, rank, index, last, busy, actions, locked = false }: { program: RankSetupProgram; rank: RankSetupRank; index: number; last: boolean; busy: boolean; actions: RankSetupActions; locked?: boolean }): React.ReactElement {
   const [editing, setEditing] = useState(false), [open, setOpen] = useState(false), [name, setName] = useState(rank.name), [color, setColor] = useState(rank.color); const clean = name.trim();
   const [classes, setClasses] = useState(rank.classes), [days, setDays] = useState(rank.days), [removing, setRemoving] = useState(false), rule = ruleText(rank);
   const same = clean === rank.name && color === rank.color && classes === rank.classes && days === rank.days;
@@ -209,9 +249,10 @@ function Belt({ program, rank, index, last, busy, actions }: { program: RankSetu
         <h3><span className={s.pos}>{index + 1}</span><span className={s.swatch} data-empty={rank.color === null} style={rank.color ? { background: rank.color } : undefined} />{rank.name}
           <span className={s.badge}>{plural(rank.students, 'student')}</span>{rule && <span className={s.badge}>{rule} to move up</span>}</h3>
         <div className={s.actions}>
+          {!locked && <>
           <button type="button" className={s.icon} aria-label={`Move ${rank.name} up`} disabled={busy || index === 0} onClick={() => void actions.moveRank(program, rank, 'UP')}>↑</button>
           <button type="button" className={s.icon} aria-label={`Move ${rank.name} down`} disabled={busy || last} onClick={() => void actions.moveRank(program, rank, 'DOWN')}>↓</button>
-          <button type="button" className={s.ghost} disabled={busy} onClick={() => setEditing(true)}>Edit</button>
+          <button type="button" className={s.ghost} disabled={busy} onClick={() => setEditing(true)}>Edit</button></>}
           <button type="button" className={s.ghost} aria-expanded={open} onClick={() => setOpen(!open)}>What this belt needs ({rank.requirements.length})</button>
         </div></div>}
     {open && <Needs program={program} rank={rank} busy={busy} actions={actions} />}

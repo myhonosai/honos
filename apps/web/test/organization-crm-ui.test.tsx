@@ -2,9 +2,10 @@ import React from 'react';
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CalendarSettings, ManagedProgram, OrganizationCrm, OrganizationCrmAgreementItem, OrganizationCrmItem, OrganizationCrmPlanItem, OrganizationCrmProgramItem, SchoolOrganizationProgram } from '@hon/contracts';
+import type { CalendarSettings, ManagedProgram, OrganizationCrm, OrganizationCrmAgreementItem, OrganizationCrmItem, OrganizationCrmPlanItem, OrganizationCrmProgramItem, OrganizationCrmRankChartItem, SchoolOrganizationProgram } from '@hon/contracts';
+import { chartContent, chartForm, emptyBelt, moveBelt } from '../src/components/organization-crm/rank-chart';
 import { OrganizationCrmView, editProgramForm, newProgramForm, programContent, resultLines } from '../src/components/organization-crm/organization-crm';
-import { OrganizationCrmError, organizationCrmApi, organizationCrmErrorKind, schoolOrganizationPlansApi } from '../src/components/organization-crm/http';
+import { OrganizationCrmError, organizationCrmApi, organizationCrmErrorKind, schoolOrganizationPlansApi, schoolOrganizationRankChartsApi } from '../src/components/organization-crm/http';
 import { organizationCrmText } from '../src/components/organization-crm/copy';
 import { planContentFromRequest, planListing, planSetup } from '../src/components/organization-crm/plans';
 import { agreementContent, agreementTexts } from '../src/components/organization-crm/agreement';
@@ -22,8 +23,8 @@ const item = (over: Partial<OrganizationCrmProgramItem> = {}): OrganizationCrmPr
   itemId, kind: 'PROGRAM', mode: 'LOCKED', status: 'ACTIVE', name: 'Little Dragons', contentVersion: 2, revision: 3, sendToNewLocations: true,
   content: { name: 'Little Dragons', description: 'Ages 4 to 6', minimumAgeMonths: 48, maximumAgeMonths: 72 },
   deliveries: [
-    { schoolId: down, programId, membershipPlanId: null, agreementVersionId: null, deliveredVersion: 2, localChanged: false, status: 'ACTIVE', state: 'CURRENT' },
-    { schoolId: west, programId: id(61), membershipPlanId: null, agreementVersionId: null, deliveredVersion: 1, localChanged: true, status: 'ACTIVE', state: 'CHANGED_LOCALLY' },
+    { schoolId: down, programId, membershipPlanId: null, agreementVersionId: null, curriculumId: null, deliveredVersion: 2, localChanged: false, status: 'ACTIVE', state: 'CURRENT' },
+    { schoolId: west, programId: id(61), membershipPlanId: null, agreementVersionId: null, curriculumId: null, deliveredVersion: 1, localChanged: true, status: 'ACTIVE', state: 'CHANGED_LOCALLY' },
   ], ...over });
 const crm = (items: OrganizationCrmItem[] = [item()]): OrganizationCrm => ({ organizationId: org, organizationName: 'Demo Martial Arts Group',
   locations: [{ schoolId: down, name: 'Downtown', timezone: 'America/Los_Angeles' }, { schoolId: west, name: 'Westside', timezone: 'America/Los_Angeles' },
@@ -176,7 +177,7 @@ describe('Organization CRM membership plans (0747)', () => {
     name: 'Kids Unlimited', contentVersion: 1, revision: 1, sendToNewLocations: true,
     content: { planCode: 'KIDS-UNLIMITED', displayName: 'Kids Unlimited', description: null, programItemId: itemId, availability: 'AVAILABLE', currency: 'USD', classesPerWeek: 2,
       features: ['Uniform'], paymentOptions: [{ optionNo: 1, label: 'Monthly', priceMinor: 15900, billingFrequency: 'MONTHLY', payments: null, termMonths: null, downPaymentMinor: null, checkoutEnabled: true }] },
-    deliveries: [{ schoolId: down, programId: null, membershipPlanId: planAtDown, agreementVersionId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
+    deliveries: [{ schoolId: down, programId: null, membershipPlanId: planAtDown, agreementVersionId: null, curriculumId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
   const withPlan = crm([item(), plan()]);
 
   it('lists group plans apart from programs, with their payment options and per-location state, and an Add membership plan button', () => {
@@ -226,7 +227,7 @@ describe('Organization CRM membership agreement (0748)', () => {
   const agreement = (over: Partial<OrganizationCrmAgreementItem> = {}): OrganizationCrmAgreementItem => ({ itemId: agreementItemId, kind: 'MEMBERSHIP_AGREEMENT', mode: 'LOCKED',
     status: 'ACTIVE', name: 'Membership agreement', contentVersion: 1, revision: 1, sendToNewLocations: true,
     content: { texts: { en: { title: 'Membership agreement', body: 'Synthetic text.' }, es: { title: 'Acuerdo', body: 'Texto.' } } },
-    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: id(91), deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
+    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: id(91), curriculumId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
 
   it('shows the agreement section with its languages and per-location state; Write only while none is live', () => {
     const html = view({ read: { state: 'READY', crm: crm([item(), agreement()]) } });
@@ -252,5 +253,63 @@ describe('Organization CRM membership agreement (0748)', () => {
     expect(agreementContent({ ...texts, en: { title: '', body: 'x' } })).toBeNull();
     expect(agreementContent({ ...texts, en: { title: '<b>', body: 'x' } })).toBeNull();
     expect(agreementContent({ ...texts, ko: { title: 'Only a title', body: '' } })).toBeNull();
+  });
+});
+
+describe('Organization CRM belt chart (0749)', () => {
+  const chartId = id(95), white = id(96), yellow = id(97), curriculumId = id(98);
+  const chart = (over: Partial<OrganizationCrmRankChartItem> = {}): OrganizationCrmRankChartItem => ({ itemId: chartId, kind: 'RANK_CHART', mode: 'LOCKED',
+    status: 'ACTIVE', name: 'Kids Taekwondo', contentVersion: 1, revision: 1, sendToNewLocations: true,
+    content: { name: 'Kids Taekwondo', ranks: [{ key: white, name: 'White', color: '#FFFFFF', classes: 0, days: 0 }, { key: yellow, name: 'Yellow', color: null, classes: 24, days: 60 }] },
+    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
+
+  it('lists belt charts with their belts in order, and offers Add', () => {
+    const html = view({ read: { state: 'READY', crm: crm([item(), chart()]) } });
+    expect(html).toContain('data-testid="organization-rank-charts"'); expect(html).toContain('data-testid="organization-rank-chart"');
+    expect(html.indexOf('>White<')).toBeLessThan(html.indexOf('>Yellow<')); expect(html).toContain(t('addRankChart'));
+    expect(view({ read: { state: 'READY', crm: crm([item()]) } })).toContain(t('rankChartsNone'));
+  });
+
+  it('a new chart defaults to Locked and every location; editing keeps the belts and hides mode', () => {
+    const html = view({ read: { state: 'READY', crm: crm([item()]) }, initialRankChartEdit: { item: null } });
+    expect(html).toContain('data-testid="organization-rank-chart-form"'); expect(html).toContain('name="rank-chart-mode" checked="" value="LOCKED"');
+    expect(html.match(/data-testid="organization-rank-chart-belt"/g)).toHaveLength(1);
+    const edit = view({ read: { state: 'READY', crm: crm([chart()]) }, initialRankChartEdit: { item: chart() } });
+    expect(edit).not.toContain('name="rank-chart-mode"'); expect(edit.match(/data-testid="organization-rank-chart-belt"/g)).toHaveLength(2);
+    expect(edit).toContain('value="#FFFFFF"'); expect(edit).toContain('value="24"');
+  });
+
+  it('builds content from the form, keeping belt keys; refuses bad numbers, colors and duplicate names', () => {
+    const form = chartForm(chart());
+    expect(chartContent(form)).toEqual(chart().content);
+    expect(chartContent({ ...form, belts: form.belts.map((b, i) => i === 1 ? { ...b, color: '#abcdef' } : b) })!.ranks[1]!.color).toBe('#ABCDEF');
+    expect(chartContent({ ...form, belts: form.belts.map((b, i) => i === 1 ? { ...b, classes: '2.5' } : b) })).toBeNull();
+    expect(chartContent({ ...form, belts: form.belts.map((b, i) => i === 1 ? { ...b, days: '3651' } : b) })).toBeNull();
+    expect(chartContent({ ...form, belts: form.belts.map((b, i) => i === 1 ? { ...b, color: 'red' } : b) })).toBeNull();
+    expect(chartContent({ ...form, belts: form.belts.map((b, i) => i === 1 ? { ...b, name: 'white' } : b) })).toBeNull();
+    expect(chartContent({ ...form, name: '' })).toBeNull();
+    expect(chartContent({ name: 'X', belts: [] })).toBeNull();
+    const fresh = emptyBelt(); expect(fresh.key).toMatch(/^[0-9a-f-]{36}$/); expect(fresh.key).not.toBe(emptyBelt().key);
+  });
+
+  it('moves a belt by one place and never past either end', () => {
+    const belts = chartForm(chart()).belts;
+    expect(moveBelt(belts, 1, -1).map((b) => b.key)).toEqual([yellow, white]);
+    expect(moveBelt(belts, 0, -1).map((b) => b.key)).toEqual([white, yellow]);
+    expect(moveBelt(belts, 1, 1).map((b) => b.key)).toEqual([white, yellow]);
+  });
+
+  it('reads the school list and takes an update through the School CRM rank setup path; in-use is its own error', async () => {
+    const calls: [string, RequestInit][] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => { calls.push([url, init]);
+      return json({ data: { rankCharts: [{ curriculumId, itemId: chartId, mode: 'STARTING_POINT', deliveredVersion: 1, latestVersion: 2, localChanged: true, newerVersion: true }] } }); }));
+    const got = await schoolOrganizationRankChartsApi.read(scope, signal(), () => true);
+    expect(got.rankCharts[0]!.newerVersion).toBe(true);
+    expect(calls[0]![0]).toContain(`/organizations/${org}/schools/${down}/rank-setup/organization`);
+    expect(organizationCrmErrorKind(409, 'ORGANIZATION_CRM_RANK_IN_USE')).toBe('IN_USE');
+    vi.stubGlobal('fetch', vi.fn(async () => json({ code: 'ORGANIZATION_CRM_RANK_IN_USE' }, 409)));
+    await expect(schoolOrganizationRankChartsApi.takeUpdate(scope, curriculumId, id(99), signal(), () => true)).rejects.toMatchObject({ kind: 'IN_USE' });
+    vi.stubGlobal('fetch', vi.fn(async () => json({ data: { rankCharts: [{ curriculumId: 'nope' }] } })));
+    await expect(schoolOrganizationRankChartsApi.read(scope, signal(), () => true)).rejects.toBeInstanceOf(OrganizationCrmError);
   });
 });

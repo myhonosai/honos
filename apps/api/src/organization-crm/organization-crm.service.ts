@@ -4,9 +4,9 @@ import {
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import {
-  verifyOrganizationCrm, verifyOrganizationCrmCommandResult, verifyOrganizationLocationResult, verifySchoolOrganizationAgreement, verifySchoolOrganizationMembershipPlans, verifySchoolOrganizationPrograms,
+  verifyOrganizationCrm, verifyOrganizationCrmCommandResult, verifyOrganizationLocationResult, verifySchoolOrganizationAgreement, verifySchoolOrganizationMembershipPlans, verifySchoolOrganizationPrograms, verifySchoolOrganizationRankCharts,
   type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmCommandResult, type OrganizationLocationResult, type SchoolOrganizationAgreementRead, type SchoolOrganizationMembershipPlans,
-  type SchoolOrganizationPrograms,
+  type SchoolOrganizationPrograms, type SchoolOrganizationRankCharts,
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 
@@ -28,6 +28,8 @@ const CODES: Record<string, (code: string) => HttpException> = {
   ORGANIZATION_CRM_ITEM_NOT_FOUND: code => new NotFoundException({ code }),
   ORGANIZATION_CRM_PLAN_UNAVAILABLE: code => new ConflictException({ code }),
   ORGANIZATION_CRM_AGREEMENT_UNAVAILABLE: code => new ConflictException({ code }),
+  ORGANIZATION_CRM_RANK_CHART_UNAVAILABLE: code => new ConflictException({ code }),
+  ORGANIZATION_CRM_RANK_IN_USE: code => new ConflictException({ code }),
 };
 
 /** Map a database refusal to an HTTP answer without leaking anything else. */
@@ -101,6 +103,17 @@ export class OrganizationCrmService {
     return this.run(context, false, async client => verifyOrganizationLocationResult(
       (await client.query<{ data: unknown }>('SELECT hon.take_organization_agreement_update($1,$2,$3,$4) AS data',
         [context.externalSubject, itemId, context.requestId, context.correlationId])).rows[0]?.data));
+  }
+
+  schoolRankCharts(context: OrganizationCrmContext): Promise<SchoolOrganizationRankCharts> {
+    return this.run(context, true, async client => verifySchoolOrganizationRankCharts(
+      (await client.query<{ data: unknown }>('SELECT hon.read_school_organization_rank_charts($1) AS data', [context.externalSubject])).rows[0]?.data));
+  }
+
+  takeRankChartUpdate(context: OrganizationCrmContext, curriculumId: string): Promise<OrganizationLocationResult> {
+    return this.run(context, false, async client => verifyOrganizationLocationResult(
+      (await client.query<{ data: unknown }>('SELECT hon.take_organization_rank_chart_update($1,$2,$3,$4) AS data',
+        [context.externalSubject, curriculumId, context.requestId, context.correlationId])).rows[0]?.data));
   }
 
   private async run<T>(context: OrganizationCrmContext, readOnly: boolean, work: (client: PoolClient) => Promise<T>): Promise<T> {
