@@ -7926,7 +7926,7 @@ BEGIN
     ('hon.hq_communication_purposes(uuid)','196be9bdacca39c7517517e16151de37','s',false,'search_path=pg_catalog, hon',false,false),
     ('hon.hq_lead_text_wake(text,timestamp with time zone)','cf3fd373ba0889c181d111f1f547471f','s',false,'search_path=pg_catalog, hon',false,false),
     ('hon.hq_lead_text_zone(text)','a7d1f7d3b4eed9040f473540ec74a207','i',false,'search_path=pg_catalog, hon',false,false),
-    ('hon.hq_message_json(hon.hq_messages)','55434ef378f2525095e5d16337c9cbba','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_message_json(hon.hq_messages)','4880a7e56027cbd1aefa331dc1145086','s',false,'search_path=pg_catalog, hon',false,false),
     ('hon.hq_prospect_delivery_evidence(hon.hq_prospect_deliveries,text,text)','9ee8754b0fa0ca2da44cea82a04839c9','v',false,'search_path=pg_catalog, hon',false,false),
     ('hon.hq_prospect_provider_event(text,text,text,uuid,text,timestamp with time zone,bigint)','ab8fc9d71f602dc200fcc8e22acfe6c1','v',true,'search_path=pg_catalog, hon',false,false),
     ('hon.hq_prospect_recipient_consent(uuid,text,text,text,text,timestamp with time zone)','fd8392327d8a345812e56cc5930fa675','v',false,'search_path=pg_catalog, hon',false,false),
@@ -7972,7 +7972,7 @@ BEGIN
     OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.hq_prospect_deliveries'::regclass AND tgname='guarded' AND tgfoid='hon.guard_hq_prospect_delivery()'::regprocedure AND tgenabled='O') THEN
     RAISE EXCEPTION 'HQ lead delivery triggers missing'; END IF;
   IF (SELECT count(*) FROM pg_constraint WHERE conrelid='hon.hq_messages'::regclass AND contype='c' AND convalidated AND (
-      (conname='hq_messages_blast_shape' AND md5(pg_get_constraintdef(oid))='59cb56621a67131fa4b48abf52f48979') OR
+      (conname='hq_messages_blast_shape' AND md5(pg_get_constraintdef(oid))='533fcd8b66cea3f5b6dc2519e8bf969c') OR
       (conname='hq_messages_purpose_check' AND md5(pg_get_constraintdef(oid))='b0fb1e44c3c145ba089a838874edf5c2')))<>2 THEN
     RAISE EXCEPTION 'HQ message purpose or blast shape check drift'; END IF;
 END $$;
@@ -8589,3 +8589,81 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
   END LOOP;
 END $$;
 -- End Gemini Live calls exact verification.
+-- School number transfers exact verification (0743): private forced-RLS table with its guard triggers and one-open
+-- indexes, seven runtime entry points, worker-only claim/record, private guard/JSON/audit helpers.
+DO $$ DECLARE f record; BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid='hon.school_number_transfers'::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+    OR has_table_privilege('hon_runtime','hon.school_number_transfers','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR (SELECT count(*) FROM pg_trigger t WHERE NOT t.tgisinternal AND t.tgenabled='O' AND t.tgname IN ('guarded','no_truncate')
+      AND t.tgrelid='hon.school_number_transfers'::regclass) <> 2
+    OR (SELECT count(*) FROM pg_indexes WHERE schemaname='hon' AND tablename='school_number_transfers'
+      AND indexname IN ('school_number_transfers_one_open','school_number_transfers_one_number')) <> 2
+    OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='school_number_transfers_connected' AND conrelid='hon.school_number_transfers'::regclass) THEN
+    RAISE EXCEPTION 'Unsafe school number transfer table posture'; END IF;
+  -- Every 0743 function: definer, pinned search_path, trusted owner, exact body; runtime EXECUTE only on the seven entry
+  -- points; never anon, authenticated or service_role.
+  FOR f IN SELECT * FROM (VALUES
+    ('hon.request_school_number_transfer(text,jsonb,text)',true,true,'6e9bd7222e9685a7b2b820eacc7b1f69dd873e7b861a1dbfd53d33a283304d52'),
+    ('hon.cancel_school_number_transfer(text,uuid,integer)',true,true,'f2ee4b2ec3473dbace901eb80304e5889add0b89d5cb75876ce2ac68b7fbf0d9'),
+    ('hon.mark_school_number_transfer_filed(text,uuid,integer)',true,true,'6c944d565bb535043dd2aebcbbfab851147e17037eb26ad4db1aa6e9d0b9e392'),
+    ('hon.read_school_number_transfers(text)',true,true,'c04b48f1fa6c1db5e6509b8105880624c211a61902faee2b65946a90ca9757b7'),
+    ('hon.decide_school_number_transfer_from_hq(text,uuid,text,text,integer)',true,true,'cc0fa9288e89a9ed4499d57a0b34eb17bbf8ef66b45c1346c9dbf7e8a4810566'),
+    ('hon.update_school_number_transfer_from_hq(text,uuid,text,text,integer)',true,true,'1705dd165659d7c09c56571b55f010691736249b547b492920722bf242f639c4'),
+    ('hon.read_hq_school_number_transfers(text,text)',true,true,'83b575edf654457817c4d414a1d8cc00c229ef2f4fd65ae846ad92b823a771cc'),
+    ('hon.claim_school_number_transfers(integer,integer)',false,true,'0d194bae53c3d2e8ec9900eb71b4403a4ee6a78373ad0e59f4332dc2f95d6907'),
+    ('hon.record_school_number_transfer(uuid,uuid,text,text,text,text,text,integer)',false,true,'10ba877a7a918969e5688ac7083fc6560702f19790df0f67c5322787cfc690a0'),
+    ('hon.guard_school_number_transfer()',false,true,'d0305fab9a90e9cd850d7e57e86f8f0b99a719b586c6147090d914b32636f411'),
+    ('hon.audit_school_number_transfer(hon.school_number_transfers,uuid,text,text,jsonb)',false,true,'53ac9d25d68017fe937bab34758751c3a0cf2ec631385921874deb01087f33e5'),
+    ('hon.school_number_transfer_json(hon.school_number_transfers)',false,false,'ec4f043d7162d9786e90917ac80bafbec15c595a2ded63bbca17429f6bfce9b4')
+  ) e(signature,runtime_allowed,definer,body_hash) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure AND p.prosecdef=f.definer
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)
+        AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash)
+      OR has_function_privilege('hon_runtime',f.signature::regprocedure,'EXECUTE') IS DISTINCT FROM f.runtime_allowed
+      OR EXISTS(SELECT 1 FROM pg_roles r WHERE r.rolname IN ('anon','authenticated','service_role')
+        AND has_function_privilege(r.oid,f.signature::regprocedure,'EXECUTE')) THEN
+      RAISE EXCEPTION 'Unsafe school number transfer function: %',f.signature; END IF;
+  END LOOP;
+END $$;
+-- End school number transfers exact verification.
+-- HQ trial emails exact verification (0744): the runtime runs the HQ read and the HQ-owner switch, the communication
+-- worker only queues due steps; the three trial email tables are forced-RLS, policy-free and grant-free; hq_messages gains the trial email shape.
+DO $$ DECLARE f text; t text; c text; d boolean; s text; r boolean; w boolean; tb text;
+BEGIN
+  IF to_regprocedure('hon.queue_due_hq_trial_emails(integer)') IS NULL THEN RETURN; END IF;
+  FOR f,t,c,d,s,r,w IN SELECT * FROM (VALUES
+    ('hon.guard_hq_trial_email_settings()','bb210c54149ecd5b9a7b08f3b1f9313e','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_trial_email_facts(uuid,uuid,timestamp with time zone,timestamp with time zone)','d0f4ec5467d298953ce17a04fba88c01','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_trial_email_locale(uuid,uuid)','bf080d9066e463b57009a024f758299b','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_trial_email_render(text,text,text,jsonb,date)','aa5a09e824baceebbcb2776bec49554f','i',false,'search_path=pg_catalog',false,false),
+    ('hon.hq_trial_email_settings_json(hon.hq_trial_email_settings)','4f03ca0307756a5196fb5ecf8d002497','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.queue_due_hq_trial_emails(integer)','6d9f0c2d4088507720cb819ef7d0f88d','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.read_hq_trial_emails(text)','c5351da81ddc7f2de8988fc2187f7db6','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.set_hq_trial_emails(text,jsonb,uuid,uuid,uuid)','0b512a3fbad047cc2c3983a6e87a2246','v',true,'search_path=pg_catalog, hon',true,false)) x(f,t,c,d,s,r,w) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c AND p.prosecdef=d
+        AND p.proconfig IS NOT DISTINCT FROM ARRAY[s])
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
+      OR (EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_communication_worker') AND has_function_privilege('hon_communication_worker',f::regprocedure,'EXECUTE')<>w)
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee=0) THEN
+      RAISE EXCEPTION 'HQ trial email function body/posture drift: %',f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('guard_hq_trial_email_settings','hq_trial_email_facts',
+      'hq_trial_email_render','hq_trial_email_locale','queue_due_hq_trial_emails','hq_trial_email_settings_json','read_hq_trial_emails','set_hq_trial_emails'))<>8 THEN
+    RAISE EXCEPTION 'Unexpected HQ trial email overload'; END IF;
+  FOREACH tb IN ARRAY ARRAY['hq_trial_email_settings','hq_trial_email_requests','hq_trial_emails'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=('hon.'||tb)::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='hon' AND tablename=tb)
+      OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid=('hon.'||tb)::regclass AND a.grantee<>c.relowner)
+      OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid=('hon.'||tb)::regclass AND tgname='no_truncate' AND tgenabled='O' AND NOT tgisinternal) THEN
+      RAISE EXCEPTION 'Unsafe HQ trial email table: %',tb; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_trigger WHERE tgrelid IN ('hon.hq_trial_email_requests'::regclass,'hon.hq_trial_emails'::regclass)
+      AND tgname='immutable' AND tgfoid='hon.guard_hq_communication_evidence()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>2
+    OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.hq_trial_email_settings'::regclass AND tgname='guarded'
+      AND tgfoid='hon.guard_hq_trial_email_settings()'::regprocedure AND tgenabled='O') THEN
+    RAISE EXCEPTION 'HQ trial email evidence triggers missing'; END IF;
+  IF (SELECT count(*) FROM pg_constraint WHERE conrelid='hon.hq_messages'::regclass AND contype='c' AND convalidated
+      AND conname='hq_messages_trial_email_step_check' AND md5(pg_get_constraintdef(oid))='197f9d71c56a8df77e4febc28e221d2a')<>1 THEN
+    RAISE EXCEPTION 'HQ trial email step check drift'; END IF;
+END $$;
+-- End HQ trial emails exact verification.

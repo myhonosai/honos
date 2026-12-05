@@ -51,6 +51,8 @@ export const SAAS_COMMANDS = {
   setSchoolTextSender: 'hq-school-text-sender-set',
   decideSchoolNumberOrder: 'hq-school-number-order-decide',
   settleSchoolNumberOrder: 'hq-school-number-order-settle',
+  decideSchoolNumberTransfer: 'hq-school-number-transfer-decide',
+  updateSchoolNumberTransfer: 'hq-school-number-transfer-update',
   decideSchoolA2pRegistration: 'hq-school-a2p-registration-decide',
   setSchoolMissedCallSettings: 'hq-school-missed-call-settings-set',
   setZernioLeadForm: 'hq-zernio-lead-form-set',
@@ -184,6 +186,8 @@ export const SAAS_COMMANDS = {
   sendHqBlast: 'hq-blast-send',
   cancelHqBlast: 'hq-blast-cancel',
   saveHqBlastTemplate: 'hq-blast-template-save',
+  // TE1 (0744): the HQ trial emails switch.
+  setHqTrialEmails: 'hq-trial-emails-set',
   startMyHqPhone: 'hq-contact-phone-start',
   setMyHqTexting: 'hq-contact-texting',
   removeMyHqPhone: 'hq-contact-phone-remove',

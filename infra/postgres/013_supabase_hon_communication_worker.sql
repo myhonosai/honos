@@ -294,4 +294,23 @@ BEGIN
 END;
 $$;
 
+-- 0743 school number transfers: claim approved / due transfers and record each check (when applied).
+DO $$
+BEGIN
+  IF to_regprocedure('hon.claim_school_number_transfers(integer,integer)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION hon.claim_school_number_transfers(integer, integer),
+      hon.record_school_number_transfer(uuid, uuid, text, text, text, text, text, integer) TO hon_communication_worker;
+  END IF;
+END;
+$$;
+
+-- HQ trial emails 0744: the worker queues due trial email steps, when 0744 is applied.
+DO $$
+BEGIN
+  IF to_regprocedure('hon.queue_due_hq_trial_emails(integer)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION hon.queue_due_hq_trial_emails(integer) TO hon_communication_worker;
+  END IF;
+END;
+$$;
+
 COMMIT;

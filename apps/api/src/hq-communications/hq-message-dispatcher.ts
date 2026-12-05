@@ -70,6 +70,8 @@ export interface HqMessageWorkerStore {
   /** 0722: lead blast deliveries (consent and address rechecked by the database at claim). */
   claimLeads?(channels: DeliverableChannel[], limit: number, leaseSeconds: number): Promise<ClaimedHqLeadDelivery[]>;
   recordLeadResult?(deliveryId: string, leaseToken: string, result: CommunicationSendResult): Promise<{ status: string; accepted: boolean }>;
+  /** 0744: queue the trial email steps that are due (nothing while the HQ switch is off). */
+  queueTrialEmails?(limit: number): Promise<{ queued: number; skipped: number }>;
 }
 
 /** One inbound text to the HQ number, as the webhook verified it. The body is classified in the database, never stored. */
@@ -79,6 +81,7 @@ export const HQ_MESSAGE_WORKER_STORE = Symbol('HQ_MESSAGE_WORKER_STORE');
 
 const SEND_TIMEOUT_MS = 20_000;
 const LEASE_SECONDS = 60;
+const TRIAL_EMAIL_BATCH = 50;
 
 /**
  * Connects as hon_communication_worker (HON_COMMUNICATION_WORKER_DATABASE_URL) and runs only the 0281 HQ worker
@@ -123,6 +126,10 @@ export class HqMessageWorkerDatabase implements HqMessageWorkerStore, OnModuleDe
     }));
   }
 
+  async queueTrialEmails(limit: number): Promise<{ queued: number; skipped: number }> {
+    const row = (await this.query<{ d: { queued: number; skipped: number } }>('SELECT hon.queue_due_hq_trial_emails($1) AS d', [limit]))[0];
+    return { queued: Number(row?.d?.queued ?? 0), skipped: Number(row?.d?.skipped ?? 0) };
+  }
   async claimLeads(channels: DeliverableChannel[], limit: number, leaseSeconds: number): Promise<ClaimedHqLeadDelivery[]> {
     const rows = await this.query<{
       delivery_id: string; lease_token: string; blast_id: string; channel: DeliverableChannel; recipient_address: string; content: string;
@@ -196,6 +203,16 @@ export class HqMessageDispatcher {
     for (const adapter of this.adapters) if (!ready.has(adapter.channel) && adapterSendsAsHq(adapter) && adapter.readiness() === 'READY') ready.set(adapter.channel, adapter);
     const readyChannels = [...ready.keys()].sort();
     const summary: DispatchSummary = { claimed: 0, accepted: 0, retrying: 0, failed: 0, unknown: 0, lateResults: 0, readyChannels };
+    // 0744: due trial emails are queued first (their deliveries then wait for a ready channel like any HQ message).
+    // A failure here never stops the run.
+    if (this.store.isConfigured() && this.store.queueTrialEmails) {
+      try {
+        const queued = await this.store.queueTrialEmails(TRIAL_EMAIL_BATCH);
+        if (queued.queued || queued.skipped) emitTelemetry('info', 'hq_communication.trial_emails_queued', { component: 'hq-communication-dispatch', message: `${queued.queued} queued, ${queued.skipped} skipped` });
+      } catch {
+        emitTelemetry('error', 'hq_communication.trial_emails_failed', { component: 'hq-communication-dispatch' });
+      }
+    }
     if (!readyChannels.length || !this.store.isConfigured()) return summary;
     const claimed = await this.store.claim(readyChannels, limit, LEASE_SECONDS);
     summary.claimed = claimed.length;

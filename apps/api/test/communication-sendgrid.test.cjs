@@ -107,6 +107,13 @@ test('SendGrid HQ send: HQ sender address and name, hon_purpose HQ, unsubscribe 
   // A school send never gets the bypass, whatever an hqPurpose field says.
   assert.equal(adapter.requestBody(request({ hqPurpose: 'BILLING' })).mail_settings.bypass_unsubscribe_management, undefined);
   assert.equal(adapter.requestBody(hqRequest({ senderName: '' })).from.name, 'HON OS');
+  // 0744: an HQ trial email keeps its subject (one line); an HQ email without one still gets the standard subject.
+  const trial = adapter.requestBody(hqRequest({ senderName: 'HON OS', hqPurpose: 'ONBOARDING', subject: 'Welcome to HON OS, Alpha Dojo' }));
+  assert.equal(trial.subject, 'Welcome to HON OS, Alpha Dojo');
+  assert.equal(trial.tracking_settings.open_tracking.enable, false);
+  assert.equal(adapter.requestBody(hqRequest({ senderName: 'HON OS', hqPurpose: 'ONBOARDING' })).subject, 'A message from HON OS');
+  assert.equal(adapter.requestBody(hqRequest({ senderName: 'HON OS', hqPurpose: 'ONBOARDING', subject: 'Two\nlines' })).subject, 'A message from HON OS');
+  assert.equal(adapter.requestBody(hqRequest({ senderName: 'HON OS', hqPurpose: 'SUPPORT', subject: 'Custom' })).subject, 'A message from HON OS');
   let calls = 0;
   const counting = new SendGridEmailProvider(() => approved(), async () => { calls += 1; return reply(202, { 'x-message-id': 'abc' }); });
   for (const senderEmail of [undefined, '', 'not an address']) {
