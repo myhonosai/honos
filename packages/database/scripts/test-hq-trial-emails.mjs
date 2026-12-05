@@ -93,7 +93,7 @@ try {
   eq(await has(worker, 'queue_due_hq_trial_emails(integer)'), true, 'worker queues due steps');
   eq(await has(runtime, 'queue_due_hq_trial_emails(integer)'), false, 'runtime cannot queue');
   for (const sig of ['hq_trial_email_facts(uuid,uuid,timestamptz,timestamptz)', 'hq_trial_email_render(text,text,text,jsonb,date)',
-    'hq_trial_email_language(uuid,uuid)', 'hq_trial_email_settings_json(hon.hq_trial_email_settings)', 'guard_hq_trial_email_settings()',
+    'hq_trial_email_locale(uuid,uuid)', 'hq_trial_email_settings_json(hon.hq_trial_email_settings)', 'guard_hq_trial_email_settings()',
     'queue_due_hq_trial_emails(integer)', 'read_hq_trial_emails(text)', 'set_hq_trial_emails(text,jsonb,uuid,uuid,uuid)']) {
     eq((await one(admin, "SELECT has_function_privilege('public',$1,'EXECUTE') a", ['hon.' + sig])).a, false, `PUBLIC cannot run ${sig}`);
     if (!sig.startsWith('queue') && !sig.startsWith('read') && !sig.startsWith('set')) {

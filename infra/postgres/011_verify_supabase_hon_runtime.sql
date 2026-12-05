@@ -8537,10 +8537,10 @@ BEGIN
   FOR f,t,c,d,s,r,w IN SELECT * FROM (VALUES
     ('hon.guard_hq_trial_email_settings()','bb210c54149ecd5b9a7b08f3b1f9313e','v',false,'search_path=pg_catalog, hon',false,false),
     ('hon.hq_trial_email_facts(uuid,uuid,timestamp with time zone,timestamp with time zone)','d0f4ec5467d298953ce17a04fba88c01','s',false,'search_path=pg_catalog, hon',false,false),
-    ('hon.hq_trial_email_language(uuid,uuid)','bf080d9066e463b57009a024f758299b','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_trial_email_locale(uuid,uuid)','bf080d9066e463b57009a024f758299b','s',false,'search_path=pg_catalog, hon',false,false),
     ('hon.hq_trial_email_render(text,text,text,jsonb,date)','aa5a09e824baceebbcb2776bec49554f','i',false,'search_path=pg_catalog',false,false),
     ('hon.hq_trial_email_settings_json(hon.hq_trial_email_settings)','4f03ca0307756a5196fb5ecf8d002497','s',false,'search_path=pg_catalog, hon',false,false),
-    ('hon.queue_due_hq_trial_emails(integer)','f4e6dbe43b8e6bc721d41a70e1e82ac2','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.queue_due_hq_trial_emails(integer)','6d9f0c2d4088507720cb819ef7d0f88d','v',true,'search_path=pg_catalog, hon',false,true),
     ('hon.read_hq_trial_emails(text)','c5351da81ddc7f2de8988fc2187f7db6','v',true,'search_path=pg_catalog, hon',true,false),
     ('hon.set_hq_trial_emails(text,jsonb,uuid,uuid,uuid)','0b512a3fbad047cc2c3983a6e87a2246','v',true,'search_path=pg_catalog, hon',true,false)) x(f,t,c,d,s,r,w) LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c AND p.prosecdef=d
@@ -8551,7 +8551,7 @@ BEGIN
       RAISE EXCEPTION 'HQ trial email function body/posture drift: %',f; END IF;
   END LOOP;
   IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('guard_hq_trial_email_settings','hq_trial_email_facts',
-      'hq_trial_email_render','hq_trial_email_language','queue_due_hq_trial_emails','hq_trial_email_settings_json','read_hq_trial_emails','set_hq_trial_emails'))<>8 THEN
+      'hq_trial_email_render','hq_trial_email_locale','queue_due_hq_trial_emails','hq_trial_email_settings_json','read_hq_trial_emails','set_hq_trial_emails'))<>8 THEN
     RAISE EXCEPTION 'Unexpected HQ trial email overload'; END IF;
   FOREACH tb IN ARRAY ARRAY['hq_trial_email_settings','hq_trial_email_requests','hq_trial_emails'] LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=('hon.'||tb)::regclass AND c.relrowsecurity AND c.relforcerowsecurity)

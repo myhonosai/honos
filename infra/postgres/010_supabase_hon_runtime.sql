@@ -6457,7 +6457,7 @@ DO $$ DECLARE t text; r text; BEGIN
       FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role') LOOP EXECUTE format('REVOKE ALL ON hon.%I FROM %I', t, r); END LOOP;
     END LOOP;
     REVOKE ALL ON FUNCTION hon.queue_due_hq_trial_emails(integer), hon.hq_trial_email_facts(uuid,uuid,timestamptz,timestamptz),
-      hon.hq_trial_email_render(text,text,text,jsonb,date), hon.hq_trial_email_language(uuid,uuid),
+      hon.hq_trial_email_render(text,text,text,jsonb,date), hon.hq_trial_email_locale(uuid,uuid),
       hon.hq_trial_email_settings_json(hon.hq_trial_email_settings) FROM PUBLIC, hon_runtime;
     GRANT EXECUTE ON FUNCTION hon.read_hq_trial_emails(text), hon.set_hq_trial_emails(text,jsonb,uuid,uuid,uuid) TO hon_runtime;
   END IF;

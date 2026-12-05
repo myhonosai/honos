@@ -279,7 +279,7 @@ BEGIN
 END $$;
 
 -- The language of a trial school's emails: the founding owner's own choice, else the school default, else English.
-CREATE FUNCTION hon.hq_trial_email_language(p_enrolled_by uuid, p_school uuid) RETURNS text
+CREATE FUNCTION hon.hq_trial_email_locale(p_enrolled_by uuid, p_school uuid) RETURNS text
 LANGUAGE sql STABLE SET search_path = pg_catalog, hon AS $$
   SELECT coalesce(
     (SELECT l.language FROM hon.principals p JOIN hon.user_language_preferences l ON l.user_id = p.user_id WHERE p.id = p_enrolled_by),
@@ -312,7 +312,7 @@ BEGIN
     ORDER BY t.starts_at + make_interval(days => x.offset_days), t.id, s.id
     LIMIT p_limit
   LOOP
-    v_lang := hon.hq_trial_email_language(r.enrolled_by_principal_id, r.school_id);
+    v_lang := hon.hq_trial_email_locale(r.enrolled_by_principal_id, r.school_id);
     v_reason := CASE
       WHEN at > r.due_at + interval '36 hours' THEN 'LATE'
       WHEN r.school_status <> 'ACTIVE' OR r.org_status <> 'ACTIVE' THEN 'INACTIVE'
@@ -423,7 +423,7 @@ DO $$ DECLARE r text; t text; f text; BEGIN
     END LOOP;
   END LOOP;
   FOREACH f IN ARRAY ARRAY['guard_hq_trial_email_settings()','hq_trial_email_facts(uuid,uuid,timestamptz,timestamptz)',
-    'hq_trial_email_render(text,text,text,jsonb,date)','hq_trial_email_language(uuid,uuid)','queue_due_hq_trial_emails(integer)',
+    'hq_trial_email_render(text,text,text,jsonb,date)','hq_trial_email_locale(uuid,uuid)','queue_due_hq_trial_emails(integer)',
     'hq_trial_email_settings_json(hon.hq_trial_email_settings)','read_hq_trial_emails(text)','set_hq_trial_emails(text,jsonb,uuid,uuid,uuid)'] LOOP
     EXECUTE 'REVOKE ALL ON FUNCTION hon.'||f||' FROM PUBLIC';
     FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_communication_worker','hon_outbox_worker','hon_automation_worker') LOOP
