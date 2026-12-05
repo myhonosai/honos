@@ -159,8 +159,8 @@ test('the trial includes the AI team and Creative Studio, with no promised count
   assert.match(text, /Try the full AI team and Creative Studio free for 14 days\./);
 });
 
-test('texting is unlimited and shown as coming soon; nothing else is called unlimited', () => {
-  assert.match(html, /<li class="later">Unlimited texting included<em>soon<\/em><\/li>/);
+test('texting is unlimited and included (live since 2026-12-05); nothing else is called unlimited', () => {
+  assert.match(html, /<li>Unlimited texting included<\/li>/);
   const unlimited = [...text.matchAll(/unlimited[^.]*/gi)].map((m) => m[0]);
   for (const u of unlimited) assert.match(u, /^Unlimited texting included/i, `only texting is unlimited: "${u}"`);
 });
