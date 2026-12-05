@@ -1,7 +1,7 @@
 import {
-  ORGANIZATION_CRM_COMMAND, ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND, validateOrganizationCrmCommand, verifyOrganizationCrm, verifyOrganizationCrmCommandResult,
-  verifyOrganizationLocationResult, verifySchoolOrganizationMembershipPlans,
-  type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmCommandResult, type OrganizationLocationResult, type SchoolOrganizationMembershipPlans,
+  ORGANIZATION_AGREEMENT_TAKE_UPDATE_COMMAND, ORGANIZATION_CRM_COMMAND, ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND, validateOrganizationCrmCommand, verifyOrganizationCrm, verifyOrganizationCrmCommandResult,
+  verifyOrganizationLocationResult, verifySchoolOrganizationAgreement, verifySchoolOrganizationMembershipPlans,
+  type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmCommandResult, type OrganizationLocationResult, type SchoolOrganizationAgreementRead, type SchoolOrganizationMembershipPlans,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
@@ -87,5 +87,17 @@ export const schoolOrganizationPlansApi = {
   takeUpdate(scope: OrganizationCrmScope, planId: string, key: string, signal: AbortSignal, owned: Owned): Promise<OrganizationLocationResult> {
     return Promise.resolve().then(() => exchange(`${plansBase(scope)}/${id(planId)}/take-organization-update`, verifyOrganizationLocationResult, signal, owned,
       { body: {}, key, name: ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND }));
+  },
+};
+
+/** School CRM (0748): whether this location's membership agreement came from the organization, and taking a newer Starting point version. */
+const agreementBase = (scope: OrganizationCrmScope) => `/api/v1/organizations/${id(scope.organizationId)}/schools/${id(scope.schoolId)}/membership-agreement/organization`;
+export const schoolOrganizationAgreementApi = {
+  read(scope: OrganizationCrmScope, signal: AbortSignal, owned: Owned): Promise<SchoolOrganizationAgreementRead> {
+    return Promise.resolve().then(() => exchange(agreementBase(scope), verifySchoolOrganizationAgreement, signal, owned));
+  },
+  takeUpdate(scope: OrganizationCrmScope, itemId: string, key: string, signal: AbortSignal, owned: Owned): Promise<OrganizationLocationResult> {
+    return Promise.resolve().then(() => exchange(`${agreementBase(scope)}/${id(itemId)}/take-update`, verifyOrganizationLocationResult, signal, owned,
+      { body: {}, key, name: ORGANIZATION_AGREEMENT_TAKE_UPDATE_COMMAND }));
   },
 };

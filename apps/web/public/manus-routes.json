@@ -537,6 +537,10 @@
       "title": "HON | Demo data"
     },
     {
+      "path": "/staff/settings/membership-agreement",
+      "title": "HON | Membership agreement"
+    },
+    {
       "path": "/staff/champions-club",
       "title": "HON | Champions Club"
     },
