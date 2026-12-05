@@ -165,3 +165,30 @@ export function rosterCategory(entry: Pick<ClassSessionRosterEntry, 'booking' | 
 }
 
 export type { ClassSessionRosterAttendance, ClassSessionRosterEntry, CurrentSchoolClassSession };
+
+/** Minutes as "7 h 30 min", "45 min" or "0 min". */
+export function hoursText(minutes: number): string {
+  const m = Math.max(0, Math.round(minutes));
+  const h = Math.floor(m / 60), rest = m % 60;
+  return h ? (rest ? `${h} h ${rest} min` : `${h} h`) : `${rest} min`;
+}
+
+/**
+ * My hours this week, from my own clock (0478): every closed entry's worked minutes as the server counted them, plus the
+ * open entry up to the server's "now". Hours only, as the owner decided: no breaks, overtime or pay.
+ */
+export function myWeekMinutes(clock: { now: string; entries: { clockInAt: string; clockOutAt: string | null; workedMinutes: number | null }[] }): number {
+  const now = Date.parse(clock.now);
+  return clock.entries.reduce((sum, e) => {
+    if (e.clockOutAt !== null) return sum + (e.workedMinutes ?? 0);
+    const since = Date.parse(e.clockInAt);
+    return sum + (Number.isFinite(now) && Number.isFinite(since) && now > since ? Math.floor((now - since) / 60000) : 0);
+  }, 0);
+}
+
+/** A school-local day such as "Mon, Dec 1". */
+export function localDay(isoOrDate: string, timeZone: string): string {
+  const at = /^\d{4}-\d{2}-\d{2}$/.test(isoOrDate) ? new Date(`${isoOrDate}T12:00:00Z`) : new Date(isoOrDate);
+  const zone = /^\d{4}-\d{2}-\d{2}$/.test(isoOrDate) ? 'UTC' : timeZone;
+  try { return at.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: zone }); } catch { return isoOrDate; }
+}
