@@ -1,13 +1,13 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const c=require('@hon/contracts');
 const {OrganizationCrmService,translateOrganizationCrmError,organizationCrmContext}=require('../dist/organization-crm/organization-crm.service.js');
-const {OrganizationCrmCommandHumanUiGuard,OrganizationProgramTakeUpdateHumanUiGuard,OrganizationCrmController,SchoolOrganizationProgramsController}=require('../dist/organization-crm/organization-crm.controller.js');
+const {OrganizationCrmCommandHumanUiGuard,OrganizationProgramTakeUpdateHumanUiGuard,OrganizationPlanTakeUpdateHumanUiGuard,OrganizationCrmController,SchoolOrganizationProgramsController,SchoolOrganizationMembershipPlansController}=require('../dist/organization-crm/organization-crm.controller.js');
 const org=randomUUID(),school=randomUUID(),item=randomUUID(),program=randomUUID();
 const content={name:'Little Tigers',description:'Ages 4-6',minimumAgeMonths:48,maximumAgeMonths:83};
 const itemRow={itemId:item,kind:'PROGRAM',mode:'STARTING_POINT',status:'ACTIVE',name:'Little Tigers',contentVersion:1,revision:1,sendToNewLocations:true,content,
- deliveries:[{schoolId:school,programId:program,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
+ deliveries:[{schoolId:school,programId:program,membershipPlanId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
 
-test('commands are closed shapes: only PROGRAM, two modes, ALL or a list of locations; program limits apply',()=>{
+test('commands are closed shapes: PROGRAM or MEMBERSHIP_PLAN, two modes, ALL or a list of locations; program limits apply',()=>{
  const create={operation:'CREATE',kind:'PROGRAM',mode:'LOCKED',sendToNewLocations:false,content,schoolIds:'ALL'};
  assert.deepEqual(c.validateOrganizationCrmCommand(create),create);
  assert.deepEqual(c.validateOrganizationCrmCommand({...create,schoolIds:[school.toUpperCase()]}).schoolIds,[school]);
@@ -65,7 +65,51 @@ test('browser commands need their own marker, same origin and JSON; GET reads ne
     {headers:{origin:'https://hon.example','content-type':'application/json','x-hon-human-command':'other'}},
     {headers:{origin:'https://hon.example','content-type':'application/json','x-hon-human-command':c.ORGANIZATION_CRM_COMMAND,'x-hon-action-request-id':randomUUID()}}])assert.throws(()=>run(g,patch));
   assert.throws(()=>run(new OrganizationProgramTakeUpdateHumanUiGuard(),{}));
+  assert.throws(()=>run(new OrganizationPlanTakeUpdateHumanUiGuard(),{}));
   assert.equal(run(g,{method:'GET',headers:{}}),true);
  }finally{process.env=saved;}
- assert.ok(OrganizationCrmController&&SchoolOrganizationProgramsController);
+ assert.ok(OrganizationCrmController&&SchoolOrganizationProgramsController&&SchoolOrganizationMembershipPlansController);
+});
+
+const planId=randomUUID(),programItem=randomUUID();
+const option=(label,priceMinor,billingFrequency='MONTHLY',more={})=>({label,priceMinor,billingFrequency,checkoutEnabled:true,...more});
+const planInput={planCode:'KIDS-UNLIMITED',displayName:'Kids Unlimited',description:null,programItemId:programItem,availability:'AVAILABLE',currency:'USD',
+ classesPerWeek:2,features:['Uniform'],paymentOptions:[option('Monthly',15900),option('Paid in full',159000,'PAID_IN_FULL',{termMonths:12})]};
+const stored={...planInput,paymentOptions:[{optionNo:1,label:'Monthly',priceMinor:15900,billingFrequency:'MONTHLY',payments:null,termMonths:null,downPaymentMinor:null,checkoutEnabled:true},
+ {optionNo:2,label:'Paid in full',priceMinor:159000,billingFrequency:'PAID_IN_FULL',payments:null,termMonths:12,downPaymentMinor:null,checkoutEnabled:true}]};
+const planRow={...itemRow,kind:'MEMBERSHIP_PLAN',name:'Kids Unlimited',content:stored,deliveries:[{schoolId:school,programId:null,membershipPlanId:planId,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
+
+test('0747 membership plan items: the School CRM plan rules apply, with a group program item instead of a program',()=>{
+ const create={operation:'CREATE',kind:'MEMBERSHIP_PLAN',mode:'STARTING_POINT',sendToNewLocations:true,content:planInput,schoolIds:'ALL'};
+ const ok=c.validateOrganizationCrmCommand(create);
+ assert.equal(ok.content.programItemId,programItem);assert.equal(ok.content.paymentOptions.length,2);
+ assert.equal(c.validateOrganizationCrmCommand({operation:'UPDATE',itemId:item,expectedRevision:1,content:planInput}).content.planCode,'KIDS-UNLIMITED');
+ for(const bad of [{...planInput,planCode:'bad code'},{...planInput,programId:program},{...planInput,paymentOptions:[]},{...planInput,currency:'usd'},
+   {...planInput,paymentOptions:[option('Q',100,'QUARTERLY')]},{...planInput,programItemId:'x'},{...planInput,paymentOptions:[option('A',1),option('a',2)]}])
+  assert.throws(()=>c.validateOrganizationCrmCommand({...create,content:bad}),undefined,JSON.stringify(bad).slice(0,60));
+ const home={organizationId:org,organizationName:'Demo Group',locations:[],items:[itemRow,planRow]};
+ const read=c.verifyOrganizationCrm(home,org);
+ assert.equal(read.items[1].kind,'MEMBERSHIP_PLAN');assert.equal(read.items[1].content.paymentOptions[1].termMonths,12);
+ assert.equal(read.items[1].deliveries[0].membershipPlanId,planId);
+ assert.throws(()=>c.verifyOrganizationCrm({...home,items:[{...planRow,deliveries:[{...planRow.deliveries[0],programId:program}]}]},org));
+ assert.throws(()=>c.verifyOrganizationCrm({...home,items:[{...planRow,content:{...stored,paymentOptions:[{...stored.paymentOptions[0],optionNo:2}]}}]},org));
+ assert.throws(()=>c.verifyOrganizationCrm({...home,items:[{...planRow,content:{...stored,secret:1}}]},org));
+ const plans=c.verifySchoolOrganizationMembershipPlans({plans:[{planId,itemId:item,mode:'LOCKED',deliveredVersion:1,latestVersion:2,localChanged:false,newerVersion:false}]});
+ assert.equal(plans.plans[0].planId,planId);
+ assert.throws(()=>c.verifySchoolOrganizationMembershipPlans({plans:[{planId,itemId:item,mode:'LOCKED'}]}));
+});
+
+test('0747 School CRM plan routes use the plan permission and one definer call each',async()=>{
+ const scope={organizationId:org,schoolId:school,principalId:randomUUID()};
+ const db={resolveAuthorizedScope:async(subject,s,perm)=>{assert.equal(perm,'billing.membership_plan.manage');return scope;}};
+ const context=await organizationCrmContext(db,'subj',org,school,randomUUID(),'billing.membership_plan.manage');
+ const sql=[];const client={query:async(text,args)=>{sql.push([text,args]);
+  if(/read_school_organization_membership_plans/.test(text))return {rows:[{data:{plans:[]}}]};
+  if(/take_organization_membership_plan_update/.test(text))return {rows:[{data:{schoolId:school,result:'UPDATED',membershipPlanId:planId}}]};return {rows:[]};}};
+ const service=new OrganizationCrmService({withTenantTransaction:async(ctx,work)=>work(client),withTenantReadOnlyTransaction:async(ctx,work)=>work(client)});
+ assert.deepEqual(await service.schoolPlans(context),{plans:[]});
+ assert.equal((await service.takePlanUpdate(context,planId)).membershipPlanId,planId);
+ const call=sql.find(([t])=>/take_organization_membership_plan_update/.test(t));assert.deepEqual(call[1].slice(0,2),['subj',planId]);
+ const code=(message,sql)=>{try{translateOrganizationCrmError(Object.assign(new Error(message),{code:sql}));}catch(e){return [e.status,e.response.code];}};
+ assert.deepEqual(code('ORGANIZATION_CRM_PLAN_UNAVAILABLE','22023'),[409,'ORGANIZATION_CRM_PLAN_UNAVAILABLE']);
 });

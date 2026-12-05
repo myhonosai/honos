@@ -1,7 +1,8 @@
 'use client';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
-  OrganizationCrm, OrganizationCrmCommand, OrganizationCrmCommandResult, OrganizationCrmItem, OrganizationCrmMode, OrganizationProgramContent,
+  OrganizationCrm, OrganizationCrmCommand, OrganizationCrmCommandResult, OrganizationCrmItem, OrganizationCrmMode, OrganizationCrmPlanItem,
+  OrganizationCrmProgramItem, OrganizationProgramContent,
 } from '@hon/contracts';
 import { useLocale } from '../localization/provider';
 import { useSchoolShell } from '../school-shell/context';
@@ -9,6 +10,7 @@ import { concealShellPrivateNow, onShellPrivacyEvent } from '../school-shell/pri
 import { HON_SCHOOL_CONTEXT_CHANGED_EVENT, HON_SESSION_INVALIDATED_EVENT } from '../session-invalidation';
 import { OrganizationCrmError, organizationCrmApi, type OrganizationCrmApi } from './http';
 import { organizationCrmText, type OrganizationCrmKey } from './copy';
+import { PlanEditorPanel, PlanSummary } from './plans';
 import styles from '../school-calendar/school-calendar.module.css';
 
 /**
@@ -28,7 +30,7 @@ export function newProgramForm(crm: OrganizationCrm): ProgramForm {
   return { itemId: null, revision: null, name: '', description: '', minText: '', maxText: '', mode: 'STARTING_POINT', sendToNewLocations: true,
     schoolIds: crm.locations.map((l) => l.schoolId) };
 }
-export function editProgramForm(item: OrganizationCrmItem): ProgramForm {
+export function editProgramForm(item: OrganizationCrmProgramItem): ProgramForm {
   return { itemId: item.itemId, revision: item.revision, name: item.content.name, description: item.content.description ?? '',
     minText: years(item.content.minimumAgeMonths), maxText: years(item.content.maximumAgeMonths), mode: item.mode,
     sendToNewLocations: item.sendToNewLocations, schoolIds: [] };
@@ -58,6 +60,7 @@ export type OrganizationCrmViewProps = Readonly<{
   t: T; read: OrganizationCrmRead; busy: boolean; message?: Readonly<{ text: string; lines?: readonly string[]; error?: boolean }> | null;
   onRetry?: () => void; onCommand?: (input: OrganizationCrmCommand, label: string) => Promise<boolean>; reportsHref?: string;
   initialForm?: ProgramForm | null; initialStopping?: OrganizationCrmItem | null; initialSending?: OrganizationCrmItem | null;
+  initialPlanEdit?: { item: OrganizationCrmPlanItem | null } | null;
 }>;
 
 export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactElement {
@@ -66,6 +69,7 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
   const [stopping, setStopping] = useState<OrganizationCrmItem | null>(p.initialStopping ?? null);
   const [sending, setSending] = useState<{ item: OrganizationCrmItem; schoolIds: readonly string[] } | null>(p.initialSending ? { item: p.initialSending, schoolIds: [] } : null);
   const [invalid, setInvalid] = useState(false);
+  const [planEdit, setPlanEdit] = useState<{ item: OrganizationCrmPlanItem | null } | null>(p.initialPlanEdit ?? null);
   const header = <><h1 className={styles.title ?? undefined}>{t('title')}</h1></>;
   if (read.state !== 'READY') {
     const key: OrganizationCrmKey = read.state === 'LOADING' ? 'loading' : read.state === 'DENIED' ? 'denied' : read.state === 'NO_SCHOOL' ? 'noSchool' : 'unavailable';
@@ -79,7 +83,8 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form) return;
-    const original = form.itemId ? crm.items.find((i) => i.itemId === form.itemId)?.content : undefined;
+    const found = form.itemId ? crm.items.find((i) => i.itemId === form.itemId) : undefined;
+    const original = found?.kind === 'PROGRAM' ? found.content : undefined;
     const content = programContent(form, original);
     if (!content) { setInvalid(true); return; }
     setInvalid(false);
@@ -113,16 +118,21 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
   </form>;
   const ages = (c: OrganizationProgramContent) => [c.minimumAgeMonths, c.maximumAgeMonths].some((m) => m !== null)
     ? `${years(c.minimumAgeMonths) || '0'}–${years(c.maximumAgeMonths) || '∞'}` : '';
+  const editing = form !== null || planEdit !== null;
   const row = (item: OrganizationCrmItem) => {
-    if (form?.itemId === item.itemId) return <li key={item.itemId} className={styles.settingsRow} data-testid="organization-program">{programForm(form)}</li>;
+    const testid = item.kind === 'PROGRAM' ? 'organization-program' : 'organization-plan';
+    if (item.kind === 'PROGRAM' && form?.itemId === item.itemId) return <li key={item.itemId} className={styles.settingsRow} data-testid={testid}>{programForm(form)}</li>;
+    if (item.kind === 'MEMBERSHIP_PLAN' && planEdit?.item?.itemId === item.itemId) return <li key={item.itemId} className={styles.settingsRow} data-testid={testid}>
+      <PlanEditorPanel t={t} crm={crm} item={item} busy={p.busy} onCommand={p.onCommand} onDone={() => setPlanEdit(null)}/></li>;
     const delivered = new Map(item.deliveries.map((d) => [d.schoolId, d]));
     const notSent = crm.locations.filter((l) => !delivered.has(l.schoolId));
     const live = item.status === 'ACTIVE';
-    return <li key={item.itemId} className={styles.settingsRow} data-testid="organization-program" data-mode={item.mode} data-status={item.status}>
+    return <li key={item.itemId} className={styles.settingsRow} data-testid={testid} data-mode={item.mode} data-status={item.status}>
       <div><strong>{item.name}</strong> <span className={styles.meta}>· {t(item.mode === 'LOCKED' ? 'locked' : 'starting')} · {t('version', { n: item.contentVersion })}
         {live ? '' : ` · ${t('stopped')}`}</span>
         {item.content.description ? <p className={styles.meta}>{item.content.description}</p> : null}
-        {ages(item.content) ? <p className={styles.meta}>{ages(item.content)}</p> : null}
+        {item.kind === 'PROGRAM' && ages(item.content) ? <p className={styles.meta}>{ages(item.content)}</p> : null}
+        {item.kind === 'MEMBERSHIP_PLAN' ? <PlanSummary item={item} crm={crm}/> : null}
         <ul className={styles.meta} data-testid="organization-program-locations">
           {crm.locations.map((l) => { const d = delivered.get(l.schoolId);
             return <li key={l.schoolId} data-state={d?.state ?? 'NOT_SENT'}>{l.name}: {d ? t(`state${d.state}` as OrganizationCrmKey) : t('notSent')}</li>; })}
@@ -138,7 +148,8 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
         </form> : null}
       </div>
       {live ? <div className={styles.actions}>
-        <button type="button" className={styles.secondary} disabled={p.busy || form !== null} onClick={() => { setForm(editProgramForm(item)); setInvalid(false); }}
+        <button type="button" className={styles.secondary} disabled={p.busy || editing}
+          onClick={() => { if (item.kind === 'PROGRAM') { setForm(editProgramForm(item)); setInvalid(false); } else setPlanEdit({ item }); }}
           aria-label={`${t('edit')}: ${item.name}`}>{t('edit')}</button>
         {notSent.length ? <button type="button" className={styles.secondary} disabled={p.busy} onClick={() => setSending({ item, schoolIds: notSent.map((l) => l.schoolId) })}
           aria-label={`${t('sendMore')}: ${item.name}`}>{t('sendMore')}</button> : null}
@@ -146,6 +157,7 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
       </div> : null}
     </li>;
   };
+  const programItems = crm.items.filter((i) => i.kind === 'PROGRAM'), planItems = crm.items.filter((i) => i.kind === 'MEMBERSHIP_PLAN');
   return <section data-testid="organization-crm">
     {header}
     <p className={styles.intro}>{t('intro', { org: crm.organizationName })}</p>
@@ -166,9 +178,16 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
             void p.onCommand?.({ operation: 'STOP', itemId: s.itemId, expectedRevision: s.revision }, s.name).then(() => setStopping(null)); }}>{t('stopYes')}</button>
           <button type="button" className={styles.secondary} disabled={p.busy} onClick={() => setStopping(null)}>{t('keep')}</button>
         </div></div> : null}
-      {crm.items.length ? <ul className={styles.settingsList}>{crm.items.map(row)}</ul> : <p className={styles.notice}>{t('none')}</p>}
+      {programItems.length ? <ul className={styles.settingsList}>{programItems.map(row)}</ul> : <p className={styles.notice}>{t('none')}</p>}
       {form && !form.itemId ? programForm(form)
-        : <div><button type="button" className={styles.primary} disabled={p.busy || form !== null} onClick={() => { setForm(newProgramForm(crm)); setInvalid(false); }}>{t('add')}</button></div>}
+        : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => { setForm(newProgramForm(crm)); setInvalid(false); }}>{t('add')}</button></div>}
+    </div>
+    <div className={styles.settingsSection} data-testid="organization-plans">
+      <h2>{t('plans')}</h2>
+      <p className={styles.intro}>{t('plansIntro')}</p>
+      {planItems.length ? <ul className={styles.settingsList}>{planItems.map(row)}</ul> : <p className={styles.notice}>{t('plansNone')}</p>}
+      {planEdit && !planEdit.item ? <PlanEditorPanel t={t} crm={crm} item={null} busy={p.busy} onCommand={p.onCommand} onDone={() => setPlanEdit(null)}/>
+        : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => setPlanEdit({ item: null })}>{t('addPlan')}</button></div>}
     </div>
   </section>;
 }

@@ -69,7 +69,7 @@ try{
  for(const f of helpers)assert.equal((await q("SELECT has_function_privilege($1,$2::regprocedure,'EXECUTE') ok",[CHAMPIONS_RUNTIME_ROLE,'hon.'+f]))[0].ok,false,f);
  assert.equal((await q("SELECT has_column_privilege($1,'hon.programs','organization_sync_seq','UPDATE') ok",[CHAMPIONS_RUNTIME_ROLE]))[0].ok,false);
  const canonical=readFileSync(new URL('../../../infra/postgres/011_verify_supabase_hon_runtime.sql',import.meta.url),'utf8');
- const section=canonical.slice(canonical.indexOf('-- Organization CRM exact verification (0746)'),canonical.indexOf('-- End Organization CRM exact verification.'));
+ const section=canonical.slice(canonical.indexOf('-- Organization CRM exact verification (0746'),canonical.indexOf('-- End Organization CRM exact verification.'));
  assert(section.length>500);await admin.query(section.replaceAll('hon_runtime',CHAMPIONS_RUNTIME_ROLE));
  pass('four private FORCE RLS tables; exactly four runtime entry points, every helper private; the sync column is not runtime-writable; the canonical 011 section passes');
 
