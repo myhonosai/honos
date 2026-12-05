@@ -17,6 +17,8 @@ export function rankSetupDatabaseError(e: unknown): never {
   if (message.endsWith('_LIMIT')) throw new BadRequestException({ code: message });
   throw new ConflictException({ code: message });
  }
+ // A program the organization sent as Locked (0749) is changed only from Organization CRM.
+ if (code === '42501' && message === 'ORGANIZATION_LOCKED') throw new ConflictException({ code: 'ORGANIZATION_LOCKED' });
  if (code === '42501') throw new ForbiddenException({ code: 'RANK_SETUP_FORBIDDEN' });
  if (code === 'P0002') throw new NotFoundException({ code: 'RANK_SETUP_TARGET_NOT_FOUND' });
  if (message === 'IDEMPOTENCY_KEY_REUSED') throw new ConflictException({ code: 'IDEMPOTENCY_KEY_REUSED' });

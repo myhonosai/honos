@@ -424,7 +424,7 @@ import { ProgramController } from './programs/program.controller.js';
 import { ProgramService } from './programs/program.service.js';
 import { ProgramManagementController } from './programs/program-management.controller.js';
 import { ProgramManagementService } from './programs/program-management.service.js';
-import { OrganizationAgreementTakeUpdateHumanUiGuard, OrganizationCrmController, OrganizationCrmCommandHumanUiGuard, OrganizationCrmReadHumanUiGuard, OrganizationPlanTakeUpdateHumanUiGuard, OrganizationProgramTakeUpdateHumanUiGuard, SchoolOrganizationAgreementController, SchoolOrganizationMembershipPlansController, SchoolOrganizationProgramsController } from './organization-crm/organization-crm.controller.js';
+import { OrganizationAgreementTakeUpdateHumanUiGuard, OrganizationCrmController, OrganizationCrmCommandHumanUiGuard, OrganizationCrmReadHumanUiGuard, OrganizationPlanTakeUpdateHumanUiGuard, OrganizationProgramTakeUpdateHumanUiGuard, OrganizationRankChartTakeUpdateHumanUiGuard, SchoolOrganizationAgreementController, SchoolOrganizationRankChartsController, SchoolOrganizationMembershipPlansController, SchoolOrganizationProgramsController } from './organization-crm/organization-crm.controller.js';
 import { OrganizationCrmService } from './organization-crm/organization-crm.service.js';
 import { ProgramArchiveGuard, ProgramReorderGuard, ProgramRestoreGuard, ProgramUpdateGuard } from './programs/program-human-ui.guard.js';
 import { ClassSessionController } from './schedule/class-session.controller.js';
@@ -717,6 +717,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolOrganizationProgramsController,
     SchoolOrganizationMembershipPlansController,
     SchoolOrganizationAgreementController,
+    SchoolOrganizationRankChartsController,
     ProgramManagementController,
     OrganizationCrmController,
     ClassSessionController,
@@ -1032,6 +1033,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     OrganizationProgramTakeUpdateHumanUiGuard,
     OrganizationPlanTakeUpdateHumanUiGuard,
     OrganizationAgreementTakeUpdateHumanUiGuard,
+    OrganizationRankChartTakeUpdateHumanUiGuard,
     ProgramUpdateGuard,
     ProgramArchiveGuard,
     ProgramRestoreGuard,

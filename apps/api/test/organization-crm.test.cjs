@@ -1,11 +1,11 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const c=require('@hon/contracts');
 const {OrganizationCrmService,translateOrganizationCrmError,organizationCrmContext}=require('../dist/organization-crm/organization-crm.service.js');
-const {OrganizationAgreementTakeUpdateHumanUiGuard,SchoolOrganizationAgreementController,OrganizationCrmCommandHumanUiGuard,OrganizationProgramTakeUpdateHumanUiGuard,OrganizationPlanTakeUpdateHumanUiGuard,OrganizationCrmController,SchoolOrganizationProgramsController,SchoolOrganizationMembershipPlansController}=require('../dist/organization-crm/organization-crm.controller.js');
+const {OrganizationAgreementTakeUpdateHumanUiGuard,SchoolOrganizationAgreementController,OrganizationCrmCommandHumanUiGuard,OrganizationProgramTakeUpdateHumanUiGuard,OrganizationPlanTakeUpdateHumanUiGuard,OrganizationCrmController,SchoolOrganizationProgramsController,SchoolOrganizationMembershipPlansController,OrganizationRankChartTakeUpdateHumanUiGuard,SchoolOrganizationRankChartsController}=require('../dist/organization-crm/organization-crm.controller.js');
 const org=randomUUID(),school=randomUUID(),item=randomUUID(),program=randomUUID();
 const content={name:'Little Tigers',description:'Ages 4-6',minimumAgeMonths:48,maximumAgeMonths:83};
 const itemRow={itemId:item,kind:'PROGRAM',mode:'STARTING_POINT',status:'ACTIVE',name:'Little Tigers',contentVersion:1,revision:1,sendToNewLocations:true,content,
- deliveries:[{schoolId:school,programId:program,membershipPlanId:null,agreementVersionId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
+ deliveries:[{schoolId:school,programId:program,membershipPlanId:null,agreementVersionId:null,curriculumId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
 
 test('commands are closed shapes: PROGRAM or MEMBERSHIP_PLAN, two modes, ALL or a list of locations; program limits apply',()=>{
  const create={operation:'CREATE',kind:'PROGRAM',mode:'LOCKED',sendToNewLocations:false,content,schoolIds:'ALL'};
@@ -77,7 +77,7 @@ const planInput={planCode:'KIDS-UNLIMITED',displayName:'Kids Unlimited',descript
  classesPerWeek:2,features:['Uniform'],paymentOptions:[option('Monthly',15900),option('Paid in full',159000,'PAID_IN_FULL',{termMonths:12})]};
 const stored={...planInput,paymentOptions:[{optionNo:1,label:'Monthly',priceMinor:15900,billingFrequency:'MONTHLY',payments:null,termMonths:null,downPaymentMinor:null,checkoutEnabled:true},
  {optionNo:2,label:'Paid in full',priceMinor:159000,billingFrequency:'PAID_IN_FULL',payments:null,termMonths:12,downPaymentMinor:null,checkoutEnabled:true}]};
-const planRow={...itemRow,kind:'MEMBERSHIP_PLAN',name:'Kids Unlimited',content:stored,deliveries:[{schoolId:school,programId:null,membershipPlanId:planId,agreementVersionId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
+const planRow={...itemRow,kind:'MEMBERSHIP_PLAN',name:'Kids Unlimited',content:stored,deliveries:[{schoolId:school,programId:null,membershipPlanId:planId,agreementVersionId:null,curriculumId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
 
 test('0747 membership plan items: the School CRM plan rules apply, with a group program item instead of a program',()=>{
  const create={operation:'CREATE',kind:'MEMBERSHIP_PLAN',mode:'STARTING_POINT',sendToNewLocations:true,content:planInput,schoolIds:'ALL'};
@@ -117,7 +117,7 @@ test('0747 School CRM plan routes use the plan permission and one definer call e
 const versionId=randomUUID();
 const agreement={texts:{en:{title:'Membership agreement',body:'Line one.\nLine two.'},es:{title:'Acuerdo',body:'Texto.'}}};
 const agreementRow={...itemRow,kind:'MEMBERSHIP_AGREEMENT',mode:'LOCKED',name:'Membership agreement',content:agreement,
- deliveries:[{schoolId:school,programId:null,membershipPlanId:null,agreementVersionId:versionId,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
+ deliveries:[{schoolId:school,programId:null,membershipPlanId:null,agreementVersionId:versionId,curriculumId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
 
 test('0748 agreement items: English required, the 0463 title and body limits, Korean and Spanish optional',()=>{
  const create={operation:'CREATE',kind:'MEMBERSHIP_AGREEMENT',mode:'LOCKED',sendToNewLocations:true,content:agreement,schoolIds:'ALL'};
@@ -158,4 +158,57 @@ test('0748 School CRM agreement routes use the agreement permission, their own c
   assert.throws(()=>g.canActivate(ctx({headers:{origin:'https://hon.example','content-type':'application/json','x-hon-human-command':c.ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND}})));
  }finally{process.env=saved;}
  assert.ok(SchoolOrganizationAgreementController);
+});
+
+const curriculum=randomUUID(),k1=randomUUID(),k2=randomUUID();
+const chart={name:'Kids Karate',ranks:[{key:k1,name:'White',color:null,classes:0,days:0},{key:k2,name:'Yellow',color:'#FFD700',classes:20,days:30}]};
+const chartRow={...itemRow,kind:'RANK_CHART',mode:'LOCKED',name:'Kids Karate',content:chart,
+ deliveries:[{schoolId:school,programId:null,membershipPlanId:null,agreementVersionId:null,curriculumId:curriculum,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
+
+test('0749 belt chart items: the 0622 rank setup limits, stable belt keys, unique belt names and keys',()=>{
+ const create={operation:'CREATE',kind:'RANK_CHART',mode:'LOCKED',sendToNewLocations:true,content:chart,schoolIds:'ALL'};
+ assert.deepEqual(c.validateOrganizationCrmCommand(create).content,chart);
+ assert.equal(c.validateOrganizationCrmCommand({...create,content:{...chart,ranks:[{...chart.ranks[0],color:'#ffd700'}]}}).content.ranks[0].color,'#FFD700');
+ assert.deepEqual(c.validateOrganizationCrmCommand({operation:'UPDATE',itemId:item,expectedRevision:1,content:chart}).content,chart);
+ const belt=chart.ranks[0];
+ for(const bad of [{...chart,name:''},{...chart,name:'a'.repeat(121)},{...chart,name:'<b>'},{...chart,ranks:[]},{...chart,extra:1},
+   {...chart,ranks:Array.from({length:61},(_,i)=>({...belt,key:randomUUID(),name:'B'+i}))},{...chart,ranks:[belt,{...chart.ranks[1],name:'WHITE'}]},
+   {...chart,ranks:[belt,{...chart.ranks[1],key:k1}]},{...chart,ranks:[{...belt,color:'red'}]},{...chart,ranks:[{...belt,classes:2001}]},
+   {...chart,ranks:[{...belt,days:3651}]},{...chart,ranks:[{...belt,days:1.5}]},{...chart,ranks:[{...belt,key:'x'}]},{...chart,ranks:[{...belt,extra:1}]}])
+  assert.throws(()=>c.validateOrganizationCrmCommand({...create,content:bad}),undefined,JSON.stringify(bad).slice(0,80));
+ const home={organizationId:org,organizationName:'Demo Group',locations:[],items:[itemRow,chartRow]};
+ const read=c.verifyOrganizationCrm(home,org);
+ assert.equal(read.items[1].kind,'RANK_CHART');assert.equal(read.items[1].deliveries[0].curriculumId,curriculum);
+ assert.throws(()=>c.verifyOrganizationCrm({...home,items:[{...chartRow,deliveries:[{...chartRow.deliveries[0],programId:program}]}]},org));
+ assert.equal(c.verifyOrganizationCrmCommandResult({operation:'CREATE',item:chartRow,locations:[{schoolId:school,result:'SKIPPED',reason:'RANK_IN_USE'},{schoolId:school,result:'CREATED',curriculumId:curriculum}],replayed:false},'CREATE').locations[1].curriculumId,curriculum);
+ const r=c.verifySchoolOrganizationRankCharts({rankCharts:[{curriculumId:curriculum,itemId:item,mode:'STARTING_POINT',deliveredVersion:1,latestVersion:2,localChanged:true,newerVersion:true}]});
+ assert.equal(r.rankCharts[0].newerVersion,true);
+ assert.throws(()=>c.verifySchoolOrganizationRankCharts({rankCharts:[{curriculumId:curriculum}]}));
+});
+
+test('0749 School CRM belt chart routes use curriculum.manage, their own command marker and one definer call each; Locked rank setup edits say ORGANIZATION_LOCKED',async()=>{
+ const scope={organizationId:org,schoolId:school,principalId:randomUUID()};
+ const db={resolveAuthorizedScope:async(subject,s,perm)=>{assert.equal(perm,'curriculum.manage');return scope;}};
+ const context=await organizationCrmContext(db,'subj',org,school,randomUUID(),'curriculum.manage');
+ const sql=[];const client={query:async(text,args)=>{sql.push([text,args]);
+  if(/read_school_organization_rank_charts/.test(text))return {rows:[{data:{rankCharts:[]}}]};
+  if(/take_organization_rank_chart_update/.test(text))return {rows:[{data:{schoolId:school,result:'UPDATED',curriculumId:curriculum}}]};return {rows:[]};}};
+ const service=new OrganizationCrmService({withTenantTransaction:async(ctx,work)=>work(client),withTenantReadOnlyTransaction:async(ctx,work)=>work(client)});
+ assert.deepEqual(await service.schoolRankCharts(context),{rankCharts:[]});
+ assert.equal((await service.takeRankChartUpdate(context,curriculum)).curriculumId,curriculum);
+ const call=sql.find(([t])=>/take_organization_rank_chart_update/.test(t));assert.deepEqual(call[1].slice(0,2),['subj',curriculum]);
+ const code=(message,sql)=>{try{translateOrganizationCrmError(Object.assign(new Error(message),{code:sql}));}catch(e){return [e.status,e.response.code];}};
+ assert.deepEqual(code('ORGANIZATION_CRM_RANK_IN_USE','55000'),[409,'ORGANIZATION_CRM_RANK_IN_USE']);
+ assert.deepEqual(code('ORGANIZATION_CRM_RANK_CHART_UNAVAILABLE','22023'),[409,'ORGANIZATION_CRM_RANK_CHART_UNAVAILABLE']);
+ const {rankSetupDatabaseError}=require('../dist/curriculum/rank-setup.service.js');
+ const rs=(message,sql)=>{try{rankSetupDatabaseError(Object.assign(new Error(message),{code:sql}));}catch(e){return [e.status,e.response.code];}};
+ assert.deepEqual(rs('ORGANIZATION_LOCKED','42501'),[409,'ORGANIZATION_LOCKED']);
+ assert.deepEqual(rs('CURRICULUM_FORBIDDEN','42501'),[403,'RANK_SETUP_FORBIDDEN']);
+ const saved={...process.env};process.env.HON_WEB_ORIGIN='https://hon.example';
+ try{
+  const g=new OrganizationRankChartTakeUpdateHumanUiGuard();
+  const ctx=h=>({switchToHttp:()=>({getRequest:()=>({method:'POST',...h})})});
+  assert.throws(()=>g.canActivate(ctx({headers:{origin:'https://hon.example','content-type':'application/json','x-hon-human-command':c.ORGANIZATION_AGREEMENT_TAKE_UPDATE_COMMAND}})));
+ }finally{process.env=saved;}
+ assert.ok(SchoolOrganizationRankChartsController);
 });
