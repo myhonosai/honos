@@ -415,3 +415,4 @@ html.still .ticker .track{display:flex;flex-wrap:wrap;gap:12px 32px;padding:12px
 html.still .ticker .item[aria-hidden="true"]{display:none}
 /* Pre-launch (scripts/signup.mjs): the pricing cards say when sign-up opens instead of linking to the closed sign-up page. */
 .plan .soon-note{display:block;text-align:center;border:1px dashed currentColor;border-radius:999px;font-weight:500}
+.cmp tr.grp th{position:sticky;left:0;text-align:left;font-family:var(--mono);font-size:11px;font-weight:400;color:var(--ink);font-size:12px;padding:22px 10px 8px;background:transparent;border-bottom:1px solid var(--ink)}

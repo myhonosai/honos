@@ -33,28 +33,38 @@ const SOURCES = {
 // feature is listed and HON is ✓ on every row (owner decision card, 2026-12-05).
 // y = included in the plan shown, a = extra cost (add-on, usage charge or price not published), n = not listed.
 const PRODUCTS = ['HON OS', 'HighLevel', 'Spark Membership', 'Gymdesk', 'MyStudio'];
-const MATRIX = {
-  'Belt testing and promotions': ['y', 'n', 'y', 'y', 'y'],
-  'Curriculum library': ['y', 'y', 'y', 'n', 'n'],
-  'Lead pipeline': ['y', 'y', 'y', 'y', 'y'],
-  'Trial class booking': ['y', 'y', 'y', 'y', 'y'],
-  'Memberships and recurring billing': ['y', 'y', 'y', 'y', 'y'],
-  'Class schedule and attendance': ['y', 'n', 'y', 'y', 'y'],
-  'Check-in kiosk': ['y', 'n', 'y', 'y', 'y'],
-  'Parent and family portal': ['y', 'y', 'y', 'y', 'y'],
-  'AI assistant': ['y', 'a', 'y', 'n', 'a'],
-  'Texting': ['y', 'a', 'y', 'a', 'a'],
-  'Email marketing': ['y', 'a', 'y', 'y', 'y'],
-  'Social media posting': ['y', 'y', 'n', 'n', 'n'],
-  'Facebook and Google ads': ['y', 'y', 'n', 'n', 'n'],
-  'AI agent that plans and runs your ads': ['y', 'n', 'n', 'n', 'n'],
-  'Website builder': ['y', 'y', 'y', 'y', 'y'],
-  'Google review requests': ['y', 'y', 'n', 'y', 'n'],
-  'AI design studio with monthly credits': ['y', 'a', 'n', 'n', 'n'],
-  'Online payments from families': ['y', 'y', 'y', 'y', 'y'],
-  'Mobile app for members': ['y', 'a', 'y', 'a', 'y'],
-  'English, Korean and Spanish': ['y', 'n', 'n', 'n', 'n'],
+// Grouped under four headings (owner, 2026-12-05).
+const GROUPS = {
+  'School management': {
+    'Belt testing and promotions': ['y', 'n', 'y', 'y', 'y'],
+    'Curriculum library': ['y', 'y', 'y', 'n', 'n'],
+    'Memberships and recurring billing': ['y', 'y', 'y', 'y', 'y'],
+    'Class schedule and attendance': ['y', 'n', 'y', 'y', 'y'],
+    'Check-in kiosk': ['y', 'n', 'y', 'y', 'y'],
+    'Online payments from families': ['y', 'y', 'y', 'y', 'y'],
+  },
+  'Marketing and growth': {
+    'Lead pipeline': ['y', 'y', 'y', 'y', 'y'],
+    'Trial class booking': ['y', 'y', 'y', 'y', 'y'],
+    'Texting': ['y', 'a', 'y', 'a', 'a'],
+    'Email marketing': ['y', 'a', 'y', 'y', 'y'],
+    'Social media posting': ['y', 'y', 'n', 'n', 'n'],
+    'Facebook and Google ads': ['y', 'y', 'n', 'n', 'n'],
+    'Google review requests': ['y', 'y', 'n', 'y', 'n'],
+    'Website builder': ['y', 'y', 'y', 'y', 'y'],
+  },
+  'AI and content creation': {
+    'AI assistant': ['y', 'a', 'y', 'n', 'a'],
+    'AI agent that plans and runs your ads': ['y', 'n', 'n', 'n', 'n'],
+    'AI design studio with monthly credits': ['y', 'a', 'n', 'n', 'n'],
+  },
+  'Apps and access': {
+    'Parent and family portal': ['y', 'y', 'y', 'y', 'y'],
+    'Mobile app for members': ['y', 'a', 'y', 'a', 'y'],
+    'English, Korean and Spanish': ['y', 'n', 'n', 'n', 'n'],
+  },
 };
+const MATRIX = Object.assign({}, ...Object.values(GROUPS));
 const MARK = { y: ['✓', 'Included'], a: ['+', 'Extra cost'], n: ['–', 'Not listed'] };
 
 function bar(key) {
@@ -121,6 +131,8 @@ test('feature chart: features on the left, a checkmark-style mark for each produ
       assert.equal(inner, `<i aria-hidden="true">${MARK[v][0]}</i><span class="sr">${MARK[v][1]}</span>`, `${plain(r[1])} ${v} mark has a screen-reader label`);
     }
   }
+  const order = [...table.matchAll(/<tr class="grp"><th scope="colgroup" colspan="6">([^<]+)<\/th><\/tr>|<th scope="row">([^<]+)<\/th>/g)].map((m) => m[1] ? `# ${m[1]}` : m[2]);
+  assert.deepEqual(order, Object.entries(GROUPS).flatMap(([g, rows]) => [`# ${g}`, ...Object.keys(rows)]), 'rows sit under their headings');
   assert.match(section, /<div class="cmp-scroll" role="region" aria-label="[^"]+" tabindex="0">/);
   const legend = plain(section.match(/<ul class="cmp-key"[\s\S]*?<\/ul>/)?.[0] ?? '');
   for (const v of ['y', 'a', 'n']) assert.ok(legend.includes(MARK[v][1]), `legend explains ${MARK[v][1]}`);
