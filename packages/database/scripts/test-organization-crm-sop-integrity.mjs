@@ -160,6 +160,16 @@ try{
  assert.equal((await sops(cal,org,west,own.sop.sopId)).sop.version,3);
  pr=(await progress(g1,org,down)).sops.find(x=>x.itemId===gi.item.itemId);
  assert.equal(pr.locations.find(l=>l.schoolId===west).acknowledgedCount,0,'a group update asks everyone again');
+ // A group rename onto a title another ACTIVE SOP already has at one location skips that location only (the version waits).
+ await sopCmd(g1,org,west,{operation:'CREATE',title:'Mat rules',category:'Mat',body:'West own mat rules.'});
+ const rn=await item(g1,org,down,{operation:'UPDATE',itemId:gi.item.itemId,expectedRevision:gu.item.revision,content:{title:'MAT RULES',category:'Mat',body:'Bow in. Check the mats. No jewelry.'}});
+ const rnBy=Object.fromEntries(rn.locations.map(l=>[l.schoolId,l]));
+ assert.equal(rnBy[down].result,'UPDATED');assert.equal(rnBy[west].result,'SKIPPED');assert.equal(rnBy[west].reason,'SOP_TITLE_EXISTS');
+ assert.equal((await sops(cal,org,west,own.sop.sopId)).sop.title,'Safety rules');
+ assert.equal(rn.item.deliveries.find(d=>d.schoolId===west).state,'NEWER_VERSION_WAITING');
+ const back=await item(g1,org,down,{operation:'UPDATE',itemId:gi.item.itemId,expectedRevision:rn.item.revision,content:{title:'Safety rules',category:'Mat',body:'Bow in. Check the mats. No jewelry.'}});
+ assert.deepEqual(back.locations.map(l=>l.result).sort(),['UPDATED','UPDATED']);
+ assert.equal((await sops(cal,org,west,own.sop.sopId)).sop.version,3,'same text as the location already has: no new version');
  pass('a group owner writes a SOP once (always LOCKED) and sends it: created where missing, linked to a location SOP of the same title; School CRM cannot change or archive it; the group sees each location\'s current version, counts and who has not acknowledged; a group update is a new version everywhere; single-location owners and staff cannot use the group read');
 
  // ---------- new location, stop, isolation ----------

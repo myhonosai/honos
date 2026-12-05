@@ -325,6 +325,10 @@ BEGIN
     IF d.status<>'ACTIVE' THEN RETURN jsonb_build_object('schoolId',p_school,'result','SKIPPED','reason','DETACHED'); END IF;
     IF d.delivered_version=i.content_version THEN RETURN jsonb_build_object('schoolId',p_school,'result','CURRENT','sopId',d.sop_id); END IF;
     PERFORM 1 FROM hon.school_sops WHERE id=d.sop_id FOR UPDATE;
+    -- A group rename onto another ACTIVE SOP's title at this location skips here (the version waits) instead of failing everywhere.
+    IF EXISTS(SELECT 1 FROM hon.school_sops x WHERE x.organization_id=i.organization_id AND x.school_id=p_school AND x.status='ACTIVE'
+      AND lower(x.title)=lower(c->>'title') AND x.id<>d.sop_id) THEN
+      RETURN jsonb_build_object('schoolId',p_school,'result','SKIPPED','reason','SOP_TITLE_EXISTS'); END IF;
     IF hon.school_sop_current(d.sop_id)<>c THEN PERFORM hon.school_sop_write(d.sop_id,i.organization_id,p_school,c,p_actor,i.content_version); END IF;
     UPDATE hon.organization_crm_deliveries SET delivered_version=i.content_version, updated_at=now() WHERE id=d.id;
     v_sop:=d.sop_id; v_result:='UPDATED';

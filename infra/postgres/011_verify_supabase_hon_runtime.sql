@@ -8808,7 +8808,7 @@ DO $$ DECLARE f record; tb text; BEGIN
     ('hon.school_sop_staff(uuid,uuid)','34e40d51b13facbe944352b091d0446b','v',true,false),
     ('hon.school_sop_can_manage(uuid)','918edf03fed009836be855ed74203bc5','s',true,false),
     ('hon.school_sop_json(uuid,uuid,uuid[],boolean)','5debd3f14a8ae3f116a9b28e61963b27','s',true,false),
-    ('hon.organization_crm_deliver_sop(uuid,uuid,uuid,uuid,uuid,boolean)','9b3f8753031eb173a648d7ae0a308f91','v',true,false),
+    ('hon.organization_crm_deliver_sop(uuid,uuid,uuid,uuid,uuid,boolean)','68506d1957898a3dab0037d14cd58ac4','v',true,false),
     ('hon.read_school_sops(text,uuid)','cdfca57a3889a529b16b3dcc6af06e17','v',true,true),
     ('hon.manage_school_sop(text,jsonb,uuid,uuid,uuid)','3288e8cffb2b8ebeafa4c651c35b85c4','v',true,true),
     ('hon.acknowledge_school_sop(text,uuid,integer,uuid,uuid)','d538bbf2e829b91d83c19eb67c44b8a8','v',true,true),
