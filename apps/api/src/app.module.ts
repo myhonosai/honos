@@ -63,6 +63,9 @@ import { EIAN_SPEECH_RUNTIME, OpenRouterEianSpeechRuntime } from './eian/eian-sp
 import { AgentSpeechController, AgentSpeechReadHumanUiGuard, AgentSpeechSpeakHumanUiGuard } from './agent-speech/agent-speech.controller.js';
 import { AgentSpeechService, AGENT_SPEECH_COST_DELAYS, DEFAULT_AGENT_SPEECH_COST_DELAYS_MS } from './agent-speech/agent-speech.service.js';
 import { AGENT_SPEECH_RUNTIME, OpenRouterAgentSpeechRuntime } from './agent-speech/agent-speech-runtime.js';
+import { AgentLiveController, AgentLiveEndHumanUiGuard, AgentLiveReadHumanUiGuard, AgentLiveRenewHumanUiGuard, AgentLiveStartHumanUiGuard } from './agent-live/agent-live.controller.js';
+import { AgentLiveService } from './agent-live/agent-live.service.js';
+import { AGENT_LIVE_RUNTIME, GeminiLiveTokenRuntime } from './agent-live/agent-live-runtime.js';
 import { EianService } from './eian/eian.service.js';
 import { ParentInvoicePayCancelGuard, ParentInvoicePayConfirmGuard, ParentInvoicePayController, ParentInvoicePayStartGuard } from './parent-pay/parent-invoice-pay.controller.js';
 import { ParentInvoicePayService } from './parent-pay/parent-invoice-pay.service.js';
@@ -774,6 +777,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     ClaireKpiController,
     MayaRenewalController,
     AgentSpeechController,
+    AgentLiveController,
     ChadLeadPlanController,
     MayaCheckInController,
     PublishedSchoolWebsiteController,
@@ -876,6 +880,8 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     // 0652: staff agent natural voices. Off until the key, the paid-call flag and HON_AGENT_NATURAL_VOICE_APPROVED are all set.
     { provide: AGENT_SPEECH_RUNTIME, useFactory: () => new OpenRouterAgentSpeechRuntime() }, { provide: AGENT_SPEECH_COST_DELAYS, useValue: DEFAULT_AGENT_SPEECH_COST_DELAYS_MS },
     AgentSpeechService, AgentSpeechReadHumanUiGuard, AgentSpeechSpeakHumanUiGuard,
+    { provide: AGENT_LIVE_RUNTIME, useFactory: () => new GeminiLiveTokenRuntime() },
+    AgentLiveService, AgentLiveReadHumanUiGuard, AgentLiveStartHumanUiGuard, AgentLiveRenewHumanUiGuard, AgentLiveEndHumanUiGuard,
     ParentInvoicePayService, ParentInvoicePayStartGuard, ParentInvoicePayConfirmGuard, ParentInvoicePayCancelGuard,
     // Real creative providers (Higgsfield, HeyGen) can run only when HON's private result storage (C3) is switched on and
     // configured; each provider then also needs its own key(s) and switch. Moderation and human approval (C4) are in place.
