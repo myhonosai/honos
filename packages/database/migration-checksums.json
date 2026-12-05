@@ -483,6 +483,7 @@
     "0742_agent_live_voice.sql": "51f7f336b143dc3ac2333133efca07468620b4716c9578438c5ab13ff0881866",
     "0743_school_number_transfers.sql": "c1abc9e0516d631f4ef3ab2f3bffa663cdb0845b4df06714ba16aefd0c92c977",
     "0744_hq_trial_emails.sql": "30cfb507d0c4adfb5d677772c9add4d73bb424a5a65916dd1c11e3f640f0d342",
-    "0745_hq_group_owner.sql": "d525a438c235465df2fb704748cef5f9dfa0e05ed4f5443a0e5c2056e1feabe3"
+    "0745_hq_group_owner.sql": "d525a438c235465df2fb704748cef5f9dfa0e05ed4f5443a0e5c2056e1feabe3",
+    "0746_organization_crm_programs.sql": "3fc73f7124187c125de83bf168c3f9c8fde433ba710d8ead67c368d5ffd0e738"
   }
 }
