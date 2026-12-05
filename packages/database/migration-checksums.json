@@ -486,6 +486,6 @@
     "0745_hq_group_owner.sql": "d525a438c235465df2fb704748cef5f9dfa0e05ed4f5443a0e5c2056e1feabe3",
     "0746_organization_crm_programs.sql": "3fc73f7124187c125de83bf168c3f9c8fde433ba710d8ead67c368d5ffd0e738",
     "0747_organization_crm_membership_plans.sql": "a5315e8c222da6e76954789fcc0680defb30e7eed3d7da8b46d74d733c605520",
-    "0748_organization_crm_membership_agreement.sql": "b390feef8b8118d505348a5c7078d4a6544edf4c777a4c6aecbc72ae5c9c860b"
+    "0748_organization_crm_membership_agreement.sql": "efb12f09ed9b1d63890141881adddfa159459b353ef58f0fca0303654f84c2a3"
   }
 }

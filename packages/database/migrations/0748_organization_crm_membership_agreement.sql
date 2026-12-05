@@ -15,6 +15,11 @@ END $$;
 
 ALTER TABLE hon.organization_crm_items DROP CONSTRAINT organization_crm_items_kind_check;
 ALTER TABLE hon.organization_crm_items ADD CONSTRAINT organization_crm_items_kind_check CHECK (kind IN ('PROGRAM','MEMBERSHIP_PLAN','MEMBERSHIP_AGREEMENT'));
+-- An agreement may hold three texts of up to 50000 characters each, so content versions may be larger than the 0746 cap of 8000
+-- bytes (program and plan content stay far below it through their own checks).
+ALTER TABLE hon.organization_crm_item_versions DROP CONSTRAINT organization_crm_item_versions_content_check;
+ALTER TABLE hon.organization_crm_item_versions ADD CONSTRAINT organization_crm_item_versions_content_check
+  CHECK (jsonb_typeof(content)='object' AND octet_length(content::text)<=700000);
 
 -- An agreement delivery points at the newest agreement version the organization put (or found identical) at that location.
 ALTER TABLE hon.organization_crm_deliveries ADD COLUMN agreement_version_id uuid;
@@ -117,6 +122,9 @@ $$;
 -- Publish content c as the location's next agreement version (private), with its texts in this same transaction (the 0463 texts
 -- guard admits a text only in its version's transaction), and set the location's drafts to the same text. Returns the version id,
 -- or NULL at the 0463 limit of 999999 versions. Caller holds the 'membership-agreement:<school>' lock.
+-- Never call this inside an EXCEPTION block: a subtransaction would give the version another xid than its texts and the 0463
+-- texts guard would refuse them. Drafts of languages the group did not send stay as they are (0463 drafts cannot be deleted); the
+-- School CRM page shows a LOCKED agreement read-only, so they are never published over it.
 CREATE FUNCTION hon.organization_crm_publish_agreement(p_school uuid, c jsonb, p_actor uuid, p_item_version integer, p_request uuid, p_correlation uuid)
 RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
@@ -344,6 +352,7 @@ CREATE TRIGGER organization_crm_agreement BEFORE INSERT ON hon.membership_agreem
   EXECUTE FUNCTION hon.guard_organization_crm_agreement();
 
 -- A new location gets every active item marked "send to new locations": programs, then plans (they name their program), then the rest.
+-- Deliveries run without EXCEPTION blocks around them (see organization_crm_publish_agreement).
 CREATE OR REPLACE FUNCTION hon.organization_crm_new_location() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 DECLARE i record; req uuid:=gen_random_uuid();
