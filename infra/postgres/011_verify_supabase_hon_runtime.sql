@@ -8440,7 +8440,7 @@ DO $$ BEGIN
   IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner
       WHERE p.oid='hon.add_school_location_from_hq_human(text,uuid,uuid,jsonb,text,uuid,uuid)'::regprocedure AND p.prosecdef AND p.provolatile='v'
         AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)
-        AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')='7a182fe33f5920f66543b59c6982ee8ed4adbf8e4d84e4c3dbf2b33f0431ddff'
+        AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')='b5864ee87a4997d99f73b68647cac3c66c508a7075bac04fb0cbbe82c25c9e6c'
         AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
         AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee<>p.proowner
           AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE')))

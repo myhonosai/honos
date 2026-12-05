@@ -78,3 +78,10 @@ test('rate-limited account command reaches no SQL, returns bounded Retry-After, 
  assert.equal(calls,30);assert.equal(headers['Retry-After'],'60');now=60000;
  await service.command(req,'invite',body,key);assert.equal(calls,31);assert(keys.every(k=>k===key));
 });
+test('0745 group owner: optional scope GROUP passes to the database; without it the input is exactly as before',async()=>{
+ const input={schoolId:ids.schoolId,email:'owner@example.invalid',ttlHours:24,token:t};
+ assert.deepEqual(c.validateOwnerInvitationInput({...input,scope:'GROUP'}),{...input,scope:'GROUP'});
+ assert.equal('scope' in c.validateOwnerInvitationInput(input),false);
+ for(const scope of ['SCHOOL','group','ORGANIZATION',1,null,undefined])assert.throws(()=>c.validateOwnerInvitationInput({...input,scope}),String(scope));
+ assert.throws(()=>c.validateOwnerInvitationInput({...input,scope:'GROUP',role:'OWNER'}));
+});

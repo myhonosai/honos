@@ -7,12 +7,16 @@ export function accountClosed(v: unknown, keys: readonly string[]): Record<strin
   return v as Record<string,unknown>;
 }
 function token(v: unknown): string { if (typeof v !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(v)) throw new Error('ACCOUNT_INPUT_INVALID'); return v; }
-export interface OwnerInvitationInput { schoolId: string; email: string; ttlHours: number; token: string }
+export interface OwnerInvitationInput { schoolId: string; email: string; ttlHours: number; token: string; scope?: 'GROUP' }
+/** 0745: optional scope GROUP makes the owner of every location in the school's organization (and locations added later). */
 export function validateOwnerInvitationInput(v: unknown): OwnerInvitationInput {
-  const o = accountClosed(v,['schoolId','email','ttlHours','token']);
+  const group = !!v && typeof v === 'object' && !Array.isArray(v) && Object.hasOwn(v,'scope');
+  const o = accountClosed(v,group?['schoolId','email','ttlHours','token','scope']:['schoolId','email','ttlHours','token']);
+  if (group && o.scope !== 'GROUP') throw new Error('ACCOUNT_INPUT_INVALID');
   if (typeof o.email !== 'string' || o.email !== o.email.toLowerCase().trim() || o.email.length>254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(o.email)
     || !Number.isInteger(o.ttlHours) || (o.ttlHours as number)<1 || (o.ttlHours as number)>168) throw new Error('ACCOUNT_INPUT_INVALID');
-  return Object.freeze({schoolId:accountUuid(o.schoolId),email:o.email,ttlHours:o.ttlHours as number,token:token(o.token)});
+  const base={schoolId:accountUuid(o.schoolId),email:o.email,ttlHours:o.ttlHours as number,token:token(o.token)};
+  return Object.freeze(group?{...base,scope:'GROUP' as const}:base);
 }
 export function validateOwnerInvitationAcceptance(v: unknown) {
   const o=accountClosed(v,['invitationId','token','confirmation']);
