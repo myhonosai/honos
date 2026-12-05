@@ -601,6 +601,10 @@
       "title": "HON | School reports"
     },
     {
+      "path": "/staff/organization",
+      "title": "HON | Organization CRM"
+    },
+    {
       "path": "/staff/teaching-studio",
       "title": "HON | Human Teaching Studio"
     },

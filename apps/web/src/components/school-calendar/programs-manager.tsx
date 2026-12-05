@@ -1,6 +1,6 @@
 'use client';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { CalendarSettings, ManagedProgram, UpdateProgramInput } from '@hon/contracts';
+import type { CalendarSettings, ManagedProgram, SchoolOrganizationProgram, UpdateProgramInput } from '@hon/contracts';
 import { onShellPrivacyEvent } from '../school-shell/privacy';
 import { HON_SCHOOL_CONTEXT_CHANGED_EVENT, HON_SESSION_INVALIDATED_EVENT } from '../session-invalidation';
 import type { CardScope } from './cards-http';
@@ -63,6 +63,9 @@ export type ProgramsViewProps = Readonly<{
   onRestore?: ((p: ManagedProgram) => Promise<boolean>) | undefined;
   /** The active programs in their new order. */
   onMove?: ((order: readonly ManagedProgram[]) => Promise<boolean>) | undefined;
+  /** 0746: programs that came from the organization, by program id. Locked ones cannot be edited or archived here. */
+  organization?: ReadonlyMap<string, SchoolOrganizationProgram> | undefined;
+  onTakeUpdate?: ((p: ManagedProgram) => Promise<boolean>) | undefined;
   /** Tests open a form or the archive question without clicking. */
   initialDraft?: ProgramDraft | null; initialArchiving?: ManagedProgram | null; initialAdding?: boolean;
 }>;
@@ -112,8 +115,11 @@ export function ProgramsView(p: ProgramsViewProps): React.ReactElement {
     const ages = agesText(t, yearsOrNull(g.minimumAgeMonths), yearsOrNull(g.maximumAgeMonths));
     const calendars = shared(g.programId).map((c) => `${c.name}: ${t('upcoming', { n: c.upcomingCount ?? 0 })}`).join(' · ');
     const isArchived = g.status === 'ARCHIVED';
-    return <li key={g.programId} className={styles.settingsRow} data-testid="program" data-archived={isArchived ? 'true' : undefined}>
+    const org = p.organization?.get(g.programId), locked = org?.mode === 'LOCKED';
+    return <li key={g.programId} className={styles.settingsRow} data-testid="program" data-archived={isArchived ? 'true' : undefined} data-organization={org?.mode}>
       <div><strong>{g.name}</strong>{isArchived ? <span className={styles.meta}> · {t('progArchivedTag')}</span> : null}
+        {org ? <span className={styles.meta} data-testid="program-organization"> · {t(locked ? 'progOrgLocked' : 'progOrgStarting')}</span> : null}
+        {org?.newerVersion ? <p className={styles.meta} role="note">{t('progOrgNewer')}</p> : null}
         {g.description ? <p className={styles.meta}>{g.description}</p> : null}
         {[ages, isArchived ? '' : calendars].filter(Boolean).length ? <p className={styles.meta}>{[ages, isArchived ? '' : calendars].filter(Boolean).join(' · ')}</p> : null}</div>
       <div className={styles.actions}>
@@ -126,9 +132,13 @@ export function ProgramsView(p: ProgramsViewProps): React.ReactElement {
               <button type="button" className={styles.secondary} disabled={p.busy || draft !== null || index === active.length - 1} onClick={() => move(index, 1)}
                 aria-label={`${t('progMoveDown')}: ${g.name}`} title={t('progMoveDown')}>↓</button>
             </> : null}
-            <button type="button" className={styles.secondary} disabled={p.busy || draft !== null} onClick={() => { setDraft(programDraftOf(g)); setInvalid(false); setAdding(false); }}
-              aria-label={`${t('progEdit')}: ${g.name}`}>{t('progEdit')}</button>
-            <button type="button" className={styles.secondary} disabled={p.busy} onClick={() => setArchiving(g)} aria-label={`${t('progArchive')}: ${g.name}`}>{t('progArchive')}</button>
+            {org?.newerVersion ? <button type="button" className={styles.primary} disabled={p.busy || draft !== null} onClick={() => void p.onTakeUpdate?.(g)}
+              aria-label={`${t('progOrgTake')}: ${g.name}`}>{t('progOrgTake')}</button> : null}
+            {locked ? null : <>
+              <button type="button" className={styles.secondary} disabled={p.busy || draft !== null} onClick={() => { setDraft(programDraftOf(g)); setInvalid(false); setAdding(false); }}
+                aria-label={`${t('progEdit')}: ${g.name}`}>{t('progEdit')}</button>
+              <button type="button" className={styles.secondary} disabled={p.busy} onClick={() => setArchiving(g)} aria-label={`${t('progArchive')}: ${g.name}`}>{t('progArchive')}</button>
+            </>}
           </>}
       </div>
     </li>;
@@ -164,6 +174,7 @@ export function ProgramsManager({ language, scope, settings, onChanged, api = pr
 }): React.ReactElement {
   const t: T = (key, vars) => settingsText(language, key, vars);
   const [read, setRead] = useState<ProgramsRead>({ state: 'LOADING' });
+  const [organization, setOrganization] = useState<ReadonlyMap<string, SchoolOrganizationProgram>>(new Map());
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
@@ -176,6 +187,9 @@ export function ProgramsManager({ language, scope, settings, onChanged, api = pr
     const owned = () => mounted.current && shown === privacy.current && !abort.signal.aborted;
     api.list(scope, signalFor(abort), owned).then((list) => { if (owned()) setRead({ state: 'READY', programs: list.programs }); },
       (error) => { if (owned()) setRead({ state: error instanceof ProgramError && error.kind === 'DENIED' ? 'DENIED' : 'UNAVAILABLE' }); });
+    // Which programs came from the organization; without an answer every program shows as the school's own (the server still refuses Locked edits).
+    api.organization?.(scope, signalFor(abort), owned).then((o) => { if (owned()) setOrganization(new Map(o.programs.map((x) => [x.programId, x]))); },
+      () => { if (owned()) setOrganization(new Map()); });
     return () => abort.abort();
   }, [scope.organizationId, scope.schoolId, refresh, api]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -205,6 +219,9 @@ export function ProgramsManager({ language, scope, settings, onChanged, api = pr
       onArchive={(g) => run((key, signal, owned) => api.archive(scope, g.programId, g.version, key, signal, owned), (r) => t('progArchived', { name: r.name }))}
       onRestore={(g) => run((key, signal, owned) => api.restore(scope, g.programId, g.version, key, signal, owned), (r) => t('progRestored', { name: r.name }))}
       onMove={(order) => run((key, signal, owned) => api.reorder(scope, order.map((g) => ({ programId: g.programId, expectedVersion: g.version })), key, signal, owned),
-        () => t('progMoved'))}/>
+        () => t('progMoved'))}
+      organization={organization}
+      onTakeUpdate={(g) => run((key, signal, owned) => api.takeOrganizationUpdate ? api.takeOrganizationUpdate(scope, g.programId, key, signal, owned)
+        : Promise.reject(new ProgramError('UNKNOWN')), () => t('progOrgTaken', { name: g.name }))}/>
   </div>;
 }

@@ -1,5 +1,6 @@
 import {
-  PROGRAM_COMMANDS, validateProgramId, validateProgramVersionInput, validateReorderProgramsInput, validateUpdateProgramInput, verifyManagedProgram,
+  ORGANIZATION_PROGRAM_TAKE_UPDATE_COMMAND, PROGRAM_COMMANDS, validateProgramId, verifyOrganizationLocationResult, verifySchoolOrganizationPrograms,
+  type OrganizationLocationResult, type SchoolOrganizationPrograms, validateProgramVersionInput, validateReorderProgramsInput, validateUpdateProgramInput, verifyManagedProgram,
   verifyProgramList, type ManagedProgram, type ProgramList, type ReorderProgramsInput, type UpdateProgramInput,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
@@ -11,7 +12,7 @@ import type { CardScope, Owned } from './cards-http';
  * details, put the active ones in order, archive and restore it. Every command sends its own X-HON-Human-Command and Idempotency-Key; the server checks
  * program.manage, the version and every field again.
  */
-export type ProgramErrorKind = 'SESSION' | 'DENIED' | 'GONE' | 'CHANGED' | 'EXISTS' | 'INVALID' | 'RATE' | 'UNKNOWN';
+export type ProgramErrorKind = 'SESSION' | 'DENIED' | 'GONE' | 'CHANGED' | 'EXISTS' | 'ORG_LOCKED' | 'INVALID' | 'RATE' | 'UNKNOWN';
 export class ProgramError extends Error { constructor(readonly kind: ProgramErrorKind) { super(kind); } }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -23,12 +24,13 @@ function checked<T>(validate: () => T): T { try { return validate(); } catch { t
 
 /** What a refused answer means. Only these exact answers are definitive; anything else is UNKNOWN (same key may be resent). */
 export function programErrorKind(status: number, code: string | null): ProgramErrorKind {
+  if ((status === 409 || status === 403) && code === 'ORGANIZATION_LOCKED') return 'ORG_LOCKED';
   if (status === 403) return 'DENIED';
   if (status === 404) return 'GONE';
   if (status === 400) return 'INVALID';
   if (status === 429) return 'RATE';
   if (status === 409 && code === 'VERSION_CONFLICT') return 'CHANGED';
-  if (status === 409 && code === 'PROGRAM_NAME_EXISTS') return 'EXISTS';
+  if (status === 409 && (code === 'PROGRAM_NAME_EXISTS' || code === 'ORGANIZATION_CRM_PROGRAM_NAME_EXISTS')) return 'EXISTS';
   if (status === 409 && code === 'IDEMPOTENCY_KEY_REUSED') return 'INVALID';
   return 'UNKNOWN';
 }
@@ -70,6 +72,9 @@ export interface ProgramsApi {
   archive(scope: CardScope, programId: string, expectedVersion: number, key: string, signal: AbortSignal, owned: Owned): Promise<ManagedProgram>;
   restore(scope: CardScope, programId: string, expectedVersion: number, key: string, signal: AbortSignal, owned: Owned): Promise<ManagedProgram>;
   reorder(scope: CardScope, programs: ReorderProgramsInput['programs'], key: string, signal: AbortSignal, owned: Owned): Promise<ProgramList>;
+  /** 0746: programs here that came from the organization (Locked or Starting point). */
+  organization?(scope: CardScope, signal: AbortSignal, owned: Owned): Promise<SchoolOrganizationPrograms>;
+  takeOrganizationUpdate?(scope: CardScope, programId: string, key: string, signal: AbortSignal, owned: Owned): Promise<OrganizationLocationResult>;
 }
 
 const sameProgram = (programId: string) => (v: unknown) => { const p = verifyManagedProgram(v); if (p.programId !== programId) throw new Error('other'); return p; };
@@ -101,6 +106,14 @@ export const programsApi: ProgramsApi = {
     return Promise.resolve().then(() => {
       const body = checked(() => validateReorderProgramsInput({ programs }));
       return exchange(`${base(scope)}/reorder`, verifyProgramList, signal, owned, { name: PROGRAM_COMMANDS.reorder, body, key });
+    });
+  },
+  organization(scope, signal, owned) { return Promise.resolve().then(() => exchange(`${base(scope)}/organization`, verifySchoolOrganizationPrograms, signal, owned)); },
+  takeOrganizationUpdate(scope, programId, key, signal, owned) {
+    return Promise.resolve().then(() => {
+      const pid = checked(() => validateProgramId(programId));
+      return exchange(`${base(scope)}/${pid}/take-organization-update`, verifyOrganizationLocationResult, signal, owned,
+        { name: ORGANIZATION_PROGRAM_TAKE_UPDATE_COMMAND, body: {}, key });
     });
   },
 };

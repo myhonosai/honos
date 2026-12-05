@@ -1,0 +1,168 @@
+import React from 'react';
+import { readFileSync } from 'node:fs';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { CalendarSettings, ManagedProgram, OrganizationCrm, OrganizationCrmItem, SchoolOrganizationProgram } from '@hon/contracts';
+import { OrganizationCrmView, editProgramForm, newProgramForm, programContent, resultLines } from '../src/components/organization-crm/organization-crm';
+import { OrganizationCrmError, organizationCrmApi, organizationCrmErrorKind } from '../src/components/organization-crm/http';
+import { organizationCrmText } from '../src/components/organization-crm/copy';
+import { ProgramsView } from '../src/components/school-calendar/programs-manager';
+import { programErrorKind } from '../src/components/school-calendar/programs-http';
+import { settingsText } from '../src/components/school-calendar/settings-copy';
+import { SchoolSwitcherView } from '../src/components/school-switcher/switcher';
+import { SCHOOL_SHELL_NAV, schoolShellActiveRoute } from '../src/components/school-shell/catalog';
+import { id } from './account-status-fixtures';
+
+const org = id(1), down = id(2), west = id(3), north = id(4), itemId = id(50), programId = id(60), key = id(77);
+const scope = { organizationId: org, schoolId: down };
+const item = (over: Partial<OrganizationCrmItem> = {}): OrganizationCrmItem => ({
+  itemId, kind: 'PROGRAM', mode: 'LOCKED', status: 'ACTIVE', name: 'Little Dragons', contentVersion: 2, revision: 3, sendToNewLocations: true,
+  content: { name: 'Little Dragons', description: 'Ages 4 to 6', minimumAgeMonths: 48, maximumAgeMonths: 72 },
+  deliveries: [
+    { schoolId: down, programId, deliveredVersion: 2, localChanged: false, status: 'ACTIVE', state: 'CURRENT' },
+    { schoolId: west, programId: id(61), deliveredVersion: 1, localChanged: true, status: 'ACTIVE', state: 'CHANGED_LOCALLY' },
+  ], ...over });
+const crm = (items: OrganizationCrmItem[] = [item()]): OrganizationCrm => ({ organizationId: org, organizationName: 'Demo Martial Arts Group',
+  locations: [{ schoolId: down, name: 'Downtown', timezone: 'America/Los_Angeles' }, { schoolId: west, name: 'Westside', timezone: 'America/Los_Angeles' },
+    { schoolId: north, name: 'Northside', timezone: 'America/Los_Angeles' }], items });
+const t = (k: Parameters<typeof organizationCrmText>[1], v?: Record<string, string | number>) => organizationCrmText('en', k, v);
+const view = (over: Partial<React.ComponentProps<typeof OrganizationCrmView>> = {}) =>
+  renderToStaticMarkup(<OrganizationCrmView t={t} read={{ state: 'READY', crm: crm() }} busy={false} reportsHref="/staff/reports" {...over}/>);
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const signal = () => new AbortController().signal;
+
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+describe('Organization CRM page', () => {
+  it('lists every location, links to all-location reports, and shows each program with its mode and state per location', () => {
+    const html = view();
+    for (const name of ['Downtown', 'Westside', 'Northside', 'Demo Martial Arts Group', 'Little Dragons']) expect(html).toContain(name);
+    expect(html).toContain('href="/staff/reports"');
+    expect(html).toContain('data-mode="LOCKED"');
+    expect(html).toContain('data-state="CURRENT"'); expect(html).toContain('data-state="CHANGED_LOCALLY"'); expect(html).toContain('data-state="NOT_SENT"');
+    expect(html).toContain('aria-label="Edit: Little Dragons"'); expect(html).toContain(`aria-label="${t('stop')}: Little Dragons"`);
+    expect(html).toContain(`aria-label="${t('sendMore')}: Little Dragons"`);
+  });
+
+  it('a stopped program has no actions, and an empty library says so', () => {
+    const stopped = view({ read: { state: 'READY', crm: crm([item({ status: 'STOPPED' })]) } });
+    expect(stopped).not.toContain('aria-label="Edit: Little Dragons"');
+    expect(view({ read: { state: 'READY', crm: crm([]) } })).toContain(t('none'));
+  });
+
+  it('shows loading, denied, no school and unavailable states', () => {
+    expect(view({ read: { state: 'LOADING' } })).toContain(t('loading'));
+    expect(view({ read: { state: 'DENIED' } })).toContain('owner of the whole group');
+    expect(view({ read: { state: 'NO_SCHOOL' } })).toContain(t('noSchool'));
+    expect(view({ read: { state: 'UNAVAILABLE' } })).toContain(t('retry'));
+  });
+
+  it('the add form offers both modes, every location ticked, and "locations added later"; the stop question is in plain words', () => {
+    const add = view({ initialForm: newProgramForm(crm()) });
+    expect(add).toContain('data-testid="organization-program-form"');
+    expect(add).toContain('checked="" value="STARTING_POINT"'); expect(add).toContain('value="LOCKED"');
+    expect((add.match(/type="checkbox" checked=""/g) ?? []).length).toBe(3); expect(add).toContain('name="sendToNewLocations" checked=""');
+    expect(view({ initialStopping: item() })).toContain(t('stopAsk', { name: 'Little Dragons' }));
+  });
+
+  it('turns a form into content: years to months, untouched odd months kept, bad input refused', () => {
+    const f = newProgramForm(crm());
+    expect(programContent({ ...f, name: ' Teens ', minText: '13', maxText: '17' })).toEqual({ name: 'Teens', description: null, minimumAgeMonths: 156, maximumAgeMonths: 204 });
+    expect(programContent({ ...f, name: '' })).toBeNull();
+    expect(programContent({ ...f, name: 'X', minText: '10', maxText: '5' })).toBeNull();
+    expect(programContent({ ...f, name: 'X', minText: 'abc' })).toBeNull();
+    const odd = item({ content: { name: 'Odd', description: null, minimumAgeMonths: 50, maximumAgeMonths: null } });
+    const e = editProgramForm(odd);
+    expect(programContent(e, odd.content)?.minimumAgeMonths).toBe(50);
+  });
+
+  it('says what a command did at each location', () => {
+    const lines = resultLines(t, crm(), { operation: 'SEND', item: item(), replayed: false,
+      locations: [{ schoolId: north, result: 'LINKED', programId: id(62) }, { schoolId: west, result: 'SKIPPED', reason: 'PROGRAM_NAME_EXISTS' }] });
+    expect(lines[0]).toContain('Northside'); expect(lines[1]).toContain('Westside');
+    expect(lines.join(' ')).not.toContain('undefined');
+  });
+
+  it('copy exists in every language for every key', () => {
+    for (const lang of ['en', 'ko', 'es']) for (const k of ['title', 'locked', 'starting', 'stateCURRENT', 'stateNEWER_VERSION_WAITING', 'stateCHANGED_LOCALLY', 'stateDETACHED',
+      'resultCREATED', 'resultLINKED', 'resultSKIPPED', 'reasonPROGRAM_NAME_EXISTS'] as const) expect(organizationCrmText(lang, k)).not.toBe(k);
+  });
+});
+
+describe('Organization CRM http', () => {
+  it('reads with GET at the school in use and verifies the organization', async () => {
+    const f = vi.fn(async () => json({ data: crm() })); vi.stubGlobal('fetch', f);
+    const got = await organizationCrmApi.read(scope, signal(), () => true);
+    expect(got.locations).toHaveLength(3);
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`/api/v1/organizations/${org}/schools/${down}/organization-crm`); expect(init.method).toBe('GET');
+    vi.stubGlobal('fetch', vi.fn(async () => json({ data: { ...crm(), organizationId: id(9) } })));
+    await expect(organizationCrmApi.read(scope, signal(), () => true)).rejects.toMatchObject({ kind: 'UNKNOWN' });
+  });
+
+  it('sends a command with its own marker and key, and maps refusals', async () => {
+    const f = vi.fn(async () => json({ data: { operation: 'STOP', item: item({ status: 'STOPPED' }), locations: [], replayed: false } })); vi.stubGlobal('fetch', f);
+    const r = await organizationCrmApi.command(scope, { operation: 'STOP', itemId, expectedRevision: 3 }, key, signal(), () => true);
+    expect(r.item.status).toBe('STOPPED');
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toMatch(/\/organization-crm\/items$/);
+    expect((init.headers as Record<string, string>)['X-HON-Human-Command']).toBe('organization-crm.item');
+    expect((init.headers as Record<string, string>)['Idempotency-Key']).toBe(key);
+    vi.stubGlobal('fetch', vi.fn(async () => json({ code: 'ORGANIZATION_CRM_FORBIDDEN' }, 403)));
+    await expect(organizationCrmApi.read(scope, signal(), () => true)).rejects.toBeInstanceOf(OrganizationCrmError);
+    expect(organizationCrmErrorKind(409, 'VERSION_CONFLICT')).toBe('CHANGED');
+    expect(organizationCrmErrorKind(409, 'ORGANIZATION_CRM_NAME_EXISTS')).toBe('EXISTS');
+    expect(organizationCrmErrorKind(409, 'ORGANIZATION_CRM_ITEM_STOPPED')).toBe('STOPPED');
+  });
+});
+
+describe('School CRM programs from the organization', () => {
+  const program = (over: Partial<ManagedProgram> = {}): ManagedProgram => ({ programId, name: 'Little Dragons', description: null,
+    minimumAgeMonths: 48, maximumAgeMonths: 72, status: 'ACTIVE', version: 4, ...over });
+  const settings: CalendarSettings = { timezone: 'America/Los_Angeles', localToday: '2027-03-01', schoolName: 'Downtown', settings: { address: '', phone: '', version: null },
+    programs: [], blockOuts: [], shareCalendars: [] };
+  const st = (k: Parameters<typeof settingsText>[1], v?: Record<string, string | number>) => settingsText('en', k, v);
+  const from = (over: Partial<SchoolOrganizationProgram> = {}): SchoolOrganizationProgram => ({ programId, itemId, mode: 'LOCKED', deliveredVersion: 2, latestVersion: 2,
+    localChanged: false, newerVersion: false, ...over });
+  const pv = (o: SchoolOrganizationProgram) => renderToStaticMarkup(<ProgramsView t={st} read={{ state: 'READY', programs: [program()] }} busy={false} settings={settings}
+    organization={new Map([[programId, o]])} onTakeUpdate={async () => true}/>);
+
+  it('a Locked program says so and has no Edit or Archive here', () => {
+    const html = pv(from());
+    expect(html).toContain('data-organization="LOCKED"'); expect(html).toContain(st('progOrgLocked'));
+    expect(html).not.toContain('aria-label="Edit: Little Dragons"'); expect(html).not.toContain('aria-label="Archive: Little Dragons"');
+  });
+
+  it('a Starting point program can be edited and offers Take update when the group has a newer version', () => {
+    const html = pv(from({ mode: 'STARTING_POINT', localChanged: true, newerVersion: true, latestVersion: 3 }));
+    expect(html).toContain(st('progOrgStarting')); expect(html).toContain('aria-label="Edit: Little Dragons"');
+    expect(html).toContain(st('progOrgTake'));
+    expect(pv(from({ mode: 'STARTING_POINT' }))).not.toContain(st('progOrgTake'));
+  });
+
+  it('a locked refusal from the server is its own message', () => {
+    expect(programErrorKind(409, 'ORGANIZATION_LOCKED')).toBe('ORG_LOCKED');
+    expect(st('errORG_LOCKED')).not.toBe('errORG_LOCKED');
+  });
+});
+
+describe('Getting to Organization CRM', () => {
+  const choice = (schoolId: string, organizationId = org, schoolName = 'Downtown') => ({ organizationId, organizationName: 'Demo Martial Arts Group', schoolId, schoolName });
+  it('the switcher offers Organization CRM only when this school\'s organization has two or more locations', () => {
+    const many = renderToStaticMarkup(<SchoolSwitcherView language="en" current={{ kind: 'school', schoolId: down, schoolName: 'Downtown' }} isHq={false}
+      schools={[choice(down), choice(west, org, 'Westside')] as never}/>);
+    expect(many).toContain('href="/staff/organization"');
+    const separate = renderToStaticMarkup(<SchoolSwitcherView language="en" current={{ kind: 'school', schoolId: down, schoolName: 'Downtown' }} isHq={false}
+      schools={[choice(down), choice(west, id(9), 'Other')] as never}/>);
+    expect(separate).not.toContain('href="/staff/organization"');
+  });
+
+  it('the page is in the school shell and the route manifest, and keeps nothing on the device', () => {
+    expect(schoolShellActiveRoute('/staff/organization')).toBeTruthy();
+    expect(JSON.stringify(SCHOOL_SHELL_NAV)).toContain('/staff/organization');
+    const manifest = JSON.parse(readFileSync('public/manus-routes.json', 'utf8'));
+    expect(manifest.routes.filter((r: { path: string }) => r.path === '/staff/organization')).toHaveLength(1);
+    for (const file of ['src/components/organization-crm/organization-crm.tsx', 'src/components/organization-crm/http.ts'])
+      expect(readFileSync(file, 'utf8')).not.toMatch(/localStorage|sessionStorage|indexedDB/);
+  });
+});
