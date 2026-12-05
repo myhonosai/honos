@@ -41,6 +41,7 @@ Print sizes are in points (72 per inch) and export at 300 dpi; screen sizes are 
 | SOCIAL_SQUARE | 1080 x 1080 px | 1 |
 | SOCIAL_STORY | 1080 x 1920 px | 1 |
 | EVENT_COVER | 1920 x 1005 px | 1 |
+| CERTIFICATE_LETTER | 11 x 8.5 in landscape (792 x 612 pt), 0741 belt certificates (BELT_CERTIFICATE_MAKER.md) | 1 |
 
 The size never changes after a design is created (D4 resize makes a new design).
 

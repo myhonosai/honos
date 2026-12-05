@@ -35,7 +35,7 @@ export const STYLE_FONTS: Readonly<Record<TemplateStyle, readonly [CreativeDesig
 const DEFAULT_ACCENT = '#C8102E';
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
-type Frame = { W: number; H: number; S: number; land: boolean };
+export type Frame = { W: number; H: number; S: number; land: boolean };
 type Text = Extract<CreativeDesignElement, { kind: 'text' }>;
 type TextOpts = Partial<Omit<Text, 'kind' | 'id' | 'x' | 'y' | 'w' | 'h' | 'text' | 'size'>> & { fit?: boolean; maxH?: number };
 const base = (id: string) => ({ id, rotation: 0, opacity: 1, locked: false });
@@ -280,3 +280,6 @@ export function templateDocument(id: TemplateId | null, code: CreativeDesignSize
   }
   return { v: 1, pages: pages.map(p => ({ ...p, elements: p.elements.map(e => clampElement(e, code)) })) };
 }
+
+/** The fraction-of-the-page drawing helpers, shared with the certificate templates (certificate-templates.ts). */
+export const LAYOUT = { text, rect, circle, line, base } as const;

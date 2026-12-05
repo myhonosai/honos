@@ -6227,7 +6227,8 @@ BEGIN
     ('hon.creative_design_name_ok(text)','ffebbe46ce672527f3c5c739cf0ff358','i',false,'search_path=pg_catalog'),
     ('hon.creative_design_num_ok(jsonb,numeric,numeric)','69805e649e72a08c1b5ecf39fdc38d3f','i',false,'search_path=pg_catalog'),
     ('hon.creative_design_room_check(uuid,uuid,text,uuid,boolean)','189b08c18cb7903e8177f617ab98a80e','v',true,'search_path=pg_catalog, hon'),
-    ('hon.creative_design_size(text)','dcc839466a21d65e41b6e8f124010b6d','i',false,'search_path=pg_catalog'),
+    ('hon.creative_design_size(text)','1837f8c5f5a89fb5e9adb48a3ba98fd9', -- 0741 adds CERTIFICATE_LETTER
+    'i',false,'search_path=pg_catalog'),
     ('hon.guard_school_creative_design()','05cc55e1cf8b872f1a48e2fc2eeed81e','v',false,'search_path=pg_catalog, hon'),
     ('hon.guard_school_creative_design_photo()','a3940619cea59da7fbcf99eb771b8ae4','v',false,'search_path=pg_catalog, hon'),
     ('hon.read_school_creative_design(text,jsonb)','d946858e974190566327328a1708e5b4','v',true,'search_path=pg_catalog, hon'),

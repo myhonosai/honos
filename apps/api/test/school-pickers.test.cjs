@@ -31,13 +31,13 @@ test('each list is checked against the permission of the screen it feeds, before
     assert.deepEqual(f.calls.sql[0].values, ['verified-human', scope.schoolId, permission]);
   }
   for (const [purpose, permission] of Object.entries(CANDIDATE_PURPOSES)) {
-    const f = fakeDb(); await controller(f).candidates(scope.organizationId, scope.schoolId, purpose, undefined, request, response());
+    const f = fakeDb(); await controller(f).candidates(scope.organizationId, scope.schoolId, purpose, undefined, undefined, request, response());
     assert.equal(f.calls.resolve[0].permission, permission); assert.equal(f.calls.sql[0].values[2], permission);
   }
   const f = fakeDb(); await controller(f).testingEvents(scope.organizationId, scope.schoolId, request, response());
   assert.equal(f.calls.resolve[0].permission, 'testing.manage');
   assert.deepEqual(ENROLLMENT_PURPOSES, { progress: 'curriculum.progress.record', readiness: 'testing.promotion.readiness.read', testing: 'testing.manage' });
-  assert.deepEqual(CANDIDATE_PURPOSES, { grade: 'testing.manage', decision: 'testing.promotion.decide' });
+  assert.deepEqual(CANDIDATE_PURPOSES, { grade: 'testing.manage', decision: 'testing.promotion.decide', certificate: 'testing.certificate.read' });
 });
 
 test('a missing, other-school or revoked grant reads nothing, and an unknown purpose or bad input is refused before any read', async () => {
@@ -47,13 +47,13 @@ test('a missing, other-school or revoked grant reads nothing, and an unknown pur
     assert.equal(f.calls.sql.length, 0);
   }
   const revoked = fakeDb({ again: () => undefined, rows: [{ enrollmentId: randomUUID() }] });
-  await assert.rejects(controller(revoked).candidates(scope.organizationId, scope.schoolId, 'grade', undefined, request, response()), status(403));
+  await assert.rejects(controller(revoked).candidates(scope.organizationId, scope.schoolId, 'grade', undefined, undefined, request, response()), status(403));
   assert.equal(revoked.calls.sql.length, 1, 'only the re-check ran');
   await assert.rejects(controller(fakeDb()).enrollments(scope.organizationId, scope.schoolId, 'progress', undefined, undefined, { }, response()), status(403));
   for (const bad of [undefined, 'admin', 'toString', ['progress']]) {
     const f = fakeDb(); await assert.rejects(controller(f).enrollments(scope.organizationId, scope.schoolId, bad, undefined, undefined, request, response()), status(400)); assert.equal(f.calls.resolve.length, 0);
   }
-  for (const bad of [undefined, 'decide', '__proto__']) await assert.rejects(controller(fakeDb()).candidates(scope.organizationId, scope.schoolId, bad, undefined, request, response()), status(400));
+  for (const bad of [undefined, 'decide', '__proto__']) await assert.rejects(controller(fakeDb()).candidates(scope.organizationId, scope.schoolId, bad, undefined, undefined, request, response()), status(400));
   for (const [curriculum, search] of [['not-a-uuid', undefined], [undefined, 'x'.repeat(121)], [undefined, 'a\u0000b'], [undefined, ['a']]]) {
     const f = fakeDb(); await assert.rejects(controller(f).enrollments(scope.organizationId, scope.schoolId, 'progress', curriculum, search, request, response()), status(400)); assert.equal(f.calls.resolve.length, 0);
   }
@@ -69,10 +69,10 @@ test('reads are exact-school, active-only, bounded, private, and treat search as
   assert.match(read.sql, /e\.organization_id = \$1 AND e\.school_id = \$2 AND e\.status = 'ACTIVE' AND s\.status = 'ACTIVE'/);
   assert.match(read.sql, /LIMIT 50/); assert.match(read.sql, /replace\(replace\(replace\(\$3::text/);
   assert.ok(!/\b(INSERT|UPDATE|DELETE)\b/.test(f.calls.sql.map((c) => c.sql).join('\n')), 'read-only');
-  const g = fakeDb(); await controller(g).candidates(scope.organizationId, scope.schoolId, 'grade', '', request, response());
+  const g = fakeDb(); await controller(g).candidates(scope.organizationId, scope.schoolId, 'grade', '', undefined, request, response());
   const grade = g.calls.sql.find((c) => c.sql.includes('testing_candidates'));
   assert.match(grade.sql, /k\.result = 'PENDING'/); assert.equal(grade.values[2], null);
-  const d = fakeDb(); await controller(d).candidates(scope.organizationId, scope.schoolId, 'decision', undefined, request, response());
+  const d = fakeDb(); await controller(d).candidates(scope.organizationId, scope.schoolId, 'decision', undefined, undefined, request, response());
   const decision = d.calls.sql.find((c) => c.sql.includes('testing_candidates')).sql;
   assert.match(decision, /NOT EXISTS \(SELECT 1 FROM hon\.promotion_decisions/);
   assert.ok(!decision.includes('PENDING_INSTRUCTOR_DECISION'), 'any decision row hides the candidate, as the decide command refuses it');
@@ -85,8 +85,8 @@ test('a school without an active, in-window entitlement lists nothing on every e
     (c) => c.enrollments(scope.organizationId, scope.schoolId, 'progress', undefined, undefined, request, response()),
     (c) => c.enrollments(scope.organizationId, scope.schoolId, 'readiness', undefined, undefined, request, response()),
     (c) => c.testingEvents(scope.organizationId, scope.schoolId, request, response()),
-    (c) => c.candidates(scope.organizationId, scope.schoolId, 'grade', undefined, request, response()),
-    (c) => c.candidates(scope.organizationId, scope.schoolId, 'decision', undefined, request, response()),
+    (c) => c.candidates(scope.organizationId, scope.schoolId, 'grade', undefined, undefined, request, response()),
+    (c) => c.candidates(scope.organizationId, scope.schoolId, 'decision', undefined, undefined, request, response()),
     (c) => c.students(scope.organizationId, scope.schoolId, 'teaching', undefined, request, response()),
     (c) => c.ranks(scope.organizationId, scope.schoolId, 'teaching', request, response()),
   ];
@@ -167,4 +167,34 @@ test('Achievements student list: checked against achievement.award.read before a
   assert.equal(f.calls.resolve[0].permission, 'achievement.award.read');
   assert.deepEqual(f.calls.sql[0].values, ['verified-human', scope.schoolId, 'achievement.award.read']);
   assert.ok(f.calls.sql.some((c) => c.sql.includes('hon.student_profiles') && /s\.status = 'ACTIVE'/.test(c.sql)));
+});
+
+test('certificate list (0741): only PASSED and PROMOTED to that rank, newest test day first, one test day when asked, read-only', async () => {
+  const event = randomUUID().toUpperCase();
+  const f = fakeDb({ rows: [{ candidateId: 'c' }] }); const res = response();
+  const body = await controller(f).candidates(scope.organizationId, scope.schoolId, 'certificate', undefined, event, request, res);
+  assert.equal(f.calls.resolve[0].permission, 'testing.certificate.read'); assert.equal(f.calls.sql[0].values[2], 'testing.certificate.read');
+  assert.deepEqual(body.data, [{ candidateId: 'c' }]); assert.equal(body.meta.limit, 200); assert.equal(res.headers['Cache-Control'], 'private, no-store');
+  const read = f.calls.sql.find((c) => c.sql.includes('testing_candidates'));
+  assert.deepEqual(read.values, [scope.organizationId, scope.schoolId, null, event.toLowerCase()]);
+  assert.match(read.sql, /k\.result = 'PASSED' AND EXISTS \(SELECT 1 FROM hon\.promotion_decisions AS d WHERE d\.testing_candidate_id = k\.id/);
+  assert.match(read.sql, /d\.status = 'PROMOTED' AND d\.target_rank_id = k\.target_rank_id/);
+  assert.match(read.sql, /k\.organization_id = \$1 AND k\.school_id = \$2/); assert.match(read.sql, /\$4::uuid IS NULL OR t\.id = \$4::uuid/);
+  assert.match(read.sql, /ORDER BY t\.starts_at DESC, t\.id, p\.family_name/); assert.match(read.sql, /LIMIT 200/);
+  assert.ok(!/\b(INSERT|UPDATE|DELETE)\b/.test(f.calls.sql.map((c) => c.sql).join('\n')), 'read-only');
+  // Without a test day: every recent one; the other lists keep their 50 cap and never take a test day.
+  const all = fakeDb(); await controller(all).candidates(scope.organizationId, scope.schoolId, 'certificate', 'Kim', undefined, request, response());
+  assert.deepEqual(all.calls.sql.find((c) => c.sql.includes('testing_candidates')).values, [scope.organizationId, scope.schoolId, 'Kim', null]);
+  const g = fakeDb(); await controller(g).candidates(scope.organizationId, scope.schoolId, 'grade', undefined, undefined, request, response());
+  const grade = g.calls.sql.find((c) => c.sql.includes('testing_candidates'));
+  assert.match(grade.sql, /LIMIT 50/); assert.match(grade.sql, /ORDER BY t\.starts_at, p\.family_name/); assert.equal(grade.values[3], null);
+  for (const [purpose, bad] of [['grade', randomUUID()], ['decision', randomUUID()], ['certificate', 'not-a-uuid'], ['certificate', [randomUUID()]]]) {
+    const b = fakeDb(); await assert.rejects(controller(b).candidates(scope.organizationId, scope.schoolId, purpose, undefined, bad, request, response()), status(400));
+    assert.equal(b.calls.resolve.length, 0);
+  }
+  // A person without testing.certificate.read, or whose grant was revoked mid-read, lists nobody.
+  const denied = fakeDb({ grant: () => undefined }); await assert.rejects(controller(denied).candidates(scope.organizationId, scope.schoolId, 'certificate', undefined, undefined, request, response()), status(403));
+  assert.equal(denied.calls.sql.length, 0);
+  const revoked = fakeDb({ again: () => undefined }); await assert.rejects(controller(revoked).candidates(scope.organizationId, scope.schoolId, 'certificate', undefined, undefined, request, response()), status(403));
+  assert.equal(revoked.calls.sql.length, 1);
 });
