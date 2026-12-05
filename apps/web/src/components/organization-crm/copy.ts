@@ -1,5 +1,13 @@
 /** Organization CRM page text (en/ko/es). */
 const en = {
+  agreement: 'Membership agreement', agreementIntro: 'The agreement families sign (your waiver). Write it once and send it to locations. Each change is a new version that families are asked to sign; earlier signatures are kept.',
+  agreementNone: 'No group membership agreement yet.', addAgreement: 'Write membership agreement',
+  agreementLockedHelp: 'Locations use your agreement as written and cannot publish their own.',
+  agreementStartingHelp: 'Locations that already have an agreement keep theirs and can take yours later; locations without one get yours.',
+  agreementLanguage_en: 'English (required)', agreementLanguage_ko: 'Korean (optional)', agreementLanguage_es: 'Spanish (optional)',
+  agreementHeading: 'Title', agreementBody: 'Agreement text',
+  agreementSignNote: 'Saving publishes this text at the chosen locations. Where the text is new, families will be asked to sign it. HON does not write agreements; your group is responsible for the wording. Nothing is sent to families.',
+  reasonAGREEMENT_BELONGS_TO_ANOTHER_ITEM: 'its agreement already comes from another group agreement',
   plans: 'Membership plans', plansIntro: 'Plans and their payment options, sent to locations like programs. A change is saved at each location as a new plan version; people already on a plan keep theirs.',
   plansNone: 'No group membership plans yet.', addPlan: 'Add membership plan',
   planLockedHelp: 'Locations cannot change the plan or its prices. Your changes reach every location at once.',
@@ -34,6 +42,14 @@ const en = {
 };
 export type OrganizationCrmKey = keyof typeof en;
 const ko: Record<OrganizationCrmKey, string> = {
+  agreement: '회원 동의서', agreementIntro: '가족이 서명하는 동의서(면책 동의서)입니다. 한 번 작성해 지점에 보냅니다. 변경할 때마다 새 버전이 되어 가족에게 다시 서명을 요청하며, 이전 서명은 그대로 남습니다.',
+  agreementNone: '아직 그룹 회원 동의서가 없습니다.', addAgreement: '회원 동의서 작성',
+  agreementLockedHelp: '지점은 그룹 동의서를 그대로 사용하며 자체 동의서를 게시할 수 없습니다.',
+  agreementStartingHelp: '이미 동의서가 있는 지점은 기존 동의서를 유지하고 나중에 그룹 동의서를 받을 수 있습니다. 없는 지점은 그룹 동의서를 받습니다.',
+  agreementLanguage_en: '영어 (필수)', agreementLanguage_ko: '한국어 (선택)', agreementLanguage_es: '스페인어 (선택)',
+  agreementHeading: '제목', agreementBody: '동의서 내용',
+  agreementSignNote: '저장하면 선택한 지점에 이 내용을 게시합니다. 내용이 새로우면 가족에게 서명을 요청하게 됩니다. HON은 동의서를 작성하지 않으며 문구에 대한 책임은 그룹에 있습니다. 가족에게 아무것도 보내지 않습니다.',
+  reasonAGREEMENT_BELONGS_TO_ANOTHER_ITEM: '이 지점의 동의서는 이미 다른 그룹 동의서에서 왔습니다',
   plans: '회원권 플랜', plansIntro: '플랜과 결제 옵션을 프로그램처럼 지점에 보냅니다. 변경은 각 지점에 새 플랜 버전으로 저장되며, 이미 가입한 회원은 기존 버전을 유지합니다.',
   plansNone: '아직 그룹 회원권 플랜이 없습니다.', addPlan: '회원권 플랜 추가',
   planLockedHelp: '지점은 플랜과 가격을 바꿀 수 없습니다. 변경은 모든 지점에 바로 반영됩니다.',
@@ -67,6 +83,14 @@ const ko: Record<OrganizationCrmKey, string> = {
   errUNKNOWN: '확인하지 못했습니다. 다시 시도하기 전에 목록을 확인하세요.',
 };
 const es: Record<OrganizationCrmKey, string> = {
+  agreement: 'Acuerdo de membresía', agreementIntro: 'El acuerdo que firman las familias (su exención). Escríbalo una vez y envíelo a las sedes. Cada cambio es una nueva versión que se pide firmar; las firmas anteriores se conservan.',
+  agreementNone: 'Aún no hay acuerdo de membresía del grupo.', addAgreement: 'Escribir acuerdo de membresía',
+  agreementLockedHelp: 'Las sedes usan su acuerdo tal como está y no pueden publicar uno propio.',
+  agreementStartingHelp: 'Las sedes que ya tienen un acuerdo conservan el suyo y pueden tomar el del grupo después; las que no tienen reciben el del grupo.',
+  agreementLanguage_en: 'Inglés (obligatorio)', agreementLanguage_ko: 'Coreano (opcional)', agreementLanguage_es: 'Español (opcional)',
+  agreementHeading: 'Título', agreementBody: 'Texto del acuerdo',
+  agreementSignNote: 'Al guardar, este texto se publica en las sedes elegidas. Donde el texto es nuevo, se pedirá a las familias que lo firmen. HON no redacta acuerdos; su grupo es responsable del texto. No se envía nada a las familias.',
+  reasonAGREEMENT_BELONGS_TO_ANOTHER_ITEM: 'su acuerdo ya viene de otro acuerdo del grupo',
   plans: 'Planes de membresía', plansIntro: 'Planes y sus opciones de pago, enviados a las sedes como los programas. Cada cambio se guarda en la sede como una nueva versión; quienes ya están en un plan conservan la suya.',
   plansNone: 'Aún no hay planes de membresía del grupo.', addPlan: 'Agregar plan de membresía',
   planLockedHelp: 'Las sedes no pueden cambiar el plan ni sus precios. Sus cambios llegan a todas las sedes de inmediato.',

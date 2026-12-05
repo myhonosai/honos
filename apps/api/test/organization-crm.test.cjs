@@ -1,11 +1,11 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),{randomUUID}=require('node:crypto');
 const c=require('@hon/contracts');
 const {OrganizationCrmService,translateOrganizationCrmError,organizationCrmContext}=require('../dist/organization-crm/organization-crm.service.js');
-const {OrganizationCrmCommandHumanUiGuard,OrganizationProgramTakeUpdateHumanUiGuard,OrganizationPlanTakeUpdateHumanUiGuard,OrganizationCrmController,SchoolOrganizationProgramsController,SchoolOrganizationMembershipPlansController}=require('../dist/organization-crm/organization-crm.controller.js');
+const {OrganizationAgreementTakeUpdateHumanUiGuard,SchoolOrganizationAgreementController,OrganizationCrmCommandHumanUiGuard,OrganizationProgramTakeUpdateHumanUiGuard,OrganizationPlanTakeUpdateHumanUiGuard,OrganizationCrmController,SchoolOrganizationProgramsController,SchoolOrganizationMembershipPlansController}=require('../dist/organization-crm/organization-crm.controller.js');
 const org=randomUUID(),school=randomUUID(),item=randomUUID(),program=randomUUID();
 const content={name:'Little Tigers',description:'Ages 4-6',minimumAgeMonths:48,maximumAgeMonths:83};
 const itemRow={itemId:item,kind:'PROGRAM',mode:'STARTING_POINT',status:'ACTIVE',name:'Little Tigers',contentVersion:1,revision:1,sendToNewLocations:true,content,
- deliveries:[{schoolId:school,programId:program,membershipPlanId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
+ deliveries:[{schoolId:school,programId:program,membershipPlanId:null,agreementVersionId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
 
 test('commands are closed shapes: PROGRAM or MEMBERSHIP_PLAN, two modes, ALL or a list of locations; program limits apply',()=>{
  const create={operation:'CREATE',kind:'PROGRAM',mode:'LOCKED',sendToNewLocations:false,content,schoolIds:'ALL'};
@@ -77,7 +77,7 @@ const planInput={planCode:'KIDS-UNLIMITED',displayName:'Kids Unlimited',descript
  classesPerWeek:2,features:['Uniform'],paymentOptions:[option('Monthly',15900),option('Paid in full',159000,'PAID_IN_FULL',{termMonths:12})]};
 const stored={...planInput,paymentOptions:[{optionNo:1,label:'Monthly',priceMinor:15900,billingFrequency:'MONTHLY',payments:null,termMonths:null,downPaymentMinor:null,checkoutEnabled:true},
  {optionNo:2,label:'Paid in full',priceMinor:159000,billingFrequency:'PAID_IN_FULL',payments:null,termMonths:12,downPaymentMinor:null,checkoutEnabled:true}]};
-const planRow={...itemRow,kind:'MEMBERSHIP_PLAN',name:'Kids Unlimited',content:stored,deliveries:[{schoolId:school,programId:null,membershipPlanId:planId,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
+const planRow={...itemRow,kind:'MEMBERSHIP_PLAN',name:'Kids Unlimited',content:stored,deliveries:[{schoolId:school,programId:null,membershipPlanId:planId,agreementVersionId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
 
 test('0747 membership plan items: the School CRM plan rules apply, with a group program item instead of a program',()=>{
  const create={operation:'CREATE',kind:'MEMBERSHIP_PLAN',mode:'STARTING_POINT',sendToNewLocations:true,content:planInput,schoolIds:'ALL'};
@@ -112,4 +112,50 @@ test('0747 School CRM plan routes use the plan permission and one definer call e
  const call=sql.find(([t])=>/take_organization_membership_plan_update/.test(t));assert.deepEqual(call[1].slice(0,2),['subj',planId]);
  const code=(message,sql)=>{try{translateOrganizationCrmError(Object.assign(new Error(message),{code:sql}));}catch(e){return [e.status,e.response.code];}};
  assert.deepEqual(code('ORGANIZATION_CRM_PLAN_UNAVAILABLE','22023'),[409,'ORGANIZATION_CRM_PLAN_UNAVAILABLE']);
+});
+
+const versionId=randomUUID();
+const agreement={texts:{en:{title:'Membership agreement',body:'Line one.\nLine two.'},es:{title:'Acuerdo',body:'Texto.'}}};
+const agreementRow={...itemRow,kind:'MEMBERSHIP_AGREEMENT',mode:'LOCKED',name:'Membership agreement',content:agreement,
+ deliveries:[{schoolId:school,programId:null,membershipPlanId:null,agreementVersionId:versionId,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
+
+test('0748 agreement items: English required, the 0463 title and body limits, Korean and Spanish optional',()=>{
+ const create={operation:'CREATE',kind:'MEMBERSHIP_AGREEMENT',mode:'LOCKED',sendToNewLocations:true,content:agreement,schoolIds:'ALL'};
+ assert.deepEqual(c.validateOrganizationCrmCommand(create),create);
+ assert.deepEqual(c.validateOrganizationCrmCommand({operation:'UPDATE',itemId:item,expectedRevision:1,content:agreement}).content,agreement);
+ for(const bad of [{texts:{es:agreement.texts.es}},{texts:{en:{title:'',body:'x'}}},{texts:{en:{title:'<b>',body:'x'}}},{texts:{en:{title:' a',body:'x'}}},
+   {texts:{en:{title:'a',body:'x\u0001'}}},{texts:{en:{title:'a',body:''}}},{texts:{en:{title:'a',body:'x'},fr:{title:'a',body:'x'}}},
+   {texts:{en:{title:'a',body:'x',extra:1}}},{...agreement,extra:1},{texts:{en:{title:'a'.repeat(201),body:'x'}}},{texts:{en:{title:'a',body:'x'.repeat(50001)}}}])
+  assert.throws(()=>c.validateOrganizationCrmCommand({...create,content:bad}),undefined,JSON.stringify(bad).slice(0,60));
+ const home={organizationId:org,organizationName:'Demo Group',locations:[],items:[itemRow,agreementRow]};
+ const read=c.verifyOrganizationCrm(home,org);
+ assert.equal(read.items[1].kind,'MEMBERSHIP_AGREEMENT');assert.equal(read.items[1].deliveries[0].agreementVersionId,versionId);
+ assert.throws(()=>c.verifyOrganizationCrm({...home,items:[{...agreementRow,deliveries:[{...agreementRow.deliveries[0],programId:program}]}]},org));
+ assert.throws(()=>c.verifyOrganizationCrm({...home,items:[{...agreementRow,content:{texts:{}}}]},org));
+ const r=c.verifySchoolOrganizationAgreement({agreement:{itemId:item,mode:'STARTING_POINT',agreementVersionId:versionId,deliveredVersion:1,latestVersion:2,localChanged:true,newerVersion:true}});
+ assert.equal(r.agreement.newerVersion,true);
+ assert.deepEqual(c.verifySchoolOrganizationAgreement({agreement:null}),{agreement:null});
+ assert.throws(()=>c.verifySchoolOrganizationAgreement({agreement:{itemId:item}}));
+});
+
+test('0748 School CRM agreement routes use the agreement permission, their own command marker and one definer call each',async()=>{
+ const scope={organizationId:org,schoolId:school,principalId:randomUUID()};
+ const db={resolveAuthorizedScope:async(subject,s,perm)=>{assert.equal(perm,'membership.agreement.manage');return scope;}};
+ const context=await organizationCrmContext(db,'subj',org,school,randomUUID(),'membership.agreement.manage');
+ const sql=[];const client={query:async(text,args)=>{sql.push([text,args]);
+  if(/read_school_organization_agreement/.test(text))return {rows:[{data:{agreement:null}}]};
+  if(/take_organization_agreement_update/.test(text))return {rows:[{data:{schoolId:school,result:'UPDATED',agreementVersionId:versionId}}]};return {rows:[]};}};
+ const service=new OrganizationCrmService({withTenantTransaction:async(ctx,work)=>work(client),withTenantReadOnlyTransaction:async(ctx,work)=>work(client)});
+ assert.deepEqual(await service.schoolAgreement(context),{agreement:null});
+ assert.equal((await service.takeAgreementUpdate(context,item)).agreementVersionId,versionId);
+ const call=sql.find(([t])=>/take_organization_agreement_update/.test(t));assert.deepEqual(call[1].slice(0,2),['subj',item]);
+ const code=(message,sql)=>{try{translateOrganizationCrmError(Object.assign(new Error(message),{code:sql}));}catch(e){return [e.status,e.response.code];}};
+ assert.deepEqual(code('ORGANIZATION_CRM_AGREEMENT_UNAVAILABLE','22023'),[409,'ORGANIZATION_CRM_AGREEMENT_UNAVAILABLE']);
+ const saved={...process.env};process.env.HON_WEB_ORIGIN='https://hon.example';
+ try{
+  const g=new OrganizationAgreementTakeUpdateHumanUiGuard();
+  const ctx=h=>({switchToHttp:()=>({getRequest:()=>({method:'POST',...h})})});
+  assert.throws(()=>g.canActivate(ctx({headers:{origin:'https://hon.example','content-type':'application/json','x-hon-human-command':c.ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND}})));
+ }finally{process.env=saved;}
+ assert.ok(SchoolOrganizationAgreementController);
 });
