@@ -87,9 +87,14 @@ try{
  const grp=await invite(down,g1,{scope:'GROUP'});await accept(grp,g1);g1.principal=await principalOf(g1);
  // West already sells its own plan with the same code.
  const westOwn=await localCreate(g1,org,west,{planCode:'KIDS-UNLIMITED',...localTerms('West kids',14900)});
+ // West already has the program under another letter case; it is linked, not duplicated (0746 review follow-up).
+ await q("INSERT INTO hon.programs(organization_id,school_id,name) VALUES($1,$2,'kids karate')",[org,west]);
  // A group program sent to Downtown and West only.
  const kids=await manage(g1,org,down,{operation:'CREATE',kind:'PROGRAM',mode:'STARTING_POINT',sendToNewLocations:true,
    content:{name:'Kids Karate',description:null,minimumAgeMonths:60,maximumAgeMonths:155},schoolIds:[down,west]});
+
+ assert.deepEqual(kids.locations.map(l=>l.result).sort(),['CREATED','LINKED']);
+ assert.equal((await q("SELECT count(*)::int n FROM hon.programs WHERE school_id=$1 AND lower(name)='kids karate'",[west]))[0].n,1);
 
  // ---------- input ----------
  const base={operation:'CREATE',kind:'MEMBERSHIP_PLAN',mode:'LOCKED',sendToNewLocations:true,schoolIds:'ALL'};

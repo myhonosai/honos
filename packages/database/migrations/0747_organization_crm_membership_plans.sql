@@ -114,6 +114,8 @@ BEGIN
       WHERE x.item_id=(c->>'programItemId')::uuid AND x.school_id=p_school AND g.status NOT IN ('CANCELLED','COMPLETED');
     IF v_program IS NULL THEN RETURN jsonb_build_object('schoolId',p_school,'result','SKIPPED','reason','PROGRAM_NOT_AT_LOCATION'); END IF;
   END IF;
+  -- Lock the location's plan before reading the delivery, so a School CRM version committed meanwhile is seen as a local change.
+  PERFORM 1 FROM hon.membership_plans h JOIN hon.organization_crm_deliveries x ON x.membership_plan_id=h.id WHERE x.item_id=i.id AND x.school_id=p_school FOR UPDATE OF h;
   SELECT * INTO d FROM hon.organization_crm_deliveries WHERE item_id=i.id AND school_id=p_school;
   IF FOUND THEN
     IF d.status<>'ACTIVE' THEN RETURN jsonb_build_object('schoolId',p_school,'result','SKIPPED','reason','DETACHED'); END IF;
@@ -152,6 +154,64 @@ BEGIN
     VALUES(i.organization_id,p_school,p_actor,'HUMAN_UI','organization.membership_plan.deliver','MEMBERSHIP_PLAN',v_plan,NULL,
       jsonb_build_object('itemId',i.id,'mode',i.mode,'version',i.content_version,'result',v_result),'SUCCEEDED',p_request,p_correlation,now());
   RETURN jsonb_build_object('schoolId',p_school,'result',v_result,'membershipPlanId',v_plan);
+END $$;
+
+-- 0746 review follow-ups: lock the location's program before reading its delivery (a School CRM edit made during a group update is
+-- kept as a local change), link a same-name program regardless of letter case (LOCKED also sets the group's spelling).
+CREATE OR REPLACE FUNCTION hon.organization_crm_deliver_program(p_item uuid, p_school uuid, p_actor uuid, p_request uuid, p_correlation uuid,
+  p_force boolean) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
+DECLARE i hon.organization_crm_items%ROWTYPE; d hon.organization_crm_deliveries%ROWTYPE; c jsonb; v_program uuid; v_result text;
+BEGIN
+  SELECT * INTO i FROM hon.organization_crm_items WHERE id=p_item FOR UPDATE;
+  SELECT content INTO c FROM hon.organization_crm_item_versions WHERE item_id=i.id AND version=i.content_version;
+  IF NOT EXISTS(SELECT 1 FROM hon.schools s WHERE s.id=p_school AND s.organization_id=i.organization_id AND s.status='ACTIVE') THEN
+    RETURN jsonb_build_object('schoolId',p_school,'result','SKIPPED','reason','LOCATION_NOT_ACTIVE'); END IF;
+  -- Lock the location's program before reading the delivery, so a School CRM edit committed meanwhile is seen as a local change.
+  PERFORM 1 FROM hon.programs g JOIN hon.organization_crm_deliveries x ON x.program_id=g.id WHERE x.item_id=i.id AND x.school_id=p_school FOR UPDATE OF g;
+  SELECT * INTO d FROM hon.organization_crm_deliveries WHERE item_id=i.id AND school_id=p_school;
+  BEGIN
+    IF FOUND THEN
+      IF d.status<>'ACTIVE' THEN RETURN jsonb_build_object('schoolId',p_school,'result','SKIPPED','reason','DETACHED'); END IF;
+      IF d.delivered_version=i.content_version AND NOT d.local_changed THEN
+        RETURN jsonb_build_object('schoolId',p_school,'result','CURRENT','programId',d.program_id); END IF;
+      IF i.mode='STARTING_POINT' AND d.local_changed AND NOT p_force THEN
+        RETURN jsonb_build_object('schoolId',p_school,'result','NEWER_VERSION_WAITING','programId',d.program_id); END IF;
+      UPDATE hon.programs SET name=c->>'name', description=c->>'description', minimum_age_months=(c->>'minimumAgeMonths')::integer,
+          maximum_age_months=(c->>'maximumAgeMonths')::integer, version=version+1, updated_at=now(), organization_sync_seq=organization_sync_seq+1
+        WHERE id=d.program_id AND organization_id=i.organization_id AND school_id=p_school;
+      UPDATE hon.organization_crm_deliveries SET delivered_version=i.content_version, local_changed=false, updated_at=now() WHERE id=d.id;
+      v_program:=d.program_id; v_result:='UPDATED';
+    ELSE
+      SELECT p.id INTO v_program FROM hon.programs p WHERE p.organization_id=i.organization_id AND p.school_id=p_school AND lower(p.name)=lower(c->>'name')
+        ORDER BY (p.name=c->>'name') DESC, p.created_at, p.id LIMIT 1 FOR UPDATE;
+      IF v_program IS NOT NULL THEN
+        IF EXISTS(SELECT 1 FROM hon.organization_crm_deliveries x WHERE x.program_id=v_program AND x.status='ACTIVE') THEN
+          RETURN jsonb_build_object('schoolId',p_school,'result','SKIPPED','reason','PROGRAM_BELONGS_TO_ANOTHER_ITEM'); END IF;
+        IF i.mode='LOCKED' THEN
+          UPDATE hon.programs SET name=c->>'name', description=c->>'description', minimum_age_months=(c->>'minimumAgeMonths')::integer,
+              maximum_age_months=(c->>'maximumAgeMonths')::integer, version=version+1, updated_at=now(), organization_sync_seq=organization_sync_seq+1
+            WHERE id=v_program;
+        END IF;
+        INSERT INTO hon.organization_crm_deliveries(item_id,organization_id,school_id,program_id,delivered_version,local_changed)
+          VALUES(i.id,i.organization_id,p_school,v_program,i.content_version,i.mode='STARTING_POINT');
+        v_result:='LINKED';
+      ELSE
+        INSERT INTO hon.programs(organization_id,school_id,name,description,minimum_age_months,maximum_age_months,organization_sync_seq)
+          VALUES(i.organization_id,p_school,c->>'name',c->>'description',(c->>'minimumAgeMonths')::integer,(c->>'maximumAgeMonths')::integer,1)
+          RETURNING id INTO v_program;
+        INSERT INTO hon.organization_crm_deliveries(item_id,organization_id,school_id,program_id,delivered_version)
+          VALUES(i.id,i.organization_id,p_school,v_program,i.content_version);
+        v_result:='CREATED';
+      END IF;
+    END IF;
+  EXCEPTION WHEN unique_violation THEN
+    RETURN jsonb_build_object('schoolId',p_school,'result','SKIPPED','reason','PROGRAM_NAME_EXISTS');
+  END;
+  INSERT INTO hon.audit_events(organization_id,school_id,actor_principal_id,source,action_code,entity_type,entity_id,prior_state,next_state,result,request_id,correlation_id,occurred_at)
+    VALUES(i.organization_id,p_school,p_actor,'HUMAN_UI','organization.program.deliver','PROGRAM',v_program,NULL,
+      jsonb_build_object('itemId',i.id,'mode',i.mode,'version',i.content_version,'result',v_result),'SUCCEEDED',p_request,p_correlation,now());
+  RETURN jsonb_build_object('schoolId',p_school,'result',v_result,'programId',v_program);
 END $$;
 
 -- Deliver any item kind (private).
@@ -342,6 +402,8 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 DECLARE i record; req uuid:=gen_random_uuid();
 BEGIN
   IF NEW.status<>'ACTIVE' THEN RETURN NULL; END IF;
+  -- Same lock as Organization CRM commands, so an item created at the same moment is either seen here or sent to this location.
+  PERFORM pg_advisory_xact_lock(hashtextextended('organization_crm:'||NEW.organization_id::text,0));
   FOR i IN SELECT x.id, x.created_by_principal_id FROM hon.organization_crm_items x
       WHERE x.organization_id=NEW.organization_id AND x.status='ACTIVE' AND x.send_to_new_locations
       ORDER BY (x.kind<>'PROGRAM'), x.created_at, x.id LOOP
@@ -354,6 +416,7 @@ REVOKE ALL ON FUNCTION hon.organization_crm_plan_manager(text), hon.organization
   hon.organization_crm_publish_plan_version(uuid,uuid,jsonb,uuid,uuid,integer,uuid,uuid),
   hon.organization_crm_deliver_membership_plan(uuid,uuid,uuid,uuid,uuid,boolean), hon.organization_crm_deliver(uuid,uuid,uuid,uuid,uuid,boolean),
   hon.organization_crm_item_json(uuid), hon.manage_organization_crm_item(text,jsonb,uuid,uuid,uuid),
+  hon.organization_crm_deliver_program(uuid,uuid,uuid,uuid,uuid,boolean),
   hon.read_school_organization_programs(text), hon.read_school_organization_membership_plans(text),
   hon.take_organization_membership_plan_update(text,uuid,uuid,uuid), hon.guard_organization_crm_membership_plan(),
   hon.organization_crm_new_location() FROM PUBLIC;
