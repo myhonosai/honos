@@ -38,6 +38,8 @@ const ERRORS: Record<string, (code: string) => HttpException> = {
   MEMBERSHIP_AGREEMENT_CHANGED: code => conflict(code, 'The school changed its agreement. Reload it, read it again and sign.'),
   MEMBERSHIP_AGREEMENT_DRAFT_CHANGED: code => conflict(code, 'The draft changed since the preview. Preview it again.'),
   MEMBERSHIP_AGREEMENT_ALREADY_SIGNED: code => conflict(code),
+  // 0748: an agreement the organization set as Locked gets new versions only from Organization CRM.
+  ORGANIZATION_LOCKED: code => conflict(code, 'Your organization manages this agreement.'),
   VERSION_CONFLICT: () => conflict('MEMBERSHIP_AGREEMENT_VERSION_CONFLICT', 'This changed. Reload and try again.'),
   IDEMPOTENCY_KEY_REUSED: () => conflict('MEMBERSHIP_AGREEMENT_KEY_REUSED'),
   MEMBERSHIP_AGREEMENT_BUSY: () => busy(),

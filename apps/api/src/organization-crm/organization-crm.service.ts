@@ -4,8 +4,8 @@ import {
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import {
-  verifyOrganizationCrm, verifyOrganizationCrmCommandResult, verifyOrganizationLocationResult, verifySchoolOrganizationMembershipPlans, verifySchoolOrganizationPrograms,
-  type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmCommandResult, type OrganizationLocationResult, type SchoolOrganizationMembershipPlans,
+  verifyOrganizationCrm, verifyOrganizationCrmCommandResult, verifyOrganizationLocationResult, verifySchoolOrganizationAgreement, verifySchoolOrganizationMembershipPlans, verifySchoolOrganizationPrograms,
+  type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmCommandResult, type OrganizationLocationResult, type SchoolOrganizationAgreementRead, type SchoolOrganizationMembershipPlans,
   type SchoolOrganizationPrograms,
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
@@ -27,6 +27,7 @@ const CODES: Record<string, (code: string) => HttpException> = {
   ORGANIZATION_CRM_LOCATION_NOT_FOUND: code => new BadRequestException({ code }),
   ORGANIZATION_CRM_ITEM_NOT_FOUND: code => new NotFoundException({ code }),
   ORGANIZATION_CRM_PLAN_UNAVAILABLE: code => new ConflictException({ code }),
+  ORGANIZATION_CRM_AGREEMENT_UNAVAILABLE: code => new ConflictException({ code }),
 };
 
 /** Map a database refusal to an HTTP answer without leaking anything else. */
@@ -89,6 +90,17 @@ export class OrganizationCrmService {
     return this.run(context, false, async client => verifyOrganizationLocationResult(
       (await client.query<{ data: unknown }>('SELECT hon.take_organization_membership_plan_update($1,$2,$3,$4) AS data',
         [context.externalSubject, planId, context.requestId, context.correlationId])).rows[0]?.data));
+  }
+
+  schoolAgreement(context: OrganizationCrmContext): Promise<SchoolOrganizationAgreementRead> {
+    return this.run(context, true, async client => verifySchoolOrganizationAgreement(
+      (await client.query<{ data: unknown }>('SELECT hon.read_school_organization_agreement($1) AS data', [context.externalSubject])).rows[0]?.data));
+  }
+
+  takeAgreementUpdate(context: OrganizationCrmContext, itemId: string): Promise<OrganizationLocationResult> {
+    return this.run(context, false, async client => verifyOrganizationLocationResult(
+      (await client.query<{ data: unknown }>('SELECT hon.take_organization_agreement_update($1,$2,$3,$4) AS data',
+        [context.externalSubject, itemId, context.requestId, context.correlationId])).rows[0]?.data));
   }
 
   private async run<T>(context: OrganizationCrmContext, readOnly: boolean, work: (client: PoolClient) => Promise<T>): Promise<T> {
