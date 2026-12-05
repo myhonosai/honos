@@ -56,6 +56,10 @@ for their approval (the brand review waits for them). The worker now does the sa
 review no longer stops the step; a rejection still fails the registration. Before, every review would have cost an
 extra six-hour wait.
 
+**Fee risk (review note).** Because the worker no longer waits for the profiles' approval, the billed brand request can
+be sent while a profile is still in review. If Twilio later rejects that profile, the one-time brand fee may already be
+spent. That is Twilio's own recommended order; HQ sees the failure code and the owner fixes the facts and re-submits.
+
 ## Not in this piece
 
 - Charging the school its one-time fees (piece B, needs David). Twilio bills HON's account; costs are visible in
