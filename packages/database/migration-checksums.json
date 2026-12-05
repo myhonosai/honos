@@ -488,6 +488,7 @@
     "0747_organization_crm_membership_plans.sql": "a5315e8c222da6e76954789fcc0680defb30e7eed3d7da8b46d74d733c605520",
     "0748_organization_crm_membership_agreement.sql": "efb12f09ed9b1d63890141881adddfa159459b353ef58f0fca0303654f84c2a3",
     "0749_organization_crm_rank_charts.sql": "bfddfb482f29d09b0164bc6bdcc28754b08a755d942c332ca42082b77b65e2c9",
-    "0750_organization_crm_staff.sql": "1ba2918749c0e9c5495a675e3fea774905291c735a61e9832fe076fd7427235c"
+    "0750_organization_crm_staff.sql": "1ba2918749c0e9c5495a675e3fea774905291c735a61e9832fe076fd7427235c",
+    "0751_organization_crm_sops.sql": "34d4e2430b21310d6d425cde2cb4ff961189a0b6a6592d48873f018ed4c5b6f7"
   }
 }

@@ -8679,7 +8679,7 @@ DO $$ DECLARE f record; tb text; BEGIN
     ('hon.organization_crm_program_manager(text)','acab3f9aac072fbfed5f12da752a46df','s',true,false),
     ('hon.organization_crm_program_content(jsonb)','d0dd9ad8e702ba1aea929eff456fdc97','i',false,false),
     ('hon.organization_crm_deliver_program(uuid,uuid,uuid,uuid,uuid,boolean)','acf32fef94ea7b39892595d4adb57937','v',true,false),
-    ('hon.organization_crm_item_json(uuid)','435cbd55d9c6fb501a564829e4bc191f','s',true,false),
+    ('hon.organization_crm_item_json(uuid)','b45787f00a70df739be31232aae5bc7b','s',true,false),
     ('hon.guard_organization_crm_program()','00f01c7aa92d3da77a3a16c0f4f5baf2','v',true,false),
     ('hon.organization_crm_new_location()','a403ac27bb4ebed45d9bcc82aceda1ef','v',true,false),
     ('hon.read_organization_crm(text)','34eaa133ba048d96b2e3dcf8f3f1c76a','s',true,true),
@@ -8690,15 +8690,15 @@ DO $$ DECLARE f record; tb text; BEGIN
     ('hon.organization_crm_plan_content(jsonb)','57ccd8e7961a7192ca0196322ba3a315','v',true,false),
     ('hon.organization_crm_publish_plan_version(uuid,uuid,jsonb,uuid,uuid,integer,uuid,uuid)','db5446376e6c77532740f2c0d2e07dd6','v',true,false),
     ('hon.organization_crm_deliver_membership_plan(uuid,uuid,uuid,uuid,uuid,boolean)','866ab28d397bc149d5f6e8a52f202792','v',true,false),
-    ('hon.organization_crm_deliver(uuid,uuid,uuid,uuid,uuid,boolean)','454e3c0fee608ce51318100667528809','v',true,false),
+    ('hon.organization_crm_deliver(uuid,uuid,uuid,uuid,uuid,boolean)','69b321011280943a20c88eee96ac45e0','v',true,false),
     ('hon.guard_organization_crm_membership_plan()','e0c866c3a8358a0bb048ce78844dfcc9','v',true,false),
     ('hon.read_school_organization_membership_plans(text)','30f7364ed0223b477502efdb64e89409','s',true,true),
     ('hon.take_organization_membership_plan_update(text,uuid,uuid,uuid)','19ba4a681fcddc5179d96d554f539725','v',true,true),
-    ('hon.organization_crm_kind_ok(text)','60f1428374aa4bd968b7e0a6c517200a','i',false,false),
+    ('hon.organization_crm_kind_ok(text)','ac641a6668f1c3b1dc75d4a6f14fbc50','i',false,false),
     ('hon.organization_crm_agreement_manager(text)','32d377e3ad1bea6ed39eecaf4a2548da','s',true,false),
     ('hon.organization_crm_agreement_content(jsonb)','2c7d1f9cd819ad8a2e94d0ac4e5e08ed','i',false,false),
-    ('hon.organization_crm_checked_content(text,jsonb,uuid,uuid,text)','7416b62eeab3ed7d3790d0480fa5eb9d','v',true,false),
-    ('hon.organization_crm_content_name(text,jsonb)','36d94b8a9e269ffc65513b6cd855d567','i',false,false),
+    ('hon.organization_crm_checked_content(text,jsonb,uuid,uuid,text)','585759be49fe20ce77e67c4253e9c0be','v',true,false),
+    ('hon.organization_crm_content_name(text,jsonb)','d63d84ed238ff1cd69265c638c980757','i',false,false),
     ('hon.organization_crm_agreement_digests(uuid)','3758c0dff3986d62a6b730bc1c0945ed','s',true,false),
     ('hon.organization_crm_content_digests(jsonb)','ef4ace7a823a4048fb1c40077108107b','i',false,false),
     ('hon.organization_crm_publish_agreement(uuid,jsonb,uuid,integer,uuid,uuid)','5ebd3ec2b1724951ee32ed3f310289f3','v',true,false),
@@ -8797,3 +8797,40 @@ DO $$ DECLARE f record; tb text; BEGIN
   END LOOP;
 END $$;
 -- End Organization CRM staff exact verification.
+-- Organization CRM SOP exact verification (0751): four private forced-RLS tables nobody but the owner can use, four runtime entry
+-- points and eight private helpers pinned by body; sop.manage is staff assignable and not sensitive.
+DO $$ DECLARE f record; tb text; BEGIN
+  FOR f IN SELECT * FROM (VALUES
+    ('hon.guard_organization_crm_sop_mode()','f026cb1286e1ab9ef6843fb754278f0a','v',false,false),
+    ('hon.school_sop_content(jsonb,text)','cbe813f4112a8c180d601af77cd31cb3','i',false,false),
+    ('hon.school_sop_write(uuid,uuid,uuid,jsonb,uuid,integer)','eff2c2670aeb15db97cd08a01d78ddb0','v',true,false),
+    ('hon.school_sop_current(uuid)','ac76b6d3f28581c22a2c178064627b32','s',true,false),
+    ('hon.school_sop_staff(uuid,uuid)','34e40d51b13facbe944352b091d0446b','v',true,false),
+    ('hon.school_sop_can_manage(uuid)','918edf03fed009836be855ed74203bc5','s',true,false),
+    ('hon.school_sop_json(uuid,uuid,uuid[],boolean)','5debd3f14a8ae3f116a9b28e61963b27','s',true,false),
+    ('hon.organization_crm_deliver_sop(uuid,uuid,uuid,uuid,uuid,boolean)','9b3f8753031eb173a648d7ae0a308f91','v',true,false),
+    ('hon.read_school_sops(text,uuid)','cdfca57a3889a529b16b3dcc6af06e17','v',true,true),
+    ('hon.manage_school_sop(text,jsonb,uuid,uuid,uuid)','3288e8cffb2b8ebeafa4c651c35b85c4','v',true,true),
+    ('hon.acknowledge_school_sop(text,uuid,integer,uuid,uuid)','d538bbf2e829b91d83c19eb67c44b8a8','v',true,true),
+    ('hon.read_organization_crm_sops(text)','9ed862ebc0e74ee62de2a56ea08b6222','v',true,true)) x(f,t,c,d,r) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.f::regprocedure AND md5(p.prosrc)=f.t
+        AND p.provolatile=f.c AND p.prosecdef=f.d AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
+      OR has_function_privilege('hon_runtime',f.f::regprocedure,'EXECUTE')<>f.r
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f.f::regprocedure AND a.grantee<>p.proowner
+        AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE')) THEN
+      RAISE EXCEPTION 'Organization CRM SOP function body/posture drift: %',f.f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('guard_organization_crm_sop_mode','school_sop_content',
+      'school_sop_write','school_sop_current','school_sop_staff','school_sop_can_manage','school_sop_json','organization_crm_deliver_sop',
+      'read_school_sops','manage_school_sop','acknowledge_school_sop','read_organization_crm_sops'))<>12 THEN
+    RAISE EXCEPTION 'Unexpected Organization CRM SOP overload'; END IF;
+  IF (SELECT count(*) FROM hon.permissions WHERE code='sop.manage' AND is_staff_assignable AND NOT is_sensitive)<>1 THEN
+    RAISE EXCEPTION 'sop.manage permission drift'; END IF;
+  FOREACH tb IN ARRAY ARRAY['school_sops','school_sop_versions','school_sop_acknowledgements','school_sop_requests'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=('hon.'||tb)::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='hon' AND tablename=tb)
+      OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid=('hon.'||tb)::regclass AND a.grantee<>c.relowner) THEN
+      RAISE EXCEPTION 'Unsafe Organization CRM SOP table: %',tb; END IF;
+  END LOOP;
+END $$;
+-- End Organization CRM SOP exact verification.
