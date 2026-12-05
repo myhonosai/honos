@@ -14,9 +14,9 @@ export const AI_USAGE_SPEND_CLASSES = ['AGENT_INFERENCE', 'CREATIVE_MEDIA', 'HQ_
 export type AiUsageSpendClass = typeof AI_USAGE_SPEND_CLASSES[number];
 /** 0328: Alex, Jordan, Lena and Maya count under their own agents (the readiness names), like Claire since 0267.
  * 0474 and 0638: the parent app's Eian counts as EIAN (answers) and EIAN_SPEECH (the natural voice). 0652: AGENT_SPEECH is the
- * staff agents' natural voices. */
+ * staff agents' natural voices. 0742: AGENT_LIVE is live Gemini voice calls. */
 export const AI_USAGE_AGENTS = ['MARKETING', 'TEACHING', 'CHAD_FOLLOW_UP', 'HON_REPLY', 'BUSINESS_PERFORMANCE', 'GENERAL_MANAGEMENT', 'OPERATIONS',
-  'CREATIVE_COMMERCE', 'RETENTION', 'WEBSITE_EDIT', 'MERCH_IDEAS', 'COMMERCE_REVIEW', 'PAPER_READING', 'RANK_CHART', 'DESIGN_DRAFT', 'EMAIL_DRAFT', 'EIAN', 'EIAN_SPEECH', 'AGENT_SPEECH', 'CONVERSATION_TEST', 'UNATTRIBUTED'] as const;
+  'CREATIVE_COMMERCE', 'RETENTION', 'WEBSITE_EDIT', 'MERCH_IDEAS', 'COMMERCE_REVIEW', 'PAPER_READING', 'RANK_CHART', 'DESIGN_DRAFT', 'EMAIL_DRAFT', 'EIAN', 'EIAN_SPEECH', 'AGENT_SPEECH', 'AGENT_LIVE', 'CONVERSATION_TEST', 'UNATTRIBUTED'] as const;
 export type AiUsageAgent = typeof AI_USAGE_AGENTS[number];
 
 export interface AiUsageAmount {

@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "81f7dce4a17fd6c9dd1485d499114b472ed89699ef176b32239a8dae50a49e9c",
+  "chainSha256": "f02bf0d18c63aae50c23db135febc89f60d9ca33cd035183c4009589f3efa555",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1229,6 +1229,10 @@
     {
       "file": "0741_creative_design_certificate_size.sql",
       "sha256": "028ff2f34576faa56e54b4d6fefb3c391b9a44299771f157790d05c936ef3529"
+    },
+    {
+      "file": "0742_agent_live_voice.sql",
+      "sha256": "51f7f336b143dc3ac2333133efca07468620b4716c9578438c5ab13ff0881866"
     }
   ]
 }
