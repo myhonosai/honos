@@ -101,6 +101,24 @@ ALTER TABLE hon.hq_messages ADD CONSTRAINT hq_messages_blast_shape CHECK (
     AND purpose IN ('ANNOUNCEMENT','SUPPORT','ONBOARDING'))
   OR (blast_id IS NULL AND trial_email_step IS NOT NULL AND channel = 'EMAIL' AND subject IS NOT NULL AND purpose = 'ONBOARDING'));
 
+-- The HQ messages projection gains trialEmailStep (null for every other message), so the HQ inbox shows trial emails.
+CREATE OR REPLACE FUNCTION hon.hq_message_json(m hon.hq_messages) RETURNS jsonb
+LANGUAGE sql STABLE SET search_path = pg_catalog, hon AS $$
+  SELECT jsonb_build_object('messageId', m.id, 'organizationId', m.organization_id,
+    'organizationDisplayName', left((SELECT o.display_name FROM hon.organizations o WHERE o.id = m.organization_id), 300),
+    'schoolId', m.school_id, 'schoolDisplayName', left((SELECT s.name FROM hon.schools s WHERE s.id = m.school_id), 300),
+    'purpose', m.purpose, 'channel', m.channel, 'content', m.content, 'supportCaseId', m.support_case_id, 'status', m.status,
+    'recipientCount', m.recipient_count, 'createdBy', hon.hq_communication_person_json(m.created_by), 'createdAt', hon.saas_ts(m.created_at),
+    'queuedAt', hon.saas_ts(m.queued_at), 'cancelledAt', hon.saas_ts(m.cancelled_at), 'updatedAt', hon.saas_ts(m.updated_at),
+    'version', m.version, 'subject', m.subject, 'blastId', m.blast_id, 'trialEmailStep', m.trial_email_step,
+    'deliverySummary', (SELECT jsonb_build_object(
+      'pending', count(*) FILTER (WHERE d.status IN ('PENDING','SENDING')), 'accepted', count(*) FILTER (WHERE d.status = 'ACCEPTED'),
+      'delivered', count(*) FILTER (WHERE d.status = 'DELIVERED'), 'suppressed', count(*) FILTER (WHERE d.status = 'SUPPRESSED'),
+      'failed', count(*) FILTER (WHERE d.status IN ('FAILED','BOUNCED')), 'unknown', count(*) FILTER (WHERE d.status = 'UNKNOWN'))
+      FROM hon.hq_message_deliveries d WHERE d.message_id = m.id))
+$$;
+REVOKE ALL ON FUNCTION hon.hq_message_json(hon.hq_messages) FROM PUBLIC;
+
 -- ---------- facts and words ----------
 -- Counts only, from the school's real records at send time. "since" counts start at the trial start.
 CREATE FUNCTION hon.hq_trial_email_facts(p_org uuid, p_school uuid, p_since timestamptz, p_at timestamptz) RETURNS jsonb

@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "c23e554259fcd4fec66e83f05caf194adb657d8acab205a8c2cbfdf7aded5c3e",
+  "chainSha256": "1a06544b34d11c0f551cff9f8e719400e33d9260799b759e758c2bfd747ed6f2",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1232,7 +1232,7 @@
     },
     {
       "file": "0744_hq_trial_emails.sql",
-      "sha256": "d4d0c69064f95c003fc5e0629969c090c4a220d284529de250d0cb051aac5c95"
+      "sha256": "018a1fae9b7a25b63c3472a051bb8479ff9034c1af915aa448cde6c7fe79947c"
     }
   ]
 }

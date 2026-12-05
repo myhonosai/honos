@@ -7925,7 +7925,7 @@ BEGIN
     ('hon.hq_communication_purposes(uuid)','196be9bdacca39c7517517e16151de37','s',false,'search_path=pg_catalog, hon',false,false),
     ('hon.hq_lead_text_wake(text,timestamp with time zone)','cf3fd373ba0889c181d111f1f547471f','s',false,'search_path=pg_catalog, hon',false,false),
     ('hon.hq_lead_text_zone(text)','a7d1f7d3b4eed9040f473540ec74a207','i',false,'search_path=pg_catalog, hon',false,false),
-    ('hon.hq_message_json(hon.hq_messages)','55434ef378f2525095e5d16337c9cbba','s',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.hq_message_json(hon.hq_messages)','4880a7e56027cbd1aefa331dc1145086','s',false,'search_path=pg_catalog, hon',false,false),
     ('hon.hq_prospect_delivery_evidence(hon.hq_prospect_deliveries,text,text)','9ee8754b0fa0ca2da44cea82a04839c9','v',false,'search_path=pg_catalog, hon',false,false),
     ('hon.hq_prospect_provider_event(text,text,text,uuid,text,timestamp with time zone,bigint)','ab8fc9d71f602dc200fcc8e22acfe6c1','v',true,'search_path=pg_catalog, hon',false,false),
     ('hon.hq_prospect_recipient_consent(uuid,text,text,text,text,timestamp with time zone)','fd8392327d8a345812e56cc5930fa675','v',false,'search_path=pg_catalog, hon',false,false),

@@ -184,6 +184,8 @@ export const SAAS_COMMANDS = {
   sendHqBlast: 'hq-blast-send',
   cancelHqBlast: 'hq-blast-cancel',
   saveHqBlastTemplate: 'hq-blast-template-save',
+  // TE1 (0744): the HQ trial emails switch.
+  setHqTrialEmails: 'hq-trial-emails-set',
   startMyHqPhone: 'hq-contact-phone-start',
   setMyHqTexting: 'hq-contact-texting',
   removeMyHqPhone: 'hq-contact-phone-remove',
