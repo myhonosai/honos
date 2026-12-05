@@ -115,12 +115,12 @@ Owner request (David, 2026-12-05, with a phone screenshot of the old "What a yea
 
 **Rule for every competitor fact:** it comes from that company's own public pages, checked 5 December 2026, and the section names each pricing page (as text: the site links only to its own pages). List prices only; promotions (Spark's Black Friday 50% off) are left out. Where a price isn't published (Mindbody Accelerate/Ultimate, MyStudio texting) the page says "priced by quote" or "add-on", never a guessed number. No "best", "cheapest" or "better than" wording.
 
-Comparison basis: one location, about 200 active students, and **each competitor's top published plan** (David, 2026-12-05: "We should compare it to their top tier pricing"; the first version used starting plans).
+Comparison basis: **each competitor's top published plan**; where price depends on size, the plan for about 200 active students (David, 2026-12-05: "We should compare it to their top tier pricing"; the first version used starting plans).
 
 | Product | Plan shown | Monthly list price | Source (checked 2026-12-05) |
 | --- | --- | --- | --- |
 | HON OS | Founder 50 / standard | $199.20 / $249 | this page |
-| HighLevel | Founder (top published; Enterprise by quote; AI Employee still an add-on) | $497 | gohighlevel.com/pricing |
+| HighLevel | Founder (top published, made for agencies/resellers with many client accounts, labelled so; Enterprise by quote; AI Employee still an add-on) | $497 | gohighlevel.com/pricing |
 | Spark Membership | one plan | $199 | sparkmembership.com/pricing |
 | Gymdesk | Large Gym (151–250 active members), own processor (Enterprise 251+ by quote) | $240 ($200 with Gymdesk Payments) | gymdesk.com/pricing |
 | Mindbody | Ultimate | priced by quote, no bar (Starter from $79) | mindbodyonline.com/business/pricing |

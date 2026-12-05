@@ -292,10 +292,6 @@
  "Feature": "기능",
  "AI assistant": "AI 도우미",
  "Texting": "문자",
- "Monthly list prices for one school with about 200 active students, on each company's top published plan. Card processing, per-text charges and tax are extra where they apply.": "활성 학생 약 200명인 도장 한 곳 기준, 각 회사가 공개한 최상위 요금제의 월 정가입니다. 카드 결제 수수료, 문자당 요금, 세금은 해당되는 경우 별도입니다.",
- "Monthly list price, top published plan, one location": "월 정가, 공개된 최상위 요금제, 지점 1곳",
- "a month, Founder plan, the top published plan; Enterprise is priced by quote; AI Employee is still an add-on": "월, 공개된 최상위 요금제인 Founder; Enterprise는 견적 문의; AI Employee는 여전히 추가 기능",
- "a month, Large Gym plan for 151–250 active members with your own processor; $200 with Gymdesk Payments": "월, 활성 회원 151–250명용 Large Gym 요금제(자체 결제사 사용 시); Gymdesk Payments 사용 시 $200",
  "Quote": "견적",
  "Ultimate, the top plan, is priced by quote; Starter is $79 a month and up": "최상위 요금제 Ultimate는 견적 문의; Starter는 월 $79부터",
  "a month, Scale plan, the top plan": "월, 최상위 요금제 Scale",
@@ -311,5 +307,9 @@
  "Website or landing pages": "웹사이트 또는 랜딩 페이지",
  "Online payments from families": "가족의 온라인 결제",
  "Mobile app for members": "회원용 모바일 앱",
- "Competitor prices and features are the public list prices on each company's own pages, checked 5 December 2026: gohighlevel.com/pricing, sparkmembership.com/pricing, gymdesk.com/pricing, mindbodyonline.com/business/pricing and mystudio.io/pricing. Other companies' limited-time offers are not shown. Prices change, so check with each company. HighLevel, Spark Membership, Gymdesk, Mindbody and MyStudio are trademarks of their owners; HON OS is not connected with them.": "경쟁사 가격과 기능은 각 회사 공식 페이지에 공개된 정가이며 2026년 12월 5일에 확인했습니다: gohighlevel.com/pricing, sparkmembership.com/pricing, gymdesk.com/pricing, mindbodyonline.com/business/pricing, mystudio.io/pricing. 다른 회사의 기간 한정 할인은 표시하지 않았습니다. 가격은 바뀔 수 있으니 각 회사에 확인하세요. HighLevel, Spark Membership, Gymdesk, Mindbody, MyStudio는 각 소유자의 상표이며, HON OS는 이들 회사와 관련이 없습니다."
+ "Competitor prices and features are the public list prices on each company's own pages, checked 5 December 2026: gohighlevel.com/pricing, sparkmembership.com/pricing, gymdesk.com/pricing, mindbodyonline.com/business/pricing and mystudio.io/pricing. Other companies' limited-time offers are not shown. Prices change, so check with each company. HighLevel, Spark Membership, Gymdesk, Mindbody and MyStudio are trademarks of their owners; HON OS is not connected with them.": "경쟁사 가격과 기능은 각 회사 공식 페이지에 공개된 정가이며 2026년 12월 5일에 확인했습니다: gohighlevel.com/pricing, sparkmembership.com/pricing, gymdesk.com/pricing, mindbodyonline.com/business/pricing, mystudio.io/pricing. 다른 회사의 기간 한정 할인은 표시하지 않았습니다. 가격은 바뀔 수 있으니 각 회사에 확인하세요. HighLevel, Spark Membership, Gymdesk, Mindbody, MyStudio는 각 소유자의 상표이며, HON OS는 이들 회사와 관련이 없습니다.",
+ "Monthly list prices on each company's top published plan. Where the price depends on school size, it's the plan for about 200 active students. Card processing, per-text charges and tax are extra where they apply.": "각 회사가 공개한 최상위 요금제의 월 정가입니다. 도장 규모에 따라 가격이 다르면 활성 학생 약 200명 기준 요금제를 표시했습니다. 카드 결제 수수료, 문자당 요금, 세금은 해당되는 경우 별도입니다.",
+ "Monthly list price, top published plan": "월 정가, 공개된 최상위 요금제",
+ "a month, Founder plan, the top published plan, made for agencies and resellers with many client accounts; Enterprise is priced by quote; AI Employee is still an add-on": "월, 공개된 최상위 요금제인 Founder, 여러 고객 계정을 운영하는 에이전시와 재판매자용; Enterprise는 견적 문의; AI Employee는 여전히 추가 기능",
+ "a month, priced by size: Large Gym plan for 151–250 active members with your own processor; $200 with Gymdesk Payments; 251+ members priced by quote": "월, 규모별 요금: 활성 회원 151–250명용 Large Gym 요금제(자체 결제사 사용 시); Gymdesk Payments 사용 시 $200; 251명 이상은 견적 문의"
 }

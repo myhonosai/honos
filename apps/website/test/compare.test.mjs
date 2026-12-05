@@ -77,10 +77,11 @@ test('HON prices in the comparison equal the pricing section', () => {
 
 test("compares with each competitor's top published plan and says what is extra", () => {
   assert.match(plain(section), /top published plan/);
-  assert.match(plain(bar('highlevel')), /Founder plan, the top published plan/);
+  assert.doesNotMatch(plain(section), /for one school with about 200/, 'the basis does not imply every plan is a one-school price');
+  assert.match(plain(bar('highlevel')), /Founder plan, the top published plan, made for agencies and resellers with many client accounts/);
   assert.match(plain(bar('highlevel')), /Enterprise is priced by quote/);
   assert.match(plain(bar('highlevel')), /AI Employee is still an add-on/);
-  assert.match(plain(bar('gymdesk')), /151.250 active members with your own processor/);
+  assert.match(plain(bar('gymdesk')), /priced by size: Large Gym plan for 151.250 active members with your own processor/);
   assert.match(plain(bar('gymdesk')), /\$200 with Gymdesk Payments/);
   assert.match(plain(bar('mindbody')), /Ultimate, the top plan, is priced by quote/);
   assert.doesNotMatch(plain(bar('mindbody')), /\$4\d\d|\$5\d\d|\$6\d\d/, 'no guessed Ultimate price');
