@@ -115,10 +115,13 @@ try{
  // ---------- LOCKED at the location ----------
  await deny(localPublish(g1,org,west,'West change','x'),'42501',/ORGANIZATION_LOCKED/);
  assert.equal((await current(west)).number,2);
- const u1=await manage(g1,org,down,{operation:'UPDATE',itemId:lock.item.itemId,expectedRevision:1,content:texts('Group waiver 2026',{es:{title:'Exención',body:'Texto sintético.'}})});
+ // A full-length Spanish text (50000 characters, about 100 KB) fits in a group content version.
+ const v2=texts('Group waiver 2026',{es:{title:'Exención',body:'Texto sintético.\n'+'é'.repeat(49983)}});
+ assert.equal(v2.texts.es.body.length,50000);
+ const u1=await manage(g1,org,down,{operation:'UPDATE',itemId:lock.item.itemId,expectedRevision:1,content:v2});
  assert.deepEqual(u1.locations.map(l=>l.result).sort(),['UPDATED','UPDATED','UPDATED']);
  for(const [s,n] of [[down,2],[west,3],[north,2]]){const c=await current(s);assert.deepEqual([c.number,c.title,c.oiv,c.langs],[n,'Group waiver 2026',2,['en','es']],s);}
- await deny(manage(g1,org,down,{operation:'UPDATE',itemId:lock.item.itemId,expectedRevision:2,content:texts('Group waiver 2026',{es:{title:'Exención',body:'Texto sintético.'}})}),'22023',/NO_CHANGE/);
+ await deny(manage(g1,org,down,{operation:'UPDATE',itemId:lock.item.itemId,expectedRevision:2,content:v2}),'22023',/NO_CHANGE/);
  const rd=(await schoolAgreement(solo,org,north)).agreement;
  assert.deepEqual([rd.mode,rd.localChanged,rd.newerVersion,rd.deliveredVersion],['LOCKED',false,false,2]);
  await deny(take(solo,org,north,lock.item.itemId),'P0002');
