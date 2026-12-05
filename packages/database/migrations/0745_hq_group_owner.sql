@@ -88,6 +88,13 @@ BEGIN
       INSERT INTO hon.school_ownership_notices(organization_id,school_id,kind,invitation_id,invited_email,occurred_at)
         VALUES(v_org,v_school,'OWNER_INVITED',i.id,i.email,at);
     END IF;
+    -- 0745 (H-5): a group invitation also tells the owners already at every other active location.
+    IF v_scope='GROUP' THEN
+      INSERT INTO hon.school_ownership_notices(organization_id,school_id,kind,invitation_id,invited_email,occurred_at)
+        SELECT v_org,x.id,'OWNER_INVITED',i.id,i.email,at FROM hon.schools x
+        WHERE x.organization_id=v_org AND x.status='ACTIVE' AND x.id<>v_school
+          AND EXISTS(SELECT 1 FROM hon.school_owner_grant_rows(x.id,at) w WHERE w.o_live AND NOT w.o_hq);
+    END IF;
   ELSE
     IF (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(p_input) k) IS DISTINCT FROM ARRAY['invitationId']
       OR jsonb_typeof(p_input->'invitationId') IS DISTINCT FROM 'string' THEN RAISE EXCEPTION 'ACCOUNT_INPUT_INVALID' USING ERRCODE='22023'; END IF;

@@ -66,10 +66,14 @@ try{
  await deny(invite(A.schoolId,g1,{scope:7}),'22023');
  const before=(await q('SELECT count(*)::int n FROM hon.school_owner_invitations WHERE organization_id=$1',[A.organizationId]))[0].n;
  assert.equal(before,0);
+ // An existing owner at North (per-school) must be told about a group invitation made at West (H-5).
+ const s1=await invite(north.schoolId,solo);await accept(s1,solo);const ps=await principalOf(solo);
  const grp=await invite(west.schoolId,g1,{scope:'GROUP'});
+ assert.equal((await q("SELECT count(*)::int n FROM hon.school_ownership_notices WHERE school_id=$1 AND kind='OWNER_INVITED' AND invitation_id=$2",[north.schoolId,grp.invitationId]))[0].n,1,'North owner told of the group invitation');
+ assert.equal((await q("SELECT count(*)::int n FROM hon.school_ownership_notices WHERE school_id=$1 AND kind='OWNER_INVITED' AND invitation_id=$2",[A.schoolId,grp.invitationId]))[0].n,0,'no owner at Downtown, no notice');
  await deny(invite(north.schoolId,g1,{scope:'GROUP'}),'23505');
  assert.equal((await q('SELECT scope FROM hon.school_owner_invitations WHERE id=$1',[grp.invitationId]))[0].scope,'GROUP');
- pass('scope is optional and only GROUP is accepted; one live pending group invitation per organization and email');
+ pass('scope is optional and only GROUP is accepted; one live pending group invitation per organization and email; owners already at other locations are told when the group invitation is made');
 
  // ---------- accept ----------
  const receipt=await accept(grp,g1);
@@ -94,9 +98,7 @@ try{
  pass('a location HQ adds later includes the group owner, who is its primary owner; the location receipt is unchanged');
 
  // ---------- per-school path unchanged ----------
- const s1=await invite(north.schoolId,solo);
  assert.equal((await q('SELECT scope FROM hon.school_owner_invitations WHERE id=$1',[s1.invitationId]))[0].scope,'SCHOOL');
- await accept(s1,solo);const ps=await principalOf(solo);
  assert.equal(await liveOwnerAt(ps,north.schoolId),1);assert.equal(await liveOwnerAt(ps,A.schoolId),0);
  assert.equal((await q('SELECT count(*)::int n FROM hon.organization_group_owners WHERE principal_id=$1',[ps]))[0].n,0);
  assert.equal((await q("SELECT count(*)::int n FROM hon.school_ownership_notices WHERE school_id=$1 AND kind='OWNER_ADDED'",[north.schoolId]))[0].n,1);

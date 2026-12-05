@@ -481,6 +481,6 @@
     "0740_review_request_tightening.sql": "9198f185f54f9afc740ffb02fce5c291e3fe3c2b4878b081b1948baca34077df",
     "0741_creative_design_certificate_size.sql": "028ff2f34576faa56e54b4d6fefb3c391b9a44299771f157790d05c936ef3529",
     "0742_agent_live_voice.sql": "51f7f336b143dc3ac2333133efca07468620b4716c9578438c5ab13ff0881866",
-    "0745_hq_group_owner.sql": "3d0360f0a8177d2100af3e9be1ee8a0933974e7550e4288ddfc74c676215e278"
+    "0745_hq_group_owner.sql": "d525a438c235465df2fb704748cef5f9dfa0e05ed4f5443a0e5c2056e1feabe3"
   }
 }
