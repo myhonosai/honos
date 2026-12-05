@@ -11,15 +11,17 @@ const section = html.match(/<section id="compare"[\s\S]*?<\/section>/)?.[0] ?? '
 const pricing = html.match(/<section id="pricing"[\s\S]*?<\/section>/)?.[0] ?? '';
 const plain = (s) => s.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&ndash;/g, '–').replace(/\s+/g, ' ').trim();
 
-// Competitor list prices from each company's own pricing page, checked 5 December 2026 (SPEC.md).
+// Each competitor's top published plan (owner, 2026-12-05), list prices from each company's own
+// pricing page, checked 5 December 2026 (SPEC.md). Mindbody publishes no Ultimate price: no bar.
+const TOP = 497;
 const BARS = [
   { key: 'hon-founder', name: 'HON OS, Founder 50', price: 199.2, label: '$199.20' },
   { key: 'hon', name: 'HON OS', price: 249, label: '$249' },
-  { key: 'highlevel', name: 'HighLevel', price: 97, label: '$97' },
+  { key: 'highlevel', name: 'HighLevel', price: 497, label: '$497' },
   { key: 'spark', name: 'Spark Membership', price: 199, label: '$199' },
-  { key: 'gymdesk', name: 'Gymdesk', price: 200, label: '$200' },
-  { key: 'mindbody', name: 'Mindbody', price: 79, label: '$79' },
-  { key: 'mystudio', name: 'MyStudio', price: 79, label: '$79' },
+  { key: 'gymdesk', name: 'Gymdesk', price: 240, label: '$240' },
+  { key: 'mindbody', name: 'Mindbody', price: 0, label: 'Quote' },
+  { key: 'mystudio', name: 'MyStudio', price: 239, label: '$239' },
 ];
 // Named as plain text: the site links only to its own pages and the app (see the link tests).
 const SOURCES = {
@@ -29,7 +31,19 @@ const SOURCES = {
   mindbody: 'mindbodyonline.com/business/pricing',
   mystudio: 'mystudio.io/pricing',
 };
-const FEATURES = ['Built for martial arts', 'AI assistant', 'Texting', 'Website', 'Payments', 'Mobile app'];
+// Checkmark chart (owner, 2026-12-05): feature on the left, one mark per product.
+// y = included in the plan shown, a = paid add-on, s = coming soon (HON only), n = not listed.
+const PRODUCTS = ['HON OS', 'HighLevel', 'Spark Membership', 'Gymdesk', 'Mindbody', 'MyStudio'];
+const MATRIX = {
+  'Belt ranks and testing': ['y', 'n', 'y', 'y', 'n', 'y'],
+  'Lead pipeline': ['y', 'y', 'y', 'y', 'y', 'y'],
+  'AI assistant': ['y', 'a', 'y', 'n', 'y', 'n'],
+  'Texting': ['s', 'y', 'y', 'a', 'y', 'a'],
+  'Website or landing pages': ['y', 'y', 'y', 'y', 'y', 'y'],
+  'Online payments from families': ['s', 'y', 'y', 'y', 'y', 'y'],
+  'Mobile app for members': ['s', 'a', 'y', 'a', 'y', 'y'],
+};
+const MARK = { y: ['✓', 'Included'], a: ['+', 'Paid add-on'], s: ['Soon', 'Coming soon'], n: ['–', 'Not listed'] };
 
 function bar(key) {
   const m = section.match(new RegExp(`<li[^>]*data-product="${key}"[^>]*>[\\s\\S]*?</li>`));
@@ -49,9 +63,9 @@ test('shows a monthly list price bar for HON OS and each of the five competitors
   for (const b of BARS) {
     const li = bar(b.key);
     assert.ok(plain(li).startsWith(b.name), `${b.key} named ${b.name}`);
-    assert.match(plain(li), new RegExp(`\\${b.label}(?![\\d.])`), `${b.key} shows ${b.label}`);
+    assert.match(plain(li), new RegExp(`${b.label.replace('$', '\\$')}(?![\\d.])`), `${b.key} shows ${b.label}`);
     const w = Number(li.match(/--w:([\d.]+)%/)?.[1]);
-    assert.equal(w, Math.round((b.price / 249) * 1000) / 10, `${b.key} bar width matches its price`);
+    assert.equal(w, Math.round((b.price / TOP) * 1000) / 10, `${b.key} bar width matches its price`);
   }
   assert.match(plain(section), /a month/i);
   assert.doesNotMatch(plain(section), /a year|per year|yearly|annual/i, 'monthly comparison only');
@@ -61,14 +75,16 @@ test('HON prices in the comparison equal the pricing section', () => {
   for (const p of ['$249', '$199.20']) assert.ok(pricing.includes(p) && section.includes(p), p);
 });
 
-test('names the plan behind each competitor price and what is extra', () => {
-  assert.match(plain(bar('highlevel')), /Starter/);
-  assert.match(plain(bar('gymdesk')), /151.250 active members/);
-  assert.match(plain(bar('gymdesk')), /\$240 with your own processor/);
-  assert.match(plain(bar('mindbody')), /Starter/);
-  assert.match(plain(bar('mindbody')), /by quote/);
-  assert.match(plain(bar('mystudio')), /Essentials/);
-  assert.match(plain(bar('mystudio')), /Growth \$159, Scale \$239/);
+test("compares with each competitor's top published plan and says what is extra", () => {
+  assert.match(plain(section), /top published plan/);
+  assert.match(plain(bar('highlevel')), /Founder plan, the top published plan/);
+  assert.match(plain(bar('highlevel')), /Enterprise is priced by quote/);
+  assert.match(plain(bar('highlevel')), /AI Employee is still an add-on/);
+  assert.match(plain(bar('gymdesk')), /151.250 active members with your own processor/);
+  assert.match(plain(bar('gymdesk')), /\$200 with Gymdesk Payments/);
+  assert.match(plain(bar('mindbody')), /Ultimate, the top plan, is priced by quote/);
+  assert.doesNotMatch(plain(bar('mindbody')), /\$4\d\d|\$5\d\d|\$6\d\d/, 'no guessed Ultimate price');
+  assert.match(plain(bar('mystudio')), /Scale plan, the top plan/);
 });
 
 test('every competitor price names its own pricing page and the date it was checked', () => {
@@ -80,26 +96,28 @@ test('every competitor price names its own pricing page and the date it was chec
   assert.match(plain(foot), /not connected/);
 });
 
-test('feature table has the six rows with a cell for each product', () => {
+test('feature chart: features on the left, a checkmark-style mark for each product', () => {
   const table = section.match(/<table class="cmp"[\s\S]*?<\/table>/)?.[0] ?? '';
-  assert.ok(table, 'feature table');
+  assert.ok(table, 'feature chart');
   const heads = [...table.match(/<thead>[\s\S]*?<\/thead>/)[0].matchAll(/<th scope="col"[^>]*>([\s\S]*?)<\/th>/g)].map((m) => plain(m[1]));
-  assert.deepEqual(heads, ['Feature', 'HON OS', 'HighLevel', 'Spark Membership', 'Gymdesk', 'Mindbody', 'MyStudio']);
+  assert.deepEqual(heads, ['Feature', ...PRODUCTS]);
   const rows = [...table.matchAll(/<tr>\s*<th scope="row">([\s\S]*?)<\/th>([\s\S]*?)<\/tr>/g)];
-  assert.deepEqual(rows.map((r) => plain(r[1])), ['Monthly price', ...FEATURES]);
-  for (const r of rows) assert.equal((r[2].match(/<td\b/g) ?? []).length, 6, `${plain(r[1])} has six cells`);
+  assert.deepEqual(rows.map((r) => plain(r[1])), Object.keys(MATRIX));
+  for (const r of rows) {
+    const cells = [...r[2].matchAll(/<td class="(?:us )?(y|a|s|n)">([\s\S]*?)<\/td>/g)];
+    assert.deepEqual(cells.map((c) => c[1]), MATRIX[plain(r[1])], `${plain(r[1])} marks`);
+    for (const [, v, inner] of cells) {
+      assert.equal(inner, `<i aria-hidden="true">${MARK[v][0]}</i><span class="sr">${MARK[v][1]}</span>`, `${plain(r[1])} ${v} mark has a screen-reader label`);
+    }
+  }
   assert.match(section, /<div class="cmp-scroll" role="region" aria-label="[^"]+" tabindex="0">/);
+  const legend = plain(section.match(/<ul class="cmp-key"[\s\S]*?<\/ul>/)?.[0] ?? '');
+  for (const v of ['y', 'a', 's', 'n']) assert.ok(legend.includes(MARK[v][1]), `legend explains ${MARK[v][1]}`);
 });
 
-test('HON cells claim only what the rest of the page already says', () => {
-  const table = section.match(/<table class="cmp"[\s\S]*?<\/table>/)?.[0] ?? '';
-  const honCells = [...table.matchAll(/<tr>\s*<th scope="row">[\s\S]*?<\/th>\s*<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => plain(m[1]));
-  const row = (name) => honCells[['Monthly price', ...FEATURES].indexOf(name)];
-  assert.match(row('Texting'), /no limit/i);
-  assert.match(row('Texting'), /soon/i, 'texting is not claimed as live');
-  assert.match(row('AI assistant'), /no per-message charge/i);
-  assert.match(row('Payments'), /no HON fee/i);
-  assert.match(row('Mobile app'), /soon/i, 'the family store app is not claimed as live');
+test('HON is marked soon, never included, for what the page says is still coming', () => {
+  for (const f of ['Texting', 'Online payments from families', 'Mobile app for members']) assert.equal(MATRIX[f][0], 's', f);
+  for (const f of Object.keys(MATRIX)) assert.ok(MATRIX[f].slice(1).every((v) => v !== 's'), `${f}: only HON uses soon`);
 });
 
 test('fair wording: no superiority claims about competitors', () => {

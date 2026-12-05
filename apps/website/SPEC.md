@@ -115,21 +115,23 @@ Owner request (David, 2026-12-05, with a phone screenshot of the old "What a yea
 
 **Rule for every competitor fact:** it comes from that company's own public pages, checked 5 December 2026, and the section names each pricing page (as text: the site links only to its own pages). List prices only; promotions (Spark's Black Friday 50% off) are left out. Where a price isn't published (Mindbody Accelerate/Ultimate, MyStudio texting) the page says "priced by quote" or "add-on", never a guessed number. No "best", "cheapest" or "better than" wording.
 
-Comparison basis: one location, about 200 active students (the same size as the school in the growth chart), the plan a school would start on.
+Comparison basis: one location, about 200 active students, and **each competitor's top published plan** (David, 2026-12-05: "We should compare it to their top tier pricing"; the first version used starting plans).
 
 | Product | Plan shown | Monthly list price | Source (checked 2026-12-05) |
 | --- | --- | --- | --- |
 | HON OS | Founder 50 / standard | $199.20 / $249 | this page |
-| HighLevel | Starter | $97 | gohighlevel.com/pricing |
+| HighLevel | Founder (top published; Enterprise by quote; AI Employee still an add-on) | $497 | gohighlevel.com/pricing |
 | Spark Membership | one plan | $199 | sparkmembership.com/pricing |
-| Gymdesk | Large Gym (151–250 active members) | $200 with Gymdesk Payments, $240 with your own processor | gymdesk.com/pricing |
-| Mindbody | Starter | from $79 per location | mindbodyonline.com/business/pricing |
-| MyStudio | Essentials (Growth $159, Scale $239) | $79 | mystudio.io/pricing/single-location |
+| Gymdesk | Large Gym (151–250 active members), own processor (Enterprise 251+ by quote) | $240 ($200 with Gymdesk Payments) | gymdesk.com/pricing |
+| Mindbody | Ultimate | priced by quote, no bar (Starter from $79) | mindbodyonline.com/business/pricing |
+| MyStudio | Scale | $239 | mystudio.io/pricing/single-location |
 
-Feature rows (what each vendor's own pages list, add-on prices where published): built for martial arts, AI assistant, texting, website, payments, mobile app. HON's own cells repeat what the page already says (texting included with no limit, sending soon; AI team with no per-message charges; your own Stripe or Square with no HON fee; online family payments and the store app are not claimed as live).
+Bars are scaled to the highest price shown ($497). Third-party estimates of Mindbody Ultimate are not used.
 
-- **Chart:** horizontal bars (readable on a phone), width = price ÷ $249. Values in the HTML before any script runs.
-- **Table:** scrolls sideways on a phone with the first column fixed; real `<table>` with `scope` headers.
+Feature chart (David, 2026-12-05: "just checkmarks, feature on left, showing what's available and what's not"): rows are belt ranks and testing, lead pipeline, AI assistant, texting, website or landing pages, online payments from families, mobile app for members. One mark per product for the plan shown above: ✓ included, + paid add-on, "Soon" (HON only, for what the page already calls coming soon: texting, online family payments, family app), – not listed on the company's pages. A legend under the chart; each mark has a screen-reader label. HON's website tick is backed by a new line in the Grow chapter ("Your school website from ready-made designs"). Footnote says other companies' limited-time offers are not shown (Founder 50 is HON's own offer).
+
+- **Chart:** horizontal bars (readable on a phone), width = price ÷ the highest price shown ($497). Values in the HTML before any script runs.
+- **Chart table:** scrolls sideways on a phone with the first column fixed; real `<table>` with `scope` headers.
 - **Footnote:** the pricing pages named and the date checked; processing, usage and tax not included; names are trademarks of their owners and HON OS is not connected with them.
 - **Languages:** every phrase in the Korean and Spanish dictionaries. Product and plan names stay in English.
 - **Tests** (`test/compare.test.mjs`): section sits between pricing and FAQ; the six products and their prices; bar widths match prices; HON prices equal the pricing section; every competitor pricing page is named with the date, and there are no links out of the site; the table has the six feature rows with a cell per product; no superiority words; the old yearly chart is not in `src/`.

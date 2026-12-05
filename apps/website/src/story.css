@@ -285,11 +285,22 @@ html:not(.story) .inside .stage{padding:100px 0}
 .cmp-bars small{grid-area:note;font-size:12px;color:var(--paper-muted);margin-top:4px}
 .cmp-scroll{margin-top:56px;overflow-x:auto;-webkit-overflow-scrolling:touch}
 .cmp-scroll:focus-visible{outline:2px solid var(--sage);outline-offset:4px}
-.cmp{width:100%;min-width:920px;border-collapse:collapse;font-size:13px;line-height:1.4}
+.cmp{width:100%;min-width:760px;border-collapse:collapse;font-size:13px;line-height:1.4}
 .cmp caption{text-align:left;font-size:12px;color:var(--paper-muted);padding-bottom:10px;position:sticky;left:0;max-width:min(100%,calc(100vw - 40px))}
-.cmp th,.cmp td{min-width:130px;padding:11px 10px;border-bottom:1px solid var(--paper-line);text-align:left;vertical-align:top;font-weight:400}
+.cmp th,.cmp td{min-width:96px;padding:12px 10px;border-bottom:1px solid var(--paper-line);text-align:left;vertical-align:top;font-weight:400}
 .cmp thead th{font-size:12px;color:var(--paper-muted);font-weight:600}
 .cmp th[scope=row]{position:sticky;left:0;background:var(--paper);font-weight:600;min-width:120px}
+.cmp td,.cmp th[scope=row]{vertical-align:middle}
+.cmp td{text-align:center}
+.cmp thead th[scope=col]{text-align:center}
+.cmp thead th:first-child{text-align:left}
+.cmp td i,.cmp-key i{font-style:normal;display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:13px;font-size:15px;line-height:1}
+.cmp td.y i,.cmp-key li:nth-child(1) i{background:#2c56c8;color:#fff}
+.cmp td.a i,.cmp-key li:nth-child(2) i{border:1.5px solid #2c56c8;color:#2c56c8;font-weight:600}
+.cmp td.s i,.cmp-key li:nth-child(3) i{font-family:var(--mono);font-size:11px;padding:0 8px;border:1px dashed currentColor;color:#1d3a8a;height:22px}
+.cmp td.n i,.cmp-key li:nth-child(4) i{color:var(--paper-muted)}
+.cmp-key{list-style:none;padding:0;margin:16px 0 0;display:flex;flex-wrap:wrap;gap:8px 22px;font-size:13px;color:var(--paper-muted)}
+.cmp-key li{display:flex;align-items:center;gap:8px}
 .cmp .us{background:#e8efff;color:#1d3a8a}
 .cmp thead .us{color:#1d3a8a}
 @media (max-width:860px){
