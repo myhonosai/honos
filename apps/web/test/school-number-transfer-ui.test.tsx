@@ -102,7 +102,7 @@ it('owner view: form when nothing is open; the support request and "I sent it" o
 it('copy: every language has every key', () => {
   for (const table of [TRANSFER_LANGUAGES, HQ_TRANSFER_LANGUAGES]) {
     const keys = Object.keys(table.en).sort();
-    for (const lang of Object.values(table)) { expect(Object.keys(lang).sort()).toEqual(keys); for (const v of Object.values(lang)) expect(v.length).toBeGreaterThan(0); }
+    for (const lang of Object.values(table)) { expect(Object.keys(lang).sort()).toEqual(keys); for (const v of Object.values(lang)) expect(String(v).length).toBeGreaterThan(0); }
   }
 });
 
