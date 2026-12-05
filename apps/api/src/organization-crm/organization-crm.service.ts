@@ -4,7 +4,8 @@ import {
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import {
-  verifyOrganizationCrm, verifyOrganizationCrmCommandResult, verifyOrganizationCrmStaff, verifyOrganizationCrmStaffResult, verifyOrganizationLocationResult, verifySchoolOrganizationAgreement, verifySchoolOrganizationMembershipPlans, verifySchoolOrganizationPrograms, verifySchoolOrganizationRankCharts,
+  verifyOrganizationCrm, verifyOrganizationCrmCommandResult, verifyOrganizationSopProgress, verifySchoolSopAcknowledgement, verifySchoolSopCommandResult, verifySchoolSopList, verifySchoolSopRead,
+  type OrganizationSopProgress, type SchoolSopAcknowledgement, type SchoolSopCommand, type SchoolSopCommandResult, type SchoolSopList, type SchoolSopRead, verifyOrganizationCrmStaff, verifyOrganizationCrmStaffResult, verifyOrganizationLocationResult, verifySchoolOrganizationAgreement, verifySchoolOrganizationMembershipPlans, verifySchoolOrganizationPrograms, verifySchoolOrganizationRankCharts,
   type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmStaff, type OrganizationCrmStaffCommand, type OrganizationCrmStaffResult, type OrganizationCrmCommandResult, type OrganizationLocationResult, type SchoolOrganizationAgreementRead, type SchoolOrganizationMembershipPlans,
   type SchoolOrganizationPrograms, type SchoolOrganizationRankCharts,
 } from '@hon/contracts';
@@ -33,6 +34,14 @@ const CODES: Record<string, (code: string) => HttpException> = {
   ORGANIZATION_CRM_STAFF_EXISTS: code => new ConflictException({ code }),
   ORGANIZATION_CRM_STAFF_GONE: code => new NotFoundException({ code }),
   ORGANIZATION_CRM_STAFF_INVALID: code => new BadRequestException({ code }),
+  SOP_INVALID: () => new BadRequestException({ code: 'INVALID_SOP_INPUT' }),
+  SOP_NOT_FOUND: code => new NotFoundException({ code }),
+  SOP_VERSION_CONFLICT: () => new ConflictException({ code: 'VERSION_CONFLICT' }),
+  SOP_NO_CHANGE: code => new ConflictException({ code }),
+  SOP_TITLE_EXISTS: code => new ConflictException({ code }),
+  SOP_KEY_REUSED: () => new ConflictException({ code: 'IDEMPOTENCY_KEY_REUSED' }),
+  SOP_LIMIT: code => new ConflictException({ code }),
+  SOP_NOT_CURRENT: code => new ConflictException({ code }),
 };
 
 /** Map a database refusal to an HTTP answer without leaking anything else. */
@@ -130,6 +139,35 @@ export class OrganizationCrmService {
     return this.run(context, false, async client => verifyOrganizationCrmStaffResult(
       (await client.query<{ data: unknown }>('SELECT hon.manage_organization_crm_staff($1,$2::jsonb,$3,$4,$5) AS data',
         [context.externalSubject, JSON.stringify(input), context.idempotencyKey, context.requestId, context.correlationId])).rows[0]?.data, input.operation));
+  }
+
+  /** 0751: the location's SOPs (any staff member), one SOP with its text, and the School CRM SOP command (sop.manage). */
+  sops(context: OrganizationCrmContext): Promise<SchoolSopList> {
+    return this.run(context, true, async client => verifySchoolSopList(
+      (await client.query<{ data: unknown }>('SELECT hon.read_school_sops($1,NULL) AS data', [context.externalSubject])).rows[0]?.data));
+  }
+
+  sop(context: OrganizationCrmContext, sopId: string): Promise<SchoolSopRead> {
+    return this.run(context, true, async client => verifySchoolSopRead(
+      (await client.query<{ data: unknown }>('SELECT hon.read_school_sops($1,$2::uuid) AS data', [context.externalSubject, sopId])).rows[0]?.data));
+  }
+
+  sopCommand(context: OrganizationCrmContext, input: SchoolSopCommand): Promise<SchoolSopCommandResult> {
+    return this.run(context, false, async client => verifySchoolSopCommandResult(
+      (await client.query<{ data: unknown }>('SELECT hon.manage_school_sop($1,$2::jsonb,$3,$4,$5) AS data',
+        [context.externalSubject, JSON.stringify(input), context.idempotencyKey, context.requestId, context.correlationId])).rows[0]?.data, input.operation));
+  }
+
+  acknowledgeSop(context: OrganizationCrmContext, sopId: string, version: number): Promise<SchoolSopAcknowledgement> {
+    return this.run(context, false, async client => verifySchoolSopAcknowledgement(
+      (await client.query<{ data: unknown }>('SELECT hon.acknowledge_school_sop($1,$2::uuid,$3,$4,$5) AS data',
+        [context.externalSubject, sopId, version, context.requestId, context.correlationId])).rows[0]?.data, sopId, version));
+  }
+
+  /** 0751: for live group owners, who has not acknowledged each group SOP at each location. */
+  sopProgress(context: OrganizationCrmContext): Promise<OrganizationSopProgress> {
+    return this.run(context, true, async client => verifyOrganizationSopProgress(
+      (await client.query<{ data: unknown }>('SELECT hon.read_organization_crm_sops($1) AS data', [context.externalSubject])).rows[0]?.data));
   }
 
   private async run<T>(context: OrganizationCrmContext, readOnly: boolean, work: (client: PoolClient) => Promise<T>): Promise<T> {

@@ -5,7 +5,7 @@ const {OrganizationAgreementTakeUpdateHumanUiGuard,SchoolOrganizationAgreementCo
 const org=randomUUID(),school=randomUUID(),item=randomUUID(),program=randomUUID();
 const content={name:'Little Tigers',description:'Ages 4-6',minimumAgeMonths:48,maximumAgeMonths:83};
 const itemRow={itemId:item,kind:'PROGRAM',mode:'STARTING_POINT',status:'ACTIVE',name:'Little Tigers',contentVersion:1,revision:1,sendToNewLocations:true,content,
- deliveries:[{schoolId:school,programId:program,membershipPlanId:null,agreementVersionId:null,curriculumId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
+ deliveries:[{schoolId:school,programId:program,membershipPlanId:null,agreementVersionId:null,curriculumId:null,sopId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
 
 test('commands are closed shapes: PROGRAM or MEMBERSHIP_PLAN, two modes, ALL or a list of locations; program limits apply',()=>{
  const create={operation:'CREATE',kind:'PROGRAM',mode:'LOCKED',sendToNewLocations:false,content,schoolIds:'ALL'};
@@ -77,7 +77,7 @@ const planInput={planCode:'KIDS-UNLIMITED',displayName:'Kids Unlimited',descript
  classesPerWeek:2,features:['Uniform'],paymentOptions:[option('Monthly',15900),option('Paid in full',159000,'PAID_IN_FULL',{termMonths:12})]};
 const stored={...planInput,paymentOptions:[{optionNo:1,label:'Monthly',priceMinor:15900,billingFrequency:'MONTHLY',payments:null,termMonths:null,downPaymentMinor:null,checkoutEnabled:true},
  {optionNo:2,label:'Paid in full',priceMinor:159000,billingFrequency:'PAID_IN_FULL',payments:null,termMonths:12,downPaymentMinor:null,checkoutEnabled:true}]};
-const planRow={...itemRow,kind:'MEMBERSHIP_PLAN',name:'Kids Unlimited',content:stored,deliveries:[{schoolId:school,programId:null,membershipPlanId:planId,agreementVersionId:null,curriculumId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
+const planRow={...itemRow,kind:'MEMBERSHIP_PLAN',name:'Kids Unlimited',content:stored,deliveries:[{schoolId:school,programId:null,membershipPlanId:planId,agreementVersionId:null,curriculumId:null,sopId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
 
 test('0747 membership plan items: the School CRM plan rules apply, with a group program item instead of a program',()=>{
  const create={operation:'CREATE',kind:'MEMBERSHIP_PLAN',mode:'STARTING_POINT',sendToNewLocations:true,content:planInput,schoolIds:'ALL'};
@@ -117,7 +117,7 @@ test('0747 School CRM plan routes use the plan permission and one definer call e
 const versionId=randomUUID();
 const agreement={texts:{en:{title:'Membership agreement',body:'Line one.\nLine two.'},es:{title:'Acuerdo',body:'Texto.'}}};
 const agreementRow={...itemRow,kind:'MEMBERSHIP_AGREEMENT',mode:'LOCKED',name:'Membership agreement',content:agreement,
- deliveries:[{schoolId:school,programId:null,membershipPlanId:null,agreementVersionId:versionId,curriculumId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
+ deliveries:[{schoolId:school,programId:null,membershipPlanId:null,agreementVersionId:versionId,curriculumId:null,sopId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
 
 test('0748 agreement items: English required, the 0463 title and body limits, Korean and Spanish optional',()=>{
  const create={operation:'CREATE',kind:'MEMBERSHIP_AGREEMENT',mode:'LOCKED',sendToNewLocations:true,content:agreement,schoolIds:'ALL'};
@@ -163,7 +163,7 @@ test('0748 School CRM agreement routes use the agreement permission, their own c
 const curriculum=randomUUID(),k1=randomUUID(),k2=randomUUID();
 const chart={name:'Kids Karate',ranks:[{key:k1,name:'White',color:null,classes:0,days:0},{key:k2,name:'Yellow',color:'#FFD700',classes:20,days:30}]};
 const chartRow={...itemRow,kind:'RANK_CHART',mode:'LOCKED',name:'Kids Karate',content:chart,
- deliveries:[{schoolId:school,programId:null,membershipPlanId:null,agreementVersionId:null,curriculumId:curriculum,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
+ deliveries:[{schoolId:school,programId:null,membershipPlanId:null,agreementVersionId:null,curriculumId:curriculum,sopId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
 
 test('0749 belt chart items: the 0622 rank setup limits, stable belt keys, unique belt names and keys',()=>{
  const create={operation:'CREATE',kind:'RANK_CHART',mode:'LOCKED',sendToNewLocations:true,content:chart,schoolIds:'ALL'};
@@ -249,4 +249,51 @@ test('0750 group staff commands are closed shapes; staff answers are verified; o
   assert.throws(()=>guard.canActivate(ctx({headers:{origin:'https://hon.example','content-type':'application/json','x-hon-human-command':c.ORGANIZATION_CRM_COMMAND}})));
  }finally{process.env=saved;}
  assert.equal(c.ORGANIZATION_CRM_STAFF_COMMAND,'organization-crm.staff');
+});
+
+test('0751 SOPs: School CRM and HON Staff app reads, the SOP command, acknowledging and the group view are verified and mapped', async()=>{
+ const sopId=randomUUID(),item=randomUUID(),p=randomUUID(),at='2026-12-05T21:00:00.000Z';
+ const summary={sopId,title:'Closing checklist',category:'Front desk',status:'ACTIVE',version:2,revision:2,updatedAt:at,acknowledgedAt:null,organization:{itemId:item,mode:'LOCKED'}};
+ assert.equal(c.verifySchoolSopList({canManage:false,sops:[summary]}).sops[0].title,'Closing checklist');
+ assert.equal(c.verifySchoolSopList({canManage:true,sops:[{...summary,staffCount:3,acknowledgedCount:1}]}).sops[0].acknowledgedCount,1);
+ assert.throws(()=>c.verifySchoolSopList({canManage:false,sops:[{...summary,body:'x'}]}),'the list never carries text');
+ assert.throws(()=>c.verifySchoolSopList({canManage:false,sops:[{...summary,status:'GONE'}]}));
+ const detail={...summary,body:'Lock the doors.',staffCount:1,acknowledgedCount:0,staff:[{principalId:p,name:'Ana',acknowledgedAt:null}]};
+ assert.equal(c.verifySchoolSopRead({canManage:true,sop:detail}).sop.staff[0].name,'Ana');
+ assert.throws(()=>c.verifySchoolSopRead({canManage:true,sop:{...detail,staff:[{principalId:p,name:'Ana'}]}}));
+ for(const bad of [{operation:'CREATE',title:'',category:'X',body:'y'},{operation:'CREATE',title:'T',category:'X',body:' '},{operation:'CREATE',title:'T\u0007',category:'X',body:'y'},
+   {operation:'CREATE',title:'T',category:'X',body:'y',extra:1},{operation:'UPDATE',sopId:'nope',expectedRevision:1,title:'T',category:'X',body:'y'},{operation:'ARCHIVE',sopId,expectedRevision:0},{operation:'DELETE',sopId}])
+  assert.throws(()=>c.validateSchoolSopCommand(bad),JSON.stringify(bad));
+ assert.deepEqual(c.validateSchoolSopCommand({operation:'CREATE',title:' Closing ',category:'Desk',body:'a\nb'}),{operation:'CREATE',title:'Closing',category:'Desk',body:'a\nb'});
+ assert.throws(()=>c.validateOrganizationCrmCommand({operation:'CREATE',kind:'SOP',mode:'STARTING_POINT',sendToNewLocations:false,schoolIds:'ALL',content:{title:'T',category:'C',body:'b'}}),'group SOPs are always locked');
+ assert.equal(c.validateOrganizationCrmCommand({operation:'UPDATE',itemId:item,expectedRevision:1,content:{title:'T',category:'C',body:'b'}}).content.category,'C');
+ assert.throws(()=>c.validateSchoolSopAcknowledgement({version:0}));
+ const scope={organizationId:org,schoolId:school,principalId:randomUUID()};
+ let permission;const context=await organizationCrmContext({resolveAuthorizedScope:async(s,sc,perm)=>{permission=perm;return scope;}},'subj',org,school,randomUUID(),'school.view');
+ assert.equal(permission,'school.view');
+ const progress={sops:[{itemId:item,name:'Safety rules',contentVersion:2,locations:[{schoolId:school,schoolName:'Downtown',sopId,version:2,deliveredVersion:2,staffCount:2,acknowledgedCount:1,notAcknowledged:[{principalId:p,name:'Ana'}]}]}]};
+ const sql=[];const client={query:async(text,args)=>{sql.push([text,args]);
+  if(/read_school_sops\(\$1,NULL\)/.test(text))return {rows:[{data:{canManage:false,sops:[summary]}}]};
+  if(/read_school_sops/.test(text))return {rows:[{data:{canManage:false,sop:{...summary,body:'Lock the doors.'}}}]};
+  if(/manage_school_sop/.test(text))return {rows:[{data:{operation:'ARCHIVE',sop:{...summary,status:'ARCHIVED'},replayed:false}}]};
+  if(/acknowledge_school_sop/.test(text))return {rows:[{data:{sopId,version:2,acknowledgedAt:at,replayed:false}}]};
+  if(/read_organization_crm_sops/.test(text))return {rows:[{data:progress}]};return {rows:[]};}};
+ const service=new OrganizationCrmService({withTenantTransaction:async(ctx,work)=>work(client),withTenantReadOnlyTransaction:async(ctx,work)=>work(client)});
+ assert.equal((await service.sops(context)).sops.length,1);
+ assert.equal((await service.sop(context,sopId)).sop.body,'Lock the doors.');
+ assert.equal((await service.sopCommand(context,{operation:'ARCHIVE',sopId,expectedRevision:2})).sop.status,'ARCHIVED');
+ await assert.rejects(service.sopCommand(context,{operation:'RESTORE',sopId,expectedRevision:2}),'an answer for another operation is refused');
+ assert.equal((await service.acknowledgeSop(context,sopId,2)).acknowledgedAt,at);
+ await assert.rejects(service.acknowledgeSop(context,sopId,3),'an answer for another version is refused');
+ assert.equal((await service.sopProgress(context)).sops[0].locations[0].notAcknowledged[0].name,'Ana');
+ const ackCall=sql.find(([t])=>/acknowledge_school_sop/.test(t));assert.deepEqual(ackCall[1].slice(0,3),['subj',sopId,2]);
+ const code=(message,s)=>{try{translateOrganizationCrmError(Object.assign(new Error(message),{code:s}));}catch(e){return [e.status,e.response.code];}};
+ assert.deepEqual(code('SOP_INVALID','22023'),[400,'INVALID_SOP_INPUT']);
+ assert.deepEqual(code('SOP_NOT_FOUND','P0002'),[404,'SOP_NOT_FOUND']);
+ assert.deepEqual(code('SOP_VERSION_CONFLICT','40001'),[409,'VERSION_CONFLICT']);
+ assert.deepEqual(code('SOP_NOT_CURRENT','40001'),[409,'SOP_NOT_CURRENT']);
+ assert.deepEqual(code('SOP_TITLE_EXISTS','23505'),[409,'SOP_TITLE_EXISTS']);
+ assert.deepEqual(code('SOP_KEY_REUSED','23505'),[409,'IDEMPOTENCY_KEY_REUSED']);
+ assert.deepEqual(code('ORGANIZATION_LOCKED','42501'),[403,'ORGANIZATION_LOCKED']);
+ assert.equal(c.SCHOOL_SOP_READ_COMMAND,'school.sop.read');assert.equal(c.SCHOOL_SOP_COMMAND,'school.sop');assert.equal(c.SCHOOL_SOP_ACKNOWLEDGE_COMMAND,'school.sop.acknowledge');
 });

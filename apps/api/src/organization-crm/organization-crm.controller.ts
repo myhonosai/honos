@@ -1,5 +1,5 @@
 import { BadRequestException, Body, ConflictException, Controller, Get, Header, Headers, HttpCode, HttpStatus, Injectable, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
-import { ORGANIZATION_AGREEMENT_TAKE_UPDATE_COMMAND, ORGANIZATION_CRM_COMMAND, ORGANIZATION_CRM_STAFF_COMMAND, validateOrganizationCrmStaffCommand, ORGANIZATION_RANK_CHART_TAKE_UPDATE_COMMAND, ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND, ORGANIZATION_PROGRAM_TAKE_UPDATE_COMMAND, validateOrganizationCrmCommand } from '@hon/contracts';
+import { SCHOOL_SOP_ACKNOWLEDGE_COMMAND, SCHOOL_SOP_COMMAND, SCHOOL_SOP_READ_COMMAND, validateSchoolSopAcknowledgement, validateSchoolSopCommand, ORGANIZATION_AGREEMENT_TAKE_UPDATE_COMMAND, ORGANIZATION_CRM_COMMAND, ORGANIZATION_CRM_STAFF_COMMAND, validateOrganizationCrmStaffCommand, ORGANIZATION_RANK_CHART_TAKE_UPDATE_COMMAND, ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND, ORGANIZATION_PROGRAM_TAKE_UPDATE_COMMAND, validateOrganizationCrmCommand } from '@hon/contracts';
 import { HonIdentityGuard } from '../foundation/hon-identity.guard.js';
 import type { HonRequest } from '../foundation/hon-identity.service.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
@@ -24,6 +24,15 @@ function noSelectors(request: HonRequest): void {
 }
 @Injectable() export class OrganizationCrmStaffHumanUiGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = ORGANIZATION_CRM_STAFF_COMMAND;
+}
+@Injectable() export class SchoolSopReadHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = SCHOOL_SOP_READ_COMMAND;
+}
+@Injectable() export class SchoolSopCommandHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = SCHOOL_SOP_COMMAND;
+}
+@Injectable() export class SchoolSopAcknowledgeHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = SCHOOL_SOP_ACKNOWLEDGE_COMMAND;
 }
 @Injectable() export class OrganizationProgramTakeUpdateHumanUiGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = ORGANIZATION_PROGRAM_TAKE_UPDATE_COMMAND;
@@ -91,6 +100,73 @@ export class OrganizationCrmController {
     try { input = validateOrganizationCrmStaffCommand(body); } catch { throw new BadRequestException({ code: 'INVALID_ORGANIZATION_CRM_INPUT' }); }
     const context = await organizationCrmContext(this.database, request.honIdentity?.externalSubject, organizationId, schoolId, idempotencyKey);
     const result = await this.crm.staffCommand(context, input);
+    return { data: result, meta: { requestId: context.requestId, correlationId: context.correlationId, replayed: result.replayed } };
+  }
+
+  /** Group SOPs (0751): for each group SOP, each location's staff count, acknowledgements of the current version and who has not. */
+  @Get('sops') @UseGuards(OrganizationCrmReadHumanUiGuard)
+  @Header('Cache-Control', 'private, no-store') @Header('Referrer-Policy', 'no-referrer')
+  async sopProgress(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Headers('idempotency-key') key: string | undefined, @Req() request: HonRequest) {
+    if (key !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
+    noSelectors(request);
+    const context = await organizationCrmContext(this.database, request.honIdentity?.externalSubject, organizationId, schoolId, '');
+    return { data: await this.crm.sopProgress(context), meta: { requestId: context.requestId } };
+  }
+}
+
+/**
+ * Staff SOPs (0751) at one location, for School CRM and the HON Staff app: every staff member reads them and acknowledges the
+ * current version; sop.manage writes, edits, archives and restores them. The database re-proves the person on every call.
+ */
+@Controller('organizations/:organizationId/schools/:schoolId/sops')
+@UseGuards(HonIdentityGuard)
+export class SchoolSopsController {
+  constructor(private readonly database: RuntimeDatabaseService, private readonly crm: OrganizationCrmService) {}
+
+  @Get() @UseGuards(SchoolSopReadHumanUiGuard)
+  @Header('Cache-Control', 'private, no-store') @Header('Referrer-Policy', 'no-referrer')
+  async list(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Headers('idempotency-key') key: string | undefined, @Req() request: HonRequest) {
+    if (key !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
+    noSelectors(request);
+    const context = await organizationCrmContext(this.database, request.honIdentity?.externalSubject, organizationId, schoolId, '', 'school.view');
+    return { data: await this.crm.sops(context), meta: { requestId: context.requestId } };
+  }
+
+  @Get(':sopId') @UseGuards(SchoolSopReadHumanUiGuard)
+  @Header('Cache-Control', 'private, no-store') @Header('Referrer-Policy', 'no-referrer')
+  async read(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Param('sopId', new ParseUUIDPipe()) sopId: string, @Headers('idempotency-key') key: string | undefined, @Req() request: HonRequest) {
+    if (key !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
+    noSelectors(request);
+    const context = await organizationCrmContext(this.database, request.honIdentity?.externalSubject, organizationId, schoolId, '', 'school.view');
+    return { data: await this.crm.sop(context, sopId.toLowerCase()), meta: { requestId: context.requestId } };
+  }
+
+  @Post() @HttpCode(HttpStatus.OK) @UseGuards(SchoolSopCommandHumanUiGuard)
+  @Header('Cache-Control', 'private, no-store')
+  async command(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Headers('idempotency-key') key: string, @Body() body: unknown, @Req() request: HonRequest) {
+    noSelectors(request);
+    const idempotencyKey = requireKey(key);
+    let input;
+    try { input = validateSchoolSopCommand(body); } catch { throw new BadRequestException({ code: 'INVALID_SOP_INPUT' }); }
+    const context = await organizationCrmContext(this.database, request.honIdentity?.externalSubject, organizationId, schoolId, idempotencyKey, 'sop.manage');
+    const result = await this.crm.sopCommand(context, input);
+    return { data: result, meta: { requestId: context.requestId, correlationId: context.correlationId, replayed: result.replayed } };
+  }
+
+  @Post(':sopId/acknowledge') @HttpCode(HttpStatus.OK) @UseGuards(SchoolSopAcknowledgeHumanUiGuard)
+  @Header('Cache-Control', 'private, no-store')
+  async acknowledge(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Param('sopId', new ParseUUIDPipe()) sopId: string, @Headers('idempotency-key') key: string | undefined, @Body() body: unknown, @Req() request: HonRequest) {
+    if (key !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
+    noSelectors(request);
+    let input;
+    try { input = validateSchoolSopAcknowledgement(body); } catch { throw new BadRequestException({ code: 'INVALID_SOP_INPUT' }); }
+    const context = await organizationCrmContext(this.database, request.honIdentity?.externalSubject, organizationId, schoolId, '', 'school.view');
+    const result = await this.crm.acknowledgeSop(context, sopId.toLowerCase(), input.version);
     return { data: result, meta: { requestId: context.requestId, correlationId: context.correlationId, replayed: result.replayed } };
   }
 }

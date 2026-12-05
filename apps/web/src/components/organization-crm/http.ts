@@ -3,6 +3,7 @@ import {
   type OrganizationCrmStaff, type OrganizationCrmStaffCommand, type OrganizationCrmStaffResult, ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND, ORGANIZATION_RANK_CHART_TAKE_UPDATE_COMMAND, validateOrganizationCrmCommand, verifyOrganizationCrm, verifyOrganizationCrmCommandResult,
   verifyOrganizationLocationResult, verifySchoolOrganizationAgreement, verifySchoolOrganizationMembershipPlans, verifySchoolOrganizationRankCharts,
   type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmCommandResult, type OrganizationLocationResult, type SchoolOrganizationAgreementRead, type SchoolOrganizationMembershipPlans, type SchoolOrganizationRankCharts,
+  verifyOrganizationSopProgress, type OrganizationSopProgress,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
@@ -129,3 +130,11 @@ export const organizationStaffApi = {
   },
 };
 export type OrganizationStaffApi = typeof organizationStaffApi;
+
+/** Organization CRM staff SOPs (0751): who has not read each group SOP's current version at each location. */
+export const organizationSopApi = {
+  progress(scope: OrganizationCrmScope, signal: AbortSignal, owned: Owned): Promise<OrganizationSopProgress> {
+    return Promise.resolve().then(() => exchange(`${base(scope)}/sops`, verifyOrganizationSopProgress, signal, owned));
+  },
+};
+export type OrganizationSopApi = typeof organizationSopApi;
