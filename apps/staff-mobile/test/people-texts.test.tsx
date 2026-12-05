@@ -51,6 +51,18 @@ describe('People and Texts client', () => {
     }
     expect(await client(403, { code: 'SCHOOL_CONTACTS_FORBIDDEN' }).findContacts(school, 'ave')).toEqual({ ok: false, state: 'no-staff-access' });
   });
+  it('lists everyone with no query and pages with the server cursor exactly as given', async () => {
+    const more = page({ hasMore: true });
+    (more.data as Record<string, unknown>).nextCursor = 'v1.abc_DEF-9';
+    const first = await client(200, more).findContacts(school, '');
+    expect(calls[0]!.url).toBe(`${base}/contacts`);
+    expect(first).toMatchObject({ ok: true, data: { hasMore: true, nextCursor: 'v1.abc_DEF-9' } });
+    await client(200, page()).findContacts(school, '', 'v1.abc_DEF-9');
+    expect(calls[1]!.url).toBe(`${base}/contacts?cursor=v1.abc_DEF-9`);
+    const sent = calls.length;
+    expect(await client(200, page()).findContacts(school, '', 'bad cursor&x=1')).toEqual({ ok: false, state: 'unavailable' });
+    expect(calls.length).toBe(sent);
+  });
   it('reads one card for that person only', async () => {
     expect((await client(200, { data: card(), meta: {} }).contactCard(school, P)).ok).toBe(true);
     expect(calls[0]!.url).toBe(`${base}/contacts/${P}`);
@@ -96,7 +108,7 @@ describe('People and Texts screens', () => {
     todayClasses: jest.fn(async () => ({ ok: false as const, state: 'no-staff-access' as const })), roster: jest.fn(), mark: jest.fn(), findStudents: jest.fn(),
     clock: jest.fn(async () => ({ ok: false as const, state: 'no-staff-access' as const })), punch: jest.fn(),
     myAgents: jest.fn(async () => ({ ok: false as const, state: 'no-staff-access' as const })), startConversation: jest.fn(), ask: jest.fn(),
-    findContacts: jest.fn(async () => ({ ok: true as const, data: { rows: [contact() as never], hasMore: false } })),
+    findContacts: jest.fn(async () => ({ ok: true as const, data: { rows: [contact() as never], hasMore: false, nextCursor: null } })),
     contactCard: jest.fn(async () => ({ ok: true as const, data: verifySchoolContactCard(card(), P) })),
     inbox: jest.fn(async () => ({ ok: true as const, data: verifyConversationList(inbox()) })),
     conversation: jest.fn(async () => ({ ok: true as const, data: verifyConversationDetail(detail(), C) })),
@@ -124,15 +136,35 @@ describe('People and Texts screens', () => {
     expect(screen.queryByText('Balance due')).toBeNull();
     await fireEvent.press(screen.getByRole('button', { name: 'Call Avery' }));
     expect(openURL).toHaveBeenCalledWith('tel:+15125550100');
-    await fireEvent.press(screen.getByRole('button', { name: 'Back to search' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Back to people' }));
     expect(await screen.findByRole('button', { name: 'Open Avery Able' })).toBeTruthy();
+  });
+  it('People: opens with everyone by name, keeps search, shows more with the server cursor, and back to everyone', async () => {
+    const second = { ...(contact() as Record<string, unknown>), personId: '77777777-7777-4777-8777-777777777777', givenName: 'Blake', familyName: 'Bell' };
+    const findContacts = jest.fn(async (_s: unknown, q: string, cursor?: string | null) => ({ ok: true as const,
+      data: cursor ? { rows: [second as never], hasMore: false, nextCursor: null } : { rows: [contact() as never], hasMore: !q, nextCursor: q ? null : 'c1.sig' } }));
+    await open(fakeApi({ findContacts }), 'People');
+    expect(await screen.findByText('Everyone, by name')).toBeTruthy();
+    expect(findContacts).toHaveBeenCalledWith(school, '');
+    expect(screen.getByRole('button', { name: 'Open Avery Able' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Show more people' }));
+    expect(await screen.findByRole('button', { name: 'Open Blake Bell' })).toBeTruthy();
+    expect(findContacts).toHaveBeenLastCalledWith(school, '', 'c1.sig');
+    expect(screen.queryByRole('button', { name: 'Show more people' })).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText('Search contacts'), 'ave');
+    await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
+    expect(await screen.findByText('Matches for “ave”')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open Blake Bell' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Show everyone' }));
+    expect(await screen.findByText('Everyone, by name')).toBeTruthy();
+    expect(screen.getByLabelText('Search contacts').props.value).toBe('');
   });
   it('People: a role without contacts says so; nothing matches says so', async () => {
     await open(fakeApi({ findContacts: async () => ({ ok: false, state: 'no-staff-access' }) }), 'People');
     await fireEvent.changeText(screen.getByLabelText('Search contacts'), 'ave');
     await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
     expect(await screen.findByText('Your role does not include contacts at this school.')).toBeTruthy();
-    await open(fakeApi({ findContacts: async () => ({ ok: true, data: { rows: [], hasMore: false } }) }), 'People');
+    await open(fakeApi({ findContacts: async () => ({ ok: true, data: { rows: [], hasMore: false, nextCursor: null } }) }), 'People');
     await fireEvent.changeText(screen.getByLabelText('Search contacts'), 'zed');
     await fireEvent.press(screen.getByRole('button', { name: 'Search' }));
     expect(await screen.findByText(/No contacts match/)).toBeTruthy();

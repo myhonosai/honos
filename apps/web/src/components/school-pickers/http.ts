@@ -73,6 +73,18 @@ export function verifyCandidates(value: unknown, purpose: CandidatePurpose): Pic
   }), (r) => r.candidateId);
 }
 
+/** Belt certificates (0741): students who PASSED and were PROMOTED, newest test day first, up to CERTIFICATE_LIMIT. */
+export const CERTIFICATE_LIMIT = 200;
+export function verifyCertificateCandidates(value: unknown, testingEventId = ''): PickerCandidate[] {
+  return unique(rows(value, CERTIFICATE_LIMIT).map((item) => {
+    const r = closed(item, ['candidateId', 'version', 'result', 'testingEventId', 'testingEventName', 'startsAt', 'studentProfileId', 'givenName', 'familyName', 'curriculumName', 'targetRankId', 'targetRankName']);
+    if (!uuid(r.candidateId) || !version(r.version) || r.result !== 'PASSED' || !uuid(r.testingEventId) || !text(r.testingEventName) || !instant(r.startsAt)
+      || !uuid(r.studentProfileId) || !text(r.givenName) || !text(r.familyName) || !text(r.curriculumName) || !uuid(r.targetRankId) || !text(r.targetRankName)) fail();
+    if (testingEventId && (r.testingEventId as string).toLowerCase() !== testingEventId.toLowerCase()) fail();
+    return Object.freeze(r as unknown as PickerCandidate);
+  }), (r) => r.candidateId);
+}
+
 export function verifyStudents(value: unknown): PickerStudent[] {
   return unique(rows(value).map((item) => {
     const r = closed(item, ['studentProfileId', 'givenName', 'familyName']);
@@ -129,6 +141,11 @@ export const pickerApi = {
   },
   async staff(scope: PickerScope, purpose: StaffPurpose, signal: AbortSignal): Promise<PickerStaff[]> {
     return verifyStaff(await read(scope, 'staff', { for: purpose }, signal));
+  },
+  /** Belt certificates: one test day when given, otherwise the most recent ones. */
+  async certificateCandidates(scope: PickerScope, testingEventId: string, signal: AbortSignal): Promise<PickerCandidate[]> {
+    if (testingEventId && !uuid(testingEventId)) fail();
+    return verifyCertificateCandidates(await read(scope, 'testing-candidates', { for: 'certificate', ...(testingEventId ? { testingEventId: testingEventId.toLowerCase() } : {}) }, signal), testingEventId);
   },
   async candidates(scope: PickerScope, purpose: CandidatePurpose, find: string, signal: AbortSignal): Promise<PickerCandidate[]> {
     return verifyCandidates(await read(scope, 'testing-candidates', { for: purpose, ...search(find) }, signal), purpose);

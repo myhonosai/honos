@@ -248,9 +248,10 @@ records a per-school count of accepted emails for HQ visibility only; a school's
   A SID once recorded never changes; a subaccount change fails the registration (`TWILIO_ACCOUNT_MISMATCH`).
 - Activation: only `APPROVED` with the campaign on the school's own sender service (same subaccount) switches its 0248
   sender ACTIVE. The HQ setter now refuses ACTIVE on a HON-bought sender without that (`A2P_NOT_APPROVED`).
-- Switches: the worker runs only with `HON_TWILIO_A2P_SUBMIT_APPROVED=true` and a READY A2P client. Production wires
-  `UnavailableTwilioA2pClient` (never READY); the fake is for tests and local environments. Still to build: T3b screens,
-  T3c the Twilio REST client (with David's go-ahead), Twilio status callbacks, and the A2P fee lines (T4).
+- Switches: the worker runs only with `HON_TWILIO_A2P_SUBMIT_APPROVED=true` and a READY A2P client. Production now
+  wires `TwilioRestA2pClient` (T3c, [SCHOOL_A2P_TWILIO_CLIENT.md](SCHOOL_A2P_TWILIO_CLIENT.md)), READY only with that
+  switch plus `TWILIO_PRIMARY_CUSTOMER_PROFILE_SID` and `HON_TWILIO_A2P_NOTIFY_EMAIL`; the fake is for tests and local
+  environments. Still to build: Twilio status callbacks and the A2P fee lines (T4).
 - Routes: `GET/POST /v1/organizations/:org/schools/:school/communications/a2p-registrations`, `POST .../:id/cancel`,
   `GET /v1/hq/saas/school-a2p-registrations?status=`, `POST /v1/hq/saas/school-a2p-registrations/:id/decision`.
 

@@ -51,7 +51,9 @@ export interface ReviewRequestSkipResult { studentId: string; requestId: string;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const UUID_ANY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const LINK = /^https:\/\/(g\.page|www\.google\.com|google\.com|search\.google\.com|maps\.app\.goo\.gl)\/[A-Za-z0-9/_?=&.%+~:-]+$/;
+const LINK = /^https:\/\/(g\.page\/|maps\.app\.goo\.gl\/|(www\.)?google\.com\/maps[/?]|search\.google\.com\/local\/)[A-Za-z0-9/_?=&.%+~:-]+$/;
+/** No dot segments, plain or encoded: google.com/maps/../url would reach the redirector once normalized (0740). */
+const DOT_SEGMENT = /\/\.|%2e/i;
 // eslint-disable-next-line no-control-regex
 const TEMPLATE_CONTROL = /[\u0001-\u0009\u000b-\u001f\u007f\u0000]/;
 // eslint-disable-next-line no-control-regex
@@ -75,10 +77,14 @@ function name(v: unknown, what: string): string {
   return v;
 }
 
-/** The text and email body: [Review link] once or more, only the two placeholders, lines allowed, trimmed. */
+/** Each placeholder at most this many times, so a filled message always fits the queue's 4000 characters (0740). */
+export const REVIEW_REQUEST_MAX_PLACEHOLDERS = 3;
+const count = (v: string, tag: string) => v.split(tag).length - 1;
+/** The text and email body: [Review link] once to three times, [First name] up to three times, nothing else, lines allowed, trimmed. */
 export function reviewRequestTemplateOk(v: unknown, max: number): v is string {
   if (typeof v !== 'string' || chars(v) < 1 || chars(v) > max || v !== v.replace(/^[ \t\n\r]+|[ \t\n\r]+$/g, '') || TEMPLATE_CONTROL.test(v)) return false;
   if (!v.includes(REVIEW_REQUEST_PLACEHOLDERS.reviewLink)) return false;
+  if (count(v, REVIEW_REQUEST_PLACEHOLDERS.reviewLink) > REVIEW_REQUEST_MAX_PLACEHOLDERS || count(v, REVIEW_REQUEST_PLACEHOLDERS.firstName) > REVIEW_REQUEST_MAX_PLACEHOLDERS) return false;
   return !v.replace(/\[(First name|Review link)\]/g, '').includes('[');
 }
 /** The email subject: one line, trimmed, only [First name]. */
@@ -86,9 +92,9 @@ export function reviewRequestSubjectOk(v: unknown): v is string {
   if (typeof v !== 'string' || chars(v) < 1 || chars(v) > REVIEW_REQUEST_LIMITS.emailSubject || v !== v.replace(/^ +| +$/g, '') || CONTROL.test(v)) return false;
   return !v.replace(/\[First name\]/g, '').includes('[');
 }
-/** The school's Google review link: https on g.page, google.com, search.google.com or maps.app.goo.gl. */
+/** The school's Google review link: https on g.page, maps.app.goo.gl, google.com/maps or search.google.com/local (0740). */
 export function reviewRequestLinkOk(v: unknown): v is string {
-  return typeof v === 'string' && v.length <= REVIEW_REQUEST_LIMITS.link && LINK.test(v);
+  return typeof v === 'string' && v.length <= REVIEW_REQUEST_LIMITS.link && LINK.test(v) && !DOT_SEGMENT.test(v);
 }
 /** What the recipient would read, for the preview. */
 export function fillReviewRequest(template: string, firstName: string, link: string): string {

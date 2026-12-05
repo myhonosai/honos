@@ -158,6 +158,11 @@ try{
  assert.deepEqual(C.verifyCreativeDesign(ok(await send(base(a)+'/'+flyer.designId,{identity:a})).data).document,placed);
  assert.deepEqual((await list(b)).designs,[],'another school sees none');
  assert.equal((await send(base(b)+'/'+flyer.designId,{identity:b})).body.code,'CREATIVE_DESIGN_NOT_FOUND');
+ // 0741 belt certificates: US letter landscape, one page, fill-in fields kept exactly as typed.
+ const certificate=ok(await save(a,draft({name:'Belt certificate',sizeCode:'CERTIFICATE_LETTER',document:doc([title({x:96,w:600,text:'{{student_name}}\n{{rank}} · {{date}}'})])}))).data;
+ assert.deepEqual([certificate.sizeCode,certificate.document.pages.length,certificate.document.pages[0].elements[0].text],['CERTIFICATE_LETTER',1,'{{student_name}}\n{{rank}} · {{date}}']);
+ assert.deepEqual((await q("SELECT width,height,sides FROM hon.creative_design_size('CERTIFICATE_LETTER')"))[0],{width:'792',height:'612',sides:1});
+ assert.equal((await save(a,draft({name:'Two-page certificate',sizeCode:'CERTIFICATE_LETTER',document:doc([title()],2)}))).status,400,'a certificate has one page');
  const changed=doc([title({text:'Summer camp — last spots!'})]);
  r=ok(await save(a,draft({designId:flyer.designId,expectedVersion:1,name:'Summer camp flyer v2',document:changed})));
  assert.deepEqual([r.data.version,r.data.name,r.data.document],[2,'Summer camp flyer v2',changed]);
@@ -168,7 +173,7 @@ try{
  {const foreign=ok(await addPhoto(b,{mediaType:'image/png',data:png([],77).toString('base64')})).data;
   r=await save(a,draft({name:'Foreign photo',document:doc([{id:'x',kind:'image',...el,imageId:foreign.photoId,fit:'contain'}])}));
   assert.deepEqual([r.status,r.body.code],[404,'CREATIVE_DESIGN_PHOTO_NOT_FOUND'],'a design may only place this school\'s photos');}
- {const after=await counts();assert.equal(Number(after.d)-Number(before.d),2);assert.equal(after.m,before.m,'no message is created');
+ {const after=await counts();assert.equal(Number(after.d)-Number(before.d),3,'flyer, postcard and certificate');assert.equal(after.m,before.m,'no message is created');
   const audit=await q("SELECT action_code,next_state FROM hon.audit_events WHERE entity_type='CREATIVE_DESIGN' AND entity_id=$1 ORDER BY occurred_at,id",[flyer.designId]);
   assert.deepEqual(audit.map(x=>x.action_code),['creative_design.create','creative_design.update']);
   assert.deepEqual(Object.keys(audit[1].next_state).sort(),['designId','sizeCode','status','version'],'the audit keeps no text');

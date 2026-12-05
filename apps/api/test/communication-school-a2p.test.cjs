@@ -151,20 +151,30 @@ test('worker: profile, brand and campaign are created once each and approved in 
   const store = workerStore(claims, vault);
   const worker = new SchoolA2pWorker(store, client, on(vault));
   await worker.runOnce();
+  // T3c: a submitted profile still under review does not hold the brand back (Twilio's ISV guide); the brand review waits.
   assert.equal(store.recorded[0].outcome, 'BRAND_PENDING');
   assert.equal(store.recorded[0].waitSeconds, A2P_REVIEW_WAIT_SECONDS);
   assert.match(store.recorded[0].sids.customerProfileSid, /^BU[0-9a-f]{32}$/);
-  claims.push(claim({ stage: 'BRAND_PENDING' })); await worker.runOnce();
-  assert.equal(store.recorded[1].outcome, 'BRAND_PENDING');
-  assert.match(store.recorded[1].sids.brandSid, /^BN[0-9a-f]{32}$/);
-  claims.push(claim({ stage: 'BRAND_PENDING' })); await worker.runOnce();
-  assert.equal(store.recorded[2].outcome, 'CAMPAIGN_PENDING');
-  assert.match(store.recorded[2].sids.campaignSid, /^QE[0-9a-f]{32}$/);
-  assert.equal(store.recorded[2].sids.messagingServiceSid, service);
+  assert.match(store.recorded[0].sids.brandSid, /^BN[0-9a-f]{32}$/);
+  const seen = [];
+  const brandStep = client.brand.bind(client);
+  client.brand = async (sub, facts, ...rest) => { seen.push(facts.known); return brandStep(sub, facts, ...rest); };
+  const recorded = store.recorded[0].sids;
+  claims.push(claim({ stage: 'BRAND_PENDING', customerProfileSid: recorded.customerProfileSid, a2pProfileSid: recorded.a2pProfileSid, brandSid: recorded.brandSid }));
+  await worker.runOnce();
+  assert.deepEqual(seen[0], { customerProfileSid: recorded.customerProfileSid, a2pProfileSid: recorded.a2pProfileSid, brandSid: recorded.brandSid },
+    'the SIDs HON recorded are handed to the client so it reads them instead of searching');
+  assert.equal(store.recorded[1].outcome, 'CAMPAIGN_PENDING');
+  assert.match(store.recorded[1].sids.campaignSid, /^QE[0-9a-f]{32}$/);
+  assert.equal(store.recorded[1].sids.messagingServiceSid, service);
   claims.push(claim({ stage: 'CAMPAIGN_PENDING' })); await worker.runOnce();
-  assert.equal(store.recorded[3].outcome, 'APPROVED');
+  assert.equal(store.recorded[2].outcome, 'APPROVED');
   assert.equal(client.calls.filter((c) => c.startsWith('create:')).length, 4, 'each Twilio object was created exactly once');
-  assert.ok(client.calls.includes(`create:campaign:ACCOUNT_NOTIFICATION:${store.recorded[3].sids.brandSid}:${service}`), 'the campaign uses the draft use case, the brand and the school service');
+  assert.ok(client.calls.includes(`create:campaign:ACCOUNT_NOTIFICATION:${store.recorded[2].sids.brandSid}:${service}`), 'the campaign uses the draft use case, the brand and the school service');
+  // A rejection of a profile found on a later check still stops the registration.
+  const rejected = workerStore([claim()], vault);
+  await new SchoolA2pWorker(rejected, new FakeTwilioA2pClient({ reviews: { a2pProfile: ['REJECTED'] } }), on(vault)).runOnce();
+  assert.deepEqual([rejected.recorded[0].outcome, rejected.recorded[0].failureCode], ['FAILED', 'A2P_PROFILE_REJECTED']);
 });
 
 test('worker: a lost create is UNKNOWN and found next time; a refusal is FAILED with its code; no number yet waits; Twilio down retries', async () => {
