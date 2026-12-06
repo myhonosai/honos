@@ -1,6 +1,6 @@
 import {
-  validateAttendanceReportQuery, validateSchoolDashboardQuery, validateSchoolReportsQuery, verifyAttendanceReport, verifySchoolDashboard, verifySchoolReportLocations, verifySchoolReports,
-  type AttendanceReport, type AttendanceReportQuery, type SchoolDashboard, type SchoolDashboardRange, type SchoolReportLocations, type SchoolReports,
+  validateAttendanceReportQuery, validateCampaignRevenueQuery, validateSchoolDashboardQuery, validateSchoolReportsQuery, verifyAttendanceReport, verifyCampaignRevenue, verifySchoolDashboard, verifySchoolReportLocations, verifySchoolReports,
+  type AttendanceReport, type AttendanceReportQuery, type CampaignRevenueDays, type CampaignRevenueReport, type SchoolDashboard, type SchoolDashboardRange, type SchoolReportLocations, type SchoolReports,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
@@ -61,6 +61,13 @@ export const schoolReportsApi = {
     const suffix = search.size ? `?${search.toString()}` : '';
     return fetchVerified(`/api/v1/organizations/${id(scope.organizationId)}/schools/${id(scope.schoolId)}/reports/attendance${suffix}`,
       signal, owned, (data) => verifyAttendanceReport(data, scope.schoolId, query));
+  },
+  /** CR1 (0765): leads, won, new memberships and money collected per campaign or lead source (reporting.view here). */
+  async campaignRevenue(scope: ReportsScope, days: CampaignRevenueDays, signal: AbortSignal, owned: () => boolean): Promise<CampaignRevenueReport> {
+    let query: { days?: CampaignRevenueDays };
+    try { query = validateCampaignRevenueQuery({ days: String(days) }); } catch { throw new ReportsError('UNAVAILABLE'); }
+    return fetchVerified(`/api/v1/organizations/${id(scope.organizationId)}/schools/${id(scope.schoolId)}/reports/campaign-revenue?days=${query.days}`,
+      signal, owned, (data) => verifyCampaignRevenue(data, scope.schoolId, query));
   },
   /** R3 (0520): the dashboard for one range in school time (reporting.view here). */
   async dashboard(scope: ReportsScope, range: SchoolDashboardRange, signal: AbortSignal, owned: () => boolean): Promise<SchoolDashboard> {

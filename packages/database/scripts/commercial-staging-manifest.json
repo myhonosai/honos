@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "7b826bbe8f2ec5cec58bc80456f8600f15cc5f0c858dee7f1c74879a710d77a0",
+  "chainSha256": "fc52c109e064c0fecc6eaf1d8b5d9112e8df5b1705cef46bbad9049fc39d56e1",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1321,6 +1321,10 @@
     {
       "file": "0764_google_ads_lead_forms.sql",
       "sha256": "cdb9c86abe985e6fb1fb8ee726c94c00754f2f8e11b293d878a2ae31fc8d8583"
+    },
+    {
+      "file": "0765_campaign_revenue_report.sql",
+      "sha256": "21c5243b5287ac9b1b732c3de8a4c02bac0fc10dd3f613f59f0924c0c764d708"
     }
   ]
 }

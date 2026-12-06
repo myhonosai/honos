@@ -9197,3 +9197,17 @@ DO $$ DECLARE f record; safe boolean; tb text; worker oid:=(SELECT oid FROM pg_r
   END LOOP;
 END $$;
 -- End Google Ads lead forms exact verification.
+-- Campaign-to-revenue report exact verification (CR1 0765): one stable read-only runtime entry point, fixed body and posture.
+DO $$ BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles o ON o.oid=p.proowner WHERE p.oid='hon.read_school_campaign_revenue(text,jsonb)'::regprocedure
+      AND p.prosecdef AND (o.rolsuper OR o.rolbypassrls) AND p.provolatile='s'
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')='e196ed5bc2c0091acfa93925a4dfeef43da7ba7afde4bec8ee1c3872660fe485'
+      AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon']
+      AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE'))) THEN
+    RAISE EXCEPTION 'Unsafe campaign revenue report read'; END IF;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname='read_school_campaign_revenue')<>1 THEN
+    RAISE EXCEPTION 'Unexpected campaign revenue report overload'; END IF;
+END $$;
+-- End campaign-to-revenue report exact verification.

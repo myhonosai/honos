@@ -48,7 +48,7 @@ const context = { organizationId: ORG, schoolId: SCHOOL, principalId: 'p', princ
   requestId: 'r', correlationId: 'r', idempotencyKey: '' };
 const failingDatabase = (error) => ({
   async withTenantReadOnlyTransaction(_context, work) {
-    return work({ async query(text) { if (/read_school_reports|read_attendance_report/.test(text)) throw error; return { rows: [] }; } });
+    return work({ async query(text) { if (/read_school_reports|read_attendance_report|read_school_campaign_revenue/.test(text)) throw error; return { rows: [] }; } });
   },
 });
 const pgError = (sqlState, message) => Object.assign(new Error(message), { code: sqlState });
@@ -146,5 +146,46 @@ test('attendance report service (0633): week and month are closed before the dat
   assert.equal(touched, false);
   for (const [error, expectedStatus] of [[pgError('42501', 'SCHOOL_REPORTS_FORBIDDEN'), 403], [pgError('22023', 'SCHOOL_TIMEZONE_INVALID'), 409], [pgError('22023', 'VALIDATION_FAILED'), 400], [new Error('lost'), 503]]) {
     await assert.rejects(new SchoolReportsService(failingDatabase(error)).readAttendance(context, { month: 'ALL' }), (refusal) => refusal.getStatus() === expectedStatus);
+  }
+});
+
+const { CampaignRevenueReportController } = require('../dist/reports/school-reports.controller.js');
+test('campaign revenue controller (0765): only ?days passes, as a string; reporting.view is resolved from the session', async () => {
+  const database = scopeDatabase();
+  const reports = { inputs: [], async readCampaignRevenue(context, input) { this.inputs.push([context, input]); return { ok: true }; } };
+  const controller = new CampaignRevenueReportController(database, reports);
+  await controller.read(ORG, SCHOOL, undefined, {}, request);
+  await controller.read(ORG, SCHOOL, undefined, { days: '365' }, request);
+  assert.deepEqual(reports.inputs.map((entry) => entry[1]), [{}, { days: '365' }]);
+  assert.deepEqual(database.calls[0], ['staff-subject', SCHOOL, 'reporting.view']);
+  assert.equal(reports.inputs[0][0].source, 'HUMAN_UI');
+  for (const query of [{ days: '90', school: SCHOOL }, { months: '3' }, { days: ['30', '90'] }]) {
+    assert.equal(await code(controller.read(ORG, SCHOOL, undefined, query, request)), 'VALIDATION_FAILED', JSON.stringify(query));
+  }
+  assert.equal(await code(controller.read(ORG, SCHOOL, 'key-1', {}, request)), 'IDEMPOTENCY_KEY_NOT_ACCEPTED');
+  const other = new CampaignRevenueReportController(scopeDatabase({ organizationId: '44444444-4444-4444-8444-444444444444', schoolId: SCHOOL, principalId: 'p' }), reports);
+  assert.equal(await code(other.read(ORG, SCHOOL, undefined, {}, request)), 'SCHOOL_REPORTS_FORBIDDEN');
+});
+
+test('campaign revenue service (0765): days is closed before the database; the answer is verified; errors map like the other reports', async () => {
+  let touched = false;
+  const service = new SchoolReportsService({ async withTenantReadOnlyTransaction() { touched = true; } });
+  for (const value of [{ days: '60' }, { days: '7' }, { days: 'ALL' }, { months: '3' }]) {
+    await assert.rejects(service.readCampaignRevenue(context, value), (error) => error.getStatus() === 400, JSON.stringify(value));
+  }
+  await assert.rejects(service.readCampaignRevenue({ ...context, source: 'AI_AGENT' }, {}), (error) => error.getStatus() === 403);
+  assert.equal(touched, false);
+  const sent = [];
+  const answer = { schoolId: SCHOOL, schoolName: 'Dojo', days: 30, from: '2026-11-06T00:00:00.000Z', generatedAt: '2026-12-06T00:00:00.000Z', truncated: false,
+    rows: [{ kind: 'SOURCE', campaignId: null, campaignName: null, campaignStatus: null, plannedBudgetMinor: null, budgetCurrency: null, sourceCode: 'GOOGLE_ADS',
+      adCampaignId: '123', leads: 2, won: 1, newMemberships: 1, collected: [{ currency: 'USD', amountMinor: 15000 }] }],
+    totals: { leads: 2, won: 1, newMemberships: 1, collected: [{ currency: 'USD', amountMinor: 15000 }] } };
+  const ok = new SchoolReportsService({ async withTenantReadOnlyTransaction(_c, work) { return work({ async query(text, values) { sent.push([text, values]); return /read_school_campaign_revenue/.test(text) ? { rows: [{ data: answer }] } : { rows: [] }; } }); } });
+  assert.equal((await ok.readCampaignRevenue(context, { days: '30' })).rows[0].adCampaignId, '123');
+  assert.deepEqual(sent.find(([text]) => /campaign_revenue/.test(text))[1], ['staff-subject', '{"days":30}']);
+  const wrong = new SchoolReportsService({ async withTenantReadOnlyTransaction(_c, work) { return work({ async query(text) { return /campaign_revenue/.test(text) ? { rows: [{ data: { ...answer, days: 90 } }] } : { rows: [] }; } }); } });
+  await assert.rejects(wrong.readCampaignRevenue(context, { days: '30' }), (refusal) => refusal.getStatus() === 503);
+  for (const [error, expectedStatus] of [[pgError('42501', 'SCHOOL_REPORTS_FORBIDDEN'), 403], [pgError('22023', 'VALIDATION_FAILED'), 400], [new Error('lost'), 503]]) {
+    await assert.rejects(new SchoolReportsService(failingDatabase(error)).readCampaignRevenue(context, {}), (refusal) => refusal.getStatus() === expectedStatus);
   }
 });

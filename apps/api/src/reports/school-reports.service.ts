@@ -2,8 +2,8 @@ import {
   BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, ServiceUnavailableException, UnprocessableEntityException,
 } from '@nestjs/common';
 import {
-  validateAttendanceReportQuery, validateSchoolDashboardQuery, validateSchoolReportsQuery, verifyAttendanceReport, verifySchoolDashboard, verifySchoolReportLocations, verifySchoolReports,
-  type AttendanceReport, type SchoolDashboard, type SchoolReportLocations, type SchoolReports,
+  validateAttendanceReportQuery, validateCampaignRevenueQuery, validateSchoolDashboardQuery, validateSchoolReportsQuery, verifyAttendanceReport, verifyCampaignRevenue, verifySchoolDashboard, verifySchoolReportLocations, verifySchoolReports,
+  type AttendanceReport, type CampaignRevenueReport, type SchoolDashboard, type SchoolReportLocations, type SchoolReports,
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 import type { MembershipLifecycleContext } from '../billing/membership.service.js';
@@ -54,6 +54,12 @@ export class SchoolReportsService {
   async readAttendance(context: MembershipLifecycleContext, value: unknown): Promise<AttendanceReport> {
     return this.run(context, value, 'SELECT hon.read_attendance_report($1,$2::jsonb) AS data',
       (data, query) => verifyAttendanceReport(data, context.schoolId, query), validateAttendanceReportQuery);
+  }
+
+  /** CR1 (0765): leads, won, new memberships and money collected per HON campaign or lead source. */
+  async readCampaignRevenue(context: MembershipLifecycleContext, value: unknown): Promise<CampaignRevenueReport> {
+    return this.run(context, value, 'SELECT hon.read_school_campaign_revenue($1,$2::jsonb) AS data',
+      (data, query) => verifyCampaignRevenue(data, context.schoolId, query), validateCampaignRevenueQuery);
   }
 
   private async run<T, Q>(context: MembershipLifecycleContext, value: unknown, statement: string,
