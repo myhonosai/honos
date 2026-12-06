@@ -791,3 +791,88 @@ export function verifySchoolOrganizationAi(value: unknown): SchoolOrganizationAi
     leadForms: r.leadForms.map((a: unknown) => { const x = exact(a, ['formId', 'itemId'], unverified); return { formId: uuid(x.formId, unverified), itemId: uuid(x.itemId, unverified) }; }),
   };
 }
+
+/** 0755: the group owner moves a student to another location of the group (staff choose to keep the membership or start a new one). */
+export const ORGANIZATION_CRM_TRANSFER_COMMAND = 'organization-crm.student.transfer';
+export const ORGANIZATION_CRM_STUDENT_SEARCH_COMMAND = 'organization-crm.student.search';
+export const SCHOOL_STUDENT_TRANSFERS_READ_COMMAND = 'school.student-transfers.read';
+export const ORGANIZATION_TRANSFER_MEMBERSHIP = ['KEEP', 'START_NEW'] as const;
+export type OrganizationTransferMembership = (typeof ORGANIZATION_TRANSFER_MEMBERSHIP)[number];
+export interface OrganizationStudentTransferInput { fromSchoolId: string; studentProfileId: string; toSchoolId: string; membership: OrganizationTransferMembership }
+export interface OrganizationStudentSearchInput { schoolId: string; text: string }
+export interface OrganizationStudentSearch { schoolId: string; students: { studentProfileId: string; name: string }[] }
+export type OrganizationTransferBeltResult = 'MOVED' | 'ALREADY_THERE' | 'NOT_MATCHED';
+export interface OrganizationTransferSummary {
+  attendance: { classes: number; first: string | null; last: string | null };
+  belts: { program: string; belt: string; on: string }[];
+  achievements: { name: string; on: string }[];
+  memberships: { planCode: string; state: string; endsOn: string | null }[];
+  beltsMoved: { program: string; belt: string; result: OrganizationTransferBeltResult }[];
+}
+export interface OrganizationStudentTransfer {
+  transferId: string; fromSchoolId: string; toSchoolId: string; fromStudentProfileId: string; toStudentProfileId: string;
+  studentName: string; membership: OrganizationTransferMembership; summary: OrganizationTransferSummary; createdAt: string;
+}
+export interface OrganizationStudentTransferResult { transfer: OrganizationStudentTransfer; replayed: boolean }
+export interface OrganizationStudentTransfers { transfers: OrganizationStudentTransfer[] }
+export interface SchoolStudentTransfers { transfers: OrganizationStudentTransfer[]; locations: { schoolId: string; name: string }[] }
+
+export function validateOrganizationStudentTransfer(value: unknown): OrganizationStudentTransferInput {
+  const r = exact(value, ['fromSchoolId', 'studentProfileId', 'toSchoolId', 'membership']);
+  const fromSchoolId = uuid(r.fromSchoolId); const toSchoolId = uuid(r.toSchoolId);
+  if (fromSchoolId === toSchoolId || !ORGANIZATION_TRANSFER_MEMBERSHIP.includes(r.membership as OrganizationTransferMembership)) invalid();
+  return { fromSchoolId, studentProfileId: uuid(r.studentProfileId), toSchoolId, membership: r.membership as OrganizationTransferMembership };
+}
+export function validateOrganizationStudentSearch(value: unknown): OrganizationStudentSearchInput {
+  const r = exact(value, ['schoolId', 'text']);
+  if (typeof r.text !== 'string' || r.text.length > 80 || CONTROL.test(r.text)) invalid();
+  return { schoolId: uuid(r.schoolId), text: r.text };
+}
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const vtext = (value: unknown, max = 300): string => { if (typeof value !== 'string' || value.length > max) unverified(); return value as string; };
+const vday = (value: unknown): string => { if (typeof value !== 'string' || !DAY.test(value)) unverified(); return value as string; };
+const vdayOrNull = (value: unknown): string | null => value === null ? null : vday(value);
+function transferSummary(value: unknown): OrganizationTransferSummary {
+  const r = exact(value, ['attendance', 'belts', 'achievements', 'memberships', 'beltsMoved'], unverified);
+  const a = exact(r.attendance, ['classes', 'first', 'last'], unverified);
+  if (!Number.isInteger(a.classes) || (a.classes as number) < 0) unverified();
+  return {
+    attendance: { classes: a.classes as number, first: vdayOrNull(a.first), last: vdayOrNull(a.last) },
+    belts: list(r.belts, 100).map((b) => { const x = exact(b, ['program', 'belt', 'on'], unverified); return { program: vtext(x.program), belt: vtext(x.belt), on: vday(x.on) }; }),
+    achievements: list(r.achievements, 100).map((b) => { const x = exact(b, ['name', 'on'], unverified); return { name: vtext(x.name), on: vday(x.on) }; }),
+    memberships: list(r.memberships, 100).map((b) => { const x = exact(b, ['planCode', 'state', 'endsOn'], unverified); return { planCode: vtext(x.planCode), state: vtext(x.state, 40), endsOn: vdayOrNull(x.endsOn) }; }),
+    beltsMoved: list(r.beltsMoved, 100).map((b) => {
+      const x = exact(b, ['program', 'belt', 'result'], unverified);
+      if (!['MOVED', 'ALREADY_THERE', 'NOT_MATCHED'].includes(x.result as string)) unverified();
+      return { program: vtext(x.program), belt: vtext(x.belt), result: x.result as OrganizationTransferBeltResult };
+    }),
+  };
+}
+function transfer(value: unknown): OrganizationStudentTransfer {
+  const r = exact(value, ['transferId', 'fromSchoolId', 'toSchoolId', 'fromStudentProfileId', 'toStudentProfileId', 'studentName', 'membership', 'summary', 'createdAt'], unverified);
+  if (!ORGANIZATION_TRANSFER_MEMBERSHIP.includes(r.membership as OrganizationTransferMembership)) unverified();
+  if (typeof r.createdAt !== 'string' || Number.isNaN(Date.parse(r.createdAt))) unverified();
+  return { transferId: vid(r.transferId), fromSchoolId: vid(r.fromSchoolId), toSchoolId: vid(r.toSchoolId), fromStudentProfileId: vid(r.fromStudentProfileId),
+    toStudentProfileId: vid(r.toStudentProfileId), studentName: vtext(r.studentName), membership: r.membership as OrganizationTransferMembership,
+    summary: transferSummary(r.summary), createdAt: r.createdAt as string };
+}
+export function verifyOrganizationStudentTransferResult(value: unknown, input: OrganizationStudentTransferInput): OrganizationStudentTransferResult {
+  const r = exact(value, ['transfer', 'replayed'], unverified);
+  const t = transfer(r.transfer);
+  if (t.fromSchoolId !== input.fromSchoolId || t.toSchoolId !== input.toSchoolId || t.fromStudentProfileId !== input.studentProfileId || t.membership !== input.membership) unverified();
+  return { transfer: t, replayed: flag(r.replayed) };
+}
+export function verifyOrganizationStudentTransfers(value: unknown): OrganizationStudentTransfers {
+  const r = exact(value, ['transfers'], unverified);
+  return { transfers: list(r.transfers, 100).map(transfer) };
+}
+export function verifyOrganizationStudentSearch(value: unknown, schoolId: string): OrganizationStudentSearch {
+  const r = exact(value, ['schoolId', 'students'], unverified);
+  if (vid(r.schoolId) !== schoolId) unverified();
+  return { schoolId, students: list(r.students, 50).map((s) => { const x = exact(s, ['studentProfileId', 'name'], unverified); return { studentProfileId: vid(x.studentProfileId), name: vtext(x.name) }; }) };
+}
+export function verifySchoolStudentTransfers(value: unknown): SchoolStudentTransfers {
+  const r = exact(value, ['transfers', 'locations'], unverified);
+  return { transfers: list(r.transfers, 100).map(transfer),
+    locations: list(r.locations, 300).map((s) => { const x = exact(s, ['schoolId', 'name'], unverified); return { schoolId: vid(x.schoolId), name: vtext(x.name) }; }) };
+}

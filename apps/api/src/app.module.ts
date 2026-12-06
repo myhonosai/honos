@@ -424,7 +424,7 @@ import { ProgramController } from './programs/program.controller.js';
 import { ProgramService } from './programs/program.service.js';
 import { ProgramManagementController } from './programs/program-management.controller.js';
 import { ProgramManagementService } from './programs/program-management.service.js';
-import { OrganizationAgreementTakeUpdateHumanUiGuard, OrganizationCrmController, OrganizationCrmCommandHumanUiGuard, OrganizationCrmStaffHumanUiGuard, SchoolSopAcknowledgeHumanUiGuard, SchoolSopCommandHumanUiGuard, SchoolSopReadHumanUiGuard, SchoolSopsController, OrganizationCrmReadHumanUiGuard, OrganizationPlanTakeUpdateHumanUiGuard, OrganizationProgramTakeUpdateHumanUiGuard, OrganizationRankChartTakeUpdateHumanUiGuard, OrganizationTemplateTakeUpdateHumanUiGuard, OrganizationDesignTakeUpdateHumanUiGuard, OrganizationAiTakeUpdateHumanUiGuard, SchoolOrganizationAgreementController, SchoolOrganizationMarketingController, SchoolOrganizationAiController, SchoolOrganizationRankChartsController, SchoolOrganizationMembershipPlansController, SchoolOrganizationProgramsController } from './organization-crm/organization-crm.controller.js';
+import { OrganizationAgreementTakeUpdateHumanUiGuard, OrganizationCrmController, OrganizationCrmCommandHumanUiGuard, OrganizationCrmStaffHumanUiGuard, SchoolSopAcknowledgeHumanUiGuard, SchoolSopCommandHumanUiGuard, SchoolSopReadHumanUiGuard, SchoolSopsController, OrganizationCrmReadHumanUiGuard, OrganizationPlanTakeUpdateHumanUiGuard, OrganizationProgramTakeUpdateHumanUiGuard, OrganizationRankChartTakeUpdateHumanUiGuard, OrganizationTemplateTakeUpdateHumanUiGuard, OrganizationDesignTakeUpdateHumanUiGuard, OrganizationAiTakeUpdateHumanUiGuard, SchoolOrganizationAgreementController, SchoolOrganizationMarketingController, SchoolOrganizationAiController, SchoolStudentTransfersController, OrganizationCrmTransferHumanUiGuard, OrganizationCrmStudentSearchHumanUiGuard, SchoolStudentTransfersReadHumanUiGuard, SchoolOrganizationRankChartsController, SchoolOrganizationMembershipPlansController, SchoolOrganizationProgramsController } from './organization-crm/organization-crm.controller.js';
 import { OrganizationCrmService } from './organization-crm/organization-crm.service.js';
 import { ProgramArchiveGuard, ProgramReorderGuard, ProgramRestoreGuard, ProgramUpdateGuard } from './programs/program-human-ui.guard.js';
 import { ClassSessionController } from './schedule/class-session.controller.js';
@@ -720,6 +720,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolOrganizationRankChartsController,
     SchoolOrganizationMarketingController,
     SchoolOrganizationAiController,
+    SchoolStudentTransfersController,
     ProgramManagementController,
     OrganizationCrmController,
     SchoolSopsController,
@@ -1040,6 +1041,9 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     OrganizationTemplateTakeUpdateHumanUiGuard,
     OrganizationDesignTakeUpdateHumanUiGuard,
     OrganizationAiTakeUpdateHumanUiGuard,
+    OrganizationCrmTransferHumanUiGuard,
+    OrganizationCrmStudentSearchHumanUiGuard,
+    SchoolStudentTransfersReadHumanUiGuard,
     OrganizationCrmStaffHumanUiGuard,
     SchoolSopReadHumanUiGuard,
     SchoolSopCommandHumanUiGuard,

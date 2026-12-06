@@ -7,7 +7,9 @@ import { chartContent, chartForm, emptyBelt, moveBelt } from '../src/components/
 import { OrganizationStaffView, assignableRoles, regionCommand, regionFormFor } from '../src/components/organization-crm/staff';
 import type { OrganizationCrmStaff } from '@hon/contracts';
 import { OrganizationCrmView, editProgramForm, newProgramForm, programContent, resultLines } from '../src/components/organization-crm/organization-crm';
-import { OrganizationCrmError, organizationCrmApi, organizationCrmErrorKind, schoolOrganizationPlansApi, schoolOrganizationRankChartsApi, organizationStaffApi, organizationSopApi, schoolOrganizationMarketingApi, readOrganizationMarketing, schoolOrganizationAiApi, readOrganizationAi, NO_ORGANIZATION_AI } from '../src/components/organization-crm/http';
+import { OrganizationCrmError, organizationCrmApi, organizationCrmErrorKind, schoolOrganizationPlansApi, schoolOrganizationRankChartsApi, organizationStaffApi, organizationSopApi, schoolOrganizationMarketingApi, readOrganizationMarketing, schoolOrganizationAiApi, readOrganizationAi, NO_ORGANIZATION_AI, organizationTransfersApi, schoolStudentTransfersApi } from '../src/components/organization-crm/http';
+import { EMPTY_TRANSFER_FORM, OrganizationTransfersView, transferInput, transferLines } from '../src/components/organization-crm/transfers';
+import { SchoolStudentTransfersView } from '../src/components/organization-crm/school-transfers';
 import { organizationCrmText } from '../src/components/organization-crm/copy';
 import { planContentFromRequest, planListing, planSetup } from '../src/components/organization-crm/plans';
 import { agreementContent, agreementTexts } from '../src/components/organization-crm/agreement';
@@ -650,5 +652,84 @@ describe('Organization CRM AI team and lead forms (0754)', () => {
     expect(train).toContain('readOrganizationAi'); expect(train).toContain("disabled={locked || fixed}"); expect(train).toContain('{canConfigure && !fixed && <>');
     expect(train).toContain('disabled={rulesLocked}');
     expect(readFileSync('src/components/public-form-workbench.tsx', 'utf8')).toContain("' · From your organization'");
+  });
+});
+
+describe('Organization CRM move a student (0755)', () => {
+  const locations = [{ schoolId: down, name: 'Downtown', timezone: 'America/Los_Angeles' }, { schoolId: west, name: 'Westside', timezone: 'America/Los_Angeles' }];
+  const summary = { attendance: { classes: 12, first: '2026-01-05', last: '2026-11-30' }, belts: [{ program: 'Kids Karate', belt: 'Yellow', on: '2026-06-01' }],
+    achievements: [{ name: 'Perfect month', on: '2026-03-31' }], memberships: [{ planCode: 'KIDS-UNL', state: 'ACTIVE', endsOn: '2027-11-01' }],
+    beltsMoved: [{ program: 'Kids Karate', belt: 'Yellow', result: 'MOVED' as const }, { program: 'Weapons', belt: 'Bo staff', result: 'NOT_MATCHED' as const }] };
+  const moved = { transferId: id(201), fromSchoolId: down, toSchoolId: west, fromStudentProfileId: id(202), toStudentProfileId: id(203), studentName: 'Mia Lopez',
+    membership: 'KEEP' as const, summary, createdAt: '2026-12-06T05:00:00.123+00:00' };
+  const input = { fromSchoolId: down, studentProfileId: id(202), toSchoolId: west, membership: 'KEEP' as const };
+  const view = (over: Partial<React.ComponentProps<typeof OrganizationTransfersView>> = {}) => renderToStaticMarkup(<OrganizationTransfersView t={t} locations={locations}
+    read={{ state: 'READY', transfers: [moved] }} students={{ state: 'IDLE' }} busy={false} {...over}/>);
+
+  it('builds the move only when both locations differ and a student and membership choice are picked', () => {
+    expect(transferInput(EMPTY_TRANSFER_FORM)).toBeNull();
+    expect(transferInput({ fromSchoolId: down, toSchoolId: down, text: '', studentProfileId: id(202), membership: 'KEEP' })).toBeNull();
+    expect(transferInput({ fromSchoolId: down, toSchoolId: west, text: '', studentProfileId: id(202), membership: '' })).toBeNull();
+    expect(transferInput({ fromSchoolId: down, toSchoolId: west, text: 'mia', studentProfileId: id(202), membership: 'KEEP' })).toEqual(input);
+  });
+
+  it('lists moves with the membership note, classes, belts that moved and belts to set by hand', () => {
+    const where = (s: string) => locations.find((l) => l.schoolId === s)?.name ?? '';
+    expect(transferLines(t, moved, where)).toEqual(['Membership kept at Downtown: KIDS-UNL', '12 classes (2026-01-05 to 2026-11-30)', 'Kids Karate: Yellow',
+      'Set these belts by hand at Westside: Weapons Bo staff', 'Perfect month (2026-03-31)']);
+    expect(transferLines(t, { ...moved, membership: 'START_NEW', summary: { ...summary, attendance: { classes: 0, first: null, last: null } } }, where).slice(0, 2))
+      .toEqual(['Start a membership at Westside', 'No classes recorded']);
+    const html = view();
+    expect(html).toContain('Move a student'); expect(html).toContain('Mia Lopez: Downtown to Westside, 2026-12-06');
+    expect(html).toContain('HON never cancels, refunds or charges as part of a move.');
+    expect(view({ read: { state: 'READY', transfers: [] } })).toContain('No students moved yet.');
+    expect(view({ read: { state: 'UNAVAILABLE' } })).toContain('Moves could not load.');
+  });
+
+  it('offers the found students and both membership choices once a source and target are chosen', () => {
+    const html = view({ initialForm: { fromSchoolId: down, toSchoolId: west, text: 'mia', studentProfileId: id(202), membership: 'START_NEW' },
+      students: { state: 'READY', search: { schoolId: down, students: [{ studentProfileId: id(202), name: 'Mia Lopez' }] } } });
+    expect(html).toContain('Move Mia Lopez to Westside');
+    expect(html).toContain('Keep the membership where it is (billed by Downtown until staff end or change it there)');
+    expect(html).toContain('Start a new membership at Westside (end the old one at Downtown yourself)');
+    expect(html).not.toMatch(/<option value="[^"]*">Downtown<\/option><\/select><\/label><\/div>/);
+    expect(view({ initialForm: { ...EMPTY_TRANSFER_FORM, fromSchoolId: down }, students: { state: 'READY', search: { schoolId: down, students: [] } } })).toContain('No active students match.');
+  });
+
+  it('sends the search without a key, the move with its own key and command, and reads both lists', async () => {
+    const f = vi.fn(async () => json({ data: { schoolId: down, students: [{ studentProfileId: id(202), name: 'Mia Lopez' }] } }));
+    vi.stubGlobal('fetch', f);
+    expect((await organizationTransfersApi.students(scope, down, 'mia', signal(), () => true)).students[0]?.name).toBe('Mia Lopez');
+    let [path, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(path).toBe(`/api/v1/organizations/${org}/schools/${down}/organization-crm/transfers/students`);
+    expect(new Headers(init.headers).get('X-HON-Human-Command')).toBe('organization-crm.student.search');
+    expect(new Headers(init.headers).get('Idempotency-Key')).toBeNull();
+    const move = vi.fn(async () => json({ data: { transfer: moved, replayed: false } }));
+    vi.stubGlobal('fetch', move);
+    expect((await organizationTransfersApi.transfer(scope, input, key, signal(), () => true)).transfer.studentName).toBe('Mia Lopez');
+    [path, init] = move.mock.calls[0] as unknown as [string, RequestInit];
+    expect(path).toBe(`/api/v1/organizations/${org}/schools/${down}/organization-crm/transfers`);
+    expect(new Headers(init.headers).get('X-HON-Human-Command')).toBe('organization-crm.student.transfer');
+    expect(new Headers(init.headers).get('Idempotency-Key')).toBe(key);
+    expect(JSON.parse(String(init.body))).toEqual(input);
+    vi.stubGlobal('fetch', vi.fn(async () => json({ data: { transfer: { ...moved, membership: 'START_NEW' }, replayed: false } })));
+    await expect(organizationTransfersApi.transfer(scope, input, key, signal(), () => true)).rejects.toMatchObject({ kind: 'UNKNOWN' });
+    await expect(organizationTransfersApi.transfer(scope, { ...input, toSchoolId: down }, key, signal(), () => true)).rejects.toMatchObject({ kind: 'INVALID' });
+    expect(organizationCrmErrorKind(409, 'ORGANIZATION_CRM_TRANSFER_EXISTS')).toBe('EXISTS');
+    expect(organizationCrmErrorKind(409, 'ORGANIZATION_CRM_TRANSFER_UNAVAILABLE')).toBe('IN_USE');
+    const school = vi.fn(async () => json({ data: { transfers: [moved], locations: [{ schoolId: west, name: 'Westside' }] } }));
+    vi.stubGlobal('fetch', school);
+    expect((await schoolStudentTransfersApi.read(scope, signal(), () => true)).locations[0]?.name).toBe('Westside');
+    expect((school.mock.calls[0] as unknown as [string])[0]).toBe(`/api/v1/organizations/${org}/schools/${down}/student-transfers`);
+  });
+
+  it('School CRM shows moves on a Students tab, in every language', () => {
+    const html = renderToStaticMarkup(<SchoolStudentTransfersView t={t} read={{ state: 'READY', moved: { transfers: [moved], locations: [{ schoolId: down, name: 'Downtown' }, { schoolId: west, name: 'Westside' }] } }}/>);
+    expect(html).toContain('Moved students'); expect(html).toContain('Mia Lopez: Downtown to Westside');
+    const students = SCHOOL_SHELL_NAV.find((n) => n.key === 'students');
+    expect(students?.routes.some((r) => r.href === '/staff/people/moved')).toBe(true);
+    for (const lang of ['ko', 'es']) for (const k of ['transfers', 'transferKeep', 'transferBillingNote', 'movedTitle', 'transferErrIN_USE'] as const)
+      expect(organizationCrmText(lang, k, { from: 'A', to: 'B' })).not.toBe(organizationCrmText('en', k, { from: 'A', to: 'B' }));
+    expect(readFileSync('public/manus-routes.json', 'utf8')).toContain('"/staff/people/moved"');
   });
 });

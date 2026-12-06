@@ -1,5 +1,6 @@
 import { BadRequestException, Body, ConflictException, Controller, Get, Header, Headers, HttpCode, HttpStatus, Injectable, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
-import { SCHOOL_SOP_ACKNOWLEDGE_COMMAND, SCHOOL_SOP_COMMAND, SCHOOL_SOP_READ_COMMAND, validateSchoolSopAcknowledgement, validateSchoolSopCommand, ORGANIZATION_AGREEMENT_TAKE_UPDATE_COMMAND, ORGANIZATION_CRM_COMMAND, ORGANIZATION_CRM_STAFF_COMMAND, validateOrganizationCrmStaffCommand, ORGANIZATION_RANK_CHART_TAKE_UPDATE_COMMAND, ORGANIZATION_TEMPLATE_TAKE_UPDATE_COMMAND, ORGANIZATION_DESIGN_TAKE_UPDATE_COMMAND, ORGANIZATION_AI_TAKE_UPDATE_COMMAND, ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND, ORGANIZATION_PROGRAM_TAKE_UPDATE_COMMAND, validateOrganizationCrmCommand } from '@hon/contracts';
+import { SCHOOL_SOP_ACKNOWLEDGE_COMMAND, SCHOOL_SOP_COMMAND, SCHOOL_SOP_READ_COMMAND, validateSchoolSopAcknowledgement, validateSchoolSopCommand, ORGANIZATION_AGREEMENT_TAKE_UPDATE_COMMAND, ORGANIZATION_CRM_COMMAND, ORGANIZATION_CRM_STAFF_COMMAND, validateOrganizationCrmStaffCommand, ORGANIZATION_RANK_CHART_TAKE_UPDATE_COMMAND, ORGANIZATION_TEMPLATE_TAKE_UPDATE_COMMAND, ORGANIZATION_DESIGN_TAKE_UPDATE_COMMAND, ORGANIZATION_AI_TAKE_UPDATE_COMMAND, ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND, ORGANIZATION_PROGRAM_TAKE_UPDATE_COMMAND, validateOrganizationCrmCommand,
+  ORGANIZATION_CRM_TRANSFER_COMMAND, ORGANIZATION_CRM_STUDENT_SEARCH_COMMAND, SCHOOL_STUDENT_TRANSFERS_READ_COMMAND, validateOrganizationStudentTransfer, validateOrganizationStudentSearch } from '@hon/contracts';
 import { HonIdentityGuard } from '../foundation/hon-identity.guard.js';
 import type { HonRequest } from '../foundation/hon-identity.service.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
@@ -54,6 +55,15 @@ function noSelectors(request: HonRequest): void {
 }
 @Injectable() export class OrganizationPlanTakeUpdateHumanUiGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND;
+}
+@Injectable() export class OrganizationCrmTransferHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = ORGANIZATION_CRM_TRANSFER_COMMAND;
+}
+@Injectable() export class OrganizationCrmStudentSearchHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = ORGANIZATION_CRM_STUDENT_SEARCH_COMMAND;
+}
+@Injectable() export class SchoolStudentTransfersReadHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = SCHOOL_STUDENT_TRANSFERS_READ_COMMAND;
 }
 
 /**
@@ -121,6 +131,61 @@ export class OrganizationCrmController {
     noSelectors(request);
     const context = await organizationCrmContext(this.database, request.honIdentity?.externalSubject, organizationId, schoolId, '');
     return { data: await this.crm.sopProgress(context), meta: { requestId: context.requestId } };
+  }
+
+  /** 0755: the group's last 100 student transfers. */
+  @Get('transfers') @UseGuards(OrganizationCrmReadHumanUiGuard)
+  @Header('Cache-Control', 'private, no-store') @Header('Referrer-Policy', 'no-referrer')
+  async transfers(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Headers('idempotency-key') key: string | undefined, @Req() request: HonRequest) {
+    if (key !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
+    noSelectors(request);
+    const context = await organizationCrmContext(this.database, request.honIdentity?.externalSubject, organizationId, schoolId, '');
+    return { data: await this.crm.transfers(context), meta: { requestId: context.requestId } };
+  }
+
+  /** 0755: up to 50 active students at one location of the group, by name (a read sent as its own command, never replayable). */
+  @Post('transfers/students') @HttpCode(HttpStatus.OK) @UseGuards(OrganizationCrmStudentSearchHumanUiGuard)
+  @Header('Cache-Control', 'private, no-store') @Header('Referrer-Policy', 'no-referrer')
+  async searchStudents(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Headers('idempotency-key') key: string | undefined, @Body() body: unknown, @Req() request: HonRequest) {
+    if (key !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
+    noSelectors(request);
+    let input;
+    try { input = validateOrganizationStudentSearch(body); } catch { throw new BadRequestException({ code: 'INVALID_ORGANIZATION_CRM_INPUT' }); }
+    const context = await organizationCrmContext(this.database, request.honIdentity?.externalSubject, organizationId, schoolId, '');
+    return { data: await this.crm.searchStudents(context, input), meta: { requestId: context.requestId } };
+  }
+
+  /** 0755: move a student to another location of the group. Nothing in billing changes. */
+  @Post('transfers') @HttpCode(HttpStatus.OK) @UseGuards(OrganizationCrmTransferHumanUiGuard)
+  @Header('Cache-Control', 'private, no-store')
+  async transfer(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Headers('idempotency-key') key: string, @Body() body: unknown, @Req() request: HonRequest) {
+    noSelectors(request);
+    const idempotencyKey = requireKey(key);
+    let input;
+    try { input = validateOrganizationStudentTransfer(body); } catch { throw new BadRequestException({ code: 'INVALID_ORGANIZATION_CRM_INPUT' }); }
+    const context = await organizationCrmContext(this.database, request.honIdentity?.externalSubject, organizationId, schoolId, idempotencyKey);
+    const result = await this.crm.transferStudent(context, input);
+    return { data: result, meta: { requestId: context.requestId, correlationId: context.correlationId, replayed: result.replayed } };
+  }
+}
+
+/** School CRM (0755): students moved into or out of this location, with the history that moved with them (people.read). */
+@Controller('organizations/:organizationId/schools/:schoolId/student-transfers')
+@UseGuards(HonIdentityGuard)
+export class SchoolStudentTransfersController {
+  constructor(private readonly database: RuntimeDatabaseService, private readonly crm: OrganizationCrmService) {}
+
+  @Get() @UseGuards(SchoolStudentTransfersReadHumanUiGuard)
+  @Header('Cache-Control', 'private, no-store') @Header('Referrer-Policy', 'no-referrer')
+  async list(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Headers('idempotency-key') key: string | undefined, @Req() request: HonRequest) {
+    if (key !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
+    noSelectors(request);
+    const context = await organizationCrmContext(this.database, request.honIdentity?.externalSubject, organizationId, schoolId, '', 'people.read');
+    return { data: await this.crm.schoolTransfers(context), meta: { requestId: context.requestId } };
   }
 }
 

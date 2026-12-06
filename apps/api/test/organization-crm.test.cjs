@@ -459,3 +459,59 @@ test('0754 AI team and lead forms: closed shapes, verified answers, School CRM r
  }finally{process.env=saved;}
  assert.equal(c.ORGANIZATION_AI_TAKE_UPDATE_COMMAND,'organization-crm.ai.take-update');
 });
+
+test('0755 student transfers: closed input, verified answers, routes and guards', async()=>{
+ const ctl=require('../dist/organization-crm/organization-crm.controller.js');
+ const west=randomUUID(),sp=randomUUID(),sp2=randomUUID(),tid=randomUUID();
+ const input={fromSchoolId:school,studentProfileId:sp,toSchoolId:west,membership:'KEEP'};
+ assert.deepEqual(c.validateOrganizationStudentTransfer(input),input);
+ for(const bad of [{...input,extra:1},{...input,membership:'MOVE'},{...input,toSchoolId:school},{...input,studentProfileId:'x'},{fromSchoolId:school,studentProfileId:sp,toSchoolId:west}])
+  assert.throws(()=>c.validateOrganizationStudentTransfer(bad),JSON.stringify(bad).slice(0,60));
+ assert.deepEqual(c.validateOrganizationStudentSearch({schoolId:school,text:'mia'}),{schoolId:school,text:'mia'});
+ for(const bad of [{schoolId:school},{schoolId:school,text:'x'.repeat(81)},{schoolId:school,text:'a\u0001'},{schoolId:'x',text:''}]) assert.throws(()=>c.validateOrganizationStudentSearch(bad));
+ const summary={attendance:{classes:12,first:'2026-01-05',last:'2026-11-30'},belts:[{program:'Kids Karate',belt:'Yellow',on:'2026-06-01'}],
+  achievements:[{name:'Perfect month',on:'2026-03-31'}],memberships:[{planCode:'KIDS-UNL',state:'ACTIVE',endsOn:'2027-11-01'}],
+  beltsMoved:[{program:'Kids Karate',belt:'Yellow',result:'MOVED'},{program:'Weapons',belt:'Bo staff',result:'NOT_MATCHED'}]};
+ const t={transferId:tid,fromSchoolId:school,toSchoolId:west,fromStudentProfileId:sp,toStudentProfileId:sp2,studentName:'Mia Lopez',membership:'KEEP',summary,createdAt:'2026-12-06T05:00:00.123+00:00'};
+ assert.equal(c.verifyOrganizationStudentTransferResult({transfer:t,replayed:false},input).transfer.summary.beltsMoved[1].result,'NOT_MATCHED');
+ assert.throws(()=>c.verifyOrganizationStudentTransferResult({transfer:t,replayed:false},{...input,membership:'START_NEW'}),'the answer must be the move asked for');
+ assert.throws(()=>c.verifyOrganizationStudentTransferResult({transfer:{...t,summary:{...summary,beltsMoved:[{program:'x',belt:'y',result:'GUESSED'}]}},replayed:false},input));
+ assert.throws(()=>c.verifyOrganizationStudentTransferResult({transfer:{...t,summary:{...summary,attendance:{classes:-1,first:null,last:null}}},replayed:false},input));
+ assert.throws(()=>c.verifyOrganizationStudentTransfers({transfers:[{...t,extra:1}]}));
+ assert.equal(c.verifyOrganizationStudentTransfers({transfers:[t]}).transfers.length,1);
+ assert.equal(c.verifyOrganizationStudentSearch({schoolId:school,students:[{studentProfileId:sp,name:'Mia Lopez'}]},school).students[0].name,'Mia Lopez');
+ assert.throws(()=>c.verifyOrganizationStudentSearch({schoolId:west,students:[]},school),'the answer is for the location asked about');
+ assert.equal(c.verifySchoolStudentTransfers({transfers:[t],locations:[{schoolId:west,name:'Westside'}]}).locations[0].name,'Westside');
+ const scope={organizationId:org,schoolId:school,principalId:randomUUID()};
+ const perms=[];const db={resolveAuthorizedScope:async(s,sc,perm)=>{perms.push(perm);return scope;}};
+ const ctx=await organizationCrmContext(db,'subj',org,school,randomUUID());
+ const sql=[];const client={query:async(text,args)=>{sql.push([text,args]);
+  if(/transfer_organization_student/.test(text))return {rows:[{data:{transfer:t,replayed:false}}]};
+  if(/read_organization_crm_students/.test(text))return {rows:[{data:{schoolId:school,students:[]}}]};
+  if(/read_organization_crm_transfers/.test(text))return {rows:[{data:{transfers:[t]}}]};
+  if(/read_school_student_transfers/.test(text))return {rows:[{data:{transfers:[],locations:[]}}]};return {rows:[]};}};
+ const service=new OrganizationCrmService({withTenantTransaction:async(x,work)=>work(client),withTenantReadOnlyTransaction:async(x,work)=>work(client)});
+ assert.equal((await service.transferStudent(ctx,input)).transfer.transferId,tid);
+ assert.deepEqual(JSON.parse(sql.find(([s])=>/transfer_organization_student/.test(s))[1][1]),input);
+ assert.deepEqual((await service.searchStudents(ctx,{schoolId:school,text:''})).students,[]);
+ assert.equal((await service.transfers(ctx)).transfers[0].studentName,'Mia Lopez');
+ assert.deepEqual(await service.schoolTransfers(ctx),{transfers:[],locations:[]});
+ const sctx=await organizationCrmContext(db,'subj',org,school,'','people.read');
+ assert.ok(sctx);assert.equal(perms.at(-1),'people.read');
+ const code=(message,s)=>{try{translateOrganizationCrmError(Object.assign(new Error(message),{code:s}));}catch(e){return [e.status,e.response.code];}};
+ assert.deepEqual(code('ORGANIZATION_CRM_TRANSFER_INVALID','22023'),[400,'INVALID_ORGANIZATION_CRM_INPUT']);
+ assert.deepEqual(code('ORGANIZATION_CRM_TRANSFER_NOT_FOUND','P0002'),[404,'ORGANIZATION_CRM_TRANSFER_NOT_FOUND']);
+ assert.deepEqual(code('ORGANIZATION_CRM_TRANSFER_EXISTS','23505'),[409,'ORGANIZATION_CRM_TRANSFER_EXISTS']);
+ assert.deepEqual(code('ORGANIZATION_CRM_TRANSFER_UNAVAILABLE','55000'),[409,'ORGANIZATION_CRM_TRANSFER_UNAVAILABLE']);
+ assert.deepEqual(code('SCHOOL_CONTACTS_FORBIDDEN','42501'),[403,'ORGANIZATION_CRM_FORBIDDEN']);
+ assert.ok(ctl.SchoolStudentTransfersController);
+ assert.equal(c.ORGANIZATION_CRM_TRANSFER_COMMAND,'organization-crm.student.transfer');
+ assert.equal(c.ORGANIZATION_CRM_STUDENT_SEARCH_COMMAND,'organization-crm.student.search');
+ assert.equal(c.SCHOOL_STUDENT_TRANSFERS_READ_COMMAND,'school.student-transfers.read');
+ const saved={...process.env};process.env.HON_WEB_ORIGIN='https://hon.example';
+ try{
+  const g=new ctl.OrganizationCrmTransferHumanUiGuard();
+  const hctx=h=>({switchToHttp:()=>({getRequest:()=>({method:'POST',...h})})});
+  assert.throws(()=>g.canActivate(hctx({headers:{origin:'https://hon.example','content-type':'application/json','x-hon-human-command':c.ORGANIZATION_CRM_STUDENT_SEARCH_COMMAND}})),'a search can never be replayed as a transfer');
+ }finally{process.env=saved;}
+});
