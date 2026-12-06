@@ -12,6 +12,7 @@ import {
   type CommunicationWorkerStore,
 } from './communication-worker-database.js';
 import { MissedCallTextBackDispatcher } from './missed-call-text-back.js';
+import { SchoolBriefingDispatcher } from './school-briefing-dispatcher.js';
 import { SocialPostDispatcher } from '../../marketing/social/social-post-dispatcher.js';
 
 export interface DispatchSummary {
@@ -104,7 +105,7 @@ async function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
 }
 
 /**
- * Optional in-process loop (communication sends, missed-call text-backs, 0348 school posts). Off unless HON_COMMUNICATION_WORKER_DATABASE_URL and
+ * Optional in-process loop (communication sends, missed-call text-backs, 0756 weekly briefings, 0348 school posts). Off unless HON_COMMUNICATION_WORKER_DATABASE_URL and
  * HON_COMMUNICATION_DISPATCH_INTERVAL_SECONDS (15-3600) are both set. One run at a time.
  */
 @Injectable()
@@ -112,7 +113,7 @@ export class CommunicationDispatchScheduler implements OnModuleInit, OnModuleDes
   private timer: NodeJS.Timeout | undefined;
   private running = false;
   constructor(private readonly dispatcher: CommunicationDispatcher, @Optional() private readonly missedCalls?: MissedCallTextBackDispatcher,
-    @Optional() private readonly socialPosts?: SocialPostDispatcher) {}
+    @Optional() private readonly socialPosts?: SocialPostDispatcher, @Optional() private readonly briefings?: SchoolBriefingDispatcher) {}
 
   onModuleInit(): void {
     const raw = process.env.HON_COMMUNICATION_DISPATCH_INTERVAL_SECONDS;
@@ -139,6 +140,10 @@ export class CommunicationDispatchScheduler implements OnModuleInit, OnModuleDes
       if (summary.claimed) emitTelemetry('info', 'communication.dispatch_completed', { component: 'communication-dispatch', message: JSON.stringify(summary) });
       const missed = await this.missedCalls?.runOnce();
       if (missed?.claimed) emitTelemetry('info', 'communication.missed_call_text_back_completed', { component: 'communication-dispatch', message: JSON.stringify(missed) });
+      // 0756: Monday's weekly briefing emails to staff who turned on "Email me", only when email is READY.
+      const briefings = await this.briefings?.runOnce();
+      if (briefings && (briefings.queued || briefings.skipped || briefings.claimed))
+        emitTelemetry('info', 'communication.school_briefing_completed', { component: 'communication-dispatch', message: JSON.stringify(briefings) });
       // 0348: approved school posts, only when publishing is READY.
       const posts = await this.socialPosts?.runOnce();
       if (posts?.claimed) emitTelemetry('info', 'marketing.social.publish_completed', { component: 'communication-dispatch', message: JSON.stringify(posts) });

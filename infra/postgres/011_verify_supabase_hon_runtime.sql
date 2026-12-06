@@ -8877,7 +8877,7 @@ DO $$ DECLARE f text; t text; c text; d boolean; s text; r boolean; w boolean;
 BEGIN
   IF to_regprocedure('hon.queue_due_school_briefings(integer)') IS NULL THEN RETURN; END IF;
   FOR f,t,c,d,s,r,w IN SELECT * FROM (VALUES
-    ('hon.claim_school_briefing_issues(integer,integer)','15442f7027aeb66d9ccad6f5ec300b26','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.claim_school_briefing_issues(integer,integer)','d71184f93c0f6e39b1a40287471d96fb','v',true,'search_path=pg_catalog, hon',false,true),
     ('hon.guard_school_briefing_issue()','e6fc8b46a16cc3225c954ac8512475c3','v',false,'search_path=pg_catalog, hon',false,false),
     ('hon.queue_due_school_briefings(integer)','446b061dd24eb86dc70b2534645b60da','v',true,'search_path=pg_catalog, hon',false,true),
     ('hon.read_school_briefing_history(text)','d5948375ce5a27ea53e40a78a34461c9','s',true,'search_path=pg_catalog, hon',true,false),

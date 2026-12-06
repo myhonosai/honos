@@ -66,6 +66,11 @@ export interface CommunicationWorkerStore {
   recordMissedCall?(call: { to: string; from: string; callSid: string; dialStatus: string; receivedAt: string }):
     Promise<{ outcome: 'RECORDED' | 'REPLAYED' | 'UNROUTED'; textBackStatus: string | null }>;
   claimMissedCallTextBacks?(limit: number, leaseSeconds: number): Promise<ClaimedMissedCallTextBack[]>;
+  /** 0756 weekly briefing: queue this Monday's due briefings, lease them, and record each send. */
+  queueSchoolBriefings?(limit: number): Promise<{ queued: number; skipped: number; busy: boolean }>;
+  claimSchoolBriefings?(limit: number, leaseSeconds: number): Promise<ClaimedSchoolBriefing[]>;
+  recordSchoolBriefingResult?(issueId: string, leaseToken: string, outcome: 'ACCEPTED' | 'RETRYABLE' | 'FAILED' | 'UNKNOWN', providerMessageId: string | null):
+    Promise<{ status: string; accepted: boolean }>;
   recordMissedCallTextBackResult?(missedCallId: string, leaseToken: string, outcome: 'ACCEPTED' | 'RETRYABLE' | 'FAILED' | 'UNKNOWN',
     providerMessageId: string | null): Promise<{ textBackStatus: string; accepted: boolean }>;
   recordZernioLead?(lead: ZernioLeadRecord): Promise<{ outcome: ZernioLeadOutcome; leadId: string | null }>;
@@ -150,6 +155,19 @@ export interface ClaimedMissedCallTextBack {
   schoolName: string;
   language: string;
   senderServiceId: string | null;
+  attempt: number;
+}
+
+/** 0756: one leased weekly briefing email to a staff member's own account address. */
+export interface ClaimedSchoolBriefing {
+  issueId: string;
+  leaseToken: string;
+  organizationId: string;
+  schoolId: string;
+  schoolName: string;
+  recipientAddress: string;
+  subject: string;
+  body: string;
   attempt: number;
 }
 
@@ -414,6 +432,26 @@ export class CommunicationWorkerDatabase implements CommunicationWorkerStore, Tw
       'SELECT * FROM hon.record_missed_call_text_back_result($1, $2, $3, $4)', [missedCallId, leaseToken, outcome, providerMessageId]))[0];
     if (!row) throw new Error('COMMUNICATION_MISSED_CALL_RESULT_NOT_RECORDED');
     return { textBackStatus: row.text_back_status, accepted: row.accepted };
+  }
+
+  async queueSchoolBriefings(limit: number) {
+    const row = (await this.query<{ d: { queued: number; skipped: number; busy: boolean } }>('SELECT hon.queue_due_school_briefings($1) AS d', [limit]))[0];
+    if (!row) throw new Error('COMMUNICATION_BRIEFING_NOT_QUEUED');
+    return row.d;
+  }
+
+  async claimSchoolBriefings(limit: number, leaseSeconds: number): Promise<ClaimedSchoolBriefing[]> {
+    const rows = await this.query<{ issue_id: string; lease_token: string; organization_id: string; school_id: string; school_name: string;
+      recipient_address: string; subject: string; body: string; attempt: number }>('SELECT * FROM hon.claim_school_briefing_issues($1, $2)', [limit, leaseSeconds]);
+    return rows.map((row) => ({ issueId: row.issue_id, leaseToken: row.lease_token, organizationId: row.organization_id, schoolId: row.school_id,
+      schoolName: row.school_name, recipientAddress: row.recipient_address, subject: row.subject, body: row.body, attempt: row.attempt }));
+  }
+
+  async recordSchoolBriefingResult(issueId: string, leaseToken: string, outcome: 'ACCEPTED' | 'RETRYABLE' | 'FAILED' | 'UNKNOWN', providerMessageId: string | null) {
+    const row = (await this.query<{ status: string; accepted: boolean }>(
+      'SELECT * FROM hon.record_school_briefing_result($1, $2, $3, $4)', [issueId, leaseToken, outcome, providerMessageId]))[0];
+    if (!row) throw new Error('COMMUNICATION_BRIEFING_RESULT_NOT_RECORDED');
+    return { status: row.status, accepted: row.accepted };
   }
 
   /** 0250: one verified Zernio lead event; a CRM lead only through an HQ-mapped form. */

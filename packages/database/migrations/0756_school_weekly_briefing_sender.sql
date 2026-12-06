@@ -132,10 +132,11 @@ $$;
 -- the school is active (otherwise SKIPPED OFF), that the row is under 12 hours old (otherwise SKIPPED LATE), and reads the
 -- address fresh from the account (none: SKIPPED NO_EMAIL).
 CREATE FUNCTION hon.claim_school_briefing_issues(p_limit integer, p_lease_seconds integer)
-RETURNS TABLE (issue_id uuid, lease_token uuid, recipient_address text, subject text, body text, attempt integer)
+RETURNS TABLE (issue_id uuid, lease_token uuid, organization_id uuid, school_id uuid, school_name text, recipient_address text, subject text,
+  body text, attempt integer)
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, hon AS $$
 #variable_conflict use_column
-DECLARE v_row hon.school_briefing_issues; v_address text; v_token uuid;
+DECLARE v_row hon.school_briefing_issues; v_address text; v_token uuid; v_school text;
 BEGIN
   IF p_limit IS NULL OR p_lease_seconds IS NULL OR p_limit < 1 OR p_limit > 100 OR p_lease_seconds < 15 OR p_lease_seconds > 300 THEN
     RAISE EXCEPTION 'INVALID_SAAS_INPUT' USING ERRCODE = '22023';
@@ -169,7 +170,9 @@ BEGIN
     UPDATE hon.school_briefing_issues SET status = 'SENDING', lease_token = v_token,
       lease_expires_at = now() + make_interval(secs => p_lease_seconds), attempt_count = attempt_count + 1, updated_at = now()
     WHERE id = v_row.id RETURNING * INTO v_row;
-    issue_id := v_row.id; lease_token := v_token; recipient_address := v_address; subject := v_row.subject; body := v_row.body;
+    SELECT s.name INTO v_school FROM hon.schools s WHERE s.id = v_row.school_id;
+    issue_id := v_row.id; lease_token := v_token; organization_id := v_row.organization_id; school_id := v_row.school_id;
+    school_name := v_school; recipient_address := v_address; subject := v_row.subject; body := v_row.body;
     attempt := v_row.attempt_count;
     RETURN NEXT;
   END LOOP;

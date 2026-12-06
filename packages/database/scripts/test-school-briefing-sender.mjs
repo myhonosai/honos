@@ -156,8 +156,8 @@ try {
   await refuse('22023', () => claim(1, 5), 'lease bounds');
   let claimed = await claim();
   eq(claimed.length, 1, 'one email to send');
-  eq([claimed[0].issue_id, claimed[0].recipient_address, claimed[0].subject, claimed[0].attempt], [byWho.ownerA.id, humans.ownerA.email, byWho.ownerA.subject, 1],
-    'the claim hands over the fresh account address, the subject and the attempt');
+  eq([claimed[0].issue_id, claimed[0].organization_id, claimed[0].school_id, claimed[0].school_name, claimed[0].recipient_address, claimed[0].subject, claimed[0].attempt],
+    [byWho.ownerA.id, orgs.A, sch.A, 'Alpha Dojo', humans.ownerA.email, byWho.ownerA.subject, 1], 'the claim hands over the school, the fresh account address, the subject and the attempt');
   eq((await claim()).length, 0, 'a leased row is not claimed twice');
   await refuse('22023', () => record(claimed[0].issue_id, claimed[0].lease_token, 'ACCEPTED', null), 'ACCEPTED needs a provider id');
   eq(await record(claimed[0].issue_id, randomUUID(), 'ACCEPTED', 'sg-1'), { status: 'SENDING', accepted: false }, 'a wrong lease is not recorded');
