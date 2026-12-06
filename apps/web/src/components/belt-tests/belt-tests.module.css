@@ -1,0 +1,41 @@
+/* Belt test page (0757): one card per test, four tiles, a roster of student cards. Colors follow the school app's dark look. */
+.page { display: grid; gap: 16px; min-width: 0; }
+.panel { display: grid; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--hon-line, #24405a); border-radius: var(--hon-radius, 16px); background: linear-gradient(160deg, #10263b, #0b1828); }
+.panel h2 { margin: 0; font-size: 18px; }
+.row { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.row > .grow { flex: 1 1 240px; }
+.header { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 10px; }
+.header h3 { margin: 0; font-size: 20px; overflow-wrap: anywhere; }
+.fee { font-size: 22px; font-weight: 800; color: #eef6fc; }
+.badge { display: inline-flex; align-items: center; margin-left: 8px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 800; background: #15283c; color: #cfe0f2; box-shadow: inset 0 0 0 1px #35506d; vertical-align: middle; }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.tile { display: grid; gap: 2px; padding: 12px; border: 1px solid var(--hon-line, #24405a); border-radius: 12px; background: #0d1d2e; }
+.tile strong { font-size: 24px; color: #eef6fc; }
+.tile span { color: var(--hon-muted, #9fb4c8); font-size: 12px; font-weight: 700; }
+.roster { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.student { display: grid; grid-template-columns: minmax(180px, 1.2fr) minmax(0, 2fr) minmax(0, 1.6fr); align-items: center; gap: 10px; padding: 10px 12px;
+  border: 1px solid var(--hon-line, #24405a); border-radius: 12px; background: #0d1d2e; }
+.student[data-testing="false"] { opacity: .78; }
+.who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.who strong { display: block; overflow-wrap: anywhere; }
+.avatar { display: inline-grid; place-items: center; flex: 0 0 40px; width: 40px; height: 40px; border-radius: 50%; background: #1c3a55; color: #eef6fc; font-weight: 800; font-size: 14px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.controls select, .controls input { min-height: 40px; box-sizing: border-box; padding: 4px 8px; border: 1px solid var(--hon-line, #24405a); border-radius: 10px;
+  background: #0b1828; color: #eef6fc; font: inherit; font-size: 14px; color-scheme: dark; }
+.controls input { width: 72px; }
+.toggle { display: inline-flex; border: 1px solid var(--hon-line, #24405a); border-radius: 10px; overflow: hidden; }
+.toggle button { min-height: 40px; padding: 4px 10px; border: 0; background: #0b1828; color: #cfe0f2; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.toggle button[aria-pressed="true"] { background: #1f6f62; color: #ffffff; }
+.toggle button:disabled { cursor: not-allowed; opacity: .6; }
+.toggle button[aria-pressed="true"]:disabled { opacity: 1; }
+.paid { min-height: 40px; padding: 4px 10px; border: 1px solid var(--hon-line, #24405a); border-radius: 10px; background: #0b1828; color: #cfe0f2; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.paid[aria-pressed="true"] { background: #2d6a2f; border-color: #3d8a40; color: #ffffff; }
+.label { color: var(--hon-muted, #9fb4c8); font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.chip { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 800; background: #15283c; color: #cfe0f2; box-shadow: inset 0 0 0 1px #35506d; }
+.chip[data-tone="good"] { background: #18402a; color: #bff3cf; box-shadow: inset 0 0 0 1px #2f7a4a; }
+.chip[data-tone="off"] { background: #2a1d1d; color: #f0c8c8; box-shadow: inset 0 0 0 1px #6a3a3a; }
+.links { display: flex; flex-wrap: wrap; gap: 8px; }
+.dates { display: grid; gap: 6px; grid-column: 1 / -1; }
+.dates > div { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; grid-column: 1 / -1; padding: 8px; border-radius: 10px; background: #10243a; }
+@media (max-width: 900px) { .student { grid-template-columns: minmax(0, 1fr); } .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

@@ -75,7 +75,7 @@ describe('certificate size and templates', () => {
     expect(sizeName('es', 'CERTIFICATE_LETTER')).toBe('Certificado'); expect(sizeMeasure('CERTIFICATE_LETTER')).toBe('11 × 8.5 in');
   });
   it('four looks, each a valid document at every size and language, carrying the student name and rank fields', () => {
-    expect(CERTIFICATE_TEMPLATE_IDS).toEqual(['certificate-classic', 'certificate-modern', 'certificate-bold', 'certificate-kids']);
+    expect(CERTIFICATE_TEMPLATE_IDS).toEqual(['certificate-classic', 'certificate-modern', 'certificate-bold', 'certificate-kids', 'certificate-elegant', 'certificate-blackbelt']);
     for (const tid of CERTIFICATE_TEMPLATE_IDS) for (const code of CREATIVE_DESIGN_SIZE_CODES) for (const language of ['en', 'ko', 'es']) {
       const doc = certificateDocument(tid, code, language, { accent: '#123456', contactLine: null });
       expect(validateCreativeDesignDocument(doc, code), `${tid} ${code} ${language}`).not.toBeNull();
@@ -85,8 +85,8 @@ describe('certificate size and templates', () => {
     expect(JSON.stringify(certificateDocument('certificate-classic', 'CERTIFICATE_LETTER', 'en', { accent: '#123456', contactLine: null }))).toContain('#123456');
   });
   it('the gallery shows the certificate looks first only at certificate size; the form saves them as ordinary designs', () => {
-    expect(galleryItems('all', 'CERTIFICATE_LETTER').slice(0, 4)).toEqual(CERTIFICATE_TEMPLATE_IDS);
-    expect(galleryItems('all', 'CERTIFICATE_LETTER')).toHaveLength(44);
+    expect(galleryItems('all', 'CERTIFICATE_LETTER').slice(0, 6)).toEqual(CERTIFICATE_TEMPLATE_IDS);
+    expect(galleryItems('all', 'CERTIFICATE_LETTER')).toHaveLength(46);
     expect(galleryItems('all', 'FLYER_LETTER')).toEqual(TEMPLATE_IDS); expect(galleryItems('all')).toEqual(TEMPLATE_IDS);
     expect(isCertificateTemplateId('certificate-kids')).toBe(true); expect(isCertificateTemplateId('trial-bold')).toBe(false);
     expect(anyTemplateName('ko', 'certificate-bold')).toBe('승급 증서'); expect(anyTemplateName('en', 'trial-bold')).toBe('Free trial class');
