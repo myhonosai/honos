@@ -1175,7 +1175,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     { provide: MAYA_CHECK_IN_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, MAYA_CHECK_IN_TEXT_PROFILE) },
     { provide: RANK_CHART_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, RANK_CHART_TEXT_PROFILE) },
     CanvaService, CanvaReadGuard, CanvaStartGuard, CanvaFinishGuard, CanvaDisconnectGuard, CanvaSendGuard, CanvaExportGuard,
-    { provide: CANVA_APP, useFactory: () => canvaAppFromEnvironment(process.env) },
+    { provide: CANVA_APP, useFactory: () => canvaAppFromEnvironment(process.env, undefined, line => console.log(`[canva] ${line}`)) },
     { provide: DESIGN_DRAFT_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, DESIGN_DRAFT_TEXT_PROFILE) },
     { provide: EMAIL_DRAFT_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, EMAIL_DRAFT_TEXT_PROFILE) },
     { provide: REVIEW_REPLY_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, REVIEW_REPLY_TEXT_PROFILE) },

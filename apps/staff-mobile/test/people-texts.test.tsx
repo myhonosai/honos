@@ -114,7 +114,7 @@ describe('People and Texts screens', () => {
     conversation: jest.fn(async () => ({ ok: true as const, data: verifyConversationDetail(detail(), C) })),
     markRead: jest.fn(async () => ({ ok: true as const, data: { conversationId: C, unread: 0, version: 4 } })),
     reply: jest.fn(async () => ({ ok: true as const, data: verifyConversationReplyReceipt(sent(), { conversationId: C, body: 'Yes, 6pm.' }) })),
-    kaiCurricula: jest.fn(), kaiAsk: jest.fn(), kaiRead: jest.fn(), kaiRetry: jest.fn(), kaiSave: jest.fn(), agentVoice: jest.fn(), agentSpeak: jest.fn(),
+    kaiCurricula: jest.fn(), kaiAsk: jest.fn(), kaiRead: jest.fn(), kaiRetry: jest.fn(), kaiSave: jest.fn(), agentVoice: jest.fn(), agentSpeak: jest.fn(), sops: jest.fn(), sop: jest.fn(), acknowledgeSop: jest.fn(),
     ...patch,
   });
   const open = async (api: StaffApi, tab: 'People' | 'Texts') => {

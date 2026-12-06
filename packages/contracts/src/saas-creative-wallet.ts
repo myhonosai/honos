@@ -12,6 +12,8 @@ import { saasUuid } from './saas-billing.js';
 
 /** TRIAL (0683): a free trial's own creative credits, granted at trial start and expiring when the trial ends. */
 /** HON_OWN (0726): HON's own school, no credit limit; spendable only while HQ keeps that school in HON_OWN mode. */
+/** The one HON_OWN lot holds exactly this many credits; screens show it as no limit, never the number. */
+export const CREATIVE_NO_LIMIT_CREDITS = 1_000_000_000;
 export type SaasCreativeLotKind = 'INCLUDED_MONTHLY' | 'PROMOTIONAL' | 'ADJUSTMENT' | 'PURCHASED_TOPUP' | 'TRIAL' | 'HON_OWN';
 /** WEBSITE (0690): AI website edits, one REQUEST each, always PROVISIONAL; never a Creative Studio generation. */
 export type SaasCreativeMediaKind = 'IMAGE' | 'VIDEO' | 'WEBSITE';
@@ -258,7 +260,7 @@ function validateLot(value: unknown): void {
     || (l.availableCredits as number) + (l.heldCredits as number) + (l.consumedCredits as number) + (l.expiredCredits as number) + (l.debitedCredits as number) > (l.credits as number)
     || (l.kind === 'INCLUDED_MONTHLY') !== (l.window !== null) || (l.kind === 'PURCHASED_TOPUP') !== (l.purchaseId !== null)
     || (l.kind === 'PROMOTIONAL' || l.kind === 'ADJUSTMENT') !== (l.adjustmentId !== null) || (l.kind === 'TRIAL' && l.expiresAt === null)
-    || (l.kind === 'HON_OWN' && (l.credits !== 1_000_000_000 || l.expiresAt !== null || l.baseCredits !== null || l.bonusCredits !== null))
+    || (l.kind === 'HON_OWN' && (l.credits !== CREATIVE_NO_LIMIT_CREDITS || l.expiresAt !== null || l.baseCredits !== null || l.bonusCredits !== null))
     || (l.kind === 'PURCHASED_TOPUP' && l.credits !== (l.baseCredits as number) + (l.bonusCredits as number))) drift();
   if (l.window !== null) validateWindow(l.window);
 }

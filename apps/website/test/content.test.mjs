@@ -64,9 +64,16 @@ test('orders the AI team with HON first and Kai last', () => {
 });
 
 test('marks features that are not built as coming soon', () => {
-  for (const soon of [/Autopay[^<]*<em>soon/, /AI images and video<em>soon/, /lead ads[^<]*<em>soon/i, /Earn rewards for every school you refer[^<]*<em>soon/, /Event and sale-day slot booking<em>soon/]) {
+  for (const soon of [/Autopay[^<]*<em>soon/, /lead ads[^<]*<em>soon/i, /Earn rewards for every school you refer[^<]*<em>soon/]) {
     assert.match(html, soon);
   }
+});
+
+test('shows built features without a soon tag', () => {
+  // Event slot booking (0261) and Creative Studio AI images and video are built and on.
+  assert.match(html, /<li>Event and sale-day slot booking<\/li>/);
+  assert.match(html, /<li>AI images and video<\/li>/);
+  assert.doesNotMatch(html, /(Event and sale-day slot booking|AI images and video)<em>soon/);
 });
 
 test('collects no data: no forms and no email boxes', () => {
@@ -222,4 +229,13 @@ test('the scroll story keeps to the site rules: no inline script, no blob media,
     assert.ok(html.includes(`/assets/${v}`), `${v} is used`);
     assert.ok(statSync(join(src, 'assets', v)).size <= 4 * 1024 * 1024, `${v} is at most 4 MB`);
   }
+});
+
+test('import wording covers CSV, Excel, paper copies and attendance cards, never CSV alone', () => {
+  const move = html.match(/<b>Easy move-over<\/b><p>([\s\S]*?)<\/p>/)?.[1] ?? '';
+  for (const word of [/CSV/, /Excel/, /paper/i, /attendance cards/i]) assert.match(move, word, `move-over card mentions ${word}`);
+  const faq = html.match(/<summary>Can I move my students over\?<\/summary><p>([\s\S]*?)<\/p>/)?.[1] ?? '';
+  for (const word of [/CSV/, /Excel/, /paper/i, /attendance cards/i]) assert.match(faq, word, `FAQ answer mentions ${word}`);
+  assert.doesNotMatch(html, /with a CSV file\.|from a CSV file exported|guardians from CSV</, 'no CSV-only import wording left');
+  assert.match(text, /Import students from CSV, Excel or paper/);
 });

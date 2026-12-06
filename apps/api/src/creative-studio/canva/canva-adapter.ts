@@ -104,16 +104,42 @@ function tokens(v: unknown, previousRefresh: string | null, now: number): CanvaT
 export interface CanvaApp { clientId: string; redirectUri: string; vault: CanvaVault; adapter: CanvaAdapter }
 export const CANVA_APP = Symbol('CANVA_APP');
 type Env = Record<string, string | undefined>;
-export function canvaAppFromEnvironment(env: Env = process.env, send: typeof fetch = (...a) => fetch(...a)): CanvaApp | null {
-  if (env.HON_CANVA_APPROVED !== 'true') return null;
-  const clientId = env.HON_CANVA_CLIENT_ID?.trim() ?? '', clientSecret = env.HON_CANVA_CLIENT_SECRET?.trim() ?? '';
-  const encoded = env.HON_CANVA_VAULT_KEY ?? '', keyId = env.HON_CANVA_VAULT_KEY_ID ?? '';
+/** The 32-byte vault key from standard or URL-safe base64, padded or not (Render's "Generate" is accepted either way). */
+function vaultKey(encoded: string): Buffer | null {
+  const v = encoded.trim();
+  if (!/^[A-Za-z0-9+/_-]{43}={0,1}$/.test(v)) return null;
+  const key = Buffer.from(v.replace(/=$/, '').replace(/-/g, '+').replace(/_/g, '/') + '=', 'base64');
+  return key.length === 32 ? key : null;
+}
+
+/**
+ * The names (never the values) of the Canva settings the server cannot use. Empty means Canva is configured. When
+ * HON_CANVA_APPROVED is not exactly "true", only that name is reported: Canva is meant to be off.
+ */
+export function canvaSetupProblems(env: Env = process.env): string[] {
+  if (env.HON_CANVA_APPROVED?.trim() !== 'true') return ['HON_CANVA_APPROVED'];
+  const problems: string[] = [];
   let origin: string | undefined;
-  try { origin = configuredPublicOrigin(env); } catch { return null; }
-  if (!origin || !/^[A-Za-z0-9_-]{8,128}$/.test(clientId) || clientSecret.length < 16 || clientSecret.length > 512 || /\s/.test(clientSecret)
-    || !/^[A-Za-z0-9+/]{43}=$/.test(encoded) || !KEY_ID.test(keyId)) return null;
-  const key = Buffer.from(encoded, 'base64');
-  if (key.length !== 32) return null;
+  try { origin = configuredPublicOrigin(env); } catch { origin = undefined; }
+  if (!origin) problems.push('HON_PUBLIC_ORIGIN');
+  if (!/^[A-Za-z0-9_-]{8,128}$/.test(env.HON_CANVA_CLIENT_ID?.trim() ?? '')) problems.push('HON_CANVA_CLIENT_ID');
+  const secret = env.HON_CANVA_CLIENT_SECRET?.trim() ?? '';
+  if (secret.length < 16 || secret.length > 512 || /\s/.test(secret)) problems.push('HON_CANVA_CLIENT_SECRET');
+  if (!vaultKey(env.HON_CANVA_VAULT_KEY ?? '')) problems.push('HON_CANVA_VAULT_KEY');
+  if (!KEY_ID.test(env.HON_CANVA_VAULT_KEY_ID?.trim() ?? '')) problems.push('HON_CANVA_VAULT_KEY_ID');
+  return problems;
+}
+
+export function canvaAppFromEnvironment(env: Env = process.env, send: typeof fetch = (...a) => fetch(...a),
+  log: (line: string) => void = () => undefined): CanvaApp | null {
+  const problems = canvaSetupProblems(env);
+  if (problems.length) {
+    if (problems[0] !== 'HON_CANVA_APPROVED') log(`Canva is off: these settings are missing or not in the expected shape: ${problems.join(', ')}`);
+    return null;
+  }
+  const clientId = env.HON_CANVA_CLIENT_ID!.trim(), clientSecret = env.HON_CANVA_CLIENT_SECRET!.trim(), keyId = env.HON_CANVA_VAULT_KEY_ID!.trim();
+  const origin = configuredPublicOrigin(env)!, key = vaultKey(env.HON_CANVA_VAULT_KEY!)!;
+  log('Canva is on.');
   return Object.freeze({ clientId, redirectUri: `${origin}${CANVA_CALLBACK_PATH}`, vault: new CanvaVault(key, keyId), adapter: new HttpCanvaAdapter(clientId, clientSecret, send) });
 }
 

@@ -6,6 +6,7 @@ import { isWebsiteAiKey, websiteAiText, type WebsiteAiKey } from './ai-copy';
 import { WebsiteAiError, websiteAiApi, type WebsiteAiApi, type WebsiteAiCommand, type WebsiteAiErrorKind } from './ai-http';
 import type { WebsiteScope } from './http';
 import styles from './website.module.css';
+import { creditsLeft } from '../creative-credits-left';
 
 const MAX = 1000, SHOWN_TURNS = 12;
 type Pending = Readonly<{ key: string; command: WebsiteAiCommand; id: string | null; input: unknown }>;
@@ -24,6 +25,11 @@ export type WebsiteAiPanelProps = Readonly<{
  * ordinary draft save) or skips them. Earlier messages and answers stay listed. A request whose outcome is unknown keeps
  * its key in memory so Try again replays exactly the same request; it is dropped when this panel unmounts.
  */
+/** The price line: credits a message uses, and what the school has left (or that it has no limit). */
+export function websiteCreditLine(language: string, perEdit: number, left: string | null): string {
+  return left === null ? websiteAiText(language, 'costCreativeNoLimit', { n: String(perEdit) }) : websiteAiText(language, 'costCreative', { n: String(perEdit), left });
+}
+
 export function WebsiteAiPanel(p: WebsiteAiPanelProps): React.ReactElement {
   const api = p.api ?? websiteAiApi;
   const t = (key: WebsiteAiKey, vars?: Record<string, string>) => websiteAiText(p.language, key, vars);
@@ -174,7 +180,7 @@ export function WebsiteAiPanel(p: WebsiteAiPanelProps): React.ReactElement {
         <textarea rows={3} maxLength={MAX} value={text} disabled={locked} placeholder={t('placeholder')} onChange={(e) => setText(e.target.value)} /></label>
       <p className={styles.meta}>{t('left', { n: String(MAX - text.length) })}</p>
       {price && <p className={styles.meta} data-website-ai-price={price.paidWith}>{price.paidWith === 'CREATIVE_CREDITS'
-        ? t('costCreative', { n: String(price.creditsPerEdit), left: String(price.availableCredits) }) : t('costIncluded')}</p>}
+        ? websiteCreditLine(p.language, price.creditsPerEdit, creditsLeft(price.availableCredits, p.language)) : t('costIncluded')}</p>}
       {p.dirty && <p className={styles.warnText}>{t('saveFirst')}</p>}
       <div className={styles.row}>
         <button type="submit" className={styles.primary} disabled={locked || p.dirty || !request}>{sending === 'request' ? t('asking') : t('ask')}</button></div>
