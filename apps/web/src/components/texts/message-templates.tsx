@@ -11,6 +11,8 @@ import { smsSegments } from '../comms-kit/sms-segments';
 import { InsertLinks } from '../comms-kit/insert-links';
 import { insertLink } from '../school-blasts/format';
 import type { WhenFormat } from './message-history';
+import { OrganizationCrmError, readOrganizationMarketing, schoolOrganizationMarketingApi, type SchoolOrganizationMarketingApi } from '../organization-crm/http';
+import type { SchoolOrganizationTemplate } from '@hon/contracts';
 import s from '../comms-kit/comms.module.css';
 
 type Load = 'LOADING' | 'READY' | 'DENIED' | 'SESSION' | 'UNAVAILABLE';
@@ -44,7 +46,9 @@ export function refusalText(code: string): string {
  * changing, archiving and restoring need communication.template.manage, checked by the server. A template is text only.
  * An uncertain save keeps its key so Retry cannot make a second copy; any edit after that starts a new command.
  */
-export function MessageTemplates({ scope, channel, when, useHref }: { scope: MessagesScope; channel: SchoolTemplateChannel; when: WhenFormat; useHref: (templateId: string) => string }): React.ReactElement {
+export function MessageTemplates({ scope, channel, when, useHref, organizationApi = schoolOrganizationMarketingApi }: {
+  scope: MessagesScope; channel: SchoolTemplateChannel; when: WhenFormat; useHref: (templateId: string) => string; organizationApi?: SchoolOrganizationMarketingApi;
+}): React.ReactElement {
   const [status, setStatus] = useState<SchoolTemplateStatus>('ACTIVE');
   const [items, setItems] = useState<readonly SchoolTemplate[]>([]);
   const [load, setLoad] = useState<Load>('LOADING');
@@ -57,6 +61,12 @@ export function MessageTemplates({ scope, channel, when, useHref }: { scope: Mes
   const pending = useRef<{ fingerprint: string; key: string } | null>(null);
   const box = useRef<HTMLTextAreaElement | null>(null);
   const noun = channel === 'SMS' ? 'text' : 'email';
+  // 0752: templates this location has from its organization (Locked ones are changed only there; Starting point ones can take a newer version).
+  const [fromOrganization, setFromOrganization] = useState<ReadonlyMap<string, SchoolOrganizationTemplate>>(new Map());
+  async function fetchOrganization(): Promise<void> {
+    const m = await readOrganizationMarketing(scope, AbortSignal.timeout(15000), organizationApi);
+    if (m) setFromOrganization(new Map(m.templates.map(x => [x.templateId.toLowerCase(), x])));
+  }
 
   async function fetchList(next: SchoolTemplateStatus): Promise<void> {
     const token = ++generation.current;
@@ -71,7 +81,7 @@ export function MessageTemplates({ scope, channel, when, useHref }: { scope: Mes
     }
   }
   useEffect(() => {
-    void fetchList('ACTIVE');
+    void fetchList('ACTIVE'); void fetchOrganization();
     const off = typeof window === 'undefined' ? () => {} : onShellPrivacyEvent(() => { ++generation.current; setItems([]); setDraft(null); pending.current = null; setUncertain(false); setLoad('LOADING'); });
     return () => { off(); ++generation.current; };
   }, []);
@@ -137,6 +147,22 @@ export function MessageTemplates({ scope, channel, when, useHref }: { scope: Mes
       else setProblem('Not sure that went through. Reload the list to check before trying again.');
     } finally { setBusy(false); }
   }
+  async function takeUpdate(t: SchoolTemplate): Promise<void> {
+    if (busy || uncertain || draft) return;
+    setBusy(true); setProblem(''); setNotice('');
+    try {
+      await organizationApi.takeUpdate(scope, t.templateId, keyFor(JSON.stringify(['take', t.templateId, t.version])), AbortSignal.timeout(30000), () => true);
+      pending.current = null; setNotice(`“${t.name}” now has your organization's newest version.`);
+      void fetchList(status); void fetchOrganization();
+    } catch (error) {
+      if (error instanceof OrganizationCrmError && error.kind !== 'UNKNOWN') {
+        pending.current = null;
+        setProblem(error.kind === 'DENIED' ? 'Not available for your role: you need permission to manage templates at this school.'
+          : error.kind === 'GONE' ? 'This template no longer follows your organization. Reload the list.'
+          : 'Another template here already has the new name. Rename that one first.');
+      } else setProblem('Not sure that went through. Reload the list to check before trying again.');
+    } finally { setBusy(false); }
+  }
   function discardUncertain(): void { if (busy) return; pending.current = null; setUncertain(false); setProblem(''); setDraft(null); void fetchList(status); }
 
   const ready = draft ? saveInput(channel, draft) !== null : false;
@@ -191,13 +217,20 @@ export function MessageTemplates({ scope, channel, when, useHref }: { scope: Mes
     {load === 'READY' && items.length > 0 && <ul className={s.cards} aria-label={status === 'ACTIVE' ? 'Templates' : 'Archived templates'}>{items.map(t =>
       <li key={t.templateId} className={`${s.panel} ${s.card}`} data-template={t.templateId}>
         <h3>{t.name}</h3>
+        {(() => { const o = fromOrganization.get(t.templateId.toLowerCase()); if (!o) return null;
+          return <p className={s.rowSub} style={{ whiteSpace: 'normal' }} data-template-organization={o.mode}>
+            <strong>{o.mode === 'LOCKED' ? 'From your organization (locked)' : 'From your organization (starting point)'}</strong>
+            {o.localChanged ? ' · Changed here' : ''}{o.newerVersion ? ' · A newer version is waiting' : ''}</p>; })()}
         {t.subject && <p className={s.rowSub} style={{ whiteSpace: 'normal' }}><strong>Subject:</strong> {t.subject}</p>}
         <p className={s.cardBody}>{t.body}</p>
         <p className={s.rowSub}><time dateTime={t.updatedAt} title={when.full(t.updatedAt)}>{`Updated ${when.short(t.updatedAt)}`}</time></p>
         <p className={status === 'ACTIVE' ? s.cardActions : s.actions}>{status === 'ACTIVE'
           ? <><a className={s.primary} href={useHref(t.templateId)}>Use in Send</a>
-            <button type="button" className={s.button} disabled={busy || uncertain || Boolean(draft)} onClick={() => startEdit(t)}>Edit</button>
-            <button type="button" className={s.ghost} disabled={busy || uncertain || Boolean(draft)} onClick={() => void move(t, 'ARCHIVED')}>Archive</button></>
+            {fromOrganization.get(t.templateId.toLowerCase())?.mode === 'LOCKED' ? null : <>
+              <button type="button" className={s.button} disabled={busy || uncertain || Boolean(draft)} onClick={() => startEdit(t)}>Edit</button>
+              <button type="button" className={s.ghost} disabled={busy || uncertain || Boolean(draft)} onClick={() => void move(t, 'ARCHIVED')}>Archive</button></>}
+            {fromOrganization.get(t.templateId.toLowerCase())?.newerVersion ? <button type="button" className={s.button} name="takeOrganizationUpdate" disabled={busy || uncertain || Boolean(draft)}
+              onClick={() => void takeUpdate(t)}>Take update</button> : null}</>
           : <button type="button" className={s.button} disabled={busy || uncertain || Boolean(draft)} onClick={() => void move(t, 'ACTIVE')}>Restore</button>}</p>
       </li>)}</ul>}
   </div>;

@@ -6640,3 +6640,20 @@ DO $$ DECLARE r text; f text; t text; BEGIN
       hon.acknowledge_school_sop(text,uuid,integer,uuid,uuid), hon.read_organization_crm_sops(text) TO hon_runtime;
   END IF;
 END $$;
+-- 0752 Organization CRM brand kit, message templates and announcements: no new tables; two runtime entry points (School CRM's
+-- organization badges read and Take update for a template); the delivery helpers and the branding/template guards stay private.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.read_school_organization_marketing(text)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0752 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.guard_organization_crm_marketing_mode()','hon.organization_crm_brand_content(jsonb)','hon.organization_crm_template_content(jsonb)',
+    'hon.organization_crm_announcement_content(jsonb)','hon.organization_crm_deliver_brand_kit(uuid,uuid,uuid,uuid,uuid,boolean)',
+    'hon.organization_crm_deliver_template(uuid,uuid,uuid,uuid,uuid,boolean)','hon.organization_crm_deliver_announcement(uuid,uuid,uuid,uuid,uuid,boolean)',
+    'hon.guard_organization_crm_branding()','hon.guard_organization_crm_template()','hon.read_school_organization_marketing(text)',
+    'hon.take_organization_template_update(text,uuid,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_organization_marketing(text), hon.take_organization_template_update(text,uuid,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;

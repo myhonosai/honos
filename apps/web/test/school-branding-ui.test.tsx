@@ -125,3 +125,16 @@ it('is a protected dynamic noindex page in the settings menu and the route manif
   const source = ['school-branding.tsx', 'http.ts', 'view.tsx', 'draft.ts'].map((f) => readFileSync(`src/components/school-branding/${f}`, 'utf8')).join('\n');
   expect(source).not.toMatch(/localStorage|sessionStorage|indexedDB|document\.cookie|dangerouslySetInnerHTML/);
 });
+
+it('0752: while the organization brand kit reaches this location, only the contact line can be edited', () => {
+  const html = renderToStaticMarkup(<SchoolBrandingView {...props({ organizationLocked: true })}/>);
+  expect(html).toContain('data-testid="branding-organization"');
+  expect(html).toContain('From your organization (locked)');
+  const inputs = html.match(/<input[^>]*>/g) ?? [];
+  expect(inputs).toHaveLength(5);
+  expect(inputs.filter((x) => x.includes('disabled'))).toHaveLength(4);
+  expect(inputs.find((x) => !x.includes('disabled'))).toContain(`maxLength="`);
+  const own = renderToStaticMarkup(<SchoolBrandingView {...props()}/>);
+  expect(own).not.toContain('branding-organization');
+  expect((own.match(/<input[^>]*disabled/g) ?? [])).toHaveLength(0);
+});

@@ -2,16 +2,17 @@ import React from 'react';
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CalendarSettings, ManagedProgram, OrganizationCrm, OrganizationCrmAgreementItem, OrganizationCrmItem, OrganizationCrmPlanItem, OrganizationCrmProgramItem, OrganizationCrmRankChartItem, OrganizationCrmSopItem, OrganizationSopProgress, SchoolOrganizationProgram } from '@hon/contracts';
+import type { CalendarSettings, ManagedProgram, OrganizationCrm, OrganizationCrmAgreementItem, OrganizationCrmItem, OrganizationCrmPlanItem, OrganizationCrmProgramItem, OrganizationCrmRankChartItem, OrganizationCrmSopItem, OrganizationSopProgress, OrganizationCrmBrandKitItem, OrganizationCrmTemplateItem, OrganizationCrmAnnouncementItem, SchoolOrganizationProgram } from '@hon/contracts';
 import { chartContent, chartForm, emptyBelt, moveBelt } from '../src/components/organization-crm/rank-chart';
 import { OrganizationStaffView, assignableRoles, regionCommand, regionFormFor } from '../src/components/organization-crm/staff';
 import type { OrganizationCrmStaff } from '@hon/contracts';
 import { OrganizationCrmView, editProgramForm, newProgramForm, programContent, resultLines } from '../src/components/organization-crm/organization-crm';
-import { OrganizationCrmError, organizationCrmApi, organizationCrmErrorKind, schoolOrganizationPlansApi, schoolOrganizationRankChartsApi, organizationStaffApi, organizationSopApi } from '../src/components/organization-crm/http';
+import { OrganizationCrmError, organizationCrmApi, organizationCrmErrorKind, schoolOrganizationPlansApi, schoolOrganizationRankChartsApi, organizationStaffApi, organizationSopApi, schoolOrganizationMarketingApi, readOrganizationMarketing } from '../src/components/organization-crm/http';
 import { organizationCrmText } from '../src/components/organization-crm/copy';
 import { planContentFromRequest, planListing, planSetup } from '../src/components/organization-crm/plans';
 import { agreementContent, agreementTexts } from '../src/components/organization-crm/agreement';
 import { OrganizationSopProgressView, sopContent } from '../src/components/organization-crm/sop';
+import { announcementContent, brandContent, brandForm, templateContent, templateForm } from '../src/components/organization-crm/marketing';
 import { createPlanWithOptionsRequest } from '../src/components/membership-plans/http';
 import { ProgramsView } from '../src/components/school-calendar/programs-manager';
 import { programErrorKind } from '../src/components/school-calendar/programs-http';
@@ -26,8 +27,8 @@ const item = (over: Partial<OrganizationCrmProgramItem> = {}): OrganizationCrmPr
   itemId, kind: 'PROGRAM', mode: 'LOCKED', status: 'ACTIVE', name: 'Little Dragons', contentVersion: 2, revision: 3, sendToNewLocations: true,
   content: { name: 'Little Dragons', description: 'Ages 4 to 6', minimumAgeMonths: 48, maximumAgeMonths: 72 },
   deliveries: [
-    { schoolId: down, programId, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, deliveredVersion: 2, localChanged: false, status: 'ACTIVE', state: 'CURRENT' },
-    { schoolId: west, programId: id(61), membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, deliveredVersion: 1, localChanged: true, status: 'ACTIVE', state: 'CHANGED_LOCALLY' },
+    { schoolId: down, programId, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, deliveredVersion: 2, localChanged: false, status: 'ACTIVE', state: 'CURRENT' },
+    { schoolId: west, programId: id(61), membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, deliveredVersion: 1, localChanged: true, status: 'ACTIVE', state: 'CHANGED_LOCALLY' },
   ], ...over });
 const crm = (items: OrganizationCrmItem[] = [item()]): OrganizationCrm => ({ organizationId: org, organizationName: 'Demo Martial Arts Group',
   locations: [{ schoolId: down, name: 'Downtown', timezone: 'America/Los_Angeles' }, { schoolId: west, name: 'Westside', timezone: 'America/Los_Angeles' },
@@ -180,7 +181,7 @@ describe('Organization CRM membership plans (0747)', () => {
     name: 'Kids Unlimited', contentVersion: 1, revision: 1, sendToNewLocations: true,
     content: { planCode: 'KIDS-UNLIMITED', displayName: 'Kids Unlimited', description: null, programItemId: itemId, availability: 'AVAILABLE', currency: 'USD', classesPerWeek: 2,
       features: ['Uniform'], paymentOptions: [{ optionNo: 1, label: 'Monthly', priceMinor: 15900, billingFrequency: 'MONTHLY', payments: null, termMonths: null, downPaymentMinor: null, checkoutEnabled: true }] },
-    deliveries: [{ schoolId: down, programId: null, membershipPlanId: planAtDown, agreementVersionId: null, curriculumId: null, sopId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
+    deliveries: [{ schoolId: down, programId: null, membershipPlanId: planAtDown, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
   const withPlan = crm([item(), plan()]);
 
   it('lists group plans apart from programs, with their payment options and per-location state, and an Add membership plan button', () => {
@@ -230,7 +231,7 @@ describe('Organization CRM membership agreement (0748)', () => {
   const agreement = (over: Partial<OrganizationCrmAgreementItem> = {}): OrganizationCrmAgreementItem => ({ itemId: agreementItemId, kind: 'MEMBERSHIP_AGREEMENT', mode: 'LOCKED',
     status: 'ACTIVE', name: 'Membership agreement', contentVersion: 1, revision: 1, sendToNewLocations: true,
     content: { texts: { en: { title: 'Membership agreement', body: 'Synthetic text.' }, es: { title: 'Acuerdo', body: 'Texto.' } } },
-    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: id(91), curriculumId: null, sopId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
+    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: id(91), curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
 
   it('shows the agreement section with its languages and per-location state; Write only while none is live', () => {
     const html = view({ read: { state: 'READY', crm: crm([item(), agreement()]) } });
@@ -264,7 +265,7 @@ describe('Organization CRM belt chart (0749)', () => {
   const chart = (over: Partial<OrganizationCrmRankChartItem> = {}): OrganizationCrmRankChartItem => ({ itemId: chartId, kind: 'RANK_CHART', mode: 'LOCKED',
     status: 'ACTIVE', name: 'Kids Taekwondo', contentVersion: 1, revision: 1, sendToNewLocations: true,
     content: { name: 'Kids Taekwondo', ranks: [{ key: white, name: 'White', color: '#FFFFFF', classes: 0, days: 0 }, { key: yellow, name: 'Yellow', color: null, classes: 24, days: 60 }] },
-    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId, sopId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
+    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
 
   it('lists belt charts with their belts in order, and offers Add', () => {
     const html = view({ read: { state: 'READY', crm: crm([item(), chart()]) } });
@@ -379,7 +380,7 @@ describe('Organization CRM staff SOPs (0751)', () => {
   const sopItem = (over: Partial<OrganizationCrmSopItem> = {}): OrganizationCrmSopItem => ({
     itemId: sopItemId, kind: 'SOP', mode: 'LOCKED', status: 'ACTIVE', name: 'Opening the school', contentVersion: 3, revision: 4, sendToNewLocations: true,
     content: { title: 'Opening the school', category: 'Front desk', body: 'Unlock, lights, mats.' },
-    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId, deliveredVersion: 3, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }],
+    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId, brandingSchoolId: null, messageTemplateId: null, announcementId: null, deliveredVersion: 3, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }],
     ...over });
   const progress: OrganizationSopProgress = { sops: [{ itemId: sopItemId, name: 'Opening the school', contentVersion: 3, locations: [
     { schoolId: down, schoolName: 'Downtown', sopId, version: 3, deliveredVersion: 3, staffCount: 4, acknowledgedCount: 2,
@@ -424,5 +425,76 @@ describe('Organization CRM staff SOPs (0751)', () => {
 
   it('puts SOPs in the School CRM staff navigation', () => {
     expect(JSON.stringify(SCHOOL_SHELL_NAV)).toContain('"/staff/sops"');
+  });
+});
+
+describe('Organization CRM brand kit, templates and announcements (0752)', () => {
+  const none = { programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null };
+  const brand = (over: Partial<OrganizationCrmBrandKitItem> = {}): OrganizationCrmBrandKitItem => ({ itemId: id(100), kind: 'BRAND_KIT', mode: 'LOCKED', status: 'ACTIVE',
+    name: 'Brand kit', contentVersion: 1, revision: 1, sendToNewLocations: true, content: { logoUrl: 'https://example.test/logo.png', coverUrl: null, accentColor: '#c81e1e' },
+    deliveries: [{ schoolId: down, ...none, brandingSchoolId: down, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
+  const tpl = (over: Partial<OrganizationCrmTemplateItem> = {}): OrganizationCrmTemplateItem => ({ itemId: id(101), kind: 'MESSAGE_TEMPLATE', mode: 'STARTING_POINT', status: 'ACTIVE',
+    name: 'Class reminder', contentVersion: 2, revision: 2, sendToNewLocations: true, content: { channel: 'SMS', name: 'Class reminder', emailSubject: null, body: 'Hi {{first_name}}, see you tonight.' },
+    deliveries: [{ schoolId: down, ...none, messageTemplateId: id(111), deliveredVersion: 1, localChanged: true, status: 'ACTIVE', state: 'CHANGED_LOCALLY' }], ...over });
+  const post = (over: Partial<OrganizationCrmAnnouncementItem> = {}): OrganizationCrmAnnouncementItem => ({ itemId: id(102), kind: 'ANNOUNCEMENT', mode: 'LOCKED', status: 'ACTIVE',
+    name: 'Holiday hours', contentVersion: 1, revision: 1, sendToNewLocations: false, content: { title: 'Holiday hours', body: 'All locations close Dec 25.', phoneAlert: false },
+    deliveries: [{ schoolId: down, ...none, announcementId: id(112), deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
+
+  it('shows the three sections; Add brand kit only while none is live; announcements have no Edit', () => {
+    const html = view({ read: { state: 'READY', crm: crm([brand(), tpl(), post()]) } });
+    for (const x of ['organization-brand-kits', 'organization-templates', 'organization-announcements', 'organization-brand-summary', 'organization-template-summary', 'organization-announcement-summary'])
+      expect(html).toContain(`data-testid="${x}"`);
+    expect(html).not.toContain(t('addBrandKit')); expect(html).toContain(t('addTemplate')); expect(html).toContain(t('addAnnouncement'));
+    expect(html).toContain('All locations close Dec 25.');
+    const empty = view({ read: { state: 'READY', crm: crm([item()]) } });
+    expect(empty).toContain(t('addBrandKit')); expect(empty).toContain(t('brandKitNone'));
+    expect(view({ read: { state: 'READY', crm: crm([brand({ status: 'STOPPED' })]) } })).toContain(t('addBrandKit'));
+  });
+
+  it('opens each editor: the brand kit and announcement are always Locked, a template chooses its mode', () => {
+    const b = view({ read: { state: 'READY', crm: crm([item()]) }, initialBrandEdit: { item: null } });
+    expect(b).toContain('data-testid="organization-brand-form"');
+    const tp = view({ read: { state: 'READY', crm: crm([item()]) }, initialTemplateEdit: { item: null } });
+    expect(tp).toContain('data-testid="organization-template-form"');
+    const a = view({ read: { state: 'READY', crm: crm([item()]) }, initialAnnouncementEdit: true });
+    expect(a).toContain('data-testid="organization-announcement-form"');
+  });
+
+  it('builds content from the forms and refuses what the server would refuse', () => {
+    expect(brandContent(brandForm(brand()))).toEqual(brand().content);
+    expect(brandContent({ logoUrl: ' ', coverUrl: '', accentColor: '#C81E1E' })).toEqual({ logoUrl: null, coverUrl: null, accentColor: '#c81e1e' });
+    expect(brandContent({ logoUrl: '', coverUrl: '', accentColor: '' })).toBeNull();
+    expect(brandContent({ logoUrl: 'http://example.test/x.png', coverUrl: '', accentColor: '' })).toBeNull();
+    expect(templateContent(templateForm(tpl()))).toEqual(tpl().content);
+    expect(templateContent({ ...templateForm(tpl()), channel: 'EMAIL', emailSubject: '' })).toBeNull();
+    expect(templateContent({ ...templateForm(tpl()), body: 'x'.repeat(1001) })).toBeNull();
+    expect(templateContent({ ...templateForm(tpl()), channel: 'EMAIL', emailSubject: 'Tonight' })?.emailSubject).toBe('Tonight');
+    expect(announcementContent({ title: 'Holiday hours', body: 'Closed.', phoneAlert: true })).toEqual({ title: 'Holiday hours', body: 'Closed.', phoneAlert: true });
+    expect(announcementContent({ title: '', body: 'Closed.', phoneAlert: false })).toBeNull();
+  });
+
+  it('School CRM reads what came from the organization and takes a template update with its own command marker', async () => {
+    const f = vi.fn(async () => json({ data: { branding: { itemId: id(100), mode: 'LOCKED' }, announcements: [{ announcementId: id(112), itemId: id(102) }],
+      templates: [{ templateId: id(111), itemId: id(101), mode: 'STARTING_POINT', deliveredVersion: 1, latestVersion: 2, localChanged: true, newerVersion: true }] } }));
+    vi.stubGlobal('fetch', f);
+    const m = await schoolOrganizationMarketingApi.read(scope, signal(), () => true);
+    expect(m.branding?.mode).toBe('LOCKED'); expect(m.templates[0]!.newerVersion).toBe(true); expect(m.announcements).toHaveLength(1);
+    expect(String((f.mock.calls[0] as unknown as [string])[0])).toBe(`/api/v1/organizations/${org}/schools/${down}/organization-marketing`);
+    const g = vi.fn(async () => json({ data: { schoolId: down, result: 'UPDATED', messageTemplateId: id(111) } })); vi.stubGlobal('fetch', g);
+    await schoolOrganizationMarketingApi.takeUpdate(scope, id(111), key, signal(), () => true);
+    const [path, init] = g.mock.calls[0] as unknown as [string, RequestInit];
+    expect(path).toBe(`/api/v1/organizations/${org}/schools/${down}/organization-marketing/templates/${id(111)}/take-update`);
+    expect((init.headers as Record<string, string>)['X-HON-Human-Command']).toBe('organization-crm.message-template.take-update');
+    vi.stubGlobal('fetch', vi.fn(async () => json({ error: { code: 'FORBIDDEN' } }, 403)));
+    expect(await readOrganizationMarketing(scope, signal())).toEqual({ branding: null, templates: [], announcements: [] });
+    vi.stubGlobal('fetch', vi.fn(async () => json({ error: { code: 'X' } }, 503)));
+    expect(await readOrganizationMarketing(scope, signal())).toBeNull();
+    vi.stubGlobal('fetch', vi.fn(async () => json({ data: { branding: { itemId: id(100), mode: 'STARTING_POINT' }, templates: [], announcements: [] } })));
+    expect(await readOrganizationMarketing(scope, signal())).toBeNull();
+  });
+
+  it('the School CRM announcements page marks posts that came from the organization', () => {
+    const src = readFileSync('src/components/school-announcements/staff-school-announcements.tsx', 'utf8');
+    expect(src).toContain('readOrganizationMarketing'); expect(src).toContain('data-announcement-organization');
   });
 });

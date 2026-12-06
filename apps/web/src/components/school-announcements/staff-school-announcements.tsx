@@ -6,6 +6,7 @@ import { onShellPrivacyEvent } from '../school-shell/privacy';
 import {
   AnnouncementsAccessError, AnnouncementsRefusal, attemptFor, loadSchoolAnnouncements, publishSchoolAnnouncement, withdrawSchoolAnnouncement, type AnnouncementsScope,
 } from './http';
+import { readOrganizationMarketing, schoolOrganizationMarketingApi, type SchoolOrganizationMarketingApi } from '../organization-crm/http';
 import s from '../comms-kit/comms.module.css';
 
 function when(value: string) { return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)); }
@@ -17,7 +18,7 @@ function failure(error: unknown) { return error instanceof Error ? error.message
  * 60 days. A post never changes; it can be taken down once. Nothing is texted or emailed. A phone alert goes out only when
  * staff tick "Also send as a phone alert" on that post (0658, David 2026-11-23: staff decide); it is unticked by default.
  */
-export function StaffSchoolAnnouncements(): React.ReactElement {
+export function StaffSchoolAnnouncements({ organizationApi = schoolOrganizationMarketingApi }: { organizationApi?: SchoolOrganizationMarketingApi } = {}): React.ReactElement {
   const shell = useSchoolShell();
   const selection = shell.phase === 'READY' ? shell.selection : null;
   const scope: AnnouncementsScope | null = selection ? { organizationId: selection.organizationId, schoolId: selection.schoolId } : null;
@@ -26,23 +27,27 @@ export function StaffSchoolAnnouncements(): React.ReactElement {
   const [confirming, setConfirming] = useState<'publish' | string | null>(null);
   const [busy, setBusy] = useState(false), [acting, setActing] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState(''), [denied, setDenied] = useState(false);
   const [hidden, setHidden] = useState(false);
+  /** 0752: posts the organization sent to this location (a badge only; the location can still take one down). */
+  const [fromOrganization, setFromOrganization] = useState<ReadonlySet<string>>(new Set());
   const generation = useRef(0), attempt = useRef<{ identity: string; key: string } | null>(null);
 
-  const clear = useCallback(() => { ++generation.current; setItems(null); setConfirming(null); attempt.current = null; }, []);
+  const clear = useCallback(() => { ++generation.current; setItems(null); setConfirming(null); setFromOrganization(new Set()); attempt.current = null; }, []);
   const refresh = useCallback(async () => {
     const [organizationId, schoolId] = scopeKey.split('/');
     if (!organizationId || !schoolId) return;
     const token = ++generation.current;
     setBusy(true); setDenied(false);
     try {
-      const list = await loadSchoolAnnouncements({ organizationId, schoolId });
+      const [list, marketing] = await Promise.all([loadSchoolAnnouncements({ organizationId, schoolId }),
+        readOrganizationMarketing({ organizationId, schoolId }, AbortSignal.timeout(15000), organizationApi)]);
       if (generation.current !== token) return;
       setItems(list.announcements); setError(''); setHidden(false);
+      setFromOrganization(new Set((marketing?.announcements ?? []).map((a) => a.announcementId.toLowerCase())));
     } catch (problem) {
       if (generation.current !== token) return;
       setItems(null); setError(failure(problem)); setDenied(problem instanceof AnnouncementsAccessError);
     } finally { if (generation.current === token) setBusy(false); }
-  }, [scopeKey]);
+  }, [scopeKey, organizationApi]);
   useEffect(() => { clear(); void refresh(); }, [scopeKey, clear, refresh]);
   useEffect(() => onShellPrivacyEvent(() => { clear(); setTitle(''); setBody(''); setPhoneAlert(false); setError(''); setNotice(''); setHidden(true); }), [clear]);
 
@@ -107,6 +112,7 @@ export function StaffSchoolAnnouncements(): React.ReactElement {
           {items.map(item => <li key={item.announcementId} data-announcement={item.status}>
             <div className={s.actions}><strong>{item.title}</strong>
               {item.status === 'PUBLISHED' ? <span className={s.badge} data-tone="ok">Live</span> : <span className={s.badge}>Taken down</span>}
+              {fromOrganization.has(item.announcementId.toLowerCase()) ? <span className={s.badge} data-announcement-organization="">From your organization</span> : null}
               <span className={s.muted}>Posted {when(item.publishedAt)}{item.withdrawnAt ? ` · taken down ${when(item.withdrawnAt)}` : ''}</span></div>
             <p style={{ whiteSpace: 'pre-wrap' }}>{item.body}</p>
             {item.status === 'PUBLISHED' && <div className={s.actions}>{confirming === item.announcementId
