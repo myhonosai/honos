@@ -6,6 +6,7 @@ import { campaignRequest } from './campaign-workbench';
 import { addLeadApi, openStageChoices, type StageChoice } from './leads/add-lead-http';
 import { IdFields } from './school-pickers/pickers';
 import { useShellSchool } from './school-shell/page-school';
+import { readOrganizationAi, schoolOrganizationAiApi, type SchoolOrganizationAiApi } from './organization-crm/http';
 import styles from './campaign-workbench.module.css';
 export { formStaffRequest } from './public-form-client';
 const base = '/api/v1/marketing/forms';
@@ -20,7 +21,8 @@ export function formProblem(error: unknown): string {
 }
 /** Selectors only: the server checks the stage and campaign belong to the signed-in school before saving. */
 type Lists = { stages: readonly StageChoice[] | null; campaigns: readonly CampaignReadSummary[] | null };
-export function PublicFormWorkbench() {
+/** organizationApi: 0754 "From your organization" badges on forms the organization sent (null turns them off). */
+export function PublicFormWorkbench({ organizationApi = schoolOrganizationAiApi }: { organizationApi?: SchoolOrganizationAiApi | null } = {}) {
   const [forms, setForms] = useState<StaffLeadForm[]>([]), [selected, setSelected] = useState<StaffLeadForm | null>(null);
   const [title, setTitle] = useState(''), [description, setDescription] = useState(''), [pipelineId, setPipeline] = useState(''), [stageId, setStage] = useState(''), [campaignId, setCampaign] = useState('');
   const [optional, setOptional] = useState<PublicFormOptionalField[]>([]), [busy, setBusy] = useState(false), [current, setCurrent] = useState(true), [error, setError] = useState(''), [notice, setNotice] = useState('');
@@ -28,6 +30,7 @@ export function PublicFormWorkbench() {
   const gate = useRef(false);
   const school = useShellSchool();
   const [lists, setLists] = useState<Lists>({ stages: null, campaigns: null });
+  const [fromOrganization, setFromOrganization] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => { void run(() => refresh()); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!school) return;
@@ -35,8 +38,10 @@ export function PublicFormWorkbench() {
     let live = true;
     addLeadApi.pipelines(school, abort.signal, () => live).then(items => { if (live) setLists(l => ({ ...l, stages: openStageChoices(items) })); }, () => { if (live) setLists(l => ({ ...l, stages: null })); });
     campaignRequest<CampaignReadSummary[]>('/api/v1/marketing/campaigns').then(items => { if (live && Array.isArray(items)) setLists(l => ({ ...l, campaigns: items.filter(c => c.status === 'ACTIVE') })); }, () => { if (live) setLists(l => ({ ...l, campaigns: null })); });
+    setFromOrganization(new Set());
+    if (organizationApi) void readOrganizationAi(school, abort.signal, organizationApi).then(o => { if (live && o) setFromOrganization(new Set(o.leadForms.map(f => f.formId.toLowerCase()))); });
     return () => { live = false; abort.abort(); };
-  }, [school?.organizationId, school?.schoolId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [school?.organizationId, school?.schoolId, organizationApi]); // eslint-disable-line react-hooks/exhaustive-deps
   function show(f: StaffLeadForm | null) { setSelected(f); setTitle(f?.title ?? ''); setDescription(f?.description ?? ''); setPipeline(f?.pipelineId ?? ''); setStage(f?.pipelineStageId ?? ''); setCampaign(f?.campaignId ?? ''); setOptional(f?.optionalFields ?? []); }
   function invalidate() { setForms([]); show(null); setCurrent(false); }
   async function run(work: () => Promise<void>) {
@@ -89,7 +94,7 @@ export function PublicFormWorkbench() {
     {retry.current && <button disabled={busy} onClick={() => { const pending = retry.current; if (pending) void run(() => mutate(pending.path, pending.input)); }}>Try again</button>}
     <section><h2>Your forms</h2><button disabled={busy} onClick={() => void run(() => refresh())}>Refresh</button>
       <p>The count is new leads each form has added.</p>
-      <ul>{forms.map(f => <li key={f.id}><button disabled={busy || !current} onClick={() => show(f)}>{f.title} · {STATUS_LABEL[f.status] ?? f.status} · {f.acceptedCount} new leads</button></li>)}</ul>
+      <ul>{forms.map(f => <li key={f.id}><button disabled={busy || !current} onClick={() => show(f)}>{f.title} · {STATUS_LABEL[f.status] ?? f.status} · {f.acceptedCount} new leads{fromOrganization.has(f.id.toLowerCase()) ? ' · From your organization' : ''}</button></li>)}</ul>
       <button disabled={busy || !current} onClick={() => show(null)}>New form</button>
     </section>
     <section><h2>{selected ? `${selected.title} (${STATUS_LABEL[selected.status] ?? selected.status})` : 'New form'}</h2><form onSubmit={save}><fieldset disabled={busy || !current || selected?.status === 'PUBLISHED'}>

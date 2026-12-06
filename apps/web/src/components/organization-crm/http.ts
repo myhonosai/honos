@@ -5,6 +5,7 @@ import {
   type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmCommandResult, type OrganizationLocationResult, type SchoolOrganizationAgreementRead, type SchoolOrganizationMembershipPlans, type SchoolOrganizationRankCharts,
   verifyOrganizationSopProgress, type OrganizationSopProgress,
   ORGANIZATION_TEMPLATE_TAKE_UPDATE_COMMAND, ORGANIZATION_DESIGN_TAKE_UPDATE_COMMAND, verifySchoolOrganizationMarketing, type SchoolOrganizationMarketing,
+  ORGANIZATION_AI_TAKE_UPDATE_COMMAND, verifySchoolOrganizationAi, type SchoolOrganizationAi,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
@@ -162,4 +163,24 @@ export const NO_ORGANIZATION_MARKETING: SchoolOrganizationMarketing = Object.fre
 export async function readOrganizationMarketing(scope: OrganizationCrmScope, signal: AbortSignal, api: SchoolOrganizationMarketingApi = schoolOrganizationMarketingApi): Promise<SchoolOrganizationMarketing | null> {
   try { return await api.read(scope, signal, () => true); }
   catch (e) { return e instanceof OrganizationCrmError && e.kind === 'DENIED' ? NO_ORGANIZATION_MARKETING : null; }
+}
+
+/** School CRM (0754): the AI training cards, AI reply rules and lead forms this location has from the organization; Take update for a
+ * Starting point card or reply rules (by the organization item, since reply rules have no row of their own to name). */
+const aiBase = (scope: OrganizationCrmScope) => `/api/v1/organizations/${id(scope.organizationId)}/schools/${id(scope.schoolId)}/organization-ai`;
+export const schoolOrganizationAiApi = {
+  read(scope: OrganizationCrmScope, signal: AbortSignal, owned: Owned): Promise<SchoolOrganizationAi> {
+    return Promise.resolve().then(() => exchange(aiBase(scope), verifySchoolOrganizationAi, signal, owned));
+  },
+  takeUpdate(scope: OrganizationCrmScope, itemId: string, key: string, signal: AbortSignal, owned: Owned): Promise<OrganizationLocationResult> {
+    return Promise.resolve().then(() => exchange(`${aiBase(scope)}/items/${id(itemId)}/take-update`, verifyOrganizationLocationResult, signal, owned,
+      { body: {}, key, name: ORGANIZATION_AI_TAKE_UPDATE_COMMAND }));
+  },
+};
+export type SchoolOrganizationAiApi = typeof schoolOrganizationAiApi;
+export const NO_ORGANIZATION_AI: SchoolOrganizationAi = Object.freeze({ settings: null, trainingItems: [], leadForms: [] });
+/** What the organization sends to this location's AI team and lead forms; null while unknown. Only a refused read (403) means "nothing". */
+export async function readOrganizationAi(scope: OrganizationCrmScope, signal: AbortSignal, api: SchoolOrganizationAiApi = schoolOrganizationAiApi): Promise<SchoolOrganizationAi | null> {
+  try { return await api.read(scope, signal, () => true); }
+  catch (e) { return e instanceof OrganizationCrmError && e.kind === 'DENIED' ? NO_ORGANIZATION_AI : null; }
 }

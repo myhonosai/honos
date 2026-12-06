@@ -5,7 +5,7 @@ const {OrganizationAgreementTakeUpdateHumanUiGuard,SchoolOrganizationAgreementCo
 const org=randomUUID(),school=randomUUID(),item=randomUUID(),program=randomUUID();
 const content={name:'Little Tigers',description:'Ages 4-6',minimumAgeMonths:48,maximumAgeMonths:83};
 const itemRow={itemId:item,kind:'PROGRAM',mode:'STARTING_POINT',status:'ACTIVE',name:'Little Tigers',contentVersion:1,revision:1,sendToNewLocations:true,content,
- deliveries:[{schoolId:school,programId:program,membershipPlanId:null,agreementVersionId:null,curriculumId:null,sopId:null,brandingSchoolId:null,messageTemplateId:null,announcementId:null,socialPostId:null,creativeDesignId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
+ deliveries:[{schoolId:school,programId:program,membershipPlanId:null,agreementVersionId:null,curriculumId:null,sopId:null,brandingSchoolId:null,messageTemplateId:null,announcementId:null,socialPostId:null,creativeDesignId:null,aiTrainingItemId:null,aiSettingsSchoolId:null,leadFormId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
 
 test('commands are closed shapes: PROGRAM or MEMBERSHIP_PLAN, two modes, ALL or a list of locations; program limits apply',()=>{
  const create={operation:'CREATE',kind:'PROGRAM',mode:'LOCKED',sendToNewLocations:false,content,schoolIds:'ALL'};
@@ -77,7 +77,7 @@ const planInput={planCode:'KIDS-UNLIMITED',displayName:'Kids Unlimited',descript
  classesPerWeek:2,features:['Uniform'],paymentOptions:[option('Monthly',15900),option('Paid in full',159000,'PAID_IN_FULL',{termMonths:12})]};
 const stored={...planInput,paymentOptions:[{optionNo:1,label:'Monthly',priceMinor:15900,billingFrequency:'MONTHLY',payments:null,termMonths:null,downPaymentMinor:null,checkoutEnabled:true},
  {optionNo:2,label:'Paid in full',priceMinor:159000,billingFrequency:'PAID_IN_FULL',payments:null,termMonths:12,downPaymentMinor:null,checkoutEnabled:true}]};
-const planRow={...itemRow,kind:'MEMBERSHIP_PLAN',name:'Kids Unlimited',content:stored,deliveries:[{schoolId:school,programId:null,membershipPlanId:planId,agreementVersionId:null,curriculumId:null,sopId:null,brandingSchoolId:null,messageTemplateId:null,announcementId:null,socialPostId:null,creativeDesignId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
+const planRow={...itemRow,kind:'MEMBERSHIP_PLAN',name:'Kids Unlimited',content:stored,deliveries:[{schoolId:school,programId:null,membershipPlanId:planId,agreementVersionId:null,curriculumId:null,sopId:null,brandingSchoolId:null,messageTemplateId:null,announcementId:null,socialPostId:null,creativeDesignId:null,aiTrainingItemId:null,aiSettingsSchoolId:null,leadFormId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
 
 test('0747 membership plan items: the School CRM plan rules apply, with a group program item instead of a program',()=>{
  const create={operation:'CREATE',kind:'MEMBERSHIP_PLAN',mode:'STARTING_POINT',sendToNewLocations:true,content:planInput,schoolIds:'ALL'};
@@ -117,7 +117,7 @@ test('0747 School CRM plan routes use the plan permission and one definer call e
 const versionId=randomUUID();
 const agreement={texts:{en:{title:'Membership agreement',body:'Line one.\nLine two.'},es:{title:'Acuerdo',body:'Texto.'}}};
 const agreementRow={...itemRow,kind:'MEMBERSHIP_AGREEMENT',mode:'LOCKED',name:'Membership agreement',content:agreement,
- deliveries:[{schoolId:school,programId:null,membershipPlanId:null,agreementVersionId:versionId,curriculumId:null,sopId:null,brandingSchoolId:null,messageTemplateId:null,announcementId:null,socialPostId:null,creativeDesignId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
+ deliveries:[{schoolId:school,programId:null,membershipPlanId:null,agreementVersionId:versionId,curriculumId:null,sopId:null,brandingSchoolId:null,messageTemplateId:null,announcementId:null,socialPostId:null,creativeDesignId:null,aiTrainingItemId:null,aiSettingsSchoolId:null,leadFormId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
 
 test('0748 agreement items: English required, the 0463 title and body limits, Korean and Spanish optional',()=>{
  const create={operation:'CREATE',kind:'MEMBERSHIP_AGREEMENT',mode:'LOCKED',sendToNewLocations:true,content:agreement,schoolIds:'ALL'};
@@ -163,7 +163,7 @@ test('0748 School CRM agreement routes use the agreement permission, their own c
 const curriculum=randomUUID(),k1=randomUUID(),k2=randomUUID();
 const chart={name:'Kids Karate',ranks:[{key:k1,name:'White',color:null,classes:0,days:0},{key:k2,name:'Yellow',color:'#FFD700',classes:20,days:30}]};
 const chartRow={...itemRow,kind:'RANK_CHART',mode:'LOCKED',name:'Kids Karate',content:chart,
- deliveries:[{schoolId:school,programId:null,membershipPlanId:null,agreementVersionId:null,curriculumId:curriculum,sopId:null,brandingSchoolId:null,messageTemplateId:null,announcementId:null,socialPostId:null,creativeDesignId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
+ deliveries:[{schoolId:school,programId:null,membershipPlanId:null,agreementVersionId:null,curriculumId:curriculum,sopId:null,brandingSchoolId:null,messageTemplateId:null,announcementId:null,socialPostId:null,creativeDesignId:null,aiTrainingItemId:null,aiSettingsSchoolId:null,leadFormId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'}]};
 
 test('0749 belt chart items: the 0622 rank setup limits, stable belt keys, unique belt names and keys',()=>{
  const create={operation:'CREATE',kind:'RANK_CHART',mode:'LOCKED',sendToNewLocations:true,content:chart,schoolIds:'ALL'};
@@ -317,7 +317,7 @@ test('0752 brand kit, templates and announcements: closed content shapes, verifi
  assert.throws(()=>c.validateOrganizationCrmCommand({operation:'UPDATE',itemId:item,expectedRevision:1,content:news}),'announcements never change');
  assert.equal(c.validateOrganizationCrmCommand({operation:'UPDATE',itemId:item,expectedRevision:1,content:brand}).content.accentColor,'#aa0000');
  const tpl=randomUUID(),ann=randomUUID();
- const d={schoolId:school,programId:null,membershipPlanId:null,agreementVersionId:null,curriculumId:null,sopId:null,brandingSchoolId:null,messageTemplateId:tpl,announcementId:null,socialPostId:null,creativeDesignId:null,deliveredVersion:1,localChanged:true,status:'ACTIVE',state:'CHANGED_LOCALLY'};
+ const d={schoolId:school,programId:null,membershipPlanId:null,agreementVersionId:null,curriculumId:null,sopId:null,brandingSchoolId:null,messageTemplateId:tpl,announcementId:null,socialPostId:null,creativeDesignId:null,aiTrainingItemId:null,aiSettingsSchoolId:null,leadFormId:null,deliveredVersion:1,localChanged:true,status:'ACTIVE',state:'CHANGED_LOCALLY'};
  const row={itemId:item,kind:'MESSAGE_TEMPLATE',mode:'STARTING_POINT',status:'ACTIVE',name:'Class reminder',contentVersion:1,revision:1,sendToNewLocations:true,content:sms,deliveries:[d]};
  const home={organizationId:org,organizationName:'Demo Group',locations:[],items:[row,{...row,kind:'BRAND_KIT',mode:'LOCKED',name:'Brand kit',content:brand,deliveries:[{...d,messageTemplateId:null,brandingSchoolId:school}]},
   {...row,kind:'ANNOUNCEMENT',mode:'LOCKED',sendToNewLocations:false,name:'Closed Monday',content:news,deliveries:[{...d,messageTemplateId:null,announcementId:ann}]}]};
@@ -369,7 +369,7 @@ test('0753 social posts and designs: closed shapes, verified answers, School CRM
  assert.deepEqual(c.validateOrganizationCrmCommand({operation:'UPDATE',itemId:item,expectedRevision:1,content:src}).content,src);
  assert.throws(()=>c.validateOrganizationCrmCommand({...base,kind:'CREATIVE_DESIGN',mode:'LOCKED',content:{...src,name:'x'}}));
  const postId=randomUUID(),designId=randomUUID();
- const d={schoolId:school,programId:null,membershipPlanId:null,agreementVersionId:null,curriculumId:null,sopId:null,brandingSchoolId:null,messageTemplateId:null,announcementId:null,socialPostId:postId,creativeDesignId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'};
+ const d={schoolId:school,programId:null,membershipPlanId:null,agreementVersionId:null,curriculumId:null,sopId:null,brandingSchoolId:null,messageTemplateId:null,announcementId:null,socialPostId:postId,creativeDesignId:null,aiTrainingItemId:null,aiSettingsSchoolId:null,leadFormId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'};
  const postRow={itemId:item,kind:'SOCIAL_POST',mode:'STARTING_POINT',status:'ACTIVE',name:'Free trial week!',contentVersion:1,revision:1,sendToNewLocations:false,content:post,deliveries:[d]};
  const designRow={...postRow,kind:'CREATIVE_DESIGN',mode:'LOCKED',sendToNewLocations:true,name:'Open house flyer',content:{...src,name:'Open house flyer',sizeCode:'FLYER_LETTER',photoCount:2},deliveries:[{...d,socialPostId:null,creativeDesignId:designId}]};
  const home={organizationId:org,organizationName:'Demo Group',locations:[],items:[postRow,designRow]};
@@ -400,4 +400,62 @@ test('0753 social posts and designs: closed shapes, verified answers, School CRM
   assert.throws(()=>g.canActivate(ctx({headers:{origin:'https://hon.example','content-type':'application/json','x-hon-human-command':c.ORGANIZATION_TEMPLATE_TAKE_UPDATE_COMMAND}})));
  }finally{process.env=saved;}
  assert.equal(c.ORGANIZATION_DESIGN_TAKE_UPDATE_COMMAND,'organization-crm.creative-design.take-update');
+});
+
+test('0754 AI team and lead forms: closed shapes, verified answers, School CRM read and AI Take update', async()=>{
+ const {OrganizationAiTakeUpdateHumanUiGuard,SchoolOrganizationAiController}=require('../dist/organization-crm/organization-crm.controller.js');
+ const base={operation:'CREATE',sendToNewLocations:true,schoolIds:'ALL'};
+ const card={kind:'FAQ',title:'Trial class',question:'Do you offer a free trial?',body:'Yes, the first class is free.',staffNote:null};
+ assert.deepEqual(c.validateOrganizationCrmCommand({...base,kind:'AI_TRAINING',mode:'LOCKED',content:card}).content,card);
+ for(const bad of [{...card,question:null},{...card,kind:'INSTRUCTION'},{...card,staffNote:'only coaching'},{...card,title:' x'},{...card,body:'x'.repeat(8001)},{...card,kind:'DOCUMENT'},{...card,extra:1}])
+  assert.throws(()=>c.validateOrganizationCrmCommand({...base,kind:'AI_TRAINING',mode:'LOCKED',content:bad}),JSON.stringify(bad).slice(0,60));
+ const rules={handoffWords:['human','refund'],afterHoursText:null,smsMaxChars:500,chatMaxChars:900,languages:['en']};
+ assert.deepEqual(c.validateOrganizationCrmCommand({...base,kind:'AI_REPLY_SETTINGS',mode:'STARTING_POINT',content:rules}).content,rules);
+ for(const bad of [{...rules,handoffWords:['Human']},{...rules,handoffWords:['a','a']},{...rules,smsMaxChars:159},{...rules,chatMaxChars:1601},{...rules,languages:[]},{...rules,languages:['fr']},{...rules,enabled:true},{...rules,modes:{}}])
+  assert.throws(()=>c.validateOrganizationCrmCommand({...base,kind:'AI_REPLY_SETTINGS',mode:'STARTING_POINT',content:bad}),JSON.stringify(bad).slice(0,60));
+ const form={title:'Free trial sign-up',description:'',optionalFields:['ageBand']};
+ assert.deepEqual(c.validateOrganizationCrmCommand({...base,kind:'LEAD_FORM',mode:'STARTING_POINT',content:form}).content,form);
+ assert.throws(()=>c.validateOrganizationCrmCommand({...base,kind:'LEAD_FORM',mode:'LOCKED',content:form}),'lead forms are always a starting point');
+ assert.throws(()=>c.validateOrganizationCrmCommand({operation:'UPDATE',itemId:item,expectedRevision:1,content:form}),'lead forms never change');
+ assert.deepEqual(c.validateOrganizationCrmCommand({operation:'UPDATE',itemId:item,expectedRevision:1,content:rules}).content,rules);
+ assert.deepEqual(c.validateOrganizationCrmCommand({operation:'UPDATE',itemId:item,expectedRevision:1,content:card}).content,card);
+ const trainingId=randomUUID(),formId=randomUUID();
+ const d={schoolId:school,programId:null,membershipPlanId:null,agreementVersionId:null,curriculumId:null,sopId:null,brandingSchoolId:null,messageTemplateId:null,announcementId:null,socialPostId:null,creativeDesignId:null,aiTrainingItemId:trainingId,aiSettingsSchoolId:null,leadFormId:null,deliveredVersion:1,localChanged:false,status:'ACTIVE',state:'CURRENT'};
+ const cardRow={itemId:item,kind:'AI_TRAINING',mode:'LOCKED',status:'ACTIVE',name:'Trial class',contentVersion:1,revision:1,sendToNewLocations:true,content:card,deliveries:[d]};
+ const rulesRow={...cardRow,kind:'AI_REPLY_SETTINGS',mode:'STARTING_POINT',name:'AI reply rules',content:rules,deliveries:[{...d,aiTrainingItemId:null,aiSettingsSchoolId:school}]};
+ const formRow={...cardRow,kind:'LEAD_FORM',mode:'STARTING_POINT',name:'Free trial sign-up',content:form,deliveries:[{...d,aiTrainingItemId:null,leadFormId:formId}]};
+ const home={organizationId:org,organizationName:'Demo Group',locations:[],items:[cardRow,rulesRow,formRow]};
+ assert.deepEqual(c.verifyOrganizationCrm(home,org).items.map(i=>i.kind),['AI_TRAINING','AI_REPLY_SETTINGS','LEAD_FORM']);
+ assert.throws(()=>c.verifyOrganizationCrm({...home,items:[{...formRow,mode:'LOCKED'}]},org));
+ assert.throws(()=>c.verifyOrganizationCrm({...home,items:[{...cardRow,deliveries:[{...d,leadFormId:formId}]}]},org),'exactly one target per delivery');
+ assert.throws(()=>c.verifyOrganizationCrm({...home,items:[{...cardRow,deliveries:[{...d,aiTrainingItemId:undefined}]}]},org));
+ assert.equal(c.verifyOrganizationCrmCommandResult({operation:'CREATE',item:formRow,locations:[{schoolId:school,result:'SKIPPED',reason:'NO_PIPELINE'},{schoolId:school,result:'CREATED',leadFormId:formId}],replayed:false},'CREATE').locations[1].leadFormId,formId);
+ const ai={settings:{itemId:item,mode:'LOCKED',localChanged:false,newerVersion:false},
+  trainingItems:[{trainingItemId:trainingId,itemId:item,mode:'STARTING_POINT',deliveredVersion:1,latestVersion:2,localChanged:true,newerVersion:true}],leadForms:[{formId,itemId:item}]};
+ assert.equal(c.verifySchoolOrganizationAi(ai).trainingItems[0].newerVersion,true);
+ assert.equal(c.verifySchoolOrganizationAi({...ai,settings:null}).settings,null);
+ assert.throws(()=>c.verifySchoolOrganizationAi({...ai,extra:1}));
+ assert.throws(()=>c.verifySchoolOrganizationAi({...ai,leadForms:[{formId:'x',itemId:item}]}));
+ const scope={organizationId:org,schoolId:school,principalId:randomUUID()};
+ const perms=[];const db={resolveAuthorizedScope:async(s,sc,perm)=>{perms.push(perm);return scope;}};
+ const takeCtx=await organizationCrmContext(db,'subj',org,school,randomUUID(),'conversation.ai.configure');
+ assert.deepEqual(perms,['conversation.ai.configure']);
+ const sql=[];const client={query:async(text,args)=>{sql.push([text,args]);
+  if(/take_organization_ai_update/.test(text))return {rows:[{data:{schoolId:school,result:'UPDATED',aiTrainingItemId:trainingId}}]};
+  if(/read_school_organization_ai/.test(text))return {rows:[{data:ai}]};return {rows:[]};}};
+ const service=new OrganizationCrmService({withTenantTransaction:async(ctx,work)=>work(client),withTenantReadOnlyTransaction:async(ctx,work)=>work(client)});
+ assert.equal((await service.takeAiUpdate(takeCtx,item)).aiTrainingItemId,trainingId);
+ assert.deepEqual(sql.find(([t])=>/take_organization_ai_update/.test(t))[1].slice(0,2),['subj',item]);
+ assert.equal((await service.schoolAi(takeCtx)).leadForms[0].formId,formId);
+ const code=(message,s)=>{try{translateOrganizationCrmError(Object.assign(new Error(message),{code:s}));}catch(e){return [e.status,e.response.code];}};
+ assert.deepEqual(code('ORGANIZATION_CRM_AI_UNAVAILABLE','55000'),[409,'ORGANIZATION_CRM_AI_UNAVAILABLE']);
+ assert.deepEqual(code('CONVERSATION_AI_FORBIDDEN','42501'),[403,'ORGANIZATION_CRM_FORBIDDEN']);
+ assert.ok(SchoolOrganizationAiController);
+ const saved={...process.env};process.env.HON_WEB_ORIGIN='https://hon.example';
+ try{
+  const g=new OrganizationAiTakeUpdateHumanUiGuard();
+  const ctx=h=>({switchToHttp:()=>({getRequest:()=>({method:'POST',...h})})});
+  assert.throws(()=>g.canActivate(ctx({headers:{origin:'https://hon.example','content-type':'application/json','x-hon-human-command':c.ORGANIZATION_DESIGN_TAKE_UPDATE_COMMAND}})));
+ }finally{process.env=saved;}
+ assert.equal(c.ORGANIZATION_AI_TAKE_UPDATE_COMMAND,'organization-crm.ai.take-update');
 });

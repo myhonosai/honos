@@ -2,18 +2,19 @@ import React from 'react';
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CalendarSettings, ManagedProgram, OrganizationCrm, OrganizationCrmAgreementItem, OrganizationCrmItem, OrganizationCrmPlanItem, OrganizationCrmProgramItem, OrganizationCrmRankChartItem, OrganizationCrmSopItem, OrganizationSopProgress, OrganizationCrmBrandKitItem, OrganizationCrmTemplateItem, OrganizationCrmAnnouncementItem, OrganizationCrmSocialPostItem, OrganizationCrmDesignItem, SchoolOrganizationProgram } from '@hon/contracts';
+import type { CalendarSettings, ManagedProgram, OrganizationCrm, OrganizationCrmAgreementItem, OrganizationCrmItem, OrganizationCrmPlanItem, OrganizationCrmProgramItem, OrganizationCrmRankChartItem, OrganizationCrmSopItem, OrganizationSopProgress, OrganizationCrmBrandKitItem, OrganizationCrmTemplateItem, OrganizationCrmAnnouncementItem, OrganizationCrmSocialPostItem, OrganizationCrmDesignItem, OrganizationCrmAiTrainingItem, OrganizationCrmAiSettingsItem, OrganizationCrmLeadFormItem, SchoolOrganizationProgram } from '@hon/contracts';
 import { chartContent, chartForm, emptyBelt, moveBelt } from '../src/components/organization-crm/rank-chart';
 import { OrganizationStaffView, assignableRoles, regionCommand, regionFormFor } from '../src/components/organization-crm/staff';
 import type { OrganizationCrmStaff } from '@hon/contracts';
 import { OrganizationCrmView, editProgramForm, newProgramForm, programContent, resultLines } from '../src/components/organization-crm/organization-crm';
-import { OrganizationCrmError, organizationCrmApi, organizationCrmErrorKind, schoolOrganizationPlansApi, schoolOrganizationRankChartsApi, organizationStaffApi, organizationSopApi, schoolOrganizationMarketingApi, readOrganizationMarketing } from '../src/components/organization-crm/http';
+import { OrganizationCrmError, organizationCrmApi, organizationCrmErrorKind, schoolOrganizationPlansApi, schoolOrganizationRankChartsApi, organizationStaffApi, organizationSopApi, schoolOrganizationMarketingApi, readOrganizationMarketing, schoolOrganizationAiApi, readOrganizationAi, NO_ORGANIZATION_AI } from '../src/components/organization-crm/http';
 import { organizationCrmText } from '../src/components/organization-crm/copy';
 import { planContentFromRequest, planListing, planSetup } from '../src/components/organization-crm/plans';
 import { agreementContent, agreementTexts } from '../src/components/organization-crm/agreement';
 import { OrganizationSopProgressView, sopContent } from '../src/components/organization-crm/sop';
 import { announcementContent, brandContent, brandForm, templateContent, templateForm } from '../src/components/organization-crm/marketing';
 import { emptySocialPostForm, money, socialPostContent } from '../src/components/organization-crm/social';
+import { aiSettingsContent, aiSettingsForm, aiTrainingContent, aiTrainingForm, emptyLeadFormForm, leadFormContent } from '../src/components/organization-crm/ai';
 import { createPlanWithOptionsRequest } from '../src/components/membership-plans/http';
 import { ProgramsView } from '../src/components/school-calendar/programs-manager';
 import { programErrorKind } from '../src/components/school-calendar/programs-http';
@@ -28,8 +29,8 @@ const item = (over: Partial<OrganizationCrmProgramItem> = {}): OrganizationCrmPr
   itemId, kind: 'PROGRAM', mode: 'LOCKED', status: 'ACTIVE', name: 'Little Dragons', contentVersion: 2, revision: 3, sendToNewLocations: true,
   content: { name: 'Little Dragons', description: 'Ages 4 to 6', minimumAgeMonths: 48, maximumAgeMonths: 72 },
   deliveries: [
-    { schoolId: down, programId, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, deliveredVersion: 2, localChanged: false, status: 'ACTIVE', state: 'CURRENT' },
-    { schoolId: west, programId: id(61), membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, deliveredVersion: 1, localChanged: true, status: 'ACTIVE', state: 'CHANGED_LOCALLY' },
+    { schoolId: down, programId, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null, deliveredVersion: 2, localChanged: false, status: 'ACTIVE', state: 'CURRENT' },
+    { schoolId: west, programId: id(61), membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null, deliveredVersion: 1, localChanged: true, status: 'ACTIVE', state: 'CHANGED_LOCALLY' },
   ], ...over });
 const crm = (items: OrganizationCrmItem[] = [item()]): OrganizationCrm => ({ organizationId: org, organizationName: 'Demo Martial Arts Group',
   locations: [{ schoolId: down, name: 'Downtown', timezone: 'America/Los_Angeles' }, { schoolId: west, name: 'Westside', timezone: 'America/Los_Angeles' },
@@ -182,7 +183,7 @@ describe('Organization CRM membership plans (0747)', () => {
     name: 'Kids Unlimited', contentVersion: 1, revision: 1, sendToNewLocations: true,
     content: { planCode: 'KIDS-UNLIMITED', displayName: 'Kids Unlimited', description: null, programItemId: itemId, availability: 'AVAILABLE', currency: 'USD', classesPerWeek: 2,
       features: ['Uniform'], paymentOptions: [{ optionNo: 1, label: 'Monthly', priceMinor: 15900, billingFrequency: 'MONTHLY', payments: null, termMonths: null, downPaymentMinor: null, checkoutEnabled: true }] },
-    deliveries: [{ schoolId: down, programId: null, membershipPlanId: planAtDown, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
+    deliveries: [{ schoolId: down, programId: null, membershipPlanId: planAtDown, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
   const withPlan = crm([item(), plan()]);
 
   it('lists group plans apart from programs, with their payment options and per-location state, and an Add membership plan button', () => {
@@ -232,7 +233,7 @@ describe('Organization CRM membership agreement (0748)', () => {
   const agreement = (over: Partial<OrganizationCrmAgreementItem> = {}): OrganizationCrmAgreementItem => ({ itemId: agreementItemId, kind: 'MEMBERSHIP_AGREEMENT', mode: 'LOCKED',
     status: 'ACTIVE', name: 'Membership agreement', contentVersion: 1, revision: 1, sendToNewLocations: true,
     content: { texts: { en: { title: 'Membership agreement', body: 'Synthetic text.' }, es: { title: 'Acuerdo', body: 'Texto.' } } },
-    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: id(91), curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
+    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: id(91), curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
 
   it('shows the agreement section with its languages and per-location state; Write only while none is live', () => {
     const html = view({ read: { state: 'READY', crm: crm([item(), agreement()]) } });
@@ -266,7 +267,7 @@ describe('Organization CRM belt chart (0749)', () => {
   const chart = (over: Partial<OrganizationCrmRankChartItem> = {}): OrganizationCrmRankChartItem => ({ itemId: chartId, kind: 'RANK_CHART', mode: 'LOCKED',
     status: 'ACTIVE', name: 'Kids Taekwondo', contentVersion: 1, revision: 1, sendToNewLocations: true,
     content: { name: 'Kids Taekwondo', ranks: [{ key: white, name: 'White', color: '#FFFFFF', classes: 0, days: 0 }, { key: yellow, name: 'Yellow', color: null, classes: 24, days: 60 }] },
-    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
+    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
 
   it('lists belt charts with their belts in order, and offers Add', () => {
     const html = view({ read: { state: 'READY', crm: crm([item(), chart()]) } });
@@ -381,7 +382,7 @@ describe('Organization CRM staff SOPs (0751)', () => {
   const sopItem = (over: Partial<OrganizationCrmSopItem> = {}): OrganizationCrmSopItem => ({
     itemId: sopItemId, kind: 'SOP', mode: 'LOCKED', status: 'ACTIVE', name: 'Opening the school', contentVersion: 3, revision: 4, sendToNewLocations: true,
     content: { title: 'Opening the school', category: 'Front desk', body: 'Unlock, lights, mats.' },
-    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, deliveredVersion: 3, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }],
+    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null, deliveredVersion: 3, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }],
     ...over });
   const progress: OrganizationSopProgress = { sops: [{ itemId: sopItemId, name: 'Opening the school', contentVersion: 3, locations: [
     { schoolId: down, schoolName: 'Downtown', sopId, version: 3, deliveredVersion: 3, staffCount: 4, acknowledgedCount: 2,
@@ -430,7 +431,7 @@ describe('Organization CRM staff SOPs (0751)', () => {
 });
 
 describe('Organization CRM brand kit, templates and announcements (0752)', () => {
-  const none = { programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null };
+  const none = { programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null };
   const brand = (over: Partial<OrganizationCrmBrandKitItem> = {}): OrganizationCrmBrandKitItem => ({ itemId: id(100), kind: 'BRAND_KIT', mode: 'LOCKED', status: 'ACTIVE',
     name: 'Brand kit', contentVersion: 1, revision: 1, sendToNewLocations: true, content: { logoUrl: 'https://example.test/logo.png', coverUrl: null, accentColor: '#c81e1e' },
     deliveries: [{ schoolId: down, ...none, brandingSchoolId: down, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
@@ -501,7 +502,7 @@ describe('Organization CRM brand kit, templates and announcements (0752)', () =>
 });
 
 describe('Organization CRM social posts and designs (0753)', () => {
-  const none = { programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null };
+  const none = { programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null };
   const social = (over: Partial<OrganizationCrmSocialPostItem> = {}): OrganizationCrmSocialPostItem => ({ itemId: id(120), kind: 'SOCIAL_POST', mode: 'STARTING_POINT', status: 'ACTIVE',
     name: 'Free trial week', contentVersion: 1, revision: 1, sendToNewLocations: false,
     content: { text: 'Free trial week at every location!', linkUrl: 'https://example.test/trial', publish: 'LOCATION_APPROVES', suggestedBoost: { budgetCents: 5000, days: 7 } },
@@ -554,5 +555,100 @@ describe('Organization CRM social posts and designs (0753)', () => {
     const [path, init] = f.mock.calls[0] as unknown as [string, RequestInit];
     expect(path).toBe(`/api/v1/organizations/${org}/schools/${down}/organization-marketing/designs/${id(132)}/take-update`);
     expect(new Headers(init.headers).get('X-HON-Human-Command')).toBe('organization-crm.creative-design.take-update');
+  });
+});
+
+describe('Organization CRM AI team and lead forms (0754)', () => {
+  const none = { programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null };
+  const card = (over: Partial<OrganizationCrmAiTrainingItem> = {}): OrganizationCrmAiTrainingItem => ({ itemId: id(140), kind: 'AI_TRAINING', mode: 'LOCKED', status: 'ACTIVE',
+    name: 'Trial class', contentVersion: 1, revision: 1, sendToNewLocations: true,
+    content: { kind: 'FAQ', title: 'Trial class', question: 'Do you offer a free trial?', body: 'Yes, your first class is free.', staffNote: null },
+    deliveries: [{ schoolId: down, ...none, aiTrainingItemId: id(141), deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
+  const rules = (over: Partial<OrganizationCrmAiSettingsItem> = {}): OrganizationCrmAiSettingsItem => ({ itemId: id(150), kind: 'AI_REPLY_SETTINGS', mode: 'STARTING_POINT', status: 'ACTIVE',
+    name: 'AI reply rules', contentVersion: 1, revision: 1, sendToNewLocations: true,
+    content: { handoffWords: ['human', 'refund'], afterHoursText: 'We reply in the morning.', smsMaxChars: 500, chatMaxChars: 900, languages: ['en', 'es'] },
+    deliveries: [{ schoolId: down, ...none, aiSettingsSchoolId: down, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
+  const leadForm = (over: Partial<OrganizationCrmLeadFormItem> = {}): OrganizationCrmLeadFormItem => ({ itemId: id(160), kind: 'LEAD_FORM', mode: 'STARTING_POINT', status: 'ACTIVE',
+    name: 'Free trial sign-up', contentVersion: 1, revision: 1, sendToNewLocations: false,
+    content: { title: 'Free trial sign-up', description: 'Book a free class.', optionalFields: ['ageBand'] },
+    deliveries: [{ schoolId: down, ...none, leadFormId: id(161), deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
+
+  it('shows the AI team and lead form sections; cards and rules can be edited, lead forms cannot; one live set of rules hides Add', () => {
+    const html = view({ read: { state: 'READY', crm: crm([card(), rules(), leadForm()]) } });
+    for (const x of ['organization-ai-team', 'organization-lead-forms', 'organization-ai-training-summary', 'organization-ai-settings-summary', 'organization-lead-form-summary'])
+      expect(html).toContain(`data-testid="${x}"`);
+    expect(html).toContain('Do you offer a free trial?');
+    expect(html).toContain(t('aiSettingsSummary', { words: 'human, refund', sms: 500, chat: 900, languages: 'en, es' }));
+    expect(html).toContain(`aria-label="${t('edit')}: Trial class"`);
+    expect(html).toContain(`aria-label="${t('edit')}: AI reply rules"`);
+    expect(html).not.toContain(`aria-label="${t('edit')}: Free trial sign-up"`);
+    expect(html).not.toContain(`>${t('addAiSettings')}<`);
+    const empty = view({ read: { state: 'READY', crm: crm([item()]) } });
+    for (const k of ['aiTrainingNone', 'aiSettingsNone', 'leadFormsNone', 'addAiSettings', 'addAiTraining', 'addLeadForm'] as const) expect(empty).toContain(t(k));
+  });
+
+  it('opens each form: new cards default to Locked, new rules to Starting point, both note that AI stays off', () => {
+    const c = view({ read: { state: 'READY', crm: crm([item()]) }, initialAiTrainingEdit: { item: null } });
+    expect(c).toContain('data-testid="organization-ai-training-form"');
+    expect(c).toMatch(/name="ai-training-mode" checked="" value="LOCKED"/);
+    const r = view({ read: { state: 'READY', crm: crm([item()]) }, initialAiSettingsEdit: { item: null } });
+    expect(r).toContain('data-testid="organization-ai-settings-form"'); expect(r).toContain(t('aiSettingsNote'));
+    expect(r).toMatch(/name="ai-settings-mode" checked="" value="STARTING_POINT"/);
+    const editing = view({ read: { state: 'READY', crm: crm([card()]) }, initialAiTrainingEdit: { item: card() } });
+    expect(editing).not.toContain('name="ai-training-mode"');
+    const l = view({ read: { state: 'READY', crm: crm([item()]) }, initialLeadFormEdit: true });
+    expect(l).toContain('data-testid="organization-lead-form-form"'); expect(l).toContain(t('leadFormNote'));
+  });
+
+  it('builds card, rules and form content the way the server checks it', () => {
+    const f = { ...aiTrainingForm(null), title: ' Parking ', question: 'Where do I park?', body: 'Behind the building.', staffNote: 'ignored' };
+    expect(aiTrainingContent(f)).toEqual({ kind: 'FAQ', title: 'Parking', question: 'Where do I park?', body: 'Behind the building.', staffNote: null });
+    expect(aiTrainingContent({ ...f, kind: 'INSTRUCTION' })).toEqual({ kind: 'INSTRUCTION', title: 'Parking', question: null, body: 'Behind the building.', staffNote: null });
+    expect(aiTrainingContent({ ...f, kind: 'COACHING', staffNote: 'Offer a tour' })?.staffNote).toBe('Offer a tour');
+    expect(aiTrainingContent({ ...f, question: '' })).toBeNull();
+    expect(aiTrainingContent({ ...f, body: '   ' })).toBeNull();
+    expect(aiTrainingForm(card()).question).toBe('Do you offer a free trial?');
+    const r = { ...aiSettingsForm(null), handoffWords: 'Human, MANAGER, human', afterHoursText: '  ', languages: ['es', 'en'] };
+    expect(aiSettingsContent(r)).toEqual({ handoffWords: ['human', 'manager'], afterHoursText: null, smsMaxChars: 500, chatMaxChars: 900, languages: ['en', 'es'] });
+    expect(aiSettingsContent({ ...r, smsMaxChars: '100' })).toBeNull();
+    expect(aiSettingsContent({ ...r, chatMaxChars: '2000' })).toBeNull();
+    expect(aiSettingsContent({ ...r, languages: [] })).toBeNull();
+    expect(aiSettingsContent({ ...r, handoffWords: 'call me!' })).toBeNull();
+    expect(aiSettingsForm(rules()).handoffWords).toBe('human, refund');
+    const lf = { ...emptyLeadFormForm(), title: ' Trial ', description: ' Free class ', optionalFields: ['preferredTime', 'ageBand'] };
+    expect(leadFormContent(lf)).toEqual({ title: 'Trial', description: 'Free class', optionalFields: ['ageBand', 'preferredTime'] });
+    expect(leadFormContent({ ...lf, title: '' })).toBeNull();
+    expect(leadFormContent({ ...lf, title: '=cmd' })).toBeNull();
+  });
+
+  it('names the new skip reasons in every language', () => {
+    for (const lang of ['en', 'ko', 'es']) for (const r of ['AI_ITEM_DELETED', 'AI_LIBRARY_FULL', 'AI_SETTINGS_BELONG_TO_ANOTHER_ITEM', 'NO_PIPELINE', 'FORM_LIMIT'])
+      expect(organizationCrmText(lang, `reason${r}` as never)).not.toBe(organizationCrmText('en', 'title'));
+    expect(resultLines(t, crm([]), { operation: 'CREATE', item: card(), locations: [{ schoolId: down, result: 'SKIPPED', reason: 'NO_PIPELINE' }], replayed: false }))
+      .toEqual([`Downtown: ${t('resultSKIPPED')} (${t('reasonNO_PIPELINE')})`]);
+  });
+
+  it('School CRM reads what the organization sent and takes an update through the AI route', async () => {
+    const data = { settings: { itemId: id(150), mode: 'LOCKED', localChanged: false, newerVersion: false },
+      trainingItems: [{ trainingItemId: id(141), itemId: id(140), mode: 'STARTING_POINT', deliveredVersion: 1, latestVersion: 2, localChanged: true, newerVersion: true }],
+      leadForms: [{ formId: id(161), itemId: id(160) }] };
+    const f = vi.fn(async () => json({ data }));
+    vi.stubGlobal('fetch', f);
+    expect((await readOrganizationAi(scope, signal()))?.trainingItems[0]?.newerVersion).toBe(true);
+    expect((f.mock.calls[0] as unknown as [string])[0]).toBe(`/api/v1/organizations/${org}/schools/${down}/organization-ai`);
+    vi.stubGlobal('fetch', vi.fn(async () => json({ code: 'ORGANIZATION_CRM_FORBIDDEN' }, 403)));
+    expect(await readOrganizationAi(scope, signal())).toEqual(NO_ORGANIZATION_AI);
+    vi.stubGlobal('fetch', vi.fn(async () => json({ data: { ...data, extra: 1 } })));
+    expect(await readOrganizationAi(scope, signal())).toBeNull();
+    const take = vi.fn(async () => json({ data: { schoolId: down, result: 'UPDATED', aiTrainingItemId: id(141) } }));
+    vi.stubGlobal('fetch', take);
+    expect((await schoolOrganizationAiApi.takeUpdate(scope, id(140), key, signal(), () => true)).aiTrainingItemId).toBe(id(141));
+    const [path, init] = take.mock.calls[0] as unknown as [string, RequestInit];
+    expect(path).toBe(`/api/v1/organizations/${org}/schools/${down}/organization-ai/items/${id(140)}/take-update`);
+    expect(new Headers(init.headers).get('X-HON-Human-Command')).toBe('organization-crm.ai.take-update');
+    const train = readFileSync('src/components/conversation-ai/train-ai.tsx', 'utf8');
+    expect(train).toContain('readOrganizationAi'); expect(train).toContain("disabled={locked || fixed}"); expect(train).toContain('{canConfigure && !fixed && <>');
+    expect(train).toContain('disabled={rulesLocked}');
+    expect(readFileSync('src/components/public-form-workbench.tsx', 'utf8')).toContain("' · From your organization'");
   });
 });

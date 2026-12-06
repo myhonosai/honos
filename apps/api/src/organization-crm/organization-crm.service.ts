@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import {
   verifyOrganizationCrm, verifyOrganizationCrmCommandResult, verifyOrganizationSopProgress, verifySchoolSopAcknowledgement, verifySchoolSopCommandResult, verifySchoolSopList, verifySchoolSopRead,
-  type OrganizationSopProgress, type SchoolSopAcknowledgement, type SchoolSopCommand, type SchoolSopCommandResult, type SchoolSopList, type SchoolSopRead, verifyOrganizationCrmStaff, verifyOrganizationCrmStaffResult, verifyOrganizationLocationResult, verifySchoolOrganizationAgreement, verifySchoolOrganizationMembershipPlans, verifySchoolOrganizationPrograms, verifySchoolOrganizationRankCharts, verifySchoolOrganizationMarketing, type SchoolOrganizationMarketing,
+  type OrganizationSopProgress, type SchoolSopAcknowledgement, type SchoolSopCommand, type SchoolSopCommandResult, type SchoolSopList, type SchoolSopRead, verifyOrganizationCrmStaff, verifyOrganizationCrmStaffResult, verifyOrganizationLocationResult, verifySchoolOrganizationAgreement, verifySchoolOrganizationMembershipPlans, verifySchoolOrganizationPrograms, verifySchoolOrganizationRankCharts, verifySchoolOrganizationMarketing, type SchoolOrganizationMarketing, verifySchoolOrganizationAi, type SchoolOrganizationAi,
   type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmStaff, type OrganizationCrmStaffCommand, type OrganizationCrmStaffResult, type OrganizationCrmCommandResult, type OrganizationLocationResult, type SchoolOrganizationAgreementRead, type SchoolOrganizationMembershipPlans,
   type SchoolOrganizationPrograms, type SchoolOrganizationRankCharts,
 } from '@hon/contracts';
@@ -46,6 +46,8 @@ const CODES: Record<string, (code: string) => HttpException> = {
   MESSAGE_TEMPLATE_FORBIDDEN: () => new ForbiddenException({ code: 'ORGANIZATION_CRM_FORBIDDEN' }),
   ORGANIZATION_CRM_DESIGN_UNAVAILABLE: code => new ConflictException({ code }),
   CREATIVE_DESIGN_FORBIDDEN: () => new ForbiddenException({ code: 'ORGANIZATION_CRM_FORBIDDEN' }),
+  ORGANIZATION_CRM_AI_UNAVAILABLE: code => new ConflictException({ code }),
+  CONVERSATION_AI_FORBIDDEN: () => new ForbiddenException({ code: 'ORGANIZATION_CRM_FORBIDDEN' }),
 };
 
 /** Map a database refusal to an HTTP answer without leaking anything else. */
@@ -151,6 +153,19 @@ export class OrganizationCrmService {
     return this.run(context, false, async client => verifyOrganizationLocationResult(
       (await client.query<{ data: unknown }>('SELECT hon.take_organization_design_update($1,$2,$3,$4) AS data',
         [context.externalSubject, designId, context.requestId, context.correlationId])).rows[0]?.data));
+  }
+
+  /** 0754: the AI training cards, AI reply rules and lead forms this location has from the organization. */
+  schoolAi(context: OrganizationCrmContext): Promise<SchoolOrganizationAi> {
+    return this.run(context, true, async client => verifySchoolOrganizationAi(
+      (await client.query<{ data: unknown }>('SELECT hon.read_school_organization_ai($1) AS data', [context.externalSubject])).rows[0]?.data));
+  }
+
+  /** 0754: take the organization's newest version of a Starting point AI card or reply rules here. */
+  takeAiUpdate(context: OrganizationCrmContext, itemId: string): Promise<OrganizationLocationResult> {
+    return this.run(context, false, async client => verifyOrganizationLocationResult(
+      (await client.query<{ data: unknown }>('SELECT hon.take_organization_ai_update($1,$2,$3,$4) AS data',
+        [context.externalSubject, itemId, context.requestId, context.correlationId])).rows[0]?.data));
   }
 
   staff(context: OrganizationCrmContext): Promise<OrganizationCrmStaff> {
