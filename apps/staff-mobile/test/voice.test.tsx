@@ -109,7 +109,7 @@ describe('voice chat in the HON tab', () => {
     startConversation: jest.fn(async () => ({ ok: true as const, data: verifyConversation({ data: { id: CONV, title: 'HON Staff app', createdAt: '2026-11-22T06:00:00.000Z', updatedAt: '2026-11-22T06:00:00.000Z', turnCount: 0, status: 'READY' } }) })),
     ask: jest.fn(async () => ({ ok: true as const, data: verifyTurnReceipt(receipt('**Three** trials this week.'), CONV, 'hon') })),
     findContacts: jest.fn(), contactCard: jest.fn(), inbox: jest.fn(), conversation: jest.fn(), markRead: jest.fn(), reply: jest.fn(),
-    kaiCurricula: jest.fn(), kaiAsk: jest.fn(), kaiRead: jest.fn(), kaiRetry: jest.fn(), kaiSave: jest.fn(), agentVoice: jest.fn(), agentSpeak: jest.fn(),
+    kaiCurricula: jest.fn(), kaiAsk: jest.fn(), kaiRead: jest.fn(), kaiRetry: jest.fn(), kaiSave: jest.fn(), agentVoice: jest.fn(), agentSpeak: jest.fn(), sops: jest.fn(), sop: jest.fn(), acknowledgeSop: jest.fn(),
     ...patch,
   });
   /** A phone voice the test drives: each listen waits for the test to say what was heard; speaking finishes on a later tick. */
