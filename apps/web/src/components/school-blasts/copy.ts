@@ -12,7 +12,7 @@ export interface BlastCopy {
   channels: Record<SchoolBlastChannel, string>; statuses: Record<SchoolBlastStatus, string>;
   composeNew: (channel: string) => string; composeEdit: string; fieldName: string; nameHint: string; fieldSubject: string; fieldBody: string;
   characters: (used: number, max: number) => string; insertTag: string; mergeFields: Record<SchoolBlastMergeField, string>; mergeHint: string;
-  audienceTitle: string; groups: Record<SchoolBlastAudienceGroup, string>; fieldTags: string; tagsHint: string;
+  audienceTitle: string; groups: Record<SchoolBlastAudienceGroup, string>; fieldTags: string; tagsHint: string; fieldExcludeTags: string; excludeTagsHint: string; leaveOutTag: string;
   consentNote: string; smsNote: string;
   byTag: string; filtersTitle: string; filtersHint: string; filtersSet: (n: number) => string; clearFilters: string; any: string; savedChoice: string;
   fieldBelt: string; noBelt: string; fieldProgram: string; fieldPlan: string; fieldMembership: string; membership: Record<SchoolBlastMembershipFilter, string>;
@@ -49,6 +49,7 @@ const en: BlastCopy = {
   audienceTitle: 'Who gets it',
   groups: { ACTIVE_STUDENTS: 'Active students', PROSPECTS: 'Prospects (open leads)', TRIAL: 'Trial students', FORMER_STUDENTS: 'Former students', ALL_CONTACTS: 'Everyone' },
   fieldTags: 'Only people with these tags (optional)', tagsHint: 'Separate tags with commas. Up to 10.',
+  fieldExcludeTags: 'Leave out people with these tags (optional)', excludeTagsHint: 'Anyone with one of these tags gets nothing, even if picked by hand or reached as a parent. Up to 10.', leaveOutTag: 'Leave out tag:',
   consentNote: 'Only people who agreed to hear from you on this channel get it. A child’s message goes to their guardians, and each address gets it once.',
   byTag: 'By tag:', filtersTitle: 'Narrow it down (optional)', filtersHint: 'The same filters as the Contacts list. People must match the groups, the tags and every filter you set.',
   filtersSet: (n) => n === 1 ? '1 filter set' : `${n} filters set`, clearFilters: 'Clear filters', any: 'Any', savedChoice: 'Saved choice',
@@ -78,7 +79,7 @@ const en: BlastCopy = {
   checkoutsDenied: 'You can’t see this school’s checkout pages. Ask the owner for access to Checkout pages.', checkoutsUnavailable: 'Checkout pages could not be read right now.',
   saveDraft: 'Save draft', close: 'Close',
   problems: { name: 'Give the blast a name (up to 100 characters, one line).', subject: 'Add a subject (up to 150 characters, one line).', body: 'Write a message.',
-    bodyLength: 'The message is too long.', mergeTag: 'Use only the merge tags from the Insert buttons.', groups: 'Pick at least one group or one person.', filters: 'Check the filters: ages are whole numbers from 0 to 120 with the first no higher, and the first date is not after the second.', people: 'Pick up to 200 people.', tags: 'Tags use letters, numbers, spaces, - and _. Up to 10, no repeats.',
+    bodyLength: 'The message is too long.', mergeTag: 'Use only the merge tags from the Insert buttons.', groups: 'Pick at least one group or one person.', filters: 'Check the filters: ages are whole numbers from 0 to 120 with the first no higher, and the first date is not after the second.', people: 'Pick up to 200 people.', tags: 'Tags use letters, numbers, spaces, - and _. Up to 10, no repeats.', excludeTags: 'Left-out tags use letters, numbers, spaces, - and _. Up to 10, no repeats, and not also in the tags to include.',
     pictures: 'Use up to 10 pictures in one email.', pictureGone: 'A picture in this email is no longer in your library. Remove it.', videoGone: 'A video in this email is no longer ready in your library. Remove it.' },
   previewTitle: 'Before you send', preview: 'Check audience', matched: (n) => `${n.toLocaleString('en')} people match`,
   outcomes: { QUEUED: 'Will get it', NO_CONSENT: 'Haven’t agreed to this channel', NO_ADDRESS: 'No address', DUPLICATE_ADDRESS: 'Same address as someone else' },
@@ -122,6 +123,7 @@ const ko: BlastCopy = {
   audienceTitle: '받는 사람',
   groups: { ACTIVE_STUDENTS: '재학생', PROSPECTS: '잠재 고객(진행 중 문의)', TRIAL: '체험 수업 학생', FORMER_STUDENTS: '이전 학생', ALL_CONTACTS: '모두' },
   fieldTags: '이 태그가 있는 사람만(선택)', tagsHint: '쉼표로 구분합니다. 최대 10개.',
+  fieldExcludeTags: '이 태그가 있는 사람 제외(선택)', excludeTagsHint: '이 태그 중 하나라도 있으면 직접 고르거나 보호자로 연결되어도 받지 않습니다. 최대 10개.', leaveOutTag: '제외할 태그:',
   consentNote: '이 채널 수신에 동의한 사람만 받습니다. 어린이 메시지는 보호자에게 가고, 같은 주소로는 한 번만 갑니다.',
   byTag: '태그:', filtersTitle: '대상 좁히기(선택)', filtersHint: '연락처 목록과 같은 필터입니다. 그룹, 태그, 설정한 모든 필터에 맞는 사람만 받습니다.',
   filtersSet: (n) => `필터 ${n}개 설정됨`, clearFilters: '필터 지우기', any: '전체', savedChoice: '저장된 선택',
@@ -151,7 +153,7 @@ const ko: BlastCopy = {
   checkoutsDenied: '이 학교의 결제 페이지를 볼 수 없습니다. 원장에게 결제 페이지 권한을 요청하세요.', checkoutsUnavailable: '지금은 결제 페이지를 읽을 수 없습니다.',
   saveDraft: '임시 저장', close: '닫기',
   problems: { name: '이름을 입력하세요(100자 이내, 한 줄).', subject: '제목을 입력하세요(150자 이내, 한 줄).', body: '메시지를 입력하세요.',
-    bodyLength: '메시지가 너무 깁니다.', mergeTag: '넣기 버튼의 병합 태그만 사용하세요.', groups: '그룹이나 사람을 하나 이상 선택하세요.', filters: '필터를 확인하세요. 나이는 0~120 사이의 정수이고 앞의 값이 더 크면 안 되며, 시작 날짜는 끝 날짜보다 늦으면 안 됩니다.', people: '최대 200명까지 선택하세요.', tags: '태그는 문자, 숫자, 공백, -, _만 사용합니다. 최대 10개, 중복 없이.',
+    bodyLength: '메시지가 너무 깁니다.', mergeTag: '넣기 버튼의 병합 태그만 사용하세요.', groups: '그룹이나 사람을 하나 이상 선택하세요.', filters: '필터를 확인하세요. 나이는 0~120 사이의 정수이고 앞의 값이 더 크면 안 되며, 시작 날짜는 끝 날짜보다 늦으면 안 됩니다.', people: '최대 200명까지 선택하세요.', tags: '태그는 문자, 숫자, 공백, -, _만 사용합니다. 최대 10개, 중복 없이.', excludeTags: '제외할 태그는 문자, 숫자, 공백, -, _만 사용합니다. 최대 10개, 중복 없이, 포함할 태그와 겹치지 않게.',
     pictures: '이메일 하나에 사진은 최대 10장입니다.', pictureGone: '이 이메일의 사진 하나가 보관함에 더 이상 없습니다. 빼 주세요.', videoGone: '이 이메일의 동영상 하나가 보관함에서 더 이상 준비된 상태가 아닙니다. 빼 주세요.' },
   previewTitle: '보내기 전에', preview: '받는 사람 확인', matched: (n) => `${n.toLocaleString('ko')}명 해당`,
   outcomes: { QUEUED: '받음', NO_CONSENT: '이 채널에 동의하지 않음', NO_ADDRESS: '주소 없음', DUPLICATE_ADDRESS: '다른 사람과 같은 주소' },
@@ -195,6 +197,7 @@ const es: BlastCopy = {
   audienceTitle: 'Quién lo recibe',
   groups: { ACTIVE_STUDENTS: 'Alumnos activos', PROSPECTS: 'Prospectos (contactos abiertos)', TRIAL: 'Alumnos de prueba', FORMER_STUDENTS: 'Exalumnos', ALL_CONTACTS: 'Todos' },
   fieldTags: 'Solo personas con estas etiquetas (opcional)', tagsHint: 'Separa las etiquetas con comas. Hasta 10.',
+  fieldExcludeTags: 'Excluir a personas con estas etiquetas (opcional)', excludeTagsHint: 'Quien tenga una de estas etiquetas no recibe nada, aunque se elija a mano o se le llegue como tutor. Hasta 10.', leaveOutTag: 'Excluir etiqueta:',
   consentNote: 'Solo lo reciben quienes aceptaron este canal. El mensaje de un niño va a sus tutores, y cada dirección lo recibe una vez.',
   byTag: 'Por etiqueta:', filtersTitle: 'Afinar el público (opcional)', filtersHint: 'Los mismos filtros de la lista de contactos. Deben coincidir con los grupos, las etiquetas y cada filtro que pongas.',
   filtersSet: (n) => n === 1 ? '1 filtro puesto' : `${n} filtros puestos`, clearFilters: 'Quitar filtros', any: 'Cualquiera', savedChoice: 'Opción guardada',
@@ -224,7 +227,7 @@ const es: BlastCopy = {
   checkoutsDenied: 'No puedes ver las páginas de pago de esta escuela. Pide acceso a Páginas de pago al dueño.', checkoutsUnavailable: 'No se pudieron leer las páginas de pago en este momento.',
   saveDraft: 'Guardar borrador', close: 'Cerrar',
   problems: { name: 'Ponle un nombre (hasta 100 caracteres, una línea).', subject: 'Agrega un asunto (hasta 150 caracteres, una línea).', body: 'Escribe un mensaje.',
-    bodyLength: 'El mensaje es demasiado largo.', mergeTag: 'Usa solo las etiquetas de los botones Insertar.', groups: 'Elige al menos un grupo o una persona.', filters: 'Revisa los filtros: las edades son números enteros de 0 a 120, la primera no mayor, y la primera fecha no es posterior a la segunda.', people: 'Elige hasta 200 personas.', tags: 'Las etiquetas usan letras, números, espacios, - y _. Hasta 10, sin repetir.',
+    bodyLength: 'El mensaje es demasiado largo.', mergeTag: 'Usa solo las etiquetas de los botones Insertar.', groups: 'Elige al menos un grupo o una persona.', filters: 'Revisa los filtros: las edades son números enteros de 0 a 120, la primera no mayor, y la primera fecha no es posterior a la segunda.', people: 'Elige hasta 200 personas.', tags: 'Las etiquetas usan letras, números, espacios, - y _. Hasta 10, sin repetir.', excludeTags: 'Las etiquetas a excluir usan letras, números, espacios, - y _. Hasta 10, sin repetir y sin estar también entre las incluidas.',
     pictures: 'Usa hasta 10 imágenes por correo.', pictureGone: 'Una imagen de este correo ya no está en tu biblioteca. Quítala.', videoGone: 'Un video de este correo ya no está listo en tu biblioteca. Quítalo.' },
   previewTitle: 'Antes de enviar', preview: 'Revisar destinatarios', matched: (n) => `${n.toLocaleString('es')} personas coinciden`,
   outcomes: { QUEUED: 'Lo recibirán', NO_CONSENT: 'No aceptaron este canal', NO_ADDRESS: 'Sin dirección', DUPLICATE_ADDRESS: 'Misma dirección que otra persona' },

@@ -14,7 +14,7 @@ import { PersonRecordError } from '../people/http';
 import { blastCopy, type BlastOutcomeKind } from './copy';
 import { BlastRecipients } from './blast-recipients';
 import type { WhenFormat } from '../texts/message-history';
-import { NO_BLAST_FILTERS, pickPerson, unpickPerson, type BlastFilterForm, tagList, blastDraftOf, blastInput, blastProblems, checkoutPageLink, insertLink, liveCheckoutLinks, insertMergeTag, insertPicture, insertVideo, newBlastDraft, pictureIdsOf, removePicture, removeVideo, videoIdsOf, scheduleInstant, scheduleOk, type BlastDraft, type BlastField } from './format';
+import { NO_BLAST_FILTERS, toggleBlastTag, type BlastTagList, pickPerson, unpickPerson, type BlastFilterForm, blastDraftOf, blastInput, blastProblems, checkoutPageLink, insertLink, liveCheckoutLinks, insertMergeTag, insertPicture, insertVideo, newBlastDraft, pictureIdsOf, removePicture, removeVideo, videoIdsOf, scheduleInstant, scheduleOk, type BlastDraft, type BlastField } from './format';
 import { emailDraftApi } from '../email-designer/draft-http';
 import { SchoolBlastsView, type BlastOutcome, type BlastRead, type ListRead, type CheckoutsRead, type FilterOptionsRead, type PeopleSearchRead, type PersonMatch, type PicturesRead, type PreviewRead, type SendAsk } from './view';
 
@@ -241,10 +241,7 @@ export function SchoolBlasts({ api = blastApi, media = mediaApi, checkout = chec
   const onClearFilters = useCallback(() => edit((d) => ({ ...d, filters: NO_BLAST_FILTERS })), [edit]);
   const onPickPerson = useCallback((m: PersonMatch) => edit((d) => ({ ...d, people: pickPerson(d.people, { personId: m.personId, name: m.name }) })), [edit]);
   const onUnpickPerson = useCallback((personId: string) => edit((d) => ({ ...d, people: unpickPerson(d.people, personId) })), [edit]);
-  const onToggleTag = useCallback((tag: string) => edit((d) => {
-    const tags = tagList(d.tags), on = tags.some(t => t.toLowerCase() === tag.toLowerCase());
-    return { ...d, tags: (on ? tags.filter(t => t.toLowerCase() !== tag.toLowerCase()) : [...tags, tag]).join(', ') };
-  }), [edit]);
+  const onToggleTag = useCallback((tag: string, list: BlastTagList) => edit((d) => toggleBlastTag(d, list, tag)), [edit]);
   const onNew = useCallback((channel: SchoolBlastChannel) => {
     if (lock !== 'NONE') return;
     detail.current++; setSelected(null); setDraft(newBlastDraft(channel)); setSaved(null); setPreview(null); setAsk(null); setScheduleLocal(''); setOutcome(null);

@@ -21,22 +21,23 @@ export type PickedPerson = Readonly<{ personId: string; name: string | null }>;
 /** The composer's working copy, in memory only. Tags are typed as one comma-separated line. */
 export type BlastDraft = Readonly<{
   blastId: string | null; version: number; name: string; channel: SchoolBlastChannel; subject: string; body: string;
-  groups: readonly SchoolBlastAudienceGroup[]; tags: string; filters: BlastFilterForm; people: readonly PickedPerson[];
+  groups: readonly SchoolBlastAudienceGroup[]; tags: string; excludeTags: string; filters: BlastFilterForm; people: readonly PickedPerson[];
 }>;
-export type BlastField = 'name' | 'subject' | 'body' | 'tags';
-export type BlastProblem = 'name' | 'subject' | 'body' | 'bodyLength' | 'mergeTag' | 'pictures' | 'pictureGone' | 'videoGone' | 'groups' | 'tags' | 'filters' | 'people';
+export type BlastField = 'name' | 'subject' | 'body' | 'tags' | 'excludeTags';
+export type BlastTagList = 'tags' | 'excludeTags';
+export type BlastProblem = 'name' | 'subject' | 'body' | 'bodyLength' | 'mergeTag' | 'pictures' | 'pictureGone' | 'videoGone' | 'groups' | 'tags' | 'excludeTags' | 'filters' | 'people';
 
 const TAG = /^[A-Za-z0-9](?:[A-Za-z0-9 _-]{0,38}[A-Za-z0-9])?$/;
 const MERGE = /\{\{(first_name|last_name|school_name|staff_name)\}\}/g;
 
 export function newBlastDraft(channel: SchoolBlastChannel): BlastDraft {
-  return { blastId: null, version: 0, name: '', channel, subject: '', body: '', groups: ['ACTIVE_STUDENTS'], tags: '', filters: NO_BLAST_FILTERS, people: [] };
+  return { blastId: null, version: 0, name: '', channel, subject: '', body: '', groups: ['ACTIVE_STUDENTS'], tags: '', excludeTags: '', filters: NO_BLAST_FILTERS, people: [] };
 }
 /** `names` are the contacts whose names this session has seen, so a reopened draft can still label them. */
 export function blastDraftOf(blast: SchoolBlast, names?: ReadonlyMap<string, string>): BlastDraft {
   const f = blast.audience.filters ?? {};
   return { blastId: blast.blastId, version: blast.version, name: blast.name, channel: blast.channel, subject: blast.subject ?? '', body: blast.body,
-    groups: blast.audience.groups, tags: blast.audience.tags.join(', '),
+    groups: blast.audience.groups, tags: blast.audience.tags.join(', '), excludeTags: (blast.audience.excludeTags ?? []).join(', '),
     filters: {
       rankId: f.noBelt ? NO_BELT : f.rankId ?? '', programId: f.programId ?? '', planId: f.planId ?? '', membership: f.membership ?? '',
       endsWithinDays: f.endsWithinDays ? String(f.endsWithinDays) as BlastFilterForm['endsWithinDays'] : '',
@@ -45,6 +46,16 @@ export function blastDraftOf(blast: SchoolBlast, names?: ReadonlyMap<string, str
     people: (blast.audience.people ?? []).map(personId => ({ personId, name: names?.get(personId) ?? null })) };
 }
 export function tagList(text: string): string[] { return text.split(',').map(t => t.trim()).filter(Boolean); }
+/**
+ * 0762: a tag chip puts the tag in one list (only people with it, or leave people with it out) and takes it out of the
+ * other; pressing it again in the same list takes it out. Case is ignored.
+ */
+export function toggleBlastTag(d: BlastDraft, list: BlastTagList, tag: string): BlastDraft {
+  const key = tag.toLowerCase(), other: BlastTagList = list === 'tags' ? 'excludeTags' : 'tags';
+  const mine = tagList(d[list]), on = mine.some(t => t.toLowerCase() === key);
+  return { ...d, [list]: (on ? mine.filter(t => t.toLowerCase() !== key) : [...mine, tag]).join(', '),
+    [other]: tagList(d[other]).filter(t => t.toLowerCase() !== key).join(', ') };
+}
 
 const AGE = /^\d{1,3}$/;
 /** BL4: the filters the server takes (empty ones left out), or undefined when none is set. Ages that are not whole numbers are sent as typed so the check refuses them. */
@@ -64,9 +75,9 @@ export function blastFilters(f: BlastFilterForm): SchoolBlastAudienceFilters | u
 export function filterCount(f: BlastFilterForm): number { return Object.keys(blastFilters(f) ?? {}).length; }
 
 export function blastInput(d: BlastDraft): SaveSchoolBlastInput {
-  const filters = blastFilters(d.filters);
+  const filters = blastFilters(d.filters), excludeTags = tagList(d.excludeTags);
   return { blastId: d.blastId, expectedVersion: d.version, name: d.name.trim(), channel: d.channel, subject: d.channel === 'EMAIL' ? d.subject.trim() : null,
-    body: d.body.trim(), audience: { groups: [...d.groups], tags: tagList(d.tags), ...(filters ? { filters } : {}), ...(d.people.length ? { people: d.people.map(x => x.personId) } : {}) } };
+    body: d.body.trim(), audience: { groups: [...d.groups], tags: tagList(d.tags), ...(excludeTags.length ? { excludeTags } : {}), ...(filters ? { filters } : {}), ...(d.people.length ? { people: d.people.map(x => x.personId) } : {}) } };
 }
 /** BL4: adds a picked contact once (the newest name wins); removing takes it out. */
 export function pickPerson(people: readonly PickedPerson[], person: PickedPerson): PickedPerson[] {
@@ -134,6 +145,10 @@ export function blastProblems(d: BlastDraft, ready?: ReadonlySet<string>, readyV
   const tags = input.audience.tags;
   const tagsBad = tags.length > SCHOOL_BLAST_LIMITS.tags || tags.some(t => !TAG.test(t)) || new Set(tags.map(t => t.toLowerCase())).size !== tags.length;
   if (tagsBad) out.push('tags');
+  // 0762: left-out tags follow the same spelling rule, and a tag cannot be both wanted and left out.
+  const left = input.audience.excludeTags ?? [], leftKeys = new Set(left.map(t => t.toLowerCase()));
+  if (left.length > SCHOOL_BLAST_LIMITS.tags || left.some(t => !TAG.test(t)) || leftKeys.size !== left.length
+    || tags.some(t => leftKeys.has(t.toLowerCase()))) out.push('excludeTags');
   if (d.people.length > SCHOOL_BLAST_LIMITS.people) out.push('people');
   // BL4: the filters are checked with the same contract the server uses (ages, dates, alternatives).
   if (input.audience.filters && !tagsBad && d.people.length <= SCHOOL_BLAST_LIMITS.people) {

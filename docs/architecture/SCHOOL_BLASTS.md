@@ -119,6 +119,21 @@ Evidence: `packages/database/scripts/test-school-blast-pictures-integrity.mjs` (
   filters still work. The chips of a reopened draft show names only for contacts seen in this session (the blast stores
   ids only); others show as "Contact picked earlier".
 
+## Leave out by tag (migration 0762)
+
+Owner ask (David, 2026-12-06): tags on the text and email blast options. Picking people by tag (any of up to 10) has been
+live since 0621; 0762 adds the opposite.
+
+- The audience may carry `excludeTags`: 1 to 10 distinct tags, same spelling rule as `tags`, case ignored, and none of
+  them also in `tags`. Optional; a blast saved before 0762 reads the same. Checked in the contract and again in
+  `hon.school_blast_audience_ok`.
+- Anyone carrying a left-out tag at this school is never reached: not through the groups, include tags or filters, not
+  when hand-picked, and not as a guardian reached through a child (a left-out child is not reached through guardians
+  either). Leaving out only removes people. Consent, guardians, address dedupe and the 2,000 cap are unchanged (0727 body).
+- The composer shows the school's tags twice, as "By tag" chips and "Leave out tag" chips; pressing a tag in one row takes
+  it out of the other. A typed "Leave out people with these tags" box sits under the include box.
+- Proof: `packages/database/scripts/test-school-blast-exclude-tags-integrity.mjs`. UI: `apps/web/test/school-blast-exclude-tags-ui.test.tsx`.
+
 ## Recipients and sent emails (migration 0716)
 
 Owner ask (David, 2026-11-28): "Emails also needs to be saved on history so we can go back and see what was sent."

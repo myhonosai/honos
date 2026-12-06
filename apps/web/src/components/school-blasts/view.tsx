@@ -7,7 +7,7 @@ import {
 import { blastCopy, type BlastCopy, type BlastOutcomeKind } from './copy';
 import { EmailDesigner, type EmailDesignerProps } from '../email-designer/designer';
 import { emailDesignerCopy } from '../email-designer/copy';
-import { NO_BELT, checkoutPageLink, filterCount, tagList, pictureIdsOf, videoIdsOf, type BlastDraft, type BlastField, type BlastFilterForm, type BlastProblem, type PickedPerson } from './format';
+import { NO_BELT, checkoutPageLink, filterCount, tagList, pictureIdsOf, videoIdsOf, type BlastDraft, type BlastField, type BlastFilterForm, type BlastProblem, type BlastTagList, type PickedPerson } from './format';
 import page from '../membership-changes/membership-changes.module.css';
 import styles from './school-blasts.module.css';
 
@@ -47,7 +47,7 @@ export type SchoolBlastsViewProps = Readonly<{
   onPickPerson?: ((person: PersonMatch) => void) | undefined; onUnpickPerson?: ((personId: string) => void) | undefined;
   /** TE5: shown inside Texts > Send or Email > Send: one channel, no page heading, the composer before the list. */
   embedded?: SchoolBlastChannel | undefined;
-  onToggleTag?: ((tag: string) => void) | undefined;
+  onToggleTag?: ((tag: string, list: BlastTagList) => void) | undefined;
   /** Email designer M2 (0731): "Describe your email" inside Design mode; absent hides it. */
   emailAi?: EmailDesignerProps['ai'];
   onNew?: ((channel: SchoolBlastChannel) => void) | undefined; onOpen?: ((blastId: string) => void) | undefined;
@@ -319,14 +319,19 @@ function Composer({ p, c, draft }: { p: SchoolBlastsViewProps; c: BlastCopy; dra
       <legend>{c.audienceTitle}</legend>
       <div className={styles.tags} role="group" aria-label={c.audienceTitle}>{SCHOOL_BLAST_AUDIENCE_GROUPS.map(g =>
         <button key={g} type="button" className={page.tab} aria-pressed={draft.groups.includes(g)} onClick={() => p.onToggleGroup?.(g)} data-group={g}>{c.groups[g]}</button>)}</div>
-      {p.filterOptions?.state === 'READY' && p.filterOptions.options.tags.length ? <div className={styles.tags} role="group" aria-label={c.byTag} data-testid="blast-tag-chips">
-        <span className={page.meta}>{c.byTag}</span>
-        {p.filterOptions.options.tags.map(t => { const on = tagList(draft.tags).some(x => x.toLowerCase() === t.toLowerCase());
-          return <button key={t} type="button" className={styles.small} aria-pressed={on} data-on={on ? 'true' : undefined} onClick={() => p.onToggleTag?.(t)} data-tag={t}>#{t}</button>; })}
-      </div> : null}
+      {p.filterOptions?.state === 'READY' && p.filterOptions.options.tags.length ? (['tags', 'excludeTags'] as const).map(list =>
+        <div key={list} className={styles.tags} role="group" aria-label={list === 'tags' ? c.byTag : c.leaveOutTag} data-testid={list === 'tags' ? 'blast-tag-chips' : 'blast-exclude-tag-chips'}>
+          <span className={page.meta}>{list === 'tags' ? c.byTag : c.leaveOutTag}</span>
+          {p.filterOptions?.state === 'READY' ? p.filterOptions.options.tags.map(t => { const on = tagList(draft[list]).some(x => x.toLowerCase() === t.toLowerCase());
+            return <button key={t} type="button" className={styles.small} aria-pressed={on} data-on={on ? 'true' : undefined} data-exclude={list === 'excludeTags' ? 'true' : undefined}
+              onClick={() => p.onToggleTag?.(t, list)} data-tag={t}>{list === 'excludeTags' ? '−' : '#'}{t}</button>; }) : null}
+        </div>) : null}
       <label className={page.field}>{c.fieldTags}
         <input value={draft.tags} onChange={(e) => p.onEdit?.('tags', e.target.value)} data-field="tags"/>
         <span className={page.meta}>{c.tagsHint}</span></label>
+      <label className={page.field}>{c.fieldExcludeTags}
+        <input value={draft.excludeTags} onChange={(e) => p.onEdit?.('excludeTags', e.target.value)} data-field="excludeTags"/>
+        <span className={page.meta}>{c.excludeTagsHint}</span></label>
       <Filters key={draft.blastId ?? 'new'} p={p} c={c} draft={draft}/>
       <People p={p} c={c} draft={draft}/>
       <p className={page.meta}>{c.consentNote}</p>
