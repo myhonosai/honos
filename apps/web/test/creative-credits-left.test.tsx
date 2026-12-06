@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CREATIVE_NO_LIMIT_CREDITS } from '@hon/contracts';
-import { creditsLeft } from '../src/components/creative-credits-left';
+import { CREATIVE_NO_LIMIT_FLOOR, creditsLeft } from '../src/components/creative-credits-left';
 import { creditLine } from '../src/components/design-editor/ai-draft';
 import { designText } from '../src/components/design-editor/copy';
 import { emailCreditLine } from '../src/components/email-designer/ai-draft';
@@ -12,7 +12,10 @@ describe('credits left on AI price lines (HON_OWN no-limit lot)', () => {
     expect(creditsLeft(1240, 'en')).toBe('1,240');
     expect(creditsLeft(0, 'en')).toBe('0');
     expect(creditsLeft(CREATIVE_NO_LIMIT_CREDITS, 'en')).toBeNull();
-    expect(creditsLeft(CREATIVE_NO_LIMIT_CREDITS - 2, 'en')).toBe('999,999,998');
+    // The HON_OWN lot's available count goes down as the school spends: still "no limit".
+    expect(creditsLeft(999_999_995, 'en')).toBeNull();
+    expect(creditsLeft(CREATIVE_NO_LIMIT_FLOOR, 'en')).toBeNull();
+    expect(creditsLeft(CREATIVE_NO_LIMIT_FLOOR - 1, 'en')).toBe('899,999,999');
   });
 
   it('design, email and website price lines say "no limit" in every language and never show a billion', () => {
