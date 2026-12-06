@@ -44,6 +44,8 @@ const CODES: Record<string, (code: string) => HttpException> = {
   SOP_NOT_CURRENT: code => new ConflictException({ code }),
   ORGANIZATION_CRM_TEMPLATE_NAME_EXISTS: code => new ConflictException({ code }),
   MESSAGE_TEMPLATE_FORBIDDEN: () => new ForbiddenException({ code: 'ORGANIZATION_CRM_FORBIDDEN' }),
+  ORGANIZATION_CRM_DESIGN_UNAVAILABLE: code => new ConflictException({ code }),
+  CREATIVE_DESIGN_FORBIDDEN: () => new ForbiddenException({ code: 'ORGANIZATION_CRM_FORBIDDEN' }),
 };
 
 /** Map a database refusal to an HTTP answer without leaking anything else. */
@@ -142,6 +144,13 @@ export class OrganizationCrmService {
     return this.run(context, false, async client => verifyOrganizationLocationResult(
       (await client.query<{ data: unknown }>('SELECT hon.take_organization_template_update($1,$2,$3,$4) AS data',
         [context.externalSubject, templateId, context.requestId, context.correlationId])).rows[0]?.data));
+  }
+
+  /** 0753: take the organization's newest version of a Starting point design here. */
+  takeDesignUpdate(context: OrganizationCrmContext, designId: string): Promise<OrganizationLocationResult> {
+    return this.run(context, false, async client => verifyOrganizationLocationResult(
+      (await client.query<{ data: unknown }>('SELECT hon.take_organization_design_update($1,$2,$3,$4) AS data',
+        [context.externalSubject, designId, context.requestId, context.correlationId])).rows[0]?.data));
   }
 
   staff(context: OrganizationCrmContext): Promise<OrganizationCrmStaff> {

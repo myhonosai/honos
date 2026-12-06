@@ -18,10 +18,11 @@ export const ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND = 'organization-crm.membershi
 export const ORGANIZATION_AGREEMENT_TAKE_UPDATE_COMMAND = 'organization-crm.agreement.take-update';
 export const ORGANIZATION_RANK_CHART_TAKE_UPDATE_COMMAND = 'organization-crm.rank-chart.take-update';
 export const ORGANIZATION_TEMPLATE_TAKE_UPDATE_COMMAND = 'organization-crm.message-template.take-update';
+export const ORGANIZATION_DESIGN_TAKE_UPDATE_COMMAND = 'organization-crm.creative-design.take-update';
 export const ORGANIZATION_CRM_MAX_LOCATIONS = 200;
 export const ORGANIZATION_CRM_MODES = ['LOCKED', 'STARTING_POINT'] as const;
 export type OrganizationCrmMode = (typeof ORGANIZATION_CRM_MODES)[number];
-export const ORGANIZATION_CRM_KINDS = ['PROGRAM', 'MEMBERSHIP_PLAN', 'MEMBERSHIP_AGREEMENT', 'RANK_CHART', 'SOP', 'BRAND_KIT', 'MESSAGE_TEMPLATE', 'ANNOUNCEMENT'] as const;
+export const ORGANIZATION_CRM_KINDS = ['PROGRAM', 'MEMBERSHIP_PLAN', 'MEMBERSHIP_AGREEMENT', 'RANK_CHART', 'SOP', 'BRAND_KIT', 'MESSAGE_TEMPLATE', 'ANNOUNCEMENT', 'SOCIAL_POST', 'CREATIVE_DESIGN'] as const;
 export type OrganizationCrmKind = (typeof ORGANIZATION_CRM_KINDS)[number];
 export type OrganizationDeliveryState = 'CURRENT' | 'NEWER_VERSION_WAITING' | 'CHANGED_LOCALLY' | 'DETACHED';
 export type OrganizationDeliveryResult = 'CREATED' | 'LINKED' | 'UPDATED' | 'CURRENT' | 'NEWER_VERSION_WAITING' | 'SKIPPED';
@@ -58,10 +59,21 @@ export interface OrganizationBrandKitContent { logoUrl: string | null; coverUrl:
 export interface OrganizationTemplateContent { channel: SchoolTemplateChannel; name: string; emailSubject: string | null; body: string }
 /** 0752: a one-time group announcement (the 0576 rules), with an optional phone alert (0658). */
 export interface OrganizationAnnouncementContent { title: string; body: string; phoneAlert: boolean }
+/** 0753: a group social post: publish now everywhere, or a draft each location approves; an optional suggested boost (data only). */
+export const ORGANIZATION_SOCIAL_POST_PUBLISH = ['NOW', 'LOCATION_APPROVES'] as const;
+export type OrganizationSocialPostPublish = (typeof ORGANIZATION_SOCIAL_POST_PUBLISH)[number];
+export const ORGANIZATION_SOCIAL_POST_LIMITS = { text: 2200, googleBusinessText: 1500, linkUrl: 2000, boostCentsMin: 100, boostCentsMax: 1_000_000, boostDaysMax: 31 } as const;
+export interface OrganizationSuggestedBoost { budgetCents: number; days: number }
+export interface OrganizationSocialPostContent { text: string; linkUrl: string | null; publish: OrganizationSocialPostPublish; suggestedBoost: OrganizationSuggestedBoost | null }
+/** 0753: a design at one of the group's locations to copy into others (the server snapshots it). */
+export interface OrganizationDesignInput { sourceSchoolId: string; sourceDesignId: string }
+/** 0753: what Organization CRM shows of a design item (the document and photos stay in the design editor). */
+export interface OrganizationDesignContent extends OrganizationDesignInput { name: string; sizeCode: string; photoCount: number }
 export interface OrganizationCrmLocation { schoolId: string; name: string; timezone: string }
 export interface OrganizationCrmDelivery {
   schoolId: string; programId: string | null; membershipPlanId: string | null; agreementVersionId: string | null; curriculumId: string | null; sopId: string | null;
-  brandingSchoolId: string | null; messageTemplateId: string | null; announcementId: string | null; deliveredVersion: number; localChanged: boolean; status: 'ACTIVE' | 'DETACHED';
+  brandingSchoolId: string | null; messageTemplateId: string | null; announcementId: string | null; socialPostId: string | null; creativeDesignId: string | null;
+  deliveredVersion: number; localChanged: boolean; status: 'ACTIVE' | 'DETACHED';
   state: OrganizationDeliveryState;
 }
 interface OrganizationCrmItemBase {
@@ -76,14 +88,16 @@ export interface OrganizationCrmSopItem extends OrganizationCrmItemBase { kind: 
 export interface OrganizationCrmBrandKitItem extends OrganizationCrmItemBase { kind: 'BRAND_KIT'; content: OrganizationBrandKitContent }
 export interface OrganizationCrmTemplateItem extends OrganizationCrmItemBase { kind: 'MESSAGE_TEMPLATE'; content: OrganizationTemplateContent }
 export interface OrganizationCrmAnnouncementItem extends OrganizationCrmItemBase { kind: 'ANNOUNCEMENT'; content: OrganizationAnnouncementContent }
+export interface OrganizationCrmSocialPostItem extends OrganizationCrmItemBase { kind: 'SOCIAL_POST'; content: OrganizationSocialPostContent }
+export interface OrganizationCrmDesignItem extends OrganizationCrmItemBase { kind: 'CREATIVE_DESIGN'; content: OrganizationDesignContent }
 export type OrganizationCrmItem = OrganizationCrmProgramItem | OrganizationCrmPlanItem | OrganizationCrmAgreementItem | OrganizationCrmRankChartItem | OrganizationCrmSopItem
-  | OrganizationCrmBrandKitItem | OrganizationCrmTemplateItem | OrganizationCrmAnnouncementItem;
+  | OrganizationCrmBrandKitItem | OrganizationCrmTemplateItem | OrganizationCrmAnnouncementItem | OrganizationCrmSocialPostItem | OrganizationCrmDesignItem;
 export interface OrganizationCrm {
   organizationId: string; organizationName: string; locations: OrganizationCrmLocation[]; items: OrganizationCrmItem[];
 }
 export interface OrganizationLocationResult {
   schoolId: string; result: OrganizationDeliveryResult; programId?: string; membershipPlanId?: string; agreementVersionId?: string; curriculumId?: string; sopId?: string;
-  brandingSchoolId?: string; messageTemplateId?: string; announcementId?: string; reason?: string;
+  brandingSchoolId?: string; messageTemplateId?: string; announcementId?: string; socialPostId?: string; creativeDesignId?: string; reason?: string;
 }
 export interface OrganizationCrmCommandResult {
   operation: OrganizationCrmCommand['operation']; item: OrganizationCrmItem; locations: OrganizationLocationResult[]; replayed: boolean;
@@ -98,8 +112,10 @@ export type OrganizationCrmCommand =
   | { operation: 'CREATE'; kind: 'BRAND_KIT'; mode: 'LOCKED'; sendToNewLocations: boolean; content: OrganizationBrandKitContent; schoolIds: OrganizationSchoolTargets }
   | { operation: 'CREATE'; kind: 'MESSAGE_TEMPLATE'; mode: OrganizationCrmMode; sendToNewLocations: boolean; content: OrganizationTemplateContent; schoolIds: OrganizationSchoolTargets }
   | { operation: 'CREATE'; kind: 'ANNOUNCEMENT'; mode: 'LOCKED'; sendToNewLocations: false; content: OrganizationAnnouncementContent; schoolIds: OrganizationSchoolTargets }
+  | { operation: 'CREATE'; kind: 'SOCIAL_POST'; mode: 'STARTING_POINT'; sendToNewLocations: false; content: OrganizationSocialPostContent; schoolIds: OrganizationSchoolTargets }
+  | { operation: 'CREATE'; kind: 'CREATIVE_DESIGN'; mode: OrganizationCrmMode; sendToNewLocations: boolean; content: OrganizationDesignInput; schoolIds: OrganizationSchoolTargets }
   | { operation: 'UPDATE'; itemId: string; expectedRevision: number; content: OrganizationProgramContent | OrganizationMembershipPlanContentInput | OrganizationAgreementContent | OrganizationRankChartContent | SopContent
-      | OrganizationBrandKitContent | OrganizationTemplateContent }
+      | OrganizationBrandKitContent | OrganizationTemplateContent | OrganizationDesignInput }
   | { operation: 'SEND'; itemId: string; expectedRevision: number; schoolIds: OrganizationSchoolTargets }
   | { operation: 'STOP'; itemId: string; expectedRevision: number };
 /** School CRM: a program at this location that came from the organization. */
@@ -135,6 +151,14 @@ export interface SchoolOrganizationMarketing {
   branding: { itemId: string; mode: OrganizationCrmMode } | null;
   templates: SchoolOrganizationTemplate[];
   announcements: { announcementId: string; itemId: string }[];
+  /** 0753: social posts the organization sent here, with any suggested boost. */
+  posts: { postId: string; itemId: string; publish: OrganizationSocialPostPublish; suggestedBoost: OrganizationSuggestedBoost | null }[];
+  /** 0753: designs the organization sent here. */
+  designs: SchoolOrganizationDesign[];
+}
+export interface SchoolOrganizationDesign {
+  designId: string; itemId: string; mode: OrganizationCrmMode; deliveredVersion: number; latestVersion: number;
+  localChanged: boolean; newerVersion: boolean;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -256,6 +280,30 @@ export function validateOrganizationAnnouncementContent(value: unknown): Organiz
   if (!isSchoolAnnouncementTitle(r.title) || !isSchoolAnnouncementBody(r.body) || typeof r.phoneAlert !== 'boolean') invalid();
   return { title: r.title, body: r.body, phoneAlert: r.phoneAlert };
 }
+const SOCIAL_LINK = /^https:\/\/[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+(\/[!-~]*)?$/;
+// eslint-disable-next-line no-control-regex
+const SOCIAL_CONTROL = /[\x01-\x08\x0b\x0c\x0e-\x1f\x7f]/;
+/** 0753 social post: the 0348 text and link rules, NOW or LOCATION_APPROVES, and an optional suggested boost. */
+export function validateOrganizationSocialPostContent(value: unknown): OrganizationSocialPostContent {
+  const r = exact(value, ['text', 'linkUrl', 'publish', 'suggestedBoost']);
+  const L = ORGANIZATION_SOCIAL_POST_LIMITS;
+  if (typeof r.text !== 'string' || r.text.length < 1 || r.text.length > L.text || r.text.trim() === '' || SOCIAL_CONTROL.test(r.text)) invalid();
+  if (r.linkUrl !== null && (typeof r.linkUrl !== 'string' || r.linkUrl.length > L.linkUrl || !SOCIAL_LINK.test(r.linkUrl))) invalid();
+  if (!ORGANIZATION_SOCIAL_POST_PUBLISH.includes(r.publish as OrganizationSocialPostPublish)) invalid();
+  let suggestedBoost: OrganizationSuggestedBoost | null = null;
+  if (r.suggestedBoost !== null) {
+    const b = exact(r.suggestedBoost, ['budgetCents', 'days']);
+    if (!Number.isInteger(b.budgetCents) || (b.budgetCents as number) < L.boostCentsMin || (b.budgetCents as number) > L.boostCentsMax
+      || !Number.isInteger(b.days) || (b.days as number) < 1 || (b.days as number) > L.boostDaysMax) invalid();
+    suggestedBoost = { budgetCents: b.budgetCents as number, days: b.days as number };
+  }
+  return { text: r.text, linkUrl: r.linkUrl as string | null, publish: r.publish as OrganizationSocialPostPublish, suggestedBoost };
+}
+/** 0753 design: which location design to snapshot. */
+export function validateOrganizationDesignInput(value: unknown): OrganizationDesignInput {
+  const r = exact(value, ['sourceSchoolId', 'sourceDesignId']);
+  return { sourceSchoolId: uuid(r.sourceSchoolId), sourceDesignId: uuid(r.sourceDesignId) };
+}
 const has = (value: unknown, key: string) => !!value && typeof value === 'object' && Object.hasOwn(value as object, key);
 const isSopContent = (value: unknown) => !!value && typeof value === 'object' && Object.hasOwn(value as object, 'category');
 const isRankChartContent = (value: unknown) => !!value && typeof value === 'object' && Object.hasOwn(value as object, 'ranks');
@@ -264,7 +312,8 @@ const isAgreementContent = (value: unknown) => !!value && typeof value === 'obje
 function anyContent(value: unknown) {
   if (has(value, 'accentColor')) return validateOrganizationBrandKitContent(value);
   if (has(value, 'channel')) return validateOrganizationTemplateContent(value);
-  if (has(value, 'phoneAlert')) return invalid(); // announcements never change
+  if (has(value, 'phoneAlert') || has(value, 'publish')) return invalid(); // announcements and social posts never change
+  if (has(value, 'sourceDesignId')) return validateOrganizationDesignInput(value);
   if (isSopContent(value)) return validateSopContent(value);
   return isRankChartContent(value) ? validateOrganizationRankChartContent(value) : isAgreementContent(value) ? validateOrganizationAgreementContent(value)
     : isPlanContent(value) ? validateOrganizationMembershipPlanContent(value) : validateOrganizationProgramContent(value);
@@ -299,6 +348,11 @@ export function validateOrganizationCrmCommand(value: unknown): OrganizationCrmC
       if (common.mode !== 'LOCKED' || common.sendToNewLocations) invalid();
       return { ...common, mode: 'LOCKED', sendToNewLocations: false, kind: 'ANNOUNCEMENT', content: validateOrganizationAnnouncementContent(r.content) };
     }
+    if (r.kind === 'SOCIAL_POST') {
+      if (common.mode !== 'STARTING_POINT' || common.sendToNewLocations) invalid();
+      return { ...common, mode: 'STARTING_POINT', sendToNewLocations: false, kind: 'SOCIAL_POST', content: validateOrganizationSocialPostContent(r.content) };
+    }
+    if (r.kind === 'CREATIVE_DESIGN') return { ...common, kind: 'CREATIVE_DESIGN', content: validateOrganizationDesignInput(r.content) };
     return r.kind === 'MEMBERSHIP_PLAN' ? { ...common, kind: 'MEMBERSHIP_PLAN', content: validateOrganizationMembershipPlanContent(r.content) }
       : { ...common, kind: 'PROGRAM', content: validateOrganizationProgramContent(r.content) };
   }
@@ -350,16 +404,17 @@ function planContent(value: unknown): OrganizationMembershipPlanContent {
 const STATES: readonly OrganizationDeliveryState[] = ['CURRENT', 'NEWER_VERSION_WAITING', 'CHANGED_LOCALLY', 'DETACHED'];
 function delivery(value: unknown): OrganizationCrmDelivery {
   const r = exact(value, ['schoolId', 'programId', 'membershipPlanId', 'agreementVersionId', 'curriculumId', 'sopId', 'brandingSchoolId', 'messageTemplateId', 'announcementId',
-    'deliveredVersion', 'localChanged', 'status', 'state'], unverified);
-  if ([r.programId, r.membershipPlanId, r.agreementVersionId, r.curriculumId, r.sopId, r.brandingSchoolId, r.messageTemplateId, r.announcementId]
-    .filter((x) => x !== null).length !== 1) unverified();
+    'socialPostId', 'creativeDesignId', 'deliveredVersion', 'localChanged', 'status', 'state'], unverified);
+  if ([r.programId, r.membershipPlanId, r.agreementVersionId, r.curriculumId, r.sopId, r.brandingSchoolId, r.messageTemplateId, r.announcementId,
+    r.socialPostId, r.creativeDesignId].filter((x) => x !== null).length !== 1) unverified();
   const opt = (x: unknown) => (x === null ? null : uuid(x, unverified));
   if (typeof r.localChanged !== 'boolean' || (r.status !== 'ACTIVE' && r.status !== 'DETACHED') || !STATES.includes(r.state as OrganizationDeliveryState)) unverified();
   return { schoolId: uuid(r.schoolId, unverified), programId: r.programId === null ? null : uuid(r.programId, unverified),
     membershipPlanId: r.membershipPlanId === null ? null : uuid(r.membershipPlanId, unverified),
     agreementVersionId: r.agreementVersionId === null ? null : uuid(r.agreementVersionId, unverified),
     curriculumId: r.curriculumId === null ? null : uuid(r.curriculumId, unverified), sopId: r.sopId === null ? null : uuid(r.sopId, unverified),
-    brandingSchoolId: opt(r.brandingSchoolId), messageTemplateId: opt(r.messageTemplateId), announcementId: opt(r.announcementId), deliveredVersion: positive(r.deliveredVersion, unverified),
+    brandingSchoolId: opt(r.brandingSchoolId), messageTemplateId: opt(r.messageTemplateId), announcementId: opt(r.announcementId),
+    socialPostId: opt(r.socialPostId), creativeDesignId: opt(r.creativeDesignId), deliveredVersion: positive(r.deliveredVersion, unverified),
     localChanged: r.localChanged, status: r.status, state: r.state as OrganizationDeliveryState };
 }
 function item(value: unknown): OrganizationCrmItem {
@@ -390,6 +445,16 @@ function item(value: unknown): OrganizationCrmItem {
     if (base.mode !== 'LOCKED' || base.sendToNewLocations) unverified();
     try { return { ...base, kind: 'ANNOUNCEMENT', content: validateOrganizationAnnouncementContent(r.content) }; } catch { return unverified(); }
   }
+  if (r.kind === 'SOCIAL_POST') {
+    if (base.mode !== 'STARTING_POINT' || base.sendToNewLocations) unverified();
+    try { return { ...base, kind: 'SOCIAL_POST', content: validateOrganizationSocialPostContent(r.content) }; } catch { return unverified(); }
+  }
+  if (r.kind === 'CREATIVE_DESIGN') {
+    const c = exact(r.content, ['sourceSchoolId', 'sourceDesignId', 'name', 'sizeCode', 'photoCount'], unverified);
+    if (typeof c.sizeCode !== 'string' || !/^[A-Z0-9_]{1,40}$/.test(c.sizeCode) || !Number.isInteger(c.photoCount) || (c.photoCount as number) < 0) unverified();
+    return { ...base, kind: 'CREATIVE_DESIGN', content: { sourceSchoolId: uuid(c.sourceSchoolId, unverified), sourceDesignId: uuid(c.sourceDesignId, unverified),
+      name: text(c.name, 80), sizeCode: c.sizeCode, photoCount: c.photoCount as number } };
+  }
   return r.kind === 'MEMBERSHIP_PLAN' ? { ...base, kind: 'MEMBERSHIP_PLAN', content: planContent(r.content) } : { ...base, kind: 'PROGRAM', content: content(r.content) };
 }
 export function verifyOrganizationCrm(value: unknown, organizationId: string): OrganizationCrm {
@@ -405,7 +470,7 @@ const RESULTS: readonly OrganizationDeliveryResult[] = ['CREATED', 'LINKED', 'UP
 function locationResult(value: unknown): OrganizationLocationResult {
   if (!value || typeof value !== 'object' || Array.isArray(value)) unverified();
   const r = value as Record<string, unknown>;
-  if (!RESULTS.includes(r.result as OrganizationDeliveryResult) || Object.keys(r).some((k) => !['schoolId', 'result', 'programId', 'membershipPlanId', 'agreementVersionId', 'curriculumId', 'sopId', 'brandingSchoolId', 'messageTemplateId', 'announcementId', 'reason'].includes(k))) unverified();
+  if (!RESULTS.includes(r.result as OrganizationDeliveryResult) || Object.keys(r).some((k) => !['schoolId', 'result', 'programId', 'membershipPlanId', 'agreementVersionId', 'curriculumId', 'sopId', 'brandingSchoolId', 'messageTemplateId', 'announcementId', 'socialPostId', 'creativeDesignId', 'reason'].includes(k))) unverified();
   const out: OrganizationLocationResult = { schoolId: uuid(r.schoolId, unverified), result: r.result as OrganizationDeliveryResult };
   if (r.programId !== undefined) out.programId = uuid(r.programId, unverified);
   if (r.membershipPlanId !== undefined) out.membershipPlanId = uuid(r.membershipPlanId, unverified);
@@ -415,6 +480,8 @@ function locationResult(value: unknown): OrganizationLocationResult {
   if (r.brandingSchoolId !== undefined) out.brandingSchoolId = uuid(r.brandingSchoolId, unverified);
   if (r.messageTemplateId !== undefined) out.messageTemplateId = uuid(r.messageTemplateId, unverified);
   if (r.announcementId !== undefined) out.announcementId = uuid(r.announcementId, unverified);
+  if (r.socialPostId !== undefined) out.socialPostId = uuid(r.socialPostId, unverified);
+  if (r.creativeDesignId !== undefined) out.creativeDesignId = uuid(r.creativeDesignId, unverified);
   if (r.reason !== undefined) out.reason = text(r.reason, 80);
   return out;
 }
@@ -467,8 +534,8 @@ export function verifySchoolOrganizationRankCharts(value: unknown): SchoolOrgani
   }) };
 }
 export function verifySchoolOrganizationMarketing(value: unknown): SchoolOrganizationMarketing {
-  const r = exact(value, ['branding', 'templates', 'announcements'], unverified);
-  if (!Array.isArray(r.templates) || !Array.isArray(r.announcements)) unverified();
+  const r = exact(value, ['branding', 'templates', 'announcements', 'posts', 'designs'], unverified);
+  if (!Array.isArray(r.templates) || !Array.isArray(r.announcements) || !Array.isArray(r.posts) || !Array.isArray(r.designs)) unverified();
   let branding: SchoolOrganizationMarketing['branding'] = null;
   if (r.branding !== null) {
     const b = exact(r.branding, ['itemId', 'mode'], unverified);
@@ -484,7 +551,23 @@ export function verifySchoolOrganizationMarketing(value: unknown): SchoolOrganiz
         localChanged: x.localChanged, newerVersion: x.newerVersion };
     }),
     announcements: r.announcements.map((a: unknown) => { const x = exact(a, ['announcementId', 'itemId'], unverified);
-      return { announcementId: uuid(x.announcementId, unverified), itemId: uuid(x.itemId, unverified) }; }) };
+      return { announcementId: uuid(x.announcementId, unverified), itemId: uuid(x.itemId, unverified) }; }),
+    posts: r.posts.map((a: unknown) => { const x = exact(a, ['postId', 'itemId', 'publish', 'suggestedBoost'], unverified);
+      let boost: OrganizationSuggestedBoost | null = null;
+      if (!ORGANIZATION_SOCIAL_POST_PUBLISH.includes(x.publish as OrganizationSocialPostPublish)) unverified();
+      if (x.suggestedBoost !== null) {
+        const b = exact(x.suggestedBoost, ['budgetCents', 'days'], unverified);
+        if (!Number.isInteger(b.budgetCents) || !Number.isInteger(b.days)) unverified();
+        boost = { budgetCents: b.budgetCents as number, days: b.days as number };
+      }
+      return { postId: uuid(x.postId, unverified), itemId: uuid(x.itemId, unverified), publish: x.publish as OrganizationSocialPostPublish, suggestedBoost: boost }; }),
+    designs: r.designs.map((p: unknown) => {
+      const x = exact(p, ['designId', 'itemId', 'mode', 'deliveredVersion', 'latestVersion', 'localChanged', 'newerVersion'], unverified);
+      if (!ORGANIZATION_CRM_MODES.includes(x.mode as OrganizationCrmMode) || typeof x.localChanged !== 'boolean' || typeof x.newerVersion !== 'boolean') unverified();
+      return { designId: uuid(x.designId, unverified), itemId: uuid(x.itemId, unverified), mode: x.mode as OrganizationCrmMode,
+        deliveredVersion: positive(x.deliveredVersion, unverified), latestVersion: positive(x.latestVersion, unverified),
+        localChanged: x.localChanged, newerVersion: x.newerVersion };
+    }) };
 }
 
 // ---------- 0750 group staff and regions ----------

@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CREATIVE_DESIGN_LIMITS, CREATIVE_DESIGN_SIZE_CODES, blankCreativeDesignDocument, creativeDesignNameOk,
-  type CreativeDesign, type CreativeDesignList, type CreativeDesignSizeCode, type CreativeDesignStatus, type CreativeDesignSummary, type CreativeDesignsQuery,
+  type CreativeDesign, type CreativeDesignList, type SchoolOrganizationDesign, type CreativeDesignSizeCode, type CreativeDesignStatus, type CreativeDesignSummary, type CreativeDesignsQuery,
 } from '@hon/contracts';
 import { useLocale } from '../localization/provider';
 import { useSchoolShell } from '../school-shell/context';
@@ -19,6 +19,7 @@ import { TemplateGallery } from './gallery';
 import { DesignAiBox, type AiChoice } from './ai-draft';
 import { designDraftApi, type DesignDraftApi } from './draft-http';
 import { brandingApi } from '../school-branding/http';
+import { readOrganizationMarketing, schoolOrganizationMarketingApi, type SchoolOrganizationMarketingApi } from '../organization-crm/http';
 import { designText, sizeMeasure, sizeName, type DesignKey } from './copy';
 import { useDesignWords } from './words';
 import s from './design-editor.module.css';
@@ -30,6 +31,8 @@ export type DesignsApi = EditorApi & Readonly<{
   brand?: (scope: DesignsScope, signal: AbortSignal, owned: () => boolean) => Promise<Brand>;
   /** E4a "Describe your design" (schools only): without it the box is not shown. */
   ai?: DesignDraftApi;
+  /** 0753 (schools only): designs this location has from its organization, and Take update. Without it no badges are shown. */
+  organization?: SchoolOrganizationMarketingApi;
 }>;
 export const DESIGNS_API: DesignsApi = {
   list: loadDesigns, get: loadDesign, save: saveDesign, setStatus: setDesignStatus, addPhoto: addDesignPhoto, photo: loadDesignPhoto,
@@ -39,6 +42,7 @@ export const DESIGNS_API: DesignsApi = {
   },
   ai: designDraftApi,
   canva: canvaApi,
+  organization: schoolOrganizationMarketingApi,
 };
 
 type Load = 'LOADING' | 'READY' | 'DENIED' | 'SESSION' | 'UNAVAILABLE';
@@ -95,6 +99,7 @@ export function Designs({ api = DESIGNS_API, fixedScope }: { api?: DesignsApi;
   const [brand, setBrand] = useState<Brand>(NO_BRAND);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<DesignKey | null>(null);
+  const [fromOrganization, setFromOrganization] = useState<ReadonlyMap<string, SchoolOrganizationDesign>>(new Map());
   const generation = useRef(0);
   const brandGeneration = useRef(0);
   // Create and status commands live in one privacy generation: a security event, a school change or unmount retires
@@ -129,6 +134,29 @@ export function Designs({ api = DESIGNS_API, fixedScope }: { api?: DesignsApi;
     api.brand(scope, AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]), owned).then(b => { if (owned()) setBrand(b); }, () => {});
     return () => abort.abort();
   }, [selection?.organizationId, selection?.schoolId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 0753: which designs came from the organization (best effort; a failed read shows no badges and changes nothing).
+  useEffect(() => {
+    setFromOrganization(new Map());
+    if (!scope || !api.organization || fixedScope) return;
+    const current = generation.current, abort = new AbortController();
+    void readOrganizationMarketing(scope, AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]), api.organization).then((m) => {
+      if (current === generation.current && m) setFromOrganization(new Map(m.designs.map((d) => [d.designId.toLowerCase(), d])));
+    });
+    return () => abort.abort();
+  }, [selection?.organizationId, selection?.schoolId, refresh]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const takeUpdate = async (designId: string) => {
+    if (!scope || !api.organization || busy) return;
+    const current = generation.current;
+    setBusy(true); setNotice(null);
+    try {
+      const r = await api.organization.takeDesignUpdate(scope, designId, crypto.randomUUID(), AbortSignal.timeout(30000), () => current === generation.current);
+      if (current !== generation.current) return;
+      setNotice(r.result === 'SKIPPED' ? 'orgTakeFailed' : 'orgTakeDone');
+    } catch { if (current === generation.current) setNotice('orgTakeFailed'); }
+    if (current === generation.current) { setBusy(false); setRefresh(n => n + 1); }
+  };
 
   const openDesign = useCallback((designId: string) => {
     if (!scope) return;
@@ -235,23 +263,30 @@ export function Designs({ api = DESIGNS_API, fixedScope }: { api?: DesignsApi;
           </div>
           {items.length === 0 ? <p className={s.meta}>{t(status === 'ACTIVE' ? 'none' : 'noneArchived')}</p> : (
             <ul className={s.rows}>
-              {items.map(row => (
-                <li key={row.designId}>
+              {items.map(row => { const org = fromOrganization.get(row.designId.toLowerCase()); return (
+                <li key={row.designId} data-organization-mode={org?.mode}>
                   <span className={s.rowMain}>
                     <strong>{row.name}</strong>
                     <span className={s.meta}>{sizeName(language, row.sizeCode)}, {sizeMeasure(row.sizeCode)}. {t('updated', { when: when(row.updatedAt) })}</span>
+                    {org ? <span className={s.meta} data-testid="design-organization">{t('orgBadge')} · {t(org.mode === 'LOCKED' ? 'orgLocked' : 'orgStarting')}
+                      {org.newerVersion ? ` ${t('orgNewer')}` : ''}</span> : null}
                   </span>
+                  {org?.newerVersion && row.status === 'ACTIVE' ? (
+                    <button type="button" className={s.button} disabled={busy} onClick={() => void takeUpdate(row.designId)}>{t('orgTake')}</button>
+                  ) : null}
                   {row.sizeCode === 'CERTIFICATE_LETTER' && !fixedScope && row.status === 'ACTIVE' ? (
                     <a className={s.secondary} href={`/staff/testing/certificates/print?design=${encodeURIComponent(row.designId)}`}>{t('printTestDay')}</a>
                   ) : null}
                   <button type="button" className={s.button} disabled={open.state === 'LOADING'} onClick={() => openDesign(row.designId)}>
                     {open.state === 'LOADING' && open.designId === row.designId ? t('loading') : t('open')}
                   </button>
-                  <button type="button" className={s.secondary} disabled={busy} onClick={() => void changeStatus(row, row.status === 'ACTIVE' ? 'ARCHIVED' : 'ACTIVE')}>
-                    {t(row.status === 'ACTIVE' ? 'archive' : 'restore')}
-                  </button>
+                  {org?.mode === 'LOCKED' ? null : (
+                    <button type="button" className={s.secondary} disabled={busy} onClick={() => void changeStatus(row, row.status === 'ACTIVE' ? 'ARCHIVED' : 'ACTIVE')}>
+                      {t(row.status === 'ACTIVE' ? 'archive' : 'restore')}
+                    </button>
+                  )}
                 </li>
-              ))}
+              ); })}
             </ul>
           )}
         </section>

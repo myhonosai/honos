@@ -4,7 +4,7 @@ import {
   verifyOrganizationLocationResult, verifySchoolOrganizationAgreement, verifySchoolOrganizationMembershipPlans, verifySchoolOrganizationRankCharts,
   type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmCommandResult, type OrganizationLocationResult, type SchoolOrganizationAgreementRead, type SchoolOrganizationMembershipPlans, type SchoolOrganizationRankCharts,
   verifyOrganizationSopProgress, type OrganizationSopProgress,
-  ORGANIZATION_TEMPLATE_TAKE_UPDATE_COMMAND, verifySchoolOrganizationMarketing, type SchoolOrganizationMarketing,
+  ORGANIZATION_TEMPLATE_TAKE_UPDATE_COMMAND, ORGANIZATION_DESIGN_TAKE_UPDATE_COMMAND, verifySchoolOrganizationMarketing, type SchoolOrganizationMarketing,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
@@ -140,7 +140,7 @@ export const organizationSopApi = {
 };
 export type OrganizationSopApi = typeof organizationSopApi;
 
-/** School CRM (0752): the brand kit, templates and announcements this location has from the organization; Take update for a template. */
+/** School CRM (0752/0753): what this location has from the organization (brand kit, templates, announcements, posts, designs); Take update for a template or design. */
 const marketingBase = (scope: OrganizationCrmScope) => `/api/v1/organizations/${id(scope.organizationId)}/schools/${id(scope.schoolId)}/organization-marketing`;
 export const schoolOrganizationMarketingApi = {
   read(scope: OrganizationCrmScope, signal: AbortSignal, owned: Owned): Promise<SchoolOrganizationMarketing> {
@@ -150,9 +150,14 @@ export const schoolOrganizationMarketingApi = {
     return Promise.resolve().then(() => exchange(`${marketingBase(scope)}/templates/${id(templateId)}/take-update`, verifyOrganizationLocationResult, signal, owned,
       { body: {}, key, name: ORGANIZATION_TEMPLATE_TAKE_UPDATE_COMMAND }));
   },
+  /** 0753: replace this location's copy of a group design with the group's newest version. */
+  takeDesignUpdate(scope: OrganizationCrmScope, designId: string, key: string, signal: AbortSignal, owned: Owned): Promise<OrganizationLocationResult> {
+    return Promise.resolve().then(() => exchange(`${marketingBase(scope)}/designs/${id(designId)}/take-update`, verifyOrganizationLocationResult, signal, owned,
+      { body: {}, key, name: ORGANIZATION_DESIGN_TAKE_UPDATE_COMMAND }));
+  },
 };
 export type SchoolOrganizationMarketingApi = typeof schoolOrganizationMarketingApi;
-export const NO_ORGANIZATION_MARKETING: SchoolOrganizationMarketing = Object.freeze({ branding: null, templates: [], announcements: [] });
+export const NO_ORGANIZATION_MARKETING: SchoolOrganizationMarketing = Object.freeze({ branding: null, templates: [], announcements: [], posts: [], designs: [] });
 /** What the organization sends here; null while unknown. Only a refused read (403) means "nothing". */
 export async function readOrganizationMarketing(scope: OrganizationCrmScope, signal: AbortSignal, api: SchoolOrganizationMarketingApi = schoolOrganizationMarketingApi): Promise<SchoolOrganizationMarketing | null> {
   try { return await api.read(scope, signal, () => true); }
