@@ -18,6 +18,10 @@ import {
   verifyConversationReadMark, verifyConversationReplyReceipt, type ConversationDetail, type ConversationList, type ConversationReadMark,
   type ConversationReplyReceipt,
 } from '@hon/contracts/school-conversations';
+import {
+  SCHOOL_SOP_ACKNOWLEDGE_COMMAND, verifySchoolSopAcknowledgement, verifySchoolSopList, verifySchoolSopRead, type SchoolSopAcknowledgement, type SchoolSopList,
+  type SchoolSopRead,
+} from '@hon/contracts/school-sops';
 
 /**
  * HON Staff app API client (S0b). Every call is a native bearer request: no cookies, no Origin. The server decides
@@ -116,6 +120,15 @@ export interface StaffApi {
   agentVoice(school: StaffSchool, agent: AgentSpeechAgent): Promise<StaffRead<AgentVoiceStatus>>;
   /** One clip of the agent reading these words. A fresh key per answer; a lost request is never sent again. */
   agentSpeak(school: StaffSchool, agent: AgentSpeechAgent, text: string, key: string): Promise<AgentSpeech>;
+  /** SOPs (0751): this location's SOP library, each with whether the person has read its current version (school.view). */
+  sops(school: StaffSchool): Promise<StaffRead<SchoolSopList>>;
+  /** One SOP with its full text. */
+  sop(school: StaffSchool, sopId: string): Promise<StaffRead<SchoolSopRead>>;
+  /**
+   * "I have read this" for the version on screen (no key: acknowledging twice is the same acknowledgement). `changed`:
+   * the SOP was updated since it was read (read it again); `no-staff-access`: only the location's staff can sign.
+   */
+  acknowledgeSop(school: StaffSchool, sopId: string, version: number): Promise<StaffCommand<SchoolSopAcknowledgement>>;
 }
 
 export interface StaffApiOptions {
@@ -185,7 +198,7 @@ export function createStaffApi(options: StaffApiOptions): StaffApi {
     try { return { ok: true, data: verify(answer.body) }; } catch { return { ok: false, state: 'unavailable' }; }
   }
 
-  const CHANGED = new Set(['VERSION_CONFLICT', 'VERSION_REQUIRED', 'TIME_CLOCK_STATE_CHANGED', 'CONVERSATION_VERSION_CONFLICT']);
+  const CHANGED = new Set(['VERSION_CONFLICT', 'VERSION_REQUIRED', 'TIME_CLOCK_STATE_CHANGED', 'CONVERSATION_VERSION_CONFLICT', 'SOP_NOT_CURRENT']);
   /** key null: a command the server refuses a key for (it is the same every time it is sent). */
   async function post<T>(path: string, command: string, key: string | null, body: unknown, verify: (body: unknown) => T): Promise<StaffCommand<T>> {
     const answer = await send('POST', path, { headers: { 'X-HON-Human-Command': command, ...(key !== null ? { 'Idempotency-Key': key } : {}) }, body });
@@ -388,6 +401,27 @@ export function createStaffApi(options: StaffApiOptions): StaffApi {
       if (status === 400 || status === 404 || status === 422) return { ok: false, state: 'rejected' };
       if (status < 200 || status > 299) return { ok: false, state: 'unknown' };
       try { return { ok: true, data: verifyConversationReplyReceipt(envelopeData(answer.body), { conversationId: id, body }) }; } catch { return { ok: false, state: 'unknown' }; }
+    },
+
+    sops(school) {
+      return get(`${schoolPath(school)}/sops`, body => verifySchoolSopList(envelopeData(body)));
+    },
+
+    sop(school, sopId) {
+      if (!isUuid(sopId)) return Promise.resolve({ ok: false as const, state: 'unavailable' as const });
+      const id = sopId.toLowerCase();
+      return get(`${schoolPath(school)}/sops/${id}`, body => {
+        const read = verifySchoolSopRead(envelopeData(body));
+        if (read.sop.sopId !== id) throw new Error('other sop');
+        return read;
+      });
+    },
+
+    acknowledgeSop(school, sopId, version) {
+      if (!isUuid(sopId) || !Number.isSafeInteger(version) || version < 1) return Promise.resolve({ ok: false as const, state: 'rejected' as const });
+      const id = sopId.toLowerCase();
+      return post(`${schoolPath(school)}/sops/${id}/acknowledge`, SCHOOL_SOP_ACKNOWLEDGE_COMMAND, null, { version },
+        body => verifySchoolSopAcknowledgement(envelopeData(body), id, version));
     },
 
     punch(school, action, expectedVersion, key) {
