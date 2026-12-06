@@ -6657,3 +6657,23 @@ DO $$ DECLARE r text; f text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_school_organization_marketing(text), hon.take_organization_template_update(text,uuid,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0757 Belt test page: four private forced-RLS tables with no grants; two runtime entry points (the belt test read and the belt
+-- test command); the helpers stay private.
+DO $$ DECLARE r text; f text; t text; BEGIN
+  IF to_regprocedure('hon.read_belt_tests(text,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0757 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['belt_test_details','belt_test_dates','belt_test_entries','belt_test_requests'] LOOP
+    EXECUTE format('ALTER TABLE hon.%I ENABLE ROW LEVEL SECURITY', t); EXECUTE format('ALTER TABLE hon.%I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('REVOKE ALL ON hon.%I FROM PUBLIC', t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON hon.%I FROM %I', t, r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.belt_test_actor(text,text)','hon.belt_test_next_rank(uuid,uuid)','hon.belt_test_summary(uuid)','hon.belt_test_roster(uuid)',
+    'hon.read_belt_tests(text,uuid)','hon.belt_test_fields(jsonb)','hon.manage_belt_test(text,jsonb,uuid,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_belt_tests(text,uuid), hon.manage_belt_test(text,jsonb,uuid,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;

@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "50feec7d5a74f5d5cf1eb8af7dda5cbdc39f12a9fa1c8d55294d55a68ea3c07b",
+  "chainSha256": "f34371b6ccfc56c036989dd776a946edcb8fb2379351047bf7c72260e7d7aa47",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1273,6 +1273,10 @@
     {
       "file": "0752_organization_crm_marketing.sql",
       "sha256": "bbcba98060e8a7d04bba82b70122b63f4f7a7f081d5b4454a2f2b17474eef73b"
+    },
+    {
+      "file": "0757_belt_test_workspace.sql",
+      "sha256": "8391ea7d0b37d264bbb60213144c3ad64fc7e01ff1e84c3e9a017827f011a2e2"
     }
   ]
 }

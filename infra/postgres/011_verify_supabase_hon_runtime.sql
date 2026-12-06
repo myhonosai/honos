@@ -8871,3 +8871,32 @@ DO $$ DECLARE f record; tb text; BEGIN
   END LOOP;
 END $$;
 -- End Organization CRM marketing exact verification.
+-- Belt test workspace exact verification (0757): four private forced-RLS tables nobody but the owner can use, two runtime entry points and
+-- five private helpers pinned by body.
+DO $$ DECLARE f record; tb text; BEGIN
+  FOR f IN SELECT * FROM (VALUES
+    ('hon.belt_test_actor(text,text)','42c3d09869becf76777a629f70c78b0f','v',true,false),
+    ('hon.belt_test_fields(jsonb)','914ea4c8f7b30df4b43cc6ac73400d24','s',false,false),
+    ('hon.belt_test_next_rank(uuid,uuid)','e36e4d1aee3b455888ef5ec29fbd71f3','s',true,false),
+    ('hon.belt_test_roster(uuid)','ebd9da455773b9af4d72f9266ab7e8bd','s',true,false),
+    ('hon.belt_test_summary(uuid)','92359da805264cc0f4959200f1b746fe','s',true,false),
+    ('hon.manage_belt_test(text,jsonb,uuid,uuid,uuid)','864ac012dc893ecc3b3e87c7063e98ba','v',true,true),
+    ('hon.read_belt_tests(text,uuid)','f83d1f0c822fb7186bb6a05fe9320d8a','v',true,true)) x(f,t,c,d,r) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.f::regprocedure AND md5(p.prosrc)=f.t
+        AND p.provolatile=f.c AND p.prosecdef=f.d AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
+      OR has_function_privilege('hon_runtime',f.f::regprocedure,'EXECUTE')<>f.r
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f.f::regprocedure AND a.grantee<>p.proowner
+        AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE')) THEN
+      RAISE EXCEPTION 'Belt test workspace function body/posture drift: %',f.f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('belt_test_actor','belt_test_next_rank','belt_test_summary',
+      'belt_test_roster','read_belt_tests','belt_test_fields','manage_belt_test'))<>7 THEN
+    RAISE EXCEPTION 'Unexpected belt test workspace overload'; END IF;
+  FOREACH tb IN ARRAY ARRAY['belt_test_details','belt_test_dates','belt_test_entries','belt_test_requests'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=('hon.'||tb)::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='hon' AND tablename=tb)
+      OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid=('hon.'||tb)::regclass AND a.grantee<>c.relowner) THEN
+      RAISE EXCEPTION 'Unsafe belt test workspace table: %',tb; END IF;
+  END LOOP;
+END $$;
+-- End belt test workspace exact verification.
