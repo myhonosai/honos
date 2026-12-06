@@ -9,6 +9,7 @@ import { templateWords } from './template-copy';
 import type { DesignKey } from './copy';
 import type { DesignsScope } from './http';
 import s from './design-editor.module.css';
+import { creditsLeft } from '../creative-credits-left';
 
 /**
  * E4a "Describe your design": the person writes what the design is for and Marcus answers with up to three options, each a
@@ -51,6 +52,11 @@ export function newKey(c: Pick<Crypto, 'getRandomValues'> & Partial<Pick<Crypto,
   b[6] = (b[6]! & 0x0f) | 0x40; b[8] = (b[8]! & 0x3f) | 0x80;
   const h = Array.from(b, n => n.toString(16).padStart(2, '0')).join('');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+/** The AI box's price line: credits a design uses, and what the school has left (or that it has no limit). */
+export function creditLine(perDesign: number, left: string | null, t: (key: DesignKey, vars?: Record<string, string>) => string): string {
+  return left === null ? t('aiCostNoLimit', { n: String(perDesign) }) : t('aiCost', { n: String(perDesign), left });
 }
 
 export function DesignAiBox({ api, scope, code, language, brand, value, onPick, t }: Readonly<{
@@ -111,7 +117,7 @@ export function DesignAiBox({ api, scope, code, language, brand, value, onPick, 
       </div>
       {available === false ? <p className={s.meta} role="status">{t('aiOff')}</p> : null}
       {available && price ? <p className={s.meta}>{price.paidWith === 'CREATIVE_CREDITS'
-        ? t('aiCost', { n: String(price.creditsPerDesign), left: String(price.availableCredits) }) : t('aiIncluded')}</p> : null}
+        ? creditLine(price.creditsPerDesign, creditsLeft(price.availableCredits, language), t) : t('aiIncluded')}</p> : null}
       {notice ? <p className={s.notice} data-tone="warn" role="alert">{t(notice)}</p> : null}
       {choices.length ? (
         <div className={s.galleryGrid} role="listbox" aria-label={t('aiOptions')}>

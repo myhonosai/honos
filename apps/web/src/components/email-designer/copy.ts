@@ -13,7 +13,7 @@ export interface EmailDesignerCopy {
   /** "Describe your email" (0731). {n} and {left} are filled in. */
   ai: {
     title: string; intro: string; placeholder: string; ask: string; working: string; options: string; use: string; replaces: string; used: string;
-    suggests: string; pendingPicture: string; pendingVideo: string; cost: string; included: string; off: string; forbidden: string; stopped: string;
+    suggests: string; pendingPicture: string; pendingVideo: string; cost: string; costNoLimit: string; included: string; off: string; forbidden: string; stopped: string;
     invalid: string; rejected: string; failed: string; busy: string; noCredits: string; unknown: string; session: string; blocks: string;
   };
 }
@@ -40,7 +40,7 @@ const en: EmailDesignerCopy = {
     placeholder: 'Invite parents to summer camp, kids 5 to 12, July 7 to 11, sign up by June 20', ask: 'Write with Marcus', working: 'Marcus is writing…',
     options: 'Options from Marcus', use: 'Use this option', replaces: 'Using an option replaces the subject and blocks below.',
     used: 'Option added. Choose the pictures, videos and button links, then save.', suggests: 'Marcus suggests:',
-    pendingPicture: 'Picture goes here', pendingVideo: 'Video goes here', cost: 'Each AI email uses {n} creative credits. You have {left}.',
+    pendingPicture: 'Picture goes here', pendingVideo: 'Video goes here', cost: 'Each AI email uses {n} creative credits. You have {left}.', costNoLimit: 'Each AI email uses {n} creative credits. Your school has no limit.',
     included: 'Included in your plan\'s AI for now.', off: 'AI email writing is not switched on yet. Nothing is sent. Add blocks yourself below.',
     forbidden: 'AI email writing needs blast sending and Marcus on your account, and the Complete plan.',
     stopped: 'AI help is paused or not available for this school right now. Nothing was sent.', invalid: 'Describe the email in up to 600 characters.',
@@ -73,7 +73,7 @@ const ko: EmailDesignerCopy = {
     placeholder: '학부모에게 여름 캠프 안내, 5~12세, 7월 7일~11일, 6월 20일까지 신청', ask: 'Marcus에게 쓰기 요청', working: 'Marcus가 쓰는 중…',
     options: 'Marcus의 제안', use: '이 안 사용', replaces: '안을 사용하면 아래의 제목과 블록이 바뀝니다.',
     used: '안을 넣었습니다. 사진, 동영상, 버튼 링크를 고른 뒤 저장하세요.', suggests: 'Marcus 제안:',
-    pendingPicture: '여기에 사진', pendingVideo: '여기에 동영상', cost: 'AI 이메일 하나에 크리에이티브 크레딧 {n}개를 씁니다. 남은 크레딧: {left}개.',
+    pendingPicture: '여기에 사진', pendingVideo: '여기에 동영상', cost: 'AI 이메일 하나에 크리에이티브 크레딧 {n}개를 씁니다. 남은 크레딧: {left}개.', costNoLimit: 'AI 이메일 하나에 크리에이티브 크레딧 {n}개를 씁니다. 이 학교는 한도가 없습니다.',
     included: '지금은 요금제의 AI에 포함되어 있습니다.', off: 'AI 이메일 쓰기가 아직 켜지지 않았습니다. 아무것도 보내지 않습니다. 아래에서 직접 블록을 추가하세요.',
     forbidden: 'AI 이메일 쓰기에는 단체 발송 권한, 계정의 Marcus, Complete 요금제가 필요합니다.',
     stopped: '지금은 이 학교에서 AI 도움이 일시 중지되었거나 사용할 수 없습니다. 아무것도 보내지 않았습니다.', invalid: '이메일을 600자 이내로 설명해 주세요.',
@@ -106,7 +106,7 @@ const es: EmailDesignerCopy = {
     placeholder: 'Invita a los padres al campamento de verano, niños de 5 a 12, del 7 al 11 de julio, inscripción antes del 20 de junio', ask: 'Escribir con Marcus', working: 'Marcus está escribiendo…',
     options: 'Opciones de Marcus', use: 'Usar esta opción', replaces: 'Usar una opción reemplaza el asunto y los bloques de abajo.',
     used: 'Opción agregada. Elige las fotos, los videos y los enlaces de los botones, y guarda.', suggests: 'Marcus sugiere:',
-    pendingPicture: 'Aquí va una foto', pendingVideo: 'Aquí va un video', cost: 'Cada correo con IA usa {n} créditos creativos. Tienes {left}.',
+    pendingPicture: 'Aquí va una foto', pendingVideo: 'Aquí va un video', cost: 'Cada correo con IA usa {n} créditos creativos. Tienes {left}.', costNoLimit: 'Cada correo con IA usa {n} créditos creativos. Tu escuela no tiene límite.',
     included: 'Por ahora está incluido en la IA de tu plan.', off: 'La escritura de correos con IA aún no está activada. No se envía nada. Agrega bloques tú mismo abajo.',
     forbidden: 'Escribir correos con IA necesita permiso para enviar envíos masivos y a Marcus en tu cuenta, y el plan Complete.',
     stopped: 'La ayuda de IA está en pausa o no está disponible para esta escuela ahora. No se envió nada.', invalid: 'Describe el correo en 600 caracteres como máximo.',

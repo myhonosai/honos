@@ -1,6 +1,6 @@
 const { test } = require('node:test'); const assert = require('node:assert/strict'); const fs = require('node:fs'); const path = require('node:path');
 const { randomBytes } = require('node:crypto');
-const { CanvaVault, HttpCanvaAdapter, CanvaProviderError, canvaAppFromEnvironment, canvaAuthorizeUrl, canvaChallenge, canvaStateHash, CANVA_API } = require('../dist/creative-studio/canva/canva-adapter.js');
+const { CanvaVault, HttpCanvaAdapter, CanvaProviderError, canvaAppFromEnvironment, canvaSetupProblems, canvaAuthorizeUrl, canvaChallenge, canvaStateHash, CANVA_API } = require('../dist/creative-studio/canva/canva-adapter.js');
 const { canvaSendTransport, canvaTitle, CanvaSendGuard } = require('../dist/creative-studio/canva/canva.controller.js');
 const { CanvaService } = require('../dist/creative-studio/canva/canva.service.js');
 const { CANVA_COMMANDS, CANVA_LIMITS, verifyCanvaStatus, verifyCanvaLink, verifyCanvaExport, verifyCanvaConnectStart, validateCanvaFinish, canvaEditUrlOk, canvaDownloadUrlOk } = require('@hon/contracts');
@@ -48,6 +48,28 @@ test('Canva is offered only with the approval switch, a full Canva app, a vault 
     assert.equal(canvaAppFromEnvironment(env(patch)), null, JSON.stringify(Object.keys(patch)));
   }
   assert.equal(new CanvaService({}, null).available(), false);
+});
+
+test('a Canva setting the server cannot use is named in the log (never its value), and URL-safe or unpadded vault keys work', () => {
+  const raw = randomBytes(32);
+  for (const k of [raw.toString('base64url'), raw.toString('base64').replace(/=$/, ''), ` ${raw.toString('base64')} `]) {
+    const app = canvaAppFromEnvironment(env({ HON_CANVA_VAULT_KEY: k }), async () => { throw new Error('no network'); });
+    assert(app, k.length + ' chars');
+  }
+  assert.deepEqual(canvaSetupProblems(env()), []);
+  assert.deepEqual(canvaSetupProblems(env({ HON_CANVA_APPROVED: 'false' })), ['HON_CANVA_APPROVED']);
+  const secretKey = randomBytes(16).toString('base64');
+  assert.deepEqual(canvaSetupProblems(env({ HON_CANVA_VAULT_KEY: secretKey, HON_CANVA_VAULT_KEY_ID: '' })), ['HON_CANVA_VAULT_KEY', 'HON_CANVA_VAULT_KEY_ID']);
+  const lines = [];
+  assert.equal(canvaAppFromEnvironment(env({ HON_CANVA_VAULT_KEY: secretKey, HON_PUBLIC_ORIGIN: undefined }), undefined, l => lines.push(l)), null);
+  assert.deepEqual(lines, ['Canva is off: these settings are missing or not in the expected shape: HON_PUBLIC_ORIGIN, HON_CANVA_VAULT_KEY']);
+  assert(!lines[0].includes(secretKey));
+  const off = [];
+  assert.equal(canvaAppFromEnvironment(env({ HON_CANVA_APPROVED: undefined }), undefined, l => off.push(l)), null);
+  assert.deepEqual(off, []);
+  const on = [];
+  assert(canvaAppFromEnvironment(env(), async () => { throw new Error('no network'); }, l => on.push(l)));
+  assert.deepEqual(on, ['Canva is on.']);
 });
 
 test('the HTTP adapter exchanges and refreshes with Basic auth and reads closed answers', async () => {

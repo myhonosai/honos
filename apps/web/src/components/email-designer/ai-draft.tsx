@@ -4,6 +4,7 @@ import { EMAIL_DRAFT_LIMITS, type EmailDraftOption, type EmailDraftPrice, type E
 import { EmailDraftError, emailDraftLanguage, type EmailDraftApi, type EmailDraftScope } from './draft-http';
 import type { EmailDesignerCopy } from './copy';
 import styles from './email-designer.module.css';
+import { creditsLeft } from '../creative-credits-left';
 
 /**
  * M2 "Describe your email" (0731). The person writes what the email is for and Marcus answers with up to three options, each
@@ -48,6 +49,11 @@ export function newEmailDraftKey(c: Pick<Crypto, 'getRandomValues'> & Partial<Pi
 }
 
 const fill = (text: string, vars: Record<string, string>) => text.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m);
+
+/** The AI box's price line: credits an email uses, and what the school has left (or that it has no limit). */
+export function emailCreditLine(perEmail: number, left: string | null, t: Pick<EmailDesignerCopy['ai'], 'cost' | 'costNoLimit'>): string {
+  return left === null ? fill(t.costNoLimit, { n: String(perEmail) }) : fill(t.cost, { n: String(perEmail), left });
+}
 
 export function EmailAiBox({ api, scope, language, c, locked, onUse }: Readonly<{
   api: EmailDraftApi; scope: EmailDraftScope; language: string; c: EmailDesignerCopy; locked: boolean;
@@ -106,7 +112,7 @@ export function EmailAiBox({ api, scope, language, c, locked, onUse }: Readonly<
     </div>
     {available === false ? <p className={styles.meta} role="status">{t.off}</p> : null}
     {available && price ? <p className={styles.meta} data-email-price={price.paidWith}>{price.paidWith === 'CREATIVE_CREDITS'
-      ? fill(t.cost, { n: String(price.creditsPerDesign), left: String(price.availableCredits) }) : t.included}</p> : null}
+      ? emailCreditLine(price.creditsPerDesign, creditsLeft(price.availableCredits, language), t) : t.included}</p> : null}
     {notice ? <p className={styles.warn} role="alert" data-email-notice={notice}>{t[notice]}</p> : null}
     {view && options.length ? <>
       <span className={styles.meta}>{t.replaces}</span>
