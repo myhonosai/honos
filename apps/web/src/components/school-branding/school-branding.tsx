@@ -8,6 +8,7 @@ import { HON_SCHOOL_CONTEXT_CHANGED_EVENT, HON_SESSION_INVALIDATED_EVENT } from 
 import { BrandingError, brandingApi, keepForRetry, type BrandingApi, type BrandingScope } from './http';
 import { draftFrom, draftProblems, sameDraft, saveInput, type BrandingDraft, type BrandingField } from './draft';
 import { SchoolBrandingView, type BrandingOutcome, type BrandingReadState } from './view';
+import { readOrganizationMarketing, schoolOrganizationMarketingApi, type SchoolOrganizationMarketingApi } from '../organization-crm/http';
 
 /** A save whose outcome is not known: the exact request and key, in memory only, so Try again replays it (the server returns the first receipt). */
 type Pending = Readonly<{ key: string; scope: BrandingScope; input: SaveSchoolBrandingInput }>;
@@ -18,7 +19,7 @@ type Lock = 'NONE' | 'SENDING' | 'KEPT';
  * and checkout pages show. Unsaved edits stay in memory only; blur or a hidden tab hides the page but keeps them, while a
  * school change or a session end drops them. Every save answer is followed by a fresh read.
  */
-export function SchoolBrandingSettings({ api = brandingApi }: { api?: BrandingApi }): React.ReactElement {
+export function SchoolBrandingSettings({ api = brandingApi, organizationApi = schoolOrganizationMarketingApi }: { api?: BrandingApi; organizationApi?: SchoolOrganizationMarketingApi }): React.ReactElement {
   const { preferences } = useLocale();
   const shell = useSchoolShell();
   const selection = shell.phase === 'READY' ? shell.selection : null;
@@ -29,6 +30,7 @@ export function SchoolBrandingSettings({ api = brandingApi }: { api?: BrandingAp
   const [outcome, setOutcome] = useState<BrandingOutcome>(null);
   const [lock, setLock] = useState<Lock>('NONE');
   const [refresh, setRefresh] = useState(0);
+  const [organizationLocked, setOrganizationLocked] = useState(false);
   const gen = useRef(0), privacy = useRef(0), mounted = useRef(false), lastSchool = useRef<string | null>(null);
   const pending = useRef<Pending | null>(null), sending = useRef(false), dirtyRef = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; privacy.current++; gen.current++; pending.current = null; }; }, []);
@@ -56,8 +58,10 @@ export function SchoolBrandingSettings({ api = brandingApi }: { api?: BrandingAp
     api.read({ organizationId: orgId, schoolId }, signal, owned).then(
       (branding) => { if (!owned()) return; setRead({ state: 'READY', read: branding }); setDraft((d) => dirtyRef.current && d ? d : draftFrom(branding)); },
       (error) => { if (owned() && !abort.signal.aborted) setRead({ state: error instanceof BrandingError && error.kind === 'DENIED' ? 'DENIED' : 'UNAVAILABLE' }); });
+    // 0752: while the organization's brand kit reaches this location, only the contact line is the location's (the server refuses the rest anyway).
+    void readOrganizationMarketing({ organizationId: orgId, schoolId }, signal, organizationApi).then((m) => { if (owned()) setOrganizationLocked(!!m?.branding); });
     return () => { abort.abort(); };
-  }, [api, orgId, schoolId, refresh]);
+  }, [api, organizationApi, orgId, schoolId, refresh]);
 
   const send = useCallback(async () => {
     const request = pending.current;
@@ -103,7 +107,7 @@ export function SchoolBrandingSettings({ api = brandingApi }: { api?: BrandingAp
   // Keyed by the shell phase: a concealed node is replaced, never un-hidden in place.
   return <div key={shell.phase} data-shell-private="">
     <SchoolBrandingView language={preferences.language} waiting={shell.phase === 'IDLE' || shell.phase === 'LOADING'} concealed={shell.phase === 'CONCEALED'}
-      hasSchool={!!schoolId} schoolName={shell.phase === 'READY' ? shell.schoolName : null} read={read} draft={draft} dirty={dirty} problems={problems}
+      organizationLocked={organizationLocked} hasSchool={!!schoolId} schoolName={shell.phase === 'READY' ? shell.schoolName : null} read={read} draft={draft} dirty={dirty} problems={problems}
       outcome={outcome} locked={lock !== 'NONE'} canRetry={lock === 'KEPT'}
       onEdit={onEdit} onSave={onSave} onDiscard={onDiscard} onRefresh={onRefresh} onTryAgain={onTryAgain}/>
   </div>;

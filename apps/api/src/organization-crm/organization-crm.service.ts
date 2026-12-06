@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import {
   verifyOrganizationCrm, verifyOrganizationCrmCommandResult, verifyOrganizationSopProgress, verifySchoolSopAcknowledgement, verifySchoolSopCommandResult, verifySchoolSopList, verifySchoolSopRead,
-  type OrganizationSopProgress, type SchoolSopAcknowledgement, type SchoolSopCommand, type SchoolSopCommandResult, type SchoolSopList, type SchoolSopRead, verifyOrganizationCrmStaff, verifyOrganizationCrmStaffResult, verifyOrganizationLocationResult, verifySchoolOrganizationAgreement, verifySchoolOrganizationMembershipPlans, verifySchoolOrganizationPrograms, verifySchoolOrganizationRankCharts,
+  type OrganizationSopProgress, type SchoolSopAcknowledgement, type SchoolSopCommand, type SchoolSopCommandResult, type SchoolSopList, type SchoolSopRead, verifyOrganizationCrmStaff, verifyOrganizationCrmStaffResult, verifyOrganizationLocationResult, verifySchoolOrganizationAgreement, verifySchoolOrganizationMembershipPlans, verifySchoolOrganizationPrograms, verifySchoolOrganizationRankCharts, verifySchoolOrganizationMarketing, type SchoolOrganizationMarketing,
   type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmStaff, type OrganizationCrmStaffCommand, type OrganizationCrmStaffResult, type OrganizationCrmCommandResult, type OrganizationLocationResult, type SchoolOrganizationAgreementRead, type SchoolOrganizationMembershipPlans,
   type SchoolOrganizationPrograms, type SchoolOrganizationRankCharts,
 } from '@hon/contracts';
@@ -42,6 +42,8 @@ const CODES: Record<string, (code: string) => HttpException> = {
   SOP_KEY_REUSED: () => new ConflictException({ code: 'IDEMPOTENCY_KEY_REUSED' }),
   SOP_LIMIT: code => new ConflictException({ code }),
   SOP_NOT_CURRENT: code => new ConflictException({ code }),
+  ORGANIZATION_CRM_TEMPLATE_NAME_EXISTS: code => new ConflictException({ code }),
+  MESSAGE_TEMPLATE_FORBIDDEN: () => new ForbiddenException({ code: 'ORGANIZATION_CRM_FORBIDDEN' }),
 };
 
 /** Map a database refusal to an HTTP answer without leaking anything else. */
@@ -128,6 +130,18 @@ export class OrganizationCrmService {
     return this.run(context, false, async client => verifyOrganizationLocationResult(
       (await client.query<{ data: unknown }>('SELECT hon.take_organization_rank_chart_update($1,$2,$3,$4) AS data',
         [context.externalSubject, curriculumId, context.requestId, context.correlationId])).rows[0]?.data));
+  }
+
+  /** 0752: the brand kit, templates and announcements this location has from the organization. */
+  schoolMarketing(context: OrganizationCrmContext): Promise<SchoolOrganizationMarketing> {
+    return this.run(context, true, async client => verifySchoolOrganizationMarketing(
+      (await client.query<{ data: unknown }>('SELECT hon.read_school_organization_marketing($1) AS data', [context.externalSubject])).rows[0]?.data));
+  }
+
+  takeTemplateUpdate(context: OrganizationCrmContext, templateId: string): Promise<OrganizationLocationResult> {
+    return this.run(context, false, async client => verifyOrganizationLocationResult(
+      (await client.query<{ data: unknown }>('SELECT hon.take_organization_template_update($1,$2,$3,$4) AS data',
+        [context.externalSubject, templateId, context.requestId, context.correlationId])).rows[0]?.data));
   }
 
   staff(context: OrganizationCrmContext): Promise<OrganizationCrmStaff> {

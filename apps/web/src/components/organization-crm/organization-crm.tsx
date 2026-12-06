@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   OrganizationCrm, OrganizationCrmAgreementItem, OrganizationCrmCommand, OrganizationCrmCommandResult, OrganizationCrmItem, OrganizationCrmMode, OrganizationCrmPlanItem, OrganizationCrmRankChartItem, OrganizationCrmSopItem,
+  OrganizationCrmBrandKitItem, OrganizationCrmTemplateItem,
   OrganizationCrmProgramItem, OrganizationProgramContent,
 } from '@hon/contracts';
 import { useLocale } from '../localization/provider';
@@ -15,6 +16,7 @@ import { AgreementEditorPanel, AgreementSummary } from './agreement';
 import { RankChartEditorPanel, RankChartSummary } from './rank-chart';
 import { OrganizationStaffSection } from './staff';
 import { OrganizationSopProgressSection, SopEditorPanel, SopSummary } from './sop';
+import { AnnouncementEditorPanel, AnnouncementSummary, BrandKitEditorPanel, BrandKitSummary, TemplateEditorPanel, TemplateSummary } from './marketing';
 import styles from '../school-calendar/school-calendar.module.css';
 
 /**
@@ -68,6 +70,9 @@ export type OrganizationCrmViewProps = Readonly<{
   initialAgreementEdit?: { item: OrganizationCrmAgreementItem | null } | null;
   initialRankChartEdit?: { item: OrganizationCrmRankChartItem | null } | null;
   initialSopEdit?: { item: OrganizationCrmSopItem | null } | null;
+  initialBrandEdit?: { item: OrganizationCrmBrandKitItem | null } | null;
+  initialTemplateEdit?: { item: OrganizationCrmTemplateItem | null } | null;
+  initialAnnouncementEdit?: boolean;
   staffSlot?: React.ReactNode; sopProgressSlot?: React.ReactNode;
 }>;
 
@@ -81,6 +86,9 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
   const [agreementEdit, setAgreementEdit] = useState<{ item: OrganizationCrmAgreementItem | null } | null>(p.initialAgreementEdit ?? null);
   const [chartEdit, setChartEdit] = useState<{ item: OrganizationCrmRankChartItem | null } | null>(p.initialRankChartEdit ?? null);
   const [sopEdit, setSopEdit] = useState<{ item: OrganizationCrmSopItem | null } | null>(p.initialSopEdit ?? null);
+  const [brandEdit, setBrandEdit] = useState<{ item: OrganizationCrmBrandKitItem | null } | null>(p.initialBrandEdit ?? null);
+  const [templateEdit, setTemplateEdit] = useState<{ item: OrganizationCrmTemplateItem | null } | null>(p.initialTemplateEdit ?? null);
+  const [announcementEdit, setAnnouncementEdit] = useState(p.initialAnnouncementEdit ?? false);
   const header = <><h1 className={styles.title ?? undefined}>{t('title')}</h1></>;
   if (read.state !== 'READY') {
     const key: OrganizationCrmKey = read.state === 'LOADING' ? 'loading' : read.state === 'DENIED' ? 'denied' : read.state === 'NO_SCHOOL' ? 'noSchool' : 'unavailable';
@@ -129,10 +137,11 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
   </form>;
   const ages = (c: OrganizationProgramContent) => [c.minimumAgeMonths, c.maximumAgeMonths].some((m) => m !== null)
     ? `${years(c.minimumAgeMonths) || '0'}–${years(c.maximumAgeMonths) || '∞'}` : '';
-  const editing = form !== null || planEdit !== null || agreementEdit !== null || chartEdit !== null || sopEdit !== null;
+  const editing = form !== null || planEdit !== null || agreementEdit !== null || chartEdit !== null || sopEdit !== null || brandEdit !== null || templateEdit !== null || announcementEdit;
   const row = (item: OrganizationCrmItem) => {
     const testid = item.kind === 'PROGRAM' ? 'organization-program' : item.kind === 'MEMBERSHIP_PLAN' ? 'organization-plan'
-      : item.kind === 'RANK_CHART' ? 'organization-rank-chart' : item.kind === 'SOP' ? 'organization-sop' : 'organization-agreement';
+      : item.kind === 'RANK_CHART' ? 'organization-rank-chart' : item.kind === 'SOP' ? 'organization-sop' : item.kind === 'BRAND_KIT' ? 'organization-brand-kit'
+      : item.kind === 'MESSAGE_TEMPLATE' ? 'organization-template' : item.kind === 'ANNOUNCEMENT' ? 'organization-announcement' : 'organization-agreement';
     if (item.kind === 'PROGRAM' && form?.itemId === item.itemId) return <li key={item.itemId} className={styles.settingsRow} data-testid={testid}>{programForm(form)}</li>;
     if (item.kind === 'MEMBERSHIP_PLAN' && planEdit?.item?.itemId === item.itemId) return <li key={item.itemId} className={styles.settingsRow} data-testid={testid}>
       <PlanEditorPanel t={t} crm={crm} item={item} busy={p.busy} onCommand={p.onCommand} onDone={() => setPlanEdit(null)}/></li>;
@@ -142,6 +151,10 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
       <RankChartEditorPanel t={t} crm={crm} item={item} busy={p.busy} onCommand={p.onCommand} onDone={() => setChartEdit(null)}/></li>;
     if (item.kind === 'SOP' && sopEdit?.item?.itemId === item.itemId) return <li key={item.itemId} className={styles.settingsRow} data-testid={testid}>
       <SopEditorPanel t={t} crm={crm} item={item} busy={p.busy} onCommand={p.onCommand} onDone={() => setSopEdit(null)}/></li>;
+    if (item.kind === 'BRAND_KIT' && brandEdit?.item?.itemId === item.itemId) return <li key={item.itemId} className={styles.settingsRow} data-testid={testid}>
+      <BrandKitEditorPanel t={t} crm={crm} item={item} busy={p.busy} onCommand={p.onCommand} onDone={() => setBrandEdit(null)}/></li>;
+    if (item.kind === 'MESSAGE_TEMPLATE' && templateEdit?.item?.itemId === item.itemId) return <li key={item.itemId} className={styles.settingsRow} data-testid={testid}>
+      <TemplateEditorPanel t={t} crm={crm} item={item} busy={p.busy} onCommand={p.onCommand} onDone={() => setTemplateEdit(null)}/></li>;
     const delivered = new Map(item.deliveries.map((d) => [d.schoolId, d]));
     const notSent = crm.locations.filter((l) => !delivered.has(l.schoolId));
     const live = item.status === 'ACTIVE';
@@ -154,6 +167,9 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
         {item.kind === 'MEMBERSHIP_AGREEMENT' ? <AgreementSummary item={item}/> : null}
         {item.kind === 'RANK_CHART' ? <RankChartSummary item={item}/> : null}
         {item.kind === 'SOP' ? <SopSummary item={item}/> : null}
+        {item.kind === 'BRAND_KIT' ? <BrandKitSummary t={t} item={item}/> : null}
+        {item.kind === 'MESSAGE_TEMPLATE' ? <TemplateSummary t={t} item={item}/> : null}
+        {item.kind === 'ANNOUNCEMENT' ? <AnnouncementSummary t={t} item={item}/> : null}
         <ul className={styles.meta} data-testid="organization-program-locations">
           {crm.locations.map((l) => { const d = delivered.get(l.schoolId);
             return <li key={l.schoolId} data-state={d?.state ?? 'NOT_SENT'}>{l.name}: {d ? t(`state${d.state}` as OrganizationCrmKey) : t('notSent')}</li>; })}
@@ -169,9 +185,10 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
         </form> : null}
       </div>
       {live ? <div className={styles.actions}>
-        <button type="button" className={styles.secondary} disabled={p.busy || editing}
-          onClick={() => { if (item.kind === 'PROGRAM') { setForm(editProgramForm(item)); setInvalid(false); } else if (item.kind === 'MEMBERSHIP_PLAN') setPlanEdit({ item }); else if (item.kind === 'RANK_CHART') setChartEdit({ item }); else if (item.kind === 'SOP') setSopEdit({ item }); else setAgreementEdit({ item }); }}
-          aria-label={`${t('edit')}: ${item.name}`}>{t('edit')}</button>
+        {item.kind === 'ANNOUNCEMENT' ? null : <button type="button" className={styles.secondary} disabled={p.busy || editing}
+          onClick={() => { if (item.kind === 'PROGRAM') { setForm(editProgramForm(item)); setInvalid(false); } else if (item.kind === 'MEMBERSHIP_PLAN') setPlanEdit({ item }); else if (item.kind === 'RANK_CHART') setChartEdit({ item }); else if (item.kind === 'SOP') setSopEdit({ item });
+            else if (item.kind === 'BRAND_KIT') setBrandEdit({ item }); else if (item.kind === 'MESSAGE_TEMPLATE') setTemplateEdit({ item }); else setAgreementEdit({ item }); }}
+          aria-label={`${t('edit')}: ${item.name}`}>{t('edit')}</button>}
         {notSent.length ? <button type="button" className={styles.secondary} disabled={p.busy} onClick={() => setSending({ item, schoolIds: notSent.map((l) => l.schoolId) })}
           aria-label={`${t('sendMore')}: ${item.name}`}>{t('sendMore')}</button> : null}
         <button type="button" className={styles.secondary} disabled={p.busy} onClick={() => setStopping(item)} aria-label={`${t('stop')}: ${item.name}`}>{t('stop')}</button>
@@ -182,6 +199,8 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
   const agreementItems = crm.items.filter((i) => i.kind === 'MEMBERSHIP_AGREEMENT');
   const liveAgreement = agreementItems.some((i) => i.status === 'ACTIVE');
   const chartItems = crm.items.filter((i) => i.kind === 'RANK_CHART'), sopItems = crm.items.filter((i) => i.kind === 'SOP');
+  const brandItems = crm.items.filter((i) => i.kind === 'BRAND_KIT'), liveBrand = brandItems.some((i) => i.status === 'ACTIVE');
+  const templateItems = crm.items.filter((i) => i.kind === 'MESSAGE_TEMPLATE'), announcementItems = crm.items.filter((i) => i.kind === 'ANNOUNCEMENT');
   return <section data-testid="organization-crm">
     {header}
     <p className={styles.intro}>{t('intro', { org: crm.organizationName })}</p>
@@ -237,6 +256,28 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
         : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => setSopEdit({ item: null })}>{t('addSop')}</button></div>}
     </div>
     {p.sopProgressSlot ?? null}
+    <div className={styles.settingsSection} data-testid="organization-brand-kits">
+      <h2>{t('brandKit')}</h2>
+      <p className={styles.intro}>{t('brandKitIntro')}</p>
+      {brandItems.length ? <ul className={styles.settingsList}>{brandItems.map(row)}</ul> : <p className={styles.notice}>{t('brandKitNone')}</p>}
+      {brandEdit && !brandEdit.item ? <BrandKitEditorPanel t={t} crm={crm} item={null} busy={p.busy} onCommand={p.onCommand} onDone={() => setBrandEdit(null)}/>
+        : liveBrand ? null
+        : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => setBrandEdit({ item: null })}>{t('addBrandKit')}</button></div>}
+    </div>
+    <div className={styles.settingsSection} data-testid="organization-templates">
+      <h2>{t('templates')}</h2>
+      <p className={styles.intro}>{t('templatesIntro')}</p>
+      {templateItems.length ? <ul className={styles.settingsList}>{templateItems.map(row)}</ul> : <p className={styles.notice}>{t('templatesNone')}</p>}
+      {templateEdit && !templateEdit.item ? <TemplateEditorPanel t={t} crm={crm} item={null} busy={p.busy} onCommand={p.onCommand} onDone={() => setTemplateEdit(null)}/>
+        : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => setTemplateEdit({ item: null })}>{t('addTemplate')}</button></div>}
+    </div>
+    <div className={styles.settingsSection} data-testid="organization-announcements">
+      <h2>{t('announcements')}</h2>
+      <p className={styles.intro}>{t('announcementsIntro')}</p>
+      {announcementItems.length ? <ul className={styles.settingsList}>{announcementItems.map(row)}</ul> : <p className={styles.notice}>{t('announcementsNone')}</p>}
+      {announcementEdit ? <AnnouncementEditorPanel t={t} crm={crm} busy={p.busy} onCommand={p.onCommand} onDone={() => setAnnouncementEdit(false)}/>
+        : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => setAnnouncementEdit(true)}>{t('addAnnouncement')}</button></div>}
+    </div>
   </section>;
 }
 

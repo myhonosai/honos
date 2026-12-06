@@ -17,6 +17,15 @@ import { MessageTemplates, refusalText, saveInput } from '../src/components/text
 import { TemplatePicker } from '../src/components/texts/texts-send';
 import { MessagesAccessError, MessagesRefusal, MessagesUnknown, loadHistory, loadTemplates, saveTemplate, setTemplateStatus } from '../src/components/texts/messages-http';
 import { SCHOOL_SHELL_NAV } from '../src/components/school-shell/catalog';
+import type { SchoolOrganizationMarketing } from '@hon/contracts';
+import type { SchoolOrganizationMarketingApi } from '../src/components/organization-crm/http';
+
+/** 0752: these tests are about the location's own templates; the organization read is stubbed so it never uses fetch. */
+const organizationStub = (marketing: SchoolOrganizationMarketing, taken: unknown[] = []): SchoolOrganizationMarketingApi => ({
+  read: async () => marketing,
+  takeUpdate: async (...args: unknown[]) => { taken.push(args); return undefined as never; },
+} as unknown as SchoolOrganizationMarketingApi);
+const noOrganization = organizationStub({ branding: null, templates: [], announcements: [] });
 
 const id = (n: string) => `${n.repeat(8)}-${n.repeat(4)}-4${n.repeat(3)}-8${n.repeat(3)}-${n.repeat(12)}`;
 const scope = { organizationId: id('1'), schoolId: id('2') };
@@ -182,7 +191,7 @@ describe('Templates tab', () => {
       .mockResolvedValueOnce(ok({ templates: [template('a')] }))
       .mockRejectedValueOnce(new TypeError('offline'))
       .mockResolvedValueOnce(ok(template('b', { name: 'Class cancelled', body: 'No class tonight' }), true));
-    view = () => MessageTemplates({ scope, channel: 'SMS', when, useHref: t => `/staff/texts/send?template=${t}` }) as Element;
+    view = () => MessageTemplates({ organizationApi: noOrganization, scope, channel: 'SMS', when, useHref: t => `/staff/texts/send?template=${t}` }) as Element;
     render(); await settle();
     let tree = all();
     expect(tree.find(e => e.type === 'a' && text(e.props.children) === 'Use in Send')!.props.href).toBe(`/staff/texts/send?template=${id('a')}`);
@@ -207,7 +216,7 @@ describe('Templates tab', () => {
       .mockResolvedValueOnce(ok({ templates: [template('a', { version: 4 })] }))
       .mockResolvedValueOnce(problem(409, 'MESSAGE_TEMPLATE_NAME_TAKEN'))
       .mockResolvedValueOnce(ok(template('a', { version: 5, status: 'ARCHIVED' })));
-    view = () => MessageTemplates({ scope, channel: 'SMS', when, useHref: t => t }) as Element;
+    view = () => MessageTemplates({ organizationApi: noOrganization, scope, channel: 'SMS', when, useHref: t => t }) as Element;
     render(); await settle();
     button('Edit')!.props.onClick();
     all().find(e => e.props['data-template-editor'] === '')!.props.onSubmit({ preventDefault() {} }); await settle();
@@ -217,6 +226,30 @@ describe('Templates tab', () => {
     button('Archive')!.props.onClick(); await settle();
     expect(JSON.parse(String(fetched(fetcher)[2]!.init.body))).toEqual({ expectedVersion: 4, status: 'ARCHIVED' });
     expect(text(all())).toContain('Archived “Template a”');
+  });
+  it('0752: marks organization templates; Locked hides Edit and Archive, Starting point offers Take update', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(ok({ templates: [template('a'), template('b'), template('c')] }));
+    const item = '11111111-2222-4333-8444-555555555555', taken: unknown[] = [];
+    const org = organizationStub({ branding: null, announcements: [], templates: [
+      { templateId: id('a'), itemId: item, mode: 'LOCKED', deliveredVersion: 1, latestVersion: 1, localChanged: false, newerVersion: false },
+      { templateId: id('b').toUpperCase(), itemId: item, mode: 'STARTING_POINT', deliveredVersion: 1, latestVersion: 2, localChanged: true, newerVersion: true },
+    ] }, taken);
+    view = () => MessageTemplates({ organizationApi: org, scope, channel: 'SMS', when, useHref: t => t }) as Element;
+    render(); await settle();
+    const tree = all();
+    const badges = tree.filter(e => e.props['data-template-organization']);
+    expect(badges.map(e => e.props['data-template-organization'])).toEqual(['LOCKED', 'STARTING_POINT']);
+    expect(text(badges[0]!)).toContain('From your organization (locked)');
+    expect(text(badges[1]!)).toContain('Changed here');
+    expect(text(badges[1]!)).toContain('A newer version is waiting');
+    // Locked template a has no Edit/Archive; b and c keep theirs.
+    expect(tree.filter(e => e.type === 'button' && text(e.props.children).trim() === 'Edit')).toHaveLength(2);
+    expect(tree.filter(e => e.type === 'button' && text(e.props.children).trim() === 'Archive')).toHaveLength(2);
+    const take = tree.filter(e => e.type === 'button' && e.props.name === 'takeOrganizationUpdate');
+    expect(take).toHaveLength(1);
+    take[0]!.props.onClick(); await settle();
+    expect(taken).toHaveLength(1);
+    expect((taken[0] as unknown[])[1]).toBe(id('b'));
   });
   it('lets Send start from a template: the picker fills only the message box', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(ok({ templates: [template('a'), template('b')] }));
@@ -281,7 +314,7 @@ describe('Email page (TE4)', () => {
   it('saves an email template with its subject, and Use in Send opens Email > Send', async () => {
     const saved = template('b', { channel: 'EMAIL', name: 'Welcome', subject: 'Welcome, {{first_name}}', body: 'Glad you joined.' });
     const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(ok({ templates: [template('a', { channel: 'EMAIL', subject: 'Belt test' })] })).mockResolvedValueOnce(ok(saved));
-    view = () => MessageTemplates({ scope, channel: 'EMAIL', when, useHref: t => `/staff/email?template=${t}` }) as Element;
+    view = () => MessageTemplates({ organizationApi: noOrganization, scope, channel: 'EMAIL', when, useHref: t => `/staff/email?template=${t}` }) as Element;
     render(); await settle();
     expect(fetched(fetcher)[0]!.path).toBe(`${base}/templates?channel=EMAIL&status=ACTIVE`);
     expect(all().find(e => e.type === 'a' && text(e.props.children) === 'Use in Send')!.props.href).toBe(`/staff/email?template=${id('a')}`);

@@ -8,7 +8,9 @@ export type BrandingReadState = { state: 'LOADING' | 'DENIED' | 'UNAVAILABLE' } 
 export type BrandingOutcome = null | Readonly<{ kind: 'SENDING' | 'DONE' | BrandingErrorKind }>;
 export type SchoolBrandingViewProps = Readonly<{
   language: string; waiting: boolean; concealed: boolean; hasSchool: boolean; schoolName: string | null;
-  read: BrandingReadState; draft: BrandingDraft | null; dirty: boolean; problems: readonly string[]; outcome: BrandingOutcome; locked: boolean; canRetry: boolean;
+  read: BrandingReadState; draft: BrandingDraft | null;
+  /** 0752: the organization sends this location's logo, cover and colour (locked); only the contact line is the location's. */
+  organizationLocked?: boolean; dirty: boolean; problems: readonly string[]; outcome: BrandingOutcome; locked: boolean; canRetry: boolean;
   onEdit?: ((field: BrandingField, value: string) => void) | undefined; onSave?: (() => void) | undefined; onDiscard?: (() => void) | undefined;
   onRefresh?: (() => void) | undefined; onTryAgain?: (() => void) | undefined;
 }>;
@@ -48,20 +50,23 @@ export function BrandingPreview({ draft, schoolName }: { draft: BrandingDraft; s
 }
 
 function Editor({ p, read, draft }: { p: SchoolBrandingViewProps; read: SchoolBranding; draft: BrandingDraft }) {
+  const fromOrganization = !!p.organizationLocked;
   const field = (name: BrandingField, label: string, hint: string, extra: React.InputHTMLAttributes<HTMLInputElement> = {}) =>
     <label className={styles.field}>{label}<span className={styles.meta}>{hint}</span>
-      <input type="text" value={draft[name]} disabled={p.locked} spellCheck={false} {...extra} onChange={(e) => p.onEdit?.(name, e.currentTarget.value)}/></label>;
+      <input type="text" value={draft[name]} disabled={p.locked || (fromOrganization && name !== 'contactLine')} spellCheck={false} {...extra} onChange={(e) => p.onEdit?.(name, e.currentTarget.value)}/></label>;
   const color = brandingFrom(draft).accentColor;
   return <article className={styles.form} aria-label="School branding">
     <div className={styles.row}><p className={styles.meta}>{read.version === 0 ? 'Not set yet. Families see HON\'s plain style until you save.'
       : `Version ${read.version}${read.updatedAt ? `, saved ${instant(p.language, read.updatedAt)}` : ''}.`}</p>
       <button type="button" className={styles.secondary} disabled={p.locked || p.dirty} onClick={p.onRefresh}>Refresh</button></div>
+    {fromOrganization ? <p className={styles.notice} role="note" data-testid="branding-organization">From your organization (locked). Your organization sets the logo, cover photo
+      and accent color for every location. You can still change this location&apos;s contact line.</p> : null}
     {field('logoUrl', 'Logo link', 'The https:// address of your logo image, for example from your website. Leave empty for none.', { inputMode: 'url', maxLength: SCHOOL_BRANDING_LIMITS.imageUrl, placeholder: 'https://' })}
     {field('coverUrl', 'Cover photo link', 'A wide photo shown across the top of the page. Leave empty for a plain color band.', { inputMode: 'url', maxLength: SCHOOL_BRANDING_LIMITS.imageUrl, placeholder: 'https://' })}
     <div className={styles.row} style={{ alignItems: 'end' }}>
       {field('accentColor', 'Accent color', 'Used for buttons and the color band. Example: #c81e1e.', { maxLength: 7, placeholder: '#c81e1e' })}
       <label className={styles.field}>Pick a color
-        <input type="color" value={color !== null && schoolBrandingColorOk(color) ? color : DEFAULT_ACCENT} disabled={p.locked} onChange={(e) => p.onEdit?.('accentColor', e.currentTarget.value.toLowerCase())}/></label>
+        <input type="color" value={color !== null && schoolBrandingColorOk(color) ? color : DEFAULT_ACCENT} disabled={p.locked || fromOrganization} onChange={(e) => p.onEdit?.('accentColor', e.currentTarget.value.toLowerCase())}/></label>
     </div>
     {field('contactLine', 'Contact line', 'One line under your name, such as your phone number and address.', { maxLength: SCHOOL_BRANDING_LIMITS.contactLine })}
     <BrandingPreview draft={draft} schoolName={p.schoolName}/>
