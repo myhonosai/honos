@@ -64,9 +64,16 @@ test('orders the AI team with HON first and Kai last', () => {
 });
 
 test('marks features that are not built as coming soon', () => {
-  for (const soon of [/Autopay[^<]*<em>soon/, /AI images and video<em>soon/, /lead ads[^<]*<em>soon/i, /Earn rewards for every school you refer[^<]*<em>soon/, /Event and sale-day slot booking<em>soon/]) {
+  for (const soon of [/Autopay[^<]*<em>soon/, /lead ads[^<]*<em>soon/i, /Earn rewards for every school you refer[^<]*<em>soon/]) {
     assert.match(html, soon);
   }
+});
+
+test('shows built features without a soon tag', () => {
+  // Event slot booking (0261) and Creative Studio AI images and video are built and on.
+  assert.match(html, /<li>Event and sale-day slot booking<\/li>/);
+  assert.match(html, /<li>AI images and video<\/li>/);
+  assert.doesNotMatch(html, /(Event and sale-day slot booking|AI images and video)<em>soon/);
 });
 
 test('collects no data: no forms and no email boxes', () => {
