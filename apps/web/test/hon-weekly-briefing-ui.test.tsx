@@ -1,10 +1,11 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import type { SchoolBriefingHistory } from '@hon/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  HON_CONVERSATION_COMMAND, HON_SCHOOL_BRIEFING_API, HonConversationError, prepareBriefingSettings, prepareMyBriefing,
+  HON_CONVERSATION_COMMAND, HON_SCHOOL_BRIEFING_API, HonConversationError, prepareBriefingSettings, prepareMyBriefing, prepareMyDailyBriefing,
 } from '../src/components/hon-command/hon-conversation-http';
-import { HonWeeklyBriefingView, type HonWeeklyBriefingViewProps } from '../src/components/hon-command/hon-weekly-briefing';
+import { HonWeeklyBriefingView, briefingWeekLabel, type HonWeeklyBriefingViewProps } from '../src/components/hon-command/hon-weekly-briefing';
 
 // 0257 weekly briefing, part 1: the owner's switch and hour, "Email me" for oneself, and a preview. Nothing is sent.
 
@@ -51,11 +52,12 @@ describe('Weekly briefing transport (0257)', () => {
 });
 
 describe('Weekly briefing view (0257)', () => {
-  it('gives the owner the switch and the six hours, says honestly that nothing is sent yet', () => {
+  it('gives the owner the switch and the six hours, and says each email shows only what that person may see', () => {
     const html = view();
     expect(html).toContain('Weekly briefing');
     expect(html.match(/<option/g)).toHaveLength(6);
-    expect(html).toMatch(/Nothing is sent yet/);
+    expect(html).not.toMatch(/Nothing is sent yet/);
+    expect(html).toMatch(/only what that person may see/);
     expect(html).toMatch(/never names/);
     expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled=""/);
     expect(view({ draft: { enabled: true, sendHour: 8 } })).not.toMatch(/<button[^>]*type="submit"[^>]*disabled=""/);
@@ -77,5 +79,40 @@ describe('Weekly briefing view (0257)', () => {
     expect(html).toContain('New leads in the last 24 hours: 2');
     expect(view({ pending: { state: 'UNKNOWN', code: null } })).toContain('Retry the same request');
     expect(view({ phase: 'FORBIDDEN' })).not.toContain('<select');
+  });
+});
+
+describe('Weekly briefing send history (0756)', () => {
+  const HISTORY = { weeks: [{ weekDate: '2027-01-11', sent: 3, waiting: 1, notSent: 1, skipped: 2 }, { weekDate: '2027-01-04', sent: 2, waiting: 0, notSent: 0, skipped: 0 }], mine: 'SENT', daily: false };
+  it('reads the exact history envelope and refuses drift', async () => {
+    const fetchMock = vi.fn(async () => json(200, { data: HISTORY }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(HON_SCHOOL_BRIEFING_API.history(SCHOOL, new AbortController().signal)).resolves.toEqual(HISTORY);
+    expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe(`${BASE}/briefing/history`);
+    for (const bad of [{ ...HISTORY, mine: 'SENDING' }, { weeks: [], mine: null }, { ...HISTORY, daily: 'yes' }, { ...HISTORY, extra: 1 }, { weeks: [{ ...HISTORY.weeks[0], sent: -1 }], mine: null }, { weeks: [{ ...HISTORY.weeks[0], email: 'a@b.co' }], mine: null }]) {
+      vi.stubGlobal('fetch', vi.fn(async () => json(200, { data: bad })));
+      expect(((await HON_SCHOOL_BRIEFING_API.history(SCHOOL, new AbortController().signal).catch((e: unknown) => e)) as HonConversationError).kind).toBe('UNAVAILABLE');
+    }
+  });
+  it('offers Email me daily for oneself, frozen to the daily path', () => {
+    const d = prepareMyDailyBriefing(SCHOOL, true);
+    expect(d.path).toBe(`${BASE}/briefing/daily`); expect(JSON.parse(d.body)).toEqual({ daily: true });
+    const on = view({ history: { ...HISTORY, daily: true } as SchoolBriefingHistory, onDaily: noop });
+    expect(on).toMatch(/name="hon-briefing-daily"[^>]*checked=""|checked=""[^>]*name="hon-briefing-daily"/);
+    expect(on).toContain('Email me daily');
+    const locked = view({ briefing: { ...BRIEFING, me: { email: false, canSubscribe: false } }, history: HISTORY as SchoolBriefingHistory, onDaily: noop });
+    expect(locked).toMatch(/name="hon-briefing-daily"[^>]*disabled=""|disabled=""[^>]*name="hon-briefing-daily"/);
+    expect(view({ history: HISTORY as SchoolBriefingHistory })).not.toContain('hon-briefing-daily');
+  });
+  it('shows week counts and the reader\'s own result, and nothing when counts are missing', () => {
+    expect(briefingWeekLabel('2027-01-04')).toBe('Mon, Jan 4');
+    const html = view({ history: HISTORY as SchoolBriefingHistory });
+    expect(html).toContain('Mon, Jan 11: 3 sent, 1 waiting, 1 not sent, 2 skipped');
+    expect(html).toContain('Mon, Jan 4: 2 sent');
+    expect(html).not.toContain('Mon, Jan 4: 2 sent,');
+    expect(html).toMatch(/Your latest briefing was sent/);
+    expect(view({ history: { weeks: [], mine: null, daily: false } })).toContain('No briefings have gone out in the last four weeks.');
+    expect(view({ history: null })).not.toContain('data-briefing-history');
+    expect(view({ phase: 'FORBIDDEN', history: HISTORY as SchoolBriefingHistory })).not.toContain('data-briefing-history');
   });
 });
