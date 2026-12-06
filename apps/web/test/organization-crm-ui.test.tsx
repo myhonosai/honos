@@ -2,11 +2,12 @@ import React from 'react';
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CalendarSettings, ManagedProgram, OrganizationCrm, OrganizationCrmItem, OrganizationCrmPlanItem, OrganizationCrmProgramItem, SchoolOrganizationProgram } from '@hon/contracts';
+import type { CalendarSettings, ManagedProgram, OrganizationCrm, OrganizationCrmAgreementItem, OrganizationCrmItem, OrganizationCrmPlanItem, OrganizationCrmProgramItem, SchoolOrganizationProgram } from '@hon/contracts';
 import { OrganizationCrmView, editProgramForm, newProgramForm, programContent, resultLines } from '../src/components/organization-crm/organization-crm';
 import { OrganizationCrmError, organizationCrmApi, organizationCrmErrorKind, schoolOrganizationPlansApi } from '../src/components/organization-crm/http';
 import { organizationCrmText } from '../src/components/organization-crm/copy';
 import { planContentFromRequest, planListing, planSetup } from '../src/components/organization-crm/plans';
+import { agreementContent, agreementTexts } from '../src/components/organization-crm/agreement';
 import { createPlanWithOptionsRequest } from '../src/components/membership-plans/http';
 import { ProgramsView } from '../src/components/school-calendar/programs-manager';
 import { programErrorKind } from '../src/components/school-calendar/programs-http';
@@ -21,8 +22,8 @@ const item = (over: Partial<OrganizationCrmProgramItem> = {}): OrganizationCrmPr
   itemId, kind: 'PROGRAM', mode: 'LOCKED', status: 'ACTIVE', name: 'Little Dragons', contentVersion: 2, revision: 3, sendToNewLocations: true,
   content: { name: 'Little Dragons', description: 'Ages 4 to 6', minimumAgeMonths: 48, maximumAgeMonths: 72 },
   deliveries: [
-    { schoolId: down, programId, membershipPlanId: null, deliveredVersion: 2, localChanged: false, status: 'ACTIVE', state: 'CURRENT' },
-    { schoolId: west, programId: id(61), membershipPlanId: null, deliveredVersion: 1, localChanged: true, status: 'ACTIVE', state: 'CHANGED_LOCALLY' },
+    { schoolId: down, programId, membershipPlanId: null, agreementVersionId: null, deliveredVersion: 2, localChanged: false, status: 'ACTIVE', state: 'CURRENT' },
+    { schoolId: west, programId: id(61), membershipPlanId: null, agreementVersionId: null, deliveredVersion: 1, localChanged: true, status: 'ACTIVE', state: 'CHANGED_LOCALLY' },
   ], ...over });
 const crm = (items: OrganizationCrmItem[] = [item()]): OrganizationCrm => ({ organizationId: org, organizationName: 'Demo Martial Arts Group',
   locations: [{ schoolId: down, name: 'Downtown', timezone: 'America/Los_Angeles' }, { schoolId: west, name: 'Westside', timezone: 'America/Los_Angeles' },
@@ -175,7 +176,7 @@ describe('Organization CRM membership plans (0747)', () => {
     name: 'Kids Unlimited', contentVersion: 1, revision: 1, sendToNewLocations: true,
     content: { planCode: 'KIDS-UNLIMITED', displayName: 'Kids Unlimited', description: null, programItemId: itemId, availability: 'AVAILABLE', currency: 'USD', classesPerWeek: 2,
       features: ['Uniform'], paymentOptions: [{ optionNo: 1, label: 'Monthly', priceMinor: 15900, billingFrequency: 'MONTHLY', payments: null, termMonths: null, downPaymentMinor: null, checkoutEnabled: true }] },
-    deliveries: [{ schoolId: down, programId: null, membershipPlanId: planAtDown, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
+    deliveries: [{ schoolId: down, programId: null, membershipPlanId: planAtDown, agreementVersionId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
   const withPlan = crm([item(), plan()]);
 
   it('lists group plans apart from programs, with their payment options and per-location state, and an Add membership plan button', () => {
@@ -217,5 +218,39 @@ describe('Organization CRM membership plans (0747)', () => {
     await schoolOrganizationPlansApi.takeUpdate(scope, planAtDown, key, signal(), () => true);
     const [, init] = g.mock.calls[0] as unknown as [string, RequestInit];
     expect((init.headers as Record<string, string>)['X-HON-Human-Command']).toBe('organization-crm.membership-plan.take-update');
+  });
+});
+
+describe('Organization CRM membership agreement (0748)', () => {
+  const agreementItemId = id(90);
+  const agreement = (over: Partial<OrganizationCrmAgreementItem> = {}): OrganizationCrmAgreementItem => ({ itemId: agreementItemId, kind: 'MEMBERSHIP_AGREEMENT', mode: 'LOCKED',
+    status: 'ACTIVE', name: 'Membership agreement', contentVersion: 1, revision: 1, sendToNewLocations: true,
+    content: { texts: { en: { title: 'Membership agreement', body: 'Synthetic text.' }, es: { title: 'Acuerdo', body: 'Texto.' } } },
+    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: id(91), deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
+
+  it('shows the agreement section with its languages and per-location state; Write only while none is live', () => {
+    const html = view({ read: { state: 'READY', crm: crm([item(), agreement()]) } });
+    expect(html).toContain('data-testid="organization-agreements"'); expect(html).toContain('data-testid="organization-agreement"');
+    expect(html).toContain('EN · ES'); expect(html).not.toContain(t('addAgreement'));
+    const none = view({ read: { state: 'READY', crm: crm([item()]) } });
+    expect(none).toContain(t('agreementNone')); expect(none).toContain(t('addAgreement'));
+    expect(view({ read: { state: 'READY', crm: crm([agreement({ status: 'STOPPED' })]) } })).toContain(t('addAgreement'));
+  });
+
+  it('a new agreement defaults to Locked, has English required and two optional languages, and says families will be asked to sign', () => {
+    const html = view({ read: { state: 'READY', crm: crm([item()]) }, initialAgreementEdit: { item: null } });
+    expect(html).toContain('data-testid="organization-agreement-form"'); expect(html).toContain('name="agreement-mode" checked="" value="LOCKED"');
+    expect(html).toContain(t('agreementLanguage_en')); expect(html).toContain(t('agreementLanguage_ko')); expect(html).toContain(t('agreementSignNote'));
+    const edit = view({ read: { state: 'READY', crm: crm([agreement()]) }, initialAgreementEdit: { item: agreement() } });
+    expect(edit).not.toContain('name="agreement-mode"'); expect(edit).toContain('value="Acuerdo"');
+  });
+
+  it('builds content from the form: blank optional languages are left out, bad text is refused', () => {
+    const texts = agreementTexts(agreement());
+    expect(agreementContent(texts)).toEqual(agreement().content);
+    expect(agreementContent({ ...texts, es: { title: '', body: '' } })).toEqual({ texts: { en: agreement().content.texts.en } });
+    expect(agreementContent({ ...texts, en: { title: '', body: 'x' } })).toBeNull();
+    expect(agreementContent({ ...texts, en: { title: '<b>', body: 'x' } })).toBeNull();
+    expect(agreementContent({ ...texts, ko: { title: 'Only a title', body: '' } })).toBeNull();
   });
 });
