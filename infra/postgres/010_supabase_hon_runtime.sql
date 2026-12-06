@@ -6657,3 +6657,23 @@ DO $$ DECLARE r text; f text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_school_organization_marketing(text), hon.take_organization_template_update(text,uuid,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0756 weekly briefing sender: no table privilege; the runtime reads only the card's four-week counts. Queue, claim and
+-- record are the communication worker's (013); the guard and address helpers are private.
+DO $$ DECLARE r text; f regprocedure; BEGIN
+  IF to_regclass('hon.school_briefing_issues') IS NULL THEN RAISE EXCEPTION 'Apply migration 0756 first'; END IF;
+  ALTER TABLE hon.school_briefing_issues ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.school_briefing_issues FORCE ROW LEVEL SECURITY;
+  REVOKE ALL ON TABLE hon.school_briefing_issues FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.school_briefing_issues FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_school_briefing_issue()','hon.school_briefing_address(uuid)','hon.school_briefing_queue_at(integer,timestamptz)',
+    'hon.queue_due_school_briefings(integer)',
+    'hon.claim_school_briefing_issues(integer,integer)','hon.record_school_briefing_result(uuid,uuid,text,text)',
+    'hon.read_school_briefing_history(text)']::regprocedure[] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_briefing_history(text) TO hon_runtime;
+  END IF;
+END $$;
