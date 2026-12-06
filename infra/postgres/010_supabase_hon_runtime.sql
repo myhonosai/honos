@@ -6674,3 +6674,21 @@ DO $$ DECLARE r text; f text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.take_organization_design_update(text,uuid,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
+
+-- 0754 Organization CRM AI team defaults and lead forms: no new tables; two new runtime entry points (School CRM read and Take
+-- update for an AI card or the AI reply rules); the delivery helpers and the two guards stay private.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.take_organization_ai_update(text,uuid,uuid,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0754 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.organization_crm_ai_training_content(jsonb)','hon.organization_crm_ai_settings_content(jsonb)',
+    'hon.organization_crm_lead_form_content(jsonb)','hon.organization_crm_deliver_ai_training(uuid,uuid,uuid,uuid,uuid,boolean)',
+    'hon.organization_crm_deliver_ai_settings(uuid,uuid,uuid,uuid,uuid,boolean)','hon.organization_crm_deliver_lead_form(uuid,uuid,uuid,uuid,uuid,boolean)',
+    'hon.guard_organization_crm_ai_training()','hon.guard_organization_crm_ai_settings()','hon.read_school_organization_ai(text)',
+    'hon.take_organization_ai_update(text,uuid,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_organization_ai(text), hon.take_organization_ai_update(text,uuid,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;
