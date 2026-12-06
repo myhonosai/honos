@@ -105,6 +105,7 @@ try{
  await deny(sopCmd(ana,org,down,{operation:'CREATE',title:'Mine',category:'X',body:'y'}),'42501');
  const k1=await ack(ana,org,down,sop.sopId,1);assert.equal(k1.replayed,false);
  const k2=await ack(ana,org,down,sop.sopId,1);assert.equal(k2.replayed,true);assert.equal(k2.acknowledgedAt,k1.acknowledgedAt);
+ await deny(ack(solo,org,down,sop.sopId,1),'42501'); // no live grant at this location: not one of its staff
  const mgr=await sops(g1,org,down,sop.sopId);
  assert.equal(mgr.canManage,true);
  assert.deepEqual(mgr.sop.staff.filter(x=>x.principalId===ana.principal).map(x=>Boolean(x.acknowledgedAt)),[true]);

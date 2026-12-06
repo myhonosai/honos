@@ -8811,7 +8811,7 @@ DO $$ DECLARE f record; tb text; BEGIN
     ('hon.organization_crm_deliver_sop(uuid,uuid,uuid,uuid,uuid,boolean)','68506d1957898a3dab0037d14cd58ac4','v',true,false),
     ('hon.read_school_sops(text,uuid)','cdfca57a3889a529b16b3dcc6af06e17','v',true,true),
     ('hon.manage_school_sop(text,jsonb,uuid,uuid,uuid)','3288e8cffb2b8ebeafa4c651c35b85c4','v',true,true),
-    ('hon.acknowledge_school_sop(text,uuid,integer,uuid,uuid)','d538bbf2e829b91d83c19eb67c44b8a8','v',true,true),
+    ('hon.acknowledge_school_sop(text,uuid,integer,uuid,uuid)','10ba7a459ce8e795c6716b747e0867d4','v',true,true),
     ('hon.read_organization_crm_sops(text)','9ed862ebc0e74ee62de2a56ea08b6222','v',true,true)) x(f,t,c,d,r) LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.f::regprocedure AND md5(p.prosrc)=f.t
         AND p.provolatile=f.c AND p.prosecdef=f.d AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))

@@ -292,6 +292,9 @@ BEGIN
   IF p_sop IS NULL OR p_version IS NULL OR p_version<1 OR p_request IS NULL OR p_correlation IS NULL THEN
     RAISE EXCEPTION 'SOP_INVALID' USING ERRCODE='22023'; END IF;
   actor:=hon.organization_crm_human(p_subject);
+  -- Only the location's own eligible staff (a live grant here; not HQ visitors or family) acknowledge, the same people the counts use.
+  IF NOT EXISTS(SELECT 1 FROM hon.school_sop_staff(org,school) x WHERE x.principal_id=actor) THEN
+    RAISE EXCEPTION 'SOP_FORBIDDEN' USING ERRCODE='42501'; END IF;
   SELECT * INTO s FROM hon.school_sops x WHERE x.id=p_sop AND x.organization_id=org AND x.school_id=school AND x.status='ACTIVE' FOR SHARE;
   IF NOT FOUND THEN RAISE EXCEPTION 'SOP_NOT_FOUND' USING ERRCODE='P0002'; END IF;
   IF s.current_version<>p_version THEN RAISE EXCEPTION 'SOP_NOT_CURRENT' USING ERRCODE='40001'; END IF;
