@@ -100,9 +100,10 @@ it('shows nothing private before the school is verified, and upload only to staf
     const out = html(over);
     expect(out).not.toContain('Recent imports'); expect(out).not.toContain('Upload a CSV');
   }
-  expect(html()).toContain('Upload a CSV file');
+  expect(html()).toContain('Upload a CSV or Excel file');
+  expect(html()).toContain('accept=".csv,text/csv,.xlsx,');
   const denied = html({ list: { state: 'DENIED' } });
-  expect(denied).toContain('You cannot import students at this school.'); expect(denied).not.toContain('Upload a CSV file');
+  expect(denied).toContain('You cannot import students at this school.'); expect(denied).not.toContain('Upload a CSV or Excel file');
   const mapping = html({ upload: { phase: 'MAPPING', fileName: 'roster.csv', csv: 'A,B\n1,2\n', headers: ['A', 'B'], mapping: { A: 'studentGivenName', B: 'ignore' } } });
   expect(mapping).toContain('Match a column to student first name');
   expect(mapping).toMatch(/<button type="submit"[^>]*disabled/);

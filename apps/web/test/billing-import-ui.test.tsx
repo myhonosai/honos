@@ -120,10 +120,11 @@ it('shows nothing private before the school is verified, and upload only to staf
     expect(out).not.toContain('Recent imports'); expect(out).not.toContain('Upload a CSV');
   }
   const open = html();
-  expect(open).toContain('Upload a CSV file'); expect(open).toContain('It charges no card and sends no message.');
+  expect(open).toContain('Upload a CSV or Excel file'); expect(open).toContain('It charges no card and sends no message.');
+  expect(open).toContain('accept=".csv,text/csv,.xlsx,');
   expect(open).toContain('Import your students first');
   const denied = html({ list: { state: 'DENIED' } });
-  expect(denied).toContain('You cannot import memberships at this school.'); expect(denied).not.toContain('Upload a CSV file');
+  expect(denied).toContain('You cannot import memberships at this school.'); expect(denied).not.toContain('Upload a CSV or Excel file');
   const mapped = html({ upload: { phase: 'MAPPING', fileName: 'members.csv', csv: 'A,B\n1,2\n', headers: ['A', 'B'], mapping: { A: 'studentGivenName', B: 'ignore' } } });
   expect(mapped).toContain('Match columns to student first name, last name, plan, price, billing frequency, start date and next charge date.');
   expect(mapped).toContain('Next charge date (required)'); expect(mapped).not.toContain('Balance owed (required)');

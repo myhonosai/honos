@@ -120,11 +120,12 @@ it('shows nothing private before the school is verified, and upload only to staf
     expect(out).not.toContain('Recent imports'); expect(out).not.toContain('Upload a CSV');
   }
   const open = html();
-  expect(open).toContain('Upload a CSV file'); expect(open).toContain('aria-pressed="true"');
+  expect(open).toContain('Upload a CSV or Excel file'); expect(open).toContain('aria-pressed="true"');
+  expect(open).toContain('accept=".csv,text/csv,.xlsx,');
   expect(open).toContain('Class schedule, '); expect(open).toContain('creates no class sessions');
   expect(html({ kind: 'ATTENDANCE' })).toContain('never creates a check-in');
   const denied = html({ list: { state: 'DENIED' } });
-  expect(denied).toContain('You cannot import classes or attendance at this school.'); expect(denied).not.toContain('Upload a CSV file');
+  expect(denied).toContain('You cannot import classes or attendance at this school.'); expect(denied).not.toContain('Upload a CSV or Excel file');
   const mapping = html({ kind: 'ATTENDANCE', upload: { phase: 'MAPPING', fileName: 'visits.csv', csv: 'A,B\n1,2\n', headers: ['A', 'B'], mapping: { A: 'studentGivenName', B: 'ignore' } } });
   expect(mapping).toContain('Match columns to student first name, last name and the date attended.');
   expect(mapping).toContain('Date attended (required)'); expect(mapping).not.toContain('Class name (required)');

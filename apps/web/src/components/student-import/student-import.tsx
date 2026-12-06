@@ -5,6 +5,7 @@ import { useLocale } from '../localization/provider';
 import { useSchoolShell } from '../school-shell/context';
 import { concealShellPrivateNow, onShellPrivacyEvent } from '../school-shell/privacy';
 import { HON_SCHOOL_CONTEXT_CHANGED_EVENT, HON_SESSION_INVALIDATED_EVENT } from '../session-invalidation';
+import { readImportFile } from '../spreadsheet-file';
 import { parseCsv, keepColumns } from '../import-columns';
 import { ImportError, csvHeaders, csvTooLarge, guessMapping, keepForRetry, studentImportApi, type ImportErrorKind, type ImportScope, type StudentImportApi } from './http';
 import { StudentImportView, unsavedDecisions, type Choice, type DetailState, type ImportAction, type ImportOutcome, type ListState, type UploadState } from './view';
@@ -122,7 +123,7 @@ export function StudentImport({ api = studentImportApi }: { api?: StudentImportA
     setOutcome(null);
     const current = ++gen.current.file, shown = privacy.current;
     if (file.size > 262144) { setUpload({ phase: 'FILE_ERROR', problem: 'TOO_LARGE' }); return; }
-    file.text().then((text) => {
+    readImportFile(file).then((text) => {
       if (!mounted.current || current !== gen.current.file || shown !== privacy.current) return;
       if (csvTooLarge(text)) { setUpload({ phase: 'FILE_ERROR', problem: 'TOO_LARGE' }); return; }
       // Exports from other software often have more columns than an import takes; those still load, and only the
