@@ -97,12 +97,12 @@ export type CertificatePrintApi = Readonly<{
 const API: CertificatePrintApi = { designs: loadDesigns, design: loadDesign, photo: loadDesignPhoto, students: pickerApi.certificateCandidates,
   tests: (scope, testId, signal) => beltTestApi.read(scope, testId, signal, () => true) };
 
-/** Everyone marked Testing on a belt test, as certificate rows (their next rank is the rank printed). */
+/** Everyone marked Testing on a belt test, as certificate rows (their next rank is the rank printed). The roster has no student profile id; certificates never use it. */
 export function testingRows(test: BeltTestDetail): PickerCandidate[] {
   const rank = new Map(test.ranks.map(r => [r.rankId, r.name]));
   return test.students.filter(x => x.testing && x.candidateId).map(x => ({
     candidateId: x.candidateId!, version: x.candidateVersion ?? 1, result: x.result ?? 'PENDING', testingEventId: test.testId, testingEventName: test.name,
-    startsAt: x.testDate ?? test.startsAt, studentProfileId: x.enrollmentId, givenName: x.givenName, familyName: x.familyName, curriculumName: test.curriculumName,
+    startsAt: x.testDate ?? test.startsAt, studentProfileId: '', givenName: x.givenName, familyName: x.familyName, curriculumName: test.curriculumName,
     targetRankId: x.nextRankId ?? '', targetRankName: x.nextRankId ? rank.get(x.nextRankId) ?? '' : '' }));
 }
 /** Test days from both lists, newest first, each once. */

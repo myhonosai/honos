@@ -217,6 +217,8 @@ BEGIN
   actor:=hon.belt_test_actor(p_subject, CASE WHEN op='PROMOTE' THEN 'testing.promotion.decide' ELSE 'testing.manage' END);
   IF op='PROMOTE' AND NOT hon.principal_has_school_permission(actor,org,school,'testing.manage') THEN
     RAISE EXCEPTION 'BELT_TEST_FORBIDDEN' USING ERRCODE='42501'; END IF;
+  -- Same authority locks as the Promotions and grading pages (0071): the grant cannot be revoked mid-command.
+  PERFORM hon.lock_human_testing_authority(CASE WHEN op='PROMOTE' THEN 'testing.promotion.decide' ELSE 'testing.manage' END);
   keys:=ARRAY(SELECT jsonb_object_keys(p_input) ORDER BY 1);
   IF NOT (op='CREATE_TEST' AND keys=ARRAY['curriculumId','dates','feeCents','kind','location','name','operation','paymentItem']
       OR op='UPDATE_TEST' AND keys=ARRAY['dates','expectedRevision','feeCents','kind','location','name','operation','paymentItem','testId']
@@ -287,6 +289,7 @@ BEGIN
     END IF;
 
     IF op='UPDATE_TEST' THEN
+      IF ev.status IN ('COMPLETED','CANCELLED') THEN RAISE EXCEPTION 'BELT_TEST_CLOSED' USING ERRCODE='22023'; END IF;
       IF coalesce(det.revision,0)<>(p_input->>'expectedRevision')::integer THEN RAISE EXCEPTION 'BELT_TEST_VERSION_CONFLICT' USING ERRCODE='40001'; END IF;
       UPDATE hon.testing_events SET name=f->>'name', starts_at=(f->'dates'->>0)::timestamptz, version=version+1, updated_at=now() WHERE id=ev.id;
       IF det.testing_event_id IS NULL THEN
@@ -306,6 +309,9 @@ BEGIN
       INSERT INTO hon.audit_events(organization_id,school_id,actor_principal_id,source,action_code,entity_type,entity_id,prior_state,next_state,result,request_id,correlation_id,occurred_at)
         VALUES(org,school,actor,'HUMAN_UI','testing.belt_test.update','TESTING_EVENT',ev.id,jsonb_build_object('revision',coalesce(det.revision,0)),
           jsonb_build_object('kind',f->'kind','feeCents',f->'feeCents','dates',f->'dates'),'SUCCEEDED',p_request,p_correlation,now());
+      INSERT INTO hon.outbox_events(id,organization_id,school_id,event_type,schema_version,aggregate_type,aggregate_id,aggregate_version,correlation_id,causation_id,payload)
+        VALUES(gen_random_uuid(),org,school,'testing.event.updated',1,'TESTING_EVENT',ev.id,ev.version+1,p_correlation,p_request,
+          jsonb_build_object('testingEventId',ev.id,'curriculumId',ev.curriculum_id,'name',f->>'name','version',ev.version+1));
       response:=jsonb_build_object('operation',op,'testId',ev.id);
 
     ELSIF op='ADD_ALL' THEN
@@ -393,7 +399,12 @@ BEGIN
     ELSE -- PROMOTE (W4)
       IF k.id IS NULL OR k.result NOT IN ('PENDING','PASSED') THEN RAISE EXCEPTION 'BELT_TEST_NOT_TESTING' USING ERRCODE='22023'; END IF;
       IF EXISTS(SELECT 1 FROM hon.promotion_decisions d WHERE d.testing_candidate_id=k.id) THEN RAISE EXCEPTION 'BELT_TEST_ALREADY_DECIDED' USING ERRCODE='22023'; END IF;
-      IF en.current_rank_id IS NOT DISTINCT FROM k.target_rank_id THEN RAISE EXCEPTION 'BELT_TEST_NEXT_RANK_REQUIRED' USING ERRCODE='22023'; END IF;
+      IF ev.status='CANCELLED' THEN RAISE EXCEPTION 'BELT_TEST_CLOSED' USING ERRCODE='22023'; END IF;
+      -- Only up: a student moved past this belt elsewhere (Progress page) is never moved back down.
+      IF en.current_rank_id IS NOT DISTINCT FROM k.target_rank_id
+        OR (SELECT r.progression_order FROM hon.curriculum_ranks r WHERE r.id=k.target_rank_id)
+           <= coalesce((SELECT r.progression_order FROM hon.curriculum_ranks r WHERE r.id=en.current_rank_id),0) THEN
+        RAISE EXCEPTION 'BELT_TEST_NEXT_RANK_REQUIRED' USING ERRCODE='22023'; END IF;
       -- The 0071 enrollment evidence trigger matches the decision's audit and outbox rows to the session request.
       IF v_req IS NULL THEN RAISE EXCEPTION 'BELT_TEST_FORBIDDEN' USING ERRCODE='42501'; END IF;
       IF k.result='PENDING' THEN

@@ -8880,7 +8880,7 @@ DO $$ DECLARE f record; tb text; BEGIN
     ('hon.belt_test_next_rank(uuid,uuid)','e36e4d1aee3b455888ef5ec29fbd71f3','s',true,false),
     ('hon.belt_test_roster(uuid)','ebd9da455773b9af4d72f9266ab7e8bd','s',true,false),
     ('hon.belt_test_summary(uuid)','92359da805264cc0f4959200f1b746fe','s',true,false),
-    ('hon.manage_belt_test(text,jsonb,uuid,uuid,uuid)','864ac012dc893ecc3b3e87c7063e98ba','v',true,true),
+    ('hon.manage_belt_test(text,jsonb,uuid,uuid,uuid)','c1af063f48371414f118865f54ec3aa1','v',true,true),
     ('hon.read_belt_tests(text,uuid)','f83d1f0c822fb7186bb6a05fe9320d8a','v',true,true)) x(f,t,c,d,r) LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.f::regprocedure AND md5(p.prosrc)=f.t
         AND p.provolatile=f.c AND p.prosecdef=f.d AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))

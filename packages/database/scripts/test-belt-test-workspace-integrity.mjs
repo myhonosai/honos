@@ -139,6 +139,7 @@ try{
  const upd={operation:'UPDATE_TEST',testId:T,expectedRevision:1,name:'Dec 2026 test',kind:'BLACK_BELT',feeCents:55000,paymentItem:null,location:null,dates:['2026-12-19T10:00:00Z']};
  await deny(cmd(owner,org,school,{...upd,expectedRevision:0}),'40001',/BELT_TEST_VERSION_CONFLICT/);
  await cmd(owner,org,school,upd);
+ assert.equal((await q("SELECT count(*)::int c FROM hon.outbox_events WHERE event_type='testing.event.updated' AND aggregate_id=$1",[T]))[0].c,1,'an edit writes an outbox event');
  page=await read(owner,org,school,T);
  assert.deepEqual([page.test.name,page.test.kind,page.test.feeCents,page.test.paymentItem,page.test.location,page.test.revision,page.test.dates],
    ['Dec 2026 test','BLACK_BELT',55000,null,null,2,['2026-12-19T10:00:00Z']]);
@@ -149,6 +150,8 @@ try{
  assert.deepEqual(oldPage.tests.map(t=>t.name),['Dec 2026 test','Old page test'],'newest first');
  await cmd(desk,org,school,{...upd,testId:old,expectedRevision:0,name:'Old page test',kind:'REGULAR',feeCents:2000,dates:['2026-11-06T18:00:00Z']});
  assert.equal((await read(desk,org,school,old)).test.revision,1);
+ await q("UPDATE hon.testing_events SET status='COMPLETED' WHERE id=$1",[old]);
+ await deny(cmd(desk,org,school,{...upd,testId:old,expectedRevision:1,name:'Old page test',kind:'REGULAR',feeCents:2000,dates:['2026-11-06T18:00:00Z']}),'22023',/BELT_TEST_CLOSED/,'a closed test cannot be edited');
  pass('create (OPEN testing event + details + dates), idempotent replay, key reuse refused, strict fields, edit with revision, old tests editable');
 
  // ---------- roster ----------
@@ -205,6 +208,14 @@ try{
  await q("UPDATE hon.testing_candidates SET result='NOT_PASSED' WHERE testing_event_id=$1 AND student_curriculum_enrollment_id=$2",[T,ben]);
  await deny(cmd(owner,org,school,{operation:'PROMOTE',testId:T,enrollmentId:ben}),'22023',/BELT_TEST_NOT_TESTING/);
  await deny(cmd(desk,org,school,{operation:'SET_TESTING',testId:T,enrollmentId:ben,testing:false,nextRankId:null}),'22023',/BELT_TEST_ALREADY_GRADED/);
+ // Never down: a target at or below the student's belt is refused; a cancelled test promotes nobody.
+ const benK=(await q("UPDATE hon.testing_candidates SET result='PENDING',target_rank_id=$3 WHERE testing_event_id=$1 AND student_curriculum_enrollment_id=$2 RETURNING id",[T,ben,white]))[0].id;
+ await deny(cmd(owner,org,school,{operation:'PROMOTE',testId:T,enrollmentId:ben}),'22023',/BELT_TEST_NEXT_RANK_REQUIRED/,'never moves a student down (Green to White)');
+ await q('UPDATE hon.testing_candidates SET target_rank_id=$2 WHERE id=$1',[benK,black]);
+ await q("UPDATE hon.testing_events SET status='CANCELLED' WHERE id=$1",[T]);
+ await deny(cmd(owner,org,school,{operation:'PROMOTE',testId:T,enrollmentId:ben}),'22023',/BELT_TEST_CLOSED/,'a cancelled test promotes nobody');
+ await q("UPDATE hon.testing_events SET status='OPEN' WHERE id=$1",[T]);
+ await q("UPDATE hon.testing_candidates SET result='NOT_PASSED' WHERE id=$1",[benK]);
  pass('promote = PASSED + one PROMOTED decision by the person + belt moved + audit and outbox; replay safe; decided and graded students locked');
 
  // ---------- isolation ----------
