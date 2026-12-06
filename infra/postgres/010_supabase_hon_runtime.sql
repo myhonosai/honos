@@ -6857,3 +6857,22 @@ DO $$ DECLARE r text; f text; t text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_belt_tests(text,uuid), hon.manage_belt_test(text,jsonb,uuid,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0764 Google Ads lead forms: two private tables; two runtime entry points (read and set the school's webhook); the intake
+-- function is the communication worker's only (013); the guard and JSON helper stay private.
+DO $$ DECLARE r text; f text; t text; BEGIN
+  IF to_regprocedure('hon.record_google_lead(uuid,text,jsonb)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0764 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['google_lead_hooks','google_lead_receipts'] LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM PUBLIC',t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM %I',t,r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_google_leads()','hon.google_lead_hook_json(hon.google_lead_hooks)','hon.read_school_google_lead_hook(text)',
+    'hon.set_school_google_lead_hook(text,jsonb,text,uuid,uuid)','hon.record_google_lead(uuid,text,jsonb)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_google_lead_hook(text), hon.set_school_google_lead_hook(text,jsonb,text,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;

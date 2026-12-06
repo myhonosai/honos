@@ -1,2 +1,3 @@
 import { PublicFormWorkbench } from '../../../../components/public-form-workbench';
-export default function PublicFormsPage() { return <PublicFormWorkbench />; }
+import { GoogleLeadFormsPanel } from '../../../../components/google-lead-forms/panel';
+export default function PublicFormsPage() { return <><PublicFormWorkbench /><GoogleLeadFormsPanel /></>; }

@@ -7,6 +7,7 @@ import { runtimePoolOptions } from '../../foundation/runtime-pool-options.js';
 import type { CommunicationProviderName, DeliverableChannel } from './communication-provider.js';
 import type { TwilioSubaccountStore } from './twilio-subaccounts.js';
 import { verifyEmailPictures, type EmailPicture } from './email-pictures.js';
+import type { GoogleLeadDelivery } from '@hon/contracts';
 
 export interface ClaimedCommunicationDelivery {
   deliveryId: string;
@@ -74,6 +75,8 @@ export interface CommunicationWorkerStore {
   recordMissedCallTextBackResult?(missedCallId: string, leaseToken: string, outcome: 'ACCEPTED' | 'RETRYABLE' | 'FAILED' | 'UNKNOWN',
     providerMessageId: string | null): Promise<{ textBackStatus: string; accepted: boolean }>;
   recordZernioLead?(lead: ZernioLeadRecord): Promise<{ outcome: ZernioLeadOutcome; leadId: string | null }>;
+  /** 0764 Google Ads lead forms: one delivery, checked against the school's key hash by the database. */
+  recordGoogleLead?(hookId: string, keySha256: string, lead: GoogleLeadDelivery): Promise<{ outcome: GoogleLeadOutcome; leadId: string | null }>;
   /** 0348 school posts: lease due targets, record each publish result, and record signed Zernio post/account receipts. */
   claimSocialPostTargets?(limit: number, leaseSeconds: number): Promise<ClaimedSocialPostTarget[]>;
   recordSocialPostResult?(targetId: string, leaseToken: string, outcome: 'PUBLISHED' | 'FAILED' | 'UNKNOWN', providerPostId: string | null):
@@ -140,6 +143,7 @@ export interface ZernioSocialEventRecord {
   providerAccountId: string; providerPostId: string | null;
 }
 
+export type GoogleLeadOutcome = 'NOT_FOUND' | 'DISABLED' | 'REPLAYED' | 'RATE_LIMITED' | 'SCHOOL_INACTIVE' | 'INVALID_CONTACT' | 'TEST' | 'CREATED';
 export type ZernioLeadOutcome = 'CREATED' | 'REPLAYED' | 'UNROUTED' | 'INVALID_CONTACT' | 'SCHOOL_INACTIVE' | 'RATE_LIMITED';
 export interface ZernioLeadRecord {
   eventId: string; leadgenId: string; accountId: string; formId: string; fields: Record<string, string>;
@@ -461,6 +465,13 @@ export class CommunicationWorkerDatabase implements CommunicationWorkerStore, Tw
   }
 
   /** 0250: one verified Zernio lead event; a CRM lead only through an HQ-mapped form. */
+  async recordGoogleLead(hookId: string, keySha256: string, lead: GoogleLeadDelivery) {
+    const row = (await this.query<{ outcome: GoogleLeadOutcome; lead_id: string | null }>(
+      'SELECT * FROM hon.record_google_lead($1::uuid, $2, $3::jsonb)', [hookId, keySha256, JSON.stringify(lead)]))[0];
+    if (!row) throw new Error('COMMUNICATION_GOOGLE_LEAD_NOT_RECORDED');
+    return { outcome: row.outcome, leadId: row.lead_id };
+  }
+
   async recordZernioLead(lead: ZernioLeadRecord) {
     const row = (await this.query<{ outcome: ZernioLeadOutcome; lead_id: string | null }>(
       'SELECT * FROM hon.record_zernio_lead($1, $2, $3, $4, $5::jsonb, $6::jsonb)',

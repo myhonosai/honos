@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "d96ba0a7a56b9181808e2e74cef5d456e50ddf6ee0d468b1ad4ef0e9b2d0fe29",
+  "chainSha256": "7b826bbe8f2ec5cec58bc80456f8600f15cc5f0c858dee7f1c74879a710d77a0",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1317,6 +1317,10 @@
     {
       "file": "0763_automation_card_expiry_notices.sql",
       "sha256": "54776e093ce8c409d4f7067ad86a346c49d4c4d90702007b960d7b17369a8bf9"
+    },
+    {
+      "file": "0764_google_ads_lead_forms.sql",
+      "sha256": "cdb9c86abe985e6fb1fb8ee726c94c00754f2f8e11b293d878a2ae31fc8d8583"
     }
   ]
 }
