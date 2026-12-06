@@ -1143,6 +1143,7 @@ export * from './calendar-settings.js';
 export * from './program-management.js';
 export * from './organization-crm.js';
 export * from './school-sops.js';
+export * from './belt-tests.js';
 export * from './school-events.js';
 export * from './tuition-payments.js';
 export * from './simple-invoices.js';

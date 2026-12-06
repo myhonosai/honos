@@ -5,6 +5,8 @@ import { useLocale } from '../localization/provider';
 import { useSchoolShell } from '../school-shell/context';
 import { onShellPrivacyEvent } from '../school-shell/privacy';
 import { PickerError, pickerApi, type PickerCandidate } from '../school-pickers/http';
+import { BeltTestError, beltTestApi } from '../belt-tests/http';
+import type { BeltTestDetail, BeltTestPage } from '@hon/contracts';
 import { DesignsAccessError, loadDesign, loadDesignPhoto, loadDesigns, type DesignsScope } from './http';
 import { designFields, fillCertificates, type CertificateValues, type MeasureLine } from './certificate-fields';
 import { fontFor, exportScale, paintPage, type PhotoSource } from './paint';
@@ -32,6 +34,7 @@ const WORDS = {
     deniedDesigns: 'You do not have access to designs at this school.', deniedStudents: 'You do not have access to testing certificates at this school.',
     unavailable: 'This could not be loaded. Try again in a moment.', session: 'Your session ended. Sign in again.', noSchool: 'Choose a school first.',
     loading: 'Loading…', photosLoading: 'Pictures in the design are still loading. Try again in a moment.', fontsFallback: 'A font could not load, so a similar font was used.',
+    who: 'Who gets a certificate', whoTesting: 'Everyone testing (print before the test)', whoPromoted: 'Only students promoted', noTesting: 'Nobody is marked Testing on this test yet. Mark students on the Belt tests page.',
     nothingSent: 'Nothing is sent or saved. Printing does not change any grade, rank or certificate record.',
   },
   ko: {
@@ -44,6 +47,7 @@ const WORDS = {
     deniedDesigns: '이 도장의 디자인에 접근할 권한이 없습니다.', deniedStudents: '이 도장의 심사 증서에 접근할 권한이 없습니다.',
     unavailable: '불러오지 못했습니다. 잠시 후 다시 시도하세요.', session: '세션이 끝났습니다. 다시 로그인하세요.', noSchool: '먼저 도장을 선택하세요.',
     loading: '불러오는 중…', photosLoading: '디자인의 사진을 아직 불러오는 중입니다. 잠시 후 다시 시도하세요.', fontsFallback: '글꼴 하나를 불러오지 못해 비슷한 글꼴을 사용했습니다.',
+    who: '증서 받을 사람', whoTesting: '응시자 모두 (심사 전에 인쇄)', whoPromoted: '승급한 수련생만', noTesting: '이 심사에 응시로 표시된 수련생이 아직 없습니다. 승급 심사 화면에서 표시하세요.',
     nothingSent: '아무것도 보내거나 저장하지 않습니다. 인쇄해도 심사 결과, 띠, 증서 기록은 바뀌지 않습니다.',
   },
   es: {
@@ -56,6 +60,7 @@ const WORDS = {
     deniedDesigns: 'No tienes acceso a los diseños de esta escuela.', deniedStudents: 'No tienes acceso a los certificados de examen de esta escuela.',
     unavailable: 'No se pudo cargar. Inténtalo de nuevo en un momento.', session: 'Tu sesión terminó. Inicia sesión de nuevo.', noSchool: 'Primero elige una escuela.',
     loading: 'Cargando…', photosLoading: 'Las fotos del diseño aún se están cargando. Inténtalo de nuevo en un momento.', fontsFallback: 'Una fuente no se pudo cargar, así que se usó una parecida.',
+    who: 'Quién recibe certificado', whoTesting: 'Todos los que presentan (imprimir antes del examen)', whoPromoted: 'Solo alumnos promovidos', noTesting: 'Nadie está marcado como Presenta en este examen. Márcalos en la página de Exámenes de cinturón.',
     nothingSent: 'No se envía ni se guarda nada. Imprimir no cambia ninguna calificación, grado ni registro de certificado.',
   },
 } as const;
@@ -86,10 +91,36 @@ const failure = (error: unknown): Load => error instanceof DesignsAccessError ? 
 
 export type CertificatePrintApi = Readonly<{
   designs: typeof loadDesigns; design: typeof loadDesign; photo: typeof loadDesignPhoto; students: typeof pickerApi.certificateCandidates;
+  /** Belt tests (0757): the tests and one test's roster, to print for everyone marked Testing before the test. Optional. */
+  tests?: (scope: DesignsScope, testId: string | null, signal: AbortSignal) => Promise<BeltTestPage>;
 }>;
-const API: CertificatePrintApi = { designs: loadDesigns, design: loadDesign, photo: loadDesignPhoto, students: pickerApi.certificateCandidates };
+const API: CertificatePrintApi = { designs: loadDesigns, design: loadDesign, photo: loadDesignPhoto, students: pickerApi.certificateCandidates,
+  tests: (scope, testId, signal) => beltTestApi.read(scope, testId, signal, () => true) };
 
-export function CertificatePrint({ initialDesignId = '', api = API }: { initialDesignId?: string; api?: CertificatePrintApi }): React.ReactElement {
+/** Everyone marked Testing on a belt test, as certificate rows (their next rank is the rank printed). The roster has no student profile id; certificates never use it. */
+export function testingRows(test: BeltTestDetail): PickerCandidate[] {
+  const rank = new Map(test.ranks.map(r => [r.rankId, r.name]));
+  return test.students.filter(x => x.testing && x.candidateId).map(x => ({
+    candidateId: x.candidateId!, version: x.candidateVersion ?? 1, result: x.result ?? 'PENDING', testingEventId: test.testId, testingEventName: test.name,
+    startsAt: x.testDate ?? test.startsAt, studentProfileId: '', givenName: x.givenName, familyName: x.familyName, curriculumName: test.curriculumName,
+    targetRankId: x.nextRankId ?? '', targetRankName: x.nextRankId ? rank.get(x.nextRankId) ?? '' : '' }));
+}
+/** Test days from both lists, newest first, each once. */
+export function mergeDays(a: readonly TestDay[], b: readonly TestDay[]): TestDay[] {
+  const seen = new Map<string, TestDay>();
+  for (const d of [...a, ...b]) if (!seen.has(d.testingEventId.toLowerCase())) seen.set(d.testingEventId.toLowerCase(), d);
+  return [...seen.values()].sort((x, y) => Date.parse(y.startsAt) - Date.parse(x.startsAt));
+}
+type Who = 'TESTING' | 'PROMOTED';
+
+export function CertificatePrint({ initialDesignId = '', initialTestId = '', reloadKey = 0, embedded = false, onDesign, api = API }: {
+  initialDesignId?: string; initialTestId?: string;
+  /** Changing it reads the design list again and picks initialDesignId (a design just made on the certificates page). */
+  reloadKey?: number;
+  /** Inside the certificates page: no page heading. */
+  embedded?: boolean;
+  /** Told which design is chosen, so the page around it can link to it. */
+  onDesign?: (designId: string) => void; api?: CertificatePrintApi }): React.ReactElement {
   const { preferences } = useLocale();
   const language = preferences.language;
   const t = (key: Key, vars?: Record<string, string>) => certificatePrintText(language, key, vars);
@@ -108,6 +139,9 @@ export function CertificatePrint({ initialDesignId = '', api = API }: { initialD
   const [rows, setRows] = useState<PickerCandidate[]>([]);
   const [studentLoad, setStudentLoad] = useState<Load>('LOADING');
   const [off, setOff] = useState<Set<string>>(new Set());
+  const [who, setWho] = useState<Who>('PROMOTED');
+  const [canTests, setCanTests] = useState(false);
+  const promotedDays = useRef<TestDay[]>([]);
   const [instructor, setInstructor] = useState('');
   const [date, setDate] = useState('');
   const [busy, setBusy] = useState(false);
@@ -122,33 +156,56 @@ export function CertificatePrint({ initialDesignId = '', api = API }: { initialD
     if (!scope) return;
     const current = ++generation.current, abort = new AbortController(), signal = AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]);
     setDesignLoad('LOADING'); setStudentLoad('LOADING');
-    api.designs(scope, { status: 'ACTIVE' }, signal).then(list => {
+    const promoted = api.students(scope, '', signal).then(list => testDays(list), (error: unknown) => { throw error; });
+    const tests = api.tests ? api.tests(scope, null, signal).then(page => page.tests.map(x => ({ testingEventId: x.testId, name: x.name, startsAt: x.startsAt })), () => null)
+      : Promise.resolve(null);
+    Promise.allSettled([promoted, tests]).then(([p, b]) => {
+      if (current !== generation.current) return;
+      const fromPromoted = p.status === 'fulfilled' ? p.value : [], fromTests = b.status === 'fulfilled' ? b.value : null;
+      if (p.status === 'rejected' && !fromTests) { setStudentLoad(failure(p.reason)); return; }
+      promotedDays.current = fromPromoted;
+      setCanTests(fromTests !== null);
+      const found = mergeDays(fromTests ?? [], fromPromoted);
+      setWho(fromTests !== null ? 'TESTING' : 'PROMOTED');
+      setDays(found);
+      setDayId(found.some(d => d.testingEventId === initialTestId) ? initialTestId : found[0]?.testingEventId ?? '');
+      if (!found.length) { setRows([]); setStudentLoad('READY'); }
+    });
+    return () => abort.abort();
+  }, [scope]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The certificate designs; again after a new design is made on the certificates page.
+  useEffect(() => {
+    if (!scope) return;
+    const current = generation.current, abort = new AbortController();
+    api.designs(scope, { status: 'ACTIVE' }, AbortSignal.any([abort.signal, AbortSignal.timeout(15000)])).then(list => {
       if (current !== generation.current) return;
       const certs = list.designs.filter(d => d.sizeCode === 'CERTIFICATE_LETTER');
       setDesigns(certs); setDesignLoad('READY');
-      setDesignId(id => certs.some(d => d.designId === id) ? id : certs[0]?.designId ?? '');
+      setDesignId(id => certs.some(d => d.designId === initialDesignId) && reloadKey ? initialDesignId : certs.some(d => d.designId === id) ? id : certs[0]?.designId ?? '');
     }, error => { if (current === generation.current) setDesignLoad(failure(error)); });
-    api.students(scope, '', signal).then(list => {
-      if (current !== generation.current) return;
-      const found = testDays(list); setDays(found); setDayId(found[0]?.testingEventId ?? '');
-      if (!found.length) { setRows([]); setStudentLoad('READY'); }
-    }, error => { if (current === generation.current) setStudentLoad(failure(error)); });
     return () => abort.abort();
-  }, [scope]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [scope, reloadKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The whole list for the chosen test day (the first read only shows the most recent students).
   useEffect(() => {
     if (!scope || !dayId) return;
     const current = generation.current, abort = new AbortController();
     setStudentLoad('LOADING');
-    api.students(scope, dayId, AbortSignal.any([abort.signal, AbortSignal.timeout(15000)])).then(list => {
+    const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]);
+    const list = who === 'TESTING' && api.tests
+      ? api.tests(scope, dayId, signal).then(page => page.test && page.test.testId === dayId ? testingRows(page.test) : [])
+      : promotedDays.current.some(d => d.testingEventId === dayId) ? api.students(scope, dayId, signal) : Promise.resolve([]);
+    list.then(found => {
       if (current !== generation.current) return;
-      setRows(list); setOff(new Set()); setStudentLoad('READY');
+      setRows(found); setOff(new Set()); setStudentLoad('READY');
       const day = days.find(d => d.testingEventId === dayId);
       if (day) setDate(dayLabel(language, day.startsAt));
-    }, error => { if (current === generation.current) setStudentLoad(failure(error)); });
+    }, error => { if (current === generation.current) setStudentLoad(error instanceof BeltTestError && error.kind === 'DENIED' ? 'DENIED' : failure(error)); });
     return () => abort.abort();
-  }, [scope, dayId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [scope, dayId, who]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { onDesign?.(designId); }, [designId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The chosen design, its pictures and fonts.
   useEffect(() => {
@@ -215,7 +272,7 @@ export function CertificatePrint({ initialDesignId = '', api = API }: { initialD
   const designProblem = problem(designLoad, 'deniedDesigns'), studentProblem = problem(studentLoad, 'deniedStudents');
   return (
     <div className={s.page}>
-      <header className={s.head}><div><h1>{t('title')}</h1><p className={s.intro}>{t('intro')}</p></div></header>
+      {embedded ? null : <header className={s.head}><div><h1>{t('title')}</h1><p className={s.intro}>{t('intro')}</p></div></header>}
       {designProblem ? <p className={s.notice} data-tone="warn" role="alert">{designProblem}</p> : null}
       {studentProblem ? <p className={s.notice} data-tone="warn" role="alert">{studentProblem}</p> : null}
       {notice ? <p className={s.notice} data-tone="warn" role="status">{t(notice)}</p> : null}
@@ -236,6 +293,11 @@ export function CertificatePrint({ initialDesignId = '', api = API }: { initialD
             {days.map(d => <option key={d.testingEventId} value={d.testingEventId}>{d.name} · {dayLabel(language, d.startsAt)}</option>)}
           </select>
         </label>
+        {canTests ? <label className={s.field}>{t('who')}
+          <select name="certificateWho" value={who} onChange={event => setWho(event.target.value as Who)}>
+            <option value="TESTING">{t('whoTesting')}</option><option value="PROMOTED">{t('whoPromoted')}</option>
+          </select>
+        </label> : null}
         <div className={s.pair}>
           <label className={s.field}>{t('instructor')}<input name="instructor" value={instructor} maxLength={120} onChange={event => setInstructor(event.target.value)} /></label>
           <label className={s.field}>{t('date')}<input name="certificateDate" value={date} maxLength={120} onChange={event => setDate(event.target.value)} /></label>
@@ -250,7 +312,7 @@ export function CertificatePrint({ initialDesignId = '', api = API }: { initialD
           </span>
         </div>
         {studentLoad === 'LOADING' ? <p className={s.meta} role="status">{t('loading')}</p> : null}
-        {studentLoad === 'READY' && !rows.length ? <p className={s.meta}>{t('noStudents')}</p> : null}
+        {studentLoad === 'READY' && !rows.length ? <p className={s.meta}>{t(who === 'TESTING' ? 'noTesting' : 'noStudents')}</p> : null}
         <ul className={s.rows}>
           {rows.map(r => (
             <li key={r.candidateId}>
