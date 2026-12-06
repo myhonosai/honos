@@ -1,7 +1,7 @@
 'use client';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
-  OrganizationCrm, OrganizationCrmAgreementItem, OrganizationCrmCommand, OrganizationCrmCommandResult, OrganizationCrmItem, OrganizationCrmMode, OrganizationCrmPlanItem,
+  OrganizationCrm, OrganizationCrmAgreementItem, OrganizationCrmCommand, OrganizationCrmCommandResult, OrganizationCrmItem, OrganizationCrmMode, OrganizationCrmPlanItem, OrganizationCrmRankChartItem,
   OrganizationCrmProgramItem, OrganizationProgramContent,
 } from '@hon/contracts';
 import { useLocale } from '../localization/provider';
@@ -12,6 +12,7 @@ import { OrganizationCrmError, organizationCrmApi, type OrganizationCrmApi } fro
 import { organizationCrmText, type OrganizationCrmKey } from './copy';
 import { PlanEditorPanel, PlanSummary } from './plans';
 import { AgreementEditorPanel, AgreementSummary } from './agreement';
+import { RankChartEditorPanel, RankChartSummary } from './rank-chart';
 import styles from '../school-calendar/school-calendar.module.css';
 
 /**
@@ -63,6 +64,7 @@ export type OrganizationCrmViewProps = Readonly<{
   initialForm?: ProgramForm | null; initialStopping?: OrganizationCrmItem | null; initialSending?: OrganizationCrmItem | null;
   initialPlanEdit?: { item: OrganizationCrmPlanItem | null } | null;
   initialAgreementEdit?: { item: OrganizationCrmAgreementItem | null } | null;
+  initialRankChartEdit?: { item: OrganizationCrmRankChartItem | null } | null;
 }>;
 
 export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactElement {
@@ -73,6 +75,7 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
   const [invalid, setInvalid] = useState(false);
   const [planEdit, setPlanEdit] = useState<{ item: OrganizationCrmPlanItem | null } | null>(p.initialPlanEdit ?? null);
   const [agreementEdit, setAgreementEdit] = useState<{ item: OrganizationCrmAgreementItem | null } | null>(p.initialAgreementEdit ?? null);
+  const [chartEdit, setChartEdit] = useState<{ item: OrganizationCrmRankChartItem | null } | null>(p.initialRankChartEdit ?? null);
   const header = <><h1 className={styles.title ?? undefined}>{t('title')}</h1></>;
   if (read.state !== 'READY') {
     const key: OrganizationCrmKey = read.state === 'LOADING' ? 'loading' : read.state === 'DENIED' ? 'denied' : read.state === 'NO_SCHOOL' ? 'noSchool' : 'unavailable';
@@ -121,24 +124,28 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
   </form>;
   const ages = (c: OrganizationProgramContent) => [c.minimumAgeMonths, c.maximumAgeMonths].some((m) => m !== null)
     ? `${years(c.minimumAgeMonths) || '0'}–${years(c.maximumAgeMonths) || '∞'}` : '';
-  const editing = form !== null || planEdit !== null || agreementEdit !== null;
+  const editing = form !== null || planEdit !== null || agreementEdit !== null || chartEdit !== null;
   const row = (item: OrganizationCrmItem) => {
-    const testid = item.kind === 'PROGRAM' ? 'organization-program' : item.kind === 'MEMBERSHIP_PLAN' ? 'organization-plan' : 'organization-agreement';
+    const testid = item.kind === 'PROGRAM' ? 'organization-program' : item.kind === 'MEMBERSHIP_PLAN' ? 'organization-plan'
+      : item.kind === 'RANK_CHART' ? 'organization-rank-chart' : 'organization-agreement';
     if (item.kind === 'PROGRAM' && form?.itemId === item.itemId) return <li key={item.itemId} className={styles.settingsRow} data-testid={testid}>{programForm(form)}</li>;
     if (item.kind === 'MEMBERSHIP_PLAN' && planEdit?.item?.itemId === item.itemId) return <li key={item.itemId} className={styles.settingsRow} data-testid={testid}>
       <PlanEditorPanel t={t} crm={crm} item={item} busy={p.busy} onCommand={p.onCommand} onDone={() => setPlanEdit(null)}/></li>;
     if (item.kind === 'MEMBERSHIP_AGREEMENT' && agreementEdit?.item?.itemId === item.itemId) return <li key={item.itemId} className={styles.settingsRow} data-testid={testid}>
       <AgreementEditorPanel t={t} crm={crm} item={item} busy={p.busy} onCommand={p.onCommand} onDone={() => setAgreementEdit(null)}/></li>;
+    if (item.kind === 'RANK_CHART' && chartEdit?.item?.itemId === item.itemId) return <li key={item.itemId} className={styles.settingsRow} data-testid={testid}>
+      <RankChartEditorPanel t={t} crm={crm} item={item} busy={p.busy} onCommand={p.onCommand} onDone={() => setChartEdit(null)}/></li>;
     const delivered = new Map(item.deliveries.map((d) => [d.schoolId, d]));
     const notSent = crm.locations.filter((l) => !delivered.has(l.schoolId));
     const live = item.status === 'ACTIVE';
     return <li key={item.itemId} className={styles.settingsRow} data-testid={testid} data-mode={item.mode} data-status={item.status}>
       <div><strong>{item.name}</strong> <span className={styles.meta}>· {t(item.mode === 'LOCKED' ? 'locked' : 'starting')} · {t('version', { n: item.contentVersion })}
         {live ? '' : ` · ${t('stopped')}`}</span>
-        {item.kind !== 'MEMBERSHIP_AGREEMENT' && item.content.description ? <p className={styles.meta}>{item.content.description}</p> : null}
+        {(item.kind === 'PROGRAM' || item.kind === 'MEMBERSHIP_PLAN') && item.content.description ? <p className={styles.meta}>{item.content.description}</p> : null}
         {item.kind === 'PROGRAM' && ages(item.content) ? <p className={styles.meta}>{ages(item.content)}</p> : null}
         {item.kind === 'MEMBERSHIP_PLAN' ? <PlanSummary item={item} crm={crm}/> : null}
         {item.kind === 'MEMBERSHIP_AGREEMENT' ? <AgreementSummary item={item}/> : null}
+        {item.kind === 'RANK_CHART' ? <RankChartSummary item={item}/> : null}
         <ul className={styles.meta} data-testid="organization-program-locations">
           {crm.locations.map((l) => { const d = delivered.get(l.schoolId);
             return <li key={l.schoolId} data-state={d?.state ?? 'NOT_SENT'}>{l.name}: {d ? t(`state${d.state}` as OrganizationCrmKey) : t('notSent')}</li>; })}
@@ -155,7 +162,7 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
       </div>
       {live ? <div className={styles.actions}>
         <button type="button" className={styles.secondary} disabled={p.busy || editing}
-          onClick={() => { if (item.kind === 'PROGRAM') { setForm(editProgramForm(item)); setInvalid(false); } else if (item.kind === 'MEMBERSHIP_PLAN') setPlanEdit({ item }); else setAgreementEdit({ item }); }}
+          onClick={() => { if (item.kind === 'PROGRAM') { setForm(editProgramForm(item)); setInvalid(false); } else if (item.kind === 'MEMBERSHIP_PLAN') setPlanEdit({ item }); else if (item.kind === 'RANK_CHART') setChartEdit({ item }); else setAgreementEdit({ item }); }}
           aria-label={`${t('edit')}: ${item.name}`}>{t('edit')}</button>
         {notSent.length ? <button type="button" className={styles.secondary} disabled={p.busy} onClick={() => setSending({ item, schoolIds: notSent.map((l) => l.schoolId) })}
           aria-label={`${t('sendMore')}: ${item.name}`}>{t('sendMore')}</button> : null}
@@ -166,6 +173,7 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
   const programItems = crm.items.filter((i) => i.kind === 'PROGRAM'), planItems = crm.items.filter((i) => i.kind === 'MEMBERSHIP_PLAN');
   const agreementItems = crm.items.filter((i) => i.kind === 'MEMBERSHIP_AGREEMENT');
   const liveAgreement = agreementItems.some((i) => i.status === 'ACTIVE');
+  const chartItems = crm.items.filter((i) => i.kind === 'RANK_CHART');
   return <section data-testid="organization-crm">
     {header}
     <p className={styles.intro}>{t('intro', { org: crm.organizationName })}</p>
@@ -196,6 +204,13 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
       {planItems.length ? <ul className={styles.settingsList}>{planItems.map(row)}</ul> : <p className={styles.notice}>{t('plansNone')}</p>}
       {planEdit && !planEdit.item ? <PlanEditorPanel t={t} crm={crm} item={null} busy={p.busy} onCommand={p.onCommand} onDone={() => setPlanEdit(null)}/>
         : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => setPlanEdit({ item: null })}>{t('addPlan')}</button></div>}
+    </div>
+    <div className={styles.settingsSection} data-testid="organization-rank-charts">
+      <h2>{t('rankCharts')}</h2>
+      <p className={styles.intro}>{t('rankChartsIntro')}</p>
+      {chartItems.length ? <ul className={styles.settingsList}>{chartItems.map(row)}</ul> : <p className={styles.notice}>{t('rankChartsNone')}</p>}
+      {chartEdit && !chartEdit.item ? <RankChartEditorPanel t={t} crm={crm} item={null} busy={p.busy} onCommand={p.onCommand} onDone={() => setChartEdit(null)}/>
+        : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => setChartEdit({ item: null })}>{t('addRankChart')}</button></div>}
     </div>
     <div className={styles.settingsSection} data-testid="organization-agreements">
       <h2>{t('agreement')}</h2>

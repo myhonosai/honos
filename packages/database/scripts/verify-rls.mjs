@@ -258,6 +258,8 @@ const expectedRlsTables = [
   'organization_crm_item_versions',
   'organization_crm_deliveries',
   'organization_crm_requests',
+  'organization_crm_rank_links',
+  'organization_crm_sync_marks',
   'school_demo_data_sets',
   'school_demo_data_rows',
   'staff_shifts',

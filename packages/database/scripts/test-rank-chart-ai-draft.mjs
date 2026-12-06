@@ -84,7 +84,7 @@ try {
 
   // 1. Custody: the RANK_CHART kind is fixed; the runtime executes exactly the seven entry points; nothing to PUBLIC.
   const entry = ['begin_rank_chart_draft', 'plan_rank_chart_draft', 'prepare_rank_chart_draft', 'fail_rank_chart_draft', 'record_rank_chart_draft', 'read_rank_chart_drafts', 'close_rank_chart_draft'];
-  const fns = await rows("SELECT p.oid, p.proname, p.prosecdef FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hon' AND p.proname LIKE '%rank_chart%'");
+  const fns = await rows("SELECT p.oid, p.proname, p.prosecdef FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hon' AND p.proname LIKE '%rank_chart%' AND p.proname NOT LIKE '%organization%'"); // 0749 Organization CRM belt-chart functions have their own proof
   assert.equal(fns.length, 12, fns.map((f) => f.proname).join(','));
   for (const f of fns) {
     assert.equal((await row("SELECT has_function_privilege($1,$2::oid,'EXECUTE') ok", [runtimeRole, f.oid])).ok, entry.includes(f.proname), f.proname);

@@ -12,10 +12,11 @@ export const ORGANIZATION_CRM_COMMAND = 'organization-crm.item';
 export const ORGANIZATION_PROGRAM_TAKE_UPDATE_COMMAND = 'organization-crm.program.take-update';
 export const ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND = 'organization-crm.membership-plan.take-update';
 export const ORGANIZATION_AGREEMENT_TAKE_UPDATE_COMMAND = 'organization-crm.agreement.take-update';
+export const ORGANIZATION_RANK_CHART_TAKE_UPDATE_COMMAND = 'organization-crm.rank-chart.take-update';
 export const ORGANIZATION_CRM_MAX_LOCATIONS = 200;
 export const ORGANIZATION_CRM_MODES = ['LOCKED', 'STARTING_POINT'] as const;
 export type OrganizationCrmMode = (typeof ORGANIZATION_CRM_MODES)[number];
-export const ORGANIZATION_CRM_KINDS = ['PROGRAM', 'MEMBERSHIP_PLAN', 'MEMBERSHIP_AGREEMENT'] as const;
+export const ORGANIZATION_CRM_KINDS = ['PROGRAM', 'MEMBERSHIP_PLAN', 'MEMBERSHIP_AGREEMENT', 'RANK_CHART'] as const;
 export type OrganizationCrmKind = (typeof ORGANIZATION_CRM_KINDS)[number];
 export type OrganizationDeliveryState = 'CURRENT' | 'NEWER_VERSION_WAITING' | 'CHANGED_LOCALLY' | 'DETACHED';
 export type OrganizationDeliveryResult = 'CREATED' | 'LINKED' | 'UPDATED' | 'CURRENT' | 'NEWER_VERSION_WAITING' | 'SKIPPED';
@@ -39,9 +40,16 @@ export const ORGANIZATION_AGREEMENT_TITLE_MAX = 200;
 export const ORGANIZATION_AGREEMENT_BODY_MAX = 50000;
 export interface OrganizationAgreementText { title: string; body: string }
 export interface OrganizationAgreementContent { texts: { en: OrganizationAgreementText; ko?: OrganizationAgreementText; es?: OrganizationAgreementText } }
+/** A group belt chart (0749): a rank setup program with belts in order. A belt's key is a stable uuid the editor makes. */
+export const ORGANIZATION_RANK_CHART_NAME_MAX = 120;
+export const ORGANIZATION_RANK_CHART_MAX_BELTS = 60;
+export const ORGANIZATION_RANK_CHART_CLASSES_MAX = 2000;
+export const ORGANIZATION_RANK_CHART_DAYS_MAX = 3650;
+export interface OrganizationRankChartBelt { key: string; name: string; color: string | null; classes: number; days: number }
+export interface OrganizationRankChartContent { name: string; ranks: OrganizationRankChartBelt[] }
 export interface OrganizationCrmLocation { schoolId: string; name: string; timezone: string }
 export interface OrganizationCrmDelivery {
-  schoolId: string; programId: string | null; membershipPlanId: string | null; agreementVersionId: string | null; deliveredVersion: number; localChanged: boolean; status: 'ACTIVE' | 'DETACHED';
+  schoolId: string; programId: string | null; membershipPlanId: string | null; agreementVersionId: string | null; curriculumId: string | null; deliveredVersion: number; localChanged: boolean; status: 'ACTIVE' | 'DETACHED';
   state: OrganizationDeliveryState;
 }
 interface OrganizationCrmItemBase {
@@ -51,12 +59,13 @@ interface OrganizationCrmItemBase {
 export interface OrganizationCrmProgramItem extends OrganizationCrmItemBase { kind: 'PROGRAM'; content: OrganizationProgramContent }
 export interface OrganizationCrmPlanItem extends OrganizationCrmItemBase { kind: 'MEMBERSHIP_PLAN'; content: OrganizationMembershipPlanContent }
 export interface OrganizationCrmAgreementItem extends OrganizationCrmItemBase { kind: 'MEMBERSHIP_AGREEMENT'; content: OrganizationAgreementContent }
-export type OrganizationCrmItem = OrganizationCrmProgramItem | OrganizationCrmPlanItem | OrganizationCrmAgreementItem;
+export interface OrganizationCrmRankChartItem extends OrganizationCrmItemBase { kind: 'RANK_CHART'; content: OrganizationRankChartContent }
+export type OrganizationCrmItem = OrganizationCrmProgramItem | OrganizationCrmPlanItem | OrganizationCrmAgreementItem | OrganizationCrmRankChartItem;
 export interface OrganizationCrm {
   organizationId: string; organizationName: string; locations: OrganizationCrmLocation[]; items: OrganizationCrmItem[];
 }
 export interface OrganizationLocationResult {
-  schoolId: string; result: OrganizationDeliveryResult; programId?: string; membershipPlanId?: string; agreementVersionId?: string; reason?: string;
+  schoolId: string; result: OrganizationDeliveryResult; programId?: string; membershipPlanId?: string; agreementVersionId?: string; curriculumId?: string; reason?: string;
 }
 export interface OrganizationCrmCommandResult {
   operation: OrganizationCrmCommand['operation']; item: OrganizationCrmItem; locations: OrganizationLocationResult[]; replayed: boolean;
@@ -66,7 +75,8 @@ export type OrganizationCrmCommand =
   | { operation: 'CREATE'; kind: 'PROGRAM'; mode: OrganizationCrmMode; sendToNewLocations: boolean; content: OrganizationProgramContent; schoolIds: OrganizationSchoolTargets }
   | { operation: 'CREATE'; kind: 'MEMBERSHIP_PLAN'; mode: OrganizationCrmMode; sendToNewLocations: boolean; content: OrganizationMembershipPlanContentInput; schoolIds: OrganizationSchoolTargets }
   | { operation: 'CREATE'; kind: 'MEMBERSHIP_AGREEMENT'; mode: OrganizationCrmMode; sendToNewLocations: boolean; content: OrganizationAgreementContent; schoolIds: OrganizationSchoolTargets }
-  | { operation: 'UPDATE'; itemId: string; expectedRevision: number; content: OrganizationProgramContent | OrganizationMembershipPlanContentInput | OrganizationAgreementContent }
+  | { operation: 'CREATE'; kind: 'RANK_CHART'; mode: OrganizationCrmMode; sendToNewLocations: boolean; content: OrganizationRankChartContent; schoolIds: OrganizationSchoolTargets }
+  | { operation: 'UPDATE'; itemId: string; expectedRevision: number; content: OrganizationProgramContent | OrganizationMembershipPlanContentInput | OrganizationAgreementContent | OrganizationRankChartContent }
   | { operation: 'SEND'; itemId: string; expectedRevision: number; schoolIds: OrganizationSchoolTargets }
   | { operation: 'STOP'; itemId: string; expectedRevision: number };
 /** School CRM: a program at this location that came from the organization. */
@@ -87,6 +97,12 @@ export interface SchoolOrganizationAgreement {
   localChanged: boolean; newerVersion: boolean;
 }
 export interface SchoolOrganizationAgreementRead { agreement: SchoolOrganizationAgreement | null }
+/** School CRM: a rank setup program (belt chart) at this location that came from the organization. */
+export interface SchoolOrganizationRankChart {
+  curriculumId: string; itemId: string; mode: OrganizationCrmMode; deliveredVersion: number; latestVersion: number;
+  localChanged: boolean; newerVersion: boolean;
+}
+export interface SchoolOrganizationRankCharts { rankCharts: SchoolOrganizationRankChart[] }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // eslint-disable-next-line no-control-regex
@@ -162,10 +178,33 @@ export function validateOrganizationAgreementContent(value: unknown): Organizati
   }
   return { texts: texts as OrganizationAgreementContent['texts'] };
 }
+/** The 0622 rank setup rules: plain names 1..120, 1..60 belts with unique names (any letter case) and keys, #RRGGBB or null. */
+const chartName = (value: unknown): string => {
+  // eslint-disable-next-line no-control-regex
+  if (typeof value !== 'string' || !value || value.length > ORGANIZATION_RANK_CHART_NAME_MAX || value.trim() !== value || /[<>\u0000-\u001f\u007f]/.test(value)) invalid();
+  return value;
+};
+const count = (value: unknown, max: number): number => {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > max) invalid();
+  return value;
+};
+export function validateOrganizationRankChartContent(value: unknown): OrganizationRankChartContent {
+  const r = exact(value, ['name', 'ranks']);
+  if (!Array.isArray(r.ranks) || r.ranks.length < 1 || r.ranks.length > ORGANIZATION_RANK_CHART_MAX_BELTS) invalid();
+  const ranks = r.ranks.map((b: unknown) => {
+    const x = exact(b, ['key', 'name', 'color', 'classes', 'days']);
+    if (x.color !== null && (typeof x.color !== 'string' || !/^#[0-9A-Fa-f]{6}$/.test(x.color))) invalid();
+    return { key: uuid(x.key), name: chartName(x.name), color: x.color === null ? null : (x.color as string).toUpperCase(),
+      classes: count(x.classes, ORGANIZATION_RANK_CHART_CLASSES_MAX), days: count(x.days, ORGANIZATION_RANK_CHART_DAYS_MAX) };
+  });
+  if (new Set(ranks.map((b) => b.name.toLowerCase())).size !== ranks.length || new Set(ranks.map((b) => b.key)).size !== ranks.length) invalid();
+  return { name: chartName(r.name), ranks };
+}
+const isRankChartContent = (value: unknown) => !!value && typeof value === 'object' && Object.hasOwn(value as object, 'ranks');
 const isPlanContent = (value: unknown) => !!value && typeof value === 'object' && Object.hasOwn(value as object, 'planCode');
 const isAgreementContent = (value: unknown) => !!value && typeof value === 'object' && Object.hasOwn(value as object, 'texts');
 function anyContent(value: unknown) {
-  return isAgreementContent(value) ? validateOrganizationAgreementContent(value)
+  return isRankChartContent(value) ? validateOrganizationRankChartContent(value) : isAgreementContent(value) ? validateOrganizationAgreementContent(value)
     : isPlanContent(value) ? validateOrganizationMembershipPlanContent(value) : validateOrganizationProgramContent(value);
 }
 function targets(value: unknown): OrganizationSchoolTargets {
@@ -184,6 +223,7 @@ export function validateOrganizationCrmCommand(value: unknown): OrganizationCrmC
       || typeof r.sendToNewLocations !== 'boolean') invalid();
     const common = { operation: 'CREATE' as const, mode: r.mode as OrganizationCrmMode, sendToNewLocations: r.sendToNewLocations, schoolIds: targets(r.schoolIds) };
     if (r.kind === 'MEMBERSHIP_AGREEMENT') return { ...common, kind: 'MEMBERSHIP_AGREEMENT', content: validateOrganizationAgreementContent(r.content) };
+    if (r.kind === 'RANK_CHART') return { ...common, kind: 'RANK_CHART', content: validateOrganizationRankChartContent(r.content) };
     return r.kind === 'MEMBERSHIP_PLAN' ? { ...common, kind: 'MEMBERSHIP_PLAN', content: validateOrganizationMembershipPlanContent(r.content) }
       : { ...common, kind: 'PROGRAM', content: validateOrganizationProgramContent(r.content) };
   }
@@ -234,12 +274,13 @@ function planContent(value: unknown): OrganizationMembershipPlanContent {
 }
 const STATES: readonly OrganizationDeliveryState[] = ['CURRENT', 'NEWER_VERSION_WAITING', 'CHANGED_LOCALLY', 'DETACHED'];
 function delivery(value: unknown): OrganizationCrmDelivery {
-  const r = exact(value, ['schoolId', 'programId', 'membershipPlanId', 'agreementVersionId', 'deliveredVersion', 'localChanged', 'status', 'state'], unverified);
-  if ([r.programId, r.membershipPlanId, r.agreementVersionId].filter((x) => x !== null).length !== 1) unverified();
+  const r = exact(value, ['schoolId', 'programId', 'membershipPlanId', 'agreementVersionId', 'curriculumId', 'deliveredVersion', 'localChanged', 'status', 'state'], unverified);
+  if ([r.programId, r.membershipPlanId, r.agreementVersionId, r.curriculumId].filter((x) => x !== null).length !== 1) unverified();
   if (typeof r.localChanged !== 'boolean' || (r.status !== 'ACTIVE' && r.status !== 'DETACHED') || !STATES.includes(r.state as OrganizationDeliveryState)) unverified();
   return { schoolId: uuid(r.schoolId, unverified), programId: r.programId === null ? null : uuid(r.programId, unverified),
     membershipPlanId: r.membershipPlanId === null ? null : uuid(r.membershipPlanId, unverified),
-    agreementVersionId: r.agreementVersionId === null ? null : uuid(r.agreementVersionId, unverified), deliveredVersion: positive(r.deliveredVersion, unverified),
+    agreementVersionId: r.agreementVersionId === null ? null : uuid(r.agreementVersionId, unverified),
+    curriculumId: r.curriculumId === null ? null : uuid(r.curriculumId, unverified), deliveredVersion: positive(r.deliveredVersion, unverified),
     localChanged: r.localChanged, status: r.status, state: r.state as OrganizationDeliveryState };
 }
 function item(value: unknown): OrganizationCrmItem {
@@ -251,6 +292,9 @@ function item(value: unknown): OrganizationCrmItem {
     deliveries: r.deliveries.map(delivery) };
   if (r.kind === 'MEMBERSHIP_AGREEMENT') {
     try { return { ...base, kind: 'MEMBERSHIP_AGREEMENT', content: validateOrganizationAgreementContent(r.content) }; } catch { return unverified(); }
+  }
+  if (r.kind === 'RANK_CHART') {
+    try { return { ...base, kind: 'RANK_CHART', content: validateOrganizationRankChartContent(r.content) }; } catch { return unverified(); }
   }
   return r.kind === 'MEMBERSHIP_PLAN' ? { ...base, kind: 'MEMBERSHIP_PLAN', content: planContent(r.content) } : { ...base, kind: 'PROGRAM', content: content(r.content) };
 }
@@ -267,11 +311,12 @@ const RESULTS: readonly OrganizationDeliveryResult[] = ['CREATED', 'LINKED', 'UP
 function locationResult(value: unknown): OrganizationLocationResult {
   if (!value || typeof value !== 'object' || Array.isArray(value)) unverified();
   const r = value as Record<string, unknown>;
-  if (!RESULTS.includes(r.result as OrganizationDeliveryResult) || Object.keys(r).some((k) => !['schoolId', 'result', 'programId', 'membershipPlanId', 'agreementVersionId', 'reason'].includes(k))) unverified();
+  if (!RESULTS.includes(r.result as OrganizationDeliveryResult) || Object.keys(r).some((k) => !['schoolId', 'result', 'programId', 'membershipPlanId', 'agreementVersionId', 'curriculumId', 'reason'].includes(k))) unverified();
   const out: OrganizationLocationResult = { schoolId: uuid(r.schoolId, unverified), result: r.result as OrganizationDeliveryResult };
   if (r.programId !== undefined) out.programId = uuid(r.programId, unverified);
   if (r.membershipPlanId !== undefined) out.membershipPlanId = uuid(r.membershipPlanId, unverified);
   if (r.agreementVersionId !== undefined) out.agreementVersionId = uuid(r.agreementVersionId, unverified);
+  if (r.curriculumId !== undefined) out.curriculumId = uuid(r.curriculumId, unverified);
   if (r.reason !== undefined) out.reason = text(r.reason, 80);
   return out;
 }
@@ -311,4 +356,15 @@ export function verifySchoolOrganizationAgreement(value: unknown): SchoolOrganiz
   return { agreement: { itemId: uuid(x.itemId, unverified), mode: x.mode as OrganizationCrmMode, agreementVersionId: uuid(x.agreementVersionId, unverified),
     deliveredVersion: positive(x.deliveredVersion, unverified), latestVersion: positive(x.latestVersion, unverified),
     localChanged: x.localChanged, newerVersion: x.newerVersion } };
+}
+export function verifySchoolOrganizationRankCharts(value: unknown): SchoolOrganizationRankCharts {
+  const r = exact(value, ['rankCharts'], unverified);
+  if (!Array.isArray(r.rankCharts)) unverified();
+  return { rankCharts: r.rankCharts.map((p: unknown) => {
+    const x = exact(p, ['curriculumId', 'itemId', 'mode', 'deliveredVersion', 'latestVersion', 'localChanged', 'newerVersion'], unverified);
+    if (!ORGANIZATION_CRM_MODES.includes(x.mode as OrganizationCrmMode) || typeof x.localChanged !== 'boolean' || typeof x.newerVersion !== 'boolean') unverified();
+    return { curriculumId: uuid(x.curriculumId, unverified), itemId: uuid(x.itemId, unverified), mode: x.mode as OrganizationCrmMode,
+      deliveredVersion: positive(x.deliveredVersion, unverified), latestVersion: positive(x.latestVersion, unverified),
+      localChanged: x.localChanged, newerVersion: x.newerVersion };
+  }) };
 }

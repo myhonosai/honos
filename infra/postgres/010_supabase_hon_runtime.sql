@@ -6570,3 +6570,28 @@ DO $$ DECLARE r text; f text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_school_organization_agreement(text), hon.take_organization_agreement_update(text,uuid,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0749 Organization CRM belt charts: two more runtime entry points (the School CRM read of belt charts the organization sent and
+-- taking a newer version); the chart helpers, the sync and the curriculum guards stay private, and the rank link and sync mark
+-- tables have no grants.
+DO $$ DECLARE r text; f text; t text; BEGIN
+  IF to_regprocedure('hon.read_school_organization_rank_charts(text)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0749 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.organization_crm_kind_ok(text)','hon.organization_crm_curriculum_manager(text)','hon.organization_crm_rank_chart_content(jsonb)',
+    'hon.organization_crm_rank_rule(jsonb)','hon.organization_crm_curriculum_chart(uuid)','hon.organization_crm_chart_shape(jsonb)',
+    'hon.organization_crm_sync_rank_chart(uuid,uuid,jsonb,boolean)','hon.organization_crm_deliver_rank_chart(uuid,uuid,uuid,uuid,uuid,boolean)',
+    'hon.organization_crm_checked_content(text,jsonb,uuid,uuid,text)','hon.organization_crm_content_name(text,jsonb)',
+    'hon.organization_crm_deliver(uuid,uuid,uuid,uuid,uuid,boolean)','hon.organization_crm_item_json(uuid)',
+    'hon.guard_organization_crm_curriculum()','hon.guard_organization_crm_rank()','hon.read_school_organization_rank_charts(text)',
+    'hon.take_organization_rank_chart_update(text,uuid,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END LOOP;
+  END LOOP;
+  FOREACH t IN ARRAY ARRAY['hon.organization_crm_rank_links','hon.organization_crm_sync_marks'] LOOP
+    EXECUTE format('REVOKE ALL ON TABLE %s FROM PUBLIC', t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE %s FROM %I', t, r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_organization_rank_charts(text), hon.take_organization_rank_chart_update(text,uuid,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;

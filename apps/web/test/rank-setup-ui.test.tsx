@@ -2,7 +2,8 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RankSetupProgram, StaffRankSetup } from '@hon/contracts';
-import { RankSetupPage, ruleText, studentsIn, plural, type RankSetupActions } from '../src/components/rank-setup/rank-setup';
+import { RankSetupPage, readOrganizationCharts, ruleText, studentsIn, plural, type RankSetupActions } from '../src/components/rank-setup/rank-setup';
+import { OrganizationCrmError } from '../src/components/organization-crm/http';
 import { rankSetupApi, RankSetupRefusal, requirementCode } from '../src/components/rank-setup/http';
 import { RANK_TEMPLATES, beltListProblem, buildBelts, choicesFor } from '../src/components/rank-setup/templates';
 import { AI_EXAMPLES, AI_FOLLOW_UPS, QuickSetup, type QuickSetupAi } from '../src/components/rank-setup/quick-setup';
@@ -276,5 +277,33 @@ describe('describe your martial art (AI draft)', () => {
     expect(none('RESULT_REJECTED')).toMatch(/not a usable rank chart/);
     expect(none('FAILED')).toMatch(/Try again/);
     expect(none('PENDING')).toMatch(/held for HON to check and is not sent again/);
+  });
+});
+
+describe('rank setup: programs from the organization (0749)', () => {
+  const from = (mode: 'LOCKED' | 'STARTING_POINT', newer = false) => [{ curriculumId: prog, itemId: u(70), mode, deliveredVersion: 1, latestVersion: newer ? 2 : 1, localChanged: false, newerVersion: newer }];
+  it('a Locked program shows the badge and hides belt edits, but keeps requirements and students', () => {
+    const html = render(view(), { organization: from('LOCKED') });
+    expect(html).toContain('Set by your organization'); expect(html).toContain('data-testid="rank-setup-organization"');
+    expect(html).toContain('data-mode="LOCKED"'); expect(html).not.toContain('Move White belt up'); expect(html).not.toContain('Use the organization');
+    expect(html).toContain('What this belt needs (1)'); expect(html).toContain('Belt for Ana Sample');
+  });
+  it('a Starting point program stays editable and offers the newer chart only when there is one', () => {
+    const html = render(view(), { organization: from('STARTING_POINT', true) });
+    expect(html).toContain('From your organization'); expect(html).toContain('Move White belt up');
+    expect(html).toContain('Use the organization&#x27;s newer belt chart');
+    expect(render(view(), { organization: from('STARTING_POINT') })).not.toContain('newer belt chart');
+  });
+  it('says so when it could not check, and shows nothing extra for an own program', () => {
+    expect(render(view(), { organization: null })).toContain('data-testid="rank-setup-organization-unknown"');
+    const own = render(view(), { organization: [] });
+    expect(own).not.toContain('rank-setup-organization'); expect(own).toContain('Move White belt up');
+  });
+  it('treats only a refused read as "none"; other failures are unknown', async () => {
+    const scope = { organizationId: org, schoolId: school };
+    const api = (err: unknown) => ({ read: vi.fn(async () => { throw err; }), takeUpdate: vi.fn() });
+    expect(await readOrganizationCharts(scope, api(new OrganizationCrmError('DENIED')) as never)).toEqual([]);
+    expect(await readOrganizationCharts(scope, api(new OrganizationCrmError('UNKNOWN')) as never)).toBeNull();
+    expect(await readOrganizationCharts(scope, { read: vi.fn(async () => ({ rankCharts: from('LOCKED') })), takeUpdate: vi.fn() } as never)).toHaveLength(1);
   });
 });
