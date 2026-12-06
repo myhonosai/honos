@@ -4,6 +4,7 @@ import type { StaffApi, StaffFailureState, StaffSchool } from './api/client';
 import type { SessionStore } from './session/session-store';
 import { Hon } from './Hon';
 import { People } from './People';
+import { Sops } from './Sops';
 import { Texts } from './Texts';
 import { Today } from './Today';
 import { T } from './ui/theme';
@@ -25,10 +26,11 @@ type View_ =
   | { kind: 'failed'; state: Exclude<StaffFailureState, 'signed-out'> }
   | { kind: 'choose'; schools: StaffSchool[]; generation: number }
   | { kind: 'home'; school: StaffSchool; schools: StaffSchool[] | null; generation: number; tab: Tab };
-type Tab = 'today' | 'people' | 'hon' | 'texts';
+type Tab = 'today' | 'people' | 'hon' | 'texts' | 'sops';
 const TABS: { tab: Tab; label: string; kicker: string }[] = [
   { tab: 'today', label: 'Today', kicker: 'Today' }, { tab: 'people', label: 'People', kicker: 'People' },
   { tab: 'hon', label: 'HON', kicker: 'Ask HON' }, { tab: 'texts', label: 'Texts', kicker: 'Texts' },
+  { tab: 'sops', label: 'SOPs', kicker: 'SOPs' },
 ];
 
 
@@ -56,7 +58,7 @@ const FAILED: Record<Exclude<StaffFailureState, 'signed-out'>, { title: string; 
 
 /**
  * S0b/S1/S2/S4: sign in, find the school the person works at (choose when there are several), then Today, People,
- * HON and Texts. The chosen school lives only in memory: it is where the app will look, never permission. Later
+ * HON, Texts and SOPs. The chosen school lives only in memory: it is where the app will look, never permission. Later
  * phases add Kai's journal and Me.
  */
 export function StaffApp({ api, session, onSignIn, version, newKey }: StaffAppProps) {
@@ -166,6 +168,7 @@ export function StaffApp({ api, session, onSignIn, version, newKey }: StaffAppPr
           {view.tab === 'today' ? <Today key={`${view.generation}:${view.school.schoolId}`} api={api} school={view.school} newKey={newKey} onSignedOut={ended} /> : null}
           {view.tab === 'people' ? <People key={`${view.generation}:${view.school.schoolId}`} api={api} school={view.school} onSignedOut={ended} /> : null}
           {view.tab === 'hon' ? <Hon key={`${view.generation}:${view.school.schoolId}`} api={api} school={view.school} newKey={newKey} onSignedOut={ended} /> : null}
+          {view.tab === 'sops' ? <Sops key={`${view.generation}:${view.school.schoolId}`} api={api} school={view.school} onSignedOut={ended} /> : null}
           {view.tab === 'texts' ? <Texts key={`${view.generation}:${view.school.schoolId}`} api={api} school={view.school} newKey={newKey} onSignedOut={ended} /> : null}
           <Button label="Sign out" quiet onPress={() => void signOut()} />
         </View>
@@ -202,9 +205,9 @@ const s = StyleSheet.create({
   rowText: { color: T.ink, fontSize: 17, fontWeight: '600', flexShrink: 1 },
   rowArrow: { color: T.muted, fontSize: 24 },
   tabs: { flexDirection: 'row', backgroundColor: T.soft, borderRadius: T.radius.pill, padding: 4, gap: 4 },
-  tab: { flex: 1, alignItems: 'center', borderRadius: T.radius.pill, paddingVertical: 10 },
+  tab: { flex: 1, alignItems: 'center', borderRadius: T.radius.pill, paddingVertical: 10, paddingHorizontal: 2 },
   tabOn: { backgroundColor: T.pill },
-  tabText: { color: T.ink, fontSize: 15, fontWeight: '700' },
+  tabText: { color: T.ink, fontSize: 14, fontWeight: '700' },
   tabTextOn: { color: T.pillText },
   version: { color: T.muted, fontSize: 12, textAlign: 'center', marginTop: 16 },
 });
