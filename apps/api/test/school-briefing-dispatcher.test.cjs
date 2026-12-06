@@ -113,6 +113,8 @@ test('0756 briefing: the daily card names the day it covers, escapes every value
   assert.match(html, /\$1,234\.50/);
   assert.match(html, /href="https:\/\/app\.myhonos\.com\/staff\/dashboard"[^>]*>View your dashboard/);
   assert.match(html, /Email me daily/);
+  assert.match(html, /<img src="https:\/\/app\.myhonos\.com\/brand\/icon-192\.png"/, 'the HON mark from the site');
+  assert.match(html, /background:#071426/, 'HON navy');
   assert.doesNotMatch(schoolBriefingHtml({ kind: 'DAILY', sendDate: '2027-01-05', schoolName: 'A', figures: [{ label: 'x', value: '1' }] }, null), /View your dashboard/);
 });
 
