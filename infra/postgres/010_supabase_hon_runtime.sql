@@ -6692,3 +6692,26 @@ DO $$ DECLARE r text; f text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_school_organization_ai(text), hon.take_organization_ai_update(text,uuid,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0755 Organization CRM student transfers: two private forced-RLS tables with no grants; four runtime entry points (the group
+-- owner's transfer command, student pick list and transfer list, and the School CRM transfers read); the helpers stay private.
+DO $$ DECLARE r text; f text; t text; BEGIN
+  IF to_regprocedure('hon.transfer_organization_student(text,jsonb,uuid,uuid,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0755 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['organization_student_transfers','organization_crm_transfer_requests'] LOOP
+    EXECUTE format('ALTER TABLE hon.%I ENABLE ROW LEVEL SECURITY', t); EXECUTE format('ALTER TABLE hon.%I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('REVOKE ALL ON hon.%I FROM PUBLIC', t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON hon.%I FROM %I', t, r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_organization_student_transfer()','hon.organization_crm_transfer_uuid(jsonb,text)',
+    'hon.organization_crm_transfer_person(uuid,uuid,uuid)','hon.organization_crm_transfer_summary(uuid)',
+    'hon.organization_crm_transfer_json(hon.organization_student_transfers)','hon.transfer_organization_student(text,jsonb,uuid,uuid,uuid)',
+    'hon.read_organization_crm_students(text,jsonb)','hon.read_organization_crm_transfers(text)','hon.read_school_student_transfers(text)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.transfer_organization_student(text,jsonb,uuid,uuid,uuid), hon.read_organization_crm_students(text,jsonb),
+      hon.read_organization_crm_transfers(text), hon.read_school_student_transfers(text) TO hon_runtime;
+  END IF;
+END $$;

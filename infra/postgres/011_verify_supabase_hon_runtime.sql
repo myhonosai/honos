@@ -8935,3 +8935,35 @@ DO $$ DECLARE f record; tb text; BEGIN
   END LOOP;
 END $$;
 -- End Organization CRM AI and forms exact verification.
+-- Organization CRM student transfers exact verification (0755): four runtime entry points and five private helpers pinned by body;
+-- the transfer record cannot change; the runtime has no privilege on the two tables.
+DO $$ DECLARE f record; tb text; BEGIN
+  FOR f IN SELECT * FROM (VALUES
+    ('hon.guard_organization_student_transfer()','eb880a896189961608560c692115ed18','v',false,false),
+    ('hon.organization_crm_transfer_uuid(jsonb,text)','b04b2b3a0812945763d13087335f41e1','i',false,false),
+    ('hon.organization_crm_transfer_person(uuid,uuid,uuid)','67db6544b393d8a30087a67a55b8c9a0','v',true,false),
+    ('hon.organization_crm_transfer_summary(uuid)','c6321d9637717bffa62f28bba76e7bec','s',true,false),
+    ('hon.organization_crm_transfer_json(hon.organization_student_transfers)','d77dfec5e0c4fb7416cc888a804fa551','s',true,false),
+    ('hon.transfer_organization_student(text,jsonb,uuid,uuid,uuid)','8f8c7250702b65c457d9e3b3b0b8f3fc','v',true,true),
+    ('hon.read_organization_crm_students(text,jsonb)','0b2bffbc8b50677e9f4ba3d36f75a33a','s',true,true),
+    ('hon.read_organization_crm_transfers(text)','e0f2a0aa8c2eb08356cec84ee78b4fb2','s',true,true),
+    ('hon.read_school_student_transfers(text)','cd8b5a38bfc05e559206ebb88e4d5a40','s',true,true)) x(f,t,c,d,r) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.f::regprocedure AND md5(p.prosrc)=f.t
+        AND p.provolatile=f.c AND p.prosecdef=f.d AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
+      OR has_function_privilege('hon_runtime',f.f::regprocedure,'EXECUTE')<>f.r
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f.f::regprocedure AND a.grantee<>p.proowner
+        AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE')) THEN
+      RAISE EXCEPTION 'Organization CRM student transfer function body/posture drift: %',f.f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('guard_organization_student_transfer','organization_crm_transfer_uuid','organization_crm_transfer_person','organization_crm_transfer_summary','organization_crm_transfer_json','transfer_organization_student','read_organization_crm_students','read_organization_crm_transfers','read_school_student_transfers'))<>9 THEN
+    RAISE EXCEPTION 'Unexpected Organization CRM student transfer overload'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.organization_student_transfers'::regclass AND tgname='organization_student_transfer_immutable' AND tgenabled='O'
+      AND tgfoid='hon.guard_organization_student_transfer()'::regprocedure) THEN
+    RAISE EXCEPTION 'Organization CRM student transfer guard trigger drift'; END IF;
+  FOREACH tb IN ARRAY ARRAY['organization_student_transfers','organization_crm_transfer_requests'] LOOP
+    IF has_table_privilege('hon_runtime','hon.'||tb,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      OR NOT (SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid=('hon.'||tb)::regclass) THEN
+      RAISE EXCEPTION 'Unsafe Organization CRM student transfer table: %',tb; END IF;
+  END LOOP;
+END $$;
+-- End Organization CRM student transfers exact verification.
