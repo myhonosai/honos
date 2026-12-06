@@ -11,13 +11,14 @@ import {
 
 /** The starts a school can pick, in the order the menu shows them. Date starts carry a number; a tag start carries a tag. */
 export const WHEN_KINDS = ['LEAD_CREATED', 'TRIAL_BOOKED', 'TRIAL_NO_SHOW', 'TRIAL_ATTENDED', 'MEMBERSHIP_ACTIVATED', 'ABSENT_DAYS', 'BIRTHDAY',
-  'MEMBERSHIP_ENDS_IN_DAYS', 'MEMBERSHIP_CANCELLED', 'TAG_ADDED'] as const satisfies readonly AutomationTriggerKind[];
+  'MEMBERSHIP_ENDS_IN_DAYS', 'CARD_EXPIRING', 'MEMBERSHIP_CANCELLED', 'TAG_ADDED'] as const satisfies readonly AutomationTriggerKind[];
 export type WhenKind = typeof WHEN_KINDS[number];
 export const WHEN_DAYS: Partial<Record<WhenKind, { min: number; max: number; fallback: number }>> = {
   ABSENT_DAYS: { min: 3, max: 365, fallback: 14 }, BIRTHDAY: { min: 0, max: 30, fallback: 0 }, MEMBERSHIP_ENDS_IN_DAYS: { min: 1, max: 180, fallback: 30 },
+  CARD_EXPIRING: { min: 7, max: 60, fallback: 21 },
 };
 /** Starts that are about students (date starts reach everyone already matching on the day they are turned on). */
-export const DATE_KINDS: readonly WhenKind[] = ['ABSENT_DAYS', 'BIRTHDAY', 'MEMBERSHIP_ENDS_IN_DAYS'];
+export const DATE_KINDS: readonly WhenKind[] = ['ABSENT_DAYS', 'BIRTHDAY', 'MEMBERSHIP_ENDS_IN_DAYS', 'CARD_EXPIRING'];
 
 export const GROUPS = ['EVERYONE', 'OPEN_LEADS', 'ACTIVE_STUDENTS'] as const;
 export type Group = typeof GROUPS[number];
@@ -89,7 +90,7 @@ export function mergeOk(text: string): boolean {
 function trigger(a: SimpleAutomation): AutomationDefinition['trigger'] {
   switch (a.when) {
     case 'ABSENT_DAYS': case 'MEMBERSHIP_ENDS_IN_DAYS': return { kind: a.when, config: { days: a.days } };
-    case 'BIRTHDAY': return { kind: a.when, config: { daysBefore: a.days } };
+    case 'BIRTHDAY': case 'CARD_EXPIRING': return { kind: a.when, config: { daysBefore: a.days } };
     case 'TAG_ADDED': return { kind: a.when, config: { tag: a.tag.trim() } };
     default: return { kind: a.when, config: {} };
   }
@@ -128,7 +129,7 @@ const obj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isA
 export function fromDefinition(name: string, d: AutomationDefinition): SimpleAutomation | null {
   if (!(WHEN_KINDS as readonly string[]).includes(d.trigger.kind)) return null;
   const when = d.trigger.kind as WhenKind, config = d.trigger.config;
-  const days = when === 'BIRTHDAY' ? config.daysBefore : when === 'ABSENT_DAYS' || when === 'MEMBERSHIP_ENDS_IN_DAYS' ? config.days : 14;
+  const days = when === 'BIRTHDAY' || when === 'CARD_EXPIRING' ? config.daysBefore : when === 'ABSENT_DAYS' || when === 'MEMBERSHIP_ENDS_IN_DAYS' ? config.days : 14;
   const tag = when === 'TAG_ADDED' && typeof config.tag === 'string' ? config.tag : '';
   if (typeof days !== 'number') return null;
   if (d.entry.reentry === 'ONCE_PER_PERIOD') return null;
@@ -191,7 +192,7 @@ function readSend(step: AutomationWorkflowStep, wait: number): Send | null {
 }
 
 /** Starter automations. Wording is a starting point the school edits; nothing is saved or turned on until they press a button. */
-export const TEMPLATE_KEYS = ['NO_SHOW', 'LEAD_NURTURE', 'MIA', 'BIRTHDAY', 'RENEWAL', 'WELCOME'] as const;
+export const TEMPLATE_KEYS = ['NO_SHOW', 'LEAD_NURTURE', 'MIA', 'BIRTHDAY', 'RENEWAL', 'CARD_EXPIRING', 'WELCOME'] as const;
 export type TemplateKey = typeof TEMPLATE_KEYS[number];
 const s = (channel: Channel, delayUnit: DelayUnit, delayAmount: number, text: string, subject = ''): Send => ({ channel, delayUnit, delayAmount, subject, text, videoUrl: '' });
 export const TEMPLATES: Record<TemplateKey, SimpleAutomation> = {
@@ -217,6 +218,11 @@ export const TEMPLATES: Record<TemplateKey, SimpleAutomation> = {
     s('EMAIL', 'NOW', 1, 'Hi {{first_name}},\n\nYour membership at {{school_name}} ends in about a month. We would love to keep training with you. Reply to this email and we will help you renew.\n\n{{school_name}}', 'Your membership is ending soon'),
     s('TEXT', 'DAYS', 14, 'Hi {{first_name}}, your membership at {{school_name}} ends soon. Want us to help you renew? Just reply here.'),
     s('TASK', 'DAYS', 7, 'Talk with {{first_name}} about renewing'),
+  ] },
+  // Goes to the payer of a saved card that expires soon; no card digits are ever put in the message.
+  CARD_EXPIRING: { name: 'Card expiring', when: 'CARD_EXPIRING', days: 21, tag: '', group: 'EVERYONE', onlyTag: '', stopWhen: [], repeat: true, sends: [
+    s('EMAIL', 'NOW', 1, 'Hi {{first_name}},\n\nThe card {{school_name}} has on file for your tuition expires soon. Please give us your new card at your next visit, or reply to this email and we will help.\n\n{{school_name}}', 'Your card on file expires soon'),
+    s('TEXT', 'DAYS', 7, 'Hi {{first_name}}, the card {{school_name}} has on file for your tuition expires soon. Please give us your new card at your next visit or reply here.'),
   ] },
   WELCOME: { name: 'Welcome new member', when: 'MEMBERSHIP_ACTIVATED', days: 14, tag: '', group: 'EVERYONE', onlyTag: '', stopWhen: [], repeat: false, sends: [
     s('EMAIL', 'NOW', 1, 'Hi {{first_name}},\n\nWelcome to {{school_name}}! We are excited to train with you. Bring water, arrive a few minutes early, and ask us anything.\n\n{{school_name}}', 'Welcome to {{school_name}}'),

@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "2287959dca95f8b86251d6cd283dcbc97f1ea594993fe89af83d628c5fb6c2f4",
+  "chainSha256": "d96ba0a7a56b9181808e2e74cef5d456e50ddf6ee0d468b1ad4ef0e9b2d0fe29",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1313,6 +1313,10 @@
     {
       "file": "0762_school_blast_exclude_tags.sql",
       "sha256": "893df17a4b5fad00e0daff5b7337ffbf0e7b62bcad0db9bc12b8b9180f9d5d35"
+    },
+    {
+      "file": "0763_automation_card_expiry_notices.sql",
+      "sha256": "54776e093ce8c409d4f7067ad86a346c49d4c4d90702007b960d7b17369a8bf9"
     }
   ]
 }

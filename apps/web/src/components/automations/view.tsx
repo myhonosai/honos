@@ -35,7 +35,7 @@ type T = (key: AutomationsKey, vars?: Record<string, string>) => string;
 const noop = () => undefined;
 const CH_ICON_NAME: Record<Channel, ShellIconName> = { TEXT: 'messages', EMAIL: 'email', TASK: 'task', NOTIFY: 'bell' };
 const ChIcon = ({ c }: { c: Channel }) => <ShellIcon name={CH_ICON_NAME[c]} size={16}/>;
-const ICON: Record<TemplateKey, ShellIconName> = { NO_SHOW: 'clock', LEAD_NURTURE: 'sprout', MIA: 'wave', BIRTHDAY: 'cake', RENEWAL: 'repeat', WELCOME: 'ranks' };
+const ICON: Record<TemplateKey, ShellIconName> = { NO_SHOW: 'clock', LEAD_NURTURE: 'sprout', MIA: 'wave', BIRTHDAY: 'cake', RENEWAL: 'repeat', CARD_EXPIRING: 'billing', WELCOME: 'ranks' };
 
 export function AutomationsView(props: AutomationsViewProps): React.ReactElement {
   const { language, waiting, concealed, scope, list, editor, picking, notice } = props;
@@ -238,7 +238,7 @@ function Builder(props: AutomationsViewProps & { editor: NonNullable<EditorState
       <ol className={styles.flow} aria-label={t('flowLabel')}>
         <li><button type="button" className={styles.node} data-kind="trigger" aria-pressed={node === 'trigger'} data-problem={flagged.has('trigger') || undefined} onClick={() => setNode('trigger')}>
           <span className={styles.nodeIcon} aria-hidden="true"><ShellIcon name="automation" size={16}/></span>
-          <span className={styles.nodeText}><small>{t('nodeTrigger')}</small><strong>{whenText(t, a.when)}{WHEN_DAYS[a.when] ? ` · ${t(`daysShort${a.when as 'ABSENT_DAYS' | 'BIRTHDAY' | 'MEMBERSHIP_ENDS_IN_DAYS'}`, { n: String(a.days) })}` : ''}{a.when === 'TAG_ADDED' && a.tag ? ` · ${a.tag}` : ''}</strong></span>
+          <span className={styles.nodeText}><small>{t('nodeTrigger')}</small><strong>{whenText(t, a.when)}{WHEN_DAYS[a.when] ? ` · ${t(`daysShort${a.when as 'ABSENT_DAYS' | 'BIRTHDAY' | 'MEMBERSHIP_ENDS_IN_DAYS' | 'CARD_EXPIRING'}`, { n: String(a.days) })}` : ''}{a.when === 'TAG_ADDED' && a.tag ? ` · ${a.tag}` : ''}</strong></span>
         </button></li>
         <li className={styles.line} aria-hidden="true"/>
         <li><button type="button" className={styles.node} data-kind="who" aria-pressed={node === 'who'} data-problem={flagged.has('who') || undefined} onClick={() => setNode('who')}>
@@ -277,7 +277,7 @@ function TriggerPanel({ a, t, has, set }: { a: SimpleAutomation; t: T; has: (p: 
         onClick={() => set({ when: k, days: WHEN_DAYS[k]?.fallback ?? a.days })}>{t(`w${k}`)}</button>)}
     </div>
     {range && <div className={styles.field}>
-      <label htmlFor="automation-days">{t(`days${a.when as 'ABSENT_DAYS' | 'BIRTHDAY' | 'MEMBERSHIP_ENDS_IN_DAYS'}`)}</label>
+      <label htmlFor="automation-days">{t(`days${a.when as 'ABSENT_DAYS' | 'BIRTHDAY' | 'MEMBERSHIP_ENDS_IN_DAYS' | 'CARD_EXPIRING'}`)}</label>
       <input id="automation-days" type="number" inputMode="numeric" min={range.min} max={range.max} step={1} value={Number.isFinite(a.days) ? a.days : ''} aria-invalid={has('days') || undefined}
         onChange={e => set({ days: e.target.value === '' ? NaN : Number(e.target.value) })}/>
     </div>}

@@ -20,7 +20,7 @@ export const AUTOMATION_EVENT_TRIGGERS = ['LEAD_CREATED', 'META_LEAD_RECEIVED', 
   'CLASS_BOOKING_CREATED', 'EVENT_BOOKING_CREATED', 'EVENT_BOOKING_CANCELLED', 'MEMBERSHIP_ACTIVATED', 'MEMBERSHIP_CANCELLED', 'MISSED_CALL',
   'CONVERSATION_MESSAGE_RECEIVED', 'CONVERSATION_ESCALATED', 'TESTING_REGISTRATION_SUBMITTED', 'MEMBERSHIP_ANNIVERSARY', 'MANUAL'] as const;
 export const AUTOMATION_TRIGGER_KINDS = [...AUTOMATION_EVENT_TRIGGERS, 'FORM_LEAD_RECEIVED', 'TAG_ADDED', 'CUSTOM_TOOL_RECORD', 'ABSENT_DAYS',
-  'MEMBERSHIP_ENDS_IN_DAYS', 'BIRTHDAY', 'SCHEDULE'] as const;
+  'MEMBERSHIP_ENDS_IN_DAYS', 'BIRTHDAY', 'CARD_EXPIRING', 'SCHEDULE'] as const;
 export const AUTOMATION_CONDITION_KINDS = ['LEAD_IS_OPEN', 'IS_ACTIVE_STUDENT', 'TRIAL_BOOKED', 'REPLIED', 'LEAD_STAGE_IS', 'IN_PROGRAM', 'HAS_CONSENT',
   'MEMBERSHIP_ENDS_WITHIN', 'HAS_TAG', 'ATTENDED_AT_LEAST', 'CUSTOM_FIELD_EQUALS'] as const;
 export const AUTOMATION_STEP_TYPES = ['SEND_SMS', 'SEND_EMAIL', 'CREATE_TASK', 'NOTIFY_STAFF', 'ASSIGN_LEAD', 'ADD_TAG', 'REMOVE_TAG', 'MOVE_STAGE',
@@ -120,6 +120,7 @@ function triggerOk(t: unknown): boolean {
     case 'ABSENT_DAYS': return keys(c, ['days']) && int(c.days, 3, 365);
     case 'MEMBERSHIP_ENDS_IN_DAYS': return keys(c, ['days']) && int(c.days, 1, 180);
     case 'BIRTHDAY': return keys(c, ['daysBefore']) && int(c.daysBefore, 0, 30);
+    case 'CARD_EXPIRING': return keys(c, ['daysBefore']) && int(c.daysBefore, 7, 60);
     case 'SCHEDULE': {
       if (!keys(c, ['mode', 'date', 'weekdays', 'localTime', 'audience']) || !localTime(c.localTime)) return false;
       const modeOk = c.mode === 'ONCE' ? date(c.date) && c.weekdays === null

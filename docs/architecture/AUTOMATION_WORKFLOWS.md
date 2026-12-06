@@ -132,6 +132,11 @@ kept, and the next workflow in the batch is still scanned.
   in other years) is within `daysBefore` days of the school's local today. Key `bday:<md5(person:year)>`, one per birthday year.
 - MEMBERSHIP_ENDS_IN_DAYS {days}: ACTIVE memberships whose term ends after now and on or before the school's local today
   plus `days`. Key `mend:<md5(membership:term end)>`, so a renewed term is a new subject.
+- CARD_EXPIRING {daysBefore 7..60} (0763): a payer's ACTIVE saved card (`hon.school_pay_methods`, 0321) whose last valid
+  day (end of its expiry month) is on or before the school's local today plus `daysBefore` and no more than 30 days past,
+  while the payer has no other ACTIVE method still good after the window (a bank account or a later card). The contact is
+  the billing account's responsible person. Key `cexp:<md5(method:year-month)>`, one notice per card and expiry. Bank
+  accounts are never subjects. Templates only see the contact fields, never card digits. Starter: "Card expiring".
 
 A missed day catches up at the next scan: a birthday or term end still inside its window, a student still absent.
 
@@ -147,6 +152,8 @@ configuration) and a role that is a superuser, bypasses RLS or inherits. Nothing
 - `packages/database/scripts/test-automation-workflows-integrity.mjs` (champions-club fixture, 8 groups).
 - `packages/database/scripts/test-automation-engine-integrity.mjs` (champions-club fixture, 15 groups, incl. the 011
   exact verification for 0416 and 0423 and drift refusals).
+- `packages/database/scripts/test-automation-card-expiry-integrity.mjs` (champions-club fixture, 5 groups, incl. the 011
+  sections for 0416, 0423 and 0574 with the 0763 bodies).
 - `packages/database/scripts/test-automation-date-triggers-integrity.mjs` (champions-club fixture, 11 groups, incl. the 011
   exact verification for 0423 and 0574 and drift refusals).
 - `apps/api/test/automation-workflows.test.cjs`, `apps/api/test/automation-engine.test.cjs` (mocked boundary, worker,
