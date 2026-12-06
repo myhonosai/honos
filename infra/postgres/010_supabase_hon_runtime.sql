@@ -6657,3 +6657,20 @@ DO $$ DECLARE r text; f text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_school_organization_marketing(text), hon.take_organization_template_update(text,uuid,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
+
+-- 0753 Organization CRM social posts, suggested boosts and designs: no new tables; one new runtime entry point (Take update for a
+-- design); the delivery helpers and the design guard stay private.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.take_organization_design_update(text,uuid,uuid,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0753 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.organization_crm_social_post_content(jsonb)','hon.organization_crm_design_content(jsonb,uuid)',
+    'hon.organization_crm_design_remap(jsonb,jsonb)','hon.organization_crm_deliver_social_post(uuid,uuid,uuid,uuid,uuid,boolean)',
+    'hon.organization_crm_deliver_design(uuid,uuid,uuid,uuid,uuid,boolean)','hon.guard_organization_crm_design()',
+    'hon.take_organization_design_update(text,uuid,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.take_organization_design_update(text,uuid,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;
