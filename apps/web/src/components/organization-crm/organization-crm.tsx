@@ -13,6 +13,7 @@ import { organizationCrmText, type OrganizationCrmKey } from './copy';
 import { PlanEditorPanel, PlanSummary } from './plans';
 import { AgreementEditorPanel, AgreementSummary } from './agreement';
 import { RankChartEditorPanel, RankChartSummary } from './rank-chart';
+import { OrganizationStaffSection } from './staff';
 import styles from '../school-calendar/school-calendar.module.css';
 
 /**
@@ -65,6 +66,7 @@ export type OrganizationCrmViewProps = Readonly<{
   initialPlanEdit?: { item: OrganizationCrmPlanItem | null } | null;
   initialAgreementEdit?: { item: OrganizationCrmAgreementItem | null } | null;
   initialRankChartEdit?: { item: OrganizationCrmRankChartItem | null } | null;
+  staffSlot?: React.ReactNode;
 }>;
 
 export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactElement {
@@ -220,6 +222,7 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
         : liveAgreement ? null
         : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => setAgreementEdit({ item: null })}>{t('addAgreement')}</button></div>}
     </div>
+    {p.staffSlot ?? null}
   </section>;
 }
 
@@ -266,5 +269,9 @@ export function OrganizationCrmPage({ api = organizationCrmApi, reportsHref = '/
       return false;
     });
   }, [busy, orgId, schoolId, read, api, preferences.language]); // eslint-disable-line react-hooks/exhaustive-deps
-  return <OrganizationCrmView t={t} read={read} busy={busy} message={message} onRetry={() => setRefresh((n) => n + 1)} onCommand={onCommand} reportsHref={reportsHref}/>;
+  // Staff loads only once the group read proved a live group owner, and reloads after a privacy event.
+  const staffSlot = read.state === 'READY' && orgId && schoolId
+    ? <OrganizationStaffSection t={t} scope={{ organizationId: orgId, schoolId }} privacy={privacy.current}/> : null;
+  return <OrganizationCrmView t={t} read={read} busy={busy} message={message} onRetry={() => setRefresh((n) => n + 1)} onCommand={onCommand} reportsHref={reportsHref}
+    staffSlot={staffSlot}/>;
 }

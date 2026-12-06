@@ -368,3 +368,79 @@ export function verifySchoolOrganizationRankCharts(value: unknown): SchoolOrgani
       localChanged: x.localChanged, newerVersion: x.newerVersion };
   }) };
 }
+
+// ---------- 0750 group staff and regions ----------
+export const ORGANIZATION_CRM_STAFF_COMMAND = 'organization-crm.staff';
+export const ORGANIZATION_REGION_NAME_MAX = 120;
+export interface OrganizationStaffGrant { grantId: string; schoolId: string; roleId: string; roleName: string; owner: boolean; regional: boolean }
+export interface OrganizationStaffPerson { principalId: string; name: string; email: string; grants: OrganizationStaffGrant[] }
+export interface OrganizationStaffRole { schoolId: string; roleId: string; roleName: string }
+export interface OrganizationRegionManager { managerId: string; principalId: string }
+export interface OrganizationRegion { regionId: string; name: string; version: number; schoolIds: string[]; managers: OrganizationRegionManager[] }
+export interface OrganizationCrmStaff {
+  locations: { schoolId: string; name: string }[]; people: OrganizationStaffPerson[]; roles: OrganizationStaffRole[]; regions: OrganizationRegion[];
+}
+export type OrganizationCrmStaffCommand =
+  | { operation: 'ASSIGN'; principalId: string; schoolId: string; roleId: string }
+  | { operation: 'END_GRANT'; grantId: string }
+  | { operation: 'REGION_CREATE'; name: string; schoolIds: string[] }
+  | { operation: 'REGION_UPDATE'; regionId: string; expectedVersion: number; name: string; schoolIds: string[] }
+  | { operation: 'REGION_END'; regionId: string; expectedVersion: number }
+  | { operation: 'MANAGER_ADD'; regionId: string; principalId: string }
+  | { operation: 'MANAGER_END'; managerId: string };
+export interface OrganizationCrmStaffResult { operation: OrganizationCrmStaffCommand['operation']; entityId: string; staff: OrganizationCrmStaff; replayed: boolean }
+
+/** A region name: 1..120 characters, trimmed, no control characters or angle brackets (the 0622 name rule). */
+export function validateOrganizationRegionName(value: unknown): string {
+  if (typeof value !== 'string' || !value.length || value.length > ORGANIZATION_REGION_NAME_MAX || value.trim() !== value || CONTROL.test(value) || /[<>]/.test(value)) invalid();
+  return value;
+}
+function schoolList(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length < 1 || value.length > ORGANIZATION_CRM_MAX_LOCATIONS) invalid();
+  const ids = [...new Set(value.map((x) => uuid(x)))].sort();
+  return ids;
+}
+export function validateOrganizationCrmStaffCommand(value: unknown): OrganizationCrmStaffCommand {
+  const op = value && typeof value === 'object' && !Array.isArray(value) ? (value as { operation?: unknown }).operation : undefined;
+  switch (op) {
+    case 'ASSIGN': { const v = exact(value, ['operation', 'principalId', 'schoolId', 'roleId']);
+      return { operation: op, principalId: uuid(v.principalId), schoolId: uuid(v.schoolId), roleId: uuid(v.roleId) }; }
+    case 'END_GRANT': { const v = exact(value, ['operation', 'grantId']); return { operation: op, grantId: uuid(v.grantId) }; }
+    case 'REGION_CREATE': { const v = exact(value, ['operation', 'name', 'schoolIds']);
+      return { operation: op, name: validateOrganizationRegionName(v.name), schoolIds: schoolList(v.schoolIds) }; }
+    case 'REGION_UPDATE': { const v = exact(value, ['operation', 'regionId', 'expectedVersion', 'name', 'schoolIds']);
+      return { operation: op, regionId: uuid(v.regionId), expectedVersion: positive(v.expectedVersion), name: validateOrganizationRegionName(v.name), schoolIds: schoolList(v.schoolIds) }; }
+    case 'REGION_END': { const v = exact(value, ['operation', 'regionId', 'expectedVersion']);
+      return { operation: op, regionId: uuid(v.regionId), expectedVersion: positive(v.expectedVersion) }; }
+    case 'MANAGER_ADD': { const v = exact(value, ['operation', 'regionId', 'principalId']); return { operation: op, regionId: uuid(v.regionId), principalId: uuid(v.principalId) }; }
+    case 'MANAGER_END': { const v = exact(value, ['operation', 'managerId']); return { operation: op, managerId: uuid(v.managerId) }; }
+    default: return invalid();
+  }
+}
+const vid = (value: unknown) => uuid(value, unverified);
+const flag = (value: unknown) => { if (typeof value !== 'boolean') unverified(); return value; };
+const list = (value: unknown, max = 5000) => { if (!Array.isArray(value) || value.length > max) unverified(); return value as unknown[]; };
+export function verifyOrganizationCrmStaff(value: unknown): OrganizationCrmStaff {
+  const v = exact(value, ['locations', 'people', 'roles', 'regions'], unverified);
+  return {
+    locations: list(v.locations, ORGANIZATION_CRM_MAX_LOCATIONS).map((x) => { const l = exact(x, ['schoolId', 'name'], unverified); return { schoolId: vid(l.schoolId), name: text(l.name, 200) }; }),
+    people: list(v.people).map((x) => {
+      const p = exact(x, ['principalId', 'name', 'email', 'grants'], unverified);
+      return { principalId: vid(p.principalId), name: text(p.name, 200), email: text(p.email, 254),
+        grants: (p.grants === null ? [] : list(p.grants, 2000)).map((y) => { const g = exact(y, ['grantId', 'schoolId', 'roleId', 'roleName', 'owner', 'regional'], unverified);
+          return { grantId: vid(g.grantId), schoolId: vid(g.schoolId), roleId: vid(g.roleId), roleName: text(g.roleName, 200), owner: flag(g.owner), regional: flag(g.regional) }; }) };
+    }),
+    roles: list(v.roles, 20000).map((x) => { const r = exact(x, ['schoolId', 'roleId', 'roleName'], unverified); return { schoolId: vid(r.schoolId), roleId: vid(r.roleId), roleName: text(r.roleName, 200) }; }),
+    regions: list(v.regions, 500).map((x) => {
+      const r = exact(x, ['regionId', 'name', 'version', 'schoolIds', 'managers'], unverified);
+      return { regionId: vid(r.regionId), name: text(r.name, ORGANIZATION_REGION_NAME_MAX), version: positive(r.version, unverified),
+        schoolIds: list(r.schoolIds, ORGANIZATION_CRM_MAX_LOCATIONS).map(vid),
+        managers: list(r.managers, 500).map((y) => { const m = exact(y, ['managerId', 'principalId'], unverified); return { managerId: vid(m.managerId), principalId: vid(m.principalId) }; }) };
+    }),
+  };
+}
+export function verifyOrganizationCrmStaffResult(value: unknown, operation: OrganizationCrmStaffCommand['operation']): OrganizationCrmStaffResult {
+  const v = exact(value, ['operation', 'entityId', 'staff', 'replayed'], unverified);
+  if (v.operation !== operation) unverified();
+  return { operation, entityId: vid(v.entityId), staff: verifyOrganizationCrmStaff(v.staff), replayed: flag(v.replayed) };
+}

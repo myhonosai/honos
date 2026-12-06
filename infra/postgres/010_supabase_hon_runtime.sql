@@ -6595,3 +6595,25 @@ DO $$ DECLARE r text; f text; t text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_school_organization_rank_charts(text), hon.take_organization_rank_chart_update(text,uuid,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0750 Organization CRM staff and regions: five private forced-RLS tables with no grants; two runtime entry points (the group
+-- staff read and the staff/region commands for a live group owner); the staff, region and REGIONAL_MANAGER helpers stay private.
+DO $$ DECLARE r text; f text; t text; BEGIN
+  IF to_regprocedure('hon.read_organization_crm_staff(text)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0750 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['organization_regions','organization_region_locations','organization_regional_managers',
+      'organization_regional_manager_grants','organization_crm_staff_requests'] LOOP
+    EXECUTE format('ALTER TABLE hon.%I ENABLE ROW LEVEL SECURITY', t); EXECUTE format('ALTER TABLE hon.%I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('REVOKE ALL ON hon.%I FROM PUBLIC', t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON hon.%I FROM %I', t, r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.organization_staff_member(uuid,uuid)','hon.organization_regional_manager_role(uuid)',
+    'hon.organization_regional_grant(uuid,uuid,uuid)','hon.organization_regional_end_grants(uuid,uuid,uuid)','hon.organization_crm_staff_json(uuid,uuid)',
+    'hon.organization_crm_staff_uuid(jsonb,text)','hon.read_organization_crm_staff(text)','hon.manage_organization_crm_staff(text,jsonb,uuid,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_organization_crm_staff(text), hon.manage_organization_crm_staff(text,jsonb,uuid,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;

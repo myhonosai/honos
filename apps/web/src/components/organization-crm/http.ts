@@ -1,5 +1,6 @@
 import {
-  ORGANIZATION_AGREEMENT_TAKE_UPDATE_COMMAND, ORGANIZATION_CRM_COMMAND, ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND, ORGANIZATION_RANK_CHART_TAKE_UPDATE_COMMAND, validateOrganizationCrmCommand, verifyOrganizationCrm, verifyOrganizationCrmCommandResult,
+  ORGANIZATION_AGREEMENT_TAKE_UPDATE_COMMAND, ORGANIZATION_CRM_COMMAND, ORGANIZATION_CRM_STAFF_COMMAND, validateOrganizationCrmStaffCommand, verifyOrganizationCrmStaff, verifyOrganizationCrmStaffResult,
+  type OrganizationCrmStaff, type OrganizationCrmStaffCommand, type OrganizationCrmStaffResult, ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND, ORGANIZATION_RANK_CHART_TAKE_UPDATE_COMMAND, validateOrganizationCrmCommand, verifyOrganizationCrm, verifyOrganizationCrmCommandResult,
   verifyOrganizationLocationResult, verifySchoolOrganizationAgreement, verifySchoolOrganizationMembershipPlans, verifySchoolOrganizationRankCharts,
   type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmCommandResult, type OrganizationLocationResult, type SchoolOrganizationAgreementRead, type SchoolOrganizationMembershipPlans, type SchoolOrganizationRankCharts,
 } from '@hon/contracts';
@@ -24,7 +25,7 @@ export function organizationCrmErrorKind(status: number, code: string | null): O
   if (status === 404) return 'GONE';
   if (status === 400) return 'INVALID';
   if (status === 409 && code === 'VERSION_CONFLICT') return 'CHANGED';
-  if (status === 409 && code === 'ORGANIZATION_CRM_NAME_EXISTS') return 'EXISTS';
+  if (status === 409 && (code === 'ORGANIZATION_CRM_NAME_EXISTS' || code === 'ORGANIZATION_CRM_STAFF_EXISTS')) return 'EXISTS';
   if (status === 409 && code === 'ORGANIZATION_CRM_ITEM_STOPPED') return 'STOPPED';
   if (status === 409 && code === 'ORGANIZATION_CRM_NO_CHANGE') return 'NO_CHANGE';
   if (status === 409 && code === 'ORGANIZATION_CRM_RANK_IN_USE') return 'IN_USE';
@@ -113,3 +114,18 @@ export const schoolOrganizationRankChartsApi = {
       { body: {}, key, name: ORGANIZATION_RANK_CHART_TAKE_UPDATE_COMMAND }));
   },
 };
+
+/** Organization CRM staff and regions (0750): one read and one command route, its own command marker. */
+export const organizationStaffApi = {
+  read(scope: OrganizationCrmScope, signal: AbortSignal, owned: Owned): Promise<OrganizationCrmStaff> {
+    return Promise.resolve().then(() => exchange(`${base(scope)}/staff`, verifyOrganizationCrmStaff, signal, owned));
+  },
+  command(scope: OrganizationCrmScope, input: OrganizationCrmStaffCommand, key: string, signal: AbortSignal, owned: Owned): Promise<OrganizationCrmStaffResult> {
+    return Promise.resolve().then(() => {
+      let body: OrganizationCrmStaffCommand;
+      try { body = validateOrganizationCrmStaffCommand(input); } catch { throw new OrganizationCrmError('INVALID'); }
+      return exchange(`${base(scope)}/staff`, (v) => verifyOrganizationCrmStaffResult(v, body.operation), signal, owned, { body, key, name: ORGANIZATION_CRM_STAFF_COMMAND });
+    });
+  },
+};
+export type OrganizationStaffApi = typeof organizationStaffApi;

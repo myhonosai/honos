@@ -4,8 +4,8 @@ import {
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import {
-  verifyOrganizationCrm, verifyOrganizationCrmCommandResult, verifyOrganizationLocationResult, verifySchoolOrganizationAgreement, verifySchoolOrganizationMembershipPlans, verifySchoolOrganizationPrograms, verifySchoolOrganizationRankCharts,
-  type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmCommandResult, type OrganizationLocationResult, type SchoolOrganizationAgreementRead, type SchoolOrganizationMembershipPlans,
+  verifyOrganizationCrm, verifyOrganizationCrmCommandResult, verifyOrganizationCrmStaff, verifyOrganizationCrmStaffResult, verifyOrganizationLocationResult, verifySchoolOrganizationAgreement, verifySchoolOrganizationMembershipPlans, verifySchoolOrganizationPrograms, verifySchoolOrganizationRankCharts,
+  type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmStaff, type OrganizationCrmStaffCommand, type OrganizationCrmStaffResult, type OrganizationCrmCommandResult, type OrganizationLocationResult, type SchoolOrganizationAgreementRead, type SchoolOrganizationMembershipPlans,
   type SchoolOrganizationPrograms, type SchoolOrganizationRankCharts,
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
@@ -30,6 +30,9 @@ const CODES: Record<string, (code: string) => HttpException> = {
   ORGANIZATION_CRM_AGREEMENT_UNAVAILABLE: code => new ConflictException({ code }),
   ORGANIZATION_CRM_RANK_CHART_UNAVAILABLE: code => new ConflictException({ code }),
   ORGANIZATION_CRM_RANK_IN_USE: code => new ConflictException({ code }),
+  ORGANIZATION_CRM_STAFF_EXISTS: code => new ConflictException({ code }),
+  ORGANIZATION_CRM_STAFF_GONE: code => new NotFoundException({ code }),
+  ORGANIZATION_CRM_STAFF_INVALID: code => new BadRequestException({ code }),
 };
 
 /** Map a database refusal to an HTTP answer without leaking anything else. */
@@ -38,6 +41,8 @@ export function translateOrganizationCrmError(error: unknown): never {
   const sqlState = (error as { code?: string })?.code ?? '';
   const message = (error as { message?: string })?.message ?? '';
   if (sqlState === '42501') throw new ForbiddenException({ code: message === 'ORGANIZATION_LOCKED' ? 'ORGANIZATION_LOCKED' : 'ORGANIZATION_CRM_FORBIDDEN' });
+  // 55P03: another account or staff change holds the IAM locks right now; nothing was written, so the same request may be retried.
+  if (sqlState === '55P03') throw new ConflictException({ code: 'ORGANIZATION_CRM_BUSY', outcome: 'NOT_SUBMITTED' });
   const known = CODES[message];
   if (known) throw known(message);
   if (['22023', '22P02'].includes(sqlState)) throw new BadRequestException({ code: 'INVALID_ORGANIZATION_CRM_INPUT' });
@@ -114,6 +119,17 @@ export class OrganizationCrmService {
     return this.run(context, false, async client => verifyOrganizationLocationResult(
       (await client.query<{ data: unknown }>('SELECT hon.take_organization_rank_chart_update($1,$2,$3,$4) AS data',
         [context.externalSubject, curriculumId, context.requestId, context.correlationId])).rows[0]?.data));
+  }
+
+  staff(context: OrganizationCrmContext): Promise<OrganizationCrmStaff> {
+    return this.run(context, true, async client => verifyOrganizationCrmStaff(
+      (await client.query<{ data: unknown }>('SELECT hon.read_organization_crm_staff($1) AS data', [context.externalSubject])).rows[0]?.data));
+  }
+
+  staffCommand(context: OrganizationCrmContext, input: OrganizationCrmStaffCommand): Promise<OrganizationCrmStaffResult> {
+    return this.run(context, false, async client => verifyOrganizationCrmStaffResult(
+      (await client.query<{ data: unknown }>('SELECT hon.manage_organization_crm_staff($1,$2::jsonb,$3,$4,$5) AS data',
+        [context.externalSubject, JSON.stringify(input), context.idempotencyKey, context.requestId, context.correlationId])).rows[0]?.data, input.operation));
   }
 
   private async run<T>(context: OrganizationCrmContext, readOnly: boolean, work: (client: PoolClient) => Promise<T>): Promise<T> {
