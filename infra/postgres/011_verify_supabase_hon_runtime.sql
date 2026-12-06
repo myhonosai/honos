@@ -8941,7 +8941,7 @@ DO $$ DECLARE f record; tb text; BEGIN
   FOR f IN SELECT * FROM (VALUES
     ('hon.guard_organization_student_transfer()','eb880a896189961608560c692115ed18','v',false,false),
     ('hon.organization_crm_transfer_uuid(jsonb,text)','b04b2b3a0812945763d13087335f41e1','i',false,false),
-    ('hon.organization_crm_transfer_person(uuid,uuid,uuid)','36974830c60370717a12b5e9fac04646','v',true,false),
+    ('hon.organization_crm_transfer_person(uuid,uuid,uuid)','67db6544b393d8a30087a67a55b8c9a0','v',true,false),
     ('hon.organization_crm_transfer_summary(uuid)','c6321d9637717bffa62f28bba76e7bec','s',true,false),
     ('hon.organization_crm_transfer_json(hon.organization_student_transfers)','d77dfec5e0c4fb7416cc888a804fa551','s',true,false),
     ('hon.transfer_organization_student(text,jsonb,uuid,uuid,uuid)','8f8c7250702b65c457d9e3b3b0b8f3fc','v',true,true),

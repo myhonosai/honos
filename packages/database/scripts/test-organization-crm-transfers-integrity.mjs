@@ -135,14 +135,19 @@ try{
  pass('KEEP: the student, birth date and family (guardian, never as billing contact) are added at the new location; group-chart and same-named belts move, others are listed; history is kept; nothing in billing changes; replay, key reuse, a second move and editing the record are refused');
 
  // ---------- START_NEW to Northside, reusing a person already there ----------
- const existing=await P(north,'Mia','Lopez',`MIA-${tag}@example.invalid`,null);
+ const sibling=await P(north,'Leo','Lopez',`mia-${tag}@example.invalid`,null);
+ const siblingSp=(await q("INSERT INTO hon.student_profiles(organization_id,school_id,person_id,birth_date) VALUES($1,$2,$3,'2014-01-01') RETURNING id",[org,north,sibling]))[0].id;
+ const existing=await P(north,'MIA','lopez',`MIA-${tag}@example.invalid`,null);
  const second=(await transfer(g1,org,north,{...good,toSchoolId:north,membership:'START_NEW'})).transfer;
  const np=(await q("SELECT person_id FROM hon.student_profiles WHERE id=$1",[second.toStudentProfileId]))[0];
  assert.equal(np.person_id,existing,'the same email (any case) at the new location is the same person');
- assert.equal((await q("SELECT count(*)::int n FROM hon.people WHERE school_id=$1 AND lower(email)=lower($2)",[north,`mia-${tag}@example.invalid`]))[0].n,1);
+ assert.equal((await q("SELECT count(*)::int n FROM hon.people WHERE school_id=$1 AND lower(email)=lower($2)",[north,`mia-${tag}@example.invalid`]))[0].n,2,'the sibling sharing the email stays its own person');
+ assert.notEqual(np.person_id,sibling);
+ assert.equal((await q("SELECT count(*)::int n FROM hon.student_curriculum_enrollments WHERE student_profile_id=$1",[siblingSp]))[0].n,0,'nothing lands on the sibling');
+ assert.equal((await q("SELECT birth_date::text b FROM hon.student_profiles WHERE id=$1",[siblingSp]))[0].b,'2014-01-01');
  assert.equal(second.membership,'START_NEW');
  assert.deepEqual(second.summary.beltsMoved.map(x=>x.result),['NOT_MATCHED','MOVED','NOT_MATCHED']);
- pass('START_NEW: an existing person with the same email is reused (no duplicate); only the group belt chart matches at Northside');
+ pass('START_NEW: an existing person with the same full name and email (any case) is reused (no duplicate), a sibling sharing the email is untouched; only the group belt chart matches at Northside');
 
  // ---------- reads ----------
  const list=await students(g1,org,down,{schoolId:down,text:'mia'});

@@ -67,8 +67,9 @@ BEGIN
   RETURN lower(p->>k)::uuid;
 END $$;
 
--- The person at the target location for a source person: the same email (case-insensitive), else the same phone, else a new
--- person with the same name, email and phone. Nothing else about the person is copied.
+-- The person at the target location for a source person: the same full name (case-insensitive) with the same email
+-- (case-insensitive), else with the same phone, else a new person with the same name, email and phone (children often carry a
+-- parent's email, so an email or phone alone never decides). Nothing else about the person is copied.
 CREATE FUNCTION hon.organization_crm_transfer_person(p_source uuid, p_org uuid, p_school uuid) RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 DECLARE src hon.people%ROWTYPE; v_found uuid;
@@ -76,11 +77,12 @@ BEGIN
   SELECT * INTO src FROM hon.people WHERE id=p_source AND organization_id=p_org;
   IF NOT FOUND THEN RAISE EXCEPTION 'ORGANIZATION_CRM_TRANSFER_UNAVAILABLE' USING ERRCODE='55000'; END IF;
   IF src.email IS NOT NULL THEN
-    SELECT x.id INTO v_found FROM hon.people x WHERE x.organization_id=p_org AND x.school_id=p_school AND lower(x.email::text)=lower(src.email::text) ORDER BY x.created_at, x.id LIMIT 1;
+    SELECT x.id INTO v_found FROM hon.people x WHERE x.organization_id=p_org AND x.school_id=p_school AND lower(x.email::text)=lower(src.email::text)
+      AND lower(x.given_name)=lower(src.given_name) AND lower(x.family_name)=lower(src.family_name) ORDER BY x.created_at, x.id LIMIT 1;
   END IF;
   IF v_found IS NULL AND src.phone_e164 IS NOT NULL THEN
     SELECT x.id INTO v_found FROM hon.people x WHERE x.organization_id=p_org AND x.school_id=p_school AND x.phone_e164=src.phone_e164
-      AND x.given_name=src.given_name ORDER BY x.created_at, x.id LIMIT 1;
+      AND lower(x.given_name)=lower(src.given_name) AND lower(x.family_name)=lower(src.family_name) ORDER BY x.created_at, x.id LIMIT 1;
   END IF;
   IF v_found IS NULL THEN
     INSERT INTO hon.people(organization_id,school_id,given_name,family_name,email,phone_e164)
