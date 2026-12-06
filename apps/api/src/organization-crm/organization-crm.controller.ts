@@ -1,5 +1,5 @@
 import { BadRequestException, Body, ConflictException, Controller, Get, Header, Headers, HttpCode, HttpStatus, Injectable, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
-import { SCHOOL_SOP_ACKNOWLEDGE_COMMAND, SCHOOL_SOP_COMMAND, SCHOOL_SOP_READ_COMMAND, validateSchoolSopAcknowledgement, validateSchoolSopCommand, ORGANIZATION_AGREEMENT_TAKE_UPDATE_COMMAND, ORGANIZATION_CRM_COMMAND, ORGANIZATION_CRM_STAFF_COMMAND, validateOrganizationCrmStaffCommand, ORGANIZATION_RANK_CHART_TAKE_UPDATE_COMMAND, ORGANIZATION_TEMPLATE_TAKE_UPDATE_COMMAND, ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND, ORGANIZATION_PROGRAM_TAKE_UPDATE_COMMAND, validateOrganizationCrmCommand } from '@hon/contracts';
+import { SCHOOL_SOP_ACKNOWLEDGE_COMMAND, SCHOOL_SOP_COMMAND, SCHOOL_SOP_READ_COMMAND, validateSchoolSopAcknowledgement, validateSchoolSopCommand, ORGANIZATION_AGREEMENT_TAKE_UPDATE_COMMAND, ORGANIZATION_CRM_COMMAND, ORGANIZATION_CRM_STAFF_COMMAND, validateOrganizationCrmStaffCommand, ORGANIZATION_RANK_CHART_TAKE_UPDATE_COMMAND, ORGANIZATION_TEMPLATE_TAKE_UPDATE_COMMAND, ORGANIZATION_DESIGN_TAKE_UPDATE_COMMAND, ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND, ORGANIZATION_PROGRAM_TAKE_UPDATE_COMMAND, validateOrganizationCrmCommand } from '@hon/contracts';
 import { HonIdentityGuard } from '../foundation/hon-identity.guard.js';
 import type { HonRequest } from '../foundation/hon-identity.service.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
@@ -45,6 +45,9 @@ function noSelectors(request: HonRequest): void {
 }
 @Injectable() export class OrganizationTemplateTakeUpdateHumanUiGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = ORGANIZATION_TEMPLATE_TAKE_UPDATE_COMMAND;
+}
+@Injectable() export class OrganizationDesignTakeUpdateHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = ORGANIZATION_DESIGN_TAKE_UPDATE_COMMAND;
 }
 @Injectable() export class OrganizationPlanTakeUpdateHumanUiGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND;
@@ -289,8 +292,9 @@ export class SchoolOrganizationRankChartsController {
 }
 
 /**
- * School CRM (0752): what the organization sends to this location (its brand kit, text and email templates and announcements),
- * for the "From your organization" badges, and taking a newer Starting point template version.
+ * School CRM (0752, 0753): what the organization sends to this location (its brand kit, text and email templates, announcements,
+ * social posts with any suggested boost, and designs), for the "From your organization" badges, and taking a newer Starting point
+ * template or design version.
  */
 @Controller('organizations/:organizationId/schools/:schoolId/organization-marketing')
 @UseGuards(HonIdentityGuard)
@@ -317,5 +321,18 @@ export class SchoolOrganizationMarketingController {
     const context = await organizationCrmContext(this.database, request.honIdentity?.externalSubject, organizationId, schoolId, idempotencyKey,
       'communication.template.manage');
     return { data: await this.crm.takeTemplateUpdate(context, templateId.toLowerCase()), meta: { requestId: context.requestId, correlationId: context.correlationId } };
+  }
+
+  /** 0753: take the organization's newest version of a Starting point design (needs creative.design.manage here). */
+  @Post('designs/:designId/take-update') @HttpCode(HttpStatus.OK) @UseGuards(OrganizationDesignTakeUpdateHumanUiGuard)
+  @Header('Cache-Control', 'private, no-store')
+  async takeDesign(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Param('designId', new ParseUUIDPipe()) designId: string, @Headers('idempotency-key') key: string, @Body() body: unknown, @Req() request: HonRequest) {
+    noSelectors(request);
+    const idempotencyKey = requireKey(key);
+    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length) throw new BadRequestException({ code: 'INVALID_ORGANIZATION_CRM_INPUT' });
+    const context = await organizationCrmContext(this.database, request.honIdentity?.externalSubject, organizationId, schoolId, idempotencyKey,
+      'creative.design.manage');
+    return { data: await this.crm.takeDesignUpdate(context, designId.toLowerCase()), meta: { requestId: context.requestId, correlationId: context.correlationId } };
   }
 }

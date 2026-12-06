@@ -25,7 +25,7 @@ const organizationStub = (marketing: SchoolOrganizationMarketing, taken: unknown
   read: async () => marketing,
   takeUpdate: async (...args: unknown[]) => { taken.push(args); return undefined as never; },
 } as unknown as SchoolOrganizationMarketingApi);
-const noOrganization = organizationStub({ branding: null, templates: [], announcements: [] });
+const noOrganization = organizationStub({ branding: null, templates: [], announcements: [], posts: [], designs: [] });
 
 const id = (n: string) => `${n.repeat(8)}-${n.repeat(4)}-4${n.repeat(3)}-8${n.repeat(3)}-${n.repeat(12)}`;
 const scope = { organizationId: id('1'), schoolId: id('2') };
@@ -230,7 +230,7 @@ describe('Templates tab', () => {
   it('0752: marks organization templates; Locked hides Edit and Archive, Starting point offers Take update', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(ok({ templates: [template('a'), template('b'), template('c')] }));
     const item = '11111111-2222-4333-8444-555555555555', taken: unknown[] = [];
-    const org = organizationStub({ branding: null, announcements: [], templates: [
+    const org = organizationStub({ branding: null, announcements: [], posts: [], designs: [], templates: [
       { templateId: id('a'), itemId: item, mode: 'LOCKED', deliveredVersion: 1, latestVersion: 1, localChanged: false, newerVersion: false },
       { templateId: id('b').toUpperCase(), itemId: item, mode: 'STARTING_POINT', deliveredVersion: 1, latestVersion: 2, localChanged: true, newerVersion: true },
     ] }, taken);

@@ -8679,7 +8679,7 @@ DO $$ DECLARE f record; tb text; BEGIN
     ('hon.organization_crm_program_manager(text)','acab3f9aac072fbfed5f12da752a46df','s',true,false),
     ('hon.organization_crm_program_content(jsonb)','d0dd9ad8e702ba1aea929eff456fdc97','i',false,false),
     ('hon.organization_crm_deliver_program(uuid,uuid,uuid,uuid,uuid,boolean)','acf32fef94ea7b39892595d4adb57937','v',true,false),
-    ('hon.organization_crm_item_json(uuid)','5b71f2a2aa6b6a1707b559d0520ab6e7','s',true,false),
+    ('hon.organization_crm_item_json(uuid)','983b14058871de20510d9870e2b4e073','s',true,false),
     ('hon.guard_organization_crm_program()','00f01c7aa92d3da77a3a16c0f4f5baf2','v',true,false),
     ('hon.organization_crm_new_location()','a403ac27bb4ebed45d9bcc82aceda1ef','v',true,false),
     ('hon.read_organization_crm(text)','34eaa133ba048d96b2e3dcf8f3f1c76a','s',true,true),
@@ -8690,15 +8690,15 @@ DO $$ DECLARE f record; tb text; BEGIN
     ('hon.organization_crm_plan_content(jsonb)','57ccd8e7961a7192ca0196322ba3a315','v',true,false),
     ('hon.organization_crm_publish_plan_version(uuid,uuid,jsonb,uuid,uuid,integer,uuid,uuid)','db5446376e6c77532740f2c0d2e07dd6','v',true,false),
     ('hon.organization_crm_deliver_membership_plan(uuid,uuid,uuid,uuid,uuid,boolean)','866ab28d397bc149d5f6e8a52f202792','v',true,false),
-    ('hon.organization_crm_deliver(uuid,uuid,uuid,uuid,uuid,boolean)','e0c40b34f81d22db86365e805cfc51a9','v',true,false),
+    ('hon.organization_crm_deliver(uuid,uuid,uuid,uuid,uuid,boolean)','0c35de3333dbe0ac3101acb48ad691ab','v',true,false),
     ('hon.guard_organization_crm_membership_plan()','e0c866c3a8358a0bb048ce78844dfcc9','v',true,false),
     ('hon.read_school_organization_membership_plans(text)','30f7364ed0223b477502efdb64e89409','s',true,true),
     ('hon.take_organization_membership_plan_update(text,uuid,uuid,uuid)','19ba4a681fcddc5179d96d554f539725','v',true,true),
-    ('hon.organization_crm_kind_ok(text)','0392e6fe6489e0572b063385ead2def1','i',false,false),
+    ('hon.organization_crm_kind_ok(text)','875115d89c63c674d57e088cba9b7484','i',false,false),
     ('hon.organization_crm_agreement_manager(text)','32d377e3ad1bea6ed39eecaf4a2548da','s',true,false),
     ('hon.organization_crm_agreement_content(jsonb)','2c7d1f9cd819ad8a2e94d0ac4e5e08ed','i',false,false),
-    ('hon.organization_crm_checked_content(text,jsonb,uuid,uuid,text)','a3b73a8dee089fd39a14d963a84d47fc','v',true,false),
-    ('hon.organization_crm_content_name(text,jsonb)','b53c9e5a9e351dea9d4a4ba54ba5bf24','i',false,false),
+    ('hon.organization_crm_checked_content(text,jsonb,uuid,uuid,text)','eabfbddeb91b5b5534b235b96dae8557','v',true,false),
+    ('hon.organization_crm_content_name(text,jsonb)','6bf789cc0b19975e1b35398d37002306','i',false,false),
     ('hon.organization_crm_agreement_digests(uuid)','3758c0dff3986d62a6b730bc1c0945ed','s',true,false),
     ('hon.organization_crm_content_digests(jsonb)','ef4ace7a823a4048fb1c40077108107b','i',false,false),
     ('hon.organization_crm_publish_agreement(uuid,jsonb,uuid,integer,uuid,uuid)','5ebd3ec2b1724951ee32ed3f310289f3','v',true,false),
@@ -8838,7 +8838,7 @@ END $$;
 -- the guard triggers sit on the location's branding and templates; the runtime has no privilege on those tables.
 DO $$ DECLARE f record; tb text; BEGIN
   FOR f IN SELECT * FROM (VALUES
-    ('hon.guard_organization_crm_marketing_mode()','8c9562aa19d5c4a816cb0e590ebc1336','v',false,false),
+    ('hon.guard_organization_crm_marketing_mode()','8aab6c1412d820c6b6638bc02f87dbd2','v',false,false),
     ('hon.organization_crm_brand_content(jsonb)','8edd512ad65d6a055f76149bea884060','i',false,false),
     ('hon.organization_crm_template_content(jsonb)','5f242035ebc3ec7256390510b4be0943','i',false,false),
     ('hon.organization_crm_announcement_content(jsonb)','4c247020bfc86c50fe10e11ae9c7e68f','s',false,false),
@@ -8847,7 +8847,7 @@ DO $$ DECLARE f record; tb text; BEGIN
     ('hon.organization_crm_deliver_announcement(uuid,uuid,uuid,uuid,uuid,boolean)','54ea82dc61c03977c10cc319f7305996','v',true,false),
     ('hon.guard_organization_crm_branding()','7c915e26f994cd2e16aaea60ccddffac','v',true,false),
     ('hon.guard_organization_crm_template()','d55bc87f27af06aee2f52b0983b1dbbe','v',true,false),
-    ('hon.read_school_organization_marketing(text)','28e7f097d8f48d23314de71b24d033a6','s',true,true),
+    ('hon.read_school_organization_marketing(text)','57be20ffe92d080519a58351a44480af','s',true,true),
     ('hon.take_organization_template_update(text,uuid,uuid,uuid)','310abb449d69a94f9558bfcd0cb34fd8','v',true,true)) x(f,t,c,d,r) LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.f::regprocedure AND md5(p.prosrc)=f.t
         AND p.provolatile=f.c AND p.prosecdef=f.d AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
@@ -8871,3 +8871,33 @@ DO $$ DECLARE f record; tb text; BEGIN
   END LOOP;
 END $$;
 -- End Organization CRM marketing exact verification.
+
+-- Organization CRM social exact verification (0753): one runtime entry point and six private helpers and guards pinned by body;
+-- the design guard trigger sits on the location's designs; the runtime has no privilege on posts, designs or their photos.
+DO $$ DECLARE f record; tb text; BEGIN
+  FOR f IN SELECT * FROM (VALUES
+    ('hon.organization_crm_social_post_content(jsonb)','3f14234be50b268b170ed6d29366bf38','i',false,false),
+    ('hon.organization_crm_design_content(jsonb,uuid)','28024dcd1ef5f9f2d63ca33cfb885dcb','s',true,false),
+    ('hon.organization_crm_design_remap(jsonb,jsonb)','6a65771f301ff9069708114e3d9670a8','i',false,false),
+    ('hon.organization_crm_deliver_social_post(uuid,uuid,uuid,uuid,uuid,boolean)','39fcdaa00a2b820810ba270cf1007f5d','v',true,false),
+    ('hon.organization_crm_deliver_design(uuid,uuid,uuid,uuid,uuid,boolean)','929e0601ec9d9334c1ead5d276a59053','v',true,false),
+    ('hon.guard_organization_crm_design()','d45b8786e5d54e31498ed5a2b61d1067','v',true,false),
+    ('hon.take_organization_design_update(text,uuid,uuid,uuid)','ca5b4e1b6605204a8e166b9eab14a5d5','v',true,true)) x(f,t,c,d,r) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.f::regprocedure AND md5(p.prosrc)=f.t
+        AND p.provolatile=f.c AND p.prosecdef=f.d AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
+      OR has_function_privilege('hon_runtime',f.f::regprocedure,'EXECUTE')<>f.r
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f.f::regprocedure AND a.grantee<>p.proowner
+        AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE')) THEN
+      RAISE EXCEPTION 'Organization CRM social function body/posture drift: %',f.f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('organization_crm_social_post_content','organization_crm_design_content','organization_crm_design_remap','organization_crm_deliver_social_post','organization_crm_deliver_design','guard_organization_crm_design','take_organization_design_update'))<>7 THEN
+    RAISE EXCEPTION 'Unexpected Organization CRM social overload'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.school_creative_designs'::regclass AND tgname='organization_crm_design' AND tgenabled='O'
+      AND tgfoid='hon.guard_organization_crm_design()'::regprocedure) THEN
+    RAISE EXCEPTION 'Organization CRM design guard trigger drift'; END IF;
+  FOREACH tb IN ARRAY ARRAY['school_social_posts','school_social_post_targets','school_creative_designs','school_creative_design_photos'] LOOP
+    IF has_table_privilege('hon_runtime','hon.'||tb,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN
+      RAISE EXCEPTION 'Unsafe Organization CRM social table: %',tb; END IF;
+  END LOOP;
+END $$;
+-- End Organization CRM social exact verification.

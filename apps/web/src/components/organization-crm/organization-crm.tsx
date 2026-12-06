@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   OrganizationCrm, OrganizationCrmAgreementItem, OrganizationCrmCommand, OrganizationCrmCommandResult, OrganizationCrmItem, OrganizationCrmMode, OrganizationCrmPlanItem, OrganizationCrmRankChartItem, OrganizationCrmSopItem,
-  OrganizationCrmBrandKitItem, OrganizationCrmTemplateItem,
+  OrganizationCrmBrandKitItem, OrganizationCrmTemplateItem, OrganizationCrmDesignItem,
   OrganizationCrmProgramItem, OrganizationProgramContent,
 } from '@hon/contracts';
 import { useLocale } from '../localization/provider';
@@ -17,6 +17,8 @@ import { RankChartEditorPanel, RankChartSummary } from './rank-chart';
 import { OrganizationStaffSection } from './staff';
 import { OrganizationSopProgressSection, SopEditorPanel, SopSummary } from './sop';
 import { AnnouncementEditorPanel, AnnouncementSummary, BrandKitEditorPanel, BrandKitSummary, TemplateEditorPanel, TemplateSummary } from './marketing';
+import { DesignEditorPanel, DesignSummary, SocialPostEditorPanel, SocialPostSummary, type SourceDesign } from './social';
+import { loadDesigns } from '../design-editor/http';
 import styles from '../school-calendar/school-calendar.module.css';
 
 /**
@@ -73,6 +75,9 @@ export type OrganizationCrmViewProps = Readonly<{
   initialBrandEdit?: { item: OrganizationCrmBrandKitItem | null } | null;
   initialTemplateEdit?: { item: OrganizationCrmTemplateItem | null } | null;
   initialAnnouncementEdit?: boolean;
+  initialSocialEdit?: boolean; initialDesignEdit?: boolean;
+  /** 0753: active designs at the current location, the sources a design share can copy from (null while loading or unreadable). */
+  sourceDesigns?: readonly SourceDesign[] | null; sourceSchoolId?: string | null;
   staffSlot?: React.ReactNode; sopProgressSlot?: React.ReactNode;
 }>;
 
@@ -89,6 +94,8 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
   const [brandEdit, setBrandEdit] = useState<{ item: OrganizationCrmBrandKitItem | null } | null>(p.initialBrandEdit ?? null);
   const [templateEdit, setTemplateEdit] = useState<{ item: OrganizationCrmTemplateItem | null } | null>(p.initialTemplateEdit ?? null);
   const [announcementEdit, setAnnouncementEdit] = useState(p.initialAnnouncementEdit ?? false);
+  const [socialEdit, setSocialEdit] = useState(p.initialSocialEdit ?? false);
+  const [designEdit, setDesignEdit] = useState(p.initialDesignEdit ?? false);
   const header = <><h1 className={styles.title ?? undefined}>{t('title')}</h1></>;
   if (read.state !== 'READY') {
     const key: OrganizationCrmKey = read.state === 'LOADING' ? 'loading' : read.state === 'DENIED' ? 'denied' : read.state === 'NO_SCHOOL' ? 'noSchool' : 'unavailable';
@@ -137,11 +144,12 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
   </form>;
   const ages = (c: OrganizationProgramContent) => [c.minimumAgeMonths, c.maximumAgeMonths].some((m) => m !== null)
     ? `${years(c.minimumAgeMonths) || '0'}–${years(c.maximumAgeMonths) || '∞'}` : '';
-  const editing = form !== null || planEdit !== null || agreementEdit !== null || chartEdit !== null || sopEdit !== null || brandEdit !== null || templateEdit !== null || announcementEdit;
+  const editing = form !== null || planEdit !== null || agreementEdit !== null || chartEdit !== null || sopEdit !== null || brandEdit !== null || templateEdit !== null || announcementEdit || socialEdit || designEdit;
   const row = (item: OrganizationCrmItem) => {
     const testid = item.kind === 'PROGRAM' ? 'organization-program' : item.kind === 'MEMBERSHIP_PLAN' ? 'organization-plan'
       : item.kind === 'RANK_CHART' ? 'organization-rank-chart' : item.kind === 'SOP' ? 'organization-sop' : item.kind === 'BRAND_KIT' ? 'organization-brand-kit'
-      : item.kind === 'MESSAGE_TEMPLATE' ? 'organization-template' : item.kind === 'ANNOUNCEMENT' ? 'organization-announcement' : 'organization-agreement';
+      : item.kind === 'MESSAGE_TEMPLATE' ? 'organization-template' : item.kind === 'ANNOUNCEMENT' ? 'organization-announcement'
+      : item.kind === 'SOCIAL_POST' ? 'organization-social-post' : item.kind === 'CREATIVE_DESIGN' ? 'organization-design' : 'organization-agreement';
     if (item.kind === 'PROGRAM' && form?.itemId === item.itemId) return <li key={item.itemId} className={styles.settingsRow} data-testid={testid}>{programForm(form)}</li>;
     if (item.kind === 'MEMBERSHIP_PLAN' && planEdit?.item?.itemId === item.itemId) return <li key={item.itemId} className={styles.settingsRow} data-testid={testid}>
       <PlanEditorPanel t={t} crm={crm} item={item} busy={p.busy} onCommand={p.onCommand} onDone={() => setPlanEdit(null)}/></li>;
@@ -170,6 +178,8 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
         {item.kind === 'BRAND_KIT' ? <BrandKitSummary t={t} item={item}/> : null}
         {item.kind === 'MESSAGE_TEMPLATE' ? <TemplateSummary t={t} item={item}/> : null}
         {item.kind === 'ANNOUNCEMENT' ? <AnnouncementSummary t={t} item={item}/> : null}
+        {item.kind === 'SOCIAL_POST' ? <SocialPostSummary t={t} item={item}/> : null}
+        {item.kind === 'CREATIVE_DESIGN' ? <DesignSummary t={t} item={item}/> : null}
         <ul className={styles.meta} data-testid="organization-program-locations">
           {crm.locations.map((l) => { const d = delivered.get(l.schoolId);
             return <li key={l.schoolId} data-state={d?.state ?? 'NOT_SENT'}>{l.name}: {d ? t(`state${d.state}` as OrganizationCrmKey) : t('notSent')}</li>; })}
@@ -185,9 +195,13 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
         </form> : null}
       </div>
       {live ? <div className={styles.actions}>
-        {item.kind === 'ANNOUNCEMENT' ? null : <button type="button" className={styles.secondary} disabled={p.busy || editing}
+        {item.kind === 'CREATIVE_DESIGN' ? <button type="button" className={styles.secondary} disabled={p.busy || editing}
+          onClick={() => { void p.onCommand?.({ operation: 'UPDATE', itemId: item.itemId, expectedRevision: item.revision,
+            content: { sourceSchoolId: item.content.sourceSchoolId, sourceDesignId: item.content.sourceDesignId } }, item.name); }}
+          aria-label={`${t('designRefresh')}: ${item.name}`}>{t('designRefresh')}</button>
+        : item.kind === 'ANNOUNCEMENT' || item.kind === 'SOCIAL_POST' ? null : <button type="button" className={styles.secondary} disabled={p.busy || editing}
           onClick={() => { if (item.kind === 'PROGRAM') { setForm(editProgramForm(item)); setInvalid(false); } else if (item.kind === 'MEMBERSHIP_PLAN') setPlanEdit({ item }); else if (item.kind === 'RANK_CHART') setChartEdit({ item }); else if (item.kind === 'SOP') setSopEdit({ item });
-            else if (item.kind === 'BRAND_KIT') setBrandEdit({ item }); else if (item.kind === 'MESSAGE_TEMPLATE') setTemplateEdit({ item }); else setAgreementEdit({ item }); }}
+            else if (item.kind === 'BRAND_KIT') setBrandEdit({ item }); else if (item.kind === 'MESSAGE_TEMPLATE') setTemplateEdit({ item }); else if (item.kind === 'MEMBERSHIP_AGREEMENT') setAgreementEdit({ item }); }}
           aria-label={`${t('edit')}: ${item.name}`}>{t('edit')}</button>}
         {notSent.length ? <button type="button" className={styles.secondary} disabled={p.busy} onClick={() => setSending({ item, schoolIds: notSent.map((l) => l.schoolId) })}
           aria-label={`${t('sendMore')}: ${item.name}`}>{t('sendMore')}</button> : null}
@@ -201,6 +215,7 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
   const chartItems = crm.items.filter((i) => i.kind === 'RANK_CHART'), sopItems = crm.items.filter((i) => i.kind === 'SOP');
   const brandItems = crm.items.filter((i) => i.kind === 'BRAND_KIT'), liveBrand = brandItems.some((i) => i.status === 'ACTIVE');
   const templateItems = crm.items.filter((i) => i.kind === 'MESSAGE_TEMPLATE'), announcementItems = crm.items.filter((i) => i.kind === 'ANNOUNCEMENT');
+  const socialItems = crm.items.filter((i) => i.kind === 'SOCIAL_POST'), designItems = crm.items.filter((i): i is OrganizationCrmDesignItem => i.kind === 'CREATIVE_DESIGN');
   return <section data-testid="organization-crm">
     {header}
     <p className={styles.intro}>{t('intro', { org: crm.organizationName })}</p>
@@ -278,12 +293,29 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
       {announcementEdit ? <AnnouncementEditorPanel t={t} crm={crm} busy={p.busy} onCommand={p.onCommand} onDone={() => setAnnouncementEdit(false)}/>
         : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => setAnnouncementEdit(true)}>{t('addAnnouncement')}</button></div>}
     </div>
+    <div className={styles.settingsSection} data-testid="organization-social-posts">
+      <h2>{t('socialPosts')}</h2>
+      <p className={styles.intro}>{t('socialPostsIntro')}</p>
+      {socialItems.length ? <ul className={styles.settingsList}>{socialItems.map(row)}</ul> : <p className={styles.notice}>{t('socialPostsNone')}</p>}
+      {socialEdit ? <SocialPostEditorPanel t={t} crm={crm} busy={p.busy} onCommand={p.onCommand} onDone={() => setSocialEdit(false)}/>
+        : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => setSocialEdit(true)}>{t('addSocialPost')}</button></div>}
+    </div>
+    <div className={styles.settingsSection} data-testid="organization-designs">
+      <h2>{t('designs')}</h2>
+      <p className={styles.intro}>{t('designsIntro')}</p>
+      {designItems.length ? <ul className={styles.settingsList}>{designItems.map(row)}</ul> : <p className={styles.notice}>{t('designsNone')}</p>}
+      {designEdit && p.sourceSchoolId ? <DesignEditorPanel t={t} crm={crm} busy={p.busy} onCommand={p.onCommand} onDone={() => setDesignEdit(false)}
+        schoolId={p.sourceSchoolId} designs={p.sourceDesigns ?? []}/>
+        : <div><button type="button" className={styles.primary} disabled={p.busy || editing || !p.sourceSchoolId || !p.sourceDesigns} onClick={() => setDesignEdit(true)}>{t('addDesign')}</button></div>}
+    </div>
   </section>;
 }
 
 const signalFor = (abort: AbortController) => AbortSignal.any([abort.signal, AbortSignal.timeout(30000)]);
 
-export function OrganizationCrmPage({ api = organizationCrmApi, reportsHref = '/staff/reports' }: { api?: OrganizationCrmApi; reportsHref?: string }): React.ReactElement {
+export function OrganizationCrmPage({ api = organizationCrmApi, reportsHref = '/staff/reports', loadDesignsFn = loadDesigns }: {
+  api?: OrganizationCrmApi; reportsHref?: string; loadDesignsFn?: typeof loadDesigns | null;
+}): React.ReactElement {
   const { preferences } = useLocale();
   const t: T = (key, vars) => organizationCrmText(preferences.language, key, vars);
   const shell = useSchoolShell();
@@ -293,6 +325,7 @@ export function OrganizationCrmPage({ api = organizationCrmApi, reportsHref = '/
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; lines?: string[]; error?: boolean } | null>(null);
+  const [sourceDesigns, setSourceDesigns] = useState<readonly SourceDesign[] | null>(null);
   const mounted = useRef(false), privacy = useRef(0);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; privacy.current++; }; }, []);
   useEffect(() => onShellPrivacyEvent(() => { concealShellPrivateNow(); privacy.current++; setRead({ state: 'LOADING' }); setMessage(null); },
@@ -306,6 +339,17 @@ export function OrganizationCrmPage({ api = organizationCrmApi, reportsHref = '/
       (error) => { if (owned()) setRead({ state: error instanceof OrganizationCrmError && error.kind === 'DENIED' ? 'DENIED' : 'UNAVAILABLE' }); });
     return () => abort.abort();
   }, [api, orgId, schoolId, refresh, shell.phase]);
+  // 0753: this location's active designs are the sources a design share copies from; read only once the group read proved a group owner.
+  const ready = read.state === 'READY';
+  useEffect(() => {
+    setSourceDesigns(null);
+    if (!ready || !orgId || !schoolId || !loadDesignsFn) return;
+    const shown = privacy.current, abort = new AbortController();
+    loadDesignsFn({ organizationId: orgId, schoolId }, { status: 'ACTIVE' }, signalFor(abort)).then(
+      (list) => { if (mounted.current && shown === privacy.current && !abort.signal.aborted) setSourceDesigns(list.designs.map((d) => ({ designId: d.designId, name: d.name }))); },
+      () => { /* no sources: Add design stays disabled */ });
+    return () => abort.abort();
+  }, [ready, orgId, schoolId, refresh, loadDesignsFn]);
   const onCommand = useCallback((input: OrganizationCrmCommand, label: string) => {
     if (busy || !orgId || !schoolId || read.state !== 'READY') return Promise.resolve(false);
     const crm = read.crm, shown = privacy.current, abort = new AbortController();
@@ -330,5 +374,5 @@ export function OrganizationCrmPage({ api = organizationCrmApi, reportsHref = '/
   const sopProgressSlot = read.state === 'READY' && orgId && schoolId
     ? <OrganizationSopProgressSection t={t} scope={{ organizationId: orgId, schoolId }} privacy={privacy.current} version={refresh}/> : null;
   return <OrganizationCrmView t={t} read={read} busy={busy} message={message} onRetry={() => setRefresh((n) => n + 1)} onCommand={onCommand} reportsHref={reportsHref}
-    staffSlot={staffSlot} sopProgressSlot={sopProgressSlot}/>;
+    staffSlot={staffSlot} sopProgressSlot={sopProgressSlot} sourceDesigns={sourceDesigns} sourceSchoolId={schoolId}/>;
 }

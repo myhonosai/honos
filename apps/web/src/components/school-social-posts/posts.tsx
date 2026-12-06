@@ -1,12 +1,13 @@
 'use client';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { SocialPost, SocialPostTarget } from '@hon/contracts';
+import type { OrganizationSocialPostPublish, OrganizationSuggestedBoost, SocialPost, SocialPostTarget } from '@hon/contracts';
 import { useLocale } from '../localization/provider';
 import { useSchoolShell } from '../school-shell/context';
 import { concealShellPrivateNow, onShellPrivacyEvent } from '../school-shell/privacy';
 import { HON_SCHOOL_CONTEXT_CHANGED_EVENT, HON_SESSION_INVALIDATED_EVENT } from '../session-invalidation';
 import { SocialError, socialApi, type SocialApi } from '../school-social/http';
 import { PostsError, keepPostsForRetry, postsApi, publishAtFrom, type PostsApi, type PostsScope } from './http';
+import { readOrganizationMarketing, schoolOrganizationMarketingApi, type SchoolOrganizationMarketingApi } from '../organization-crm/http';
 import { EMPTY_FORM, PostsView, type ApproveForm, type PostForm, type PostsAction, type PostsOutcome, type PostsReadState } from './view';
 
 /** One write whose outcome is not known yet: the exact request and key, in memory only, so Try again replays it. */
@@ -19,7 +20,10 @@ const systemNow = () => new Date();
  * human command with its own key, and the server decides permission and whether publishing is on. Blur, a school change
  * or a session end hide the page, retire every read and drop the form and any kept request.
  */
-export function SchoolSocialPosts({ accounts = socialApi, api = postsApi, now = systemNow }: { accounts?: SocialApi; api?: PostsApi; now?: () => Date }): React.ReactElement {
+type FromOrganization = ReadonlyMap<string, Readonly<{ publish: OrganizationSocialPostPublish; suggestedBoost: OrganizationSuggestedBoost | null }>>;
+export function SchoolSocialPosts({ accounts = socialApi, api = postsApi, now = systemNow, organizationApi = schoolOrganizationMarketingApi }: {
+  accounts?: SocialApi; api?: PostsApi; now?: () => Date; organizationApi?: SchoolOrganizationMarketingApi | null;
+}): React.ReactElement {
   const locale = useLocale();
   const shell = useSchoolShell();
   const selection = shell.phase === 'READY' ? shell.selection : null;
@@ -31,6 +35,7 @@ export function SchoolSocialPosts({ accounts = socialApi, api = postsApi, now = 
   const [outcome, setOutcome] = useState<PostsOutcome>(null);
   const [lock, setLock] = useState<Lock>('NONE');
   const [refresh, setRefresh] = useState(0);
+  const [organization, setOrganization] = useState<FromOrganization>(new Map());
   const gen = useRef(0), privacy = useRef(0), mounted = useRef(false), sending = useRef(false), pending = useRef<Pending | null>(null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; privacy.current++; gen.current++; pending.current = null; }; }, []);
 
@@ -53,8 +58,13 @@ export function SchoolSocialPosts({ accounts = socialApi, api = postsApi, now = 
         const denied = (error instanceof SocialError && error.kind === 'DENIED') || (error instanceof PostsError && error.kind === 'DENIED');
         setRead({ state: denied ? 'DENIED' : 'UNAVAILABLE' });
       });
+    // 0753: posts sent by the organization (best effort; a failed read only hides the badges).
+    setOrganization(new Map());
+    if (organizationApi) void readOrganizationMarketing(scope, signal, organizationApi).then((m) => {
+      if (owned() && m) setOrganization(new Map(m.posts.map((x) => [x.postId.toLowerCase(), { publish: x.publish, suggestedBoost: x.suggestedBoost }])));
+    });
     return () => { abort.abort(); };
-  }, [accounts, api, now, orgId, schoolId, refresh]);
+  }, [accounts, api, now, organizationApi, orgId, schoolId, refresh]);
 
   const send = useCallback(async () => {
     const request = pending.current;
@@ -111,7 +121,7 @@ export function SchoolSocialPosts({ accounts = socialApi, api = postsApi, now = 
   return <div key={shell.phase} data-shell-private="">
     <PostsView language={locale.preferences.language} locale={locale.formattingLocale} waiting={shell.phase === 'IDLE' || shell.phase === 'LOADING'}
       concealed={shell.phase === 'CONCEALED'} hasSchool={!!schoolId} read={read} form={form} approving={approving} confirming={confirming} outcome={outcome}
-      locked={!idle} canRetry={lock === 'KEPT'}
+      locked={!idle} canRetry={lock === 'KEPT'} organization={organization}
       onRefresh={() => setRefresh((n) => n + 1)}
       onForm={(next) => { if (idle) { setForm(next); setOutcome(null); } }} onSave={onSave}
       onEdit={(post) => { if (idle) { setForm(post ? { editing: post, text: post.text, link: post.linkUrl ?? '', accountIds: post.accountIds } : EMPTY_FORM); setApproving(null); setOutcome(null); } }}

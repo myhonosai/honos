@@ -1,10 +1,12 @@
 import React from 'react';
-import { SOCIAL_POST_ACCOUNTS_MAX, SOCIAL_POST_TEXT_MAX, type SocialAccount, type SocialPost, type SocialPostList, type SocialPostTarget } from '@hon/contracts';
+import { SOCIAL_POST_ACCOUNTS_MAX, SOCIAL_POST_TEXT_MAX, type SocialAccount, type SocialPost, type SocialPostList, type SocialPostTarget,
+  type OrganizationSocialPostPublish, type OrganizationSuggestedBoost } from '@hon/contracts';
 import styles from '../school-social/social.module.css';
 import { postsText, type PostsKey } from './copy';
 import type { PostsErrorKind } from './http';
 
 type T = (key: PostsKey, vars?: Record<string, string>) => string;
+const money = (cents: number) => `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 export type PostsReadState = { state: 'LOADING' | 'DENIED' | 'UNAVAILABLE' } | { state: 'READY'; accounts: readonly SocialAccount[]; posts: SocialPostList };
 export type PostForm = Readonly<{ editing: SocialPost | null; text: string; link: string; accountIds: readonly string[] }>;
 export type ApproveForm = Readonly<{ postId: string; mode: 'NOW' | 'LATER'; at: string }>;
@@ -32,6 +34,8 @@ export type PostsViewProps = Readonly<{
   onApprove?: ((post: SocialPost) => void) | undefined; onConfirm?: ((postId: string | null) => void) | undefined;
   onCancel?: ((post: SocialPost) => void) | undefined; onResolve?: ((post: SocialPost, target: SocialPostTarget, outcome: 'PUBLISHED' | 'NOT_PUBLISHED') => void) | undefined;
   onTryAgain?: (() => void) | undefined;
+  /** 0753: posts this location has from its organization, by post id (badge and the group's suggested boost). */
+  organization?: ReadonlyMap<string, Readonly<{ publish: OrganizationSocialPostPublish; suggestedBoost: OrganizationSuggestedBoost | null }>>;
 }>;
 
 const when = (locale: string, iso: string) => { try { return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)); } catch { return iso; } };
@@ -80,12 +84,15 @@ function TargetLine({ post, target, t, p }: { post: SocialPost; target: SocialPo
 
 function PostCard({ post, t, p }: { post: SocialPost; t: T; p: PostsViewProps }): React.ReactElement {
   const a = p.approving?.postId === post.postId ? p.approving : null;
+  const org = p.organization?.get(post.postId.toLowerCase());
   return <li className={styles.step} data-post={post.postId} data-status={post.status}>
     <div className={styles.stepMain}>
       <p><span className={styles.chip}>{t(`st_${post.status}`)}</span>{' '}
         <span className={styles.meta}>{post.publishAt ? t('goesOut', { time: when(p.locale, post.publishAt) }) : t('created', { time: when(p.locale, post.createdAt) })}</span></p>
       <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{post.text}</p>
       {post.linkUrl && <p className={styles.meta} style={{ overflowWrap: 'anywhere' }}>{post.linkUrl}</p>}
+      {org ? <p className={styles.meta} data-testid="post-organization"><span className={styles.chip}>{t('orgBadge')}</span>{' '}{t(org.publish === 'NOW' ? 'orgNow' : 'orgDraft')}
+        {org.suggestedBoost ? ` ${t('orgBoost', { amount: money(org.suggestedBoost.budgetCents), days: String(org.suggestedBoost.days) })}` : ''}</p> : null}
       {post.targets.length > 0 && <ul className={styles.list}>{post.targets.map((target) => <TargetLine key={target.targetId} post={post} target={target} t={t} p={p} />)}</ul>}
     </div>
     {post.status === 'DRAFT' && !a && p.confirming !== post.postId && <div className={styles.row}>
