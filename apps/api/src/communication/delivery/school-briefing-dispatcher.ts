@@ -5,19 +5,25 @@ import {
   type CommunicationProviderAdapter,
 } from './communication-provider.js';
 import { COMMUNICATION_WORKER_STORE, type CommunicationWorkerStore } from './communication-worker-database.js';
+import { schoolBriefingDashboardUrl, schoolBriefingHtml } from './school-briefing-email.js';
 
 export interface SchoolBriefingDispatchSummary { queued: number; skipped: number; claimed: number; sent: number; retrying: number; failed: number; unknown: number; lateResults: number }
+
+/** Owner switch for the whole sender (HON level). Off unless exactly "true", like the other send approvals. */
+export function schoolBriefingSendApproved(env: Record<string, string | undefined>): boolean { return env.HON_SCHOOL_BRIEFING_SEND_APPROVED === 'true'; }
 
 const SEND_TIMEOUT_MS = 20_000;
 const LEASE_SECONDS = 60;
 const QUEUE_LIMIT = 100;
 
 /**
- * 0756 weekly briefing sender. Each run first asks the database to queue this Monday's due briefings (the database decides
+ * 0756 weekly and daily briefing sender. Each run first asks the database to queue this Monday's due briefings (the database decides
  * the window, the switch, the subscribers and their access), then leases them and sends each through the READY email
  * adapter as an INTERNAL email (the school receipt webhooks acknowledge and ignore it) to the staff member's own account
  * address, without a status callback and outside any transaction. Nothing is queued or claimed while no email adapter is
  * READY, so a briefing never waits behind a missing provider and then goes out stale (the database skips it as LATE).
+ * Nothing runs at all until HON_SCHOOL_BRIEFING_SEND_APPROVED=true (owner approval at deploy). Each email also carries an
+ * HTML card drawn from the stored figures (school-briefing-email.ts) with a "View your dashboard" button.
  */
 @Injectable()
 export class SchoolBriefingDispatcher {
@@ -29,7 +35,9 @@ export class SchoolBriefingDispatcher {
   async runOnce(limit = 25): Promise<SchoolBriefingDispatchSummary> {
     const summary: SchoolBriefingDispatchSummary = { queued: 0, skipped: 0, claimed: 0, sent: 0, retrying: 0, failed: 0, unknown: 0, lateResults: 0 };
     const adapter = this.adapters.find((candidate) => candidate.channel === 'EMAIL' && candidate.readiness() === 'READY');
+    if (!schoolBriefingSendApproved(process.env)) return summary;
     if (!adapter || !this.store.isConfigured() || !this.store.queueSchoolBriefings || !this.store.claimSchoolBriefings || !this.store.recordSchoolBriefingResult) return summary;
+    const dashboardUrl = schoolBriefingDashboardUrl(process.env.HON_PUBLIC_ORIGIN);
     const queued = await this.store.queueSchoolBriefings(QUEUE_LIMIT);
     summary.queued = queued.queued; summary.skipped = queued.skipped;
     // Batches of two keep every send (20 s timeout each) inside the 60 s lease.
@@ -44,6 +52,7 @@ export class SchoolBriefingDispatcher {
             deliveryId: issue.issueId, messageId: issue.issueId, organizationId: issue.organizationId, schoolId: issue.schoolId,
             channel: 'EMAIL', recipientAddress: issue.recipientAddress, content: issue.body, subject: issue.subject, schoolName: issue.schoolName,
             attempt: issue.attempt, purpose: 'INTERNAL', statusCallback: false,
+            html: schoolBriefingHtml({ kind: issue.kind, sendDate: issue.sendDate, schoolName: issue.schoolName, figures: issue.figures }, dashboardUrl),
           }), SEND_TIMEOUT_MS);
           outcome = 'ACCEPTED';
           providerMessageId = accepted.providerMessageId;

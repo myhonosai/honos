@@ -61,7 +61,11 @@ try {
   for (const sig of workerFns) { eq(await has(worker, sig), true, `worker runs ${sig}`); eq(await has(runtime, sig), false, `runtime cannot run ${sig}`); }
   eq(await has(runtime, 'read_school_briefing_history(text)'), true, 'runtime reads the history');
   eq(await has(worker, 'read_school_briefing_history(text)'), false, 'worker cannot read the history');
-  for (const sig of ['guard_school_briefing_issue()', 'school_briefing_address(uuid)', 'school_briefing_queue_at(integer,timestamptz)']) {
+  eq(await has(runtime, 'set_my_daily_school_briefing(text,jsonb,text,uuid,uuid)'), true, 'runtime sets one\'s own daily email');
+  eq(await has(worker, 'set_my_daily_school_briefing(text,jsonb,text,uuid,uuid)'), false, 'worker cannot set the daily email');
+  for (const sig of ['guard_school_briefing_issue()', 'school_briefing_address(uuid)', 'school_briefing_queue_at(integer,timestamptz)',
+    'school_briefing_figures_ok(jsonb)', 'school_briefing_money(jsonb)', 'school_briefing_daily_figures(uuid,uuid,timestamptz,timestamptz,date,jsonb)',
+    'school_briefing_weekly_figures(jsonb)', 'school_briefing_daily_email(jsonb,text,date)']) {
     eq(await has(runtime, sig), false, `runtime cannot run internal ${sig}`);
     eq(await has(worker, sig), false, `worker cannot run internal ${sig}`);
   }
@@ -142,7 +146,7 @@ try {
   eq(byWho.ownerA.status, 'QUEUED', 'the owner with reporting.view is queued');
   eq([byWho.coachA.status, byWho.coachA.skip_reason, byWho.coachA.subject], ['SKIPPED', 'NO_ACCESS', null], 'a subscriber without reporting.view is skipped with no email built');
   eq([byWho.badMailA.status, byWho.badMailA.skip_reason], ['SKIPPED', 'NO_EMAIL'], 'a subscriber without a usable address is skipped');
-  eq(byWho.ownerA.week_date.toISOString?.().slice(0, 10) ?? String(byWho.ownerA.week_date), '2027-01-04', 'the week is the Monday in school time');
+  eq(byWho.ownerA.send_date.toISOString?.().slice(0, 10) ?? String(byWho.ownerA.send_date), '2027-01-04', 'the week is the Monday in school time');
   eq(byWho.ownerA.subject, 'HON weekly briefing: Alpha Dojo', 'the subject names the school');
   ok(byWho.ownerA.body.includes('New leads in the last 24 hours') && byWho.ownerA.body.includes('Counts only'), 'the body is the 0257 counts-only template');
   ok(!byWho.ownerA.body.includes(SECRET_NAME) && !byWho.ownerA.body.includes('@'), 'no person name or address in the email');
@@ -174,7 +178,7 @@ try {
 
   // Three retryable attempts end FAILED; an UNKNOWN answer is final; an expired lease is UNKNOWN at the next claim.
   const insertQueued = async (who, k, week, createdAgo = '0 seconds') => (await one(admin, `INSERT INTO hon.school_briefing_issues
-    (organization_id,school_id,principal_id,week_date,status,subject,body,created_at) VALUES($1,$2,$3,$4::date,'QUEUED','HON weekly briefing: Alpha Dojo','Counts only.',now()-$5::interval) RETURNING id`,
+    (organization_id,school_id,principal_id,kind,send_date,status,subject,body,figures,created_at) VALUES($1,$2,$3,'WEEKLY',$4::date,'QUEUED','HON weekly briefing: Alpha Dojo','Counts only.','[{"label":"New leads","value":"0"}]',now()-$5::interval) RETURNING id`,
     [orgs[k], sch[k], P(who), week, createdAgo])).id;
   const retryId = await insertQueued('ownerA', 'A', '2026-12-28');
   for (let attempt = 1; attempt <= 3; attempt += 1) {
@@ -212,24 +216,38 @@ try {
   const noMailId = await insertQueued('badMailA', 'A', '2026-11-23');
   eq((await claim()).length, 0, 'no usable address at send time');
   eq((await one(admin, 'SELECT skip_reason FROM hon.school_briefing_issues WHERE id=$1', [noMailId])).skip_reason, 'NO_EMAIL', 'NO_EMAIL at claim');
+  const lostId = await insertQueued('coachA', 'A', '2026-11-16');
+  eq((await claim()).length, 0, 'access that ended after queueing stops the email');
+  eq((await one(admin, 'SELECT status, skip_reason FROM hon.school_briefing_issues WHERE id=$1', [lostId])), { status: 'SKIPPED', skip_reason: 'NO_ACCESS' }, 'NO_ACCESS at claim');
 
   // ---------- 3. settled rows never change; nothing is deleted ----------
   await refuse('42501', () => admin.query("UPDATE hon.school_briefing_issues SET status='QUEUED' WHERE id=$1", [byWho.ownerA.id]), 'SENT never changes');
   await refuse('42501', () => admin.query("UPDATE hon.school_briefing_issues SET status='SENDING' WHERE id=$1", [byWho.coachA.id]), 'SKIPPED never changes');
   await refuse('42501', () => admin.query('DELETE FROM hon.school_briefing_issues WHERE id=$1', [byWho.ownerA.id]), 'no delete');
   await refuse('42501', () => admin.query('TRUNCATE hon.school_briefing_issues'), 'no truncate');
-  await refuse('23514', () => admin.query(`INSERT INTO hon.school_briefing_issues(organization_id,school_id,principal_id,week_date,status,subject,body)
-    VALUES($1,$2,$3,'2027-01-05','QUEUED','x','y')`, [orgs.A, sch.A, P('quietA')]), 'the week is always a Monday');
-  await refuse('23514', () => admin.query(`INSERT INTO hon.school_briefing_issues(organization_id,school_id,principal_id,week_date,status)
-    VALUES($1,$2,$3,'2027-01-11','QUEUED')`, [orgs.A, sch.A, P('quietA')]), 'a queued row carries its email');
+  const fig = '[{"label":"New leads","value":"0"}]';
+  await refuse('23514', () => admin.query(`INSERT INTO hon.school_briefing_issues(organization_id,school_id,principal_id,kind,send_date,status,subject,body,figures)
+    VALUES($1,$2,$3,'WEEKLY','2027-01-05','QUEUED','x','y',$4)`, [orgs.A, sch.A, P('quietA'), fig]), 'a weekly row is always a Monday');
+  await refuse('23514', () => admin.query(`INSERT INTO hon.school_briefing_issues(organization_id,school_id,principal_id,kind,send_date,status)
+    VALUES($1,$2,$3,'WEEKLY','2027-01-11','QUEUED')`, [orgs.A, sch.A, P('quietA')]), 'a queued row carries its email');
+  for (const bad of ['[]', '[{"label":"x"}]', '[{"label":"<b>","value":"1"}]', '[{"label":"x","value":"1","extra":"y"}]', '{"label":"x","value":"1"}'])
+    await refuse('23514', () => admin.query(`INSERT INTO hon.school_briefing_issues(organization_id,school_id,principal_id,kind,send_date,status,subject,body,figures)
+      VALUES($1,$2,$3,'DAILY','2027-01-12','QUEUED','x','y',$4)`, [orgs.A, sch.A, P('quietA'), bad]), `figures refused: ${bad}`);
+  await refuse('23514', () => admin.query(`INSERT INTO hon.school_briefing_issues(organization_id,school_id,principal_id,kind,send_date,status,subject,body,figures)
+    VALUES($1,$2,$3,'MONTHLY','2027-01-11','QUEUED','x','y',$4)`, [orgs.A, sch.A, P('quietA'), fig]), 'only WEEKLY or DAILY');
   await refuse('23505', () => insertQueued('ownerA', 'A', '2027-01-04'), 'one row per person per week');
 
-  // ---------- 4. the card's four-week counts ----------
-  const history = async (who, k) => {
+  // ---------- 4. the card's four-week counts, and "Email me daily" ----------
+  const asStaff = async (who, k) => {
     await admin.query(`SELECT set_config('app.hon_organization_id',$1,true), set_config('app.hon_school_id',$2,true), set_config('app.hon_principal_id',$3,true),
       set_config('app.hon_principal_type','HUMAN_USER',true), set_config('app.hon_request_id',$4,true), set_config('app.hon_source','HUMAN_UI',true),
       set_config('app.hon_action_request_id','',true), set_config('app.hon_delegated_by_principal_id','',true)`, [orgs[k], sch[k], P(who), randomUUID()]);
-    return (await one(admin, 'SELECT hon.read_school_briefing_history($1) d', [humans[who].subject])).d;
+  };
+  const history = async (who, k) => { await asStaff(who, k); return (await one(admin, 'SELECT hon.read_school_briefing_history($1) d', [humans[who].subject])).d; };
+  const setDaily = async (who, k, daily, key = randomUUID()) => {
+    await asStaff(who, k);
+    return (await one(admin, "SELECT hon.set_my_daily_school_briefing($1,$2::jsonb,$3,current_setting('app.hon_request_id')::uuid,current_setting('app.hon_request_id')::uuid) d",
+      [humans[who].subject, JSON.stringify({ daily }), key])).d;
   };
   // The read uses the school's own clock: shift every fixture week into the last four weeks so the counts are visible.
   const h = await history('ownerA', 'A');
@@ -237,6 +255,42 @@ try {
     'counts only: week, sent, waiting, not sent, skipped');
   ok(!JSON.stringify(h).includes('@') && !JSON.stringify(h).includes(SECRET_NAME), 'no address or name in the read');
   await refuse('42501', () => history('ownerB', 'A'), 'another school\'s staff cannot read it');
+  eq(h.daily, false, 'daily email is off by default');
+
+  // "Email me daily": closed input, needs the Command Center permission to turn on, replay by key; off always allowed.
+  for (const bad of [{ daily: 'yes' }, { daily: true, email: true }, {}]) {
+    await asStaff('ownerA', 'A');
+    await refuse('22023', () => admin.query("SELECT hon.set_my_daily_school_briefing($1,$2::jsonb,$3,current_setting('app.hon_request_id')::uuid,current_setting('app.hon_request_id')::uuid)",
+      [humans.ownerA.subject, JSON.stringify(bad), randomUUID()]), `daily input refused: ${JSON.stringify(bad)}`);
+  }
+  await refuse('42501', () => setDaily('coachA', 'A', true), 'daily on needs reporting.view');
+  const dayKey = randomUUID();
+  eq((await setDaily('ownerA', 'A', true, dayKey)).replayed, false, 'owner turns daily on');
+  eq((await setDaily('ownerA', 'A', true, dayKey)).replayed, true, 'same key replays');
+  eq((await history('ownerA', 'A')).daily, true, 'the card shows daily on');
+  eq((await one(admin, "SELECT count(*)::int n FROM hon.audit_events WHERE organization_id=$1 AND action_code='hon.school_briefing.daily'", [orgs.A])).n, 1, 'one audit row');
+  eq((await one(admin, 'SELECT email_enabled e FROM hon.school_briefing_subscriptions WHERE principal_id=$1', [P('ownerA')])).e, true, 'weekly "Email me" unchanged');
+
+  // Tuesday 09:00: the daily email for Monday Jan 4 (school time), no weekly email.
+  const tue = await queueAt(TUESDAY);
+  eq([tue.queued, tue.skipped], [1, 0], 'one daily email on Tuesday');
+  const daily = await one(admin, "SELECT * FROM hon.school_briefing_issues WHERE principal_id=$1 AND kind='DAILY'", [P('ownerA')]);
+  eq(String(daily.send_date.toISOString?.().slice(0, 10) ?? daily.send_date), '2027-01-05', 'sent on Tuesday');
+  eq(daily.subject, 'Daily summary, Jan 4, 2027: Alpha Dojo', 'the subject names the day it covers and the school');
+  eq(daily.figures.map((f) => f.label), ['New leads', 'New sign-ups', 'Cancellations', 'Revenue', 'Appointments booked', 'Check-ins', 'New reviews', 'Open tasks'], 'the daily figures');
+  eq(daily.figures.slice(0, 7).map((f) => f.value), ['0', '0', '0', '$0.00', '0', '0', '0'], 'an empty day is zeros');
+  ok(daily.body.includes('Revenue: $0.00') && daily.body.includes('Email me daily') && !daily.body.includes(SECRET_NAME), 'text part says the same, no names');
+  eq((await queueAt('2027-01-05T10:00:00-08:00')).queued, 0, 'once per day');
+  const [dc] = await claim();
+  eq([dc.kind, dc.issue_id, dc.figures.length], ['DAILY', daily.id, 8], 'the claim hands over the kind and figures');
+  await record(dc.issue_id, dc.lease_token, 'ACCEPTED', 'sg-daily');
+  await setDaily('ownerA', 'A', false);
+  eq((await queueAt('2027-01-06T09:00:00-08:00')).queued, 0, 'daily off: nothing on Wednesday');
+
+  // Money and day maths are fixed text.
+  eq((await one(admin, `SELECT hon.school_briefing_money('[{"currency":"USD","minor":123450}]') m`)).m, '$1,234.50', 'USD');
+  eq((await one(admin, `SELECT hon.school_briefing_money('[{"currency":"EUR","minor":500},{"currency":"USD","minor":300}]') m`)).m, 'EUR 5.00 + USD 3.00', 'two currencies');
+  eq((await one(admin, "SELECT hon.school_briefing_money('[]') m")).m, '$0.00', 'none');
 
   await admin.query('ROLLBACK');
   console.log(`PASS weekly briefing sender proof: ${passed} checks`);

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { SchoolBriefingHistory } from '@hon/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  HON_CONVERSATION_COMMAND, HON_SCHOOL_BRIEFING_API, HonConversationError, prepareBriefingSettings, prepareMyBriefing,
+  HON_CONVERSATION_COMMAND, HON_SCHOOL_BRIEFING_API, HonConversationError, prepareBriefingSettings, prepareMyBriefing, prepareMyDailyBriefing,
 } from '../src/components/hon-command/hon-conversation-http';
 import { HonWeeklyBriefingView, briefingWeekLabel, type HonWeeklyBriefingViewProps } from '../src/components/hon-command/hon-weekly-briefing';
 
@@ -83,16 +83,26 @@ describe('Weekly briefing view (0257)', () => {
 });
 
 describe('Weekly briefing send history (0756)', () => {
-  const HISTORY = { weeks: [{ weekDate: '2027-01-11', sent: 3, waiting: 1, notSent: 1, skipped: 2 }, { weekDate: '2027-01-04', sent: 2, waiting: 0, notSent: 0, skipped: 0 }], mine: 'SENT' };
+  const HISTORY = { weeks: [{ weekDate: '2027-01-11', sent: 3, waiting: 1, notSent: 1, skipped: 2 }, { weekDate: '2027-01-04', sent: 2, waiting: 0, notSent: 0, skipped: 0 }], mine: 'SENT', daily: false };
   it('reads the exact history envelope and refuses drift', async () => {
     const fetchMock = vi.fn(async () => json(200, { data: HISTORY }));
     vi.stubGlobal('fetch', fetchMock);
     await expect(HON_SCHOOL_BRIEFING_API.history(SCHOOL, new AbortController().signal)).resolves.toEqual(HISTORY);
     expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe(`${BASE}/briefing/history`);
-    for (const bad of [{ ...HISTORY, mine: 'SENDING' }, { ...HISTORY, extra: 1 }, { weeks: [{ ...HISTORY.weeks[0], sent: -1 }], mine: null }, { weeks: [{ ...HISTORY.weeks[0], email: 'a@b.co' }], mine: null }]) {
+    for (const bad of [{ ...HISTORY, mine: 'SENDING' }, { weeks: [], mine: null }, { ...HISTORY, daily: 'yes' }, { ...HISTORY, extra: 1 }, { weeks: [{ ...HISTORY.weeks[0], sent: -1 }], mine: null }, { weeks: [{ ...HISTORY.weeks[0], email: 'a@b.co' }], mine: null }]) {
       vi.stubGlobal('fetch', vi.fn(async () => json(200, { data: bad })));
       expect(((await HON_SCHOOL_BRIEFING_API.history(SCHOOL, new AbortController().signal).catch((e: unknown) => e)) as HonConversationError).kind).toBe('UNAVAILABLE');
     }
+  });
+  it('offers Email me daily for oneself, frozen to the daily path', () => {
+    const d = prepareMyDailyBriefing(SCHOOL, true);
+    expect(d.path).toBe(`${BASE}/briefing/daily`); expect(JSON.parse(d.body)).toEqual({ daily: true });
+    const on = view({ history: { ...HISTORY, daily: true } as SchoolBriefingHistory, onDaily: noop });
+    expect(on).toMatch(/name="hon-briefing-daily"[^>]*checked=""|checked=""[^>]*name="hon-briefing-daily"/);
+    expect(on).toContain('Email me daily');
+    const locked = view({ briefing: { ...BRIEFING, me: { email: false, canSubscribe: false } }, history: HISTORY as SchoolBriefingHistory, onDaily: noop });
+    expect(locked).toMatch(/name="hon-briefing-daily"[^>]*disabled=""|disabled=""[^>]*name="hon-briefing-daily"/);
+    expect(view({ history: HISTORY as SchoolBriefingHistory })).not.toContain('hon-briefing-daily');
   });
   it('shows week counts and the reader\'s own result, and nothing when counts are missing', () => {
     expect(briefingWeekLabel('2027-01-04')).toBe('Mon, Jan 4');
@@ -101,7 +111,7 @@ describe('Weekly briefing send history (0756)', () => {
     expect(html).toContain('Mon, Jan 4: 2 sent');
     expect(html).not.toContain('Mon, Jan 4: 2 sent,');
     expect(html).toMatch(/Your latest briefing was sent/);
-    expect(view({ history: { weeks: [], mine: null } })).toContain('No briefings have gone out in the last four weeks.');
+    expect(view({ history: { weeks: [], mine: null, daily: false } })).toContain('No briefings have gone out in the last four weeks.');
     expect(view({ history: null })).not.toContain('data-briefing-history');
     expect(view({ phase: 'FORBIDDEN', history: HISTORY as SchoolBriefingHistory })).not.toContain('data-briefing-history');
   });

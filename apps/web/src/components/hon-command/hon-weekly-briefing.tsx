@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { SCHOOL_BRIEFING_HOURS, type SchoolBriefing, type SchoolBriefingHistory, type SchoolBriefingIssueStatus } from '@hon/contracts';
 import {
-  HON_SCHOOL_BRIEFING_API, HonConversationError, prepareBriefingSettings, prepareMyBriefing,
+  HON_SCHOOL_BRIEFING_API, HonConversationError, prepareBriefingSettings, prepareMyBriefing, prepareMyDailyBriefing,
   type HonConversationFailure, type HonSchool, type HonSchoolBriefingApi, type PreparedHonCommand,
 } from './hon-conversation-http';
 import styles from './hon-conversation.module.css';
@@ -28,6 +28,8 @@ export interface HonWeeklyBriefingViewProps {
   onDraft: (draft: { enabled: boolean; sendHour: number }) => void;
   onSaveSettings: () => void;
   onEmail: (email: boolean) => void;
+  /** 0756 "Email me daily"; absent: no daily box (older callers). */
+  onDaily?: (daily: boolean) => void;
   onPreview: () => void;
   onRetry: () => void;
   onDismiss: () => void;
@@ -44,7 +46,7 @@ const PHASE_TEXT: Record<Exclude<BriefingPhase, 'READY' | 'LOADING'>, string> = 
 function pendingText(p: BriefingPending): string {
   if (p.state === 'SENDING') return 'Saving…';
   if (p.state === 'UNKNOWN') return 'We could not confirm whether this was saved. Retry the same request; it is safe to repeat.';
-  if (p.state === 'FORBIDDEN') return 'Your role does not allow this change. Only the school owner can change the schedule, and Email me needs the Command Center permission.';
+  if (p.state === 'FORBIDDEN') return 'Your role does not allow this change. Only the school owner can change the schedule, and Email me (weekly or daily) needs the Command Center permission.';
   if (p.state === 'INVALID') return 'Choose on or off and an hour from 6:00 to 11:00 AM.';
   return 'This request was already used for something else. Refresh and try again.';
 }
@@ -80,7 +82,7 @@ export function HonWeeklyBriefingView(props: HonWeeklyBriefingViewProps): React.
       <h3 id="hon-briefing-title">Weekly briefing</h3>
       {phase !== 'LOADING' ? <button type="button" className={styles.secondary} onClick={props.onRefresh}>Refresh</button> : null}
     </div>
-    <p className={styles.note}>When the owner turns it on, HON emails a short summary of this school&apos;s Command Center numbers every Monday at the chosen hour (school time) to each staff member who turns on Email me. Each email shows only what that person may see. Counts only, never names, and no AI. Text messages come later, with phone verification.</p>
+    <p className={styles.note}>When the owner turns it on, HON emails a short summary of this school&apos;s numbers at the chosen hour (school time): every Monday to each staff member who turns on Email me, and every day (yesterday&apos;s leads, sign-ups, cancellations, revenue, appointments, check-ins, reviews and open tasks) to each one who turns on Email me daily. Each email shows only what that person may see. Counts only, never names, and no AI. Text messages come later, with phone verification.</p>
     {phase === 'LOADING' ? <p role="status" className={styles.note}>Loading…</p> : null}
     {phase !== 'READY' && phase !== 'LOADING' ? <p role="alert" className={styles.note}>{PHASE_TEXT[phase]}</p> : null}
     {pending ? <div role={pending.state === 'SENDING' ? 'status' : 'alert'} className={styles.pending} data-briefing-pending={pending.state}>
@@ -105,6 +107,8 @@ export function HonWeeklyBriefingView(props: HonWeeklyBriefingViewProps): React.
     </div> : null}
     {phase === 'READY' ? <div className={styles.composer}>
       <label><input type="checkbox" name="hon-briefing-email" checked={briefing.me.email} disabled={emailLocked} onChange={(e) => props.onEmail(e.currentTarget.checked)} />Email me (to my own account email)</label>
+      {props.onDaily && props.history ? <label><input type="checkbox" name="hon-briefing-daily" checked={props.history.daily}
+        disabled={busy || (!props.history.daily && !briefing.me.canSubscribe)} onChange={(e) => props.onDaily?.(e.currentTarget.checked)} />Email me daily (yesterday&apos;s numbers, every morning)</label> : null}
       {!briefing.me.canSubscribe ? <p className={styles.meta}>Email me needs the Command Center permission at this school.{briefing.me.email ? ' You can still turn it off.' : ''}</p> : null}
       {briefing.me.canSubscribe ? <div className={styles.composerRow}><button type="button" className={styles.secondary} disabled={preview.state === 'LOADING'} onClick={props.onPreview}>Show my preview</button></div> : null}
       {preview.state === 'LOADING' ? <p role="status" className={styles.note}>Building your preview…</p> : null}
@@ -132,17 +136,20 @@ export function HonWeeklyBriefing({ school, api = HON_SCHOOL_BRIEFING_API }: { s
   const mounted = useRef(true);
 
   const show = (view: SchoolBriefing) => { setBriefing(view); setDraft({ enabled: view.enabled, sendHour: view.sendHour }); };
+  // Counts and the daily box are extra: if they cannot be read, the card still shows the switch and Email me.
+  const loadHistory = useCallback(() => {
+    histories.current?.abort();
+    const past = new AbortController(); histories.current = past;
+    api.history(school, past.signal, () => mounted.current && histories.current === past).then((value) => {
+      if (histories.current === past) setHistory(value);
+    }, () => undefined);
+  }, [api, school]);
   const load = useCallback(() => {
     reads.current?.abort();
     const abort = new AbortController(); reads.current = abort;
     setPhase('LOADING');
-    histories.current?.abort();
-    const past = new AbortController(); histories.current = past;
     setHistory(null);
-    // Counts are extra: if they cannot be read, the card still shows the switch and Email me.
-    api.history(school, past.signal, () => mounted.current && histories.current === past).then((value) => {
-      if (histories.current === past) setHistory(value);
-    }, () => undefined);
+    loadHistory();
     api.read(school, abort.signal, () => mounted.current && reads.current === abort).then((view) => {
       if (reads.current !== abort) return;
       show(view); setPhase('READY');
@@ -151,7 +158,7 @@ export function HonWeeklyBriefing({ school, api = HON_SCHOOL_BRIEFING_API }: { s
       const kind = error instanceof HonConversationError ? error.kind : 'UNAVAILABLE';
       setPhase(kind === 'SESSION' ? 'SESSION' : kind === 'FORBIDDEN' ? 'FORBIDDEN' : 'UNAVAILABLE');
     });
-  }, [api, school]);
+  }, [api, school, loadHistory]);
 
   useEffect(() => { mounted.current = true; load(); return () => { mounted.current = false; reads.current?.abort(); previews.current?.abort(); histories.current?.abort(); }; }, [load]);
 
@@ -160,7 +167,7 @@ export function HonWeeklyBriefing({ school, api = HON_SCHOOL_BRIEFING_API }: { s
     setPending({ state: 'SENDING', code: null });
     api.send(command, () => mounted.current && prepared.current === command).then((receipt) => {
       if (!mounted.current || prepared.current !== command) return;
-      prepared.current = null; setPending(null); show(receipt.record);
+      prepared.current = null; setPending(null); show(receipt.record); loadHistory();
     }, (error: unknown) => {
       if (!mounted.current || prepared.current !== command) return;
       const failure = error instanceof HonConversationError ? error : new HonConversationError('UNKNOWN');
@@ -187,6 +194,7 @@ export function HonWeeklyBriefing({ school, api = HON_SCHOOL_BRIEFING_API }: { s
   return <HonWeeklyBriefingView phase={phase} briefing={briefing} draft={draft} preview={preview} pending={pending} history={history} onDraft={setDraft}
     onSaveSettings={() => attempt(() => prepareBriefingSettings(school, draft.enabled, draft.sendHour))}
     onEmail={(email) => attempt(() => prepareMyBriefing(school, email))}
+    onDaily={(daily) => attempt(() => prepareMyDailyBriefing(school, daily))}
     onPreview={loadPreview}
     onRetry={() => { if (prepared.current) run(prepared.current); }}
     onDismiss={() => { prepared.current = null; setPending(null); load(); }}

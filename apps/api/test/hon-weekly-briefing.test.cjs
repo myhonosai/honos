@@ -34,4 +34,10 @@ test('0257 API: four briefing routes under the HON human-UI guard; writes need a
   assert.match(src, /hon\.set_my_school_briefing\(\$1,\$2::jsonb,\$3,current_setting\('app\.hon_request_id'\)::uuid,/);
   assert.match(src, /validateSchoolBriefingSettingsInput\(input\)/);
   assert.match(src, /validateMySchoolBriefingInput\(input\)/);
+  // 0756: the daily email for oneself and the card's send counts.
+  assert.match(src, /@Post\('briefing\/daily'\)/);
+  assert.match(src, /@Get\('briefing\/history'\)/);
+  assert.match(src, /hon\.set_my_daily_school_briefing\(\$1,\$2::jsonb,\$3,current_setting\('app\.hon_request_id'\)::uuid,/);
+  assert.match(src, /hon\.read_school_briefing_history\(\$1\)/);
+  assert.match(src, /validateMyDailySchoolBriefingInput\(input\)/);
 });

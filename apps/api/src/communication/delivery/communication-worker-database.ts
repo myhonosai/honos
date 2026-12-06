@@ -169,6 +169,10 @@ export interface ClaimedSchoolBriefing {
   subject: string;
   body: string;
   attempt: number;
+  /** 0756: WEEKLY (Mondays) or DAILY (yesterday's school day), the send date in school time, and the card's figures. */
+  kind: 'WEEKLY' | 'DAILY';
+  sendDate: string;
+  figures: { label: string; value: string }[];
 }
 
 export const COMMUNICATION_WORKER_STORE = Symbol('COMMUNICATION_WORKER_STORE');
@@ -442,9 +446,11 @@ export class CommunicationWorkerDatabase implements CommunicationWorkerStore, Tw
 
   async claimSchoolBriefings(limit: number, leaseSeconds: number): Promise<ClaimedSchoolBriefing[]> {
     const rows = await this.query<{ issue_id: string; lease_token: string; organization_id: string; school_id: string; school_name: string;
-      recipient_address: string; subject: string; body: string; attempt: number }>('SELECT * FROM hon.claim_school_briefing_issues($1, $2)', [limit, leaseSeconds]);
+      recipient_address: string; subject: string; body: string; attempt: number; kind: 'WEEKLY' | 'DAILY'; send_date: string;
+      figures: { label: string; value: string }[] }>("SELECT issue_id, lease_token, organization_id, school_id, school_name, recipient_address, subject, body, attempt, kind, to_char(send_date, 'YYYY-MM-DD') send_date, figures FROM hon.claim_school_briefing_issues($1, $2)", [limit, leaseSeconds]);
     return rows.map((row) => ({ issueId: row.issue_id, leaseToken: row.lease_token, organizationId: row.organization_id, schoolId: row.school_id,
-      schoolName: row.school_name, recipientAddress: row.recipient_address, subject: row.subject, body: row.body, attempt: row.attempt }));
+      schoolName: row.school_name, recipientAddress: row.recipient_address, subject: row.subject, body: row.body, attempt: row.attempt,
+      kind: row.kind, sendDate: row.send_date, figures: row.figures }));
   }
 
   async recordSchoolBriefingResult(issueId: string, leaseToken: string, outcome: 'ACCEPTED' | 'RETRYABLE' | 'FAILED' | 'UNKNOWN', providerMessageId: string | null) {

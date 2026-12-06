@@ -26,7 +26,20 @@ it off. Nothing sends until the email/SMS providers are connected and `HON_EMAIL
 - **Web:** a "Weekly briefing" card on the full HON workspace: the owner's on/off switch and hour, "Email me", and the
   preview.
 
-## Slice B: 0756, built (email only)
+## Slice B: 0756, built (email only, weekly and daily)
+
+**Daily (owner, 2026-12-06):** each staff member can also turn on "Email me daily" (own command
+`set_my_daily_school_briefing`, `POST …/hon/briefing/daily`; on needs reporting.view, off never does). Every day at the
+owner's hour it covers yesterday's school day: new leads, new sign-ups (membership terms started), cancellations (the
+cancellation audit row), revenue (recorded tuition payments plus online payments that succeeded; operational totals as in
+the 0331 reports), appointments booked, check-ins (present, late or make-up at classes that started that day), new Google
+reviews and open tasks. Each issue stores `figures` ({label, value} pairs, checked by `school_briefing_figures_ok`); the
+API draws the HTML card from them (`school-briefing-email.ts`, every value escaped) with a "View your dashboard" button to
+`HON_PUBLIC_ORIGIN/staff/dashboard`. Weekly emails get the same card from the 0257 lines.
+
+**Go-live switch:** nothing is queued or sent until `HON_SCHOOL_BRIEFING_SEND_APPROVED=true` is set on hon-api (owner
+approval at deploy; the old card said nothing was sent, so schools that already turned it on would otherwise start
+receiving). The claim also re-checks Command Center access with the person's own authority (SKIPPED NO_ACCESS).
 
 The 0258 slot was never used; the sender shipped as 0756. SMS stays reserved for a later slice with phone verification.
 
@@ -50,9 +63,9 @@ The 0258 slot was never used; the sender shipped as 0756. SMS stays reserved for
 - **Read** `read_school_briefing_history(subject)` (runtime; same READ rule as the card): the last four weeks' counts
   per Monday (sent, waiting, not sent, skipped; no names or addresses) and the reader's own latest status.
   `GET …/hon/briefing/history`, shown on the Weekly briefing card. Not open to the staff mobile app.
-- **Proof** `packages/database/scripts/test-school-briefing-sender.mjs` (88 checks).
-- **Go-live:** nothing new to switch. Once deployed, a school's briefing goes out only after its owner turns it on and a
-  staff member turns on Email me.
+- **Proof** `packages/database/scripts/test-school-briefing-sender.mjs` (130 checks).
+- **Go-live:** set `HON_SCHOOL_BRIEFING_SEND_APPROVED=true` on hon-api after the owner's OK. Then a school's briefing goes
+  out only after its owner turns it on and a staff member turns on Email me (weekly) or Email me daily.
 
 ## Owner decisions (defaults used)
 

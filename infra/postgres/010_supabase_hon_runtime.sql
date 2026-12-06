@@ -6657,7 +6657,7 @@ DO $$ DECLARE r text; f text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_school_organization_marketing(text), hon.take_organization_template_update(text,uuid,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
--- 0756 weekly briefing sender: no table privilege; the runtime reads only the card's four-week counts. Queue, claim and
+-- 0756 weekly briefing sender: no table privilege; the runtime reads the card's four-week counts and sets its own daily email. Queue, claim and
 -- record are the communication worker's (013); the guard and address helpers are private.
 DO $$ DECLARE r text; f regprocedure; BEGIN
   IF to_regclass('hon.school_briefing_issues') IS NULL THEN RAISE EXCEPTION 'Apply migration 0756 first'; END IF;
@@ -6666,7 +6666,9 @@ DO $$ DECLARE r text; f regprocedure; BEGIN
   FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
     EXECUTE format('REVOKE ALL ON TABLE hon.school_briefing_issues FROM %I',r); END LOOP;
   FOREACH f IN ARRAY ARRAY['hon.guard_school_briefing_issue()','hon.school_briefing_address(uuid)','hon.school_briefing_queue_at(integer,timestamptz)',
-    'hon.queue_due_school_briefings(integer)',
+    'hon.queue_due_school_briefings(integer)','hon.school_briefing_figures_ok(jsonb)','hon.school_briefing_money(jsonb)',
+    'hon.school_briefing_daily_figures(uuid,uuid,timestamptz,timestamptz,date,jsonb)','hon.school_briefing_weekly_figures(jsonb)',
+    'hon.school_briefing_daily_email(jsonb,text,date)','hon.set_my_daily_school_briefing(text,jsonb,text,uuid,uuid)',
     'hon.claim_school_briefing_issues(integer,integer)','hon.record_school_briefing_result(uuid,uuid,text,text)',
     'hon.read_school_briefing_history(text)']::regprocedure[] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
@@ -6674,6 +6676,6 @@ DO $$ DECLARE r text; f regprocedure; BEGIN
       EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
   END LOOP;
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
-    GRANT EXECUTE ON FUNCTION hon.read_school_briefing_history(text) TO hon_runtime;
+    GRANT EXECUTE ON FUNCTION hon.read_school_briefing_history(text), hon.set_my_daily_school_briefing(text,jsonb,text,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;

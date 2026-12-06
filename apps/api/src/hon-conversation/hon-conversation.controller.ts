@@ -8,7 +8,7 @@ import {
   composeHonConversationReadiness, isHonAnalystAgent, type HonAnalystAgentKey, validateHonConversationCreate, validateHonConversationSummary, validateHonConversationThread, validateHonOrchestrationList, type HonOrchestrationList,
   validateHonTurnReceipt, validateHonTurnRequest, validateHonSchoolNoteInput, validateHonSchoolNoteReceipt, validateHonSchoolNotes,
   validateHonSchoolTone, validateHonSchoolToneInput, validateHonSchoolToneReceipt, type HonSchoolTone, type HonSchoolToneReceipt,
-  validateSchoolBriefing, validateSchoolBriefingHistory, validateSchoolBriefingPreview, validateSchoolBriefingReceipt, validateSchoolBriefingSettingsInput, validateMySchoolBriefingInput,
+  validateSchoolBriefing, validateSchoolBriefingHistory, validateSchoolBriefingPreview, validateSchoolBriefingReceipt, validateSchoolBriefingSettingsInput, validateMySchoolBriefingInput, validateMyDailySchoolBriefingInput,
   type SchoolBriefing, type SchoolBriefingHistory, type SchoolBriefingPreview, type SchoolBriefingReceipt,
   type HonSchoolNoteReceipt, type HonSchoolNotes, type HonConversationPage, type HonDelegateAgentKey, type HonTurnReceipt,
 } from '@hon/contracts';
@@ -222,14 +222,16 @@ export class HonConversationService {
     const data = await this.transaction(scope, async (client) => (await client.query<{ data: unknown }>('SELECT hon.read_school_briefing_history($1) data', [scope.externalSubject])).rows[0]!.data);
     try { return validateSchoolBriefingHistory(data); } catch { throw new ServiceUnavailableException({ code: 'HON_CONVERSATION_UNAVAILABLE' }); }
   }
-  async briefingCommand(scope: Scope, kind: 'settings' | 'me', input: unknown, key: string | undefined): Promise<SchoolBriefingReceipt> {
+  async briefingCommand(scope: Scope, kind: 'settings' | 'me' | 'daily', input: unknown, key: string | undefined): Promise<SchoolBriefingReceipt> {
     if (typeof key !== 'string' || !UUID.test(key)) throw new BadRequestException({ code: 'IDEMPOTENCY_KEY_REQUIRED' });
     let body: unknown;
-    try { body = kind === 'settings' ? validateSchoolBriefingSettingsInput(input) : validateMySchoolBriefingInput(input); }
-    catch { throw new BadRequestException({ code: 'INVALID_SCHOOL_BRIEFING', detail: kind === 'settings' ? 'Send enabled (true or false) and a send hour from 6 to 11.' : 'Send email (true or false).' }); }
+    try { body = kind === 'settings' ? validateSchoolBriefingSettingsInput(input) : kind === 'me' ? validateMySchoolBriefingInput(input) : validateMyDailySchoolBriefingInput(input); }
+    catch { throw new BadRequestException({ code: 'INVALID_SCHOOL_BRIEFING', detail: kind === 'settings' ? 'Send enabled (true or false) and a send hour from 6 to 11.' : kind === 'me' ? 'Send email (true or false).' : 'Send daily (true or false).' }); }
     const sql = kind === 'settings'
       ? "SELECT hon.set_school_briefing_settings($1,$2::jsonb,$3,current_setting('app.hon_request_id')::uuid,current_setting('app.hon_request_id')::uuid) data"
-      : "SELECT hon.set_my_school_briefing($1,$2::jsonb,$3,current_setting('app.hon_request_id')::uuid,current_setting('app.hon_request_id')::uuid) data";
+      : kind === 'me'
+        ? "SELECT hon.set_my_school_briefing($1,$2::jsonb,$3,current_setting('app.hon_request_id')::uuid,current_setting('app.hon_request_id')::uuid) data"
+        : "SELECT hon.set_my_daily_school_briefing($1,$2::jsonb,$3,current_setting('app.hon_request_id')::uuid,current_setting('app.hon_request_id')::uuid) data";
     const data = await this.transaction(scope, async (client) => (await client.query<{ data: unknown }>(sql, [scope.externalSubject, JSON.stringify(body), key])).rows[0]!.data);
     try { return validateSchoolBriefingReceipt(data); } catch { throw new ServiceUnavailableException({ code: 'HON_CONVERSATION_UNAVAILABLE' }); }
   }
@@ -324,6 +326,10 @@ export class HonConversationController {
   @Header('Cache-Control', 'private, no-store') @Post('briefing/settings') @HttpCode(200)
   async setBriefingSettings(@Req() req: HonRequest, @Param('organizationId', new ParseUUIDPipe()) org: string, @Param('schoolId', new ParseUUIDPipe()) school: string, @Body() input: unknown, @Headers('idempotency-key') key: string | undefined, @Query() query: Record<string, unknown>) {
     this.noQuery(query); return { data: await this.conversations.briefingCommand(await this.scope(req, org, school), 'settings', input, key) };
+  }
+  @Header('Cache-Control', 'private, no-store') @Post('briefing/daily') @HttpCode(200)
+  async setMyDailyBriefing(@Req() req: HonRequest, @Param('organizationId', new ParseUUIDPipe()) org: string, @Param('schoolId', new ParseUUIDPipe()) school: string, @Body() input: unknown, @Headers('idempotency-key') key: string | undefined, @Query() query: Record<string, unknown>) {
+    this.noQuery(query); return { data: await this.conversations.briefingCommand(await this.scope(req, org, school), 'daily', input, key) };
   }
   @Header('Cache-Control', 'private, no-store') @Post('briefing/me') @HttpCode(200)
   async setMyBriefing(@Req() req: HonRequest, @Param('organizationId', new ParseUUIDPipe()) org: string, @Param('schoolId', new ParseUUIDPipe()) school: string, @Body() input: unknown, @Headers('idempotency-key') key: string | undefined, @Query() query: Record<string, unknown>) {

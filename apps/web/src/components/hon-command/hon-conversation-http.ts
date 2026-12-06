@@ -3,7 +3,7 @@ import {
   validateHonSchoolTone, validateHonSchoolToneInput, validateHonSchoolToneReceipt, validateHonConversationSummary, validateHonConversationThread, validateHonTurnReceipt, validateHonTurnRequest,
   type HonConversationPage, type HonConversationReadiness, type HonConversationSummary, type HonConversationThread, type HonTurnReceipt,
   type HonSchoolNoteReceipt, type HonSchoolNotes, type HonAiTone, type HonSchoolTone, type HonSchoolToneReceipt, type HonTurnRequest,
-  validateSchoolBriefing, validateSchoolBriefingHistory, validateSchoolBriefingPreview, validateSchoolBriefingReceipt, validateSchoolBriefingSettingsInput, validateMySchoolBriefingInput,
+  validateSchoolBriefing, validateSchoolBriefingHistory, validateSchoolBriefingPreview, validateSchoolBriefingReceipt, validateSchoolBriefingSettingsInput, validateMySchoolBriefingInput, validateMyDailySchoolBriefingInput,
   type SchoolBriefing, type SchoolBriefingHistory, type SchoolBriefingPreview, type SchoolBriefingReceipt,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
@@ -227,6 +227,11 @@ export function prepareMyBriefing(school: HonSchool, email: boolean): PreparedHo
   let checked: { email: boolean };
   try { checked = validateMySchoolBriefingInput({ email }); } catch { throw new HonConversationError('INVALID'); }
   return Object.freeze({ path: `${honConversationBase(school)}/briefing/me`, key: crypto.randomUUID(), body: JSON.stringify(checked) });
+}
+export function prepareMyDailyBriefing(school: HonSchool, daily: boolean): PreparedHonCommand {
+  let checked: { daily: boolean };
+  try { checked = validateMyDailySchoolBriefingInput({ daily }); } catch { throw new HonConversationError('INVALID'); }
+  return Object.freeze({ path: `${honConversationBase(school)}/briefing/daily`, key: crypto.randomUUID(), body: JSON.stringify(checked) });
 }
 export interface HonSchoolBriefingApi {
   read(school: HonSchool, signal: AbortSignal, owned?: Owned): Promise<SchoolBriefing>;

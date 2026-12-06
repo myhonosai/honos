@@ -141,9 +141,14 @@ export class CommunicationDispatchScheduler implements OnModuleInit, OnModuleDes
       const missed = await this.missedCalls?.runOnce();
       if (missed?.claimed) emitTelemetry('info', 'communication.missed_call_text_back_completed', { component: 'communication-dispatch', message: JSON.stringify(missed) });
       // 0756: Monday's weekly briefing emails to staff who turned on "Email me", only when email is READY.
-      const briefings = await this.briefings?.runOnce();
-      if (briefings && (briefings.queued || briefings.skipped || briefings.claimed))
-        emitTelemetry('info', 'communication.school_briefing_completed', { component: 'communication-dispatch', message: JSON.stringify(briefings) });
+      // Its own catch: a briefing error must not stop the school posts below.
+      try {
+        const briefings = await this.briefings?.runOnce();
+        if (briefings && (briefings.queued || briefings.skipped || briefings.claimed))
+          emitTelemetry('info', 'communication.school_briefing_completed', { component: 'communication-dispatch', message: JSON.stringify(briefings) });
+      } catch {
+        emitTelemetry('error', 'communication.school_briefing_failed', { component: 'communication-dispatch' });
+      }
       // 0348: approved school posts, only when publishing is READY.
       const posts = await this.socialPosts?.runOnce();
       if (posts?.claimed) emitTelemetry('info', 'marketing.social.publish_completed', { component: 'communication-dispatch', message: JSON.stringify(posts) });
