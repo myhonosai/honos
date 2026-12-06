@@ -223,3 +223,12 @@ test('the scroll story keeps to the site rules: no inline script, no blob media,
     assert.ok(statSync(join(src, 'assets', v)).size <= 4 * 1024 * 1024, `${v} is at most 4 MB`);
   }
 });
+
+test('import wording covers CSV, Excel, paper copies and attendance cards, never CSV alone', () => {
+  const move = html.match(/<b>Easy move-over<\/b><p>([\s\S]*?)<\/p>/)?.[1] ?? '';
+  for (const word of [/CSV/, /Excel/, /paper/i, /attendance cards/i]) assert.match(move, word, `move-over card mentions ${word}`);
+  const faq = html.match(/<summary>Can I move my students over\?<\/summary><p>([\s\S]*?)<\/p>/)?.[1] ?? '';
+  for (const word of [/CSV/, /Excel/, /paper/i, /attendance cards/i]) assert.match(faq, word, `FAQ answer mentions ${word}`);
+  assert.doesNotMatch(html, /with a CSV file\.|from a CSV file exported|guardians from CSV</, 'no CSV-only import wording left');
+  assert.match(text, /Import students from CSV, Excel or paper/);
+});
