@@ -111,7 +111,7 @@ Owner request (David, 2026-11-24): optimise the marketing website for search eng
 
 ## Monthly price and feature comparison (2026-12-05)
 
-Owner request (David, 2026-12-05, with a phone screenshot of the old "What a year of HON OS costs" chart): compare HON OS against HighLevel, Spark Membership, Gymdesk, Mindbody and MyStudio, by **monthly** price only, with a feature comparison. The yearly-cost chart is already gone from `src/` (the growth chart replaced it); the screenshot was a cached copy. This adds a new section, `#compare`, right after `#pricing` and before the FAQ.
+Owner request (David, 2026-12-05, with a phone screenshot of the old "What a year of HON OS costs" chart): compare HON OS against HighLevel, Spark Membership, Gymdesk, Mindbody and MyStudio, by **monthly** price only, with a feature comparison. The yearly-cost chart is already gone from `src/` (the growth chart replaced it); the screenshot was a cached copy. This adds a new section, `#compare` (first placed after `#pricing`; moved before it on 2026-12-06).
 
 **Rule for every competitor fact:** it comes from that company's own public pages, checked 5 December 2026, and the section names each pricing page (as text: the site links only to its own pages). List prices only; promotions (Spark's Black Friday 50% off) are left out. Where a price isn't published (Mindbody Accelerate/Ultimate, MyStudio texting) the page says "priced by quote" or "add-on", never a guessed number. No "best", "cheapest" or "better than" wording.
 
@@ -133,5 +133,7 @@ Feature chart (David, 2026-12-05: "just checkmarks, feature on left"; then "incl
 - **Chart table:** scrolls sideways on a phone with the first column fixed; real `<table>` with `scope` headers.
 - **Footnote:** the pricing pages named and the date checked; processing, usage and tax not included; names are trademarks of their owners and HON OS is not connected with them.
 - **Languages:** every phrase in the Korean and Spanish dictionaries. Product and plan names stay in English.
-- **Tests** (`test/compare.test.mjs`): section sits between pricing and FAQ; the six products and their prices; bar widths match prices; HON prices equal the pricing section; every competitor pricing page is named with the date, and there are no links out of the site; the table has the six feature rows with a cell per product; no superiority words; the old yearly chart is not in `src/`.
+- **Tests** (`test/compare.test.mjs`): section sits right before pricing (was between pricing and FAQ until 2026-12-06); the six products and their prices; bar widths match prices; HON prices equal the pricing section; every competitor pricing page is named with the date, and there are no links out of the site; the table has the six feature rows with a cell per product; no superiority words; the old yearly chart is not in `src/`.
 - **Out of scope:** redeploying the site (needs David's OK), the growth chart, the app's `/pricing` page.
+
+Placement change (David, 2026-12-06, with a phone screenshot: "Bring this above pricing"): `#compare` now sits right before `#pricing` (after the Grow chapter), so visitors see the market comparison before HON's plans. Content unchanged. Test: compare sits between grow and pricing with no section in between.
