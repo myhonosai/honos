@@ -1,4 +1,4 @@
-# HON weekly briefing (migration 0257 settings, 0258 dispatcher)
+# HON weekly briefing (migration 0257 settings, 0756 email sender)
 
 Status: spec + plan, 2026-11-11. Owner: "Instead of call let's do sms and email and its optional."
 Comms-stream guidance (2026-11-11 09:48Z) is folded in.
@@ -10,7 +10,7 @@ text. It is built from the Command Center facts with **no AI call**, it is off b
 it off. Nothing sends until the email/SMS providers are connected and `HON_EMAIL_SEND_APPROVED` /
 `HON_SMS_SEND_APPROVED` are on.
 
-## Slice A: 0257, buildable now (email settings and preview; nothing is sent)
+## Slice A: 0257 (email settings and preview; sends nothing itself)
 
 - **Settings, per school:** `enabled` (default false) and the send hour (default 8, allowed 6-11, school time, Mondays).
   Changed only by the OWNER (`ai.school_briefing.manage`, owner only). Idempotent by key, audited with values only.
@@ -26,21 +26,33 @@ it off. Nothing sends until the email/SMS providers are connected and `HON_EMAIL
 - **Web:** a "Weekly briefing" card on the full HON workspace: the owner's on/off switch and hour, "Email me", and the
   preview.
 
-## Slice B (0258): the dispatcher, after the comms PRs merge (#223 0243, SendGrid, 0248, 0249)
+## Slice B: 0756, built (email only)
 
-- Weekly issue rows (PENDING/SENDING/ACCEPTED/FAILED/UNKNOWN, lease columns, unique per school, week, recipient and
-  channel), the scheduler, and SMS subscriptions with a verified phone (code sent by text).
+The 0258 slot was never used; the sender shipped as 0756. SMS stays reserved for a later slice with phone verification.
 
-- Own definer `claim_school_briefing_issues` / `record_school_briefing_result` (lease, quiet hours 21:00–08:00 school
-  time for SMS, at most 3 attempts, expired lease → UNKNOWN, never retried). Granted only to `hon_communication_worker`
-  in infra 013. Own system principal.
-- Rechecks at claim time: school and organization ACTIVE, setting enabled, subscription still on, recipient still staff
-  with the permission, address still verified.
-- The send goes through `CommunicationProviderAdapter.send` with `statusCallback: false`, in lease-sized batches like
-  `MissedCallTextBackDispatcher`. SMS comes from the school's ACTIVE `school_text_senders` row. Email carries the
-  internal-purpose custom_arg that the SendGrid verifier acknowledges and ignores.
-- Does not touch `communication_consents`, the 0243 delivery and receipt tables, or the existing worker function
-  signatures.
+- **Table** `hon.school_briefing_issues`: one row per organization, school, staff member and Monday (`week_date`, unique).
+  Status QUEUED, SENDING, SENT, FAILED, UNKNOWN or SKIPPED (reason NO_ACCESS, NO_EMAIL, OFF or LATE). Forced RLS, no
+  grants to any login role; a guard trigger allows only QUEUED→SENDING/SKIPPED and SENDING→QUEUED/SENT/FAILED/UNKNOWN,
+  settled rows never change, no delete or truncate.
+- **Queue** `queue_due_school_briefings(limit)` (worker only): for schools with the switch on, school and organization
+  ACTIVE, on Monday between the chosen hour and six hours later (school time), each subscriber with Email me on gets one
+  row. The subject and body are built from `read_school_command_center` **with that subscriber's own authority**, so an
+  email never shows more than the person could open. Lost permission or an inactive account → SKIPPED NO_ACCESS; no
+  valid account email → SKIPPED NO_EMAIL. An advisory lock keeps two workers from double-queueing.
+- **Claim / record** `claim_school_briefing_issues` / `record_school_briefing_result` (worker only, the 0249 lease
+  pattern): 60-second leases, at most 3 attempts with backoff, an expired lease becomes UNKNOWN and is never resent.
+  Claim re-checks the switch, the subscription and ACTIVE school and organization (else SKIPPED OFF), drops rows older
+  than 12 hours (SKIPPED LATE) and re-reads the address (else SKIPPED NO_EMAIL). Granted only to
+  `hon_communication_worker` in infra 013.
+- **API worker** `SchoolBriefingDispatcher` runs in `CommunicationDispatchScheduler.tick` when the EMAIL adapter is READY.
+  It sends with purpose INTERNAL and `statusCallback: false`, so school receipt webhooks ignore it and nothing touches
+  `communication_consents` or the 0243 delivery tables.
+- **Read** `read_school_briefing_history(subject)` (runtime; same READ rule as the card): the last four weeks' counts
+  per Monday (sent, waiting, not sent, skipped; no names or addresses) and the reader's own latest status.
+  `GET …/hon/briefing/history`, shown on the Weekly briefing card. Not open to the staff mobile app.
+- **Proof** `packages/database/scripts/test-school-briefing-sender.mjs` (88 checks).
+- **Go-live:** nothing new to switch. Once deployed, a school's briefing goes out only after its owner turns it on and a
+  staff member turns on Email me.
 
 ## Owner decisions (defaults used)
 

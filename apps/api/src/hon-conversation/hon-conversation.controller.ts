@@ -8,8 +8,8 @@ import {
   composeHonConversationReadiness, isHonAnalystAgent, type HonAnalystAgentKey, validateHonConversationCreate, validateHonConversationSummary, validateHonConversationThread, validateHonOrchestrationList, type HonOrchestrationList,
   validateHonTurnReceipt, validateHonTurnRequest, validateHonSchoolNoteInput, validateHonSchoolNoteReceipt, validateHonSchoolNotes,
   validateHonSchoolTone, validateHonSchoolToneInput, validateHonSchoolToneReceipt, type HonSchoolTone, type HonSchoolToneReceipt,
-  validateSchoolBriefing, validateSchoolBriefingPreview, validateSchoolBriefingReceipt, validateSchoolBriefingSettingsInput, validateMySchoolBriefingInput,
-  type SchoolBriefing, type SchoolBriefingPreview, type SchoolBriefingReceipt,
+  validateSchoolBriefing, validateSchoolBriefingHistory, validateSchoolBriefingPreview, validateSchoolBriefingReceipt, validateSchoolBriefingSettingsInput, validateMySchoolBriefingInput,
+  type SchoolBriefing, type SchoolBriefingHistory, type SchoolBriefingPreview, type SchoolBriefingReceipt,
   type HonSchoolNoteReceipt, type HonSchoolNotes, type HonConversationPage, type HonDelegateAgentKey, type HonTurnReceipt,
 } from '@hon/contracts';
 import { HonIdentityGuard } from '../foundation/hon-identity.guard.js';
@@ -217,6 +217,11 @@ export class HonConversationService {
     const data = await this.transaction(scope, async (client) => (await client.query<{ data: unknown }>('SELECT hon.read_school_briefing_preview($1) data', [scope.externalSubject])).rows[0]!.data);
     try { return validateSchoolBriefingPreview(data); } catch { throw new ServiceUnavailableException({ code: 'HON_CONVERSATION_UNAVAILABLE' }); }
   }
+  /** 0756: the last four weeks of briefing emails at this school (counts only) and the reader's own latest result. */
+  async schoolBriefingHistory(scope: Scope): Promise<SchoolBriefingHistory> {
+    const data = await this.transaction(scope, async (client) => (await client.query<{ data: unknown }>('SELECT hon.read_school_briefing_history($1) data', [scope.externalSubject])).rows[0]!.data);
+    try { return validateSchoolBriefingHistory(data); } catch { throw new ServiceUnavailableException({ code: 'HON_CONVERSATION_UNAVAILABLE' }); }
+  }
   async briefingCommand(scope: Scope, kind: 'settings' | 'me', input: unknown, key: string | undefined): Promise<SchoolBriefingReceipt> {
     if (typeof key !== 'string' || !UUID.test(key)) throw new BadRequestException({ code: 'IDEMPOTENCY_KEY_REQUIRED' });
     let body: unknown;
@@ -311,6 +316,10 @@ export class HonConversationController {
   @Header('Cache-Control', 'private, no-store') @Get('briefing/preview')
   async briefingPreview(@Req() req: HonRequest, @Param('organizationId', new ParseUUIDPipe()) org: string, @Param('schoolId', new ParseUUIDPipe()) school: string, @Query() query: Record<string, unknown>) {
     this.noQuery(query); return { data: await this.conversations.schoolBriefingPreview(await this.scope(req, org, school)) };
+  }
+  @Header('Cache-Control', 'private, no-store') @Get('briefing/history')
+  async briefingHistory(@Req() req: HonRequest, @Param('organizationId', new ParseUUIDPipe()) org: string, @Param('schoolId', new ParseUUIDPipe()) school: string, @Query() query: Record<string, unknown>) {
+    this.noQuery(query); return { data: await this.conversations.schoolBriefingHistory(await this.scope(req, org, school)) };
   }
   @Header('Cache-Control', 'private, no-store') @Post('briefing/settings') @HttpCode(200)
   async setBriefingSettings(@Req() req: HonRequest, @Param('organizationId', new ParseUUIDPipe()) org: string, @Param('schoolId', new ParseUUIDPipe()) school: string, @Body() input: unknown, @Headers('idempotency-key') key: string | undefined, @Query() query: Record<string, unknown>) {

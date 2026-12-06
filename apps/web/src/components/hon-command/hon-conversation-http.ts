@@ -3,8 +3,8 @@ import {
   validateHonSchoolTone, validateHonSchoolToneInput, validateHonSchoolToneReceipt, validateHonConversationSummary, validateHonConversationThread, validateHonTurnReceipt, validateHonTurnRequest,
   type HonConversationPage, type HonConversationReadiness, type HonConversationSummary, type HonConversationThread, type HonTurnReceipt,
   type HonSchoolNoteReceipt, type HonSchoolNotes, type HonAiTone, type HonSchoolTone, type HonSchoolToneReceipt, type HonTurnRequest,
-  validateSchoolBriefing, validateSchoolBriefingPreview, validateSchoolBriefingReceipt, validateSchoolBriefingSettingsInput, validateMySchoolBriefingInput,
-  type SchoolBriefing, type SchoolBriefingPreview, type SchoolBriefingReceipt,
+  validateSchoolBriefing, validateSchoolBriefingHistory, validateSchoolBriefingPreview, validateSchoolBriefingReceipt, validateSchoolBriefingSettingsInput, validateMySchoolBriefingInput,
+  type SchoolBriefing, type SchoolBriefingHistory, type SchoolBriefingPreview, type SchoolBriefingReceipt,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 import { crmLeadListPath } from '../crm-leads-http';
@@ -231,6 +231,7 @@ export function prepareMyBriefing(school: HonSchool, email: boolean): PreparedHo
 export interface HonSchoolBriefingApi {
   read(school: HonSchool, signal: AbortSignal, owned?: Owned): Promise<SchoolBriefing>;
   preview(school: HonSchool, signal: AbortSignal, owned?: Owned): Promise<SchoolBriefingPreview>;
+  history(school: HonSchool, signal: AbortSignal, owned?: Owned): Promise<SchoolBriefingHistory>;
   send(prepared: PreparedHonCommand, owned?: Owned): Promise<SchoolBriefingReceipt>;
 }
 export const HON_SCHOOL_BRIEFING_API: HonSchoolBriefingApi = {
@@ -239,6 +240,9 @@ export const HON_SCHOOL_BRIEFING_API: HonSchoolBriefingApi = {
   }, signal, owned),
   preview: (school, signal, owned) => read(`${honConversationBase(school)}/briefing/preview`, (body) => {
     try { return validateSchoolBriefingPreview(closed(body, ['data']).data); } catch { return drift(); }
+  }, signal, owned),
+  history: (school, signal, owned) => read(`${honConversationBase(school)}/briefing/history`, (body) => {
+    try { return validateSchoolBriefingHistory(closed(body, ['data']).data); } catch { return drift(); }
   }, signal, owned),
   send: (prepared, owned) => send(prepared, validateSchoolBriefingReceipt, owned),
 };

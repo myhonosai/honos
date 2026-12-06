@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { SCHOOL_BRIEFING_HOURS, type SchoolBriefing } from '@hon/contracts';
+import { SCHOOL_BRIEFING_HOURS, type SchoolBriefing, type SchoolBriefingHistory, type SchoolBriefingIssueStatus } from '@hon/contracts';
 import {
   HON_SCHOOL_BRIEFING_API, HonConversationError, prepareBriefingSettings, prepareMyBriefing,
   type HonConversationFailure, type HonSchool, type HonSchoolBriefingApi, type PreparedHonCommand,
@@ -8,8 +8,9 @@ import styles from './hon-conversation.module.css';
 
 /**
  * 0257 "Weekly briefing", part 1. The owner turns the Monday summary on and picks the hour; each staff member turns
- * "Email me" on for themselves; anyone with the Command Center permission can preview their own email. Nothing is sent
- * from here, and sending itself is not built yet. A save is frozen with its key, so an unknown outcome is retried byte for byte.
+ * "Email me" on for themselves; anyone with the Command Center permission can preview their own email. 0756 sends it: a
+ * worker emails each subscriber on Monday, built with that person's own access, and the card shows the last four weeks'
+ * counts. Nothing is sent from this screen. A save is frozen with its key, so an unknown outcome is retried byte for byte.
  */
 export type BriefingPhase = 'LOADING' | 'READY' | 'FORBIDDEN' | 'UNAVAILABLE' | 'SESSION';
 export type BriefingPending = Readonly<{ state: 'SENDING' | Exclude<HonConversationFailure, 'SESSION'>; code: string | null }>;
@@ -22,6 +23,8 @@ export interface HonWeeklyBriefingViewProps {
   draft: { enabled: boolean; sendHour: number };
   preview: BriefingPreviewState;
   pending: BriefingPending | null;
+  /** 0756 send counts; null while loading or when they could not be read (the card still works without them). */
+  history?: SchoolBriefingHistory | null;
   onDraft: (draft: { enabled: boolean; sendHour: number }) => void;
   onSaveSettings: () => void;
   onEmail: (email: boolean) => void;
@@ -46,6 +49,27 @@ function pendingText(p: BriefingPending): string {
   return 'This request was already used for something else. Refresh and try again.';
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "2027-01-04" -> "Mon, Jan 4" without a time zone: the date is already the school's Monday. */
+export function briefingWeekLabel(weekDate: string): string {
+  const [, m, d] = weekDate.split('-').map(Number);
+  return `Mon, ${MONTHS[(m ?? 1) - 1] ?? ''} ${d}`;
+}
+const MINE_TEXT: Record<SchoolBriefingIssueStatus, string> = {
+  QUEUED: 'Your latest briefing is waiting to send.',
+  SENT: 'Your latest briefing was sent to your account email.',
+  FAILED: 'Your latest briefing could not be sent.',
+  UNKNOWN: 'We could not confirm whether your latest briefing was sent.',
+  SKIPPED: 'Your latest briefing was not sent (the briefing was off, your account has no email, it ran too late, or your role no longer includes the Command Center).',
+};
+export function briefingWeekText(w: SchoolBriefingHistory['weeks'][number]): string {
+  const parts = [`${w.sent} sent`];
+  if (w.waiting) parts.push(`${w.waiting} waiting`);
+  if (w.notSent) parts.push(`${w.notSent} not sent`);
+  if (w.skipped) parts.push(`${w.skipped} skipped`);
+  return `${briefingWeekLabel(w.weekDate)}: ${parts.join(', ')}`;
+}
+
 export function HonWeeklyBriefingView(props: HonWeeklyBriefingViewProps): React.ReactElement {
   const { phase, briefing, draft, preview, pending } = props;
   const busy = pending?.state === 'SENDING' || pending?.state === 'UNKNOWN';
@@ -56,7 +80,7 @@ export function HonWeeklyBriefingView(props: HonWeeklyBriefingViewProps): React.
       <h3 id="hon-briefing-title">Weekly briefing</h3>
       {phase !== 'LOADING' ? <button type="button" className={styles.secondary} onClick={props.onRefresh}>Refresh</button> : null}
     </div>
-    <p className={styles.note}>Every Monday at the hour the owner picks (school time), HON can email a short summary of this school&apos;s Command Center numbers to staff who turn on Email me. Counts only, never names, and no AI. Nothing is sent yet: sending starts only after email is connected and approved. Text messages come later, with phone verification.</p>
+    <p className={styles.note}>When the owner turns it on, HON emails a short summary of this school&apos;s Command Center numbers every Monday at the chosen hour (school time) to each staff member who turns on Email me. Each email shows only what that person may see. Counts only, never names, and no AI. Text messages come later, with phone verification.</p>
     {phase === 'LOADING' ? <p role="status" className={styles.note}>Loading…</p> : null}
     {phase !== 'READY' && phase !== 'LOADING' ? <p role="alert" className={styles.note}>{PHASE_TEXT[phase]}</p> : null}
     {pending ? <div role={pending.state === 'SENDING' ? 'status' : 'alert'} className={styles.pending} data-briefing-pending={pending.state}>
@@ -74,6 +98,11 @@ export function HonWeeklyBriefingView(props: HonWeeklyBriefingViewProps): React.
       <div className={styles.composerRow}><button type="submit" disabled={busy || !changed}>Save schedule</button></div>
     </form> : null}
     {phase === 'READY' && !briefing.canManage ? <p className={styles.meta}>{briefing.enabled ? `On, Mondays at ${hourLabel(briefing.sendHour)}` : 'Off'}. Only the school owner can change this.</p> : null}
+    {phase === 'READY' && props.history ? <div data-briefing-history="READY">
+      {props.history.weeks.length === 0 ? <p className={styles.meta}>No briefings have gone out in the last four weeks.</p>
+        : <ul className={styles.meta}>{props.history.weeks.map((w) => <li key={w.weekDate}>{briefingWeekText(w)}</li>)}</ul>}
+      {props.history.mine ? <p className={styles.meta} data-briefing-mine={props.history.mine}>{MINE_TEXT[props.history.mine]}</p> : null}
+    </div> : null}
     {phase === 'READY' ? <div className={styles.composer}>
       <label><input type="checkbox" name="hon-briefing-email" checked={briefing.me.email} disabled={emailLocked} onChange={(e) => props.onEmail(e.currentTarget.checked)} />Email me (to my own account email)</label>
       {!briefing.me.canSubscribe ? <p className={styles.meta}>Email me needs the Command Center permission at this school.{briefing.me.email ? ' You can still turn it off.' : ''}</p> : null}
@@ -81,7 +110,7 @@ export function HonWeeklyBriefingView(props: HonWeeklyBriefingViewProps): React.
       {preview.state === 'LOADING' ? <p role="status" className={styles.note}>Building your preview…</p> : null}
       {preview.state === 'FORBIDDEN' ? <p role="alert" className={styles.note}>The preview needs the Command Center permission at this school.</p> : null}
       {preview.state === 'UNAVAILABLE' ? <p role="alert" className={styles.note}>The preview could not be built. Try again.</p> : null}
-      {preview.state === 'READY' ? <div data-briefing-preview="READY"><p className={styles.meta}><strong>{preview.subject}</strong></p><pre className={styles.note}>{preview.text}</pre><p className={styles.meta}>This is how your email would look today. Nothing was sent.</p></div> : null}
+      {preview.state === 'READY' ? <div data-briefing-preview="READY"><p className={styles.meta}><strong>{preview.subject}</strong></p><pre className={styles.note}>{preview.text}</pre><p className={styles.meta}>This is how your email would look today. Nothing was sent from here.</p></div> : null}
     </div> : null}
   </section>;
 }
@@ -95,6 +124,8 @@ export function HonWeeklyBriefing({ school, api = HON_SCHOOL_BRIEFING_API }: { s
   const [draft, setDraft] = useState({ enabled: EMPTY.enabled, sendHour: EMPTY.sendHour });
   const [preview, setPreview] = useState<BriefingPreviewState>({ state: 'IDLE' });
   const [pending, setPending] = useState<BriefingPending | null>(null);
+  const [history, setHistory] = useState<SchoolBriefingHistory | null>(null);
+  const histories = useRef<AbortController | null>(null);
   const prepared = useRef<PreparedHonCommand | null>(null);
   const reads = useRef<AbortController | null>(null);
   const previews = useRef<AbortController | null>(null);
@@ -105,6 +136,13 @@ export function HonWeeklyBriefing({ school, api = HON_SCHOOL_BRIEFING_API }: { s
     reads.current?.abort();
     const abort = new AbortController(); reads.current = abort;
     setPhase('LOADING');
+    histories.current?.abort();
+    const past = new AbortController(); histories.current = past;
+    setHistory(null);
+    // Counts are extra: if they cannot be read, the card still shows the switch and Email me.
+    api.history(school, past.signal, () => mounted.current && histories.current === past).then((value) => {
+      if (histories.current === past) setHistory(value);
+    }, () => undefined);
     api.read(school, abort.signal, () => mounted.current && reads.current === abort).then((view) => {
       if (reads.current !== abort) return;
       show(view); setPhase('READY');
@@ -115,7 +153,7 @@ export function HonWeeklyBriefing({ school, api = HON_SCHOOL_BRIEFING_API }: { s
     });
   }, [api, school]);
 
-  useEffect(() => { mounted.current = true; load(); return () => { mounted.current = false; reads.current?.abort(); previews.current?.abort(); }; }, [load]);
+  useEffect(() => { mounted.current = true; load(); return () => { mounted.current = false; reads.current?.abort(); previews.current?.abort(); histories.current?.abort(); }; }, [load]);
 
   const run = (command: PreparedHonCommand) => {
     prepared.current = command;
@@ -146,7 +184,7 @@ export function HonWeeklyBriefing({ school, api = HON_SCHOOL_BRIEFING_API }: { s
     });
   };
 
-  return <HonWeeklyBriefingView phase={phase} briefing={briefing} draft={draft} preview={preview} pending={pending} onDraft={setDraft}
+  return <HonWeeklyBriefingView phase={phase} briefing={briefing} draft={draft} preview={preview} pending={pending} history={history} onDraft={setDraft}
     onSaveSettings={() => attempt(() => prepareBriefingSettings(school, draft.enabled, draft.sendHour))}
     onEmail={(email) => attempt(() => prepareMyBriefing(school, email))}
     onPreview={loadPreview}

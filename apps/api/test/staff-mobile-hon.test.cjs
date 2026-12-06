@@ -45,7 +45,7 @@ test('other methods, the web-only HON settings and look-alike paths stay refused
     ['POST', `${SCHOOL}/hon/readiness`], ['DELETE', `${SCHOOL}/hon/conversations`], ['PUT', `${SCHOOL}/hon/conversations`],
     ['POST', `${SCHOOL}/hon/conversations/${C}`], ['GET', `${SCHOOL}/hon/conversations/${C}/turns`], ['PATCH', `${SCHOOL}/hon/conversations/${C}/turns`],
     ['GET', `${SCHOOL}/hon/conversations/${C}/orchestrations`],
-    ['GET', `${SCHOOL}/hon/tone`], ['POST', `${SCHOOL}/hon/tone`], ['GET', `${SCHOOL}/hon/briefing`], ['GET', `${SCHOOL}/hon/briefing/preview`],
+    ['GET', `${SCHOOL}/hon/tone`], ['POST', `${SCHOOL}/hon/tone`], ['GET', `${SCHOOL}/hon/briefing`], ['GET', `${SCHOOL}/hon/briefing/preview`], ['GET', `${SCHOOL}/hon/briefing/history`],
     ['POST', `${SCHOOL}/hon/briefing/settings`], ['POST', `${SCHOOL}/hon/briefing/me`], ['GET', `${SCHOOL}/hon/school-notes`], ['POST', `${SCHOOL}/hon/school-notes`],
     ['POST', `${SCHOOL}/hon/school-notes/${C}/delete`],
     ['GET', `${SCHOOL}/hon`], ['GET', `${SCHOOL}/hon/readinessx`], ['GET', `${SCHOOL}/hon/readiness/x`], ['GET', `${SCHOOL}/hon/conversations/not-a-uuid`],
