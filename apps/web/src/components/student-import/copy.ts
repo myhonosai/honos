@@ -1,14 +1,14 @@
 /** Student CSV import wording (en / ko / es). Labels only; nothing here is authority or an outcome. */
 const en = {
-  title: 'Import students', intro: 'Bring your students and their guardians over from another system with a CSV file. Check the file, decide each row, then import.',
+  title: 'Import students', intro: 'Bring your students and their guardians over from another system with a CSV file or an Excel workbook (.xlsx). Check the file, decide each row, then import.',
   scope: 'Importing creates students, guardians and family links only. It never creates a membership, charge, account, invitation or message, and it never merges into someone already here.',
   refresh: 'Refresh', waiting: 'Checking your school…', noSchool: 'Choose a school to import students.',
   concealed: 'Hidden while you were away. It shows again once your school is checked.',
   recentTitle: 'Recent imports', recentLoading: 'Reading imports…', recentDenied: 'You cannot import students at this school.',
   recentUnavailable: 'Imports could not be loaded.', recentNone: 'No imports yet.', recentRow: '{date}: {rows} rows, {imported} imported',
   st_STAGED: 'In review', st_FINALIZED: 'Imported', open: 'Open',
-  fromPhotos: 'No spreadsheet? Import from photos of student cards or contracts.', uploadTitle: 'Upload a CSV file', uploadHelp: 'A UTF-8 CSV with column headers in the first row: up to 1,000 students, 24 columns and 256 KB. Use YYYY-MM-DD for birth dates and +country code for phone numbers.',
-  chooseFile: 'CSV file', fileTooLarge: 'This file is larger than 256 KB. Split it into smaller files.', fileUnreadable: 'This file could not be read as a CSV with one header row of unique column names.',
+  fromPhotos: 'No spreadsheet? Import from photos of student cards or contracts.', uploadTitle: 'Upload a CSV or Excel file', uploadHelp: 'A CSV (UTF-8) or an Excel .xlsx file (first sheet) with column headers in the first row: up to 1,000 students, 24 columns and 256 KB. Use YYYY-MM-DD for birth dates and +country code for phone numbers.',
+  chooseFile: 'CSV or Excel file', fileTooLarge: 'This file is larger than 256 KB. Split it into smaller files.', fileUnreadable: 'This file could not be read as a CSV or Excel (.xlsx) file with one header row of unique column names.',
   mapTitle: 'Match your columns', mapHelp: 'Tell HON what each column holds. Columns set to "Do not import" are not stored.', ignore: 'Do not import',
   fld_studentGivenName: 'Student first name', fld_studentFamilyName: 'Student last name', fld_birthDate: 'Birth date', fld_studentEmail: 'Student email', fld_studentMobile: 'Student mobile',
   fld_guardianGivenName: 'Guardian first name', fld_guardianFamilyName: 'Guardian last name', fld_guardianEmail: 'Guardian email', fld_guardianMobile: 'Guardian mobile',
@@ -46,15 +46,15 @@ const en = {
 export type ImportKey = keyof typeof en;
 
 const ko: Record<ImportKey, string> = {
-  title: '학생 가져오기', intro: '다른 시스템의 학생과 보호자를 CSV 파일로 가져옵니다. 파일을 확인하고, 행마다 결정한 뒤 가져오세요.',
+  title: '학생 가져오기', intro: '다른 시스템의 학생과 보호자를 CSV 파일이나 엑셀(.xlsx) 파일로 가져옵니다. 파일을 확인하고, 행마다 결정한 뒤 가져오세요.',
   scope: '가져오기는 학생, 보호자, 가족 연결만 만듭니다. 회원권, 청구, 계정, 초대, 메시지는 만들지 않으며, 이미 있는 사람과 합치지 않습니다.',
   refresh: '새로고침', waiting: '도장을 확인하는 중…', noSchool: '학생을 가져올 도장을 선택하세요.',
   concealed: '자리를 비운 동안 숨겨졌습니다. 도장 확인 후 다시 표시됩니다.',
   recentTitle: '최근 가져오기', recentLoading: '가져오기 기록을 읽는 중…', recentDenied: '이 도장에서 학생을 가져올 권한이 없습니다.',
   recentUnavailable: '가져오기 기록을 불러오지 못했습니다.', recentNone: '아직 가져오기 기록이 없습니다.', recentRow: '{date}: {rows}행, {imported}명 가져옴',
   st_STAGED: '검토 중', st_FINALIZED: '가져옴', open: '열기',
-  fromPhotos: '스프레드시트가 없나요? 학생 카드나 계약서 사진으로 가져오세요.', uploadTitle: 'CSV 파일 올리기', uploadHelp: '첫 행에 열 제목이 있는 UTF-8 CSV: 최대 학생 1,000명, 24열, 256KB. 생년월일은 YYYY-MM-DD, 전화번호는 +국가번호 형식을 사용하세요.',
-  chooseFile: 'CSV 파일', fileTooLarge: '파일이 256KB보다 큽니다. 작은 파일로 나누세요.', fileUnreadable: '고유한 열 제목 한 행이 있는 CSV로 읽을 수 없습니다.',
+  fromPhotos: '스프레드시트가 없나요? 학생 카드나 계약서 사진으로 가져오세요.', uploadTitle: 'CSV 또는 엑셀 파일 올리기', uploadHelp: '첫 행에 열 제목이 있는 UTF-8 CSV 또는 엑셀 .xlsx(첫 시트): 최대 학생 1,000명, 24열, 256KB. 생년월일은 YYYY-MM-DD, 전화번호는 +국가번호 형식을 사용하세요.',
+  chooseFile: 'CSV 또는 엑셀 파일', fileTooLarge: '파일이 256KB보다 큽니다. 작은 파일로 나누세요.', fileUnreadable: '고유한 열 제목 한 행이 있는 CSV나 엑셀 파일로 읽을 수 없습니다.',
   mapTitle: '열 맞추기', mapHelp: '각 열에 어떤 정보가 있는지 알려 주세요. "가져오지 않음" 열은 저장되지 않습니다.', ignore: '가져오지 않음',
   fld_studentGivenName: '학생 이름', fld_studentFamilyName: '학생 성', fld_birthDate: '생년월일', fld_studentEmail: '학생 이메일', fld_studentMobile: '학생 휴대폰',
   fld_guardianGivenName: '보호자 이름', fld_guardianFamilyName: '보호자 성', fld_guardianEmail: '보호자 이메일', fld_guardianMobile: '보호자 휴대폰',
@@ -91,15 +91,15 @@ const ko: Record<ImportKey, string> = {
 };
 
 const es: Record<ImportKey, string> = {
-  title: 'Importar alumnos', intro: 'Traiga a sus alumnos y sus tutores desde otro sistema con un archivo CSV. Revise el archivo, decida cada fila y luego importe.',
+  title: 'Importar alumnos', intro: 'Traiga a sus alumnos y sus tutores desde otro sistema con un archivo CSV o un libro de Excel (.xlsx). Revise el archivo, decida cada fila y luego importe.',
   scope: 'Importar solo crea alumnos, tutores y vínculos familiares. Nunca crea una membresía, cargo, cuenta, invitación ni mensaje, y nunca fusiona con alguien que ya está aquí.',
   refresh: 'Actualizar', waiting: 'Comprobando su escuela…', noSchool: 'Elija una escuela para importar alumnos.',
   concealed: 'Oculto mientras estaba fuera. Se muestra de nuevo cuando se comprueba su escuela.',
   recentTitle: 'Importaciones recientes', recentLoading: 'Leyendo importaciones…', recentDenied: 'No puede importar alumnos en esta escuela.',
   recentUnavailable: 'No se pudieron cargar las importaciones.', recentNone: 'Aún no hay importaciones.', recentRow: '{date}: {rows} filas, {imported} importadas',
   st_STAGED: 'En revisión', st_FINALIZED: 'Importada', open: 'Abrir',
-  fromPhotos: '¿No tiene hoja de cálculo? Importe desde fotos de fichas de alumnos o contratos.', uploadTitle: 'Subir un archivo CSV', uploadHelp: 'Un CSV UTF-8 con encabezados en la primera fila: hasta 1.000 alumnos, 24 columnas y 256 KB. Use AAAA-MM-DD para fechas de nacimiento y + con el código de país para teléfonos.',
-  chooseFile: 'Archivo CSV', fileTooLarge: 'El archivo supera 256 KB. Divídalo en archivos más pequeños.', fileUnreadable: 'No se pudo leer como un CSV con una fila de encabezados únicos.',
+  fromPhotos: '¿No tiene hoja de cálculo? Importe desde fotos de fichas de alumnos o contratos.', uploadTitle: 'Subir un archivo CSV o Excel', uploadHelp: 'Un CSV UTF-8 o un Excel .xlsx (primera hoja) con encabezados en la primera fila: hasta 1.000 alumnos, 24 columnas y 256 KB. Use AAAA-MM-DD para fechas de nacimiento y + con el código de país para teléfonos.',
+  chooseFile: 'Archivo CSV o Excel', fileTooLarge: 'El archivo supera 256 KB. Divídalo en archivos más pequeños.', fileUnreadable: 'No se pudo leer como un CSV o Excel con una fila de encabezados únicos.',
   mapTitle: 'Relacione sus columnas', mapHelp: 'Indique qué contiene cada columna. Las columnas con "No importar" no se guardan.', ignore: 'No importar',
   fld_studentGivenName: 'Nombre del alumno', fld_studentFamilyName: 'Apellido del alumno', fld_birthDate: 'Fecha de nacimiento', fld_studentEmail: 'Correo del alumno', fld_studentMobile: 'Móvil del alumno',
   fld_guardianGivenName: 'Nombre del tutor', fld_guardianFamilyName: 'Apellido del tutor', fld_guardianEmail: 'Correo del tutor', fld_guardianMobile: 'Móvil del tutor',

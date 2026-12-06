@@ -1,6 +1,6 @@
 /** Class and attendance CSV import wording (en / ko / es). Labels only; nothing here is authority or an outcome. */
 const en = {
-  title: 'Import classes and attendance', intro: 'Bring your class schedule and your students\' past attendance over from another system with a CSV file. Check the file, decide each row, then import.',
+  title: 'Import classes and attendance', intro: 'Bring your class schedule and your students\' past attendance over from another system with a CSV file or an Excel workbook (.xlsx). Check the file, decide each row, then import.',
   scope_CLASSES: 'A class import creates programs and weekly classes in your schedule only. It creates no class sessions, bookings, memberships, charges or messages; sessions are generated later from the schedule as usual.',
   scope_ATTENDANCE: 'An attendance import records past visits for students who are already at this school. It never creates a check-in, booking, session or membership, so it does not change promotions, billing or class counts.',
   refresh: 'Refresh', waiting: 'Checking your school…', noSchool: 'Choose a school to import classes or attendance.',
@@ -9,10 +9,10 @@ const en = {
   recentTitle: 'Recent imports', recentLoading: 'Reading imports…', recentDenied: 'You cannot import classes or attendance at this school.',
   recentUnavailable: 'Imports could not be loaded.', recentNone: 'No imports yet.', recentRow: '{kind}, {date}: {rows} rows, {imported} imported',
   st_STAGED: 'In review', st_FINALIZED: 'Imported', open: 'Open',
-  uploadTitle: 'Upload a CSV file',
-  uploadHelp_CLASSES: 'A UTF-8 CSV with column headers in the first row: up to 1,000 classes and 256 KB. Each row is one weekly class: its name, the days (for example "Mon, Wed"), a start time (18:30 or 6:30 PM) and its length in minutes.',
-  uploadHelp_ATTENDANCE: 'A UTF-8 CSV with column headers in the first row: up to 1,000 rows and 256 KB. Each row is one past date for one student, with their first and last name and the date in YYYY-MM-DD. A visits column can hold a total for that date.',
-  chooseFile: 'CSV file', fileTooLarge: 'This file is larger than 256 KB. Split it into smaller files.', fileUnreadable: 'This file could not be read as a CSV with one header row of unique column names.',
+  uploadTitle: 'Upload a CSV or Excel file',
+  uploadHelp_CLASSES: 'A CSV (UTF-8) or an Excel .xlsx file (first sheet) with column headers in the first row: up to 1,000 classes and 256 KB. Each row is one weekly class: its name, the days (for example "Mon, Wed"), a start time (18:30 or 6:30 PM) and its length in minutes.',
+  uploadHelp_ATTENDANCE: 'A CSV (UTF-8) or an Excel .xlsx file (first sheet) with column headers in the first row: up to 1,000 rows and 256 KB. Each row is one past date for one student, with their first and last name and the date in YYYY-MM-DD. A visits column can hold a total for that date.',
+  chooseFile: 'CSV or Excel file', fileTooLarge: 'This file is larger than 256 KB. Split it into smaller files.', fileUnreadable: 'This file could not be read as a CSV or Excel (.xlsx) file with one header row of unique column names.',
   mapTitle: 'Match your columns', mapHelp: 'Tell HON what each column holds. Columns set to "Do not import" are not stored.', ignore: 'Do not import', required: '{field} (required)',
   fld_className: 'Class name', fld_programName: 'Program', fld_weekdays: 'Days', fld_startTime: 'Start time', fld_durationMinutes: 'Length (minutes)',
   fld_capacity: 'Places', fld_roomName: 'Room', fld_bookingPolicy: 'Booking', fld_startsOn: 'First date',
@@ -62,7 +62,7 @@ const en = {
 export type HistoryImportKey = keyof typeof en;
 
 const ko: Record<HistoryImportKey, string> = {
-  title: '수업 및 출석 가져오기', intro: '다른 시스템의 수업 시간표와 학생들의 지난 출석을 CSV 파일로 가져옵니다. 파일을 확인하고, 행마다 결정한 뒤 가져오세요.',
+  title: '수업 및 출석 가져오기', intro: '다른 시스템의 수업 시간표와 학생들의 지난 출석을 CSV 파일이나 엑셀(.xlsx) 파일로 가져옵니다. 파일을 확인하고, 행마다 결정한 뒤 가져오세요.',
   scope_CLASSES: '수업 가져오기는 시간표에 프로그램과 주간 수업만 만듭니다. 수업 회차, 예약, 회원권, 청구, 메시지는 만들지 않으며, 회차는 평소처럼 나중에 시간표에서 만들어집니다.',
   scope_ATTENDANCE: '출석 가져오기는 이미 이 도장에 있는 학생의 지난 출석만 기록합니다. 체크인, 예약, 회차, 회원권을 만들지 않으므로 승급, 청구, 수업 집계는 바뀌지 않습니다.',
   refresh: '새로고침', waiting: '도장을 확인하는 중…', noSchool: '수업이나 출석을 가져올 도장을 선택하세요.',
@@ -71,10 +71,10 @@ const ko: Record<HistoryImportKey, string> = {
   recentTitle: '최근 가져오기', recentLoading: '가져오기를 읽는 중…', recentDenied: '이 도장에서 수업이나 출석을 가져올 수 없습니다.',
   recentUnavailable: '가져오기를 불러오지 못했습니다.', recentNone: '아직 가져오기가 없습니다.', recentRow: '{kind}, {date}: {rows}행, {imported}개 가져옴',
   st_STAGED: '검토 중', st_FINALIZED: '가져옴', open: '열기',
-  uploadTitle: 'CSV 파일 업로드',
-  uploadHelp_CLASSES: '첫 행에 열 머리글이 있는 UTF-8 CSV: 수업 최대 1,000개, 256 KB. 각 행은 주간 수업 하나입니다: 이름, 요일(예: "Mon, Wed"), 시작 시간(18:30 또는 6:30 PM), 분 단위 길이.',
-  uploadHelp_ATTENDANCE: '첫 행에 열 머리글이 있는 UTF-8 CSV: 최대 1,000행, 256 KB. 각 행은 학생 한 명의 지난 날짜 하나이며, 이름과 성, YYYY-MM-DD 형식의 날짜가 필요합니다. 방문 열에는 그날의 합계를 넣을 수 있습니다.',
-  chooseFile: 'CSV 파일', fileTooLarge: '파일이 256 KB보다 큽니다. 더 작은 파일로 나누세요.', fileUnreadable: '고유한 열 이름의 머리글 한 행이 있는 CSV로 읽을 수 없습니다.',
+  uploadTitle: 'CSV 또는 엑셀 파일 업로드',
+  uploadHelp_CLASSES: '첫 행에 열 머리글이 있는 UTF-8 CSV 또는 엑셀 .xlsx(첫 시트): 수업 최대 1,000개, 256 KB. 각 행은 주간 수업 하나입니다: 이름, 요일(예: "Mon, Wed"), 시작 시간(18:30 또는 6:30 PM), 분 단위 길이.',
+  uploadHelp_ATTENDANCE: '첫 행에 열 머리글이 있는 UTF-8 CSV 또는 엑셀 .xlsx(첫 시트): 최대 1,000행, 256 KB. 각 행은 학생 한 명의 지난 날짜 하나이며, 이름과 성, YYYY-MM-DD 형식의 날짜가 필요합니다. 방문 열에는 그날의 합계를 넣을 수 있습니다.',
+  chooseFile: 'CSV 또는 엑셀 파일', fileTooLarge: '파일이 256 KB보다 큽니다. 더 작은 파일로 나누세요.', fileUnreadable: '고유한 열 이름의 머리글 한 행이 있는 CSV나 엑셀 파일로 읽을 수 없습니다.',
   mapTitle: '열 맞추기', mapHelp: '각 열에 어떤 정보가 있는지 알려 주세요. "가져오지 않음"으로 둔 열은 저장되지 않습니다.', ignore: '가져오지 않음', required: '{field} (필수)',
   fld_className: '수업 이름', fld_programName: '프로그램', fld_weekdays: '요일', fld_startTime: '시작 시간', fld_durationMinutes: '길이(분)',
   fld_capacity: '정원', fld_roomName: '교실', fld_bookingPolicy: '예약', fld_startsOn: '첫 날짜',
@@ -123,7 +123,7 @@ const ko: Record<HistoryImportKey, string> = {
 };
 
 const es: Record<HistoryImportKey, string> = {
-  title: 'Importar clases y asistencia', intro: 'Traiga su horario de clases y la asistencia pasada de sus alumnos desde otro sistema con un archivo CSV. Revise el archivo, decida cada fila y luego importe.',
+  title: 'Importar clases y asistencia', intro: 'Traiga su horario de clases y la asistencia pasada de sus alumnos desde otro sistema con un archivo CSV o un libro de Excel (.xlsx). Revise el archivo, decida cada fila y luego importe.',
   scope_CLASSES: 'Importar clases crea solo programas y clases semanales en su horario. No crea sesiones, reservas, membresías, cargos ni mensajes; las sesiones se generan después desde el horario, como siempre.',
   scope_ATTENDANCE: 'Importar asistencia registra visitas pasadas de alumnos que ya están en esta escuela. Nunca crea registros de entrada, reservas, sesiones ni membresías, así que no cambia promociones, facturación ni conteos de clases.',
   refresh: 'Actualizar', waiting: 'Comprobando su escuela…', noSchool: 'Elija una escuela para importar clases o asistencia.',
@@ -132,10 +132,10 @@ const es: Record<HistoryImportKey, string> = {
   recentTitle: 'Importaciones recientes', recentLoading: 'Leyendo importaciones…', recentDenied: 'No puede importar clases ni asistencia en esta escuela.',
   recentUnavailable: 'No se pudieron cargar las importaciones.', recentNone: 'Aún no hay importaciones.', recentRow: '{kind}, {date}: {rows} filas, {imported} importadas',
   st_STAGED: 'En revisión', st_FINALIZED: 'Importado', open: 'Abrir',
-  uploadTitle: 'Subir un archivo CSV',
-  uploadHelp_CLASSES: 'Un CSV UTF-8 con los encabezados en la primera fila: hasta 1.000 clases y 256 KB. Cada fila es una clase semanal: su nombre, los días (por ejemplo "Mon, Wed"), la hora de inicio (18:30 o 6:30 PM) y su duración en minutos.',
-  uploadHelp_ATTENDANCE: 'Un CSV UTF-8 con los encabezados en la primera fila: hasta 1.000 filas y 256 KB. Cada fila es una fecha pasada de un alumno, con su nombre, apellido y la fecha en AAAA-MM-DD. Una columna de visitas puede tener el total de esa fecha.',
-  chooseFile: 'Archivo CSV', fileTooLarge: 'Este archivo supera 256 KB. Divídalo en archivos más pequeños.', fileUnreadable: 'Este archivo no se pudo leer como un CSV con una fila de encabezados únicos.',
+  uploadTitle: 'Subir un archivo CSV o Excel',
+  uploadHelp_CLASSES: 'Un CSV UTF-8 o un Excel .xlsx (primera hoja) con los encabezados en la primera fila: hasta 1.000 clases y 256 KB. Cada fila es una clase semanal: su nombre, los días (por ejemplo "Mon, Wed"), la hora de inicio (18:30 o 6:30 PM) y su duración en minutos.',
+  uploadHelp_ATTENDANCE: 'Un CSV UTF-8 o un Excel .xlsx (primera hoja) con los encabezados en la primera fila: hasta 1.000 filas y 256 KB. Cada fila es una fecha pasada de un alumno, con su nombre, apellido y la fecha en AAAA-MM-DD. Una columna de visitas puede tener el total de esa fecha.',
+  chooseFile: 'Archivo CSV o Excel', fileTooLarge: 'Este archivo supera 256 KB. Divídalo en archivos más pequeños.', fileUnreadable: 'Este archivo no se pudo leer como un CSV o Excel con una fila de encabezados únicos.',
   mapTitle: 'Asocie sus columnas', mapHelp: 'Indique a HON qué contiene cada columna. Las columnas marcadas "No importar" no se guardan.', ignore: 'No importar', required: '{field} (obligatorio)',
   fld_className: 'Nombre de la clase', fld_programName: 'Programa', fld_weekdays: 'Días', fld_startTime: 'Hora de inicio', fld_durationMinutes: 'Duración (minutos)',
   fld_capacity: 'Plazas', fld_roomName: 'Sala', fld_bookingPolicy: 'Reserva', fld_startsOn: 'Primera fecha',
