@@ -6617,3 +6617,26 @@ DO $$ DECLARE r text; f text; t text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_organization_crm_staff(text), hon.manage_organization_crm_staff(text,jsonb,uuid,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0751 Organization CRM SOPs: four private forced-RLS tables with no grants; four runtime entry points (the location's SOPs read,
+-- the School CRM SOP command, acknowledging a SOP, and the group's acknowledgement read); the SOP helpers stay private.
+DO $$ DECLARE r text; f text; t text; BEGIN
+  IF to_regprocedure('hon.read_school_sops(text,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0751 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['school_sops','school_sop_versions','school_sop_acknowledgements','school_sop_requests'] LOOP
+    EXECUTE format('ALTER TABLE hon.%I ENABLE ROW LEVEL SECURITY', t); EXECUTE format('ALTER TABLE hon.%I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('REVOKE ALL ON hon.%I FROM PUBLIC', t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON hon.%I FROM %I', t, r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_organization_crm_sop_mode()','hon.school_sop_content(jsonb,text)','hon.school_sop_write(uuid,uuid,uuid,jsonb,uuid,integer)',
+    'hon.school_sop_current(uuid)','hon.school_sop_staff(uuid,uuid)','hon.school_sop_can_manage(uuid)','hon.school_sop_json(uuid,uuid,uuid[],boolean)',
+    'hon.read_school_sops(text,uuid)','hon.manage_school_sop(text,jsonb,uuid,uuid,uuid)','hon.acknowledge_school_sop(text,uuid,integer,uuid,uuid)',
+    'hon.organization_crm_deliver_sop(uuid,uuid,uuid,uuid,uuid,boolean)','hon.read_organization_crm_sops(text)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_sops(text,uuid), hon.manage_school_sop(text,jsonb,uuid,uuid,uuid),
+      hon.acknowledge_school_sop(text,uuid,integer,uuid,uuid), hon.read_organization_crm_sops(text) TO hon_runtime;
+  END IF;
+END $$;

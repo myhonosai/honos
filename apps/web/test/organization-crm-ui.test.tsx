@@ -2,15 +2,16 @@ import React from 'react';
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CalendarSettings, ManagedProgram, OrganizationCrm, OrganizationCrmAgreementItem, OrganizationCrmItem, OrganizationCrmPlanItem, OrganizationCrmProgramItem, OrganizationCrmRankChartItem, SchoolOrganizationProgram } from '@hon/contracts';
+import type { CalendarSettings, ManagedProgram, OrganizationCrm, OrganizationCrmAgreementItem, OrganizationCrmItem, OrganizationCrmPlanItem, OrganizationCrmProgramItem, OrganizationCrmRankChartItem, OrganizationCrmSopItem, OrganizationSopProgress, SchoolOrganizationProgram } from '@hon/contracts';
 import { chartContent, chartForm, emptyBelt, moveBelt } from '../src/components/organization-crm/rank-chart';
 import { OrganizationStaffView, assignableRoles, regionCommand, regionFormFor } from '../src/components/organization-crm/staff';
 import type { OrganizationCrmStaff } from '@hon/contracts';
 import { OrganizationCrmView, editProgramForm, newProgramForm, programContent, resultLines } from '../src/components/organization-crm/organization-crm';
-import { OrganizationCrmError, organizationCrmApi, organizationCrmErrorKind, schoolOrganizationPlansApi, schoolOrganizationRankChartsApi, organizationStaffApi } from '../src/components/organization-crm/http';
+import { OrganizationCrmError, organizationCrmApi, organizationCrmErrorKind, schoolOrganizationPlansApi, schoolOrganizationRankChartsApi, organizationStaffApi, organizationSopApi } from '../src/components/organization-crm/http';
 import { organizationCrmText } from '../src/components/organization-crm/copy';
 import { planContentFromRequest, planListing, planSetup } from '../src/components/organization-crm/plans';
 import { agreementContent, agreementTexts } from '../src/components/organization-crm/agreement';
+import { OrganizationSopProgressView, sopContent } from '../src/components/organization-crm/sop';
 import { createPlanWithOptionsRequest } from '../src/components/membership-plans/http';
 import { ProgramsView } from '../src/components/school-calendar/programs-manager';
 import { programErrorKind } from '../src/components/school-calendar/programs-http';
@@ -25,8 +26,8 @@ const item = (over: Partial<OrganizationCrmProgramItem> = {}): OrganizationCrmPr
   itemId, kind: 'PROGRAM', mode: 'LOCKED', status: 'ACTIVE', name: 'Little Dragons', contentVersion: 2, revision: 3, sendToNewLocations: true,
   content: { name: 'Little Dragons', description: 'Ages 4 to 6', minimumAgeMonths: 48, maximumAgeMonths: 72 },
   deliveries: [
-    { schoolId: down, programId, membershipPlanId: null, agreementVersionId: null, curriculumId: null, deliveredVersion: 2, localChanged: false, status: 'ACTIVE', state: 'CURRENT' },
-    { schoolId: west, programId: id(61), membershipPlanId: null, agreementVersionId: null, curriculumId: null, deliveredVersion: 1, localChanged: true, status: 'ACTIVE', state: 'CHANGED_LOCALLY' },
+    { schoolId: down, programId, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, deliveredVersion: 2, localChanged: false, status: 'ACTIVE', state: 'CURRENT' },
+    { schoolId: west, programId: id(61), membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, deliveredVersion: 1, localChanged: true, status: 'ACTIVE', state: 'CHANGED_LOCALLY' },
   ], ...over });
 const crm = (items: OrganizationCrmItem[] = [item()]): OrganizationCrm => ({ organizationId: org, organizationName: 'Demo Martial Arts Group',
   locations: [{ schoolId: down, name: 'Downtown', timezone: 'America/Los_Angeles' }, { schoolId: west, name: 'Westside', timezone: 'America/Los_Angeles' },
@@ -179,7 +180,7 @@ describe('Organization CRM membership plans (0747)', () => {
     name: 'Kids Unlimited', contentVersion: 1, revision: 1, sendToNewLocations: true,
     content: { planCode: 'KIDS-UNLIMITED', displayName: 'Kids Unlimited', description: null, programItemId: itemId, availability: 'AVAILABLE', currency: 'USD', classesPerWeek: 2,
       features: ['Uniform'], paymentOptions: [{ optionNo: 1, label: 'Monthly', priceMinor: 15900, billingFrequency: 'MONTHLY', payments: null, termMonths: null, downPaymentMinor: null, checkoutEnabled: true }] },
-    deliveries: [{ schoolId: down, programId: null, membershipPlanId: planAtDown, agreementVersionId: null, curriculumId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
+    deliveries: [{ schoolId: down, programId: null, membershipPlanId: planAtDown, agreementVersionId: null, curriculumId: null, sopId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
   const withPlan = crm([item(), plan()]);
 
   it('lists group plans apart from programs, with their payment options and per-location state, and an Add membership plan button', () => {
@@ -229,7 +230,7 @@ describe('Organization CRM membership agreement (0748)', () => {
   const agreement = (over: Partial<OrganizationCrmAgreementItem> = {}): OrganizationCrmAgreementItem => ({ itemId: agreementItemId, kind: 'MEMBERSHIP_AGREEMENT', mode: 'LOCKED',
     status: 'ACTIVE', name: 'Membership agreement', contentVersion: 1, revision: 1, sendToNewLocations: true,
     content: { texts: { en: { title: 'Membership agreement', body: 'Synthetic text.' }, es: { title: 'Acuerdo', body: 'Texto.' } } },
-    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: id(91), curriculumId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
+    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: id(91), curriculumId: null, sopId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
 
   it('shows the agreement section with its languages and per-location state; Write only while none is live', () => {
     const html = view({ read: { state: 'READY', crm: crm([item(), agreement()]) } });
@@ -263,7 +264,7 @@ describe('Organization CRM belt chart (0749)', () => {
   const chart = (over: Partial<OrganizationCrmRankChartItem> = {}): OrganizationCrmRankChartItem => ({ itemId: chartId, kind: 'RANK_CHART', mode: 'LOCKED',
     status: 'ACTIVE', name: 'Kids Taekwondo', contentVersion: 1, revision: 1, sendToNewLocations: true,
     content: { name: 'Kids Taekwondo', ranks: [{ key: white, name: 'White', color: '#FFFFFF', classes: 0, days: 0 }, { key: yellow, name: 'Yellow', color: null, classes: 24, days: 60 }] },
-    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
+    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId, sopId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
 
   it('lists belt charts with their belts in order, and offers Add', () => {
     const html = view({ read: { state: 'READY', crm: crm([item(), chart()]) } });
@@ -370,5 +371,58 @@ describe('Organization CRM staff and regions (0750)', () => {
     await expect(organizationStaffApi.command(scope, { operation: 'END_GRANT', grantId: 'nope' }, id(132), signal(), () => true)).rejects.toMatchObject({ kind: 'INVALID' });
     vi.stubGlobal('fetch', vi.fn(async () => json({ code: 'ORGANIZATION_CRM_STAFF_EXISTS' }, 409)));
     await expect(organizationStaffApi.command(scope, { operation: 'ASSIGN', principalId: ana, schoolId: west, roleId: coach }, id(133), signal(), () => true)).rejects.toMatchObject({ kind: 'EXISTS' });
+  });
+});
+
+describe('Organization CRM staff SOPs (0751)', () => {
+  const sopItemId = id(140), sopId = id(141);
+  const sopItem = (over: Partial<OrganizationCrmSopItem> = {}): OrganizationCrmSopItem => ({
+    itemId: sopItemId, kind: 'SOP', mode: 'LOCKED', status: 'ACTIVE', name: 'Opening the school', contentVersion: 3, revision: 4, sendToNewLocations: true,
+    content: { title: 'Opening the school', category: 'Front desk', body: 'Unlock, lights, mats.' },
+    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId, deliveredVersion: 3, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }],
+    ...over });
+  const progress: OrganizationSopProgress = { sops: [{ itemId: sopItemId, name: 'Opening the school', contentVersion: 3, locations: [
+    { schoolId: down, schoolName: 'Downtown', sopId, version: 3, deliveredVersion: 3, staffCount: 4, acknowledgedCount: 2,
+      notAcknowledged: [{ principalId: id(142), name: 'Ana Sample' }, { principalId: id(143), name: 'Ben Sample' }] },
+    { schoolId: west, schoolName: 'Westside', sopId: id(144), version: 3, deliveredVersion: 3, staffCount: 1, acknowledgedCount: 1, notAcknowledged: [] }] }] };
+
+  it('lists SOP items with their category and offers the SOP editor, which is always Locked and sends to chosen locations', () => {
+    const html = view({ read: { state: 'READY', crm: crm([sopItem()]) } });
+    expect(html).toContain('data-testid="organization-sops"'); expect(html).toContain('data-testid="organization-sop"');
+    expect(html).toContain('Front desk');
+    const form = view({ read: { state: 'READY', crm: crm([]) }, initialSopEdit: { item: null } });
+    expect(form).toContain('data-testid="organization-sop-form"');
+    expect(form).not.toContain('STARTING_POINT');
+    expect(form.match(/checked=""/g)).toHaveLength(4);
+    const edit = view({ read: { state: 'READY', crm: crm([sopItem()]) }, initialSopEdit: { item: sopItem() } });
+    expect(edit).toContain('value="Opening the school"'); expect(edit).toContain(t('sopUpdateNote'));
+  });
+
+  it('accepts only plain SOP content', () => {
+    expect(sopContent({ title: ' Opening ', category: 'Desk', body: 'Text' })).toEqual({ title: 'Opening', category: 'Desk', body: 'Text' });
+    expect(sopContent({ title: '', category: 'Desk', body: 'Text' })).toBeNull();
+    expect(sopContent({ title: 'Opening', category: 'Desk', body: '' })).toBeNull();
+  });
+
+  it('shows who has not read the current version at each location', () => {
+    const html = renderToStaticMarkup(<OrganizationSopProgressView t={t} read={{ state: 'READY', progress }}/>);
+    expect(html).toContain(t('sopLocationCounts', { location: 'Downtown', read: 2, staff: 4 }));
+    expect(html).toContain(t('sopNotYet', { names: 'Ana Sample, Ben Sample' }));
+    expect(html).toContain('data-missing="0"');
+    expect(renderToStaticMarkup(<OrganizationSopProgressView t={t} read={{ state: 'READY', progress: { sops: [] } }}/>)).toContain(t('sopsNone'));
+    expect(renderToStaticMarkup(<OrganizationSopProgressView t={t} read={{ state: 'UNAVAILABLE' }}/>)).toContain(t('sopProgressUnavailable'));
+  });
+
+  it('reads group progress from the organization-crm sops route and refuses a bad shape', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => { calls.push(url); return json({ data: progress }); }));
+    expect((await organizationSopApi.progress(scope, signal(), () => true)).sops[0]!.locations[0]!.notAcknowledged).toHaveLength(2);
+    expect(calls[0]).toBe(`/api/v1/organizations/${org}/schools/${down}/organization-crm/sops`);
+    vi.stubGlobal('fetch', vi.fn(async () => json({ data: { sops: [{ itemId: 'x' }] } })));
+    await expect(organizationSopApi.progress(scope, signal(), () => true)).rejects.toBeTruthy();
+  });
+
+  it('puts SOPs in the School CRM staff navigation', () => {
+    expect(JSON.stringify(SCHOOL_SHELL_NAV)).toContain('"/staff/sops"');
   });
 });

@@ -1,5 +1,11 @@
 /** Organization CRM page text (en/ko/es). */
 const en = {
+  sops: 'Staff SOPs', sopsIntro: 'Write a SOP once and send it to your locations. Group SOPs are always locked: locations show them as written, and everyone on staff there is asked to read each new version. Locations can still write their own SOPs.',
+  sopsNone: 'No group SOPs yet.', addSop: 'Write a group SOP', sopTitle: 'Title', sopCategory: 'Category', sopBody: 'Steps',
+  sopCheck: 'Add a title, a category and the steps, and choose at least one location.', sopUpdateNote: 'Saving sends the new version to every location that has this SOP. Staff there are asked to read it again.',
+  sopProgress: 'Who has read the group SOPs', sopProgressUnavailable: 'Reading progress could not be loaded. Try again.',
+  sopLocationCounts: '{location}: {read} of {staff} read', sopNotYet: 'not yet: {names}',
+  reasonSOP_BELONGS_TO_ANOTHER_ITEM: 'a SOP with this title there already comes from another group SOP', reasonSOP_LIMIT: 'that location has the most SOPs it can keep', reasonSOP_TITLE_EXISTS: 'that location already has its own SOP with this title',
   agreement: 'Membership agreement', agreementIntro: 'The agreement families sign (your waiver). Write it once and send it to locations. Each change is a new version that families are asked to sign; earlier signatures are kept.',
   agreementNone: 'No group membership agreement yet.', addAgreement: 'Write membership agreement',
   agreementLockedHelp: 'Locations use your agreement as written and cannot publish their own.',
@@ -61,6 +67,12 @@ const en = {
 };
 export type OrganizationCrmKey = keyof typeof en;
 const ko: Record<OrganizationCrmKey, string> = {
+  sops: '직원 SOP', sopsIntro: 'SOP를 한 번 작성해 각 지점으로 보내세요. 그룹 SOP는 항상 잠김입니다. 지점에서는 작성된 그대로 보이며, 새 버전마다 그 지점의 모든 직원에게 읽도록 요청합니다. 지점은 자체 SOP도 작성할 수 있습니다.',
+  sopsNone: '아직 그룹 SOP가 없습니다.', addSop: '그룹 SOP 작성', sopTitle: '제목', sopCategory: '분류', sopBody: '단계',
+  sopCheck: '제목, 분류, 단계를 입력하고 지점을 하나 이상 고르세요.', sopUpdateNote: '저장하면 이 SOP가 있는 모든 지점에 새 버전이 갑니다. 그 지점 직원에게 다시 읽도록 요청합니다.',
+  sopProgress: '그룹 SOP를 읽은 사람', sopProgressUnavailable: '읽음 현황을 불러오지 못했습니다. 다시 시도하세요.',
+  sopLocationCounts: '{location}: {staff}명 중 {read}명 읽음', sopNotYet: '아직: {names}',
+  reasonSOP_BELONGS_TO_ANOTHER_ITEM: '그 지점의 같은 제목 SOP가 이미 다른 그룹 SOP에서 왔습니다', reasonSOP_LIMIT: '그 지점이 보관할 수 있는 SOP 수에 도달했습니다', reasonSOP_TITLE_EXISTS: '그 지점에 이미 같은 제목의 자체 SOP가 있습니다',
   agreement: '회원 동의서', agreementIntro: '가족이 서명하는 동의서(면책 동의서)입니다. 한 번 작성해 지점에 보냅니다. 변경할 때마다 새 버전이 되어 가족에게 다시 서명을 요청하며, 이전 서명은 그대로 남습니다.',
   agreementNone: '아직 그룹 회원 동의서가 없습니다.', addAgreement: '회원 동의서 작성',
   agreementLockedHelp: '지점은 그룹 동의서를 그대로 사용하며 자체 동의서를 게시할 수 없습니다.',
@@ -122,6 +134,12 @@ const ko: Record<OrganizationCrmKey, string> = {
   errUNKNOWN: '확인하지 못했습니다. 다시 시도하기 전에 목록을 확인하세요.',
 };
 const es: Record<OrganizationCrmKey, string> = {
+  sops: 'Procedimientos del personal (SOP)', sopsIntro: 'Escriba un SOP una vez y envíelo a sus sedes. Los SOP del grupo siempre están bloqueados: las sedes los muestran tal como se escribieron y se pide a todo su personal leer cada nueva versión. Las sedes también pueden escribir sus propios SOP.',
+  sopsNone: 'Todavía no hay SOP del grupo.', addSop: 'Escribir un SOP del grupo', sopTitle: 'Título', sopCategory: 'Categoría', sopBody: 'Pasos',
+  sopCheck: 'Agregue un título, una categoría y los pasos, y elija al menos una sede.', sopUpdateNote: 'Al guardar, la nueva versión va a todas las sedes que tienen este SOP. Se pide a su personal leerlo de nuevo.',
+  sopProgress: 'Quién leyó los SOP del grupo', sopProgressUnavailable: 'No se pudo cargar quién los leyó. Intente de nuevo.',
+  sopLocationCounts: '{location}: {read} de {staff} los leyeron', sopNotYet: 'todavía no: {names}',
+  reasonSOP_BELONGS_TO_ANOTHER_ITEM: 'un SOP con este título allí ya viene de otro SOP del grupo', reasonSOP_LIMIT: 'esa sede tiene el máximo de SOP', reasonSOP_TITLE_EXISTS: 'esa sede ya tiene su propio SOP con este título',
   agreement: 'Acuerdo de membresía', agreementIntro: 'El acuerdo que firman las familias (su exención). Escríbalo una vez y envíelo a las sedes. Cada cambio es una nueva versión que se pide firmar; las firmas anteriores se conservan.',
   agreementNone: 'Aún no hay acuerdo de membresía del grupo.', addAgreement: 'Escribir acuerdo de membresía',
   agreementLockedHelp: 'Las sedes usan su acuerdo tal como está y no pueden publicar uno propio.',
