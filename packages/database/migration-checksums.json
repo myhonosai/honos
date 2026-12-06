@@ -491,6 +491,6 @@
     "0750_organization_crm_staff.sql": "1ba2918749c0e9c5495a675e3fea774905291c735a61e9832fe076fd7427235c",
     "0751_organization_crm_sops.sql": "92ab8753150f6545f8626971924510e281ba6d84789dd9dba84b1ec9acd978be",
     "0752_organization_crm_marketing.sql": "bbcba98060e8a7d04bba82b70122b63f4f7a7f081d5b4454a2f2b17474eef73b",
-    "0756_school_weekly_briefing_sender.sql": "ff66df41b276d8d1c18d6161872fb4dfe3aa85312dca402d04a1093488ef6a87"
+    "0756_school_weekly_briefing_sender.sql": "f9aaf61afcd228b59580292bdd1338fb743e85c1532e9066fa40b058e792cf4b"
   }
 }

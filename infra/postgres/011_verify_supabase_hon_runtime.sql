@@ -8904,8 +8904,8 @@ BEGIN
     OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid='hon.school_briefing_issues'::regclass AND a.grantee<>c.relowner)
     OR (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.school_briefing_issues'::regclass AND tgname IN ('guarded','no_truncate')
       AND tgfoid='hon.guard_school_briefing_issue()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>2
-    OR (SELECT md5(string_agg(pg_get_constraintdef(oid), ' ' ORDER BY pg_get_constraintdef(oid))) FROM pg_constraint
-      WHERE conrelid='hon.school_briefing_issues'::regclass AND contype='c') IS DISTINCT FROM '610cb3e9e142fcf2c5779d739928c956' THEN
+    OR (SELECT md5(string_agg(pg_get_constraintdef(oid), ' ' ORDER BY pg_get_constraintdef(oid) COLLATE "C")) FROM pg_constraint
+      WHERE conrelid='hon.school_briefing_issues'::regclass AND contype='c') IS DISTINCT FROM '137cf075e10cd3f9f57bad49110d87e0' THEN
     RAISE EXCEPTION 'Unsafe weekly briefing issues table'; END IF;
 END $$;
 -- End weekly briefing sender exact verification.

@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "288736d7be072d6d79555923e2d8410eacdd194644cad3baf86210d9eed45a4c",
+  "chainSha256": "b02c3e54f6d6fdfeabb3ad09672202e93206ee75213bbe37658ccd42160f7da2",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1276,7 +1276,7 @@
     },
     {
       "file": "0756_school_weekly_briefing_sender.sql",
-      "sha256": "ff66df41b276d8d1c18d6161872fb4dfe3aa85312dca402d04a1093488ef6a87"
+      "sha256": "f9aaf61afcd228b59580292bdd1338fb743e85c1532e9066fa40b058e792cf4b"
     }
   ]
 }

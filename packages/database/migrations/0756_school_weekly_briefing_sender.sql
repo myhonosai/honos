@@ -39,7 +39,8 @@ CREATE TABLE hon.school_briefing_issues (
   send_date date NOT NULL,
   status text NOT NULL CHECK (status IN ('QUEUED','SENDING','SENT','FAILED','UNKNOWN','SKIPPED')),
   skip_reason text CHECK (skip_reason IN ('NO_ACCESS','NO_EMAIL','OFF','LATE')),
-  subject text CHECK (subject IS NULL OR (length(subject) BETWEEN 1 AND 200 AND subject !~ '[[:cntrl:]]')),
+  -- Written as one flat AND (no BETWEEN) so the stored text is the same after pg_dump/pg_restore (011 pins it by md5).
+  subject text CHECK (subject IS NULL OR (length(subject) >= 1 AND length(subject) <= 200 AND subject !~ '[[:cntrl:]]')),
   body text CHECK (body IS NULL OR length(body) BETWEEN 1 AND 4000),
   -- What the HTML card shows: 1 to 12 {label, value} pairs of short plain text (the text part says the same).
   figures jsonb CHECK (figures IS NULL OR hon.school_briefing_figures_ok(figures)),
