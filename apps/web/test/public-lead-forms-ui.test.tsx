@@ -93,29 +93,29 @@ describe('public lead-form bounded same-origin transports', () => {
 
 describe('staff UI stale-state and retry invariants',()=>{
   it('starts empty and labels intake, permissions, no-effect and historical receipts honestly',()=>{
-    const mock=vi.spyOn(globalThis,'fetch');const html=renderToStaticMarkup(render(PublicFormWorkbench));expect(mock).not.toHaveBeenCalled();
+    const mock=vi.spyOn(globalThis,'fetch');const html=renderToStaticMarkup(render(PublicFormWorkbench,{organizationApi:null}));expect(mock).not.toHaveBeenCalled();
     expect(html).toContain('The count is new leads each form has added.');
     for(const word of ['marketing.form.read','authorized','authority','replay','Human command','verified','Sign in'])expect(html).not.toContain(word);
     expect(html).not.toContain('PRIVATE');expect(html).not.toContain('Open published form');expect(html).not.toContain('organizationId');
   });
   it('never makes a replay snapshot current when list refresh fails; clears selected/counts and disables follow-up mutation',async()=>{
     const mock=vi.spyOn(globalThis,'fetch').mockResolvedValueOnce(response({data:[form]}));
-    let tree=render(PublicFormWorkbench);button(tree,'Refresh').props.onClick();await settle();tree=render(PublicFormWorkbench);
-    all(tree).find(n=>n.type==='button'&&text(n).includes('Enquiries · Draft')).props.onClick();tree=render(PublicFormWorkbench);
+    let tree=render(PublicFormWorkbench,{organizationApi:null});button(tree,'Refresh').props.onClick();await settle();tree=render(PublicFormWorkbench,{organizationApi:null});
+    all(tree).find(n=>n.type==='button'&&text(n).includes('Enquiries · Draft')).props.onClick();tree=render(PublicFormWorkbench,{organizationApi:null});
     mock.mockResolvedValueOnce(response({data:{...form,status:'PUBLISHED',version:2},meta:{replayed:true}})).mockRejectedValueOnce(Error('PRIVATE_CONTACT'));
-    button(tree,'Publish this form').props.onClick();await settle();tree=render(PublicFormWorkbench);const html=renderToStaticMarkup(tree);
+    button(tree,'Publish this form').props.onClick();await settle();tree=render(PublicFormWorkbench,{organizationApi:null});const html=renderToStaticMarkup(tree);
     expect(html).toContain('Saved, but the list could not be refreshed');expect(html).toContain('This list is out of date');expect(html).not.toContain('Enquiries (Live)');expect(html).not.toContain('Open published form');expect(all(tree).find(n=>n.type==='fieldset').props.disabled).toBe(true);expect(all(tree).some(n=>n.type==='button'&&text(n)==='Publish this form')).toBe(false);
-    mock.mockResolvedValueOnce(response({data:[{...form,status:'DISABLED',version:3}]}));button(tree,'Refresh').props.onClick();await settle();tree=render(PublicFormWorkbench);expect(text(tree)).toContain('Enquiries · Turned off');expect(text(tree)).not.toContain('Enquiries · Live');
+    mock.mockResolvedValueOnce(response({data:[{...form,status:'DISABLED',version:3}]}));button(tree,'Refresh').props.onClick();await settle();tree=render(PublicFormWorkbench,{organizationApi:null});expect(text(tree)).toContain('Enquiries · Turned off');expect(text(tree)).not.toContain('Enquiries · Live');
   });
   it('uses a fresh authorized list rather than a successful historical replay response and clears everything on permission denial',async()=>{
-    const mock=vi.spyOn(globalThis,'fetch').mockResolvedValueOnce(response({data:[form]}));let tree=render(PublicFormWorkbench);button(tree,'Refresh').props.onClick();await settle();tree=render(PublicFormWorkbench);all(tree).find(n=>n.type==='button'&&text(n).includes('Enquiries · Draft')).props.onClick();tree=render(PublicFormWorkbench);
-    mock.mockResolvedValueOnce(response({data:{...form,status:'PUBLISHED',version:2},meta:{replayed:true}})).mockResolvedValueOnce(response({data:[{...form,status:'DISABLED',version:4,acceptedCount:7}]}));button(tree,'Publish this form').props.onClick();await settle();tree=render(PublicFormWorkbench);expect(text(tree)).toContain('Enquiries (Turned off)');expect(text(tree)).toContain('7 new leads');expect(text(tree)).not.toContain('Enquiries (Live)');
-    mock.mockResolvedValueOnce(response({detail:'PRIVATE_CONTACT'},403));button(tree,'Publish this form').props.onClick();await settle();tree=render(PublicFormWorkbench);expect(text(tree)).toContain("You don't have permission to manage lead forms");expect(text(tree)).not.toContain('PRIVATE_CONTACT');expect(text(tree)).not.toContain('7 new leads');expect(text(tree)).not.toContain('Try again');
+    const mock=vi.spyOn(globalThis,'fetch').mockResolvedValueOnce(response({data:[form]}));let tree=render(PublicFormWorkbench,{organizationApi:null});button(tree,'Refresh').props.onClick();await settle();tree=render(PublicFormWorkbench,{organizationApi:null});all(tree).find(n=>n.type==='button'&&text(n).includes('Enquiries · Draft')).props.onClick();tree=render(PublicFormWorkbench,{organizationApi:null});
+    mock.mockResolvedValueOnce(response({data:{...form,status:'PUBLISHED',version:2},meta:{replayed:true}})).mockResolvedValueOnce(response({data:[{...form,status:'DISABLED',version:4,acceptedCount:7}]}));button(tree,'Publish this form').props.onClick();await settle();tree=render(PublicFormWorkbench,{organizationApi:null});expect(text(tree)).toContain('Enquiries (Turned off)');expect(text(tree)).toContain('7 new leads');expect(text(tree)).not.toContain('Enquiries (Live)');
+    mock.mockResolvedValueOnce(response({detail:'PRIVATE_CONTACT'},403));button(tree,'Publish this form').props.onClick();await settle();tree=render(PublicFormWorkbench,{organizationApi:null});expect(text(tree)).toContain("You don't have permission to manage lead forms");expect(text(tree)).not.toContain('PRIVATE_CONTACT');expect(text(tree)).not.toContain('7 new leads');expect(text(tree)).not.toContain('Try again');
   });
   it('retains the exact body/key after uncertain outcome, serializes clicks and retries without inventing success',async()=>{
-    const mock=vi.spyOn(globalThis,'fetch').mockResolvedValueOnce(response({data:[form]}));let tree=render(PublicFormWorkbench);button(tree,'Refresh').props.onClick();await settle();tree=render(PublicFormWorkbench);all(tree).find(n=>n.type==='button'&&text(n).includes('Enquiries · Draft')).props.onClick();tree=render(PublicFormWorkbench);
-    mock.mockRejectedValueOnce(Error('network'));button(tree,'Publish this form').props.onClick();button(tree,'Publish this form').props.onClick();await settle();tree=render(PublicFormWorkbench);expect(mock.mock.calls).toHaveLength(2);const first=mock.mock.calls[1];expect(text(tree)).toContain('Try again');expect(text(tree)).not.toContain('Saved');
-    mock.mockResolvedValueOnce(response({data:{...form,status:'PUBLISHED',version:2},meta:{replayed:true}})).mockResolvedValueOnce(response({data:[{...form,status:'PUBLISHED',version:2}]}));button(tree,'Try again').props.onClick();await settle();tree=render(PublicFormWorkbench);const retry=mock.mock.calls[2];expect(retry?.[0]).toBe(first?.[0]);expect(retry?.[1]?.body).toBe(first?.[1]?.body);expect(retry?.[1]?.headers).toEqual(first?.[1]?.headers);expect(text(tree)).toContain('Enquiries (Live)');
+    const mock=vi.spyOn(globalThis,'fetch').mockResolvedValueOnce(response({data:[form]}));let tree=render(PublicFormWorkbench,{organizationApi:null});button(tree,'Refresh').props.onClick();await settle();tree=render(PublicFormWorkbench,{organizationApi:null});all(tree).find(n=>n.type==='button'&&text(n).includes('Enquiries · Draft')).props.onClick();tree=render(PublicFormWorkbench,{organizationApi:null});
+    mock.mockRejectedValueOnce(Error('network'));button(tree,'Publish this form').props.onClick();button(tree,'Publish this form').props.onClick();await settle();tree=render(PublicFormWorkbench,{organizationApi:null});expect(mock.mock.calls).toHaveLength(2);const first=mock.mock.calls[1];expect(text(tree)).toContain('Try again');expect(text(tree)).not.toContain('Saved');
+    mock.mockResolvedValueOnce(response({data:{...form,status:'PUBLISHED',version:2},meta:{replayed:true}})).mockResolvedValueOnce(response({data:[{...form,status:'PUBLISHED',version:2}]}));button(tree,'Try again').props.onClick();await settle();tree=render(PublicFormWorkbench,{organizationApi:null});const retry=mock.mock.calls[2];expect(retry?.[0]).toBe(first?.[0]);expect(retry?.[1]?.body).toBe(first?.[1]?.body);expect(retry?.[1]?.headers).toEqual(first?.[1]?.headers);expect(text(tree)).toContain('Enquiries (Live)');
   });
 });
 
@@ -126,30 +126,30 @@ describe('staff UI uses the signed-in school',()=>{
   it('loads forms on open and picks the lead stage and campaign by name, with record IDs only as a fallback',async()=>{
     shell.school=school;shell.stages=[pipeline];shell.campaigns=[campaign('66666666-6666-4666-8666-666666666666','Spring open day','ACTIVE'),campaign('77777777-7777-4777-8777-777777777777','Old flyer','PAUSED')];
     const mock=vi.spyOn(globalThis,'fetch').mockResolvedValueOnce(response({data:[form]}));
-    render(PublicFormWorkbench);await effect();let tree=render(PublicFormWorkbench);
+    render(PublicFormWorkbench,{organizationApi:null});await effect();let tree=render(PublicFormWorkbench,{organizationApi:null});
     expect(mock.mock.calls[0]?.[0]).toBe(base);expect(text(tree)).toContain('Enquiries · Draft');
     const stage=field(tree,'New leads start in');expect(all(stage).filter(n=>n.type==='option').map(text)).toEqual(['Choose a stage','New']);
     const camp=field(tree,'Campaign (optional)');expect(all(camp).filter(n=>n.type==='option').map(text)).toEqual(['No campaign','Spring open day']);
     expect(all(tree).find(n=>n.type===IdFields)?.props.manual).toBe(false);
-    field(tree,'Title people see').props.onChange({target:{value:'Enquiries'}});tree=render(PublicFormWorkbench);
-    stage.props.onChange({target:{value:`${id}:${other}`}});tree=render(PublicFormWorkbench);
-    field(tree,'Campaign (optional)').props.onChange({target:{value:'66666666-6666-4666-8666-666666666666'}});tree=render(PublicFormWorkbench);
+    field(tree,'Title people see').props.onChange({target:{value:'Enquiries'}});tree=render(PublicFormWorkbench,{organizationApi:null});
+    stage.props.onChange({target:{value:`${id}:${other}`}});tree=render(PublicFormWorkbench,{organizationApi:null});
+    field(tree,'Campaign (optional)').props.onChange({target:{value:'66666666-6666-4666-8666-666666666666'}});tree=render(PublicFormWorkbench,{organizationApi:null});
     mock.mockResolvedValueOnce(response({data:form,meta:{replayed:false}})).mockResolvedValueOnce(response({data:[form]}));
     all(tree).find(n=>n.type==='form').props.onSubmit({preventDefault(){}});await settle();
     const sent=JSON.parse(String(mock.mock.calls[1]?.[1]?.body));expect(sent).toEqual(expect.objectContaining({pipelineId:id,pipelineStageId:other,campaignId:'66666666-6666-4666-8666-666666666666'}));
-    tree=render(PublicFormWorkbench);expect(text(tree)).toContain('Saved.');
+    tree=render(PublicFormWorkbench,{organizationApi:null});expect(text(tree)).toContain('Saved.');
   });
   it('keeps a saved stage or campaign that is no longer offered visible instead of dropping it',async()=>{
     shell.school=school;shell.stages=[{...pipeline,stages:[{id:'88888888-8888-4888-8888-888888888888',name:'Contacted',position:2}]}];shell.campaigns=[];
     vi.spyOn(globalThis,'fetch').mockResolvedValueOnce(response({data:[{...form,campaignId:'77777777-7777-4777-8777-777777777777'}]}));
-    render(PublicFormWorkbench);await effect();let tree=render(PublicFormWorkbench);
-    all(tree).find(n=>n.type==='button'&&text(n).includes('Enquiries · Draft')).props.onClick();tree=render(PublicFormWorkbench);
+    render(PublicFormWorkbench,{organizationApi:null});await effect();let tree=render(PublicFormWorkbench,{organizationApi:null});
+    all(tree).find(n=>n.type==='button'&&text(n).includes('Enquiries · Draft')).props.onClick();tree=render(PublicFormWorkbench,{organizationApi:null});
     expect(field(tree,'New leads start in').props.value).toBe(`${id}:${other}`);expect(text(field(tree,'New leads start in'))).toContain('Current stage (no longer open)');
     expect(field(tree,'Campaign (optional)').props.value).toBe('77777777-7777-4777-8777-777777777777');expect(text(field(tree,'Campaign (optional)'))).toContain('Current campaign (not active)');
   });
   it('falls back to record IDs when the stage list cannot be read',async()=>{
     shell.school=school;vi.spyOn(globalThis,'fetch').mockResolvedValueOnce(response({data:[]}));
-    render(PublicFormWorkbench);await effect();const tree=render(PublicFormWorkbench);
+    render(PublicFormWorkbench,{organizationApi:null});await effect();const tree=render(PublicFormWorkbench,{organizationApi:null});
     expect(all(tree).find(n=>n.type===IdFields)?.props.manual).toBe(true);expect(field(tree,'Pipeline record ID')).toBeTruthy();expect(all(tree).some(n=>n.type==='label'&&text(n).startsWith('New leads start in'))).toBe(false);
   });
 });
