@@ -81,7 +81,7 @@ describe('HON tab', () => {
     myAgents: jest.fn(async () => ({ ok: true as const, data: verifyMyAgents(readiness()) })),
     startConversation: jest.fn(async () => ({ ok: true as const, data: verifyConversation({ data: summary }) })),
     ask: jest.fn(async () => ({ ok: true as const, data: verifyTurnReceipt(receipt(), CONV, 'hon') })),
-    findContacts: jest.fn(), contactCard: jest.fn(), inbox: jest.fn(), conversation: jest.fn(), markRead: jest.fn(), reply: jest.fn(), kaiCurricula: jest.fn(), kaiAsk: jest.fn(), kaiRead: jest.fn(), kaiRetry: jest.fn(), kaiSave: jest.fn(), agentVoice: jest.fn(), agentSpeak: jest.fn(),
+    findContacts: jest.fn(), contactCard: jest.fn(), inbox: jest.fn(), conversation: jest.fn(), markRead: jest.fn(), reply: jest.fn(), kaiCurricula: jest.fn(), kaiAsk: jest.fn(), kaiRead: jest.fn(), kaiRetry: jest.fn(), kaiSave: jest.fn(), agentVoice: jest.fn(), agentSpeak: jest.fn(), sops: jest.fn(), sop: jest.fn(), acknowledgeSop: jest.fn(),
     ...patch,
   });
   const open = async (api: StaffApi) => {
