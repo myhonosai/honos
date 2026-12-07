@@ -6,6 +6,9 @@ import {
   verifyOrganizationSopProgress, type OrganizationSopProgress,
   ORGANIZATION_TEMPLATE_TAKE_UPDATE_COMMAND, ORGANIZATION_DESIGN_TAKE_UPDATE_COMMAND, verifySchoolOrganizationMarketing, type SchoolOrganizationMarketing,
   ORGANIZATION_AI_TAKE_UPDATE_COMMAND, verifySchoolOrganizationAi, type SchoolOrganizationAi,
+  ORGANIZATION_CRM_TRANSFER_COMMAND, ORGANIZATION_CRM_STUDENT_SEARCH_COMMAND, validateOrganizationStudentTransfer, validateOrganizationStudentSearch,
+  verifyOrganizationStudentTransferResult, verifyOrganizationStudentTransfers, verifyOrganizationStudentSearch, verifySchoolStudentTransfers,
+  type OrganizationStudentTransferInput, type OrganizationStudentTransferResult, type OrganizationStudentTransfers, type OrganizationStudentSearch, type SchoolStudentTransfers,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
@@ -31,7 +34,8 @@ export function organizationCrmErrorKind(status: number, code: string | null): O
   if (status === 409 && (code === 'ORGANIZATION_CRM_NAME_EXISTS' || code === 'ORGANIZATION_CRM_STAFF_EXISTS')) return 'EXISTS';
   if (status === 409 && code === 'ORGANIZATION_CRM_ITEM_STOPPED') return 'STOPPED';
   if (status === 409 && code === 'ORGANIZATION_CRM_NO_CHANGE') return 'NO_CHANGE';
-  if (status === 409 && code === 'ORGANIZATION_CRM_RANK_IN_USE') return 'IN_USE';
+  if (status === 409 && (code === 'ORGANIZATION_CRM_RANK_IN_USE' || code === 'ORGANIZATION_CRM_TRANSFER_UNAVAILABLE')) return 'IN_USE';
+  if (status === 409 && code === 'ORGANIZATION_CRM_TRANSFER_EXISTS') return 'EXISTS';
   if (status === 409 && code === 'IDEMPOTENCY_KEY_REUSED') return 'INVALID';
   return 'UNKNOWN';
 }
@@ -42,13 +46,13 @@ const codeOf = (v: unknown): string | null => {
   return typeof o.code === 'string' ? o.code : typeof inner === 'string' ? inner : null;
 };
 
-async function exchange<T>(path: string, verify: (v: unknown) => T, signal: AbortSignal, owned: Owned, command?: Readonly<{ body: unknown; key: string; name?: string }>): Promise<T> {
-  if (command && !UUID.test(command.key)) throw new OrganizationCrmError('INVALID');
+async function exchange<T>(path: string, verify: (v: unknown) => T, signal: AbortSignal, owned: Owned, command?: Readonly<{ body: unknown; key: string | null; name?: string }>): Promise<T> {
+  if (command && command.key !== null && !UUID.test(command.key)) throw new OrganizationCrmError('INVALID');
   let r: Response;
   try {
     r = await fetch(path, { method: command ? 'POST' : 'GET', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error',
       referrerPolicy: 'no-referrer', signal,
-      headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': command.name ?? ORGANIZATION_CRM_COMMAND, 'Idempotency-Key': command.key } : {}) },
+      headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': command.name ?? ORGANIZATION_CRM_COMMAND, ...(command.key === null ? {} : { 'Idempotency-Key': command.key }) } : {}) },
       ...(command ? { body: JSON.stringify(command.body) } : {}) });
   } catch (error) { if (signal.aborted) throw error; throw new OrganizationCrmError('UNKNOWN'); }
   signal.throwIfAborted();
@@ -184,3 +188,35 @@ export async function readOrganizationAi(scope: OrganizationCrmScope, signal: Ab
   try { return await api.read(scope, signal, () => true); }
   catch (e) { return e instanceof OrganizationCrmError && e.kind === 'DENIED' ? NO_ORGANIZATION_AI : null; }
 }
+
+/** Organization CRM (0755): find students at a location, move one to another location, and the group's moves. */
+export const organizationTransfersApi = {
+  students(scope: OrganizationCrmScope, schoolId: string, text: string, signal: AbortSignal, owned: Owned): Promise<OrganizationStudentSearch> {
+    return Promise.resolve().then(() => {
+      let body;
+      try { body = validateOrganizationStudentSearch({ schoolId, text }); } catch { throw new OrganizationCrmError('INVALID'); }
+      return exchange(`${base(scope)}/transfers/students`, (v) => verifyOrganizationStudentSearch(v, body.schoolId), signal, owned,
+        { body, key: null, name: ORGANIZATION_CRM_STUDENT_SEARCH_COMMAND });
+    });
+  },
+  transfers(scope: OrganizationCrmScope, signal: AbortSignal, owned: Owned): Promise<OrganizationStudentTransfers> {
+    return Promise.resolve().then(() => exchange(`${base(scope)}/transfers`, verifyOrganizationStudentTransfers, signal, owned));
+  },
+  transfer(scope: OrganizationCrmScope, input: OrganizationStudentTransferInput, key: string, signal: AbortSignal, owned: Owned): Promise<OrganizationStudentTransferResult> {
+    return Promise.resolve().then(() => {
+      let body: OrganizationStudentTransferInput;
+      try { body = validateOrganizationStudentTransfer(input); } catch { throw new OrganizationCrmError('INVALID'); }
+      return exchange(`${base(scope)}/transfers`, (v) => verifyOrganizationStudentTransferResult(v, body), signal, owned, { body, key, name: ORGANIZATION_CRM_TRANSFER_COMMAND });
+    });
+  },
+};
+export type OrganizationTransfersApi = typeof organizationTransfersApi;
+
+/** School CRM (0755): students moved into or out of this location (people.read). */
+export const schoolStudentTransfersApi = {
+  read(scope: OrganizationCrmScope, signal: AbortSignal, owned: Owned): Promise<SchoolStudentTransfers> {
+    return Promise.resolve().then(() => exchange(`/api/v1/organizations/${id(scope.organizationId)}/schools/${id(scope.schoolId)}/student-transfers`,
+      verifySchoolStudentTransfers, signal, owned));
+  },
+};
+export type SchoolStudentTransfersApi = typeof schoolStudentTransfersApi;

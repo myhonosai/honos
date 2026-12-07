@@ -15,6 +15,7 @@ import { PlanEditorPanel, PlanSummary } from './plans';
 import { AgreementEditorPanel, AgreementSummary } from './agreement';
 import { RankChartEditorPanel, RankChartSummary } from './rank-chart';
 import { OrganizationStaffSection } from './staff';
+import { OrganizationTransfersSection } from './transfers';
 import { OrganizationSopProgressSection, SopEditorPanel, SopSummary } from './sop';
 import { AnnouncementEditorPanel, AnnouncementSummary, BrandKitEditorPanel, BrandKitSummary, TemplateEditorPanel, TemplateSummary } from './marketing';
 import { DesignEditorPanel, DesignSummary, SocialPostEditorPanel, SocialPostSummary, type SourceDesign } from './social';
@@ -82,7 +83,7 @@ export type OrganizationCrmViewProps = Readonly<{
   initialLeadFormEdit?: boolean;
   /** 0753: active designs at the current location, the sources a design share can copy from (null while loading or unreadable). */
   sourceDesigns?: readonly SourceDesign[] | null; sourceSchoolId?: string | null;
-  staffSlot?: React.ReactNode; sopProgressSlot?: React.ReactNode;
+  staffSlot?: React.ReactNode; sopProgressSlot?: React.ReactNode; transferSlot?: React.ReactNode;
 }>;
 
 export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactElement {
@@ -282,6 +283,7 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
         : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => setAgreementEdit({ item: null })}>{t('addAgreement')}</button></div>}
     </div>
     {p.staffSlot ?? null}
+    {p.transferSlot ?? null}
     <div className={styles.settingsSection} data-testid="organization-sops">
       <h2>{t('sops')}</h2>
       <p className={styles.intro}>{t('sopsIntro')}</p>
@@ -412,6 +414,8 @@ export function OrganizationCrmPage({ api = organizationCrmApi, reportsHref = '/
     ? <OrganizationStaffSection t={t} scope={{ organizationId: orgId, schoolId }} privacy={privacy.current}/> : null;
   const sopProgressSlot = read.state === 'READY' && orgId && schoolId
     ? <OrganizationSopProgressSection t={t} scope={{ organizationId: orgId, schoolId }} privacy={privacy.current} version={refresh}/> : null;
+  const transferSlot = read.state === 'READY' && orgId && schoolId
+    ? <OrganizationTransfersSection t={t} scope={{ organizationId: orgId, schoolId }} locations={read.crm.locations} privacy={privacy.current}/> : null;
   return <OrganizationCrmView t={t} read={read} busy={busy} message={message} onRetry={() => setRefresh((n) => n + 1)} onCommand={onCommand} reportsHref={reportsHref}
-    staffSlot={staffSlot} sopProgressSlot={sopProgressSlot} sourceDesigns={sourceDesigns} sourceSchoolId={schoolId}/>;
+    staffSlot={staffSlot} sopProgressSlot={sopProgressSlot} transferSlot={transferSlot} sourceDesigns={sourceDesigns} sourceSchoolId={schoolId}/>;
 }
