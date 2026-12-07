@@ -175,6 +175,11 @@ test('texting is unlimited and included (live since 2026-12-05); nothing else is
   for (const u of unlimited) assert.match(u, /^Unlimited texting included/i, `only texting is unlimited: "${u}"`);
 });
 
+test('briefing emails are live (0756, switched on 2026-12-07) and nothing is marked soon', () => {
+  assert.match(html, /<b>Daily and weekly briefing<\/b><p>A summary of your school by email, every day or every week\.<\/p>/);
+  assert.doesNotMatch(html, /soon-tag|coming soon/i);
+});
+
 test('Champions Club rewards use the general wording only', () => {
   // David's card 2026-12-06: general wording, no amounts and no soon tag.
   assert.match(html, /<li>Earn rewards for verified school referrals<\/li>/);
