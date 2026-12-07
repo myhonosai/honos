@@ -56,6 +56,10 @@ DO $$ BEGIN
   IF to_regprocedure('hon.record_zernio_lead(text,text,text,text,jsonb,jsonb)') IS NOT NULL THEN
     GRANT EXECUTE ON FUNCTION hon.record_zernio_lead(text, text, text, text, jsonb, jsonb) TO hon_communication_worker;
   END IF;
+  -- 0764 Google Ads lead form intake (when applied).
+  IF to_regprocedure('hon.record_google_lead(uuid,text,jsonb)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION hon.record_google_lead(uuid, text, jsonb) TO hon_communication_worker;
+  END IF;
 END $$;
 
 -- HQ-COMM 0281: the same worker delivers HQ messages through its own four fixed functions, when 0281 is applied.

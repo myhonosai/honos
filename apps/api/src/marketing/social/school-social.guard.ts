@@ -5,7 +5,7 @@ import {
   SOCIAL_INBOX_CHANGE_COMMAND, SOCIAL_INBOX_COMMENT_COMMAND, SOCIAL_INBOX_REPLY_COMMAND, SOCIAL_INBOX_RESOLVE_COMMAND,
   SOCIAL_ADS_BUDGET_COMMAND, SOCIAL_AD_CANCEL_COMMAND, SOCIAL_AD_CREATE_COMMAND, SOCIAL_AD_OPERATION_COMMAND, SOCIAL_AD_RESOLVE_COMMAND, SOCIAL_GOOGLE_AD_CREATE_COMMAND,
   REVIEW_DRAFT_COMMAND, REVIEW_REPLY_COMMAND, REVIEW_RESOLVE_COMMAND, REVIEW_SYNC_COMMAND,
-  REVIEW_REQUEST_SEND_COMMAND, REVIEW_REQUEST_SETTINGS_COMMAND, REVIEW_REQUEST_SKIP_COMMAND,
+  REVIEW_REQUEST_SEND_COMMAND, REVIEW_REQUEST_SETTINGS_COMMAND, REVIEW_REQUEST_SKIP_COMMAND, GOOGLE_LEADS_SET_COMMAND,
 } from '@hon/contracts';
 import { MembershipActivationHumanUiGuard } from '../../billing/membership-activation-human-ui.guard.js';
 
@@ -124,4 +124,10 @@ export class SchoolReviewRequestSendHumanUiGuard extends MembershipActivationHum
 @Injectable()
 export class SchoolReviewRequestSkipHumanUiGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = REVIEW_REQUEST_SKIP_COMMAND;
+}
+
+/** 0764 Google lead forms: the read is the 0347 read command; saving the webhook settings is its own browser command. */
+@Injectable()
+export class SchoolGoogleLeadsSetHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = GOOGLE_LEADS_SET_COMMAND;
 }

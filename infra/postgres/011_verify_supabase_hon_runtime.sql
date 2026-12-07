@@ -9164,3 +9164,36 @@ DO $$ DECLARE f record; tb text; BEGIN
   END LOOP;
 END $$;
 -- End belt test workspace exact verification.
+-- Google Ads lead forms exact verification (0764): two private forced-RLS tables nobody but the owner touches (forward-only guards),
+-- two runtime entry points (read and save the school's webhook), and the intake function only the communication worker (013) may call.
+DO $$ DECLARE f record; safe boolean; tb text; worker oid:=(SELECT oid FROM pg_roles WHERE rolname='hon_communication_worker'); BEGIN
+  FOR f IN SELECT * FROM (VALUES
+('hon.guard_google_leads()',true,false,false,'search_path=pg_catalog, hon','795522a6d7968ad3a4e99991ce33259a64614aa5ec26c9dc8fe09904f2296343'),
+('hon.google_lead_hook_json(hon.google_lead_hooks)',false,false,false,'search_path=pg_catalog, hon','3d014fd048c6967263659b1149fafd8be66de8d3a6e6df6cc82400a68942b971'),
+('hon.read_school_google_lead_hook(text)',true,true,false,'search_path=pg_catalog, hon','6e79cf80f4ec302d36e33e28b2c2e2fc29736b8215328e005d9f31ec8400b95d'),
+('hon.set_school_google_lead_hook(text,jsonb,text,uuid,uuid)',true,true,false,'search_path=pg_catalog, hon','74f41b142f769e186c0a24321e3e2a0ab2ec73058193e5d2f8f2dd1bb8df43bb'),
+('hon.record_google_lead(uuid,text,jsonb)',true,false,true,'search_path=pg_catalog, hon','f9405b3ac861eeb33a50d691bf8b7c1880e6a405a6018823eeae70c015a82f32')) e(signature,definer,runtime_allowed,worker_allowed,config,body_hash) LOOP
+    SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
+      AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
+      AND (worker IS NULL OR has_function_privilege(worker,p.oid,'EXECUTE')=f.worker_allowed)
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
+      AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.is_grantable OR a.privilege_type<>'EXECUTE'
+          OR NOT ((a.grantee=(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') AND f.runtime_allowed) OR (a.grantee=worker AND f.worker_allowed))))
+    INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure;
+    IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe Google lead form function: %',f.signature; END IF;
+  END LOOP;
+  FOREACH tb IN ARRAY ARRAY['google_lead_hooks','google_lead_receipts'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=('hon.'||tb)::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid=('hon.'||tb)::regclass)
+      OR has_table_privilege('hon_runtime','hon.'||tb,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      OR has_any_column_privilege('hon_runtime','hon.'||tb,'SELECT,INSERT,UPDATE,REFERENCES')
+      OR (worker IS NOT NULL AND (has_table_privilege(worker,'hon.'||tb,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(worker,'hon.'||tb,'SELECT,INSERT,UPDATE,REFERENCES')))
+      OR (SELECT count(*) FROM pg_trigger g WHERE NOT g.tgisinternal AND g.tgenabled='O' AND g.tgrelid=('hon.'||tb)::regclass
+        AND g.tgfoid='hon.guard_google_leads()'::regprocedure AND g.tgname IN ('guarded','no_truncate'))<>2 THEN
+      RAISE EXCEPTION 'Unsafe Google lead form table: %',tb; END IF;
+  END LOOP;
+END $$;
+-- End Google Ads lead forms exact verification.

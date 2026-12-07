@@ -1,7 +1,9 @@
 import {
-  BadRequestException, Controller, Header, Headers, HttpCode, HttpException, Inject, Logger, Optional, Post, Req, ServiceUnavailableException,
+  BadRequestException, Controller, ForbiddenException, Header, Headers, HttpCode, HttpException, Inject, Logger, Optional, Param, Post, Req, ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { parseGoogleLeadWebhook } from '@hon/contracts';
 import { raw, type NextFunction, type Request, type Response } from 'express';
 import { COMMUNICATION_WORKER_STORE, type CommunicationWorkerStore, type VerifiedProviderReceipt } from './communication-worker-database.js';
 import { SendGridEventWebhookVerifier, SendGridWebhookError, type HqEmailEngagement } from './sendgrid-email-provider.js';
@@ -21,6 +23,9 @@ export const COMMUNICATION_WEBHOOK_PREFIX = /^\/v1\/communications\/webhooks(?:\
 const JSON_PATHS = new Set(['/v1/communications/webhooks/sendgrid', ZERNIO_LEAD_PATH]);
 const FORM_PATHS = new Set([TWILIO_STATUS_PATH, TWILIO_HQ_STATUS_PATH, TWILIO_INBOUND_PATH, TWILIO_VOICE_PATH, TWILIO_VOICE_RESULT_PATH, ...SCHOOL_CALL_WEBHOOK_PATHS, ...HQ_CALL_WEBHOOK_PATHS]);
 export const COMMUNICATION_WEBHOOK_PATHS = new Set([...JSON_PATHS, ...FORM_PATHS]);
+/** 0764: one Google Ads lead form webhook per school; the hook id is in the path, the key in Google's body. */
+export const GOOGLE_LEAD_WEBHOOK_PATH = /^\/v1\/communications\/webhooks\/google-leads\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const GOOGLE_LEAD_MAX_BYTES = 65_536;
 export const SENDGRID_EVENT_VERIFIER = Symbol('SENDGRID_EVENT_VERIFIER');
 export const TWILIO_WEBHOOK_VERIFIER = Symbol('TWILIO_WEBHOOK_VERIFIER');
 export const ZERNIO_LEAD_VERIFIER = Symbol('ZERNIO_LEAD_VERIFIER');
@@ -36,8 +41,10 @@ export function communicationWebhookTransport() {
     if (!COMMUNICATION_WEBHOOK_PREFIX.test(req.path)) { next(); return; }
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    if (req.method !== 'POST' || !COMMUNICATION_WEBHOOK_PATHS.has(req.path) || req.originalUrl.includes('?')
+    const google = GOOGLE_LEAD_WEBHOOK_PATH.test(req.path);
+    if (req.method !== 'POST' || !(COMMUNICATION_WEBHOOK_PATHS.has(req.path) || google) || req.originalUrl.includes('?')
       || req.headers.cookie !== undefined || req.headers.authorization !== undefined
+      || (google && (!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(req.headers['content-type'] ?? '') || Number(req.headers['content-length'] ?? 0) > GOOGLE_LEAD_MAX_BYTES))
       || (JSON_PATHS.has(req.path) && !/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(req.headers['content-type'] ?? ''))
       || (FORM_PATHS.has(req.path) && !/^application\/x-www-form-urlencoded(?:\s*;\s*charset=utf-8)?$/i.test(req.headers['content-type'] ?? ''))
       || (req.headers['content-encoding'] !== undefined && req.headers['content-encoding'] !== 'identity')) {
@@ -191,6 +198,31 @@ export class CommunicationWebhookController {
     }
     if (result.outcome === 'UNROUTED') throw new UnprocessableEntityException({ code: 'ZERNIO_FORM_NOT_MAPPED' });
     if (result.outcome === 'RATE_LIMITED') throw new HttpException({ code: 'ZERNIO_LEAD_RATE_LIMITED' }, 429);
+    return { received: true };
+  }
+
+  /**
+   * 0764 Google Ads lead forms. No HON identity and no signature: Google puts the school's key in the body. The key is
+   * hashed here and compared by the database; an unknown hook or a wrong key stores nothing (403, so Google reports it to
+   * the school), a turned-off hook is acknowledged with nothing stored, too many leads an hour is 429 (Google retries),
+   * database trouble is 503 (Google retries) and a lead id already recorded is acknowledged again.
+   */
+  @Post('google-leads/:hookId') @HttpCode(200)
+  async googleLead(@Req() req: Request, @Param('hookId') hookId: string): Promise<{ received: true }> {
+    if (!Buffer.isBuffer(req.body) || req.body.length > GOOGLE_LEAD_MAX_BYTES || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(hookId)) {
+      throw new BadRequestException({ code: 'INVALID_WEBHOOK' }); }
+    let parsed;
+    try { parsed = parseGoogleLeadWebhook(JSON.parse(req.body.toString('utf8'))); }
+    catch { throw new BadRequestException({ code: 'GOOGLE_LEAD_INVALID' }); }
+    if (!this.store.isConfigured() || !this.store.recordGoogleLead) throw new ServiceUnavailableException({ code: 'COMMUNICATION_WEBHOOK_NOT_CONFIGURED' });
+    let result;
+    try { result = await this.store.recordGoogleLead(hookId, createHash('sha256').update(parsed.key, 'utf8').digest('hex'), parsed.lead); }
+    catch (error) {
+      if ((error as { code?: string })?.code === '22023') throw new UnprocessableEntityException({ code: 'GOOGLE_LEAD_INVALID' });
+      throw new ServiceUnavailableException({ code: 'COMMUNICATION_WEBHOOK_RETRY' });
+    }
+    if (result.outcome === 'NOT_FOUND') throw new ForbiddenException({ code: 'GOOGLE_LEAD_KEY_REFUSED' });
+    if (result.outcome === 'RATE_LIMITED') throw new HttpException({ code: 'GOOGLE_LEAD_RATE_LIMITED' }, 429);
     return { received: true };
   }
 
