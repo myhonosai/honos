@@ -8679,7 +8679,7 @@ DO $$ DECLARE f record; tb text; BEGIN
     ('hon.organization_crm_program_manager(text)','acab3f9aac072fbfed5f12da752a46df','s',true,false),
     ('hon.organization_crm_program_content(jsonb)','d0dd9ad8e702ba1aea929eff456fdc97','i',false,false),
     ('hon.organization_crm_deliver_program(uuid,uuid,uuid,uuid,uuid,boolean)','acf32fef94ea7b39892595d4adb57937','v',true,false),
-    ('hon.organization_crm_item_json(uuid)','5b71f2a2aa6b6a1707b559d0520ab6e7','s',true,false),
+    ('hon.organization_crm_item_json(uuid)','e90c7ee791237e035bc2e17f0b0af722','s',true,false),
     ('hon.guard_organization_crm_program()','00f01c7aa92d3da77a3a16c0f4f5baf2','v',true,false),
     ('hon.organization_crm_new_location()','a403ac27bb4ebed45d9bcc82aceda1ef','v',true,false),
     ('hon.read_organization_crm(text)','34eaa133ba048d96b2e3dcf8f3f1c76a','s',true,true),
@@ -8690,15 +8690,15 @@ DO $$ DECLARE f record; tb text; BEGIN
     ('hon.organization_crm_plan_content(jsonb)','57ccd8e7961a7192ca0196322ba3a315','v',true,false),
     ('hon.organization_crm_publish_plan_version(uuid,uuid,jsonb,uuid,uuid,integer,uuid,uuid)','db5446376e6c77532740f2c0d2e07dd6','v',true,false),
     ('hon.organization_crm_deliver_membership_plan(uuid,uuid,uuid,uuid,uuid,boolean)','866ab28d397bc149d5f6e8a52f202792','v',true,false),
-    ('hon.organization_crm_deliver(uuid,uuid,uuid,uuid,uuid,boolean)','e0c40b34f81d22db86365e805cfc51a9','v',true,false),
+    ('hon.organization_crm_deliver(uuid,uuid,uuid,uuid,uuid,boolean)','35e06a74372133e2e5ee9281301a029f','v',true,false),
     ('hon.guard_organization_crm_membership_plan()','e0c866c3a8358a0bb048ce78844dfcc9','v',true,false),
     ('hon.read_school_organization_membership_plans(text)','30f7364ed0223b477502efdb64e89409','s',true,true),
     ('hon.take_organization_membership_plan_update(text,uuid,uuid,uuid)','19ba4a681fcddc5179d96d554f539725','v',true,true),
-    ('hon.organization_crm_kind_ok(text)','0392e6fe6489e0572b063385ead2def1','i',false,false),
+    ('hon.organization_crm_kind_ok(text)','274fbf999529af1182272400fa0edf0e','i',false,false),
     ('hon.organization_crm_agreement_manager(text)','32d377e3ad1bea6ed39eecaf4a2548da','s',true,false),
     ('hon.organization_crm_agreement_content(jsonb)','2c7d1f9cd819ad8a2e94d0ac4e5e08ed','i',false,false),
-    ('hon.organization_crm_checked_content(text,jsonb,uuid,uuid,text)','a3b73a8dee089fd39a14d963a84d47fc','v',true,false),
-    ('hon.organization_crm_content_name(text,jsonb)','b53c9e5a9e351dea9d4a4ba54ba5bf24','i',false,false),
+    ('hon.organization_crm_checked_content(text,jsonb,uuid,uuid,text)','b63932744bcee5b8a8ef6a71ddffc82c','v',true,false),
+    ('hon.organization_crm_content_name(text,jsonb)','631ba72a1392faf4c682b1b421ce075f','i',false,false),
     ('hon.organization_crm_agreement_digests(uuid)','3758c0dff3986d62a6b730bc1c0945ed','s',true,false),
     ('hon.organization_crm_content_digests(jsonb)','ef4ace7a823a4048fb1c40077108107b','i',false,false),
     ('hon.organization_crm_publish_agreement(uuid,jsonb,uuid,integer,uuid,uuid)','5ebd3ec2b1724951ee32ed3f310289f3','v',true,false),
@@ -8838,7 +8838,7 @@ END $$;
 -- the guard triggers sit on the location's branding and templates; the runtime has no privilege on those tables.
 DO $$ DECLARE f record; tb text; BEGIN
   FOR f IN SELECT * FROM (VALUES
-    ('hon.guard_organization_crm_marketing_mode()','8c9562aa19d5c4a816cb0e590ebc1336','v',false,false),
+    ('hon.guard_organization_crm_marketing_mode()','64a0a322119e64d8b50e550c7e643883','v',false,false),
     ('hon.organization_crm_brand_content(jsonb)','8edd512ad65d6a055f76149bea884060','i',false,false),
     ('hon.organization_crm_template_content(jsonb)','5f242035ebc3ec7256390510b4be0943','i',false,false),
     ('hon.organization_crm_announcement_content(jsonb)','4c247020bfc86c50fe10e11ae9c7e68f','s',false,false),
@@ -8847,7 +8847,7 @@ DO $$ DECLARE f record; tb text; BEGIN
     ('hon.organization_crm_deliver_announcement(uuid,uuid,uuid,uuid,uuid,boolean)','54ea82dc61c03977c10cc319f7305996','v',true,false),
     ('hon.guard_organization_crm_branding()','7c915e26f994cd2e16aaea60ccddffac','v',true,false),
     ('hon.guard_organization_crm_template()','d55bc87f27af06aee2f52b0983b1dbbe','v',true,false),
-    ('hon.read_school_organization_marketing(text)','28e7f097d8f48d23314de71b24d033a6','s',true,true),
+    ('hon.read_school_organization_marketing(text)','57be20ffe92d080519a58351a44480af','s',true,true),
     ('hon.take_organization_template_update(text,uuid,uuid,uuid)','310abb449d69a94f9558bfcd0cb34fd8','v',true,true)) x(f,t,c,d,r) LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.f::regprocedure AND md5(p.prosrc)=f.t
         AND p.provolatile=f.c AND p.prosecdef=f.d AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
@@ -8871,6 +8871,140 @@ DO $$ DECLARE f record; tb text; BEGIN
   END LOOP;
 END $$;
 -- End Organization CRM marketing exact verification.
+
+-- Organization CRM social exact verification (0753): one runtime entry point and six private helpers and guards pinned by body;
+-- the design guard trigger sits on the location's designs; the runtime has no privilege on posts, designs or their photos.
+DO $$ DECLARE f record; tb text; BEGIN
+  FOR f IN SELECT * FROM (VALUES
+    ('hon.organization_crm_social_post_content(jsonb)','3f14234be50b268b170ed6d29366bf38','i',false,false),
+    ('hon.organization_crm_design_content(jsonb,uuid)','28024dcd1ef5f9f2d63ca33cfb885dcb','s',true,false),
+    ('hon.organization_crm_design_remap(jsonb,jsonb)','6a65771f301ff9069708114e3d9670a8','i',false,false),
+    ('hon.organization_crm_deliver_social_post(uuid,uuid,uuid,uuid,uuid,boolean)','39fcdaa00a2b820810ba270cf1007f5d','v',true,false),
+    ('hon.organization_crm_deliver_design(uuid,uuid,uuid,uuid,uuid,boolean)','929e0601ec9d9334c1ead5d276a59053','v',true,false),
+    ('hon.guard_organization_crm_design()','d45b8786e5d54e31498ed5a2b61d1067','v',true,false),
+    ('hon.take_organization_design_update(text,uuid,uuid,uuid)','ca5b4e1b6605204a8e166b9eab14a5d5','v',true,true)) x(f,t,c,d,r) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.f::regprocedure AND md5(p.prosrc)=f.t
+        AND p.provolatile=f.c AND p.prosecdef=f.d AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
+      OR has_function_privilege('hon_runtime',f.f::regprocedure,'EXECUTE')<>f.r
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f.f::regprocedure AND a.grantee<>p.proowner
+        AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE')) THEN
+      RAISE EXCEPTION 'Organization CRM social function body/posture drift: %',f.f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('organization_crm_social_post_content','organization_crm_design_content','organization_crm_design_remap','organization_crm_deliver_social_post','organization_crm_deliver_design','guard_organization_crm_design','take_organization_design_update'))<>7 THEN
+    RAISE EXCEPTION 'Unexpected Organization CRM social overload'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.school_creative_designs'::regclass AND tgname='organization_crm_design' AND tgenabled='O'
+      AND tgfoid='hon.guard_organization_crm_design()'::regprocedure) THEN
+    RAISE EXCEPTION 'Organization CRM design guard trigger drift'; END IF;
+  FOREACH tb IN ARRAY ARRAY['school_social_posts','school_social_post_targets','school_creative_designs','school_creative_design_photos'] LOOP
+    IF has_table_privilege('hon_runtime','hon.'||tb,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN
+      RAISE EXCEPTION 'Unsafe Organization CRM social table: %',tb; END IF;
+  END LOOP;
+END $$;
+-- End Organization CRM social exact verification.
+-- Organization CRM AI and forms exact verification (0754): two runtime entry points and eight private helpers and guards pinned by
+-- body; the two guard triggers sit on the location's AI cards and AI settings; the runtime has no privilege on them or on lead forms.
+DO $$ DECLARE f record; tb text; BEGIN
+  FOR f IN SELECT * FROM (VALUES
+    ('hon.organization_crm_ai_training_content(jsonb)','741cce0da7396bbd1404a0ff065b92bc','i',false,false),
+    ('hon.organization_crm_ai_settings_content(jsonb)','dd3c42cd0f6010a795a97f90fe58acca','i',false,false),
+    ('hon.organization_crm_lead_form_content(jsonb)','4e330aad03041e437df7a44161c3c39e','v',false,false),
+    ('hon.organization_crm_deliver_ai_training(uuid,uuid,uuid,uuid,uuid,boolean)','8e836fa25226373aa7a5c9fb3add3f46','v',true,false),
+    ('hon.organization_crm_deliver_ai_settings(uuid,uuid,uuid,uuid,uuid,boolean)','c33d8e97a4d11fd8c29e388fce5219ca','v',true,false),
+    ('hon.organization_crm_deliver_lead_form(uuid,uuid,uuid,uuid,uuid,boolean)','f6ab219df69238fe2cb18d4637e17d2a','v',true,false),
+    ('hon.guard_organization_crm_ai_training()','b226ad0d0cf6a1312d159833645d32b1','v',true,false),
+    ('hon.guard_organization_crm_ai_settings()','7949ce2774ad4dae78985af79fcedfbd','v',true,false),
+    ('hon.read_school_organization_ai(text)','59d3ad079d3332ef07f9182823d3415f','s',true,true),
+    ('hon.take_organization_ai_update(text,uuid,uuid,uuid)','e80537e9442b282c2d327821231cdcdb','v',true,true)) x(f,t,c,d,r) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.f::regprocedure AND md5(p.prosrc)=f.t
+        AND p.provolatile=f.c AND p.prosecdef=f.d AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
+      OR has_function_privilege('hon_runtime',f.f::regprocedure,'EXECUTE')<>f.r
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f.f::regprocedure AND a.grantee<>p.proowner
+        AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE')) THEN
+      RAISE EXCEPTION 'Organization CRM AI and forms function body/posture drift: %',f.f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('organization_crm_ai_training_content','organization_crm_ai_settings_content','organization_crm_lead_form_content','organization_crm_deliver_ai_training','organization_crm_deliver_ai_settings','organization_crm_deliver_lead_form','guard_organization_crm_ai_training','guard_organization_crm_ai_settings','read_school_organization_ai','take_organization_ai_update'))<>10 THEN
+    RAISE EXCEPTION 'Unexpected Organization CRM AI and forms overload'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.school_ai_training_items'::regclass AND tgname='organization_crm_ai_training' AND tgenabled='O'
+      AND tgfoid='hon.guard_organization_crm_ai_training()'::regprocedure)
+    OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.school_conversation_ai_settings'::regclass AND tgname='organization_crm_ai_settings' AND tgenabled='O'
+      AND tgfoid='hon.guard_organization_crm_ai_settings()'::regprocedure) THEN
+    RAISE EXCEPTION 'Organization CRM AI guard trigger drift'; END IF;
+  FOREACH tb IN ARRAY ARRAY['school_ai_training_items','school_conversation_ai_settings','public_lead_forms','public_lead_form_versions'] LOOP
+    IF has_table_privilege('hon_runtime','hon.'||tb,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') THEN
+      RAISE EXCEPTION 'Unsafe Organization CRM AI and forms table: %',tb; END IF;
+  END LOOP;
+END $$;
+-- End Organization CRM AI and forms exact verification.
+-- Organization CRM student transfers exact verification (0755): four runtime entry points and five private helpers pinned by body;
+-- the transfer record cannot change; the runtime has no privilege on the two tables.
+DO $$ DECLARE f record; tb text; BEGIN
+  FOR f IN SELECT * FROM (VALUES
+    ('hon.guard_organization_student_transfer()','eb880a896189961608560c692115ed18','v',false,false),
+    ('hon.organization_crm_transfer_uuid(jsonb,text)','b04b2b3a0812945763d13087335f41e1','i',false,false),
+    ('hon.organization_crm_transfer_person(uuid,uuid,uuid)','67db6544b393d8a30087a67a55b8c9a0','v',true,false),
+    ('hon.organization_crm_transfer_summary(uuid)','c6321d9637717bffa62f28bba76e7bec','s',true,false),
+    ('hon.organization_crm_transfer_json(hon.organization_student_transfers)','d77dfec5e0c4fb7416cc888a804fa551','s',true,false),
+    ('hon.transfer_organization_student(text,jsonb,uuid,uuid,uuid)','8f8c7250702b65c457d9e3b3b0b8f3fc','v',true,true),
+    ('hon.read_organization_crm_students(text,jsonb)','0b2bffbc8b50677e9f4ba3d36f75a33a','s',true,true),
+    ('hon.read_organization_crm_transfers(text)','e0f2a0aa8c2eb08356cec84ee78b4fb2','s',true,true),
+    ('hon.read_school_student_transfers(text)','cd8b5a38bfc05e559206ebb88e4d5a40','s',true,true)) x(f,t,c,d,r) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.f::regprocedure AND md5(p.prosrc)=f.t
+        AND p.provolatile=f.c AND p.prosecdef=f.d AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
+      OR has_function_privilege('hon_runtime',f.f::regprocedure,'EXECUTE')<>f.r
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f.f::regprocedure AND a.grantee<>p.proowner
+        AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE')) THEN
+      RAISE EXCEPTION 'Organization CRM student transfer function body/posture drift: %',f.f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('guard_organization_student_transfer','organization_crm_transfer_uuid','organization_crm_transfer_person','organization_crm_transfer_summary','organization_crm_transfer_json','transfer_organization_student','read_organization_crm_students','read_organization_crm_transfers','read_school_student_transfers'))<>9 THEN
+    RAISE EXCEPTION 'Unexpected Organization CRM student transfer overload'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.organization_student_transfers'::regclass AND tgname='organization_student_transfer_immutable' AND tgenabled='O'
+      AND tgfoid='hon.guard_organization_student_transfer()'::regprocedure) THEN
+    RAISE EXCEPTION 'Organization CRM student transfer guard trigger drift'; END IF;
+  FOREACH tb IN ARRAY ARRAY['organization_student_transfers','organization_crm_transfer_requests'] LOOP
+    IF has_table_privilege('hon_runtime','hon.'||tb,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      OR NOT (SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid=('hon.'||tb)::regclass) THEN
+      RAISE EXCEPTION 'Unsafe Organization CRM student transfer table: %',tb; END IF;
+  END LOOP;
+END $$;
+-- End Organization CRM student transfers exact verification.
+-- Weekly briefing sender exact verification (0756): the runtime reads the card's four-week counts and sets its own daily email; the communication
+-- worker queues, claims and records; the issues table is forced-RLS, policy-free, grant-free and guarded.
+DO $$ DECLARE f text; t text; c text; d boolean; s text; r boolean; w boolean;
+BEGIN
+  IF to_regprocedure('hon.queue_due_school_briefings(integer)') IS NULL THEN RETURN; END IF;
+  FOR f,t,c,d,s,r,w IN SELECT * FROM (VALUES
+    ('hon.claim_school_briefing_issues(integer,integer)','7b144b5b1acf55bd6b7f052c17ae3845','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.guard_school_briefing_issue()','04dfb9df3af6e223e70735ce694fcfbd','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.queue_due_school_briefings(integer)','446b061dd24eb86dc70b2534645b60da','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.read_school_briefing_history(text)','60b15dc62a3e77e6ee8fbe585e97671d','s',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.record_school_briefing_result(uuid,uuid,text,text)','1152f9d6a6a4a6a285804307c7e2de9b','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.school_briefing_address(uuid)','5b07db0a19d28e6e3897abe0ed48db2c','s',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.school_briefing_daily_email(jsonb,text,date)','0c3aae74944007be27616ee160829dc5','i',false,'search_path=pg_catalog',false,false),
+    ('hon.school_briefing_daily_figures(uuid,uuid,timestamp with time zone,timestamp with time zone,date,jsonb)','f737846a48e7e155df04991fef849c7e','s',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.school_briefing_figures_ok(jsonb)','d14c979c5bc93be914c57e10c432f95e','i',false,'search_path=pg_catalog',false,false),
+    ('hon.school_briefing_money(jsonb)','9ce6fdabf584b96d37f3362b5e5fc461','i',false,'search_path=pg_catalog',false,false),
+    ('hon.school_briefing_queue_at(integer,timestamp with time zone)','b64f50e37cb1edab6c191b629601f099','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.school_briefing_weekly_figures(jsonb)','0b3cbfb7514d8a01931dc004da75692d','i',false,'search_path=pg_catalog',false,false),
+    ('hon.set_my_daily_school_briefing(text,jsonb,text,uuid,uuid)','b0ddbbd0a6fd0a6d463a97cf3553bd64','v',true,'search_path=pg_catalog, hon',true,false)) x(f,t,c,d,s,r,w) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c AND p.prosecdef=d
+        AND p.proconfig IS NOT DISTINCT FROM ARRAY[s])
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
+      OR (EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_communication_worker') AND has_function_privilege('hon_communication_worker',f::regprocedure,'EXECUTE')<>w)
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee=0) THEN
+      RAISE EXCEPTION 'Weekly briefing sender function body/posture drift: %',f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('guard_school_briefing_issue','school_briefing_address','school_briefing_queue_at','queue_due_school_briefings','claim_school_briefing_issues','record_school_briefing_result','read_school_briefing_history','school_briefing_figures_ok','school_briefing_money','school_briefing_daily_figures','school_briefing_weekly_figures','school_briefing_daily_email','set_my_daily_school_briefing'))<>13 THEN
+    RAISE EXCEPTION 'Unexpected weekly briefing sender overload'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid='hon.school_briefing_issues'::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='hon' AND tablename='school_briefing_issues')
+    OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid='hon.school_briefing_issues'::regclass AND a.grantee<>c.relowner)
+    OR (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.school_briefing_issues'::regclass AND tgname IN ('guarded','no_truncate')
+      AND tgfoid='hon.guard_school_briefing_issue()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>2
+    OR (SELECT md5(string_agg(pg_get_constraintdef(oid), ' ' ORDER BY pg_get_constraintdef(oid) COLLATE "C")) FROM pg_constraint
+      WHERE conrelid='hon.school_briefing_issues'::regclass AND contype='c') IS DISTINCT FROM 'a26c4cc8fbdd3f6c12571697c9134003' THEN
+    RAISE EXCEPTION 'Unsafe weekly briefing issues table'; END IF;
+END $$;
+-- End weekly briefing sender exact verification.
 -- Belt test workspace exact verification (0757): four private forced-RLS tables nobody but the owner can use, two runtime entry points and
 -- five private helpers pinned by body.
 DO $$ DECLARE f record; tb text; BEGIN

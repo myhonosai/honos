@@ -158,7 +158,7 @@ html:not(.story) .track-team{flex-wrap:wrap}
 .col{flex:none;width:clamp(180px,19vw,250px);display:flex;flex-direction:column;transform:translateY(calc((1 - var(--near,1)) * 46px))}
 .col img{aspect-ratio:4/5;object-fit:cover;width:100%;filter:sepia(calc(.35 - var(--near,1) * .25)) saturate(.9)}
 .col.hon img{background:var(--bg);object-fit:contain;padding:18px}
-.col .stem{background:#b7d0ff;padding:14px 12px;height:calc(150px + var(--near,1) * 70px);display:flex;flex-direction:column;gap:4px;overflow:hidden}
+.col .stem{background:#b7d0ff;padding:14px 12px;min-height:calc(150px + var(--near,1) * 70px);display:flex;flex-direction:column;gap:4px}
 .col.hon .stem{background:var(--gold)}
 .col b{font-family:var(--serif);font-weight:400;font-size:30px;line-height:1}
 .col small{font-family:var(--mono);font-size:11px;color:#3a5288}
@@ -369,7 +369,7 @@ html:not(.story) .inside .stage{padding:100px 0}
   .team .chart-head p{font-size:14px}
   .col{width:170px}
   .col b{font-size:24px}
-  .col .stem{height:calc(140px + var(--near,1) * 50px)}
+  .col .stem{min-height:calc(140px + var(--near,1) * 50px)}
   .col span{font-size:12.5px}
   .inside .grid{grid-template-columns:1fr;gap:18px}
   html.story .inside .stage{align-items:flex-start;padding-top:84px}

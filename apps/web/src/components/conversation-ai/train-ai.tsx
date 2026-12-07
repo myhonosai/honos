@@ -4,8 +4,10 @@ import {
   CONVERSATION_AI_CHANNELS, CONVERSATION_AI_ITEM_KINDS, CONVERSATION_AI_LANGUAGES, CONVERSATION_AI_LIMITS, CONVERSATION_AI_MODES,
   conversationAiHandoffWordsOk, conversationAiTextOk,
   type ConversationAiItem, type ConversationAiItemInput, type ConversationAiItemKind, type ConversationAiKnowledge, type ConversationAiLanguage,
-  type ConversationAiOverview, type ConversationAiSettingsInput, type ConversationAiUploadReceipt,
+  type ConversationAiOverview, type ConversationAiSettingsInput, type ConversationAiUploadReceipt, type SchoolOrganizationAi, type SchoolOrganizationAiCard,
 } from '@hon/contracts';
+import { readOrganizationAi, schoolOrganizationAiApi, type SchoolOrganizationAiApi } from '../organization-crm/http';
+import { trainAiOrganizationCopy } from './organization-copy';
 import { useSchoolShell } from '../school-shell/context';
 import { onShellPrivacyEvent } from '../school-shell/privacy';
 import { useLocale } from '../localization/provider';
@@ -68,10 +70,13 @@ const TABS: readonly Tab[] = ['how', 'knows', 'handoff', 'tryIt'];
  * CE1 Conversation AI easy setup over the 0420 Train AI API (docs/architecture/CONVERSATION_AI_EASY_SETUP.md). Every call carries the shell's school scope, which the server re-checks (conversation.read to look,
  * conversation.ai.configure to change). Nothing here calls an AI: the library and settings are what a later AI turn reads.
  */
-export function TrainAi(): React.ReactElement {
+/** organizationApi: 0754 badges for what the organization sends (null turns them off, as in tests that count requests). */
+export function TrainAi({ organizationApi = schoolOrganizationAiApi }: { organizationApi?: SchoolOrganizationAiApi | null } = {}): React.ReactElement {
   const shell = useSchoolShell();
   const { preferences, date } = useLocale();
   const copy = trainAiCopy(preferences.language), easy = setupCopy(preferences.language), tryCopy = tryItCopy(preferences.language);
+  const orgCopy = trainAiOrganizationCopy(preferences.language);
+  const [organization, setOrganization] = useState<SchoolOrganizationAi | null>(null);
   const selection = shell.phase === 'READY' ? shell.selection : null;
   const scopeKey = selection ? `${selection.organizationId}/${selection.schoolId}` : '';
   const [overview, setOverview] = useState<ConversationAiOverview | null>(null), [knowledge, setKnowledge] = useState<ConversationAiKnowledge | null>(null);
@@ -91,7 +96,7 @@ export function TrainAi(): React.ReactElement {
     return organizationId && schoolId ? { organizationId, schoolId } : null;
   }, [scopeKey]);
   const clear = useCallback(() => {
-    ++generation.current; setOverview(null); setKnowledge(null); setTested(false); setSettings(null); setItem(EMPTY_ITEM); setUpload(null); setConfirming(null);
+    ++generation.current; setOverview(null); setKnowledge(null); setOrganization(null); setTested(false); setSettings(null); setItem(EMPTY_ITEM); setUpload(null); setConfirming(null);
     attempts.current = { settings: null, item: null, status: null, upload: null };
   }, []);
   const refresh = useCallback(async () => {
@@ -105,12 +110,14 @@ export function TrainAi(): React.ReactElement {
       setOverview(next); setSettings(settingsDraft(next)); setKnowledge(null); setError(''); setHidden(false);
       if (modeSummary(next.settings.modes) === 'MIXED') setPerChannel(true);
       // The checklist's last step: has this staff member seen an answer yet? A failure here only leaves it unticked.
+      // 0754: what the organization sends here (best effort: a failed read only hides the badges and locks nothing locally; the server still refuses).
+      if (organizationApi) void readOrganizationAi(scope, AbortSignal.timeout(30_000), organizationApi).then(o => { if (generation.current === token) setOrganization(o); });
       if (next.canConfigure) void loadTestChat(scope).then(state => { if (generation.current === token) setTested(state.tests.some(t => t.status === 'ANSWERED')); }, () => {});
     } catch (problem) {
       if (generation.current !== token) return;
       setOverview(null); setError(message(problem, copy)); setDenied(problem instanceof TrainAiAccessError);
     } finally { if (generation.current === token) setBusy(false); }
-  }, [scopeOf, copy]);
+  }, [scopeOf, copy, organizationApi]);
   useEffect(() => { clear(); void refresh(); }, [scopeKey]); // eslint-disable-line react-hooks/exhaustive-deps -- reload on a new school only
   useEffect(() => onShellPrivacyEvent(() => { clear(); setError(''); setNotice(''); setHidden(true); }), [clear]);
 
@@ -133,6 +140,21 @@ export function TrainAi(): React.ReactElement {
       else setError(copy.unknownSave);
       return false;
     } finally { if (generation.current === token) setActing(false); }
+  }
+
+  /** 0754: take the organization's newest version of a Starting point card or reply rules (by the organization item). */
+  async function takeUpdate(itemId: string) {
+    const scope = scopeOf();
+    if (!scope || acting || !organizationApi) return;
+    const token = generation.current;
+    setActing(true); setError(''); setNotice('');
+    try {
+      await organizationApi.takeUpdate(scope, itemId, newKey(), AbortSignal.timeout(30_000), () => generation.current === token);
+      if (generation.current !== token) return;
+      setNotice(orgCopy.taken);
+    } catch { if (generation.current === token) setError(orgCopy.takeFailed); }
+    finally { if (generation.current === token) setActing(false); }
+    if (generation.current === token) await refresh();
   }
 
   async function saveAllSettings(event: React.FormEvent) {
@@ -234,6 +256,14 @@ export function TrainAi(): React.ReactElement {
   const canConfigure = overview?.canConfigure === true;
   const asks = item.kind === 'FAQ' || item.kind === 'COACHING';
   const locked = !canConfigure || acting;
+  const orgCards = new Map<string, SchoolOrganizationAiCard>((organization?.trainingItems ?? []).map(c => [c.trainingItemId.toLowerCase(), c]));
+  const orgSettings = organization?.settings ?? null;
+  const rulesLocked = locked || orgSettings?.mode === 'LOCKED';
+  const takeButton = (itemId: string) => canConfigure && organizationApi
+    ? <button type="button" className={s.secondary} disabled={acting} onClick={() => void takeUpdate(itemId)}>{orgCopy.takeUpdate}</button> : null;
+  const settingsBadge = orgSettings ? <div className={s.meta} data-testid="train-ai-organization-settings" data-mode={orgSettings.mode}>
+    <p><strong>{orgSettings.mode === 'LOCKED' ? orgCopy.locked : orgCopy.starting}</strong> · {orgSettings.mode === 'LOCKED' ? orgCopy.lockedSettings : orgCopy.startingSettings}</p>
+    {orgSettings.newerVersion ? <p>{orgCopy.newer} {takeButton(orgSettings.itemId)}</p> : null}</div> : null;
   const saved = overview ? settingsDraft(overview) : null;
   const dirty = Boolean(settings && saved && JSON.stringify(settings) !== JSON.stringify(saved));
   const summary = settings ? modeSummary(settings.modes) : 'OFF';
@@ -242,17 +272,20 @@ export function TrainAi(): React.ReactElement {
   const files = overview ? overview.items.filter(i => i.kind === 'DOCUMENT' || i.kind === 'IMAGE') : [];
   const left = overview ? quickStartLeft(overview.items, easy.quickStart) : [];
 
-  const itemCard = (row: ConversationAiItem) => <li key={row.itemId} className={s.item} data-off={row.status !== 'ACTIVE'}>
-    <div>{row.question ? <p className={s.itemQ}>{row.question}</p> : <p className={s.itemQ}>{row.title}</p>}
+  const itemCard = (row: ConversationAiItem) => { const org = orgCards.get(row.itemId.toLowerCase()), fixed = org?.mode === 'LOCKED';
+    return <li key={row.itemId} className={s.item} data-off={row.status !== 'ACTIVE'} data-organization={org?.mode}>
+    <div>{org ? <p className={s.meta} data-testid="train-ai-organization-card"><strong>{fixed ? orgCopy.locked : orgCopy.starting}</strong>
+        {fixed ? ` · ${orgCopy.lockedCard}` : ''}{org.newerVersion ? <> · {orgCopy.newer} {takeButton(org.itemId)}</> : null}</p> : null}
+      {row.question ? <p className={s.itemQ}>{row.question}</p> : <p className={s.itemQ}>{row.title}</p>}
       <p className={s.itemA}>{row.body.length > 280 ? `${row.body.slice(0, 280)}…` : row.body}</p>
       {row.staffNote && <p className={s.meta}>{copy.staffNote}: {row.staffNote}</p>}
       <p className={s.meta}>{copy.kind[row.kind]} · {date(row.updatedAt)}{row.updatedBy ? ` · ${row.updatedBy}` : ''}</p></div>
-    <button type="button" role="switch" className={s.switch} aria-checked={row.status === 'ACTIVE'} aria-label={easy.switchLabel(row.title)} disabled={locked}
+    <button type="button" role="switch" className={s.switch} aria-checked={row.status === 'ACTIVE'} aria-label={easy.switchLabel(row.title)} disabled={locked || fixed}
       onClick={() => void status(row, row.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE', row.status === 'ACTIVE' ? copy.paused_ : copy.resumed)}>
       {row.status === 'ACTIVE' ? easy.on : easy.off}</button>
     <div className={s.itemActions}>
       {row.file && <button type="button" className={s.ghost} onClick={() => void openFile(row.file!.fileId)}>{copy.openFile}</button>}
-      {canConfigure && <>
+      {canConfigure && !fixed && <>
         <button type="button" className={s.ghost} disabled={acting} onClick={() => startEdit(row)}>{copy.edit}</button>
         {confirming === row.itemId
           ? <><span className={s.meta}>{copy.removeConfirm(row.title)}</span>
@@ -261,7 +294,7 @@ export function TrainAi(): React.ReactElement {
           : <button type="button" className={`${s.ghost} ${s.danger}`} disabled={acting} onClick={() => setConfirming(row.itemId)}>{copy.remove}</button>}
       </>}
     </div>
-  </li>;
+  </li>; };
 
   const editor = canConfigure && editing && <section className={s.card} aria-labelledby="ca-item"><h3 id="ca-item">{item.itemId ? copy.editTitle(item.title) : copy.addTitle}</h3>
     <form className={s.form} onSubmit={e => void saveItem(e)}>
@@ -312,9 +345,9 @@ export function TrainAi(): React.ReactElement {
                 onClick={() => setSettings({ ...settings, modes: { ...settings.modes, [channel]: mode } })}>{easy.choice[mode].title}</button>)}
             </div></div>)}
         </section>
-        <section className={s.card} aria-labelledby="ca-languages"><h2 id="ca-languages">{easy.languages}</h2><p className={s.meta}>{easy.languagesHint}</p>
+        <section className={s.card} aria-labelledby="ca-languages"><h2 id="ca-languages">{easy.languages}</h2><p className={s.meta}>{easy.languagesHint}</p>{settingsBadge}
           <div className={s.actions}>{CONVERSATION_AI_LANGUAGES.map((language: ConversationAiLanguage) => <button key={language} type="button" className={s.toggleChip}
-            aria-pressed={settings.languages.includes(language)} disabled={locked || (settings.languages.length === 1 && settings.languages.includes(language))}
+            aria-pressed={settings.languages.includes(language)} disabled={rulesLocked || (settings.languages.length === 1 && settings.languages.includes(language))}
             onClick={() => setSettings({ ...settings, languages: settings.languages.includes(language) ? settings.languages.filter(l => l !== language)
               : CONVERSATION_AI_LANGUAGES.filter(l => l === language || settings.languages.includes(l)) })}>{copy.language[language]}</button>)}</div>
         </section>
@@ -367,13 +400,13 @@ export function TrainAi(): React.ReactElement {
 
       {tab === 'handoff' && <div role="tabpanel" id="ca-panel-handoff" aria-labelledby="ca-tab-handoff" className={s.page}>
         <section className={s.card} aria-labelledby="ca-words"><h2 id="ca-words">{easy.handoffTitle}</h2><p className={s.meta}>{easy.handoffIntro}</p>
-          <HandoffChips copy={easy} text={settings.handoffText} disabled={locked} onChange={handoffText => setSettings({ ...settings, handoffText })} /></section>
+          {settingsBadge}<HandoffChips copy={easy} text={settings.handoffText} disabled={rulesLocked} onChange={handoffText => setSettings({ ...settings, handoffText })} /></section>
         <section className={s.card} aria-labelledby="ca-after"><h2 id="ca-after">{easy.afterHoursTitle}</h2><p className={s.meta}>{easy.afterHoursIntro}</p>
-          <textarea aria-labelledby="ca-after" rows={2} maxLength={CONVERSATION_AI_LIMITS.afterHours} value={settings.afterHoursText} placeholder={easy.afterHoursExample} disabled={locked}
+          <textarea aria-labelledby="ca-after" rows={2} maxLength={CONVERSATION_AI_LIMITS.afterHours} value={settings.afterHoursText} placeholder={easy.afterHoursExample} disabled={rulesLocked}
             onChange={e => setSettings({ ...settings, afterHoursText: e.target.value })} /></section>
         <section className={s.card} aria-labelledby="ca-length"><h2 id="ca-length">{easy.lengthTitle}</h2><p className={s.meta}>{easy.lengthIntro}</p>
-          <LengthPresets copy={easy} label={easy.lengthTexts} value={settings.smsMaxChars} disabled={locked} onChange={smsMaxChars => setSettings({ ...settings, smsMaxChars })} />
-          <LengthPresets copy={easy} label={easy.lengthChat} value={settings.chatMaxChars} disabled={locked} onChange={chatMaxChars => setSettings({ ...settings, chatMaxChars })} /></section>
+          <LengthPresets copy={easy} label={easy.lengthTexts} value={settings.smsMaxChars} disabled={rulesLocked} onChange={smsMaxChars => setSettings({ ...settings, smsMaxChars })} />
+          <LengthPresets copy={easy} label={easy.lengthChat} value={settings.chatMaxChars} disabled={rulesLocked} onChange={chatMaxChars => setSettings({ ...settings, chatMaxChars })} /></section>
       </div>}
 
       {tab === 'tryIt' && <div role="tabpanel" id="ca-panel-tryIt" aria-labelledby="ca-tab-tryIt" className={s.page}>

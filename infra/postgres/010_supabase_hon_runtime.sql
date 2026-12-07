@@ -6657,6 +6657,86 @@ DO $$ DECLARE r text; f text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_school_organization_marketing(text), hon.take_organization_template_update(text,uuid,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
+
+-- 0753 Organization CRM social posts, suggested boosts and designs: no new tables; one new runtime entry point (Take update for a
+-- design); the delivery helpers and the design guard stay private.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.take_organization_design_update(text,uuid,uuid,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0753 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.organization_crm_social_post_content(jsonb)','hon.organization_crm_design_content(jsonb,uuid)',
+    'hon.organization_crm_design_remap(jsonb,jsonb)','hon.organization_crm_deliver_social_post(uuid,uuid,uuid,uuid,uuid,boolean)',
+    'hon.organization_crm_deliver_design(uuid,uuid,uuid,uuid,uuid,boolean)','hon.guard_organization_crm_design()',
+    'hon.take_organization_design_update(text,uuid,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.take_organization_design_update(text,uuid,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;
+
+-- 0754 Organization CRM AI team defaults and lead forms: no new tables; two new runtime entry points (School CRM read and Take
+-- update for an AI card or the AI reply rules); the delivery helpers and the two guards stay private.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.take_organization_ai_update(text,uuid,uuid,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0754 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.organization_crm_ai_training_content(jsonb)','hon.organization_crm_ai_settings_content(jsonb)',
+    'hon.organization_crm_lead_form_content(jsonb)','hon.organization_crm_deliver_ai_training(uuid,uuid,uuid,uuid,uuid,boolean)',
+    'hon.organization_crm_deliver_ai_settings(uuid,uuid,uuid,uuid,uuid,boolean)','hon.organization_crm_deliver_lead_form(uuid,uuid,uuid,uuid,uuid,boolean)',
+    'hon.guard_organization_crm_ai_training()','hon.guard_organization_crm_ai_settings()','hon.read_school_organization_ai(text)',
+    'hon.take_organization_ai_update(text,uuid,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_organization_ai(text), hon.take_organization_ai_update(text,uuid,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;
+-- 0755 Organization CRM student transfers: two private forced-RLS tables with no grants; four runtime entry points (the group
+-- owner's transfer command, student pick list and transfer list, and the School CRM transfers read); the helpers stay private.
+DO $$ DECLARE r text; f text; t text; BEGIN
+  IF to_regprocedure('hon.transfer_organization_student(text,jsonb,uuid,uuid,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0755 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['organization_student_transfers','organization_crm_transfer_requests'] LOOP
+    EXECUTE format('ALTER TABLE hon.%I ENABLE ROW LEVEL SECURITY', t); EXECUTE format('ALTER TABLE hon.%I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('REVOKE ALL ON hon.%I FROM PUBLIC', t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON hon.%I FROM %I', t, r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_organization_student_transfer()','hon.organization_crm_transfer_uuid(jsonb,text)',
+    'hon.organization_crm_transfer_person(uuid,uuid,uuid)','hon.organization_crm_transfer_summary(uuid)',
+    'hon.organization_crm_transfer_json(hon.organization_student_transfers)','hon.transfer_organization_student(text,jsonb,uuid,uuid,uuid)',
+    'hon.read_organization_crm_students(text,jsonb)','hon.read_organization_crm_transfers(text)','hon.read_school_student_transfers(text)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.transfer_organization_student(text,jsonb,uuid,uuid,uuid), hon.read_organization_crm_students(text,jsonb),
+      hon.read_organization_crm_transfers(text), hon.read_school_student_transfers(text) TO hon_runtime;
+  END IF;
+END $$;
+-- 0756 weekly briefing sender: no table privilege; the runtime reads the card's four-week counts and sets its own daily email. Queue, claim and
+-- record are the communication worker's (013); the guard and address helpers are private.
+DO $$ DECLARE r text; f regprocedure; BEGIN
+  IF to_regclass('hon.school_briefing_issues') IS NULL THEN RAISE EXCEPTION 'Apply migration 0756 first'; END IF;
+  ALTER TABLE hon.school_briefing_issues ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.school_briefing_issues FORCE ROW LEVEL SECURITY;
+  REVOKE ALL ON TABLE hon.school_briefing_issues FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.school_briefing_issues FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_school_briefing_issue()','hon.school_briefing_address(uuid)','hon.school_briefing_queue_at(integer,timestamptz)',
+    'hon.queue_due_school_briefings(integer)','hon.school_briefing_figures_ok(jsonb)','hon.school_briefing_money(jsonb)',
+    'hon.school_briefing_daily_figures(uuid,uuid,timestamptz,timestamptz,date,jsonb)','hon.school_briefing_weekly_figures(jsonb)',
+    'hon.school_briefing_daily_email(jsonb,text,date)','hon.set_my_daily_school_briefing(text,jsonb,text,uuid,uuid)',
+    'hon.claim_school_briefing_issues(integer,integer)','hon.record_school_briefing_result(uuid,uuid,text,text)',
+    'hon.read_school_briefing_history(text)']::regprocedure[] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_briefing_history(text), hon.set_my_daily_school_briefing(text,jsonb,text,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;
 -- 0757 Belt test page: four private forced-RLS tables with no grants; two runtime entry points (the belt test read and the belt
 -- test command); the helpers stay private.
 DO $$ DECLARE r text; f text; t text; BEGIN

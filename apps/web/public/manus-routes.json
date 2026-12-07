@@ -613,6 +613,10 @@
       "title": "HON | SOPs"
     },
     {
+      "path": "/staff/people/moved",
+      "title": "HON | Moved students"
+    },
+    {
       "path": "/staff/teaching-studio",
       "title": "HON | Human Teaching Studio"
     },
