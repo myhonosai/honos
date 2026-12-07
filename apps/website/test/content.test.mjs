@@ -63,10 +63,12 @@ test('orders the AI team with HON first and Kai last', () => {
   assert.deepEqual(order, ['hon', 'chad', 'marcus', 'alex', 'maya', 'jordan', 'claire', 'lena', 'kai']);
 });
 
-test('marks features that are not built as coming soon', () => {
-  for (const soon of [/Autopay[^<]*<em>soon/, /lead ads[^<]*<em>soon/i, /Earn rewards for every school you refer[^<]*<em>soon/]) {
-    assert.match(html, soon);
+test('shows the billing, lead ads and campaign revenue features as built (0758-0765, live 2026-12)', () => {
+  for (const built of ['Autopay with saved cards and failed-payment retries', 'Card-expiry notices, one payer for several students, sibling discounts',
+    'Meta and Google lead ads straight into your CRM', 'Campaign-to-revenue reporting']) {
+    assert.match(html, new RegExp(`<li>${built}</li>`));
   }
+  assert.doesNotMatch(html, /<em>soon<\/em>/);
 });
 
 test('shows built features without a soon tag', () => {
@@ -140,7 +142,7 @@ test('presents online family tuition payments as included (owner decision, 2026-
   assert.match(pay, /<li>Online tuition payments from families<\/li>/);
   assert.match(pay, /families can pay you online through that account/);
   assert.match(pay, /Record cash, check and card-terminal payments/);
-  assert.match(pay, /<li class="later">Autopay[^<]*<em>soon/, 'autopay is still marked soon');
+  assert.match(pay, /<li>Autopay with saved cards[^<]*<\/li>/, 'autopay is built (0758-0761)');
   const faq = html.match(/<summary>Does HON take a cut of my tuition\?<\/summary><p>([^<]*)<\/p>/)?.[1] ?? '';
   assert.match(faq, /HON takes no fee on your tuition/);
   assert.doesNotMatch(faq, /coming soon|goes straight/i);
@@ -174,7 +176,8 @@ test('texting is unlimited and included (live since 2026-12-05); nothing else is
 });
 
 test('Champions Club rewards use the general wording only', () => {
-  assert.match(html, /<li class="later">Earn rewards for every school you refer, details coming soon<em>soon<\/em><\/li>/);
+  // David's card 2026-12-06: general wording, no amounts and no soon tag.
+  assert.match(html, /<li>Earn rewards for verified school referrals<\/li>/);
   assert.doesNotMatch(text, /\$100|free month|welcome credit/i);
 });
 
