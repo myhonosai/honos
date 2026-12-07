@@ -104,11 +104,61 @@ function attr(tag: string, name: string): string | null {
   const m = new RegExp(`\\s${name}="([^"]*)"`).exec(tag);
   return m ? unescapeXml(m[1]!) : null;
 }
+/**
+ * Every <name ...>inner</name> or <name .../> element, found with indexOf in one forward pass (no backtracking regex,
+ * so a crafted part with unclosed tags cannot make the scan quadratic). Elements of this name must not nest; a start
+ * tag that never ends or an element that never closes makes the file unreadable.
+ */
+function* elements(xml: string, name: string): Generator<{ attrs: string; inner: string | null }> {
+  const open = `<${name}`, close = `</${name}>`;
+  let at = 0;
+  for (;;) {
+    const start = xml.indexOf(open, at);
+    if (start < 0) return;
+    const after = xml.charCodeAt(start + open.length);
+    // Only this exact name: the next character ends the name (space, tab, newline, '>' or '/').
+    if (!(after === 32 || after === 9 || after === 10 || after === 13 || after === 62 || after === 47)) { at = start + open.length; continue; }
+    const end = xml.indexOf('>', start + open.length);
+    if (end < 0) throw new ImportFileError('UNREADABLE');
+    if (xml.charCodeAt(end - 1) === 47) { yield { attrs: xml.slice(start + open.length, end - 1), inner: null }; at = end + 1; continue; }
+    const stop = xml.indexOf(close, end + 1);
+    if (stop < 0) throw new ImportFileError('UNREADABLE');
+    yield { attrs: xml.slice(start + open.length, end), inner: xml.slice(end + 1, stop) };
+    at = stop + close.length;
+  }
+}
+/** Every start tag <name ...> (or <name .../>) as its text, found with indexOf; inner content is not read. */
+function* startTags(xml: string, name: string): Generator<string> {
+  const open = `<${name}`;
+  let at = 0;
+  for (;;) {
+    const start = xml.indexOf(open, at);
+    if (start < 0) return;
+    const after = xml.charCodeAt(start + open.length);
+    if (!(after === 32 || after === 9 || after === 10 || after === 13 || after === 62 || after === 47)) { at = start + open.length; continue; }
+    const end = xml.indexOf('>', start + open.length);
+    if (end < 0) throw new ImportFileError('UNREADABLE');
+    yield xml.slice(start, end + 1);
+    at = end + 1;
+  }
+}
+/** The first element's inner text, or undefined. */
+function firstInner(xml: string, name: string): string | undefined {
+  for (const e of elements(xml, name)) return e.inner ?? '';
+  return undefined;
+}
 /** Text of every <t> run inside a string item, ignoring phonetic (<rPh>) runs. */
 function runText(xml: string): string {
-  const body = xml.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '');
+  let body = '', at = 0;
+  for (;;) {
+    const start = xml.indexOf('<rPh', at);
+    if (start < 0) { body += xml.slice(at); break; }
+    const stop = xml.indexOf('</rPh>', start);
+    if (stop < 0) throw new ImportFileError('UNREADABLE');
+    body += xml.slice(at, start); at = stop + 6;
+  }
   let s = '';
-  for (const m of body.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>|<t(?:\s[^>]*)?\/>/g)) s += m[1] ? unescapeXml(m[1]) : '';
+  for (const t of elements(body, 't')) s += t.inner ? unescapeXml(t.inner) : '';
   return s;
 }
 function strip(xml: string): string { return xml.replace(/<(\w+:)?/g, '<').replace(/<\/(\w+:)?/g, '</'); }
@@ -127,15 +177,16 @@ export async function xlsxToCsv(bytes: Uint8Array): Promise<string> {
 
   const workbook = await part('xl/workbook.xml');
   if (!workbook) throw new ImportFileError('UNREADABLE');
-  const date1904 = /<workbookPr\b[^>]*\sdate1904="(1|true)"/.test(workbook);
-  const firstSheet = /<sheet\b[^>]*>/.exec(workbook)?.[0];
+  const workbookPr = startTags(workbook, 'workbookPr').next().value;
+  const date1904 = workbookPr ? ['1', 'true'].includes(attr(workbookPr, 'date1904') ?? '') : false;
+  const firstSheet = startTags(workbook, 'sheet').next().value;
   const relId = firstSheet ? (attr(firstSheet, 'r:id') ?? attr(firstSheet.replace(/\s\w+:id=/, ' rid='), 'rid')) : null;
   let sheetPath = 'xl/worksheets/sheet1.xml';
   const rels = await part('xl/_rels/workbook.xml.rels');
   if (rels && relId) {
-    for (const m of rels.matchAll(/<Relationship\b[^>]*>/g)) {
-      if (attr(m[0], 'Id') === relId) {
-        const target = attr(m[0], 'Target') ?? '';
+    for (const m of startTags(rels, 'Relationship')) {
+      if (attr(m, 'Id') === relId) {
+        const target = attr(m, 'Target') ?? '';
         sheetPath = target.startsWith('/') ? target.slice(1) : `xl/${target.replace(/^\.\//, '')}`;
         break;
       }
@@ -146,32 +197,32 @@ export async function xlsxToCsv(bytes: Uint8Array): Promise<string> {
 
   const shared: string[] = [];
   const sst = await part('xl/sharedStrings.xml');
-  if (sst) for (const m of sst.matchAll(/<si>([\s\S]*?)<\/si>|<si\/>/g)) shared.push(m[1] ? runText(m[1]) : '');
+  if (sst) for (const si of elements(sst, 'si')) shared.push(si.inner ? runText(si.inner) : '');
 
   const dateStyles = new Set<number>();
   const styles = await part('xl/styles.xml');
   if (styles) {
     const custom = new Map<number, string>();
-    for (const m of styles.matchAll(/<numFmt\b[^>]*>/g)) { const id = Number(attr(m[0], 'numFmtId')); custom.set(id, attr(m[0], 'formatCode') ?? ''); }
-    const xfs = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(styles)?.[1] ?? '';
+    for (const m of startTags(styles, 'numFmt')) { const id = Number(attr(m, 'numFmtId')); custom.set(id, attr(m, 'formatCode') ?? ''); }
+    const xfs = firstInner(styles, 'cellXfs') ?? '';
     let i = 0;
-    for (const m of xfs.matchAll(/<xf\b[^>]*>/g)) {
-      const id = Number(attr(m[0], 'numFmtId') ?? '0');
+    for (const m of startTags(xfs, 'xf')) {
+      const id = Number(attr(m, 'numFmtId') ?? '0');
       if (BUILTIN_DATE_FORMATS.has(id) || (custom.has(id) && isDateFormatCode(custom.get(id)!))) dateStyles.add(i);
       i++;
     }
   }
 
   const rows: string[][] = [];
-  const data = /<sheetData\b[^>]*>([\s\S]*?)<\/sheetData>/.exec(sheet)?.[1] ?? '';
-  for (const rm of data.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>|<row\b([^>]*)\/>/g)) {
-    const rowAttrs = rm[1] ?? rm[3] ?? '';
+  const data = firstInner(sheet, 'sheetData') ?? '';
+  for (const rm of elements(data, 'row')) {
+    const rowAttrs = rm.attrs;
     const r = Number(attr(` ${rowAttrs}`, 'r') ?? rows.length + 1);
     if (!Number.isInteger(r) || r < 1 || r > MAX_ROWS) throw new ImportFileError('UNREADABLE');
     const row: string[] = [];
     let next = 0;
-    for (const cm of (rm[2] ?? '').matchAll(/<c\b([^>]*?)\/>|<c\b([^>]*)>([\s\S]*?)<\/c>/g)) {
-      const tag = ` ${cm[1] ?? cm[2] ?? ''}`, inner = cm[3] ?? '';
+    for (const cm of elements(rm.inner ?? '', 'c')) {
+      const tag = ` ${cm.attrs}`, inner = cm.inner ?? '';
       const ref = attr(tag, 'r'), col = ref ? columnIndex(ref) : next;
       if (col < 0 || col >= MAX_COLUMNS) throw new ImportFileError('UNREADABLE');
       next = col + 1;
@@ -195,10 +246,10 @@ function columnIndex(ref: string): number {
 }
 
 function cellText(type: string | null, style: number, inner: string, shared: readonly string[], dateStyles: ReadonlySet<number>, date1904: boolean): string {
-  const v = /<v>([\s\S]*?)<\/v>/.exec(inner)?.[1];
+  const v = firstInner(inner, 'v');
   switch (type) {
     case 's': { const i = Number(v); return Number.isInteger(i) && i >= 0 && i < shared.length ? shared[i]! : ''; }
-    case 'inlineStr': { const is = /<is>([\s\S]*?)<\/is>/.exec(inner)?.[1]; return is ? runText(is) : ''; }
+    case 'inlineStr': { const is = firstInner(inner, 'is'); return is ? runText(is) : ''; }
     case 'str': return v !== undefined ? unescapeXml(v) : '';
     case 'b': return v === '1' ? 'TRUE' : v === '0' ? 'FALSE' : '';
     case 'e': return '';
