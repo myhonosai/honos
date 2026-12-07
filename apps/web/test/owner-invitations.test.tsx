@@ -8,15 +8,15 @@ vi.mock('react',async()=>{const a=await vi.importActual<typeof import('react')>(
 type El=ReactElement<Record<string,any>>;
 function nodes(v:unknown):El[]{return Array.isArray(v)?v.flatMap(nodes):React.isValidElement(v)?[v as El,...nodes((v as El).props.children)]:[];}
 function text(v:unknown):string{return Array.isArray(v)?v.map(text).join(''):React.isValidElement(v)?text((v as El).props.children):typeof v==='string'?v:'';}
-let hqMode=false;
-function render(){hooks.cursor=0;const t=SchoolOwnerInvitations({hq:hqMode}) as El;hooks.effects.splice(0).forEach(f=>f());return t;}
+let hqMode=false,orgMode:{schoolId:string;organizationName:string}|undefined;
+function render(){hooks.cursor=0;const t=SchoolOwnerInvitations({hq:hqMode,...(orgMode?{organization:orgMode}:{})}) as El;hooks.effects.splice(0).forEach(f=>f());return t;}
 const button=(label:string)=>nodes(render()).find(e=>e.type==='button'&&text(e)===label)!;
 const click=(label:string)=>button(label).props.onClick();
 const settle=async()=>{for(let i=0;i<50;i++)await Promise.resolve();};
 const response=(data:unknown,status=200)=>new Response(JSON.stringify({data}),{status,headers:{'Content-Type':'application/json'}});
 const id='00000000-0000-4000-8000-000000000001';
 function fill(){for(const e of nodes(render()).filter(e=>e.type==='input')){if(e.props.type==='checkbox')e.props.onChange({target:{checked:true}});else e.props.onChange({target:{value:e.props.type==='password'?'A'.repeat(43):id}});}}
-beforeEach(()=>{hqMode=false;hooks.values=[];hooks.cursor=0;hooks.effects=[];vi.stubGlobal('window',Object.assign(new EventTarget(),{confirm:()=>true}));vi.stubGlobal('document',new EventTarget());});
+beforeEach(()=>{hqMode=false;orgMode=undefined;hooks.values=[];hooks.cursor=0;hooks.effects=[];vi.stubGlobal('window',Object.assign(new EventTarget(),{confirm:()=>true}));vi.stubGlobal('document',new EventTarget());});
 afterEach(()=>{for(const v of hooks.values)v?.cleanup?.();vi.unstubAllGlobals();vi.restoreAllMocks();});
 it('no automatic reads/commands; empty blur causes no unnecessary shield',()=>{const f=vi.spyOn(globalThis,'fetch');render();window.dispatchEvent(new Event('blur'));expect(text(render())).not.toContain('is concealed');expect(f).not.toHaveBeenCalled();});
 it.each(['pagehide','hon:session-invalidated','hon:school-context-changed'])('conceals immediately on %s and ignores late reads',async signal=>{
@@ -129,3 +129,16 @@ it('0745 the whole-group choice sends scope GROUP; leaving it off sends the per-
  const submitted=JSON.parse(f.mock.calls[3]![1]!.body as string);expect(Object.keys(submitted).sort()).toEqual(['email','schoolId','scope','token','ttlHours']);
  expect(validateOwnerInvitationInput(submitted).scope).toBe('GROUP');
 });
+it('organization page: one whole-group invite for the fixed organization, no school picker',async()=>{
+ hqMode=true;orgMode={schoolId:id,organizationName:'Synthetic Group'};const f=vi.spyOn(globalThis,'fetch').mockResolvedValueOnce(response({externalSubject:'hq-owner'})).mockResolvedValueOnce(response({hqRole:'HON_HQ_OWNER'}));
+ click('Verify access');await settle();
+ expect(nodes(render()).some(e=>e.type==='button'&&text(e)==='Load approved schools')).toBe(false);expect(nodes(render()).some(e=>e.type==='select')).toBe(false);
+ expect(nodes(render()).some(e=>e.type==='input'&&e.props.type==='checkbox')).toBe(false);expect(text(render())).toContain('every location in Synthetic Group');
+ nodes(render()).find(e=>e.type==='input'&&e.props.type==='email')!.props.onChange({target:{value:'owner@example.invalid'}});click('Generate private token');
+ f.mockResolvedValueOnce(response({invitationId:id,schoolId:id,organizationId:'00000000-0000-4000-8000-000000000002',email:'owner@example.invalid',expiresAt:'2026-11-01T00:00:00.000Z',status:'PENDING'}));
+ click('Record owner invitation');await settle();expect(f).toHaveBeenCalledTimes(3);
+ const [path,init]=f.mock.calls[2]!;expect(path).toBe('/api/v1/hq/school-owner-invitations');
+ const submitted=JSON.parse(init!.body as string);expect(submitted).toMatchObject({schoolId:id,scope:'GROUP',ttlHours:24});expect(validateOwnerInvitationInput(submitted).schoolId).toBe(id);
+ expect(text(render())).toContain('Invitation recorded.');
+});
+it('organization mode is HQ only: without hq the acceptance form shows as before',()=>{orgMode={schoolId:id,organizationName:'Synthetic Group'};expect(text(render())).toContain('Welcome to HON OS');});
