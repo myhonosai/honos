@@ -114,6 +114,11 @@ function stripeSession(value: unknown, paymentId: string, amountMinor: number, c
   return session;
 }
 
+/** Intent states that can still move to success. */
+const STRIPE_OPEN_INTENT = new Set(['requires_action', 'requires_confirmation', 'requires_payment_method']);
+/** A charge request is long over after ten minutes; only then does a lookup cancel what it finds open. */
+const STRIPE_CANCEL_AFTER_MS = 10 * 60 * 1000;
+
 const STRIPE_MANIFEST: SchoolPayCapabilities = Object.freeze({ bankDebit: true, offSessionRecurring: true, oneTimeCard: true, refunds: true, storedCard: true });
 
 /** Stripe Connect, test mode: accounts with the full Stripe Dashboard, Stripe-hosted onboarding, direct charges later. */
@@ -248,13 +253,13 @@ export class StripeConnectTestAdapter implements SchoolPaymentAdapter {
       'payment_method_types[0]': methodKind === 'CARD' ? 'card' : 'us_bank_account', off_session: 'true', confirm: 'true',
       'metadata[hon_attempt_id]': attemptId,
     }, schoolPayChargeKey(attemptId), account);
-    if (response.status === 200) return stripeIntent(response.body, attemptId, amountMinor, currency);
+    if (response.status === 200) return this.closed(response.body, stripeIntent(response.body, attemptId, amountMinor, currency), account, attemptId);
     const error = object(object(response.body ?? {}).error ?? {});
     if (response.status === 402) {
       if (error.payment_intent && typeof error.payment_intent === 'object') {
         const observed = stripeIntent(error.payment_intent, attemptId, amountMinor, currency);
         if (observed.outcome !== 'FAILED') return unknown();
-        return verifySchoolPayChargeObservation({ ...observed, failureClass: observed.failureClass === 'OTHER' ? stripeFailure(error) : observed.failureClass });
+        return this.closed(error.payment_intent, verifySchoolPayChargeObservation({ ...observed, failureClass: observed.failureClass === 'OTHER' ? stripeFailure(error) : observed.failureClass }), account, attemptId);
       }
       return verifySchoolPayChargeObservation({ outcome: 'FAILED', chargeRef: null, failureClass: stripeFailure(error), amountMinor, currency });
     }
@@ -278,7 +283,25 @@ export class StripeConnectTestAdapter implements SchoolPaymentAdapter {
     const matches = body.data.filter(row => object(object(row).metadata ?? {}).hon_attempt_id === attemptId);
     if (matches.length > 1) return unknown();
     if (matches.length === 0) return body.has_more === false ? null : unknown();
-    return stripeIntent(matches[0], attemptId, amountMinor, currency);
+    const observed = stripeIntent(matches[0], attemptId, amountMinor, currency);
+    if (observed.outcome !== 'FAILED' || !STRIPE_OPEN_INTENT.has(String(object(matches[0]).status))) return observed;
+    // 5d: a failed intent still open is cancelled, but only once the request that created it is surely over.
+    if (Date.now() - Date.parse(createdAt) < STRIPE_CANCEL_AFTER_MS) return unknown();
+    return this.closed(matches[0], observed, account, attemptId);
+  }
+
+  /**
+   * 5d (pre-live): a FAILED observation of an intent Stripe still holds open (it needs a new payment method, a
+   * confirmation or the payer's authentication) is cancelled first, so it can never succeed later beside a retry. The
+   * cancel has its own idempotency key; if Stripe does not confirm it, the answer is UNKNOWN and reconcile tries again.
+   */
+  private async closed(body: unknown, observed: SchoolPayChargeObservation, account: string, attemptId: string): Promise<SchoolPayChargeObservation> {
+    if (observed.outcome !== 'FAILED' || observed.chargeRef === null || !STRIPE_OPEN_INTENT.has(String(object(body).status))) return observed;
+    const cancel = await this.call('POST', `/v1/payment_intents/${providerRef(observed.chargeRef)}/cancel`, { cancellation_reason: 'abandoned' },
+      `hon-school-pay-cancel-${attemptId}`, account);
+    const intent = cancel.status === 200 ? object(cancel.body) : null;
+    if (!intent || intent.id !== observed.chargeRef || intent.status !== 'canceled') return unknown();
+    return observed;
   }
 
   oneTimeSurfaces(): readonly SchoolPayOnceSurface[] { return STRIPE_ONCE_SURFACES; }

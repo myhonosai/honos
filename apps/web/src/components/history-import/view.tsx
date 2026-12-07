@@ -1,3 +1,4 @@
+import { IMPORT_FILE_ACCEPT } from '../spreadsheet-file';
 import React from 'react';
 import {
   HISTORY_IMPORT_FIELDS, HISTORY_IMPORT_KINDS, HISTORY_IMPORT_REQUIRED,
@@ -86,7 +87,7 @@ function Upload({ p, t }: { p: HistoryImportViewProps; t: T }) {
     <p className={styles.meta}>{t(`uploadHelp_${p.kind}`)}</p>
     <p className={styles.meta}>{t(`scope_${p.kind}`)}</p>
     {u.phase !== 'MAPPING' ? <label className={styles.field}>{t('chooseFile')}
-      <input type="file" accept=".csv,text/csv" disabled={p.locked} data-testid="history-import-file" onChange={(e) => { p.onFile?.(e.currentTarget.files?.[0] ?? null); e.currentTarget.value = ''; }}/></label> : null}
+      <input type="file" accept={IMPORT_FILE_ACCEPT} disabled={p.locked} data-testid="history-import-file" onChange={(e) => { p.onFile?.(e.currentTarget.files?.[0] ?? null); e.currentTarget.value = ''; }}/></label> : null}
     {u.phase === 'FILE_ERROR' ? <p className={`${styles.notice} ${styles.warn}`} role="status">{t(u.problem === 'TOO_LARGE' ? 'fileTooLarge' : 'fileUnreadable')}</p> : null}
     {u.phase === 'MAPPING' ? <form className={styles.form} data-testid="history-import-mapping" onSubmit={(e) => { e.preventDefault(); if (!problem) p.onStage?.(); }}>
       <h3>{t('mapTitle')}: {u.fileName}</h3>

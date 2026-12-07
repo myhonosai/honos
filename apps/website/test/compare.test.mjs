@@ -73,10 +73,12 @@ function bar(key) {
   return m[0];
 }
 
-test('the comparison sits after pricing and before the questions', () => {
+test('the comparison sits right before pricing (owner, 2026-12-06)', () => {
   assert.ok(section, 'compare section exists');
   const at = (id) => html.indexOf(`id="${id}"`);
-  assert.ok(at('pricing') < at('compare') && at('compare') < at('faq'));
+  assert.ok(at('grow') < at('compare') && at('compare') < at('pricing') && at('pricing') < at('faq'));
+  assert.match(html, /<\/section>\s*<section id="pricing"/);
+  assert.ok(html.slice(at('compare'), at('pricing')).split('<section').length === 2, 'nothing between compare and pricing');
 });
 
 test('shows a monthly list price bar for HON OS and each of the four competitors', () => {

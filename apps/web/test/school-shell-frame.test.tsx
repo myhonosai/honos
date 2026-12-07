@@ -226,24 +226,16 @@ describe('school shell frame', () => {
     expect(render({ path: '/staff/billing/shopify' })).not.toContain('data-shell-tabs');
   });
 
-  it('shows Tests as numbered steps in order, not tabs, with the current step marked (L3)', () => {
+  it('shows Tests as two tabs, Belt tests and Certificates, with no step row (0757)', () => {
     for (const mode of ['modern', 'big-button'] as const) {
-      const html = render({ path: '/staff/testing/candidates/grade', mode });
-      expect(html).not.toContain('data-shell-tabs');
-      const row = html.match(/data-shell-steps="">(.*?)<\/nav>/s)?.[1] ?? '';
-      expect(row).toMatch(/^<ol>/);
-      const steps = [...row.matchAll(/<a href="([^"]+)"([^>]*)><span data-step-number="">(\d)<\/span>([^<]+)<\/a>/g)].map(m => [m[1], m[3], m[4], (m[2] ?? '').includes('aria-current="step"')]);
-      expect(steps).toEqual([
-        ['/staff/testing/readiness', '1', 'Who is ready', false], ['/staff/testing/registrations', '2', 'Sign-ups', false],
-        ['/staff/testing/candidates/register', '3', 'Register', false], ['/staff/testing/candidates/grade', '4', 'Grade', true],
-        ['/staff/testing/scorecards', '5', 'Scorecards', false], ['/staff/testing/certificates', '6', 'Certificates', false],
-      ]);
-      expect(html).toContain('aria-label="Test steps"');
+      const html = render({ path: '/staff/testing', mode });
+      expect(html).not.toContain('data-shell-steps');
+      expect(html).toContain('href="/staff/testing/certificates"');
+      expect(html).toContain('Belt tests');
+      expect(render({ path: '/staff/testing/candidates/grade', mode })).not.toContain('data-shell-steps');
     }
-    // Other pages keep a plain tab row and no step row.
-    expect(render({ path: '/staff/billing/invoices' })).not.toContain('data-shell-steps');
-    expect(shellText('ko', 'stepsNav')).not.toBe(shellText('en', 'stepsNav'));
-    expect(shellText('es', 'routeTestRegister')).not.toBe(shellText('en', 'routeTestRegister'));
+    expect(shellText('ko', 'routeBeltTests')).not.toBe(shellText('en', 'routeBeltTests'));
+    expect(shellText('es', 'routeBeltTests')).not.toBe(shellText('en', 'routeBeltTests'));
   });
 
   it('wraps the Settings tab row onto more lines instead of scrolling sideways (L4)', () => {

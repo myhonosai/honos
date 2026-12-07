@@ -252,7 +252,7 @@ test('0322 API: eight routes under human-UI guards; no processor, adapter or fee
   const controller = fs.readFileSync(path.join(__dirname, '../src/school-payments/school-pay-autopay.controller.ts'), 'utf8');
   for (const route of [/@Get\('payers\/:billingAccountId\/autopay'\)/, /@Get\('sibling-discount'\)/, /@Post\('sibling-discount'\)/, /@Post\('payers\/:billingAccountId\/autopay'\)/,
     /@Post\('autopay\/:planId\/method'\)/, /@Post\('autopay\/:planId\/state'\)/, /@Post\('autopay\/:planId\/cancel'\)/, /@Post\('autopay\/:planId\/cycles'\)/]) assert.match(controller, route);
-  assert.equal((controller.match(/@UseGuards\(SchoolPay[A-Za-z]+HumanUiGuard\)/g) ?? []).length, 8);
+  assert.equal((controller.match(/@UseGuards\(SchoolPay[A-Za-z]+HumanUiGuard\)/g) ?? []).length, 13, 'eight 0322 routes, three 0759 routes and two 0761 routes');
   const guards = fs.readFileSync(path.join(__dirname, '../src/school-payments/school-payment-human-ui.guard.ts'), 'utf8');
   for (const command of ['school_pay.autopay.read', 'school_pay.discount.read', 'school_pay.discount.set', 'school_pay.autopay.enroll', 'school_pay.autopay.method',
     'school_pay.autopay.state', 'school_pay.autopay.cancel', 'school_pay.autopay.cycle']) assert.match(guards, new RegExp(`'${command.replaceAll('.', '\\.')}'`));
@@ -312,4 +312,162 @@ test('0337 API: three routes under human-UI guards; references never reach the b
   assert.doesNotMatch(service + controller, /from '\.\.\/payments\/|PAYMENT_PROVIDER_ADAPTER|STRIPE_TEST_SECRET_KEY|application_fee|app_fee_money/i);
   const module = fs.readFileSync(path.join(__dirname, '../src/app.module.ts'), 'utf8');
   assert.match(module, /SchoolPayChargeController,/); assert.match(module, /SchoolPayChargeService,/);
+});
+
+// B-TUI-2 piece 5c-1 (0759): the retry policy and the failed-payments list. Nothing here charges anyone; no HON fee.
+test('0759 retry policy input and verifiers are closed', () => {
+  assert.deepEqual(contracts.validateSetSchoolPayRetryPolicyInput({ basedOnVersion: 0, retryCount: 2, gapDays: [3, 4] }), { basedOnVersion: 0, retryCount: 2, gapDays: [3, 4] });
+  assert.deepEqual(contracts.validateSetSchoolPayRetryPolicyInput({ basedOnVersion: 3, retryCount: 0, gapDays: [] }).gapDays, []);
+  for (const bad of [{ basedOnVersion: 0, retryCount: 3, gapDays: [1, 1, 1] }, { basedOnVersion: 0, retryCount: 2, gapDays: [3] }, { basedOnVersion: 0, retryCount: 1, gapDays: [15] },
+    { basedOnVersion: 0, retryCount: 1, gapDays: [0] }, { basedOnVersion: -1, retryCount: 0, gapDays: [] }, { basedOnVersion: 0, retryCount: 1, gapDays: ['3'] },
+    { basedOnVersion: 0, retryCount: 0 }, { basedOnVersion: 0, retryCount: 0, gapDays: [], extra: 1 }, null, []]) {
+    assert.throws(() => contracts.validateSetSchoolPayRetryPolicyInput(bad), undefined, JSON.stringify(bad));
+  }
+  const fallback = { version: 0, retryCount: 2, gapDays: [3, 4], isDefault: true, createdAt: null };
+  assert.deepEqual(contracts.verifySchoolPayRetryPolicy(fallback), fallback);
+  for (const bad of [{ ...fallback, gapDays: [3, 5] }, { ...fallback, version: 1 }, { ...fallback, createdAt: '2026-11-13T07:00:00.000Z' }, { ...fallback, retryCount: 1 }]) {
+    assert.throws(() => contracts.verifySchoolPayRetryPolicy(bad), undefined, JSON.stringify(bad));
+  }
+  const set = { version: 2, retryCount: 1, gapDays: [5], isDefault: false, createdAt: '2026-11-13T07:00:00.000Z' };
+  const history = [{ version: 2, retryCount: 1, gapDays: [5], createdAt: set.createdAt }, { version: 1, retryCount: 0, gapDays: [], createdAt: '2026-11-12T07:00:00.000Z' }];
+  assert.equal(contracts.verifySchoolPayRetryPolicyRead({ canManage: true, policy: set, history }).history.length, 2);
+  assert.throws(() => contracts.verifySchoolPayRetryPolicyRead({ canManage: true, policy: set, history: [] }), undefined, 'a set policy has history');
+  assert.throws(() => contracts.verifySchoolPayRetryPolicyRead({ canManage: true, policy: fallback, history }), undefined, 'the default has none');
+  assert.throws(() => contracts.verifySchoolPayRetryPolicyRead({ canManage: true, policy: set, history: [...history].reverse() }), undefined, 'newest first');
+  assert.throws(() => contracts.verifySchoolPayRetryPolicyReceipt({ policy: fallback }), undefined, 'a receipt is never the default');
+});
+
+test('0759 failed-payments verifier: payer action, retries used and no provider reference', () => {
+  const policy = { version: 0, retryCount: 2, gapDays: [3, 4], isDefault: true, createdAt: null };
+  const item = (patch = {}, retry = {}) => ({ cycleId: '22222222-2222-4222-8222-222222222222', billingAccountId: PAYER, planId: '33333333-3333-4333-8333-333333333333',
+    payerName: 'Test Payer', cycleDate: '2026-11-13', totalMinor: 20000, currency: 'USD', lastAttemptId: '11111111-1111-4111-8111-111111111111', failureClass: 'DECLINED',
+    failedAt: '2026-11-13T07:00:00.000Z', retry: { failures: 1, nextRetryOn: '2026-11-16', reason: 'RETRY_SCHEDULED', ...retry }, ...patch });
+  const list = (failed, conflicts = []) => ({ canManage: false, platformFee: 'NONE', policy, failed, conflicts });
+  assert.equal(contracts.verifySchoolPayFailedPayments(list([item()])).failed[0].retry.nextRetryOn, '2026-11-16');
+  assert.equal(contracts.verifySchoolPayFailedPayments(list([item({ failureClass: 'EXPIRED_CARD' }, { nextRetryOn: null, reason: 'PAYER_ACTION_NEEDED' })])).failed.length, 1);
+  assert.equal(contracts.verifySchoolPayFailedPayments(list([item({}, { failures: 3, nextRetryOn: null, reason: 'RETRIES_USED' })])).failed.length, 1);
+  assert.equal(contracts.verifySchoolPayFailedPayments(list([item({ failureClass: 'EXPIRED_CARD' }, { nextRetryOn: null, reason: 'PROVIDER_REVIEW' })])).failed.length, 1);
+  assert.throws(() => contracts.verifySchoolPayFailedPayments(list([item({}, { reason: 'PROVIDER_REVIEW' })])), undefined, 'review has no next day');
+  const conflict = { eventType: 'payment_intent.succeeded', reason: 'LATE_SUCCESS', attemptId: '11111111-1111-4111-8111-111111111111', attemptState: 'FAILED', receivedAt: '2026-11-13T08:00:00.000Z' };
+  assert.equal(contracts.verifySchoolPayFailedPayments(list([], [conflict])).conflicts[0].reason, 'LATE_SUCCESS');
+  for (const bad of [list([item({ failureClass: 'AUTHENTICATION_REQUIRED' })]), list([item({}, { nextRetryOn: null })]), list([item({}, { reason: 'NOT_FAILED', nextRetryOn: null })]),
+    list([item({}, { failures: 2, nextRetryOn: null, reason: 'RETRIES_USED' })]), list([item({}, { failures: 3 })]), list([item(), item()]), list([item({ chargeRef: 'pi_1' })]),
+    list([item({ totalMinor: 0 })]), list([], [{ ...conflict, accountRef: 'acct_1' }]), list([], [{ ...conflict, attemptState: null }]), { ...list([]), platformFee: 'HON' }]) {
+    assert.throws(() => contracts.verifySchoolPayFailedPayments(bad), undefined, JSON.stringify(bad).slice(0, 100));
+  }
+});
+
+test('0759 API: three routes under human-UI guards; nothing charges', () => {
+  const controller = fs.readFileSync(path.join(__dirname, '../src/school-payments/school-pay-autopay.controller.ts'), 'utf8');
+  for (const route of [/@Get\('retry-policy'\)/, /@Post\('retry-policy'\)/, /@Get\('autopay\/failed'\)/]) assert.match(controller, route);
+  const guards = fs.readFileSync(path.join(__dirname, '../src/school-payments/school-payment-human-ui.guard.ts'), 'utf8');
+  for (const command of ['school_pay.retry_policy.read', 'school_pay.retry_policy.set', 'school_pay.autopay.failed.read']) assert.match(guards, new RegExp(`'${command.replaceAll('.', '\\.')}'`));
+  const service = fs.readFileSync(path.join(__dirname, '../src/school-payments/school-pay-autopay.service.ts'), 'utf8');
+  for (const fn of ['read_school_pay_retry_policy', 'set_school_pay_retry_policy', 'read_school_pay_failed_payments']) assert.match(service, new RegExp(`hon\\.${fn}\\b`));
+  assert.doesNotMatch(service, /start_school_pay_charge|SCHOOL_PAYMENT_ADAPTER|application_fee/);
+});
+
+// B-TUI-2 piece 5c-2 (0760): the unattended autopay runner, test mode only. No HON fee; off unless an interval is set.
+test('0760 runner verifiers: ordered schools, closed work items in reconcile, charge or retry, prepare order', () => {
+  const school = n => ({ organizationId: '44444444-4444-4444-8444-444444444444', schoolId: `5555555${n}-5555-4555-8555-555555555555` });
+  assert.equal(contracts.verifySchoolPayRunnerSchools({ schools: [school(1), school(2)] }, 50).length, 2);
+  assert.equal(contracts.verifySchoolPayRunnerSchools({ schools: [school(3)] }, 50, school(2).schoolId).length, 1);
+  for (const [bad, limit, after] of [[{ schools: [school(2), school(1)] }, 50], [{ schools: [school(1), school(1)] }, 50], [{ schools: [school(1)] }, 50, school(2).schoolId],
+    [{ schools: [school(1), school(2)] }, 1], [{ schools: [{ ...school(1), extra: 1 }] }, 50], [{ schools: [], more: true }, 50], [{ schools: [{ schoolId: 'x', organizationId: 'y' }] }, 50]]) {
+    assert.throws(() => contracts.verifySchoolPayRunnerSchools(bad, limit, after), undefined, JSON.stringify(bad));
+  }
+  const reconcile = { kind: 'RECONCILE', attemptId: '11111111-1111-4111-8111-111111111111' };
+  const charge = { kind: 'CHARGE', cycleId: '22222222-2222-4222-8222-222222222222', providerCode: 'STRIPE_CONNECT' };
+  const retry = { kind: 'RETRY', cycleId: '22222222-2222-4222-8222-222222222223', providerCode: 'SQUARE' };
+  const prepare = { kind: 'PREPARE', planId: '33333333-3333-4333-8333-333333333333', providerCode: 'STRIPE_CONNECT' };
+  const work = items => ({ schoolToday: '2026-11-13', items });
+  assert.equal(contracts.verifySchoolPayRunnerWork(work([reconcile, charge, retry, prepare])).items.length, 4);
+  assert.equal(contracts.verifySchoolPayRunnerWork(work([])).schoolToday, '2026-11-13');
+  for (const bad of [work([prepare, charge]), work([charge, reconcile]), work([charge, charge]), work([{ ...charge, providerCode: 'PAYPAL' }]), work([{ ...charge, kind: 'REFUND' }]),
+    work([{ ...reconcile, providerCode: 'SQUARE' }]), work([{ ...prepare, cycleId: charge.cycleId }]), work(Array(51).fill(0).map((_, i) => ({ ...reconcile, attemptId: `11111111-1111-4111-8111-${String(i).padStart(12, '0')}` }))),
+    { schoolToday: '13/11/2026', items: [] }, { schoolToday: '2026-11-13', items: [], fee: 0 }, null]) {
+    assert.throws(() => contracts.verifySchoolPayRunnerWork(bad), undefined, JSON.stringify(bad)?.slice(0, 100));
+  }
+  assert.equal(contracts.SCHOOL_PAY_RUNNER_PRINCIPAL_ID, '00000000-0000-4000-8000-000000000345');
+  assert.equal(contracts.SCHOOL_PAY_RUNNER_SOURCE, 'AUTOPAY_RUNNER');
+});
+
+test('0760 runner wiring: own context, only runner entry points, no route, no fee, no live mode', () => {
+  const runner = fs.readFileSync(path.join(__dirname, '../src/school-payments/school-pay-autopay-runner.ts'), 'utf8');
+  for (const fn of ['read_school_pay_runner_work', 'read_school_pay_runner_attempt', 'prepare_school_pay_runner_cycle', 'begin_school_pay_runner_charge', 'finish_school_pay_runner_charge']) {
+    assert.match(runner, new RegExp(`hon\\.${fn}\\(`));
+  }
+  assert.match(runner, /principalType: 'INTEGRATION'/); assert.match(runner, /SCHOOL_PAY_RUNNER_PRINCIPAL_ID/);
+  assert.doesNotMatch(runner, /@Controller|@Get|@Post|application_fee|LIVE|start_school_pay_charge|hon\.finish_school_pay_charge/);
+  const database = fs.readFileSync(path.join(__dirname, '../src/foundation/runtime-database.service.ts'), 'utf8');
+  assert.match(database, /hon\.read_school_pay_runner_schools\(\$1::jsonb\)/);
+  const module = fs.readFileSync(path.join(__dirname, '../src/app.module.ts'), 'utf8');
+  assert.match(module, /SchoolPayAutopayRunner,/); assert.match(module, /SchoolPayAutopayRunnerScheduler,/);
+});
+
+test('0760 runner scheduler is off unless a valid interval is set, and runs one pass at a time', async () => {
+  const { SchoolPayAutopayRunnerScheduler } = await import(path.join(__dirname, '../dist/school-payments/school-pay-autopay-runner.js'));
+  const saved = process.env.HON_SCHOOL_PAY_RUNNER_INTERVAL_SECONDS;
+  try {
+    for (const value of [undefined, '', '299', '86401', '600.5', 'abc']) {
+      if (value === undefined) delete process.env.HON_SCHOOL_PAY_RUNNER_INTERVAL_SECONDS; else process.env.HON_SCHOOL_PAY_RUNNER_INTERVAL_SECONDS = value;
+      const scheduler = new SchoolPayAutopayRunnerScheduler({ runOnce: async () => assert.fail('never runs') });
+      scheduler.onModuleInit(); assert.equal(scheduler.timer, undefined, String(value)); scheduler.onModuleDestroy();
+    }
+    process.env.HON_SCHOOL_PAY_RUNNER_INTERVAL_SECONDS = '300';
+    let runs = 0; let release;
+    const scheduler = new SchoolPayAutopayRunnerScheduler({ runOnce: () => { runs += 1; return new Promise(resolve => { release = resolve; }); } });
+    scheduler.onModuleInit(); assert.notEqual(scheduler.timer, undefined);
+    const first = scheduler.tick(); await scheduler.tick(); assert.equal(runs, 1, 'a second tick while running does nothing');
+    release({ schools: 0, prepared: 0, charged: 0, retried: 0, reconciled: 0, skipped: 0, refused: 0, failed: 0 }); await first;
+    scheduler.onModuleDestroy(); assert.equal(scheduler.timer, undefined);
+  } finally {
+    if (saved === undefined) delete process.env.HON_SCHOOL_PAY_RUNNER_INTERVAL_SECONDS; else process.env.HON_SCHOOL_PAY_RUNNER_INTERVAL_SECONDS = saved;
+  }
+});
+
+// B-TUI-2 piece 5d-2 (0761): one review list for charges that need a person. Resolving records a decision; nothing charges.
+test('0761 charge review verifiers: open then resolved, one open per attempt, no provider reference', () => {
+  const review = (patch = {}) => ({ reviewId: '66666666-6666-4666-8666-666666666661', attemptId: '11111111-1111-4111-8111-111111111111',
+    cycleId: '22222222-2222-4222-8222-222222222222', billingAccountId: PAYER, payerName: 'Test Payer', cycleDate: '2026-11-13', amountMinor: 20000,
+    currency: 'USD', attemptState: 'FAILED', reason: 'LATE_SUCCESS', openedAt: '2026-11-13T08:00:00.000Z', version: 1, resolution: null, note: null, resolvedAt: null, ...patch });
+  const done = (patch = {}) => review({ reviewId: '66666666-6666-4666-8666-666666666662', attemptId: '11111111-1111-4111-8111-111111111112', version: 2,
+    resolution: 'PAYMENT_KEPT', note: 'Kept at Stripe.', resolvedAt: '2026-11-13T09:00:00.000Z', ...patch });
+  const reviews = (open, resolved = []) => ({ canManage: true, platformFee: 'NONE', open, resolved });
+  assert.equal(contracts.verifySchoolPayChargeReviews(reviews([review()], [done()])).resolved[0].resolution, 'PAYMENT_KEPT');
+  assert.equal(contracts.verifySchoolPayChargeReview(review({ reason: 'INVOICE_CHANGED_AFTER_PAYMENT', attemptState: 'SUCCEEDED' })).reason, 'INVOICE_CHANGED_AFTER_PAYMENT');
+  for (const bad of [reviews([review(), review({ reviewId: '66666666-6666-4666-8666-666666666663' })]), reviews([done()]), reviews([], [review()]),
+    reviews([review({ note: 'x' })]), reviews([review({ resolution: 'PAYMENT_KEPT' })]), reviews([], [done({ resolvedAt: null })]), reviews([], [done({ resolvedAt: '2026-11-13T07:00:00.000Z' })]),
+    reviews([review({ reason: 'INVOICE_CHANGED_AFTER_PAYMENT' })]), reviews([review({ chargeRef: 'pi_1' })]), reviews([review({ reason: 'REFUNDED' })]),
+    reviews([review({ openedAt: '2026-11-13T09:00:00.000Z' }), review({ reviewId: '66666666-6666-4666-8666-666666666663', attemptId: '11111111-1111-4111-8111-111111111113' })]),
+    reviews([], [done({ note: ' padded' })]), { ...reviews([]), platformFee: 'HON' }, { ...reviews([]), canManage: 'yes' }]) {
+    assert.throws(() => contracts.verifySchoolPayChargeReviews(bad), undefined, JSON.stringify(bad).slice(0, 120));
+  }
+  const expect = { reviewId: '66666666-6666-4666-8666-666666666662', resolution: 'PAYMENT_KEPT' };
+  assert.equal(contracts.verifySchoolPayChargeReviewReceipt({ review: done() }, expect).review.version, 2);
+  assert.throws(() => contracts.verifySchoolPayChargeReviewReceipt({ review: done({ resolution: 'PAYMENT_RETURNED' }) }, expect), undefined, 'the decision sent');
+  assert.throws(() => contracts.verifySchoolPayChargeReviewReceipt({ review: review() }, { ...expect, reviewId: review().reviewId }), undefined, 'a receipt is resolved');
+  assert.deepEqual(contracts.validateResolveSchoolPayChargeReviewInput({ expectedVersion: 1, resolution: 'PAYMENT_RETURNED', note: 'Refunded in Stripe.' }),
+    { expectedVersion: 1, resolution: 'PAYMENT_RETURNED', note: 'Refunded in Stripe.' });
+  for (const bad of [{ expectedVersion: 2, resolution: 'PAYMENT_KEPT' }, { expectedVersion: 1, resolution: 'REFUND' }, { expectedVersion: 1, resolution: 'PAYMENT_KEPT', note: '' },
+    { expectedVersion: 1, resolution: 'PAYMENT_KEPT', note: 'x'.repeat(501) }, { expectedVersion: 1, resolution: 'PAYMENT_KEPT', amountMinor: 1 }, { resolution: 'PAYMENT_KEPT' }]) {
+    assert.throws(() => contracts.validateResolveSchoolPayChargeReviewInput(bad), undefined, JSON.stringify(bad));
+  }
+  const policy = { version: 0, retryCount: 2, gapDays: [3, 4], isDefault: true, createdAt: null };
+  const failed = { cycleId: '22222222-2222-4222-8222-222222222222', billingAccountId: PAYER, planId: '33333333-3333-4333-8333-333333333333', payerName: 'Test Payer',
+    cycleDate: '2026-11-13', totalMinor: 20000, currency: 'USD', lastAttemptId: '11111111-1111-4111-8111-111111111111', failureClass: 'EXPIRED_CARD',
+    failedAt: '2026-11-13T07:00:00.000Z', retry: { failures: 1, nextRetryOn: null, reason: 'PAID_AT_PROVIDER' } };
+  assert.equal(contracts.verifySchoolPayFailedPayments({ canManage: true, platformFee: 'NONE', policy, failed: [failed], conflicts: [] }).failed[0].retry.reason, 'PAID_AT_PROVIDER');
+  assert.throws(() => contracts.verifySchoolPayFailedPayments({ canManage: true, platformFee: 'NONE', policy, failed: [{ ...failed, retry: { ...failed.retry, nextRetryOn: '2026-11-16' } }], conflicts: [] }));
+});
+
+test('0761 API: two routes under human-UI guards; resolving records a decision and charges nothing', () => {
+  const controller = fs.readFileSync(path.join(__dirname, '../src/school-payments/school-pay-autopay.controller.ts'), 'utf8');
+  for (const route of [/@Get\('charge-reviews'\)/, /@Post\('charge-reviews\/:reviewId\/resolve'\)/]) assert.match(controller, route);
+  const guards = fs.readFileSync(path.join(__dirname, '../src/school-payments/school-payment-human-ui.guard.ts'), 'utf8');
+  for (const command of ['school_pay.charge_review.read', 'school_pay.charge_review.resolve']) assert.match(guards, new RegExp(`'${command.replaceAll('.', '\\.')}'`));
+  const service = fs.readFileSync(path.join(__dirname, '../src/school-payments/school-pay-autopay.service.ts'), 'utf8');
+  for (const fn of ['read_school_pay_charge_reviews', 'resolve_school_pay_charge_review']) assert.match(service, new RegExp(`hon\\.${fn}\\b`));
+  assert.match(service, /SCHOOL_PAY_CHARGE_REVIEW_NOT_FOUND/); assert.match(service, /SCHOOL_PAY_CHARGE_REVIEW_RESOLVED/);
+  assert.doesNotMatch(service, /\/v1\/refunds|refunds\.create|start_school_pay_charge|SCHOOL_PAYMENT_ADAPTER|application_fee/);
 });

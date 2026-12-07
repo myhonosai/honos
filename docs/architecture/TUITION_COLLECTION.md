@@ -491,12 +491,14 @@ the same tables. Owner check still open: the autopay defaults listed in section 
   and inert outbox events per change and per paid invoice. Runtime entry points: `read_school_pay_autopay_charges`
   (staff list without references), `read_school_pay_charge_attempt` (manage only; the API's references, never sent on),
   `begin_school_pay_charge`, `finish_school_pay_charge`. Read route: `GET .../payers/:billingAccountId/autopay/charges`.
+  Recording an answer is one shared function, `school_pay_charge_settle`, so the staff command and the 5b webhook path
+  check and write outcomes the same way.
 - **Consent and time zone at begin (review P3s):** a charge starts only under the plan's `autopay-v1` agreement and the
   method's own mandate for its kind (`card-on-file-v1`, `ach-mandate-v1`); the school time zone is checked before
   sending so a confirmed success can always be recorded. The version check names the text, it does not prove the payer
   saw it: staff still enter consent, which stays a gate before any live use.
 - **Known follow-ups:** an off-session `requires_action` is recorded FAILED while the PaymentIntent stays open at Stripe;
-  5c cancels it before a new attempt and 5b holds a late success on a FAILED attempt for review. A same-key double
+  5c cancels it before a new attempt; 5b records a late success on a FAILED attempt as `CONFLICT LATE_SUCCESS`. A same-key double
   submit can record UNKNOWN first and drop the original's answer; reconcile recovers it.
 - **Evidence:** `packages/database/scripts/test-school-pay-charges-integrity.mjs` (195 checks over signed HTTP with the
   simulators: success, replay, re-charge refused, bank debit PROCESSING then cleared, decline then a new attempt, lost
@@ -504,6 +506,183 @@ the same tables. Owner check still open: the autopay defaults listed in section 
   NOT_SENT after the key window, Square, an unconfigured provider, paused plan, changed invoice, guards, ACL, 011);
   `apps/api/test/school-payments-sandbox.test.cjs` (Stripe request fields, outcomes, decline classes, UNKNOWN cases,
   lookup) and `apps/api/test/school-payments.test.cjs` (contracts and routes); verify-rls; 010/011; staging pin 0337.
+
+## 17. Piece 5b as built (0758): Stripe Connect webhooks settle open charges, test mode only
+
+Status: source only, not deployed, test mode only. Nothing is active until the owner creates a Connect webhook endpoint
+on the separate tuition Stripe test platform and stores its signing secret as `HON_TUITION_STRIPE_WEBHOOK_SECRET` in the
+environment (never in chat). HON takes no fee. Square webhooks wait for Square charging.
+
+- **Endpoint:** `POST /v1/school-pay-webhooks/stripe`, a raw-body transport of its own (before the JSON parser): POST
+  only, JSON, no query string, cookie, credentials or compression, 256 KiB. No HON identity and no guard: authenticity is
+  the `Stripe-Signature` HMAC over the exact bytes, 300-second window, with the tuition endpoint secret. HON's SaaS
+  webhook route, secret and tables are not used (a secret equal to the SaaS one is refused).
+- **What is accepted:** a Connect event (`account` present). A live-mode event is refused (400) and touches nothing.
+  `payment_intent.succeeded`, `.processing`, `.payment_failed`, `.canceled` and `.requires_action` carrying metadata
+  `hon_attempt_id` can settle an attempt; every other verified event is recorded as IGNORED.
+- **The event is a hint:** the attempt is looked up by its id **and** the event's connected account (TEST connections
+  only; another account never matches). If it is still open, the processor is asked again with the same lookup reconcile
+  uses, and only that answer is recorded. The event body's own status is never trusted, and a webhook never moves an
+  attempt to UNKNOWN.
+- **Recorded once:** `school_pay_provider_events` (private, append-only) keeps one row per provider event id with the
+  body's SHA-256 and what happened: `APPLIED`; `NO_CHANGE` (`ALREADY_SETTLED`, `NOT_FINAL`, `NOT_FOUND_AT_PROVIDER`);
+  `IGNORED` (`UNSUPPORTED_TYPE`, `NO_ATTEMPT`, `UNMATCHED_ATTEMPT`); `CONFLICT` (`INVOICES_CHANGED`, `AMOUNT_MISMATCH`,
+  `REF_MISMATCH`, and `LATE_SUCCESS` when a FAILED attempt is re-read as paid or paying: nothing of the settle is kept and a person reviews it; the 5c failed-payments list will show these). A
+  redelivery with the same body returns the first record; a different body under the same id is refused (409).
+- **Who acts:** the fixed code-owned INTEGRATION principal `00000000-0000-4000-8000-000000000339` (no user, no role),
+  with audit source `PROVIDER_WEBHOOK`, through the shared `school_pay_charge_settle` after locking the payer and then the
+  attempt (the staff path's order). PROVIDER payment records, history and audit rows name it.
+- **Retries:** if the processor cannot be asked (adapter not configured here, a failed or doubtful lookup) or the
+  database is busy, the answer is 503 and nothing is recorded, so Stripe delivers again.
+- **Races:** when an event settles an attempt while the staff charge request is between its processor call and its
+  record, the staff request gets a version conflict and returns the attempt as the event left it.
+- **Data and ACL:** two runtime entry points without tenant settings, `read_school_pay_provider_charge` (attempt and
+  provider references in the event's account; no DML) and `record_school_pay_provider_event`, called only after the
+  signature check (the SaaS webhook's trust model, 0158). Two private helpers. 010/011 sections; verify-rls tracks the
+  table.
+- **Evidence:** `packages/database/scripts/test-school-pay-provider-events-integrity.mjs` (137 checks over raw signed
+  HTTP with the simulator: transport and signature refusals, live and platform events, a hint the processor does not
+  confirm yet, a cleared debit applied, redelivery, a changed body, a bounce, IGNORED kinds, another account, a lost
+  answer, the staff race, changed invoices as CONFLICT, processor doubt as 503 then applied on redelivery, ACL, append-only,
+  011); `apps/api/test/school-pay-webhooks.test.cjs` (signature, secret, hints, transport, service, receipt, wiring);
+  staging pin 0758.
+- **Owner setup later (test mode):** in the tuition Stripe test platform, Developers > Webhooks > add an endpoint for
+  connected accounts at `<api origin>/v1/school-pay-webhooks/stripe` with the five PaymentIntent events above, then add
+  its signing secret to the environment settings. Not needed until the API is deployed somewhere Stripe can reach.
+
+## 18. Piece 5c-1 as built (0759): retry policy and failed payments, test mode only
+
+Status: source only, not deployed, test mode only. Nothing here charges anyone and HON takes no fee. Acting on a scheduled
+retry is the unattended runner, a later piece that needs its own migration number and the owner's approval.
+
+- **Retry policy:** `GET` and `POST /v1/organizations/:org/schools/:school/payments/retry-policy` (human-UI commands
+  `school_pay.retry_policy.read` / `.set`; database permission `school_pay.autopay.manage` to set, or `school_pay.read`
+  to read). Each school keeps append-only versions in `school_pay_retry_policies`: 0, 1 or 2 retries, each 1 to 14 days
+  after the previous failure. With no version set, the default (version 0) is two retries, 3 days after the first failure
+  and then 4 more (day 3 and day 7), then stop. A set names `basedOnVersion` (the version staff saw, 0 for the default);
+  a stale version is `VERSION_CONFLICT`, an identical policy `SCHOOL_PAY_RETRY_POLICY_UNCHANGED` (both 409). Idempotency,
+  audit `school_pay.retry_policy.set` and an inert outbox row as for the sibling discount.
+- **Which failures retry:** `DECLINED`, `INSUFFICIENT_FUNDS`, `NOT_SENT` and `OTHER`. `AUTHENTICATION_REQUIRED` and
+  `EXPIRED_CARD` need the payer and are never retried automatically.
+- **Derived, never stored twice:** a cycle's retry state comes from its attempts. If the latest attempt FAILED, the
+  reason is `PROVIDER_REVIEW` (any of its attempts has a `CONFLICT` provider event, such as `LATE_SUCCESS`: a person
+  checks it first, so it is never charged again automatically), `PAYER_ACTION_NEEDED`, `RETRIES_USED` (failures more than the policy allows), `PLAN_NOT_ACTIVE`,
+  `METHOD_UNUSABLE`, or `RETRY_SCHEDULED` with the next day: the school-local day of the last failure plus the policy's
+  gap for that failure. A policy change applies to every open failure at once, on purpose. Every FAILED attempt counts as
+  a failure, `NOT_SENT` (nothing reached the processor) and staff re-charges included, so retries only ever stop earlier.
+- **Failed payments:** `GET .../payments/autopay/failed` (`school_pay.autopay.failed.read`; manage or read). Up to 100
+  cycles whose latest attempt FAILED, newest failure first, with the payer, cycle day, total, failure class, failure time,
+  attempts made and the retry state; plus up to 50 provider events recorded as `CONFLICT` (0758, e.g. `LATE_SUCCESS`)
+  for a person to review. No provider reference or event id reaches the browser. A later success removes the cycle.
+- **Data and ACL:** three runtime entry points, two private helpers, the private forced-RLS append-only table. 010/011
+  sections; verify-rls tracks the table.
+- **Evidence:** `packages/database/scripts/test-school-pay-retry-policy-integrity.mjs` (180 checks over signed HTTP with
+  the simulator producing declines: default, refusals, versions, replay and key reuse, stale and unchanged, audit and
+  outbox, school isolation, append-only rows, the derived next retry for one and two retries, payer-action classes, no
+  retries, retries used, a paused and resumed plan, a later success, CONFLICT events without provider references and their cycles held for review, ACL,
+  011); `apps/api/test/school-payments.test.cjs` (input, verifiers, routes and guards); staging pin 0759.
+- **Still on the pre-live list (from the 5a and 5b reviews):** cancel an open PaymentIntent that needs action before a
+  new attempt; a resolve or acknowledge step for `CONFLICT` events (the list keeps the 50 newest); `NOT_FOUND_AT_PROVIDER` answered 503; a review flag when invoices change after a confirmed success; staff
+  consent entry is a live gate.
+
+## 19. Piece 5c-2 as built (0760): the unattended autopay runner, test mode only
+
+Status: source only, not deployed, test mode only (owner decision 2026-11-13: "Yes, test mode only"). Only `TEST`
+connections can be charged, HON takes no fee, and the in-process loop is off unless
+`HON_SCHOOL_PAY_RUNNER_INTERVAL_SECONDS` (300 to 86400) is set. Live charging needs a separate owner approval.
+
+- **Who it is:** a fixed code-owned `INTEGRATION` principal `00000000-0000-4000-8000-000000000345` with no role grants
+  and audit source `AUTOPAY_RUNNER`. The API opens a tenant transaction for one school with that principal and clears
+  the human subject, action request and delegation; `require_school_pay_runner()` refuses anything else
+  (`SCHOOL_PAY_RUNNER_FORBIDDEN`, 42501) and re-checks that the organization and school are ACTIVE and the school holds
+  an ACTIVE ESSENTIAL, CORE or COMPLETE entitlement. The same trust model as the 0758 webhook: no new database role.
+- **Which schools:** `read_school_pay_runner_schools({limit 1-100, after?})` is the only call without a tenant; it is
+  refused if any tenant setting is present or the caller is not the runner principal and source, and lists only ids, in school id order, entitled schools with an ACTIVE plan or an
+  open attempt. The API pages 50 at a time, at most 1000 schools a pass.
+- **What it does for one school** (`read_school_pay_runner_work()`, at most 50 items, on the school-local day):
+  1. `RECONCILE` attempts left `PENDING` or `UNKNOWN` for 15 minutes, or `PROCESSING` for a day: the processor's own
+     record is read with the attempt's idempotency key and the attempt is finished with the shared 0337 settle function.
+  2. `CHARGE` cycles dated today or earlier (at most 30 days back) with no attempt yet, and `RETRY` cycles whose 0759
+     retry state is `RETRY_SCHEDULED` with the next retry day reached. Payer-action failures, used-up retries, paused
+     plans, unusable methods and cycles held for `PROVIDER_REVIEW` are never charged.
+  3. `PREPARE` ACTIVE plans on a usable method whose payer has schedule lines due today: the 0322 preparation for the
+     school's today, then the new cycle is charged at once.
+- **A charge** is the 0337 path: `begin_school_pay_runner_charge` takes the payer lock, re-checks that the cycle is still
+  due (`SCHOOL_PAY_RUNNER_NOT_DUE` otherwise), runs the 0337 checks (usable method, consent versions, TEST connection,
+  no charge already, invoices unchanged) and inserts the attempt; the processor is called with the attempt's
+  idempotency key; `finish_school_pay_runner_charge` settles it. Two runners racing on one cycle charge it once.
+- **Configuration first:** work whose provider is not set up in this API is skipped before anything is written, so a
+  missing configuration never uses up a retry. Refusals (work done meanwhile, plan paused, invoices changed) are counted,
+  not logged as errors; other failures emit telemetry. A pass returns counts only.
+- **Data and ACL:** six runtime entry points and four private helpers, no new table. 010/011 sections.
+- **Evidence:** `packages/database/scripts/test-school-pay-autopay-runner-integrity.mjs` (113 checks with the in-process
+  processor simulators and time moved in the fixture: a hands-off prepare and charge and an idempotent second pass, a
+  staff-prepared cycle and a later day waiting, a decline retried on day 3 and day 7 then stopped, a retry that
+  succeeds, expired card, paused plan and CONFLICT never retried, a lost answer reconciled after 15 minutes, an
+  unconfigured provider skipped with nothing written, an unentitled school neither listed nor served, context, payload,
+  not-due and wrong-school refusals, a two-runner race, ACL, 011, no SaaS attempt, no fee);
+  `apps/api/test/school-payments.test.cjs` (verifiers, wiring, the off-by-default switch and one pass at a time);
+  staging pin 0760.
+- **Still on the pre-live list:** everything in section 18; confirm that Stripe and Square both keep an idempotency key
+  for at least 23 hours, because reconcile re-sends a `PENDING` or `UNKNOWN` attempt the processor cannot find under its
+  key on each pass until it is marked `NOT_SENT`; an HQ-visible run summary naming the schools that failed; and a
+  per-school runner switch if schools want one.
+
+## 20. Piece 5d as built (5d-1 no migration, 5d-2 0761): pre-live safety fixes, test mode only
+
+Status: source only, not deployed, test mode only. HON takes no fee. Nothing here charges, refunds or pays anyone; the
+review step records what a person decided. Migration 0761 was assigned by the coordinator on 2026-11-14.
+
+- **5d-1, open Stripe intents (API only):** a Stripe PaymentIntent left `requires_action`, `requires_confirmation` or
+  `requires_payment_method` by an off-session charge is cancelled at Stripe (`cancellation_reason=abandoned`, idempotency
+  key `hon-school-pay-cancel-<attempt>`, on the school's account) before the attempt is recorded `FAILED`. If the cancel
+  is not confirmed the attempt stays `UNKNOWN`, so it is reconciled later and no new attempt can start meanwhile.
+  Reconcile treats an open failed intent younger than 10 minutes as `UNKNOWN` (the payer may still be finishing), and
+  cancels it after that.
+- **5d-1, webhook before the intent is visible:** a Stripe event for an attempt that is still open, when the processor
+  does not show the intent yet, is answered 503 so Stripe delivers it again; it is no longer recorded as
+  `NOT_FOUND_AT_PROVIDER`.
+- **5d-2, one review list (`hon.school_pay_charge_reviews`):** a review opens for an attempt when a provider event is
+  recorded as `CONFLICT` (`LATE_SUCCESS`, `AMOUNT_MISMATCH`, `REF_MISMATCH`, `INVOICES_CHANGED`) or when an invoice a
+  successful charge paid leaves `PAID` or changes its total while its `PROVIDER` record stands
+  (`INVOICE_CHANGED_AFTER_PAYMENT`). Today the 0240 and 0337 guards already refuse that invoice change, so this reason is a
+  backstop for a later refund or void path. At most one open review per attempt; `CONFLICT` events recorded before 0761
+  are reviewed from the start. Triggers open reviews whoever writes.
+- **Resolve** (`POST .../payments/charge-reviews/:reviewId/resolve`, `school_pay.autopay.manage`, `Idempotency-Key`,
+  `{ expectedVersion: 1, resolution, note? }`): `PAYMENT_KEPT` (the processor keeps the money) or `PAYMENT_RETURNED` (it
+  was refunded at the processor by a person). `PAYMENT_KEPT` on a closed `FAILED` attempt (a late success) records the
+  kept money the way the 0337 settle does: one `PROVIDER` record per cycle invoice under the attempt's processor
+  reference, invoices `PAID`, audit `school_pay.charge_review.invoice_paid` and outbox `billing.invoice.payment_recorded`,
+  so HON never shows it owed and no manual record or checkout can collect it again. On a `SUCCEEDED` attempt nothing new
+  is recorded. Otherwise (the charge is still open, no processor reference, or the invoices are no longer `ISSUED` and
+  unpaid at the attempt's total) it is refused with `SCHOOL_PAY_CHARGE_REVIEW_INVOICES_CHANGED` (409). The payer lock is
+  taken before the review row. Once only; audit `school_pay.charge_review.resolve` and inert outbox
+  `school_pay.charge_review.resolved`. The list (`GET .../payments/charge-reviews`, manage or `school_pay.read`) shows up
+  to 100 open reviews oldest first and the 50 latest resolved, with payer, cycle, amount and attempt state, no provider
+  reference.
+- **Effect on retries and charges:** the 0759 retry state reads reviews. An open review gives `PROVIDER_REVIEW`; a
+  `PAYMENT_KEPT` review gives the new reason `PAID_AT_PROVIDER` (never retried); `PAYMENT_RETURNED` lets the policy carry
+  on. A new trigger on charge attempts refuses any new attempt for a cycle with an open or `PAYMENT_KEPT` review
+  (`SCHOOL_PAY_CHARGE_REVIEW_OPEN`, 409), for staff and the runner alike, so money the processor may already hold is
+  never charged a second time. A new `CONFLICT` after a resolve opens a new review.
+- **Data and ACL:** one private forced-RLS table (written open, resolved once, never deleted), six private helpers and
+  triggers, two runtime entry points; `school_pay_cycle_retry` replaced (review branch only). 010/011 sections;
+  verify-rls tracks the table.
+- **Evidence:** `packages/database/scripts/test-school-pay-charge-reviews-integrity.mjs` (149 checks over signed HTTP, including the kept money recorded once and the refusals);
+  the 0758 proof now also shows the late-success review, the refused second charge and the charge accepted after
+  `PAYMENT_RETURNED` (153 checks, plus the 5d-1 503 redelivery case); 0322, 0337, 0759 and 0760 proofs unchanged and
+  passing; `apps/api/test/school-payments.test.cjs` and `school-payments-sandbox.test.cjs` (cancel route, verifiers,
+  routes and guards); staging pin 0761.
+- **For the review screen copy (review P3s):** choose `PAYMENT_KEPT` only after checking in the processor dashboard that
+  the payment has settled (a bank debit can still be in flight when a late answer arrives). An `AMOUNT_MISMATCH` or
+  `REF_MISMATCH` review on a charge that is still open accepts only `PAYMENT_RETURNED` until reconcile settles the charge.
+- **Known and left as is:** an open `INVOICE_CHANGED_AFTER_PAYMENT` review is not in the failed list (its last attempt
+  succeeded), but the attempt trigger still blocks any new charge for it; the 0759 failed list still shows raw `CONFLICT` events (the review list is the queue); the
+  runner keeps re-trying to reconcile an `AMOUNT_MISMATCH` or `REF_MISMATCH` attempt on each pass and is refused each
+  time, which is harmless but noisy.
+- **Still on the pre-live list:** staff consent entry is a live gate; an HQ-visible runner run summary (5d-3, needs a
+  migration number); a per-school runner switch if schools want one; Square's idempotency-key retention, decided with
+  the Square card piece.
 
 ## 21. Checkout pages as built (0402, CP1 + CP2): many named pages, modeled on the owner's current CRM
 

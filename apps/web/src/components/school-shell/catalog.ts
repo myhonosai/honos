@@ -53,7 +53,7 @@ export const SCHOOL_SHELL_NAV: readonly SchoolShellItem[] = [
     r('/staff/walk-in', 'routeWalkIn'), h('/staff/migration/classes', 'routeHistoryImport'), h('/staff/kiosk', 'routeKiosk'), h('/staff/classpass', 'routeClassPass')] },
   // Search is the search button in the top bar.
   { key: 'students', titleKey: 'navStudents', section: 'contacts', routes: [r('/staff/people', 'routePeople'), r('/staff/family-access', 'routeFamilyAccess', true),
-    r('/staff/migration/students', 'routeStudentImport'), r('/staff/migration/photos', 'routePaperImport'), h('/staff/search', 'routeStudentSearch')] },
+    r('/staff/migration/students', 'routeStudentImport'), r('/staff/migration/photos', 'routePaperImport'), r('/staff/people/moved', 'routeMovedStudents'), h('/staff/search', 'routeStudentSearch')] },
   { key: 'staff', titleKey: 'navStaff', section: 'contacts', routes: [r('/staff/team/invitations', 'routeTeam', true), r('/staff/roles', 'routeRoles'), r('/staff/team/shifts', 'routeShifts'), r('/staff/team/hours', 'routeHours'), r('/staff/team/availability', 'routeAvailability'),
     h('/staff/instructor-qualifications', 'routeQualifications'), r('/staff/sops', 'routeSops'), r('/staff/documents', 'routeDocuments')] },
   { key: 'crm', titleKey: 'navCrm', section: 'leads', routes: [r('/staff/crm', 'routeLeadsHome'), h('/staff/crm/leads', 'routeLeads'), h('/staff/crm/journey', 'routeJourney'),
@@ -82,9 +82,11 @@ export const SCHOOL_SHELL_NAV: readonly SchoolShellItem[] = [
   { key: 'ranks', titleKey: 'navRanks', section: 'ranks', routes: [r('/staff/curriculum/ranks', 'routeRankSetup'), r('/staff/curriculum/progress', 'routeProgress'), r('/staff/curriculum/library', 'routeCurriculumLibrary'),
     r('/staff/teaching-studio', 'routeTeachingStudio'), r('/staff/students/achievements', 'routeAchievements')] },
   // A belt test is one job in order (L3): who is ready, sign-ups, register, grade, scorecards, certificates.
-  { key: 'testing', titleKey: 'navTesting', section: 'ranks', steps: true, routes: [r('/staff/testing/readiness', 'routeTestReady'), r('/staff/testing/registrations', 'routeTestSignups'),
-    r('/staff/testing/candidates/register', 'routeTestRegister'), r('/staff/testing/candidates/grade', 'routeTestGrade'),
-    r('/staff/testing/scorecards', 'routeScorecards'), r('/staff/testing/certificates', 'routeCertificates')] },
+  // Belt tests (0757): one page like the owner's Manus CRM, plus Certificates. The older step pages stay, linked from "More testing tools".
+  { key: 'testing', titleKey: 'navTesting', section: 'ranks', routes: [r('/staff/testing', 'routeBeltTests'), r('/staff/testing/certificates', 'routeCertificates'),
+    h('/staff/testing/readiness', 'routeTestReady'), h('/staff/testing/registrations', 'routeTestSignups'),
+    h('/staff/testing/candidates/register', 'routeTestRegister'), h('/staff/testing/candidates/grade', 'routeTestGrade'),
+    h('/staff/testing/scorecards', 'routeScorecards')] },
   { key: 'promotions', titleKey: 'navPromotions', section: 'ranks', routes: [r('/staff/testing/promotion-decisions', 'routePromotions')] },
   { key: 'billing', titleKey: 'navBilling', section: 'business', routes: [r('/staff/billing/membership-plans', 'routePlans'), h('/staff/memberships', 'routeMembershipList'),
     // Owner (2026-11-22): memberships live on the contact card; activation happens when the agreement is signed. Old links still work.
@@ -95,7 +97,7 @@ export const SCHOOL_SHELL_NAV: readonly SchoolShellItem[] = [
   { key: 'community', titleKey: 'navCommunity', section: 'community', routes: [r('/community', 'routeCommunity'), r('/community/marketplace', 'routeMarketplace')] },
   { key: 'settings', titleKey: 'navSettings', routes: [r('/staff/settings', 'routeSettingsSummary'), r('/staff/settings/location', 'routeLocation'), r('/staff/settings/face-check-in', 'routeFaceCheckIn'), r('/staff/settings/membership-agreement', 'routeMembershipAgreement'), r('/staff/settings/branding', 'routeBranding'),
     r('/staff/settings/booking-types', 'routeBookingTypes'), r('/staff/settings/texting-number', 'routeTextingNumber'), r('/staff/settings/demo-data', 'routeDemoData'), r('/staff/billing/payment-processors', 'routePaymentProcessors'),
-    r('/staff/billing/saved-payment-methods', 'routeSavedMethods'), r('/settings/language-region', 'routeLanguage'), r('/settings/texts-from-hon', 'routeTextsFromHon'),
+    r('/staff/billing/saved-payment-methods', 'routeSavedMethods'), r('/staff/billing/autopay', 'routeAutopay'), r('/settings/language-region', 'routeLanguage'), r('/settings/texts-from-hon', 'routeTextsFromHon'),
     r('/staff/account-status', 'routeAccount'), r('/staff/owners', 'routeOwners'), r('/staff/subscription', 'routeSubscription'), r('/staff/tool-maker', 'routeToolMaker'), r('/staff/help', 'routeHelp')] },
 ];
 
@@ -105,6 +107,8 @@ export const SCHOOL_SHELL_UNLISTED_ROUTES: readonly string[] = [
   '/staff/schedule/sessions/create',
   // Belt certificates (0741): printing is opened from Tests > Certificates and from a certificate design in Creative Studio.
   '/staff/testing/certificates/print',
+  // Belt tests (0757): the older certificate record form, linked from the Certificates page.
+  '/staff/testing/certificates/records',
   // Part of Classes > Calendar (2026-11-16): the booking page is opened from other pages with a class chosen; the other
   // three redirect to the matching Calendar tab for old links and bookmarks.
   '/staff/schedule/bookings',

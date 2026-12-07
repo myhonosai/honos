@@ -256,6 +256,10 @@ import { SchoolPayAutopayController } from './school-payments/school-pay-autopay
 import { SchoolPayAutopayService } from './school-payments/school-pay-autopay.service.js';
 import { SchoolPayChargeController } from './school-payments/school-pay-charge.controller.js';
 import { SchoolPayChargeService } from './school-payments/school-pay-charge.service.js';
+import { SchoolPayWebhookController } from './school-payments/school-pay-webhook.controller.js';
+import { SchoolPayWebhookService } from './school-payments/school-pay-webhook.service.js';
+import { SchoolPayAutopayRunner, SchoolPayAutopayRunnerScheduler } from './school-payments/school-pay-autopay-runner.js';
+import { SCHOOL_PAY_STRIPE_WEBHOOK_SECRET, schoolPayStripeWebhookSecretFromEnvironment } from './school-payments/school-pay-webhook.js';
 import { SchoolPayOnceService } from './school-payments/school-pay-once.service.js';
 import { SchoolCheckoutController } from './school-checkout/school-checkout.controller.js';
 import { PublicSchoolCheckoutController, PublicSchoolCheckoutService } from './school-checkout/public-school-checkout.js';
@@ -424,8 +428,10 @@ import { ProgramController } from './programs/program.controller.js';
 import { ProgramService } from './programs/program.service.js';
 import { ProgramManagementController } from './programs/program-management.controller.js';
 import { ProgramManagementService } from './programs/program-management.service.js';
-import { OrganizationAgreementTakeUpdateHumanUiGuard, OrganizationCrmController, OrganizationCrmCommandHumanUiGuard, OrganizationCrmStaffHumanUiGuard, SchoolSopAcknowledgeHumanUiGuard, SchoolSopCommandHumanUiGuard, SchoolSopReadHumanUiGuard, SchoolSopsController, OrganizationCrmReadHumanUiGuard, OrganizationPlanTakeUpdateHumanUiGuard, OrganizationProgramTakeUpdateHumanUiGuard, OrganizationRankChartTakeUpdateHumanUiGuard, OrganizationTemplateTakeUpdateHumanUiGuard, SchoolOrganizationAgreementController, SchoolOrganizationMarketingController, SchoolOrganizationRankChartsController, SchoolOrganizationMembershipPlansController, SchoolOrganizationProgramsController } from './organization-crm/organization-crm.controller.js';
+import { OrganizationAgreementTakeUpdateHumanUiGuard, OrganizationCrmController, OrganizationCrmCommandHumanUiGuard, OrganizationCrmStaffHumanUiGuard, SchoolSopAcknowledgeHumanUiGuard, SchoolSopCommandHumanUiGuard, SchoolSopReadHumanUiGuard, SchoolSopsController, OrganizationCrmReadHumanUiGuard, OrganizationPlanTakeUpdateHumanUiGuard, OrganizationProgramTakeUpdateHumanUiGuard, OrganizationRankChartTakeUpdateHumanUiGuard, OrganizationTemplateTakeUpdateHumanUiGuard, OrganizationDesignTakeUpdateHumanUiGuard, OrganizationAiTakeUpdateHumanUiGuard, SchoolOrganizationAgreementController, SchoolOrganizationMarketingController, SchoolOrganizationAiController, SchoolStudentTransfersController, OrganizationCrmTransferHumanUiGuard, OrganizationCrmStudentSearchHumanUiGuard, SchoolStudentTransfersReadHumanUiGuard, SchoolOrganizationRankChartsController, SchoolOrganizationMembershipPlansController, SchoolOrganizationProgramsController } from './organization-crm/organization-crm.controller.js';
 import { OrganizationCrmService } from './organization-crm/organization-crm.service.js';
+import { BeltTestCommandHumanUiGuard, BeltTestReadHumanUiGuard, BeltTestsController } from './belt-tests/belt-tests.controller.js';
+import { BeltTestsService } from './belt-tests/belt-tests.service.js';
 import { ProgramArchiveGuard, ProgramReorderGuard, ProgramRestoreGuard, ProgramUpdateGuard } from './programs/program-human-ui.guard.js';
 import { ClassSessionController } from './schedule/class-session.controller.js';
 import { ClassSessionHumanUiGuard } from './schedule/class-session-human-ui.guard.js';
@@ -510,6 +516,7 @@ import { TwilioTextProvider, TwilioWebhookVerifier } from './communication/deliv
 import { TWILIO_SUBACCOUNT_DIRECTORY, TwilioRestProvisioningClient, twilioSubaccountVaultFromEnvironment, WorkerTwilioSubaccountDirectory, type TwilioSubaccountDirectory } from './communication/delivery/twilio-subaccounts.js';
 import { SchoolMissedCallHqController, SchoolMissedCallsController, SchoolTextSenderHqController, ZernioLeadFormHqController } from './communication/delivery/school-text-sender.controller.js';
 import { MissedCallTextBackDispatcher } from './communication/delivery/missed-call-text-back.js';
+import { SchoolBriefingDispatcher } from './communication/delivery/school-briefing-dispatcher.js';
 import { SchoolNumberController, SchoolNumberOrderHqController } from './communication/delivery/school-number.controller.js';
 import {
   SchoolNumberCancelHumanUiGuard, SchoolNumberOrderHumanUiGuard, SchoolNumberReadHumanUiGuard, SchoolNumberTransferCancelHumanUiGuard,
@@ -719,9 +726,12 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolOrganizationAgreementController,
     SchoolOrganizationRankChartsController,
     SchoolOrganizationMarketingController,
+    SchoolOrganizationAiController,
+    SchoolStudentTransfersController,
     ProgramManagementController,
     OrganizationCrmController,
     SchoolSopsController,
+    BeltTestsController,
     ClassSessionController,
     ClassSessionsReadController,
     ClassSessionPagesController,
@@ -808,6 +818,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolPayMethodController,
     SchoolPayAutopayController,
     SchoolPayChargeController,
+    SchoolPayWebhookController,
     SchoolCheckoutController,
     PublicSchoolCheckoutController,
     ShopifyController,
@@ -1037,8 +1048,16 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     OrganizationAgreementTakeUpdateHumanUiGuard,
     OrganizationRankChartTakeUpdateHumanUiGuard,
     OrganizationTemplateTakeUpdateHumanUiGuard,
+    OrganizationDesignTakeUpdateHumanUiGuard,
+    OrganizationAiTakeUpdateHumanUiGuard,
+    OrganizationCrmTransferHumanUiGuard,
+    OrganizationCrmStudentSearchHumanUiGuard,
+    SchoolStudentTransfersReadHumanUiGuard,
     OrganizationCrmStaffHumanUiGuard,
     SchoolSopReadHumanUiGuard,
+    BeltTestReadHumanUiGuard,
+    BeltTestCommandHumanUiGuard,
+    BeltTestsService,
     SchoolSopCommandHumanUiGuard,
     SchoolSopAcknowledgeHumanUiGuard,
     ProgramUpdateGuard,
@@ -1116,6 +1135,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolA2pScheduler,
     CommunicationDispatcher,
     MissedCallTextBackDispatcher,
+    SchoolBriefingDispatcher,
     CommunicationDispatchScheduler,
     HqMessageWorkerDatabase,
     { provide: HQ_MESSAGE_WORKER_STORE, useExisting: HqMessageWorkerDatabase },
@@ -1172,7 +1192,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     { provide: MAYA_CHECK_IN_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, MAYA_CHECK_IN_TEXT_PROFILE) },
     { provide: RANK_CHART_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, RANK_CHART_TEXT_PROFILE) },
     CanvaService, CanvaReadGuard, CanvaStartGuard, CanvaFinishGuard, CanvaDisconnectGuard, CanvaSendGuard, CanvaExportGuard,
-    { provide: CANVA_APP, useFactory: () => canvaAppFromEnvironment(process.env) },
+    { provide: CANVA_APP, useFactory: () => canvaAppFromEnvironment(process.env, undefined, line => console.log(`[canva] ${line}`)) },
     { provide: DESIGN_DRAFT_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, DESIGN_DRAFT_TEXT_PROFILE) },
     { provide: EMAIL_DRAFT_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, EMAIL_DRAFT_TEXT_PROFILE) },
     { provide: REVIEW_REPLY_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, REVIEW_REPLY_TEXT_PROFILE) },
@@ -1240,6 +1260,10 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolPayMethodService,
     SchoolPayAutopayService,
     SchoolPayChargeService,
+    SchoolPayWebhookService,
+    SchoolPayAutopayRunner,
+    SchoolPayAutopayRunnerScheduler,
+    { provide: SCHOOL_PAY_STRIPE_WEBHOOK_SECRET, useFactory: () => schoolPayStripeWebhookSecretFromEnvironment() },
     SchoolPayOnceService,
     { provide: SCHOOL_PAYMENT_ADAPTERS, useFactory: () => schoolPaymentAdaptersFromEnvironment() },
     { provide: SCHOOL_PAYMENT_VAULT, useFactory: () => schoolPaymentVaultForProcess() },

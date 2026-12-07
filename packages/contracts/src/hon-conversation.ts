@@ -441,6 +441,29 @@ export function validateSchoolBriefingReceipt(value: unknown): SchoolBriefingRec
   if (typeof r.replayed !== 'boolean') drift();
   return { record: validateSchoolBriefing(r.record), replayed: r.replayed as boolean };
 }
+/** 0756 weekly briefing sender: the last four weeks at this school (counts only) and the reader's own latest result. */
+export const SCHOOL_BRIEFING_ISSUE_STATUSES = ['QUEUED', 'SENT', 'FAILED', 'UNKNOWN', 'SKIPPED'] as const;
+export type SchoolBriefingIssueStatus = (typeof SCHOOL_BRIEFING_ISSUE_STATUSES)[number];
+export interface SchoolBriefingWeek { weekDate: string; sent: number; waiting: number; notSent: number; skipped: number }
+export interface SchoolBriefingHistory { weeks: SchoolBriefingWeek[]; mine: SchoolBriefingIssueStatus | null; daily: boolean }
+/** 0756 "Email me daily": yesterday's numbers every morning, for oneself (on needs the Command Center permission). */
+export function validateMyDailySchoolBriefingInput(value: unknown): { daily: boolean } {
+  const r = record(value, invalid); exactKeys(r, ['daily'], invalid);
+  if (typeof r.daily !== 'boolean') invalid();
+  return { daily: r.daily as boolean };
+}
+const isCount = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 100000;
+export function validateSchoolBriefingHistory(value: unknown): SchoolBriefingHistory {
+  const r = record(value, drift); exactKeys(r, ['daily', 'mine', 'weeks'], drift);
+  if (!Array.isArray(r.weeks) || r.weeks.length > 5 || typeof r.daily !== 'boolean') drift();
+  if (r.mine !== null && !(SCHOOL_BRIEFING_ISSUE_STATUSES as readonly unknown[]).includes(r.mine)) drift();
+  const weeks = (r.weeks as unknown[]).map((item) => {
+    const w = record(item, drift); exactKeys(w, ['notSent', 'sent', 'skipped', 'waiting', 'weekDate'], drift);
+    if (typeof w.weekDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(w.weekDate) || !isCount(w.sent) || !isCount(w.waiting) || !isCount(w.notSent) || !isCount(w.skipped)) drift();
+    return { weekDate: w.weekDate as string, sent: w.sent as number, waiting: w.waiting as number, notSent: w.notSent as number, skipped: w.skipped as number };
+  });
+  return { weeks, mine: r.mine as SchoolBriefingIssueStatus | null, daily: r.daily as boolean };
+}
 export function validateSchoolBriefingPreview(value: unknown): SchoolBriefingPreview {
   const r = record(value, drift); exactKeys(r, ['subject', 'text'], drift);
   if (typeof r.subject !== 'string' || r.subject.length < 1 || r.subject.length > 200 || typeof r.text !== 'string' || r.text.length < 1 || r.text.length > 4000) drift();

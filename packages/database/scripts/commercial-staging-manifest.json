@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "6c8f0bdcffdba5f06ddd9908ff449bea5e327ab4697ea8d8f71554a95c9c33e6",
+  "chainSha256": "2287959dca95f8b86251d6cd283dcbc97f1ea594993fe89af83d628c5fb6c2f4",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1273,6 +1273,42 @@
     {
       "file": "0752_organization_crm_marketing.sql",
       "sha256": "bbcba98060e8a7d04bba82b70122b63f4f7a7f081d5b4454a2f2b17474eef73b"
+    },
+    {
+      "file": "0753_organization_crm_social.sql",
+      "sha256": "6cc293269a9ca7fce339443ae0e6469a53b374c633bd9e02b1beb2771524fdd4"
+    },
+    {
+      "file": "0754_organization_crm_ai_forms.sql",
+      "sha256": "9b99231c308ae012e25c36e4b736a5f594bdc798efc7254238e8a47de16be25e"
+    },
+    {
+      "file": "0755_organization_crm_student_transfers.sql",
+      "sha256": "8b85bc3276d8615e5235ab8456ca5ca71eba3632e35466f5dfdbe7adfc08e5f0"
+    },
+    {
+      "file": "0756_school_weekly_briefing_sender.sql",
+      "sha256": "f9b1eccc319f9ad5d0248fb1b6e60119e394cb40bd0a7443af7a13242401f287"
+    },
+    {
+      "file": "0757_belt_test_workspace.sql",
+      "sha256": "4f839d06b54ee9d035f93a741ab8305ab3d0c075e4bed5dac91738a057c85a51"
+    },
+    {
+      "file": "0758_school_pay_provider_events.sql",
+      "sha256": "f336b8368d79019e2981bf344f879378016fecfde2fb4cbd4551badb2b0a908a"
+    },
+    {
+      "file": "0759_school_pay_retry_policy_and_failed_payments.sql",
+      "sha256": "58b77a6bd2e51be3af7ae1ed991cf26db6407338a644864485b6430b68304a31"
+    },
+    {
+      "file": "0760_school_pay_autopay_runner.sql",
+      "sha256": "2237639b066cd715bb3b285ce0ef889fcd268dc33a83ebdbaa731045d2f9fb15"
+    },
+    {
+      "file": "0761_school_pay_charge_reviews.sql",
+      "sha256": "9b14013d4d4a3b539052612bd558dfb8de012b6d19682f6e169669ff9b683ad3"
     },
     {
       "file": "0762_school_blast_exclude_tags.sql",

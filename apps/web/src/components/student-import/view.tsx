@@ -1,3 +1,4 @@
+import { IMPORT_FILE_ACCEPT } from '../spreadsheet-file';
 import React from 'react';
 import { STUDENT_IMPORT_FIELDS, type StudentImportDetail, type StudentImportList, type StudentImportMappingTarget, type StudentImportRow } from '@hon/contracts';
 import { importText, type ImportKey } from './copy';
@@ -73,7 +74,7 @@ function Upload({ p, t }: { p: StudentImportViewProps; t: T }) {
     <p className={styles.meta}>{t('uploadHelp')}</p>
     <p className={styles.meta}><a href="/staff/migration/photos" data-testid="student-import-from-photos">{t('fromPhotos')}</a></p>
     {u.phase !== 'MAPPING' ? <label className={styles.field}>{t('chooseFile')}
-      <input type="file" accept=".csv,text/csv" disabled={p.locked} data-testid="student-import-file" onChange={(e) => { p.onFile?.(e.currentTarget.files?.[0] ?? null); e.currentTarget.value = ''; }}/></label> : null}
+      <input type="file" accept={IMPORT_FILE_ACCEPT} disabled={p.locked} data-testid="student-import-file" onChange={(e) => { p.onFile?.(e.currentTarget.files?.[0] ?? null); e.currentTarget.value = ''; }}/></label> : null}
     {u.phase === 'FILE_ERROR' ? <p className={`${styles.notice} ${styles.warn}`} role="status">{t(u.problem === 'TOO_LARGE' ? 'fileTooLarge' : 'fileUnreadable')}</p> : null}
     {u.phase === 'MAPPING' ? <form className={styles.form} data-testid="student-import-mapping" onSubmit={(e) => { e.preventDefault(); if (!problem) p.onStage?.(); }}>
       <h3>{t('mapTitle')}: {u.fileName}</h3>

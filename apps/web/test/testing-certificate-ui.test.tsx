@@ -46,7 +46,8 @@ describe('human testing certificate UI', () => {
   });
 
   it('keeps the route authenticated, dynamic, noindex, manifest-registered, and source-free of provider/action imports', () => {
-    const route = readFileSync('src/app/staff/testing/certificates/page.tsx', 'utf8');
+    // 0757: the record form moved under Certificates > Certificate records; Certificates is now the merge page.
+    const route = readFileSync('src/app/staff/testing/certificates/records/page.tsx', 'utf8');
     for (const token of ['verifySession', "redirect('/auth/login')", 'force-dynamic', 'index: false']) expect(route).toContain(token);
     const source = [
       readFileSync('src/components/testing-certificate-workbench.tsx', 'utf8'),
@@ -54,6 +55,6 @@ describe('human testing certificate UI', () => {
     ].join('\n');
     expect(source).not.toMatch(/from ['"](?:.*provider|.*action|.*ai)|invokeLLM|executeAction|sendMessage|checkout|payment|fetch\(['"]https?:\/\//i);
     const manifest = JSON.parse(readFileSync('public/manus-routes.json', 'utf8'));
-    expect(manifest.routes.filter((route: { path: string }) => route.path === '/staff/testing/certificates')).toHaveLength(1);
+    expect(manifest.routes.filter((route: { path: string }) => route.path === '/staff/testing/certificates/records')).toHaveLength(1);
   });
 });
