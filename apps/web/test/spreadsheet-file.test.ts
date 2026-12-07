@@ -98,6 +98,17 @@ describe('Excel (.xlsx) import files', () => {
     await expect(xlsxToCsv(await zip(workbook(huge)))).rejects.toBeInstanceOf(ImportFileError);
   });
 
+  it('stays linear on tags that never close and refuses them', async () => {
+    const open = '<c r="A1">'.repeat(100000);
+    const started = Date.now();
+    await expect(xlsxToCsv(await zip(workbook(`<row r="1">${open}</row>`)))).rejects.toBeInstanceOf(ImportFileError);
+    await expect(xlsxToCsv(await zip(workbook('<row r="1"><c r="A1"'.repeat(50000))))).rejects.toBeInstanceOf(ImportFileError);
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+  it('does not mistake longer tag names for the one it reads', async () => {
+    const csv = await xlsxToCsv(await zip(workbook('<row r="1"><c r="A1" t="inlineStr"><is><t>x</t></is></c><col/><c r="B1"><v>2</v></c></row><rowBreaks/>')));
+    expect(csv).toBe('x,2\r\n');
+  });
   it('offers .xlsx in the file picker', () => {
     expect(IMPORT_FILE_ACCEPT).toContain('.xlsx');
     expect(IMPORT_FILE_ACCEPT).toContain('.csv');
