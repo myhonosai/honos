@@ -25,6 +25,10 @@ Spec: marketing plan gap list item 2 (trial emails).
   trial classes, new leads, check-ins, messages sent, questions). No student, family or lead names. Language: the founding
   owner's preference, then the school default, then English. Delivery uses the existing HQ claim, so unsubscribe and
   suppression apply.
+- **Footer (owner, 2026-12-07).** The SendGrid sender ends every HQ ONBOARDING email (trial emails included) with
+  "You get this because your school is trying or using HON OS." and "HON OS, <address>", where the address is
+  HON_MAILING_ADDRESS when valid, otherwise 546 W. Las Tunas Dr. San Gabriel CA 91776. SendGrid adds its unsubscribe
+  link. The previews screen shows the footer. DAY13 already states the 30-day full refund on the first plan payment.
 - **Screen.** HQ > Texts and email > Trial emails (`/hq/communications/trial-emails`): the switch with a confirm step,
   all 15 previews with sample numbers, and the last 100 steps with plain skip reasons. HQ inbox shows "Trial email" on
   these messages.

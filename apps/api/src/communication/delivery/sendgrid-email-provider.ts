@@ -21,6 +21,10 @@ const MAILING_ADDRESS = /^(?=\S)[^\u0000-\u001f\u007f<>]{10,200}(?<=\S)$/;
 export const HQ_BLAST_EMAIL_REASON = 'You get this because you run a school on HON OS.';
 /** 0722: the footer reason on a blast email to a lead, who asked HON for news (MARKETING opt-in). */
 export const HQ_LEAD_EMAIL_REASON = 'You get this because you asked to hear from HON OS.';
+/** Trial emails (0744) and other HQ onboarding email: why the owner gets it, then HON's mailing address (CAN-SPAM). */
+export const HQ_ONBOARDING_EMAIL_REASON = 'You get this because your school is trying or using HON OS.';
+/** HON's mailing address (owner, 2026-12-07), used when HON_MAILING_ADDRESS is not set. */
+export const HON_DEFAULT_MAILING_ADDRESS = '546 W. Las Tunas Dr. San Gabriel CA 91776';
 
 type Env = Record<string, string | undefined>;
 
@@ -94,6 +98,13 @@ export class SendGridEmailProvider implements CommunicationProviderAdapter {
       const text = `${request.content}\n\n--\n${request.hqLead === true ? HQ_LEAD_EMAIL_REASON : HQ_BLAST_EMAIL_REASON}\nHON OS, ${address}`;
       // The HTML part carries the same words; it is what lets SendGrid see opens and count link clicks (owner, 2026-11-28).
       content = [{ type: 'text/plain', value: text }, { type: 'text/html', value: hqBlastEmailHtml(text) }];
+    }
+    // Trial emails and other HQ onboarding email end with why the owner gets it and HON's mailing address. Unlike a blast
+    // they never wait on the setting: without a valid HON_MAILING_ADDRESS the owner's own address is used.
+    if (hq && !blast && request.hqPurpose === 'ONBOARDING') {
+      const configured = this.environment().HON_MAILING_ADDRESS?.trim() ?? '';
+      const address = MAILING_ADDRESS.test(configured) ? configured : HON_DEFAULT_MAILING_ADDRESS;
+      content = [{ type: 'text/plain', value: `${request.content}\n\n--\n${HQ_ONBOARDING_EMAIL_REASON}\nHON OS, ${address}` }];
     }
     return {
       personalizations: [{ to: [{ email: request.recipientAddress }], custom_args: {

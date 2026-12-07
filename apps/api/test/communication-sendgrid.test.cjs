@@ -114,6 +114,14 @@ test('SendGrid HQ send: HQ sender address and name, hon_purpose HQ, unsubscribe 
   assert.equal(adapter.requestBody(hqRequest({ senderName: 'HON OS', hqPurpose: 'ONBOARDING' })).subject, 'A message from HON OS');
   assert.equal(adapter.requestBody(hqRequest({ senderName: 'HON OS', hqPurpose: 'ONBOARDING', subject: 'Two\nlines' })).subject, 'A message from HON OS');
   assert.equal(adapter.requestBody(hqRequest({ senderName: 'HON OS', hqPurpose: 'SUPPORT', subject: 'Custom' })).subject, 'A message from HON OS');
+  // Trial emails (ONBOARDING) end with why the owner gets them and HON's mailing address; no other HQ email changes.
+  const footer = (env, req) => new SendGridEmailProvider(() => approved(env)).requestBody(hqRequest(req)).content;
+  assert.deepEqual(footer({}, { hqPurpose: 'ONBOARDING', content: 'Hi' }),
+    [{ type: 'text/plain', value: 'Hi\n\n--\nYou get this because your school is trying or using HON OS.\nHON OS, 546 W. Las Tunas Dr. San Gabriel CA 91776' }]);
+  assert.equal(footer({ HON_MAILING_ADDRESS: 'PO Box 12, Pasadena CA 91101' }, { hqPurpose: 'ONBOARDING', content: 'Hi' })[0].value.endsWith('HON OS, PO Box 12, Pasadena CA 91101'), true);
+  assert.equal(footer({ HON_MAILING_ADDRESS: 'bad\naddress here' }, { hqPurpose: 'ONBOARDING', content: 'Hi' })[0].value.endsWith('HON OS, 546 W. Las Tunas Dr. San Gabriel CA 91776'), true);
+  for (const hqPurpose of ['SUPPORT', 'BILLING', 'ACCOUNT', undefined]) assert.deepEqual(footer({}, { hqPurpose, content: 'Hi' }), [{ type: 'text/plain', value: 'Hi' }]);
+  assert.equal(new SendGridEmailProvider(() => approved()).requestBody(request({ hqPurpose: 'ONBOARDING', content: 'Hi' })).content[0].value, 'Hi');
   let calls = 0;
   const counting = new SendGridEmailProvider(() => approved(), async () => { calls += 1; return reply(202, { 'x-message-id': 'abc' }); });
   for (const senderEmail of [undefined, '', 'not an address']) {
