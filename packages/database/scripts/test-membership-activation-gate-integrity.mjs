@@ -694,6 +694,9 @@ try {
   // by it; it is read-only and grants no booking, attendance or check-in benefit.
   // The 0732 school_merge_values reader only reads the current membership's plan and program to fill the {{plan_name}} and
   // {{next_class}} merge tags in a message; it is read-only and grants no booking, attendance or check-in benefit.
+  // The 0760 prepare_school_pay_runner_cycle is the unattended runner's copy of the 0322 staff cycle preparation: it locks the
+  // payer's memberships FOR SHARE and reads their term ends to bill due schedules; it never changes a membership's state and
+  // grants no booking, attendance or check-in benefit.
   // The 0755 organization_crm_transfer_summary reader only lists a moving student's live memberships (plan, state, end date)
   // in the frozen move summary; it never changes a membership and grants no booking, attendance or check-in benefit.
   const readers = (await sql("SELECT proname FROM pg_proc WHERE pronamespace='hon'::regnamespace AND prosrc ~* '\\mmemberships\\M' ORDER BY proname")).map((r) => r.proname);
@@ -704,7 +707,7 @@ try {
     'draft_crm_guardian_child_membership_from_plan', 'draft_owner_launch_membership', 'eian_facts_ok', 'evaluate_membership_activation', 'evaluate_membership_date_revision',
     'guard_membership_date_revision_insert', 'guard_membership_pause', 'guard_person_membership_overlap', 'list_retention_review_members', 'maya_check_in_recipient', 'maya_check_in_view', 'maya_renewal_facts', 'maya_renewal_fix_refs', 'maya_renewal_view',
     'membership_agreement_covered', 'membership_agreement_signed_starts', 'membership_start_on_signing', 'organization_crm_transfer_summary',
-    'parent_invoice_pay_invoices', 'pause_school_membership', 'person_membership_start_item', 'prepare_school_pay_autopay_cycle', 'read_crm_adult_membership_draft_confirmation',
+    'parent_invoice_pay_invoices', 'pause_school_membership', 'person_membership_start_item', 'prepare_school_pay_autopay_cycle', 'prepare_school_pay_runner_cycle', 'read_crm_adult_membership_draft_confirmation',
     'read_crm_adult_membership_preparation', 'read_crm_guardian_child_enrollment', 'read_crm_lead_memberships', 'read_crm_lead_registration_recovery', 'read_maya_at_risk_students',
     'read_membership_date_confirmation_queue', 'read_membership_date_history', 'read_membership_pauses_and_refunds', 'read_monthly_goal_plan', 'read_owner_launch_membership_draft', 'read_parent_billing_view',
     'read_parent_testing_status', 'read_person_membership_start', 'read_retention_review_signals', 'read_school_command_center', 'read_school_contact_card', 'read_school_contact_list',
