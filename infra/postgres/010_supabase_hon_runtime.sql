@@ -6878,3 +6878,13 @@ DO $$ DECLARE r text; f text; t text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_school_google_lead_hook(text), hon.set_school_google_lead_hook(text,jsonb,text,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- CR1 0765 campaign-to-revenue report: one read-only runtime entry point (the 0331 actor check stays private).
+DO $$ DECLARE r text; BEGIN
+  IF to_regprocedure('hon.read_school_campaign_revenue(text,jsonb)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0765 first'; END IF;
+  REVOKE ALL ON FUNCTION hon.read_school_campaign_revenue(text,jsonb) FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION hon.read_school_campaign_revenue(text,jsonb) FROM %I',r); END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_campaign_revenue(text,jsonb) TO hon_runtime;
+  END IF;
+END $$;

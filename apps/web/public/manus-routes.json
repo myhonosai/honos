@@ -605,6 +605,10 @@
       "title": "HON | School reports"
     },
     {
+      "path": "/staff/reports/campaigns",
+      "title": "HON | Campaign revenue"
+    },
+    {
       "path": "/staff/organization",
       "title": "HON | Organization CRM"
     },

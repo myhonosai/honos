@@ -1,0 +1,22 @@
+/* Campaign-to-revenue report (CR1, 0765): period picker, four totals, one table of channels. */
+.report { display: grid; gap: var(--hon-space-4, 16px); min-width: 0; }
+.kpis { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--hon-space-3, 12px); }
+.kpi { display: grid; gap: 4px; align-content: start; padding: var(--hon-space-4, 16px); border-radius: var(--hon-radius-md, 12px); background: var(--hon-surface, #0f2033); border: 1px solid var(--hon-border, #1c3349); min-width: 0; }
+.kpiLabel { color: var(--hon-text-muted, #b6c8da); font-size: var(--hon-text-xs, 12px); font-weight: 700; }
+.kpiValue { font-size: clamp(18px, 5vw, 24px); font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pick { display: flex; align-items: center; gap: 8px; font-size: var(--hon-text-sm, 13px); font-weight: 700; }
+.pick select { min-height: 36px; border-radius: 10px; border: 1px solid var(--hon-border, #1c3349); background: transparent; color: inherit; font: inherit; padding: 0 10px; }
+.linkButton { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--hon-border, #1c3349); background: transparent; color: inherit; font: inherit; font-size: var(--hon-text-sm, 13px); font-weight: 700; cursor: pointer; }
+.linkButton:disabled { opacity: .45; cursor: default; }
+.scroll { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font-size: var(--hon-text-sm, 13px); font-variant-numeric: tabular-nums; }
+.table th, .table td { padding: 10px 8px; border-bottom: 1px solid var(--hon-border, #1c3349); text-align: right; vertical-align: top; }
+.table th:first-child, .table td:first-child { text-align: left; }
+.table thead th { color: var(--hon-text-muted, #b6c8da); font-size: var(--hon-text-xs, 12px); font-weight: 700; }
+.table tfoot th, .table tfoot td { font-weight: 800; border-bottom: 0; }
+.channel { display: grid; gap: 2px; }
+.channel small { color: var(--hon-text-muted, #b6c8da); }
+.tag { display: inline-block; margin-right: 6px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: color-mix(in srgb, var(--hon-accent, #5aa9ff) 20%, transparent); }
+.rules { font-size: var(--hon-text-sm, 13px); color: var(--hon-text-muted, #b6c8da); }
+.rules ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+@media (max-width: 640px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
