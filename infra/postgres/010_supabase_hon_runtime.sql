@@ -6869,7 +6869,9 @@ DO $$ DECLARE r text; f text; t text; BEGIN
   FOREACH f IN ARRAY ARRAY['hon.guard_google_leads()','hon.google_lead_hook_json(hon.google_lead_hooks)','hon.read_school_google_lead_hook(text)',
     'hon.set_school_google_lead_hook(text,jsonb,text,uuid,uuid)','hon.record_google_lead(uuid,text,jsonb)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
-    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    -- record_google_lead stays the communication worker's (013 grants it; 010 may run again after 013).
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker')
+      AND NOT (f='hon.record_google_lead(uuid,text,jsonb)' AND rolname='hon_communication_worker') LOOP
       EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END LOOP;
   END LOOP;
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
