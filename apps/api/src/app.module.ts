@@ -426,6 +426,8 @@ import { ProgramManagementController } from './programs/program-management.contr
 import { ProgramManagementService } from './programs/program-management.service.js';
 import { OrganizationAgreementTakeUpdateHumanUiGuard, OrganizationCrmController, OrganizationCrmCommandHumanUiGuard, OrganizationCrmStaffHumanUiGuard, SchoolSopAcknowledgeHumanUiGuard, SchoolSopCommandHumanUiGuard, SchoolSopReadHumanUiGuard, SchoolSopsController, OrganizationCrmReadHumanUiGuard, OrganizationPlanTakeUpdateHumanUiGuard, OrganizationProgramTakeUpdateHumanUiGuard, OrganizationRankChartTakeUpdateHumanUiGuard, OrganizationTemplateTakeUpdateHumanUiGuard, OrganizationDesignTakeUpdateHumanUiGuard, OrganizationAiTakeUpdateHumanUiGuard, SchoolOrganizationAgreementController, SchoolOrganizationMarketingController, SchoolOrganizationAiController, SchoolStudentTransfersController, OrganizationCrmTransferHumanUiGuard, OrganizationCrmStudentSearchHumanUiGuard, SchoolStudentTransfersReadHumanUiGuard, SchoolOrganizationRankChartsController, SchoolOrganizationMembershipPlansController, SchoolOrganizationProgramsController } from './organization-crm/organization-crm.controller.js';
 import { OrganizationCrmService } from './organization-crm/organization-crm.service.js';
+import { BeltTestCommandHumanUiGuard, BeltTestReadHumanUiGuard, BeltTestsController } from './belt-tests/belt-tests.controller.js';
+import { BeltTestsService } from './belt-tests/belt-tests.service.js';
 import { ProgramArchiveGuard, ProgramReorderGuard, ProgramRestoreGuard, ProgramUpdateGuard } from './programs/program-human-ui.guard.js';
 import { ClassSessionController } from './schedule/class-session.controller.js';
 import { ClassSessionHumanUiGuard } from './schedule/class-session-human-ui.guard.js';
@@ -725,6 +727,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     ProgramManagementController,
     OrganizationCrmController,
     SchoolSopsController,
+    BeltTestsController,
     ClassSessionController,
     ClassSessionsReadController,
     ClassSessionPagesController,
@@ -1047,6 +1050,9 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolStudentTransfersReadHumanUiGuard,
     OrganizationCrmStaffHumanUiGuard,
     SchoolSopReadHumanUiGuard,
+    BeltTestReadHumanUiGuard,
+    BeltTestCommandHumanUiGuard,
+    BeltTestsService,
     SchoolSopCommandHumanUiGuard,
     SchoolSopAcknowledgeHumanUiGuard,
     ProgramUpdateGuard,

@@ -1,17 +1,16 @@
-import { cookies } from 'next/headers';
-import { redirect } from 'next/navigation';
-import { HON_SESSION_COOKIE, sessionConfig, verifySession } from '@hon/auth';
-import { TestingCertificateWorkbench } from '../../../../components/testing-certificate-workbench';
+import type { Metadata } from 'next';
+import { CertificateStudio } from '../../../../components/belt-tests/certificates';
+import { requireVerifiedWebSession } from '../../../../server/require-web-session';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'HON | Human-issued testing certificates', robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: 'HON | Belt certificates', referrer: 'no-referrer', robots: { index: false, follow: false } };
 
-export default async function StaffTestingCertificatesPage() {
-  let authenticated = false;
-  try {
-    const value = (await cookies()).get(HON_SESSION_COOKIE)?.value;
-    authenticated = Boolean(value && verifySession(value, sessionConfig(process.env)));
-  } catch { /* fail closed */ }
-  if (!authenticated) redirect('/auth/login');
-  return <TestingCertificateWorkbench />;
+type CertificatesProps = { searchParams: Promise<{ test?: unknown }> };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Belt certificates (0757): choose or upload a design, then merge a test's students into one PDF. The APIs authorize the school again. */
+export default async function StaffTestingCertificatesPage({ searchParams }: CertificatesProps) {
+  await requireVerifiedWebSession();
+  const test = (await searchParams).test;
+  return <CertificateStudio initialTestId={typeof test === 'string' && UUID.test(test) ? test.toLowerCase() : ''} />;
 }

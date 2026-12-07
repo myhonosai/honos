@@ -74,7 +74,9 @@ export function createInput(name: string, sizeCode: CreativeDesignSizeCode, temp
  * the server re-checks creative.design.read / creative.design.manage for every call. A create or status change whose
  * outcome is unknown keeps its key, so pressing the button again replays it instead of making a second design.
  */
-export function Designs({ api = DESIGNS_API, fixedScope }: { api?: DesignsApi;
+export function Designs({ api = DESIGNS_API, fixedScope, initialOpenId = '' }: { api?: DesignsApi;
+  /** A design to open straight away (the certificates page links here with ?open=); the server checks it like any other. */
+  initialOpenId?: string;
   /** A place with no school (HQ): its own fixed scope, which its api ignores; the server decides who may use it. */
   fixedScope?: DesignsScope }): React.ReactElement {
   const { preferences } = useLocale();
@@ -166,6 +168,15 @@ export function Designs({ api = DESIGNS_API, fixedScope }: { api?: DesignsApi;
       design => { if (current === generation.current) setOpen({ state: 'READY', design }); },
       () => { if (current === generation.current) setOpen({ state: 'FAILED', designId }); });
   }, [api, scope?.organizationId, scope?.schoolId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Opened from a link (?open=<design>): once per school.
+  const openedFromLink = useRef('');
+  useEffect(() => {
+    if (!scope || !initialOpenId) return;
+    const where = `${scope.organizationId}:${scope.schoolId}`;
+    if (openedFromLink.current === where) return;
+    openedFromLink.current = where; openDesign(initialOpenId);
+  }, [scope, initialOpenId, openDesign]);
 
   // C1b: back from the Canva sign-in page, reopen the design the person was working on (this school only, once).
   useEffect(() => {
