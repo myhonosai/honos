@@ -8,6 +8,7 @@ import type { HqEntitlementTransitionInput, HqEntitlementTransitionReceipt } fro
 import type { HqSchoolLifecycleInput, HqSchoolLifecycleReceipt, HqSchoolArchiveDates } from '@hon/contracts';
 import type { HqSchoolVisitEnterReceipt, HqSchoolVisitLeaveReceipt, HqSchoolVisits } from '@hon/contracts';
 import type { StaffSearchKind, StaffSearchResponse } from '@hon/contracts';
+import { SCHOOL_PAY_RUNNER_PRINCIPAL_ID, SCHOOL_PAY_RUNNER_SOURCE } from '@hon/contracts';
 export interface ResolvedStaffReportingScope {
   organizationId: string;
   schoolId: string;
@@ -1739,6 +1740,42 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
     const call = CHAMPIONS_CLUB_CALLS[operation];
     if (!call || params.length !== call.arity) throw new Error('CHAMPIONS_UNAVAILABLE');
     return this.callFixedSubjectFunction(call, params, 'CHAMPIONS_UNAVAILABLE');
+  }
+
+  /**
+   * B-TUI-2 piece 5b (0758): the two fixed school-payment provider-event calls, no tenant settings. Called only after the
+   * API verified the provider signature over the raw body.
+   */
+  async callSchoolPayProviderEvent(operation: 'readCharge' | 'record', payload: string): Promise<unknown> {
+    const calls = {
+      readCharge: { sql: 'SELECT hon.read_school_pay_provider_charge($1::jsonb) AS data', readOnly: true },
+      record: { sql: 'SELECT hon.record_school_pay_provider_event($1::jsonb) AS data', readOnly: false },
+    } as const;
+    const call = calls[operation];
+    if (!call) throw new Error('SCHOOL_PAY_PROVIDER_EVENT_UNAVAILABLE');
+    return this.callFixedSubjectFunction(call, [payload], 'SCHOOL_PAY_PROVIDER_EVENT_UNAVAILABLE');
+  }
+
+  /**
+   * B-TUI-2 piece 5c-2 (0760): the autopay runner's one context-free read, the schools that may have runner work. Each
+   * school is then worked inside its own runner tenant context (SchoolPayAutopayRunner).
+   */
+  async callSchoolPayRunnerSchools(payload: string): Promise<unknown> {
+    await this.assertRuntimePosture();
+    const client = await this.getPool().connect();
+    try {
+      await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      await client.query("SET LOCAL statement_timeout = '10s'; SET LOCAL lock_timeout = '3s'; SET LOCAL log_parameter_max_length_on_error = 0");
+      // The runner principal with no tenant: the database refuses this read for anyone else (0760).
+      await client.query("SELECT set_config('app.hon_principal_id',$1,true),set_config('app.hon_principal_type','INTEGRATION',true),set_config('app.hon_source',$2,true),"
+        + "set_config('app.hon_external_subject','',true),set_config('app.hon_action_request_id','',true),set_config('app.hon_delegated_by_principal_id','',true)",
+        [SCHOOL_PAY_RUNNER_PRINCIPAL_ID, SCHOOL_PAY_RUNNER_SOURCE]);
+      const result = await client.query<{ data: unknown }>('SELECT hon.read_school_pay_runner_schools($1::jsonb) AS data', [payload]);
+      await client.query('COMMIT');
+      if (result.rows.length !== 1) throw new Error('SCHOOL_PAY_RUNNER_UNAVAILABLE');
+      return result.rows[0]!.data;
+    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    finally { client.release(); }
   }
 
   /** HON subscription catalog (B1): same fixed, subject-only, context-free call discipline as Champions Club. */

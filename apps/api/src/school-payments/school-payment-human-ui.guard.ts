@@ -99,3 +99,24 @@ export class SchoolPayAutopayChargeHumanUiGuard extends MembershipActivationHuma
 export class SchoolPayAutopayReconcileHumanUiGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = 'school_pay.autopay.reconcile';
 }
+@Injectable()
+export class SchoolPayRetryPolicyReadHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = 'school_pay.retry_policy.read';
+}
+@Injectable()
+export class SchoolPayRetryPolicySetHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = 'school_pay.retry_policy.set';
+}
+@Injectable()
+export class SchoolPayFailedPaymentsReadHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = 'school_pay.autopay.failed.read';
+}
+/** B-TUI-2 (0761): the charge review list and resolving one review, one browser command per call. */
+@Injectable()
+export class SchoolPayChargeReviewReadHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = 'school_pay.charge_review.read';
+}
+@Injectable()
+export class SchoolPayChargeReviewResolveHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = 'school_pay.charge_review.resolve';
+}

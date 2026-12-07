@@ -3228,6 +3228,106 @@ DO $$ DECLARE r text; t text; col text; f text; BEGIN
   END IF;
 END $$;
 
+-- B-TUI-2 piece 5b 0758 school payment provider events (Stripe Connect, test mode only): one private append-only table;
+-- the provider-charge read and the event record are the only runtime entry points (no tenant settings; the API checks the
+-- provider signature first). The two helpers are private. HON takes no fee.
+DO $$ DECLARE r text; col text; f text; BEGIN
+  IF to_regclass('hon.school_pay_provider_events') IS NULL THEN RAISE EXCEPTION 'Apply migration 0758 first'; END IF;
+  REVOKE ALL ON TABLE hon.school_pay_provider_events FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.school_pay_provider_events FROM %I',r);
+  END LOOP;
+  FOR col IN SELECT attname FROM pg_attribute WHERE attrelid='hon.school_pay_provider_events'::regclass AND attnum>0 AND NOT attisdropped LOOP
+    EXECUTE format('REVOKE ALL (%I) ON hon.school_pay_provider_events FROM PUBLIC',col);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+      EXECUTE format('REVOKE ALL (%I) ON hon.school_pay_provider_events FROM %I',col,r);
+    END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.school_pay_provider_event_json(hon.school_pay_provider_events)','hon.school_pay_provider_attempt(text,text,uuid)',
+    'hon.read_school_pay_provider_charge(jsonb)','hon.record_school_pay_provider_event(jsonb)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r);
+    END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_pay_provider_charge(jsonb),hon.record_school_pay_provider_event(jsonb) TO hon_runtime;
+  END IF;
+END $$;
+
+-- B-TUI-2 piece 5c-1 0759 school pay retry policy and failed payments (test mode only): one private append-only table;
+-- the policy read and set and the failed-payments read are the only runtime entry points. Nothing charges. No fee.
+DO $$ DECLARE r text; col text; f text; BEGIN
+  IF to_regclass('hon.school_pay_retry_policies') IS NULL THEN RAISE EXCEPTION 'Apply migration 0759 first'; END IF;
+  REVOKE ALL ON TABLE hon.school_pay_retry_policies FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.school_pay_retry_policies FROM %I',r);
+  END LOOP;
+  FOR col IN SELECT attname FROM pg_attribute WHERE attrelid='hon.school_pay_retry_policies'::regclass AND attnum>0 AND NOT attisdropped LOOP
+    EXECUTE format('REVOKE ALL (%I) ON hon.school_pay_retry_policies FROM PUBLIC',col);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+      EXECUTE format('REVOKE ALL (%I) ON hon.school_pay_retry_policies FROM %I',col,r);
+    END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.school_pay_retry_policy_json()','hon.school_pay_cycle_retry(uuid,jsonb,text)',
+    'hon.read_school_pay_retry_policy(text)','hon.set_school_pay_retry_policy(text,jsonb,text,uuid,uuid)','hon.read_school_pay_failed_payments(text)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r);
+    END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_pay_retry_policy(text),hon.set_school_pay_retry_policy(text,jsonb,text,uuid,uuid),
+      hon.read_school_pay_failed_payments(text) TO hon_runtime;
+  END IF;
+END $$;
+
+-- B-TUI-2 piece 5c-2 0760 school autopay runner (test mode only): no table; the runner's six entry points are the only
+-- runtime functions. They act only in the runner context (fixed INTEGRATION principal, source AUTOPAY_RUNNER). No fee.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.begin_school_pay_runner_charge(uuid,text,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0760 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.require_school_pay_runner()','hon.school_pay_runner_school_ok(uuid,uuid)','hon.school_pay_runner_cycle_due(uuid,text,jsonb)',
+    'hon.school_pay_runner_context(hon.school_pay_charge_attempts)','hon.read_school_pay_runner_schools(jsonb)','hon.read_school_pay_runner_work()',
+    'hon.prepare_school_pay_runner_cycle(uuid,uuid)','hon.begin_school_pay_runner_charge(uuid,text,uuid)','hon.read_school_pay_runner_attempt(uuid)',
+    'hon.finish_school_pay_runner_charge(uuid,jsonb,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r);
+    END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_pay_runner_schools(jsonb),hon.read_school_pay_runner_work(),hon.prepare_school_pay_runner_cycle(uuid,uuid),
+      hon.begin_school_pay_runner_charge(uuid,text,uuid),hon.read_school_pay_runner_attempt(uuid),hon.finish_school_pay_runner_charge(uuid,jsonb,uuid) TO hon_runtime;
+  END IF;
+END $$;
+
+-- B-TUI-2 piece 5d-2 0761 school pay charge reviews (test mode only): one private forced-RLS table; the review read and
+-- resolve are the only runtime entry points. Reviews open from triggers. Nothing charges or refunds. No fee.
+DO $$ DECLARE r text; col text; f text; BEGIN
+  IF to_regclass('hon.school_pay_charge_reviews') IS NULL THEN RAISE EXCEPTION 'Apply migration 0761 first'; END IF;
+  REVOKE ALL ON TABLE hon.school_pay_charge_reviews FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.school_pay_charge_reviews FROM %I',r);
+  END LOOP;
+  FOR col IN SELECT attname FROM pg_attribute WHERE attrelid='hon.school_pay_charge_reviews'::regclass AND attnum>0 AND NOT attisdropped LOOP
+    EXECUTE format('REVOKE ALL (%I) ON hon.school_pay_charge_reviews FROM PUBLIC',col);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+      EXECUTE format('REVOKE ALL (%I) ON hon.school_pay_charge_reviews FROM %I',col,r);
+    END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_school_pay_charge_review()','hon.school_pay_open_charge_review(uuid,text)','hon.school_pay_review_conflict_event()',
+    'hon.school_pay_review_paid_invoice()','hon.guard_school_pay_reviewed_cycle_charge()','hon.school_pay_charge_review_json(hon.school_pay_charge_reviews)',
+    'hon.read_school_pay_charge_reviews(text)','hon.resolve_school_pay_charge_review(text,uuid,jsonb,text,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r);
+    END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_pay_charge_reviews(text),hon.resolve_school_pay_charge_review(text,uuid,jsonb,text,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;
+
 -- D11-B 0246 HON OS free trial: two private forced-RLS tables; starting a trial and its read are the only runtime entry
 -- points. The trial program row has no runtime write path (TEST_MODE only by the migration owner of a test database).
 DO $$ DECLARE t text; r text; f text; c text; BEGIN

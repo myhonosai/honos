@@ -17,6 +17,7 @@ import { kioskTransport } from './kiosk/kiosk-transport.js';
 import { publicMediaTransport, schoolMediaUploadTransport } from './school-media/school-media-transport.js';
 import { canvaSendTransport } from './creative-studio/canva/canva.controller.js';
 import { paymentWebhookTransport } from './payments/payment-webhook-transport.js';
+import { schoolPayWebhookTransport } from './school-payments/school-pay-webhook.js';
 import { shopifyWebhookTransport } from './commerce/shopify/shopify-webhook.js';
 import { communicationWebhookTransport } from './communication/delivery/communication-webhook.controller.js';
 import { validateDeploymentConfiguration } from './foundation/production-config.js';
@@ -50,6 +51,7 @@ async function bootstrap(): Promise<void> {
   app.use(schoolMediaUploadTransport());
   app.use(canvaSendTransport());
   app.use(paymentWebhookTransport());
+  app.use(schoolPayWebhookTransport());
   app.use(shopifyWebhookTransport());
   app.use(communicationWebhookTransport());
   app.use(generalJsonTransport());

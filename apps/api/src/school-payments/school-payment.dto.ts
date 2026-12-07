@@ -40,6 +40,16 @@ export class SetSchoolPayDiscountRuleDto {
   @Allow() laterValue?: unknown;
   @Allow() currency?: unknown;
 }
+export class SetSchoolPayRetryPolicyDto {
+  @Allow() basedOnVersion?: unknown;
+  @Allow() retryCount?: unknown;
+  @Allow() gapDays?: unknown;
+}
+export class ResolveSchoolPayChargeReviewDto {
+  @Allow() expectedVersion?: unknown;
+  @Allow() resolution?: unknown;
+  @Allow() note?: unknown;
+}
 export class EnrollSchoolPayAutopayDto {
   @Allow() methodId?: unknown;
   @Allow() consentTextVersion?: unknown;

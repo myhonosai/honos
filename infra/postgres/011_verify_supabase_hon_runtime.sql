@@ -3122,7 +3122,7 @@ DO $$ DECLARE f record; safe boolean; expected record; BEGIN
   END LOOP;
   -- 0337 adds one more invoice guard (an open autopay charge holds its invoices), and 0530 one more (an open family
   -- payment holds its invoice), and 0630 one more (runtime INSERT only as DRAFT); each is verified in its own section.
-  IF (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.invoices'::regclass AND NOT tgisinternal AND tgname NOT IN ('school_pay_charge_invoice_guard','parent_invoice_pay_invoice_guard','invoice_insert_status_guard'))<>1 THEN
+  IF (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.invoices'::regclass AND NOT tgisinternal AND tgname NOT IN ('school_pay_charge_invoice_guard','parent_invoice_pay_invoice_guard','invoice_insert_status_guard','school_pay_paid_invoice_review'))<>1 THEN
     RAISE EXCEPTION 'hon.invoices must carry exactly the tuition payment status guard'; END IF;
   IF NOT EXISTS(SELECT 1 FROM hon.permissions WHERE code='billing.invoice.payment.record' AND is_sensitive AND is_staff_assignable) THEN
     RAISE EXCEPTION 'billing.invoice.payment.record must exist as a sensitive staff-assignable permission'; END IF;
@@ -3375,6 +3375,136 @@ DO $$ DECLARE f record; safe boolean; t text; expected record; BEGIN
     RAISE EXCEPTION 'A cycle must have at most one charge attempt that is not FAILED'; END IF;
 END $$;
 -- End school autopay charges exact verification.
+
+-- School payment provider events exact verification (B-TUI-2 0758): one private append-only forced-RLS table, two
+-- private helpers, two runtime entry points (no tenant settings) and the code-owned integration actor with no role.
+DO $$ DECLARE f record; safe boolean; expected record; BEGIN
+  SELECT c.relrowsecurity AND c.relforcerowsecurity AND NOT EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=c.oid)
+    AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE a.grantee<>c.relowner)
+    AND NOT EXISTS(SELECT 1 FROM pg_attribute x CROSS JOIN LATERAL aclexplode(x.attacl) a WHERE x.attrelid=c.oid AND a.grantee<>c.relowner)
+  INTO safe FROM pg_class c WHERE c.oid='hon.school_pay_provider_events'::regclass;
+  IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'School payment provider events must be private with FORCE RLS'; END IF;
+  FOR f IN SELECT * FROM (VALUES
+('hon.school_pay_provider_event_json(hon.school_pay_provider_events)',true,false,'search_path=pg_catalog, hon','929f10d8bd8a1e64e9182a33cdad62dbcf8c82f3b4352a71e655b1e3c211645a'),
+('hon.school_pay_provider_attempt(text,text,uuid)',true,false,'search_path=pg_catalog, hon','4be4a13ba7bde98b74b900d0a143812305f31515b1b83776d32e1a2b1d0d8de2'),
+('hon.read_school_pay_provider_charge(jsonb)',true,true,'search_path=pg_catalog, hon','4b534aa8ff486d8d1083780823998d25633ad2830e6d9de3f6d7afe4fe48102f'),
+('hon.record_school_pay_provider_event(jsonb)',true,true,'search_path=pg_catalog, hon','753d31ce078b2b5fa904c7b356f903cb0b007ae76642633844f9db14a9af9c2a')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
+    SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
+      AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
+      AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR NOT f.runtime_allowed OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure;
+    IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe school payment provider event function: %',f.signature; END IF;
+  END LOOP;
+  FOR expected IN SELECT * FROM (VALUES ('school_pay_provider_events','school_pay_provider_events_immutable','hon.guard_membership_activation_evidence()'),
+    ('school_pay_provider_events','school_pay_provider_events_no_truncate','hon.guard_membership_activation_evidence()')) e(tbl,name,fn) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid=('hon.'||expected.tbl)::regclass AND tgname=expected.name AND tgfoid=expected.fn::regprocedure AND tgenabled='O' AND NOT tgisinternal) THEN
+      RAISE EXCEPTION 'Missing school payment provider event guard: %',expected.name; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM hon.principals WHERE id='00000000-0000-4000-8000-000000000339' AND principal_type='INTEGRATION' AND user_id IS NULL)
+    OR EXISTS(SELECT 1 FROM hon.principal_role_grants WHERE principal_id='00000000-0000-4000-8000-000000000339') THEN
+    RAISE EXCEPTION 'The school payment provider event actor must be a code-owned integration principal with no role'; END IF;
+END $$;
+-- End school payment provider events exact verification.
+
+-- School payment retry policy exact verification (B-TUI-2 0759): one private append-only forced-RLS table, two private
+-- helpers and three runtime entry points (no tenant settings).
+DO $$ DECLARE f record; safe boolean; expected record; BEGIN
+  SELECT c.relrowsecurity AND c.relforcerowsecurity AND NOT EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=c.oid)
+    AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE a.grantee<>c.relowner)
+    AND NOT EXISTS(SELECT 1 FROM pg_attribute x CROSS JOIN LATERAL aclexplode(x.attacl) a WHERE x.attrelid=c.oid AND a.grantee<>c.relowner)
+  INTO safe FROM pg_class c WHERE c.oid='hon.school_pay_retry_policies'::regclass;
+  IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'School payment retry policies must be private with FORCE RLS'; END IF;
+  FOR f IN SELECT * FROM (VALUES
+('hon.school_pay_retry_policy_json()',true,false,'search_path=pg_catalog, hon','51d3de49b887e6ecbf04c70b48f51005356f0488aacb4d8b060c4999629b0551'),
+('hon.school_pay_cycle_retry(uuid,jsonb,text)',true,false,'search_path=pg_catalog, hon','70582208586c7198f82522772025c1dab52485e135e655051c6b7a14e5642dd3'),
+('hon.read_school_pay_retry_policy(text)',true,true,'search_path=pg_catalog, hon','be56cb19e462ba491be9a19037781fd0b70f682f137bd0568a45fc2b5aa8cb1c'),
+('hon.set_school_pay_retry_policy(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','f96647256db1f0e43ee6b309fce327e03083ffc857b832085bdb20be24d45578'),
+('hon.read_school_pay_failed_payments(text)',true,true,'search_path=pg_catalog, hon','57b51898dd298e971d169192773fa99eddf312e36aa139595deaad6108317c3b')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
+    SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
+      AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
+      AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR NOT f.runtime_allowed OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure;
+    IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe school payment retry policy function: %',f.signature; END IF;
+  END LOOP;
+  FOR expected IN SELECT * FROM (VALUES ('school_pay_retry_policies','school_pay_retry_policies_immutable','hon.guard_membership_activation_evidence()'),
+    ('school_pay_retry_policies','school_pay_retry_policies_no_truncate','hon.guard_membership_activation_evidence()')) e(tbl,name,fn) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid=('hon.'||expected.tbl)::regclass AND tgname=expected.name AND tgfoid=expected.fn::regprocedure AND tgenabled='O' AND NOT tgisinternal) THEN
+      RAISE EXCEPTION 'Missing school payment retry policy guard: %',expected.name; END IF;
+  END LOOP;
+END $$;
+-- End school payment retry policy exact verification.
+
+-- School autopay runner exact verification (B-TUI-2 0760): no table, four private helpers, six runtime entry points (no
+-- tenant settings in the definitions) and the code-owned integration runner actor with no role.
+DO $$ DECLARE f record; safe boolean; BEGIN
+  FOR f IN SELECT * FROM (VALUES
+('hon.require_school_pay_runner()',true,false,'search_path=pg_catalog, hon','b841a6ce36480b06e40871a765e0bb8378b14eb980cec87686bc88e23ec84536'),
+('hon.school_pay_runner_school_ok(uuid,uuid)',true,false,'search_path=pg_catalog, hon','8edde29617157758da97c6cefa85515244b8b8438666a1df6cc1ac3825f70841'),
+('hon.school_pay_runner_cycle_due(uuid,text,jsonb)',true,false,'search_path=pg_catalog, hon','9a54795b454bcaeeb39c3a0480e875791092f5716bc1852b0e4b7699d0b6c718'),
+('hon.read_school_pay_runner_schools(jsonb)',true,true,'search_path=pg_catalog, hon','097a7cec03e24170f0fb544be80b573dd18bca460da07b67aaff5963262fd57e'),
+('hon.read_school_pay_runner_work()',true,true,'search_path=pg_catalog, hon','112dbd8fa90f7a2e3916d3843fb7ceb4ee3f1db872f8e31bd33cf3124c24c43c'),
+('hon.prepare_school_pay_runner_cycle(uuid,uuid)',true,true,'search_path=pg_catalog, hon','69e26cf0a45631810089ae656426c3975c95eedf5b2c7ffddb603acc4f6cc29e'),
+('hon.school_pay_runner_context(hon.school_pay_charge_attempts)',true,false,'search_path=pg_catalog, hon','ca0dfa4f485b523fa691fbee92a0d1b7f3320848f0ca87098215772e6f2626f9'),
+('hon.begin_school_pay_runner_charge(uuid,text,uuid)',true,true,'search_path=pg_catalog, hon','0f466e4c2910eb765b5e2df34ddf1b414dbf2b42ffc97ea2ae8659606b67da73'),
+('hon.read_school_pay_runner_attempt(uuid)',true,true,'search_path=pg_catalog, hon','21b2d01a84dadd7bbdde2301c93e37766a4e368d248fd606d805dda40b8c7855'),
+('hon.finish_school_pay_runner_charge(uuid,jsonb,uuid)',true,true,'search_path=pg_catalog, hon','70482b221e2d49571a8f904b886c48f745aeea8c23877e12149b4024d3cd3468')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
+    SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
+      AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
+      AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR NOT f.runtime_allowed OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure;
+    IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe school autopay runner function: %',f.signature; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM hon.principals WHERE id='00000000-0000-4000-8000-000000000345' AND principal_type='INTEGRATION' AND user_id IS NULL)
+    OR EXISTS(SELECT 1 FROM hon.principal_role_grants WHERE principal_id='00000000-0000-4000-8000-000000000345') THEN
+    RAISE EXCEPTION 'The school autopay runner actor must be a code-owned integration principal with no role'; END IF;
+END $$;
+-- End school autopay runner exact verification.
+
+-- School payment charge review exact verification (B-TUI-2 0761): one private forced-RLS table resolved once, six
+-- private helpers and triggers, and two runtime entry points (no tenant settings).
+DO $$ DECLARE f record; safe boolean; expected record; BEGIN
+  SELECT c.relrowsecurity AND c.relforcerowsecurity AND NOT EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=c.oid)
+    AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE a.grantee<>c.relowner)
+    AND NOT EXISTS(SELECT 1 FROM pg_attribute x CROSS JOIN LATERAL aclexplode(x.attacl) a WHERE x.attrelid=c.oid AND a.grantee<>c.relowner)
+  INTO safe FROM pg_class c WHERE c.oid='hon.school_pay_charge_reviews'::regclass;
+  IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'School payment charge reviews must be private with FORCE RLS'; END IF;
+  FOR f IN SELECT * FROM (VALUES
+('hon.guard_school_pay_charge_review()',true,false,'search_path=pg_catalog, hon','0f3a0f32de58a5a0ea8a74fbe837c27fc2aee92f294996b681c0bb8a30bae74f'),
+('hon.school_pay_open_charge_review(uuid,text)',true,false,'search_path=pg_catalog, hon','d00aa17b6ec58f6a5b5d15529e45d43c3f671b75fc725507e5b61fd18c07d7fa'),
+('hon.school_pay_review_conflict_event()',true,false,'search_path=pg_catalog, hon','13d5b9240f84fbfae101bcc9306b3d42d69dfe5e36d9be85bd557c4fe1673131'),
+('hon.school_pay_review_paid_invoice()',true,false,'search_path=pg_catalog, hon','cd5ad9f1bfd5c1e96520d3e107c60625dd92a5a3c44edc7bcea6afb778636acb'),
+('hon.guard_school_pay_reviewed_cycle_charge()',true,false,'search_path=pg_catalog, hon','163f98177797beb54fbb437a9cb16129a382077da41b687266ae29996427a352'),
+('hon.school_pay_charge_review_json(hon.school_pay_charge_reviews)',true,false,'search_path=pg_catalog, hon','41c757ba0fd4cee07a26bc9ad5011b7b6e69888e12f1ac9c8c85c9c52254befb'),
+('hon.read_school_pay_charge_reviews(text)',true,true,'search_path=pg_catalog, hon','e4bfafb0501f6ddc1963e2bf6587eabb475f93b38c01ab7f3e3ea9006f8b319b'),
+('hon.resolve_school_pay_charge_review(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','e7e988beca803eac4906df5c61c6dd33b76e9aec84bc45271f35639368f818a4')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
+    SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
+      AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
+      AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR NOT f.runtime_allowed OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure;
+    IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe school payment charge review function: %',f.signature; END IF;
+  END LOOP;
+  FOR expected IN SELECT * FROM (VALUES ('school_pay_charge_reviews','school_pay_charge_review_guard','hon.guard_school_pay_charge_review()'),
+    ('school_pay_charge_reviews','school_pay_charge_reviews_no_truncate','hon.guard_membership_activation_evidence()'),
+    ('school_pay_provider_events','school_pay_provider_event_review','hon.school_pay_review_conflict_event()'),
+    ('invoices','school_pay_paid_invoice_review','hon.school_pay_review_paid_invoice()'),
+    ('school_pay_charge_attempts','school_pay_reviewed_cycle_charge_guard','hon.guard_school_pay_reviewed_cycle_charge()')) e(tbl,name,fn) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid=('hon.'||expected.tbl)::regclass AND tgname=expected.name AND tgfoid=expected.fn::regprocedure AND tgenabled='O' AND NOT tgisinternal) THEN
+      RAISE EXCEPTION 'Missing school payment charge review trigger: %',expected.name; END IF;
+  END LOOP;
+END $$;
+-- End school payment charge review exact verification.
 
 -- School payment credential vault exact verification (B-TUI-2 0320): two private forced-RLS tables, the guards, the
 -- deferred credential check, private validators, four runtime entry points, and only Square keeping credentials.

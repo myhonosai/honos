@@ -256,6 +256,10 @@ import { SchoolPayAutopayController } from './school-payments/school-pay-autopay
 import { SchoolPayAutopayService } from './school-payments/school-pay-autopay.service.js';
 import { SchoolPayChargeController } from './school-payments/school-pay-charge.controller.js';
 import { SchoolPayChargeService } from './school-payments/school-pay-charge.service.js';
+import { SchoolPayWebhookController } from './school-payments/school-pay-webhook.controller.js';
+import { SchoolPayWebhookService } from './school-payments/school-pay-webhook.service.js';
+import { SchoolPayAutopayRunner, SchoolPayAutopayRunnerScheduler } from './school-payments/school-pay-autopay-runner.js';
+import { SCHOOL_PAY_STRIPE_WEBHOOK_SECRET, schoolPayStripeWebhookSecretFromEnvironment } from './school-payments/school-pay-webhook.js';
 import { SchoolPayOnceService } from './school-payments/school-pay-once.service.js';
 import { SchoolCheckoutController } from './school-checkout/school-checkout.controller.js';
 import { PublicSchoolCheckoutController, PublicSchoolCheckoutService } from './school-checkout/public-school-checkout.js';
@@ -814,6 +818,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolPayMethodController,
     SchoolPayAutopayController,
     SchoolPayChargeController,
+    SchoolPayWebhookController,
     SchoolCheckoutController,
     PublicSchoolCheckoutController,
     ShopifyController,
@@ -1255,6 +1260,10 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolPayMethodService,
     SchoolPayAutopayService,
     SchoolPayChargeService,
+    SchoolPayWebhookService,
+    SchoolPayAutopayRunner,
+    SchoolPayAutopayRunnerScheduler,
+    { provide: SCHOOL_PAY_STRIPE_WEBHOOK_SECRET, useFactory: () => schoolPayStripeWebhookSecretFromEnvironment() },
     SchoolPayOnceService,
     { provide: SCHOOL_PAYMENT_ADAPTERS, useFactory: () => schoolPaymentAdaptersFromEnvironment() },
     { provide: SCHOOL_PAYMENT_VAULT, useFactory: () => schoolPaymentVaultForProcess() },

@@ -14,16 +14,28 @@ import {
   validatePrepareSchoolPayAutopayCycleInput,
   validateSetSchoolPayAutopayStateInput,
   validateSetSchoolPayDiscountRuleInput,
+  validateResolveSchoolPayChargeReviewInput,
+  validateSetSchoolPayRetryPolicyInput,
   verifySchoolPayAutopayCycleReceipt,
   verifySchoolPayAutopayPlanReceipt,
+  verifySchoolPayChargeReviewReceipt,
+  verifySchoolPayChargeReviews,
   verifySchoolPayDiscountRuleRead,
   verifySchoolPayDiscountRuleReceipt,
+  verifySchoolPayFailedPayments,
   verifySchoolPayPayerAutopay,
+  verifySchoolPayRetryPolicyRead,
+  verifySchoolPayRetryPolicyReceipt,
   type SchoolPayAutopayCycle,
   type SchoolPayAutopayPlan,
+  type SchoolPayChargeReview,
+  type SchoolPayChargeReviews,
   type SchoolPayDiscountRule,
   type SchoolPayDiscountRuleRead,
+  type SchoolPayFailedPayments,
   type SchoolPayPayerAutopay,
+  type SchoolPayRetryPolicy,
+  type SchoolPayRetryPolicyRead,
 } from '@hon/contracts';
 import type { PoolClient } from 'pg';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
@@ -52,6 +64,10 @@ const ERRORS: Record<string, (code: string) => HttpException> = {
   SCHOOL_PAY_AUTOPAY_STATE: code => new ConflictException({ code, detail: 'This autopay plan is not in a state that allows this.' }),
   SCHOOL_PAY_AUTOPAY_NOTHING_DUE: code => new ConflictException({ code, detail: 'Nothing is due for this payer on or before that day.' }),
   SCHOOL_PAY_DISCOUNT_UNCHANGED: code => new ConflictException({ code, detail: 'The sibling discount is already set this way.' }),
+  SCHOOL_PAY_RETRY_POLICY_UNCHANGED: code => new ConflictException({ code, detail: 'The retry policy is already set this way.' }),
+  SCHOOL_PAY_CHARGE_REVIEW_NOT_FOUND: code => new NotFoundException({ code, detail: 'This charge review is not in this school.' }),
+  SCHOOL_PAY_CHARGE_REVIEW_RESOLVED: code => new ConflictException({ code, detail: 'This charge review was already resolved.' }),
+  SCHOOL_PAY_CHARGE_REVIEW_INVOICES_CHANGED: code => new ConflictException({ code, detail: 'The kept payment cannot be recorded on these invoices as they are now. Check the charge and the invoices first.' }),
   VERSION_CONFLICT: code => new ConflictException({ code, detail: 'This has changed. Reload it and try again with a new Idempotency-Key.' }),
   IDEMPOTENCY_KEY_REUSED: code => new ConflictException({ code, detail: 'The idempotency key was already used for a different command.' }),
   IDEMPOTENCY_IN_PROGRESS: code => new ConflictException({ code, detail: 'The matching command is being processed.' }),
@@ -86,6 +102,45 @@ export class SchoolPayAutopayService {
     const result = await this.write(context, 'SELECT hon.set_school_pay_discount_rule($1,$2::jsonb,$3,$4::uuid,$5::uuid) AS data',
       [context.externalSubject, JSON.stringify(input), context.idempotencyKey, context.requestId, context.correlationId], verifySchoolPayDiscountRuleReceipt, DISCOUNT_FORBIDDEN);
     return { receipt: result.receipt.rule, replayed: result.replayed };
+  }
+
+  /** 0759: the retry policy in force (the default when none is set) and its last versions. */
+  retryPolicy(context: MembershipLifecycleContext): Promise<SchoolPayRetryPolicyRead> {
+    this.assertHumanContext(context, READ_FORBIDDEN, false);
+    return this.read(context, 'SELECT hon.read_school_pay_retry_policy($1) AS data', [context.externalSubject], verifySchoolPayRetryPolicyRead);
+  }
+
+  /** 0759: adds one retry policy version. Nothing is charged. */
+  async setRetryPolicy(context: MembershipLifecycleContext, value: unknown): Receipt<SchoolPayRetryPolicy> {
+    this.assertHumanContext(context, AUTOPAY_FORBIDDEN, true);
+    const input = this.validated(() => validateSetSchoolPayRetryPolicyInput(value));
+    const result = await this.write(context, 'SELECT hon.set_school_pay_retry_policy($1,$2::jsonb,$3,$4::uuid,$5::uuid) AS data',
+      [context.externalSubject, JSON.stringify(input), context.idempotencyKey, context.requestId, context.correlationId], verifySchoolPayRetryPolicyReceipt, AUTOPAY_FORBIDDEN);
+    const policy = result.receipt.policy;
+    if (policy.retryCount !== input.retryCount || policy.gapDays.join(',') !== input.gapDays.join(',')) throw new Error('Unverified school retry policy.');
+    return { receipt: policy, replayed: result.replayed };
+  }
+
+  /** 0759: cycles whose latest charge attempt failed, with the derived next retry, and provider events recorded as CONFLICT. */
+  failedPayments(context: MembershipLifecycleContext): Promise<SchoolPayFailedPayments> {
+    this.assertHumanContext(context, READ_FORBIDDEN, false);
+    return this.read(context, 'SELECT hon.read_school_pay_failed_payments($1) AS data', [context.externalSubject], verifySchoolPayFailedPayments);
+  }
+
+  /** 0761: open charge reviews (oldest first) and the latest resolved ones. No provider reference. */
+  chargeReviews(context: MembershipLifecycleContext): Promise<SchoolPayChargeReviews> {
+    this.assertHumanContext(context, READ_FORBIDDEN, false);
+    return this.read(context, 'SELECT hon.read_school_pay_charge_reviews($1) AS data', [context.externalSubject], verifySchoolPayChargeReviews);
+  }
+
+  /** 0761: records what a person decided about one open review. Nothing is charged, refunded or paid. */
+  async resolveChargeReview(context: MembershipLifecycleContext, reviewId: string, value: unknown): Receipt<SchoolPayChargeReview> {
+    this.assertHumanContext(context, AUTOPAY_FORBIDDEN, true); this.assertId(reviewId);
+    const input = this.validated(() => validateResolveSchoolPayChargeReviewInput(value));
+    const result = await this.write(context, 'SELECT hon.resolve_school_pay_charge_review($1,$2::uuid,$3::jsonb,$4,$5::uuid,$6::uuid) AS data',
+      [context.externalSubject, reviewId, JSON.stringify(input), context.idempotencyKey, context.requestId, context.correlationId],
+      data => verifySchoolPayChargeReviewReceipt(data, { reviewId, resolution: input.resolution }), AUTOPAY_FORBIDDEN);
+    return { receipt: result.receipt.review, replayed: result.replayed };
   }
 
   async enroll(context: MembershipLifecycleContext, billingAccountId: string, value: unknown): Receipt<SchoolPayAutopayPlan> {

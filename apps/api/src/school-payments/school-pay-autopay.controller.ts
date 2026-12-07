@@ -5,12 +5,13 @@ import type { HonRequest } from '../foundation/hon-identity.service.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 import type { MembershipLifecycleContext } from '../billing/membership.service.js';
 import {
-  CancelSchoolPayAutopayDto, ChangeSchoolPayAutopayMethodDto, EnrollSchoolPayAutopayDto, PrepareSchoolPayAutopayCycleDto, SetSchoolPayAutopayStateDto,
-  SetSchoolPayDiscountRuleDto,
+  CancelSchoolPayAutopayDto, ChangeSchoolPayAutopayMethodDto, ResolveSchoolPayChargeReviewDto, EnrollSchoolPayAutopayDto, PrepareSchoolPayAutopayCycleDto, SetSchoolPayAutopayStateDto,
+  SetSchoolPayDiscountRuleDto, SetSchoolPayRetryPolicyDto,
 } from './school-payment.dto.js';
 import {
   SchoolPayAutopayCancelHumanUiGuard, SchoolPayAutopayCycleHumanUiGuard, SchoolPayAutopayEnrollHumanUiGuard, SchoolPayAutopayMethodHumanUiGuard,
-  SchoolPayAutopayReadHumanUiGuard, SchoolPayAutopayStateHumanUiGuard, SchoolPayDiscountReadHumanUiGuard, SchoolPayDiscountSetHumanUiGuard,
+  SchoolPayAutopayReadHumanUiGuard, SchoolPayAutopayStateHumanUiGuard, SchoolPayChargeReviewReadHumanUiGuard, SchoolPayChargeReviewResolveHumanUiGuard, SchoolPayDiscountReadHumanUiGuard, SchoolPayDiscountSetHumanUiGuard,
+  SchoolPayFailedPaymentsReadHumanUiGuard, SchoolPayRetryPolicyReadHumanUiGuard, SchoolPayRetryPolicySetHumanUiGuard,
 } from './school-payment-human-ui.guard.js';
 import { SchoolPayAutopayService } from './school-pay-autopay.service.js';
 
@@ -76,6 +77,78 @@ export class SchoolPayAutopayController {
     const context = await this.commandContext(request, organizationId, schoolId, DISCOUNT, idempotencyKey);
     const result = await this.autopay.setDiscountRule(context, definedFields(input));
     return { data: { rule: result.receipt }, meta: { ...this.meta(context), replayed: result.replayed } };
+  }
+
+  @Get('retry-policy')
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(SchoolPayRetryPolicyReadHumanUiGuard)
+  async retryPolicy(
+    @Param('organizationId', new ParseUUIDPipe()) organizationId: string,
+    @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Req() request: HonRequest,
+  ) {
+    const context = await this.readContext(request, organizationId, schoolId, AUTOPAY_READ, idempotencyKey);
+    return { data: await this.autopay.retryPolicy(context), meta: this.meta(context) };
+  }
+
+  @Post('retry-policy')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(SchoolPayRetryPolicySetHumanUiGuard)
+  async setRetryPolicy(
+    @Param('organizationId', new ParseUUIDPipe()) organizationId: string,
+    @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body() input: SetSchoolPayRetryPolicyDto,
+    @Req() request: HonRequest,
+  ) {
+    const context = await this.commandContext(request, organizationId, schoolId, AUTOPAY, idempotencyKey);
+    const result = await this.autopay.setRetryPolicy(context, definedFields(input));
+    return { data: { policy: result.receipt }, meta: { ...this.meta(context), replayed: result.replayed } };
+  }
+
+  @Get('autopay/failed')
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(SchoolPayFailedPaymentsReadHumanUiGuard)
+  async failedPayments(
+    @Param('organizationId', new ParseUUIDPipe()) organizationId: string,
+    @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Req() request: HonRequest,
+  ) {
+    const context = await this.readContext(request, organizationId, schoolId, AUTOPAY_READ, idempotencyKey);
+    return { data: await this.autopay.failedPayments(context), meta: this.meta(context) };
+  }
+
+  @Get('charge-reviews')
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(SchoolPayChargeReviewReadHumanUiGuard)
+  async chargeReviews(
+    @Param('organizationId', new ParseUUIDPipe()) organizationId: string,
+    @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Req() request: HonRequest,
+  ) {
+    const context = await this.readContext(request, organizationId, schoolId, AUTOPAY_READ, idempotencyKey);
+    return { data: await this.autopay.chargeReviews(context), meta: this.meta(context) };
+  }
+
+  @Post('charge-reviews/:reviewId/resolve')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(SchoolPayChargeReviewResolveHumanUiGuard)
+  async resolveChargeReview(
+    @Param('organizationId', new ParseUUIDPipe()) organizationId: string,
+    @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Param('reviewId', new ParseUUIDPipe()) reviewId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body() input: ResolveSchoolPayChargeReviewDto,
+    @Req() request: HonRequest,
+  ) {
+    const context = await this.commandContext(request, organizationId, schoolId, AUTOPAY, idempotencyKey);
+    const result = await this.autopay.resolveChargeReview(context, reviewId, definedFields(input));
+    return { data: { review: result.receipt }, meta: { ...this.meta(context), replayed: result.replayed } };
   }
 
   @Post('payers/:billingAccountId/autopay')
