@@ -991,6 +991,10 @@
     {
       "path": "/kiosk/walk-in/paid",
       "title": "HON | Walk-in"
+    },
+    {
+      "path": "/staff/billing/autopay",
+      "title": "HON | Autopay"
     }
   ]
 }
