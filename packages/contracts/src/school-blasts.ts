@@ -38,7 +38,12 @@ export interface SchoolBlastAudienceFilters {
  * groups and tags as in 0621. 0695: filters narrow who the groups match; people (1-200 hand-picked contacts) are reached as
  * well. groups may be empty only when people are picked.
  */
-export interface SchoolBlastAudience { groups: SchoolBlastAudienceGroup[]; tags: string[]; filters?: SchoolBlastAudienceFilters; people?: string[] }
+export interface SchoolBlastAudience {
+  groups: SchoolBlastAudienceGroup[]; tags: string[];
+  /** 0762: 1-10 tags to leave out; anyone carrying one is never reached (hand-picked or guardian included). Never also in tags. */
+  excludeTags?: string[];
+  filters?: SchoolBlastAudienceFilters; people?: string[];
+}
 export interface SaveSchoolBlastInput {
   blastId: string | null; expectedVersion: number; name: string; channel: SchoolBlastChannel; subject: string | null; body: string; audience: SchoolBlastAudience;
 }
@@ -174,7 +179,7 @@ function filters(value: unknown): SchoolBlastAudienceFilters {
 function audience(value: unknown): SchoolBlastAudience {
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid();
   const keys = Object.keys(value);
-  if (!keys.includes('groups') || !keys.includes('tags') || keys.some(k => !['groups', 'tags', 'filters', 'people'].includes(k))) invalid();
+  if (!keys.includes('groups') || !keys.includes('tags') || keys.some(k => !['groups', 'tags', 'excludeTags', 'filters', 'people'].includes(k))) invalid();
   const row = value as Record<string, unknown>;
   if (!Array.isArray(row.groups) || row.groups.length > SCHOOL_BLAST_LIMITS.groups || (row.groups.length < 1 && !('people' in row))) invalid();
   const groups = row.groups.map(g => oneOf(g, SCHOOL_BLAST_AUDIENCE_GROUPS));
@@ -183,6 +188,13 @@ function audience(value: unknown): SchoolBlastAudience {
   const tags = row.tags.map(t => { if (typeof t !== 'string' || !TAG.test(t)) invalid(); return t; });
   if (new Set(tags.map(t => t.toLowerCase())).size !== tags.length) invalid();
   const out: SchoolBlastAudience = { groups, tags };
+  if ('excludeTags' in row) {
+    if (!Array.isArray(row.excludeTags) || row.excludeTags.length < 1 || row.excludeTags.length > SCHOOL_BLAST_LIMITS.tags) invalid();
+    const left = row.excludeTags.map(t => { if (typeof t !== 'string' || !TAG.test(t)) invalid(); return t; });
+    const keys = new Set(left.map(t => t.toLowerCase()));
+    if (keys.size !== left.length || tags.some(t => keys.has(t.toLowerCase()))) invalid();
+    out.excludeTags = left;
+  }
   if ('filters' in row) out.filters = filters(row.filters);
   if ('people' in row) {
     if (!Array.isArray(row.people) || row.people.length < 1 || row.people.length > SCHOOL_BLAST_LIMITS.people) invalid();

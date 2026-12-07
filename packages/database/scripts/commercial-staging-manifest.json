@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "c62c9e54d1f708ac1fb0e8bdd6cd00a3c00777ec13be0a8b27d3f6bf5878aae8",
+  "chainSha256": "2287959dca95f8b86251d6cd283dcbc97f1ea594993fe89af83d628c5fb6c2f4",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1309,6 +1309,10 @@
     {
       "file": "0761_school_pay_charge_reviews.sql",
       "sha256": "9b14013d4d4a3b539052612bd558dfb8de012b6d19682f6e169669ff9b683ad3"
+    },
+    {
+      "file": "0762_school_blast_exclude_tags.sql",
+      "sha256": "893df17a4b5fad00e0daff5b7337ffbf0e7b62bcad0db9bc12b8b9180f9d5d35"
     }
   ]
 }
