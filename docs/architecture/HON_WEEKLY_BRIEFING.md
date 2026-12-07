@@ -44,14 +44,15 @@ receiving). The claim also re-checks Command Center access with the person's own
 The 0258 slot was never used; the sender shipped as 0756. SMS stays reserved for a later slice with phone verification.
 
 - **Table** `hon.school_briefing_issues`: one row per organization, school, staff member and Monday (`week_date`, unique).
-  Status QUEUED, SENDING, SENT, FAILED, UNKNOWN or SKIPPED (reason NO_ACCESS, NO_EMAIL, OFF or LATE). Forced RLS, no
+  Status QUEUED, SENDING, SENT, FAILED, UNKNOWN or SKIPPED (reason NO_ACCESS, NO_EMAIL, OFF, LATE or BUILD_FAILED). Forced RLS, no
   grants to any login role; a guard trigger allows only QUEUED→SENDING/SKIPPED and SENDING→QUEUED/SENT/FAILED/UNKNOWN,
   settled rows never change, no delete or truncate.
 - **Queue** `queue_due_school_briefings(limit)` (worker only): for schools with the switch on, school and organization
   ACTIVE, on Monday between the chosen hour and six hours later (school time), each subscriber with Email me on gets one
   row. The subject and body are built from `read_school_command_center` **with that subscriber's own authority**, so an
   email never shows more than the person could open. Lost permission or an inactive account → SKIPPED NO_ACCESS; no
-  valid account email → SKIPPED NO_EMAIL. An advisory lock keeps two workers from double-queueing.
+  valid account email → SKIPPED NO_EMAIL; any other error while building one row → SKIPPED BUILD_FAILED, so one bad row never
+  stalls the tick. An advisory lock keeps two workers from double-queueing.
 - **Claim / record** `claim_school_briefing_issues` / `record_school_briefing_result` (worker only, the 0249 lease
   pattern): 60-second leases, at most 3 attempts with backoff, an expired lease becomes UNKNOWN and is never resent.
   Claim re-checks the switch, the subscription and ACTIVE school and organization (else SKIPPED OFF), drops rows older

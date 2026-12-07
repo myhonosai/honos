@@ -264,6 +264,8 @@ const expectedRlsTables = [
   'organization_regional_managers',
   'organization_regional_manager_grants',
   'organization_crm_staff_requests',
+  'organization_student_transfers',
+  'organization_crm_transfer_requests',
   'school_sops',
   'school_sop_versions',
   'school_sop_acknowledgements',

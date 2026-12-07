@@ -38,7 +38,7 @@ CREATE TABLE hon.school_briefing_issues (
   kind text NOT NULL CHECK (kind IN ('WEEKLY','DAILY')),
   send_date date NOT NULL,
   status text NOT NULL CHECK (status IN ('QUEUED','SENDING','SENT','FAILED','UNKNOWN','SKIPPED')),
-  skip_reason text CHECK (skip_reason IN ('NO_ACCESS','NO_EMAIL','OFF','LATE')),
+  skip_reason text CHECK (skip_reason IN ('NO_ACCESS','NO_EMAIL','OFF','LATE','BUILD_FAILED')),
   -- Written as one flat AND (no BETWEEN) so the stored text is the same after pg_dump/pg_restore (011 pins it by md5).
   subject text CHECK (subject IS NULL OR (length(subject) >= 1 AND length(subject) <= 200 AND subject !~ '[[:cntrl:]]')),
   body text CHECK (body IS NULL OR length(body) BETWEEN 1 AND 4000),
@@ -215,7 +215,11 @@ BEGIN
             ((r.send_date - 1)::timestamp AT TIME ZONE r.timezone), (r.send_date::timestamp AT TIME ZONE r.timezone), r.send_date - 1, v_metrics);
           v_mail := hon.school_briefing_daily_email(v_figures, r.school_name, r.send_date - 1);
         END IF;
-      EXCEPTION WHEN insufficient_privilege THEN v_reason := 'NO_ACCESS';
+      EXCEPTION
+        WHEN insufficient_privilege THEN v_reason := 'NO_ACCESS';
+        -- One row that cannot be built (bad data, a broken reader) is settled as SKIPPED BUILD_FAILED so it never
+        -- stalls the rest of this tick or the next ones; the person simply gets no email for that day.
+        WHEN OTHERS THEN v_reason := 'BUILD_FAILED';
       END;
     END IF;
     IF v_reason IS NULL THEN

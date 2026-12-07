@@ -138,6 +138,16 @@ try {
   // ---------- 1. the Monday window ----------
   for (const at of [MONDAY_EARLY, MONDAY_LATE, TUESDAY]) eq((await queueAt(at)).queued, 0, `nothing queued at ${at}`);
   eq((await issues()).length, 0, 'no rows outside the window');
+  // A row whose email cannot be built is settled SKIPPED BUILD_FAILED; the rest of the tick still queues.
+  await admin.query('SAVEPOINT build_failed');
+  await admin.query(`CREATE OR REPLACE FUNCTION hon.school_briefing_weekly_figures(p_metrics jsonb) RETURNS jsonb LANGUAGE plpgsql AS $f$
+    BEGIN RAISE EXCEPTION 'fixture: broken reader'; END $f$`);
+  const broken = await queueAt(MONDAY_IN);
+  eq([broken.queued, broken.skipped], [0, 3], 'a failing build does not stop the tick');
+  eq((await issues()).filter((r) => whoIs(r) === 'ownerA').map((r) => [r.status, r.skip_reason, r.subject]), [['SKIPPED', 'BUILD_FAILED', null]],
+    'the row that could not be built is SKIPPED BUILD_FAILED with no email');
+  await admin.query('ROLLBACK TO SAVEPOINT build_failed');
+  eq((await issues()).length, 0, 'the broken-reader rehearsal is undone');
   const first = await queueAt(MONDAY_IN);
   eq([first.queued, first.skipped], [1, 2], 'one queued and two skipped at school A');
   let rows = await issues();

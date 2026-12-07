@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "b02c3e54f6d6fdfeabb3ad09672202e93206ee75213bbe37658ccd42160f7da2",
+  "chainSha256": "be0565a09113c58b60d3c32ba54acd425bbc7039ea4ff2595c15115ff0e463a6",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1275,8 +1275,20 @@
       "sha256": "bbcba98060e8a7d04bba82b70122b63f4f7a7f081d5b4454a2f2b17474eef73b"
     },
     {
+      "file": "0753_organization_crm_social.sql",
+      "sha256": "6cc293269a9ca7fce339443ae0e6469a53b374c633bd9e02b1beb2771524fdd4"
+    },
+    {
+      "file": "0754_organization_crm_ai_forms.sql",
+      "sha256": "9b99231c308ae012e25c36e4b736a5f594bdc798efc7254238e8a47de16be25e"
+    },
+    {
+      "file": "0755_organization_crm_student_transfers.sql",
+      "sha256": "8b85bc3276d8615e5235ab8456ca5ca71eba3632e35466f5dfdbe7adfc08e5f0"
+    },
+    {
       "file": "0756_school_weekly_briefing_sender.sql",
-      "sha256": "f9aaf61afcd228b59580292bdd1338fb743e85c1532e9066fa40b058e792cf4b"
+      "sha256": "f9b1eccc319f9ad5d0248fb1b6e60119e394cb40bd0a7443af7a13242401f287"
     }
   ]
 }

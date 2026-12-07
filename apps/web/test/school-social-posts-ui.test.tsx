@@ -181,3 +181,17 @@ it('has every wording in all three languages and a nav route under Facebook & In
   for (const table of Object.values(POSTS_LANGUAGES)) for (const v of Object.values(table)) expect(v.trim().length).toBeGreaterThan(0);
   expect(schoolShellActiveRoute('/staff/marketing/social/posts')?.href).toBe('/staff/marketing/social/posts');
 });
+
+it('0753: marks a post the organization sent and shows its suggested boost, spent from this location', () => {
+  const plain = render();
+  expect(plain).not.toContain('data-testid="post-organization"');
+  const draft = render({ organization: new Map([[id(60), { publish: 'LOCATION_APPROVES' as const, suggestedBoost: { budgetCents: 5000, days: 7 } }]]) });
+  expect(draft).toContain('data-testid="post-organization"');
+  expect(draft).toContain('From your organization');
+  expect(draft).toContain('approve it to post here');
+  expect(draft).toContain('$50 over 7 days');
+  const now = render({ read: { state: 'READY', accounts: [account()], posts: list({ posts: [approved()] }) },
+    organization: new Map([[id(60), { publish: 'NOW' as const, suggestedBoost: null }]]) });
+  expect(now).toContain('posted this at every location');
+  expect(now).not.toContain('Suggested boost');
+});
