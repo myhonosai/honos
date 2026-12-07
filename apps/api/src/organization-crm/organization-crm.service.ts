@@ -5,7 +5,10 @@ import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import {
   verifyOrganizationCrm, verifyOrganizationCrmCommandResult, verifyOrganizationSopProgress, verifySchoolSopAcknowledgement, verifySchoolSopCommandResult, verifySchoolSopList, verifySchoolSopRead,
-  type OrganizationSopProgress, type SchoolSopAcknowledgement, type SchoolSopCommand, type SchoolSopCommandResult, type SchoolSopList, type SchoolSopRead, verifyOrganizationCrmStaff, verifyOrganizationCrmStaffResult, verifyOrganizationLocationResult, verifySchoolOrganizationAgreement, verifySchoolOrganizationMembershipPlans, verifySchoolOrganizationPrograms, verifySchoolOrganizationRankCharts, verifySchoolOrganizationMarketing, type SchoolOrganizationMarketing,
+  type OrganizationSopProgress, type SchoolSopAcknowledgement, type SchoolSopCommand, type SchoolSopCommandResult, type SchoolSopList, type SchoolSopRead, verifyOrganizationCrmStaff, verifyOrganizationCrmStaffResult, verifyOrganizationLocationResult, verifySchoolOrganizationAgreement, verifySchoolOrganizationMembershipPlans, verifySchoolOrganizationPrograms, verifySchoolOrganizationRankCharts, verifySchoolOrganizationMarketing, type SchoolOrganizationMarketing, verifySchoolOrganizationAi, type SchoolOrganizationAi,
+  verifyOrganizationStudentTransferResult, verifyOrganizationStudentTransfers, verifyOrganizationStudentSearch, verifySchoolStudentTransfers,
+  type OrganizationStudentTransferInput, type OrganizationStudentTransferResult, type OrganizationStudentTransfers, type OrganizationStudentSearchInput,
+  type OrganizationStudentSearch, type SchoolStudentTransfers,
   type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmStaff, type OrganizationCrmStaffCommand, type OrganizationCrmStaffResult, type OrganizationCrmCommandResult, type OrganizationLocationResult, type SchoolOrganizationAgreementRead, type SchoolOrganizationMembershipPlans,
   type SchoolOrganizationPrograms, type SchoolOrganizationRankCharts,
 } from '@hon/contracts';
@@ -44,6 +47,14 @@ const CODES: Record<string, (code: string) => HttpException> = {
   SOP_NOT_CURRENT: code => new ConflictException({ code }),
   ORGANIZATION_CRM_TEMPLATE_NAME_EXISTS: code => new ConflictException({ code }),
   MESSAGE_TEMPLATE_FORBIDDEN: () => new ForbiddenException({ code: 'ORGANIZATION_CRM_FORBIDDEN' }),
+  ORGANIZATION_CRM_DESIGN_UNAVAILABLE: code => new ConflictException({ code }),
+  CREATIVE_DESIGN_FORBIDDEN: () => new ForbiddenException({ code: 'ORGANIZATION_CRM_FORBIDDEN' }),
+  ORGANIZATION_CRM_AI_UNAVAILABLE: code => new ConflictException({ code }),
+  CONVERSATION_AI_FORBIDDEN: () => new ForbiddenException({ code: 'ORGANIZATION_CRM_FORBIDDEN' }),
+  ORGANIZATION_CRM_TRANSFER_INVALID: () => new BadRequestException({ code: 'INVALID_ORGANIZATION_CRM_INPUT' }),
+  ORGANIZATION_CRM_TRANSFER_NOT_FOUND: code => new NotFoundException({ code }),
+  ORGANIZATION_CRM_TRANSFER_EXISTS: code => new ConflictException({ code }),
+  ORGANIZATION_CRM_TRANSFER_UNAVAILABLE: code => new ConflictException({ code }),
 };
 
 /** Map a database refusal to an HTTP answer without leaking anything else. */
@@ -144,6 +155,26 @@ export class OrganizationCrmService {
         [context.externalSubject, templateId, context.requestId, context.correlationId])).rows[0]?.data));
   }
 
+  /** 0753: take the organization's newest version of a Starting point design here. */
+  takeDesignUpdate(context: OrganizationCrmContext, designId: string): Promise<OrganizationLocationResult> {
+    return this.run(context, false, async client => verifyOrganizationLocationResult(
+      (await client.query<{ data: unknown }>('SELECT hon.take_organization_design_update($1,$2,$3,$4) AS data',
+        [context.externalSubject, designId, context.requestId, context.correlationId])).rows[0]?.data));
+  }
+
+  /** 0754: the AI training cards, AI reply rules and lead forms this location has from the organization. */
+  schoolAi(context: OrganizationCrmContext): Promise<SchoolOrganizationAi> {
+    return this.run(context, true, async client => verifySchoolOrganizationAi(
+      (await client.query<{ data: unknown }>('SELECT hon.read_school_organization_ai($1) AS data', [context.externalSubject])).rows[0]?.data));
+  }
+
+  /** 0754: take the organization's newest version of a Starting point AI card or reply rules here. */
+  takeAiUpdate(context: OrganizationCrmContext, itemId: string): Promise<OrganizationLocationResult> {
+    return this.run(context, false, async client => verifyOrganizationLocationResult(
+      (await client.query<{ data: unknown }>('SELECT hon.take_organization_ai_update($1,$2,$3,$4) AS data',
+        [context.externalSubject, itemId, context.requestId, context.correlationId])).rows[0]?.data));
+  }
+
   staff(context: OrganizationCrmContext): Promise<OrganizationCrmStaff> {
     return this.run(context, true, async client => verifyOrganizationCrmStaff(
       (await client.query<{ data: unknown }>('SELECT hon.read_organization_crm_staff($1) AS data', [context.externalSubject])).rows[0]?.data));
@@ -182,6 +213,29 @@ export class OrganizationCrmService {
   sopProgress(context: OrganizationCrmContext): Promise<OrganizationSopProgress> {
     return this.run(context, true, async client => verifyOrganizationSopProgress(
       (await client.query<{ data: unknown }>('SELECT hon.read_organization_crm_sops($1) AS data', [context.externalSubject])).rows[0]?.data));
+  }
+
+  /** 0755: the group owner moves a student to another location; nothing in billing changes. */
+  transferStudent(context: OrganizationCrmContext, input: OrganizationStudentTransferInput): Promise<OrganizationStudentTransferResult> {
+    return this.run(context, false, async client => verifyOrganizationStudentTransferResult(
+      (await client.query<{ data: unknown }>('SELECT hon.transfer_organization_student($1,$2::jsonb,$3,$4,$5) AS data',
+        [context.externalSubject, JSON.stringify(input), context.idempotencyKey, context.requestId, context.correlationId])).rows[0]?.data, input));
+  }
+
+  searchStudents(context: OrganizationCrmContext, input: OrganizationStudentSearchInput): Promise<OrganizationStudentSearch> {
+    return this.run(context, true, async client => verifyOrganizationStudentSearch(
+      (await client.query<{ data: unknown }>('SELECT hon.read_organization_crm_students($1,$2::jsonb) AS data', [context.externalSubject, JSON.stringify(input)])).rows[0]?.data, input.schoolId));
+  }
+
+  transfers(context: OrganizationCrmContext): Promise<OrganizationStudentTransfers> {
+    return this.run(context, true, async client => verifyOrganizationStudentTransfers(
+      (await client.query<{ data: unknown }>('SELECT hon.read_organization_crm_transfers($1) AS data', [context.externalSubject])).rows[0]?.data));
+  }
+
+  /** 0755 School CRM: transfers into and out of this location (people.read). */
+  schoolTransfers(context: OrganizationCrmContext): Promise<SchoolStudentTransfers> {
+    return this.run(context, true, async client => verifySchoolStudentTransfers(
+      (await client.query<{ data: unknown }>('SELECT hon.read_school_student_transfers($1) AS data', [context.externalSubject])).rows[0]?.data));
   }
 
   private async run<T>(context: OrganizationCrmContext, readOnly: boolean, work: (client: PoolClient) => Promise<T>): Promise<T> {

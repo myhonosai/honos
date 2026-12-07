@@ -18,10 +18,12 @@ export const ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND = 'organization-crm.membershi
 export const ORGANIZATION_AGREEMENT_TAKE_UPDATE_COMMAND = 'organization-crm.agreement.take-update';
 export const ORGANIZATION_RANK_CHART_TAKE_UPDATE_COMMAND = 'organization-crm.rank-chart.take-update';
 export const ORGANIZATION_TEMPLATE_TAKE_UPDATE_COMMAND = 'organization-crm.message-template.take-update';
+export const ORGANIZATION_DESIGN_TAKE_UPDATE_COMMAND = 'organization-crm.creative-design.take-update';
+export const ORGANIZATION_AI_TAKE_UPDATE_COMMAND = 'organization-crm.ai.take-update';
 export const ORGANIZATION_CRM_MAX_LOCATIONS = 200;
 export const ORGANIZATION_CRM_MODES = ['LOCKED', 'STARTING_POINT'] as const;
 export type OrganizationCrmMode = (typeof ORGANIZATION_CRM_MODES)[number];
-export const ORGANIZATION_CRM_KINDS = ['PROGRAM', 'MEMBERSHIP_PLAN', 'MEMBERSHIP_AGREEMENT', 'RANK_CHART', 'SOP', 'BRAND_KIT', 'MESSAGE_TEMPLATE', 'ANNOUNCEMENT'] as const;
+export const ORGANIZATION_CRM_KINDS = ['PROGRAM', 'MEMBERSHIP_PLAN', 'MEMBERSHIP_AGREEMENT', 'RANK_CHART', 'SOP', 'BRAND_KIT', 'MESSAGE_TEMPLATE', 'ANNOUNCEMENT', 'SOCIAL_POST', 'CREATIVE_DESIGN', 'AI_TRAINING', 'AI_REPLY_SETTINGS', 'LEAD_FORM'] as const;
 export type OrganizationCrmKind = (typeof ORGANIZATION_CRM_KINDS)[number];
 export type OrganizationDeliveryState = 'CURRENT' | 'NEWER_VERSION_WAITING' | 'CHANGED_LOCALLY' | 'DETACHED';
 export type OrganizationDeliveryResult = 'CREATED' | 'LINKED' | 'UPDATED' | 'CURRENT' | 'NEWER_VERSION_WAITING' | 'SKIPPED';
@@ -58,10 +60,33 @@ export interface OrganizationBrandKitContent { logoUrl: string | null; coverUrl:
 export interface OrganizationTemplateContent { channel: SchoolTemplateChannel; name: string; emailSubject: string | null; body: string }
 /** 0752: a one-time group announcement (the 0576 rules), with an optional phone alert (0658). */
 export interface OrganizationAnnouncementContent { title: string; body: string; phoneAlert: boolean }
+/** 0753: a group social post: publish now everywhere, or a draft each location approves; an optional suggested boost (data only). */
+export const ORGANIZATION_SOCIAL_POST_PUBLISH = ['NOW', 'LOCATION_APPROVES'] as const;
+export type OrganizationSocialPostPublish = (typeof ORGANIZATION_SOCIAL_POST_PUBLISH)[number];
+export const ORGANIZATION_SOCIAL_POST_LIMITS = { text: 2200, googleBusinessText: 1500, linkUrl: 2000, boostCentsMin: 100, boostCentsMax: 1_000_000, boostDaysMax: 31 } as const;
+export interface OrganizationSuggestedBoost { budgetCents: number; days: number }
+export interface OrganizationSocialPostContent { text: string; linkUrl: string | null; publish: OrganizationSocialPostPublish; suggestedBoost: OrganizationSuggestedBoost | null }
+/** 0753: a design at one of the group's locations to copy into others (the server snapshots it). */
+export interface OrganizationDesignInput { sourceSchoolId: string; sourceDesignId: string }
+/** 0753: what Organization CRM shows of a design item (the document and photos stay in the design editor). */
+export interface OrganizationDesignContent extends OrganizationDesignInput { name: string; sizeCode: string; photoCount: number }
+/** 0754: a group AI training card (the 0420 rules): a question for FAQ and COACHING, a staff note for COACHING only. */
+export const ORGANIZATION_AI_TRAINING_KINDS = ['FAQ', 'INSTRUCTION', 'COACHING'] as const;
+export type OrganizationAiTrainingKind = (typeof ORGANIZATION_AI_TRAINING_KINDS)[number];
+export const ORGANIZATION_AI_LIMITS = { title: 120, question: 500, body: 8000, staffNote: 500, afterHoursText: 320, handoffWords: 20, minChars: 160, maxChars: 1600 } as const;
+export const ORGANIZATION_AI_LANGUAGES = ['en', 'ko', 'es'] as const;
+export interface OrganizationAiTrainingContent { kind: OrganizationAiTrainingKind; title: string; question: string | null; body: string; staffNote: string | null }
+/** 0754: the group's AI reply rules; never the on switch or the modes, which stay each location's. */
+export interface OrganizationAiSettingsContent { handoffWords: string[]; afterHoursText: string | null; smsMaxChars: number; chatMaxChars: number; languages: string[] }
+/** 0754: a group lead form (the 0075 rules), created as a draft at each location. */
+export const ORGANIZATION_LEAD_FORM_FIELDS = ['ageBand', 'experience', 'preferredTime'] as const;
+export interface OrganizationLeadFormContent { title: string; description: string; optionalFields: string[] }
 export interface OrganizationCrmLocation { schoolId: string; name: string; timezone: string }
 export interface OrganizationCrmDelivery {
   schoolId: string; programId: string | null; membershipPlanId: string | null; agreementVersionId: string | null; curriculumId: string | null; sopId: string | null;
-  brandingSchoolId: string | null; messageTemplateId: string | null; announcementId: string | null; deliveredVersion: number; localChanged: boolean; status: 'ACTIVE' | 'DETACHED';
+  brandingSchoolId: string | null; messageTemplateId: string | null; announcementId: string | null; socialPostId: string | null; creativeDesignId: string | null;
+  aiTrainingItemId: string | null; aiSettingsSchoolId: string | null; leadFormId: string | null;
+  deliveredVersion: number; localChanged: boolean; status: 'ACTIVE' | 'DETACHED';
   state: OrganizationDeliveryState;
 }
 interface OrganizationCrmItemBase {
@@ -76,14 +101,21 @@ export interface OrganizationCrmSopItem extends OrganizationCrmItemBase { kind: 
 export interface OrganizationCrmBrandKitItem extends OrganizationCrmItemBase { kind: 'BRAND_KIT'; content: OrganizationBrandKitContent }
 export interface OrganizationCrmTemplateItem extends OrganizationCrmItemBase { kind: 'MESSAGE_TEMPLATE'; content: OrganizationTemplateContent }
 export interface OrganizationCrmAnnouncementItem extends OrganizationCrmItemBase { kind: 'ANNOUNCEMENT'; content: OrganizationAnnouncementContent }
+export interface OrganizationCrmSocialPostItem extends OrganizationCrmItemBase { kind: 'SOCIAL_POST'; content: OrganizationSocialPostContent }
+export interface OrganizationCrmDesignItem extends OrganizationCrmItemBase { kind: 'CREATIVE_DESIGN'; content: OrganizationDesignContent }
+export interface OrganizationCrmAiTrainingItem extends OrganizationCrmItemBase { kind: 'AI_TRAINING'; content: OrganizationAiTrainingContent }
+export interface OrganizationCrmAiSettingsItem extends OrganizationCrmItemBase { kind: 'AI_REPLY_SETTINGS'; content: OrganizationAiSettingsContent }
+export interface OrganizationCrmLeadFormItem extends OrganizationCrmItemBase { kind: 'LEAD_FORM'; content: OrganizationLeadFormContent }
 export type OrganizationCrmItem = OrganizationCrmProgramItem | OrganizationCrmPlanItem | OrganizationCrmAgreementItem | OrganizationCrmRankChartItem | OrganizationCrmSopItem
-  | OrganizationCrmBrandKitItem | OrganizationCrmTemplateItem | OrganizationCrmAnnouncementItem;
+  | OrganizationCrmBrandKitItem | OrganizationCrmTemplateItem | OrganizationCrmAnnouncementItem | OrganizationCrmSocialPostItem | OrganizationCrmDesignItem
+  | OrganizationCrmAiTrainingItem | OrganizationCrmAiSettingsItem | OrganizationCrmLeadFormItem;
 export interface OrganizationCrm {
   organizationId: string; organizationName: string; locations: OrganizationCrmLocation[]; items: OrganizationCrmItem[];
 }
 export interface OrganizationLocationResult {
   schoolId: string; result: OrganizationDeliveryResult; programId?: string; membershipPlanId?: string; agreementVersionId?: string; curriculumId?: string; sopId?: string;
-  brandingSchoolId?: string; messageTemplateId?: string; announcementId?: string; reason?: string;
+  brandingSchoolId?: string; messageTemplateId?: string; announcementId?: string; socialPostId?: string; creativeDesignId?: string;
+  aiTrainingItemId?: string; aiSettingsSchoolId?: string; leadFormId?: string; reason?: string;
 }
 export interface OrganizationCrmCommandResult {
   operation: OrganizationCrmCommand['operation']; item: OrganizationCrmItem; locations: OrganizationLocationResult[]; replayed: boolean;
@@ -98,8 +130,13 @@ export type OrganizationCrmCommand =
   | { operation: 'CREATE'; kind: 'BRAND_KIT'; mode: 'LOCKED'; sendToNewLocations: boolean; content: OrganizationBrandKitContent; schoolIds: OrganizationSchoolTargets }
   | { operation: 'CREATE'; kind: 'MESSAGE_TEMPLATE'; mode: OrganizationCrmMode; sendToNewLocations: boolean; content: OrganizationTemplateContent; schoolIds: OrganizationSchoolTargets }
   | { operation: 'CREATE'; kind: 'ANNOUNCEMENT'; mode: 'LOCKED'; sendToNewLocations: false; content: OrganizationAnnouncementContent; schoolIds: OrganizationSchoolTargets }
+  | { operation: 'CREATE'; kind: 'SOCIAL_POST'; mode: 'STARTING_POINT'; sendToNewLocations: false; content: OrganizationSocialPostContent; schoolIds: OrganizationSchoolTargets }
+  | { operation: 'CREATE'; kind: 'CREATIVE_DESIGN'; mode: OrganizationCrmMode; sendToNewLocations: boolean; content: OrganizationDesignInput; schoolIds: OrganizationSchoolTargets }
+  | { operation: 'CREATE'; kind: 'AI_TRAINING'; mode: OrganizationCrmMode; sendToNewLocations: boolean; content: OrganizationAiTrainingContent; schoolIds: OrganizationSchoolTargets }
+  | { operation: 'CREATE'; kind: 'AI_REPLY_SETTINGS'; mode: OrganizationCrmMode; sendToNewLocations: boolean; content: OrganizationAiSettingsContent; schoolIds: OrganizationSchoolTargets }
+  | { operation: 'CREATE'; kind: 'LEAD_FORM'; mode: 'STARTING_POINT'; sendToNewLocations: boolean; content: OrganizationLeadFormContent; schoolIds: OrganizationSchoolTargets }
   | { operation: 'UPDATE'; itemId: string; expectedRevision: number; content: OrganizationProgramContent | OrganizationMembershipPlanContentInput | OrganizationAgreementContent | OrganizationRankChartContent | SopContent
-      | OrganizationBrandKitContent | OrganizationTemplateContent }
+      | OrganizationBrandKitContent | OrganizationTemplateContent | OrganizationDesignInput | OrganizationAiTrainingContent | OrganizationAiSettingsContent }
   | { operation: 'SEND'; itemId: string; expectedRevision: number; schoolIds: OrganizationSchoolTargets }
   | { operation: 'STOP'; itemId: string; expectedRevision: number };
 /** School CRM: a program at this location that came from the organization. */
@@ -135,6 +172,24 @@ export interface SchoolOrganizationMarketing {
   branding: { itemId: string; mode: OrganizationCrmMode } | null;
   templates: SchoolOrganizationTemplate[];
   announcements: { announcementId: string; itemId: string }[];
+  /** 0753: social posts the organization sent here, with any suggested boost. */
+  posts: { postId: string; itemId: string; publish: OrganizationSocialPostPublish; suggestedBoost: OrganizationSuggestedBoost | null }[];
+  /** 0753: designs the organization sent here. */
+  designs: SchoolOrganizationDesign[];
+}
+/** School CRM (0754): what the organization sends to this location's AI team and lead forms. */
+export interface SchoolOrganizationAiCard {
+  trainingItemId: string; itemId: string; mode: OrganizationCrmMode; deliveredVersion: number; latestVersion: number;
+  localChanged: boolean; newerVersion: boolean;
+}
+export interface SchoolOrganizationAi {
+  settings: { itemId: string; mode: OrganizationCrmMode; localChanged: boolean; newerVersion: boolean } | null;
+  trainingItems: SchoolOrganizationAiCard[];
+  leadForms: { formId: string; itemId: string }[];
+}
+export interface SchoolOrganizationDesign {
+  designId: string; itemId: string; mode: OrganizationCrmMode; deliveredVersion: number; latestVersion: number;
+  localChanged: boolean; newerVersion: boolean;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -256,6 +311,71 @@ export function validateOrganizationAnnouncementContent(value: unknown): Organiz
   if (!isSchoolAnnouncementTitle(r.title) || !isSchoolAnnouncementBody(r.body) || typeof r.phoneAlert !== 'boolean') invalid();
   return { title: r.title, body: r.body, phoneAlert: r.phoneAlert };
 }
+const SOCIAL_LINK = /^https:\/\/[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+(\/[!-~]*)?$/;
+// eslint-disable-next-line no-control-regex
+const SOCIAL_CONTROL = /[\x01-\x08\x0b\x0c\x0e-\x1f\x7f]/;
+/** 0753 social post: the 0348 text and link rules, NOW or LOCATION_APPROVES, and an optional suggested boost. */
+export function validateOrganizationSocialPostContent(value: unknown): OrganizationSocialPostContent {
+  const r = exact(value, ['text', 'linkUrl', 'publish', 'suggestedBoost']);
+  const L = ORGANIZATION_SOCIAL_POST_LIMITS;
+  if (typeof r.text !== 'string' || r.text.length < 1 || r.text.length > L.text || r.text.trim() === '' || SOCIAL_CONTROL.test(r.text)) invalid();
+  if (r.linkUrl !== null && (typeof r.linkUrl !== 'string' || r.linkUrl.length > L.linkUrl || !SOCIAL_LINK.test(r.linkUrl))) invalid();
+  if (!ORGANIZATION_SOCIAL_POST_PUBLISH.includes(r.publish as OrganizationSocialPostPublish)) invalid();
+  let suggestedBoost: OrganizationSuggestedBoost | null = null;
+  if (r.suggestedBoost !== null) {
+    const b = exact(r.suggestedBoost, ['budgetCents', 'days']);
+    if (!Number.isInteger(b.budgetCents) || (b.budgetCents as number) < L.boostCentsMin || (b.budgetCents as number) > L.boostCentsMax
+      || !Number.isInteger(b.days) || (b.days as number) < 1 || (b.days as number) > L.boostDaysMax) invalid();
+    suggestedBoost = { budgetCents: b.budgetCents as number, days: b.days as number };
+  }
+  return { text: r.text, linkUrl: r.linkUrl as string | null, publish: r.publish as OrganizationSocialPostPublish, suggestedBoost };
+}
+/** 0753 design: which location design to snapshot. */
+export function validateOrganizationDesignInput(value: unknown): OrganizationDesignInput {
+  const r = exact(value, ['sourceSchoolId', 'sourceDesignId']);
+  return { sourceSchoolId: uuid(r.sourceSchoolId), sourceDesignId: uuid(r.sourceDesignId) };
+}
+// eslint-disable-next-line no-control-regex
+const AI_CONTROL = /[\x01-\x08\x0b\x0c\x0e-\x1f\x7f]/;
+const aiText = (v: unknown, max: number) => typeof v === 'string' && v.length >= 1 && v.length <= max && v.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '') !== '' && !AI_CONTROL.test(v);
+/** 0754 AI training card: the 0420 rules. */
+export function validateOrganizationAiTrainingContent(value: unknown): OrganizationAiTrainingContent {
+  const r = exact(value, ['kind', 'title', 'question', 'body', 'staffNote']);
+  const L = ORGANIZATION_AI_LIMITS;
+  if (!ORGANIZATION_AI_TRAINING_KINDS.includes(r.kind as OrganizationAiTrainingKind)) invalid();
+  // eslint-disable-next-line no-control-regex
+  if (typeof r.title !== 'string' || r.title.length < 1 || r.title.length > L.title || r.title.trim() !== r.title || /[\x00-\x1f\x7f]/.test(r.title)) invalid();
+  if (!aiText(r.body, L.body)) invalid();
+  const asks = r.kind === 'FAQ' || r.kind === 'COACHING';
+  if (asks ? !aiText(r.question, L.question) : r.question !== null) invalid();
+  if (r.staffNote !== null && (r.kind !== 'COACHING' || !aiText(r.staffNote, L.staffNote))) invalid();
+  return { kind: r.kind as OrganizationAiTrainingKind, title: r.title, question: r.question as string | null, body: r.body as string, staffNote: r.staffNote as string | null };
+}
+const HANDOFF_WORD = /^[\p{L}\p{N}][\p{L}\p{N} -]{0,28}[\p{L}\p{N}]$|^[\p{L}\p{N}]$/u;
+/** 0754 AI reply rules: the 0420 rules (never the on switch or the modes). */
+export function validateOrganizationAiSettingsContent(value: unknown): OrganizationAiSettingsContent {
+  const r = exact(value, ['handoffWords', 'afterHoursText', 'smsMaxChars', 'chatMaxChars', 'languages']);
+  const L = ORGANIZATION_AI_LIMITS;
+  if (!Array.isArray(r.handoffWords) || r.handoffWords.length > L.handoffWords
+    || r.handoffWords.some((w) => typeof w !== 'string' || !HANDOFF_WORD.test(w) || w !== w.toLowerCase()) || new Set(r.handoffWords).size !== r.handoffWords.length) invalid();
+  if (!Array.isArray(r.languages) || r.languages.length < 1 || r.languages.length > 3 || r.languages.some((x) => !ORGANIZATION_AI_LANGUAGES.includes(x as 'en'))
+    || new Set(r.languages).size !== r.languages.length) invalid();
+  if (r.afterHoursText !== null && !aiText(r.afterHoursText, L.afterHoursText)) invalid();
+  for (const k of ['smsMaxChars', 'chatMaxChars'] as const) if (!Number.isInteger(r[k]) || (r[k] as number) < L.minChars || (r[k] as number) > L.maxChars) invalid();
+  return { handoffWords: r.handoffWords as string[], afterHoursText: r.afterHoursText as string | null, smsMaxChars: r.smsMaxChars as number,
+    chatMaxChars: r.chatMaxChars as number, languages: r.languages as string[] };
+}
+// eslint-disable-next-line no-control-regex
+const FORM_BAD = /[\x00-\x1f\x7f-\x9f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/;
+const formText = (v: unknown, min: number, max: number) => typeof v === 'string' && v.length >= min && v.length <= max && v.trim() === v && !FORM_BAD.test(v) && !/^[=+@-]/.test(v);
+/** 0754 lead form: the 0075 rules (title 1-120, description up to 500, up to three distinct optional fields). */
+export function validateOrganizationLeadFormContent(value: unknown): OrganizationLeadFormContent {
+  const r = exact(value, ['title', 'description', 'optionalFields']);
+  if (!formText(r.title, 1, 120) || !formText(r.description, 0, 500)) invalid();
+  if (!Array.isArray(r.optionalFields) || r.optionalFields.length > 3 || r.optionalFields.some((f) => !ORGANIZATION_LEAD_FORM_FIELDS.includes(f as 'ageBand'))
+    || new Set(r.optionalFields).size !== r.optionalFields.length) invalid();
+  return { title: r.title as string, description: r.description as string, optionalFields: r.optionalFields as string[] };
+}
 const has = (value: unknown, key: string) => !!value && typeof value === 'object' && Object.hasOwn(value as object, key);
 const isSopContent = (value: unknown) => !!value && typeof value === 'object' && Object.hasOwn(value as object, 'category');
 const isRankChartContent = (value: unknown) => !!value && typeof value === 'object' && Object.hasOwn(value as object, 'ranks');
@@ -264,7 +384,11 @@ const isAgreementContent = (value: unknown) => !!value && typeof value === 'obje
 function anyContent(value: unknown) {
   if (has(value, 'accentColor')) return validateOrganizationBrandKitContent(value);
   if (has(value, 'channel')) return validateOrganizationTemplateContent(value);
-  if (has(value, 'phoneAlert')) return invalid(); // announcements never change
+  if (has(value, 'phoneAlert') || has(value, 'publish')) return invalid(); // announcements and social posts never change
+  if (has(value, 'sourceDesignId')) return validateOrganizationDesignInput(value);
+  if (has(value, 'optionalFields')) return invalid(); // lead forms never change
+  if (has(value, 'handoffWords')) return validateOrganizationAiSettingsContent(value);
+  if (has(value, 'staffNote')) return validateOrganizationAiTrainingContent(value);
   if (isSopContent(value)) return validateSopContent(value);
   return isRankChartContent(value) ? validateOrganizationRankChartContent(value) : isAgreementContent(value) ? validateOrganizationAgreementContent(value)
     : isPlanContent(value) ? validateOrganizationMembershipPlanContent(value) : validateOrganizationProgramContent(value);
@@ -298,6 +422,17 @@ export function validateOrganizationCrmCommand(value: unknown): OrganizationCrmC
     if (r.kind === 'ANNOUNCEMENT') {
       if (common.mode !== 'LOCKED' || common.sendToNewLocations) invalid();
       return { ...common, mode: 'LOCKED', sendToNewLocations: false, kind: 'ANNOUNCEMENT', content: validateOrganizationAnnouncementContent(r.content) };
+    }
+    if (r.kind === 'SOCIAL_POST') {
+      if (common.mode !== 'STARTING_POINT' || common.sendToNewLocations) invalid();
+      return { ...common, mode: 'STARTING_POINT', sendToNewLocations: false, kind: 'SOCIAL_POST', content: validateOrganizationSocialPostContent(r.content) };
+    }
+    if (r.kind === 'CREATIVE_DESIGN') return { ...common, kind: 'CREATIVE_DESIGN', content: validateOrganizationDesignInput(r.content) };
+    if (r.kind === 'AI_TRAINING') return { ...common, kind: 'AI_TRAINING', content: validateOrganizationAiTrainingContent(r.content) };
+    if (r.kind === 'AI_REPLY_SETTINGS') return { ...common, kind: 'AI_REPLY_SETTINGS', content: validateOrganizationAiSettingsContent(r.content) };
+    if (r.kind === 'LEAD_FORM') {
+      if (common.mode !== 'STARTING_POINT') invalid();
+      return { ...common, mode: 'STARTING_POINT', kind: 'LEAD_FORM', content: validateOrganizationLeadFormContent(r.content) };
     }
     return r.kind === 'MEMBERSHIP_PLAN' ? { ...common, kind: 'MEMBERSHIP_PLAN', content: validateOrganizationMembershipPlanContent(r.content) }
       : { ...common, kind: 'PROGRAM', content: validateOrganizationProgramContent(r.content) };
@@ -350,16 +485,18 @@ function planContent(value: unknown): OrganizationMembershipPlanContent {
 const STATES: readonly OrganizationDeliveryState[] = ['CURRENT', 'NEWER_VERSION_WAITING', 'CHANGED_LOCALLY', 'DETACHED'];
 function delivery(value: unknown): OrganizationCrmDelivery {
   const r = exact(value, ['schoolId', 'programId', 'membershipPlanId', 'agreementVersionId', 'curriculumId', 'sopId', 'brandingSchoolId', 'messageTemplateId', 'announcementId',
-    'deliveredVersion', 'localChanged', 'status', 'state'], unverified);
-  if ([r.programId, r.membershipPlanId, r.agreementVersionId, r.curriculumId, r.sopId, r.brandingSchoolId, r.messageTemplateId, r.announcementId]
-    .filter((x) => x !== null).length !== 1) unverified();
+    'socialPostId', 'creativeDesignId', 'aiTrainingItemId', 'aiSettingsSchoolId', 'leadFormId', 'deliveredVersion', 'localChanged', 'status', 'state'], unverified);
+  if ([r.programId, r.membershipPlanId, r.agreementVersionId, r.curriculumId, r.sopId, r.brandingSchoolId, r.messageTemplateId, r.announcementId,
+    r.socialPostId, r.creativeDesignId, r.aiTrainingItemId, r.aiSettingsSchoolId, r.leadFormId].filter((x) => x !== null).length !== 1) unverified();
   const opt = (x: unknown) => (x === null ? null : uuid(x, unverified));
   if (typeof r.localChanged !== 'boolean' || (r.status !== 'ACTIVE' && r.status !== 'DETACHED') || !STATES.includes(r.state as OrganizationDeliveryState)) unverified();
   return { schoolId: uuid(r.schoolId, unverified), programId: r.programId === null ? null : uuid(r.programId, unverified),
     membershipPlanId: r.membershipPlanId === null ? null : uuid(r.membershipPlanId, unverified),
     agreementVersionId: r.agreementVersionId === null ? null : uuid(r.agreementVersionId, unverified),
     curriculumId: r.curriculumId === null ? null : uuid(r.curriculumId, unverified), sopId: r.sopId === null ? null : uuid(r.sopId, unverified),
-    brandingSchoolId: opt(r.brandingSchoolId), messageTemplateId: opt(r.messageTemplateId), announcementId: opt(r.announcementId), deliveredVersion: positive(r.deliveredVersion, unverified),
+    brandingSchoolId: opt(r.brandingSchoolId), messageTemplateId: opt(r.messageTemplateId), announcementId: opt(r.announcementId),
+    socialPostId: opt(r.socialPostId), creativeDesignId: opt(r.creativeDesignId), aiTrainingItemId: opt(r.aiTrainingItemId),
+    aiSettingsSchoolId: opt(r.aiSettingsSchoolId), leadFormId: opt(r.leadFormId), deliveredVersion: positive(r.deliveredVersion, unverified),
     localChanged: r.localChanged, status: r.status, state: r.state as OrganizationDeliveryState };
 }
 function item(value: unknown): OrganizationCrmItem {
@@ -390,6 +527,26 @@ function item(value: unknown): OrganizationCrmItem {
     if (base.mode !== 'LOCKED' || base.sendToNewLocations) unverified();
     try { return { ...base, kind: 'ANNOUNCEMENT', content: validateOrganizationAnnouncementContent(r.content) }; } catch { return unverified(); }
   }
+  if (r.kind === 'SOCIAL_POST') {
+    if (base.mode !== 'STARTING_POINT' || base.sendToNewLocations) unverified();
+    try { return { ...base, kind: 'SOCIAL_POST', content: validateOrganizationSocialPostContent(r.content) }; } catch { return unverified(); }
+  }
+  if (r.kind === 'CREATIVE_DESIGN') {
+    const c = exact(r.content, ['sourceSchoolId', 'sourceDesignId', 'name', 'sizeCode', 'photoCount'], unverified);
+    if (typeof c.sizeCode !== 'string' || !/^[A-Z0-9_]{1,40}$/.test(c.sizeCode) || !Number.isInteger(c.photoCount) || (c.photoCount as number) < 0) unverified();
+    return { ...base, kind: 'CREATIVE_DESIGN', content: { sourceSchoolId: uuid(c.sourceSchoolId, unverified), sourceDesignId: uuid(c.sourceDesignId, unverified),
+      name: text(c.name, 80), sizeCode: c.sizeCode, photoCount: c.photoCount as number } };
+  }
+  if (r.kind === 'AI_TRAINING') {
+    try { return { ...base, kind: 'AI_TRAINING', content: validateOrganizationAiTrainingContent(r.content) }; } catch { return unverified(); }
+  }
+  if (r.kind === 'AI_REPLY_SETTINGS') {
+    try { return { ...base, kind: 'AI_REPLY_SETTINGS', content: validateOrganizationAiSettingsContent(r.content) }; } catch { return unverified(); }
+  }
+  if (r.kind === 'LEAD_FORM') {
+    if (base.mode !== 'STARTING_POINT') unverified();
+    try { return { ...base, kind: 'LEAD_FORM', content: validateOrganizationLeadFormContent(r.content) }; } catch { return unverified(); }
+  }
   return r.kind === 'MEMBERSHIP_PLAN' ? { ...base, kind: 'MEMBERSHIP_PLAN', content: planContent(r.content) } : { ...base, kind: 'PROGRAM', content: content(r.content) };
 }
 export function verifyOrganizationCrm(value: unknown, organizationId: string): OrganizationCrm {
@@ -405,7 +562,7 @@ const RESULTS: readonly OrganizationDeliveryResult[] = ['CREATED', 'LINKED', 'UP
 function locationResult(value: unknown): OrganizationLocationResult {
   if (!value || typeof value !== 'object' || Array.isArray(value)) unverified();
   const r = value as Record<string, unknown>;
-  if (!RESULTS.includes(r.result as OrganizationDeliveryResult) || Object.keys(r).some((k) => !['schoolId', 'result', 'programId', 'membershipPlanId', 'agreementVersionId', 'curriculumId', 'sopId', 'brandingSchoolId', 'messageTemplateId', 'announcementId', 'reason'].includes(k))) unverified();
+  if (!RESULTS.includes(r.result as OrganizationDeliveryResult) || Object.keys(r).some((k) => !['schoolId', 'result', 'programId', 'membershipPlanId', 'agreementVersionId', 'curriculumId', 'sopId', 'brandingSchoolId', 'messageTemplateId', 'announcementId', 'socialPostId', 'creativeDesignId', 'aiTrainingItemId', 'aiSettingsSchoolId', 'leadFormId', 'reason'].includes(k))) unverified();
   const out: OrganizationLocationResult = { schoolId: uuid(r.schoolId, unverified), result: r.result as OrganizationDeliveryResult };
   if (r.programId !== undefined) out.programId = uuid(r.programId, unverified);
   if (r.membershipPlanId !== undefined) out.membershipPlanId = uuid(r.membershipPlanId, unverified);
@@ -415,6 +572,11 @@ function locationResult(value: unknown): OrganizationLocationResult {
   if (r.brandingSchoolId !== undefined) out.brandingSchoolId = uuid(r.brandingSchoolId, unverified);
   if (r.messageTemplateId !== undefined) out.messageTemplateId = uuid(r.messageTemplateId, unverified);
   if (r.announcementId !== undefined) out.announcementId = uuid(r.announcementId, unverified);
+  if (r.socialPostId !== undefined) out.socialPostId = uuid(r.socialPostId, unverified);
+  if (r.creativeDesignId !== undefined) out.creativeDesignId = uuid(r.creativeDesignId, unverified);
+  if (r.aiTrainingItemId !== undefined) out.aiTrainingItemId = uuid(r.aiTrainingItemId, unverified);
+  if (r.aiSettingsSchoolId !== undefined) out.aiSettingsSchoolId = uuid(r.aiSettingsSchoolId, unverified);
+  if (r.leadFormId !== undefined) out.leadFormId = uuid(r.leadFormId, unverified);
   if (r.reason !== undefined) out.reason = text(r.reason, 80);
   return out;
 }
@@ -467,8 +629,8 @@ export function verifySchoolOrganizationRankCharts(value: unknown): SchoolOrgani
   }) };
 }
 export function verifySchoolOrganizationMarketing(value: unknown): SchoolOrganizationMarketing {
-  const r = exact(value, ['branding', 'templates', 'announcements'], unverified);
-  if (!Array.isArray(r.templates) || !Array.isArray(r.announcements)) unverified();
+  const r = exact(value, ['branding', 'templates', 'announcements', 'posts', 'designs'], unverified);
+  if (!Array.isArray(r.templates) || !Array.isArray(r.announcements) || !Array.isArray(r.posts) || !Array.isArray(r.designs)) unverified();
   let branding: SchoolOrganizationMarketing['branding'] = null;
   if (r.branding !== null) {
     const b = exact(r.branding, ['itemId', 'mode'], unverified);
@@ -484,7 +646,23 @@ export function verifySchoolOrganizationMarketing(value: unknown): SchoolOrganiz
         localChanged: x.localChanged, newerVersion: x.newerVersion };
     }),
     announcements: r.announcements.map((a: unknown) => { const x = exact(a, ['announcementId', 'itemId'], unverified);
-      return { announcementId: uuid(x.announcementId, unverified), itemId: uuid(x.itemId, unverified) }; }) };
+      return { announcementId: uuid(x.announcementId, unverified), itemId: uuid(x.itemId, unverified) }; }),
+    posts: r.posts.map((a: unknown) => { const x = exact(a, ['postId', 'itemId', 'publish', 'suggestedBoost'], unverified);
+      let boost: OrganizationSuggestedBoost | null = null;
+      if (!ORGANIZATION_SOCIAL_POST_PUBLISH.includes(x.publish as OrganizationSocialPostPublish)) unverified();
+      if (x.suggestedBoost !== null) {
+        const b = exact(x.suggestedBoost, ['budgetCents', 'days'], unverified);
+        if (!Number.isInteger(b.budgetCents) || !Number.isInteger(b.days)) unverified();
+        boost = { budgetCents: b.budgetCents as number, days: b.days as number };
+      }
+      return { postId: uuid(x.postId, unverified), itemId: uuid(x.itemId, unverified), publish: x.publish as OrganizationSocialPostPublish, suggestedBoost: boost }; }),
+    designs: r.designs.map((p: unknown) => {
+      const x = exact(p, ['designId', 'itemId', 'mode', 'deliveredVersion', 'latestVersion', 'localChanged', 'newerVersion'], unverified);
+      if (!ORGANIZATION_CRM_MODES.includes(x.mode as OrganizationCrmMode) || typeof x.localChanged !== 'boolean' || typeof x.newerVersion !== 'boolean') unverified();
+      return { designId: uuid(x.designId, unverified), itemId: uuid(x.itemId, unverified), mode: x.mode as OrganizationCrmMode,
+        deliveredVersion: positive(x.deliveredVersion, unverified), latestVersion: positive(x.latestVersion, unverified),
+        localChanged: x.localChanged, newerVersion: x.newerVersion };
+    }) };
 }
 
 // ---------- 0750 group staff and regions ----------
@@ -590,4 +768,111 @@ export function verifyOrganizationSopProgress(value: unknown): OrganizationSopPr
             return { principalId: uuid(m.principalId, unverified), name: text(m.name, 300) }; }) };
       }) };
   }) };
+}
+/** School CRM (0754): verify what the organization sends to this location's AI team and lead forms. */
+export function verifySchoolOrganizationAi(value: unknown): SchoolOrganizationAi {
+  const r = exact(value, ['settings', 'trainingItems', 'leadForms'], unverified);
+  if (!Array.isArray(r.trainingItems) || !Array.isArray(r.leadForms)) unverified();
+  const mode = (m: unknown) => { if (!ORGANIZATION_CRM_MODES.includes(m as OrganizationCrmMode)) unverified(); return m as OrganizationCrmMode; };
+  const bool = (b: unknown) => { if (typeof b !== 'boolean') unverified(); return b as boolean; };
+  let settings: SchoolOrganizationAi['settings'] = null;
+  if (r.settings !== null) {
+    const x = exact(r.settings, ['itemId', 'mode', 'localChanged', 'newerVersion'], unverified);
+    settings = { itemId: uuid(x.itemId, unverified), mode: mode(x.mode), localChanged: bool(x.localChanged), newerVersion: bool(x.newerVersion) };
+  }
+  return {
+    settings,
+    trainingItems: r.trainingItems.map((a: unknown) => {
+      const x = exact(a, ['trainingItemId', 'itemId', 'mode', 'deliveredVersion', 'latestVersion', 'localChanged', 'newerVersion'], unverified);
+      return { trainingItemId: uuid(x.trainingItemId, unverified), itemId: uuid(x.itemId, unverified), mode: mode(x.mode),
+        deliveredVersion: positive(x.deliveredVersion, unverified), latestVersion: positive(x.latestVersion, unverified),
+        localChanged: bool(x.localChanged), newerVersion: bool(x.newerVersion) };
+    }),
+    leadForms: r.leadForms.map((a: unknown) => { const x = exact(a, ['formId', 'itemId'], unverified); return { formId: uuid(x.formId, unverified), itemId: uuid(x.itemId, unverified) }; }),
+  };
+}
+
+/** 0755: the group owner moves a student to another location of the group (staff choose to keep the membership or start a new one). */
+export const ORGANIZATION_CRM_TRANSFER_COMMAND = 'organization-crm.student.transfer';
+export const ORGANIZATION_CRM_STUDENT_SEARCH_COMMAND = 'organization-crm.student.search';
+export const SCHOOL_STUDENT_TRANSFERS_READ_COMMAND = 'school.student-transfers.read';
+export const ORGANIZATION_TRANSFER_MEMBERSHIP = ['KEEP', 'START_NEW'] as const;
+export type OrganizationTransferMembership = (typeof ORGANIZATION_TRANSFER_MEMBERSHIP)[number];
+export interface OrganizationStudentTransferInput { fromSchoolId: string; studentProfileId: string; toSchoolId: string; membership: OrganizationTransferMembership }
+export interface OrganizationStudentSearchInput { schoolId: string; text: string }
+export interface OrganizationStudentSearch { schoolId: string; students: { studentProfileId: string; name: string }[] }
+export type OrganizationTransferBeltResult = 'MOVED' | 'ALREADY_THERE' | 'NOT_MATCHED';
+export interface OrganizationTransferSummary {
+  attendance: { classes: number; first: string | null; last: string | null };
+  belts: { program: string; belt: string; on: string }[];
+  achievements: { name: string; on: string }[];
+  memberships: { planCode: string; state: string; endsOn: string | null }[];
+  beltsMoved: { program: string; belt: string; result: OrganizationTransferBeltResult }[];
+}
+export interface OrganizationStudentTransfer {
+  transferId: string; fromSchoolId: string; toSchoolId: string; fromStudentProfileId: string; toStudentProfileId: string;
+  studentName: string; membership: OrganizationTransferMembership; summary: OrganizationTransferSummary; createdAt: string;
+}
+export interface OrganizationStudentTransferResult { transfer: OrganizationStudentTransfer; replayed: boolean }
+export interface OrganizationStudentTransfers { transfers: OrganizationStudentTransfer[] }
+export interface SchoolStudentTransfers { transfers: OrganizationStudentTransfer[]; locations: { schoolId: string; name: string }[] }
+
+export function validateOrganizationStudentTransfer(value: unknown): OrganizationStudentTransferInput {
+  const r = exact(value, ['fromSchoolId', 'studentProfileId', 'toSchoolId', 'membership']);
+  const fromSchoolId = uuid(r.fromSchoolId); const toSchoolId = uuid(r.toSchoolId);
+  if (fromSchoolId === toSchoolId || !ORGANIZATION_TRANSFER_MEMBERSHIP.includes(r.membership as OrganizationTransferMembership)) invalid();
+  return { fromSchoolId, studentProfileId: uuid(r.studentProfileId), toSchoolId, membership: r.membership as OrganizationTransferMembership };
+}
+export function validateOrganizationStudentSearch(value: unknown): OrganizationStudentSearchInput {
+  const r = exact(value, ['schoolId', 'text']);
+  if (typeof r.text !== 'string' || r.text.length > 80 || CONTROL.test(r.text)) invalid();
+  return { schoolId: uuid(r.schoolId), text: r.text };
+}
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const vtext = (value: unknown, max = 300): string => { if (typeof value !== 'string' || value.length > max) unverified(); return value as string; };
+const vday = (value: unknown): string => { if (typeof value !== 'string' || !DAY.test(value)) unverified(); return value as string; };
+const vdayOrNull = (value: unknown): string | null => value === null ? null : vday(value);
+function transferSummary(value: unknown): OrganizationTransferSummary {
+  const r = exact(value, ['attendance', 'belts', 'achievements', 'memberships', 'beltsMoved'], unverified);
+  const a = exact(r.attendance, ['classes', 'first', 'last'], unverified);
+  if (!Number.isInteger(a.classes) || (a.classes as number) < 0) unverified();
+  return {
+    attendance: { classes: a.classes as number, first: vdayOrNull(a.first), last: vdayOrNull(a.last) },
+    belts: list(r.belts, 100).map((b) => { const x = exact(b, ['program', 'belt', 'on'], unverified); return { program: vtext(x.program), belt: vtext(x.belt), on: vday(x.on) }; }),
+    achievements: list(r.achievements, 100).map((b) => { const x = exact(b, ['name', 'on'], unverified); return { name: vtext(x.name), on: vday(x.on) }; }),
+    memberships: list(r.memberships, 100).map((b) => { const x = exact(b, ['planCode', 'state', 'endsOn'], unverified); return { planCode: vtext(x.planCode), state: vtext(x.state, 40), endsOn: vdayOrNull(x.endsOn) }; }),
+    beltsMoved: list(r.beltsMoved, 100).map((b) => {
+      const x = exact(b, ['program', 'belt', 'result'], unverified);
+      if (!['MOVED', 'ALREADY_THERE', 'NOT_MATCHED'].includes(x.result as string)) unverified();
+      return { program: vtext(x.program), belt: vtext(x.belt), result: x.result as OrganizationTransferBeltResult };
+    }),
+  };
+}
+function transfer(value: unknown): OrganizationStudentTransfer {
+  const r = exact(value, ['transferId', 'fromSchoolId', 'toSchoolId', 'fromStudentProfileId', 'toStudentProfileId', 'studentName', 'membership', 'summary', 'createdAt'], unverified);
+  if (!ORGANIZATION_TRANSFER_MEMBERSHIP.includes(r.membership as OrganizationTransferMembership)) unverified();
+  if (typeof r.createdAt !== 'string' || Number.isNaN(Date.parse(r.createdAt))) unverified();
+  return { transferId: vid(r.transferId), fromSchoolId: vid(r.fromSchoolId), toSchoolId: vid(r.toSchoolId), fromStudentProfileId: vid(r.fromStudentProfileId),
+    toStudentProfileId: vid(r.toStudentProfileId), studentName: vtext(r.studentName), membership: r.membership as OrganizationTransferMembership,
+    summary: transferSummary(r.summary), createdAt: r.createdAt as string };
+}
+export function verifyOrganizationStudentTransferResult(value: unknown, input: OrganizationStudentTransferInput): OrganizationStudentTransferResult {
+  const r = exact(value, ['transfer', 'replayed'], unverified);
+  const t = transfer(r.transfer);
+  if (t.fromSchoolId !== input.fromSchoolId || t.toSchoolId !== input.toSchoolId || t.fromStudentProfileId !== input.studentProfileId || t.membership !== input.membership) unverified();
+  return { transfer: t, replayed: flag(r.replayed) };
+}
+export function verifyOrganizationStudentTransfers(value: unknown): OrganizationStudentTransfers {
+  const r = exact(value, ['transfers'], unverified);
+  return { transfers: list(r.transfers, 100).map(transfer) };
+}
+export function verifyOrganizationStudentSearch(value: unknown, schoolId: string): OrganizationStudentSearch {
+  const r = exact(value, ['schoolId', 'students'], unverified);
+  if (vid(r.schoolId) !== schoolId) unverified();
+  return { schoolId, students: list(r.students, 50).map((s) => { const x = exact(s, ['studentProfileId', 'name'], unverified); return { studentProfileId: vid(x.studentProfileId), name: vtext(x.name) }; }) };
+}
+export function verifySchoolStudentTransfers(value: unknown): SchoolStudentTransfers {
+  const r = exact(value, ['transfers', 'locations'], unverified);
+  return { transfers: list(r.transfers, 100).map(transfer),
+    locations: list(r.locations, 300).map((s) => { const x = exact(s, ['schoolId', 'name'], unverified); return { schoolId: vid(x.schoolId), name: vtext(x.name) }; }) };
 }

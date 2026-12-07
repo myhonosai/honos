@@ -41,3 +41,12 @@ test('impeccable pass: the wordmark stays readable over the light chapters, and 
   assert.doesNotMatch(html, /<h4>/, 'footer labels are not headings that skip a level');
   assert.match(html, /class="ticker" role="region"/);
 });
+
+test('AI team cards grow to fit their text instead of cutting it off (David, 2026-12-07)', () => {
+  const stemRules = [...css.matchAll(/\.col \.stem\{([^}]*)\}/g)].map((m) => m[1]);
+  assert.ok(stemRules.length >= 2, 'base and phone rules for the card text area');
+  for (const rule of stemRules) {
+    assert.doesNotMatch(rule, /(^|;)height:(?!auto)/, 'a fixed height cuts off long descriptions');
+    assert.doesNotMatch(rule, /overflow:hidden/);
+  }
+});

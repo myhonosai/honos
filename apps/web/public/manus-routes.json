@@ -613,6 +613,10 @@
       "title": "HON | SOPs"
     },
     {
+      "path": "/staff/people/moved",
+      "title": "HON | Moved students"
+    },
+    {
       "path": "/staff/teaching-studio",
       "title": "HON | Human Teaching Studio"
     },
@@ -657,8 +661,16 @@
       "title": "HON | Final Human Promotion Decision"
     },
     {
+      "path": "/staff/testing",
+      "title": "HON | Belt tests"
+    },
+    {
+      "path": "/staff/testing/certificates/records",
+      "title": "HON | Certificate records"
+    },
+    {
       "path": "/staff/testing/certificates",
-      "title": "HON | Human-issued testing certificates"
+      "title": "HON | Belt certificates"
     },
     {
       "path": "/staff/testing/certificates/print",
