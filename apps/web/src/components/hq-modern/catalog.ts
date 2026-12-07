@@ -33,6 +33,7 @@ export const HQ_GROWTH = [
 ] as const;
 export const HQ_SCHOOLS = [
   { path: '/hq/schools', title: 'All schools', icon: 'school' },
+  { path: '/hq/schools/organizations', title: 'Organizations', icon: 'team' },
   { path: '/hq/schools/attention', title: 'Needs Attention', icon: 'flag' },
   { path: '/hq/schools/owners', title: 'School Owners', icon: 'team' },
   { path: '/hq/school-owner-invitations', title: 'Owner invitations', icon: 'support' },
@@ -130,6 +131,7 @@ export function hqPageLabel(path: string): string {
   if (/^\/hq\/revenue\/invoices\/[0-9a-f-]{36}$/i.test(path)) return 'Invoice detail';
   if (path === '/hq/growth/champions-club/schools') return 'School referrals';
   if (/^\/hq\/schools\/[0-9a-f-]{36}$/i.test(path)) return 'School detail';
+  if (/^\/hq\/schools\/organizations\/[0-9a-f-]{36}$/i.test(path)) return 'Organization';
   if (/^\/hq\/support\/[0-9a-f-]{36}$/i.test(path)) return 'Support case';
   if (/^\/hq\/communications\/[0-9a-f-]{36}$/i.test(path)) return 'HQ message';
   if (/^\/hq\/growth\/prospects\/[0-9a-f-]{36}$/i.test(path)) return 'Prospect';

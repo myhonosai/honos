@@ -41,6 +41,14 @@
       "title": "HON HQ | School detail"
     },
     {
+      "path": "/hq/schools/organizations",
+      "title": "HON HQ | Organizations"
+    },
+    {
+      "path": "/hq/schools/organizations/:organizationId",
+      "title": "HON HQ | Organization"
+    },
+    {
       "path": "/hq/schools/owners",
       "title": "HON HQ | School owners"
     },

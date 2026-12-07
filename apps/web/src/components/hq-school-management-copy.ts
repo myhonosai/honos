@@ -2,6 +2,9 @@
 export const HQ_SCHOOL_COPY_EN = {
   createTitle: 'Create a school',
   createIntro: 'Create an organization and its first school in HON OS. This requires separate HQ onboarding authority.',
+  createOrgTitle: 'Create an organization',
+  openOrg: 'Open the organization page',
+  createOrgIntro: 'Create an organization with its first location. Add more locations and invite one owner for the whole organization from its page.',
   provisionPolicyTitle: 'Provisioning policy: no operating access.',
   provisionPolicy: 'New schools start with a SUSPENDED entitlement. Payment activation is separate. An HQ-owner exception requires an approved policy and verified eligibility. This form grants no subscription, payment or AI credits.',
   announcementBusy: 'Verifying current HQ access and request…',
@@ -91,6 +94,9 @@ type Catalog = Record<HqSchoolCopyKey, string>;
 const ko: Catalog = {
   createTitle: '도장 생성',
   createIntro: 'HON OS에서 조직과 첫 도장을 생성합니다. 별도의 HQ 개설 권한이 필요합니다.',
+  createOrgTitle: '조직 만들기',
+  openOrg: '조직 페이지 열기',
+  createOrgIntro: '조직과 첫 지점을 만듭니다. 지점 추가와 조직 전체 원장 초대는 조직 페이지에서 합니다.',
   provisionPolicyTitle: '개설 정책: 운영 접근 권한 없음.',
   provisionPolicy: '새 도장은 SUSPENDED(접근 정지) 권한 상태로 시작합니다. 결제 활성화는 별도입니다. HQ 소유자 예외에는 승인된 정책과 확인된 자격이 필요합니다. 이 양식은 구독, 결제 또는 AI 크레딧을 부여하지 않습니다.',
   announcementBusy: '현재 HQ 접근 권한과 요청을 확인하는 중입니다…',
@@ -178,6 +184,9 @@ const ko: Catalog = {
 const es: Catalog = {
   createTitle: 'Crear una escuela',
   createIntro: 'Crea una organización y su primera escuela en HON OS. Se requiere una autorización independiente de HQ para el alta.',
+  createOrgTitle: 'Crear una organización',
+  openOrg: 'Abrir la página de la organización',
+  createOrgIntro: 'Crea una organización con su primera sede. Agrega más sedes e invita a un dueño para toda la organización desde su página.',
   provisionPolicyTitle: 'Política de alta: sin acceso operativo.',
   provisionPolicy: 'Las escuelas nuevas comienzan con una habilitación SUSPENDED. La activación de pagos es independiente. Una excepción del propietario de HQ requiere una política aprobada y elegibilidad verificada. Este formulario no concede suscripciones, pagos ni créditos de IA.',
   announcementBusy: 'Verificando el acceso actual a HQ y la solicitud…',

@@ -7,10 +7,12 @@ import styles from './workbench.module.css';
 import { verifyHqSchoolDirectorySnapshot } from '../hq-school-directory-http';
 type School=HqSchoolDirectoryEntry;
 type Command=Readonly<{path:string;body:Readonly<Record<string,unknown>>;key:string;identity:string;kind:'invite'|'revoke'|'accept'}>;
-export function SchoolOwnerInvitations({hq=false}:{hq?:boolean}) {
+/** `organization`: HQ invite fixed to one organization (via one of its locations), always for the whole group. */
+export function SchoolOwnerInvitations({hq=false,organization}:{hq?:boolean;organization?:Readonly<{schoolId:string;organizationName:string}>}) {
   const [hidden,setHidden]=useState(false),[verified,setVerified]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[schools,setSchools]=useState<School[]>([]),[school,setSchool]=useState(''),[items,setItems]=useState<OwnerInvitation[]>([]),[email,setEmail]=useState(''),[token,setToken]=useState(''),[invitation,setInvitation]=useState(''),[confirmed,setConfirmed]=useState(false),[retry,setRetry]=useState(false),[receipt,setReceipt]=useState(''),[shared,setShared]=useState<Readonly<{invitationId:string;token:string}>|null>(null),[group,setGroup]=useState(false);
   const life=useRef({mounted:false,concealed:false,busy:false,epoch:0,identity:'',sensitive:false,mountId:0});
   const pending=useRef<Command|null>(null),read=useRef<AbortController|null>(null);
+  const fixed=hq&&organization?organization:null,target=fixed?fixed.schoolId:school,whole=fixed?true:group;
   const conceal=()=>{ const s=life.current; if(!s.sensitive&&!s.identity&&!pending.current&&!s.busy)return; s.concealed=true;s.epoch++;read.current?.abort();setHidden(true);setVerified(false);setSchools([]);setItems([]);setReceipt('');setShared(null);setMessage('');setToken('');setEmail('');setInvitation('');setConfirmed(false); };
   useEffect(()=>{
     life.current.mounted=true;life.current.mountId++;
@@ -69,9 +71,9 @@ export function SchoolOwnerInvitations({hq=false}:{hq?:boolean}) {
     catch{if(life.current.mounted)setMessage('Copy failed. Select the '+what.toLowerCase()+' text and copy it by hand.');}
   }
   const selectAll=(e:{target:{select:()=>void}})=>e.target.select();
-  return <section className={styles.page} aria-label={hq?'School-owner invitations':'Accept school-owner invitation'}>
-    <h1>{hq?'School-owner invitations':'Welcome to HON OS'}</h1>
-    <p>{hq?'Invite an owner to an existing HQ-approved school. Roles and school authority are assigned by the server.':'Sign in using the verified email named in your invitation, then accept it explicitly.'}</p>
+  return <section className={styles.page} aria-label={fixed?'Invite the organization owner':hq?'School-owner invitations':'Accept school-owner invitation'} data-owner-invite-organization={fixed?'':undefined}>
+    {fixed?<h2>Invite the organization owner</h2>:<h1>{hq?'School-owner invitations':'Welcome to HON OS'}</h1>}
+    <p>{fixed?`One invitation makes this person the owner of every location in ${fixed.organizationName}, including locations added later. Roles and authority are assigned by the server.`:hq?'Invite an owner to an existing HQ-approved school. Roles and school authority are assigned by the server.':'Sign in using the verified email named in your invitation, then accept it explicitly.'}</p>
     <p>Account creation does not activate paid access, billing, trials or AI credits. Password and MFA recovery use your configured identity provider. A changed identity requires HQ review.</p>
     <p role="status" aria-live="polite" aria-atomic="true">{message||'No protected records loaded.'}</p>
     <a href="/auth/login">Sign in / recover identity-provider account</a>
@@ -88,16 +90,16 @@ export function SchoolOwnerInvitations({hq=false}:{hq?:boolean}) {
       {retry&&<aside><p>The exact request remains in private memory. Retry requires your action. Abandoning local recovery cannot reverse a server action; a full page reload loses this request.</p><button disabled={busy} onClick={()=>pending.current&&void execute(pending.current)}>Retry exact request</button><button disabled={busy} onClick={()=>{if(window.confirm('Abandon local recovery? This cannot reverse an action already committed by HON.')){pending.current=null;setRetry(false);}}}>Abandon local recovery</button></aside>}
       <fieldset disabled={busy||retry}>
         {hq?<>
-          <button type="button" onClick={()=>void load('hq/schools',v=>{const d=accountClosed(v,['directory']);setSchools(verifyHqSchoolDirectorySnapshot(d.directory).schools);})}>Load approved schools</button>
-          <label>Approved school<select value={school} onChange={e=>{setSchool(e.target.value);setItems([]);setReceipt('');}}><option value="">Select a school</option>{schools.map(s=><option value={s.schoolId} key={s.schoolId}>{s.organizationDisplayName} — {s.schoolDisplayName}</option>)}</select></label>
-          <button type="button" disabled={!school} onClick={()=>void load('hq/schools/'+school+'/owner-invitations',v=>{if(!Array.isArray(v))throw new Error();setItems(v.map(validateOwnerInvitation));})}>Review invitations (latest 50)</button>
+          {!fixed&&<><button type="button" onClick={()=>void load('hq/schools',v=>{const d=accountClosed(v,['directory']);setSchools(verifyHqSchoolDirectorySnapshot(d.directory).schools);})}>Load approved schools</button>
+          <label>Approved school<select value={school} onChange={e=>{setSchool(e.target.value);setItems([]);setReceipt('');}}><option value="">Select a school</option>{schools.map(s=><option value={s.schoolId} key={s.schoolId}>{s.organizationDisplayName} — {s.schoolDisplayName}</option>)}</select></label></>}
+          <button type="button" disabled={!target} onClick={()=>void load('hq/schools/'+target+'/owner-invitations',v=>{if(!Array.isArray(v))throw new Error();setItems(v.map(validateOwnerInvitation));})}>Review invitations (latest 50)</button>
           <label>Owner email<input type="email" value={email} onChange={e=>setEmail(e.target.value.toLowerCase())}/></label>
-          <label><input type="checkbox" name="groupOwner" checked={group} onChange={e=>setGroup(e.target.checked)}/>Whole group: owner of every location in this school's organization, including locations added later</label>
+          {fixed?<p>Whole organization: owner of every location, including locations added later.</p>:<label><input type="checkbox" name="groupOwner" checked={group} onChange={e=>setGroup(e.target.checked)}/>Whole group: owner of every location in this school's organization, including locations added later</label>}
           <label>Private invitation token<input value={token} readOnly autoComplete="off" spellCheck={false} onFocus={selectAll}/></label>
           <button type="button" disabled={!token} onClick={()=>void copy(token,'Token')}>Copy token</button>
           <button type="button" onClick={()=>{const b=crypto.getRandomValues(new Uint8Array(32));setToken(btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''));}}>Generate private token</button>
           <p>Keep this token out of URLs, logs and browser storage. Send the ID and token through your approved secure channel. Expires in 24 hours.</p>
-          <button type="button" disabled={!school||!email||!token} onClick={()=>{const s=schools.find(x=>x.schoolId===school);if(s&&window.confirm(group?'Invite this email as owner of every location in this organization?':'Invite this email as owner of the selected school?'))start('invite',group?{schoolId:s.schoolId,email,token,ttlHours:24,scope:'GROUP'}:{schoolId:s.schoolId,email,token,ttlHours:24});}}>Record owner invitation</button>
+          <button type="button" disabled={!target||!email||!token} onClick={()=>{const s=fixed?{schoolId:fixed.schoolId}:schools.find(x=>x.schoolId===school);if(s&&window.confirm(whole?'Invite this email as owner of every location in this organization?':'Invite this email as owner of the selected school?'))start('invite',whole?{schoolId:s.schoolId,email,token,ttlHours:24,scope:'GROUP'}:{schoolId:s.schoolId,email,token,ttlHours:24});}}>Record owner invitation</button>
           <ul>{items.map(i=><li key={i.invitationId}><p>{i.email} — {i.status}</p><p>Invitation ID: {i.invitationId}</p><p>Expires: {i.expiresAt}</p>{i.status!=='REVOKED'&&<button type="button" onClick={()=>{if(window.confirm('Revoke this invitation and the owner access it created (for a whole-group invitation, at every location)?'))start('revoke',{invitationId:i.invitationId});}}>Revoke invitation / bound grant</button>}</li>)}</ul>
         </>:<>
           <label>Invitation ID<input value={invitation} onChange={e=>setInvitation(e.target.value)} autoComplete="off"/></label>

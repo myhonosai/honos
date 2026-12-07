@@ -25,7 +25,8 @@ export function CreatedSchoolPlanStep({ schoolId, language, formattingLocale, ap
   </section>;
 }
 
-export function HqOnboardingPanel(): React.ReactElement {
+/** `organization`: the same create flow, worded for HQ > Organizations (an organization and its first location). */
+export function HqOnboardingPanel({ organization = false }: { organization?: boolean } = {}): React.ReactElement {
   const [controller] = useState(() => new SchoolCreationController());
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot, controller.snapshot);
   const privateArea = useRef<HTMLDivElement>(null);
@@ -47,8 +48,8 @@ export function HqOnboardingPanel(): React.ReactElement {
     return () => { unbind(); controller.stop(); };
   }, [controller]);
   return <section className={`${styles.panel} ${styles[`presentation_${view}`]}`} aria-labelledby="hq-school-create-title" data-school-create data-school-create-busy={state.busy}>
-    <h2 id="hq-school-create-title">{t('createTitle')}</h2>
-    <p>{t('createIntro')}</p>
+    <h2 id="hq-school-create-title">{t(organization ? 'createOrgTitle' : 'createTitle')}</h2>
+    <p>{t(organization ? 'createOrgIntro' : 'createIntro')}</p>
     <p className={styles.policy}><strong>{t('provisionPolicyTitle')}</strong> {t('provisionPolicy')}</p>
     <p className={styles.announcement} role="status" aria-live="polite" aria-atomic="true">{announcement}</p>
     {state.concealed ? <>
@@ -63,6 +64,7 @@ export function HqOnboardingPanel(): React.ReactElement {
       <p>{state.receipt.replayed ? t('receiptReplay') : t('receiptCreated')}</p>
       <dl><dt>{t('organizationId')}</dt><dd><code>{state.receipt.organizationId}</code></dd><dt>{t('schoolId')}</dt><dd><code>{state.receipt.schoolId}</code></dd></dl>
       <p>{t('receiptLimit')}</p>
+      {organization && <p><a data-open-organization="" href={`/hq/schools/organizations/${encodeURIComponent(state.receipt.organizationId)}?location=${encodeURIComponent(state.receipt.schoolId)}`}>{t('openOrg')}</a></p>}
       <CreatedSchoolPlanStep schoolId={state.receipt.schoolId} language={preferences.language} formattingLocale={formattingLocale}/>
     </section> : <form onSubmit={event => { event.preventDefault(); void controller.submit(); }}>
       <fieldset disabled={state.busy || state.uncertain} className={styles.fields}><legend>{t('formLegend')}</legend>

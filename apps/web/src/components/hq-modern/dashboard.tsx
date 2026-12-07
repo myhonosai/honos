@@ -95,7 +95,7 @@ function PerformanceStrip(): React.ReactElement {
   return <section className={styles.performanceStrip} aria-label={t("Company performance overview")}>
     {([
       [t("Schools"), '/hq/schools', 'school', overview.schoolCount, t("Open school list")],
-      [t("Organizations"), '/hq/schools', 'team', overview.organizationCount, t("Businesses that own schools")],
+      [t("Organizations"), '/hq/schools/organizations', 'team', overview.organizationCount, t("Businesses that own schools")],
       [t("Revenue"), '/hq/revenue', 'chart', null, t("See subscriptions")],
       [t("AI costs"), '/hq/ai-costs', 'database', null, t("See cost by school")],
       [t("Approvals"), '/hq/approvals', 'check', null, t("Open approvals")],
