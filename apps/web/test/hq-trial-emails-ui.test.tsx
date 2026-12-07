@@ -33,6 +33,8 @@ describe('HQ trial emails page', () => {
     expect(page).not.toContain('data-hq-trial-ask');
     for (const step of HQ_TRIAL_EMAIL_STEPS) expect(page).toContain(`en ${step} subject`);
     expect(page).not.toContain('ko DAY0 subject');
+    expect(page).toContain('Every email ends with this footer and an unsubscribe link:');
+    expect(page).toContain('HON OS, 546 W. Las Tunas Dr. San Gabriel CA 91776');
     expect(page).toContain('Sent to 2 owners');
     expect(page).toContain('Skipped: the school already chose a plan');
     expect(page).toContain('Synthetic Dojo');

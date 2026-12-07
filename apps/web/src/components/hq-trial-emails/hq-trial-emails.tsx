@@ -12,6 +12,9 @@ import { hqTrialEmailApi, type HqTrialEmailApi } from './http';
 
 export type TrialEmailsRead = { state: 'LOADING' } | { state: 'DENIED' } | { state: 'UNAVAILABLE' } | { state: 'READY'; view: HqTrialEmailsView };
 
+/** The footer the sender adds to every trial email (sendgrid-email-provider.ts, when HON_MAILING_ADDRESS is not set). */
+export const HQ_TRIAL_EMAIL_FOOTER = 'You get this because your school is trying or using HON OS. HON OS, 546 W. Las Tunas Dr. San Gabriel CA 91776';
+
 /** The preview language to open with: the viewer's own when it is one the emails are written in, otherwise English. */
 export function hqTrialEmailPreviewLanguage(language: string): HqTrialEmailLanguage {
   const l = language.slice(0, 2);
@@ -144,7 +147,8 @@ function Previews(p: HqTrialEmailsViewProps & { t: T; view: HqTrialEmailsView })
       const e = view.previews.find(y => y.step === step && y.language === p.previewLanguage);
       return <li key={step} className={x.step} data-hq-trial-preview={step}>
         <h3>{t(step)}</h3><p className={x.when}>{t(`${step}_when`)}</p>
-        {e && <><p className={x.subject} lang={e.language}><span className={s.muted}>{t('subject')}: </span>{e.subject}</p><p className={x.body} lang={e.language}>{e.body}</p></>}
+        {e && <><p className={x.subject} lang={e.language}><span className={s.muted}>{t('subject')}: </span>{e.subject}</p><p className={x.body} lang={e.language}>{e.body}</p>
+          <p className={s.muted} data-hq-trial-footer>{t('footer')} {HQ_TRIAL_EMAIL_FOOTER}</p></>}
       </li>;
     })}</ol>
   </section>;
