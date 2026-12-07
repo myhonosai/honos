@@ -710,7 +710,7 @@ try {
     'read_parent_testing_status', 'read_person_membership_start', 'read_retention_review_signals', 'read_school_command_center', 'read_school_contact_card', 'read_school_contact_list',
     'read_school_contact_membership_details', 'read_school_health_score', 'read_school_membership_list', 'read_school_membership_status_summary', 'read_school_reports', 'read_school_reports_locations',
     'read_specialist_school_facts', 'record_maya_renewal_prep', 'record_membership_refund', 'record_retention_attention_alert', 'renewal_membership_facts', 'resolve_retention_attention_alert',
-    'resume_school_membership', 'revenue_plan_snapshot', 'review_request_recipient', 'revise_membership_dates', 'save_school_onboarding', 'school_blast_resolve', 'school_contact_archive_plan', 'school_contact_facts',
+    'resume_school_membership', 'revenue_plan_snapshot', 'review_request_recipient', 'revise_membership_dates', 'save_school_onboarding', 'school_blast_resolve', 'school_briefing_daily_figures', 'school_contact_archive_plan', 'school_contact_facts',
     'school_contact_merge_plan', 'school_dashboard_kpis', 'school_dashboard_members', 'school_demo_data_write', 'school_merge_values', 'school_pay_autopay_due', 'school_renewals_due', 'school_report_periods', 'start_person_membership']);
   // 0739 review_request_recipient only reads the billing contact of a student's newest ACTIVE membership to address a Google
   // review request; it is read-only and grants no booking, attendance or check-in benefit.
@@ -762,13 +762,15 @@ try {
   // review; they book, check in and grant nothing.
   // 0574 automation_date_candidates reads attendance marks only to find each active student's last attendance (MIA); it
   // books, checks in and grants nothing.
+  // 0756 school_briefing_daily_figures counts yesterday's membership starts (the 0331 rule) and attendance marks for a staff
+  // member's daily summary email, after that person's own Command Center check; it books, checks in and grants nothing.
   // 0732 school_merge_values reads a person's own booked class (class_bookings) and the current membership's program only to
   // write the {{next_class}} and {{plan_name}} merge tag text; it books, checks in and grants nothing.
   // 0755 organization_crm_transfer_summary counts a moving student's attended classes and lists their live memberships only
   // for the frozen move summary; it books, checks in and grants nothing.
   assert.deepEqual((await sql("SELECT proname FROM pg_proc WHERE pronamespace='hon'::regnamespace AND prosrc ~* '\\mmemberships\\M' AND prosrc ~* '(class_bookings|attendance_records|class_pass|kiosk|check_in)' ORDER BY 1")).map((r) => r.proname),
     ['acknowledge_retention_review_evidence', 'approve_maya_check_in_draft', 'automation_condition_holds', 'automation_date_candidates', 'automation_event_subject', 'begin_hon_turn_0284', 'claire_kpi_count', 'maya_check_in_view', 'maya_renewal_facts', 'organization_crm_transfer_summary', 'read_maya_at_risk_students', 'read_retention_review_signals', 'read_school_contact_card', 'read_school_health_score', 'record_retention_attention_alert',
-      'school_merge_values', 'school_report_periods']);
+      'school_briefing_daily_figures', 'school_merge_values', 'school_report_periods']);
   assert.equal((await sql("SELECT count(*)::int n FROM pg_proc WHERE pronamespace='hon'::regnamespace AND prosrc ~* '\\mmemberships\\M' AND prosrc ~* '(INSERT\\s+INTO|UPDATE)\\s+(hon\\.)?(class_bookings|attendance_records|class_pass\\w*|kiosk\\w*|check_in\\w*)'"))[0].n, 0);
   assert.equal((await sql("SELECT count(*)::int n FROM pg_views WHERE definition ~* '\\mmemberships\\M'"))[0].n, 0);
   const apiRoot = new URL('../../../apps/api/src/', import.meta.url);

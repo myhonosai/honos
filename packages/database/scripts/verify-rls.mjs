@@ -533,6 +533,7 @@ const expectedRlsTables = [
   'school_briefing_settings',
   'school_briefing_subscriptions',
   'school_briefing_requests',
+  'school_briefing_issues',
   'hq_onboarding_requests',
   'hq_operator_grants',
   'idempotency_records',

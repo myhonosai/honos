@@ -39,8 +39,9 @@ export interface CommunicationSendRequest {
    */
   purpose?: 'SCHOOL' | 'INTERNAL' | 'HQ' | 'ACCOUNT';
   /**
-   * 0714: a finished HTML part for an ACCOUNT email (the family app invitation and its button). `content` stays the
-   * text part. Used only with purpose ACCOUNT; the receipt webhooks acknowledge and ignore that purpose.
+   * 0714: a finished HTML part for an ACCOUNT email (the family app invitation and its button), or a 0756 INTERNAL staff
+   * briefing card. `content` stays the text part. Used only with purpose ACCOUNT or INTERNAL; the receipt webhooks
+   * acknowledge and ignore those purposes.
    */
   html?: string | undefined;
   /** SMS (0248): the school's ACTIVE sender number and Messaging Service. */

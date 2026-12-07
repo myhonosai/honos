@@ -510,6 +510,7 @@ import { TwilioTextProvider, TwilioWebhookVerifier } from './communication/deliv
 import { TWILIO_SUBACCOUNT_DIRECTORY, TwilioRestProvisioningClient, twilioSubaccountVaultFromEnvironment, WorkerTwilioSubaccountDirectory, type TwilioSubaccountDirectory } from './communication/delivery/twilio-subaccounts.js';
 import { SchoolMissedCallHqController, SchoolMissedCallsController, SchoolTextSenderHqController, ZernioLeadFormHqController } from './communication/delivery/school-text-sender.controller.js';
 import { MissedCallTextBackDispatcher } from './communication/delivery/missed-call-text-back.js';
+import { SchoolBriefingDispatcher } from './communication/delivery/school-briefing-dispatcher.js';
 import { SchoolNumberController, SchoolNumberOrderHqController } from './communication/delivery/school-number.controller.js';
 import {
   SchoolNumberCancelHumanUiGuard, SchoolNumberOrderHumanUiGuard, SchoolNumberReadHumanUiGuard, SchoolNumberTransferCancelHumanUiGuard,
@@ -1123,6 +1124,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolA2pScheduler,
     CommunicationDispatcher,
     MissedCallTextBackDispatcher,
+    SchoolBriefingDispatcher,
     CommunicationDispatchScheduler,
     HqMessageWorkerDatabase,
     { provide: HQ_MESSAGE_WORKER_STORE, useExisting: HqMessageWorkerDatabase },

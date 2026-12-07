@@ -8967,3 +8967,41 @@ DO $$ DECLARE f record; tb text; BEGIN
   END LOOP;
 END $$;
 -- End Organization CRM student transfers exact verification.
+-- Weekly briefing sender exact verification (0756): the runtime reads the card's four-week counts and sets its own daily email; the communication
+-- worker queues, claims and records; the issues table is forced-RLS, policy-free, grant-free and guarded.
+DO $$ DECLARE f text; t text; c text; d boolean; s text; r boolean; w boolean;
+BEGIN
+  IF to_regprocedure('hon.queue_due_school_briefings(integer)') IS NULL THEN RETURN; END IF;
+  FOR f,t,c,d,s,r,w IN SELECT * FROM (VALUES
+    ('hon.claim_school_briefing_issues(integer,integer)','7b144b5b1acf55bd6b7f052c17ae3845','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.guard_school_briefing_issue()','04dfb9df3af6e223e70735ce694fcfbd','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.queue_due_school_briefings(integer)','446b061dd24eb86dc70b2534645b60da','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.read_school_briefing_history(text)','60b15dc62a3e77e6ee8fbe585e97671d','s',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.record_school_briefing_result(uuid,uuid,text,text)','1152f9d6a6a4a6a285804307c7e2de9b','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.school_briefing_address(uuid)','5b07db0a19d28e6e3897abe0ed48db2c','s',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.school_briefing_daily_email(jsonb,text,date)','0c3aae74944007be27616ee160829dc5','i',false,'search_path=pg_catalog',false,false),
+    ('hon.school_briefing_daily_figures(uuid,uuid,timestamp with time zone,timestamp with time zone,date,jsonb)','f737846a48e7e155df04991fef849c7e','s',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.school_briefing_figures_ok(jsonb)','d14c979c5bc93be914c57e10c432f95e','i',false,'search_path=pg_catalog',false,false),
+    ('hon.school_briefing_money(jsonb)','9ce6fdabf584b96d37f3362b5e5fc461','i',false,'search_path=pg_catalog',false,false),
+    ('hon.school_briefing_queue_at(integer,timestamp with time zone)','b64f50e37cb1edab6c191b629601f099','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.school_briefing_weekly_figures(jsonb)','0b3cbfb7514d8a01931dc004da75692d','i',false,'search_path=pg_catalog',false,false),
+    ('hon.set_my_daily_school_briefing(text,jsonb,text,uuid,uuid)','b0ddbbd0a6fd0a6d463a97cf3553bd64','v',true,'search_path=pg_catalog, hon',true,false)) x(f,t,c,d,s,r,w) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c AND p.prosecdef=d
+        AND p.proconfig IS NOT DISTINCT FROM ARRAY[s])
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
+      OR (EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_communication_worker') AND has_function_privilege('hon_communication_worker',f::regprocedure,'EXECUTE')<>w)
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee=0) THEN
+      RAISE EXCEPTION 'Weekly briefing sender function body/posture drift: %',f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('guard_school_briefing_issue','school_briefing_address','school_briefing_queue_at','queue_due_school_briefings','claim_school_briefing_issues','record_school_briefing_result','read_school_briefing_history','school_briefing_figures_ok','school_briefing_money','school_briefing_daily_figures','school_briefing_weekly_figures','school_briefing_daily_email','set_my_daily_school_briefing'))<>13 THEN
+    RAISE EXCEPTION 'Unexpected weekly briefing sender overload'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid='hon.school_briefing_issues'::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='hon' AND tablename='school_briefing_issues')
+    OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid='hon.school_briefing_issues'::regclass AND a.grantee<>c.relowner)
+    OR (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.school_briefing_issues'::regclass AND tgname IN ('guarded','no_truncate')
+      AND tgfoid='hon.guard_school_briefing_issue()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>2
+    OR (SELECT md5(string_agg(pg_get_constraintdef(oid), ' ' ORDER BY pg_get_constraintdef(oid) COLLATE "C")) FROM pg_constraint
+      WHERE conrelid='hon.school_briefing_issues'::regclass AND contype='c') IS DISTINCT FROM 'a26c4cc8fbdd3f6c12571697c9134003' THEN
+    RAISE EXCEPTION 'Unsafe weekly briefing issues table'; END IF;
+END $$;
+-- End weekly briefing sender exact verification.

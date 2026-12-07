@@ -313,4 +313,14 @@ BEGIN
 END;
 $$;
 
+-- 0756 weekly briefing sender: the worker queues due briefings, claims them and records each send (when applied).
+DO $$
+BEGIN
+  IF to_regprocedure('hon.queue_due_school_briefings(integer)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION hon.queue_due_school_briefings(integer), hon.claim_school_briefing_issues(integer, integer),
+      hon.record_school_briefing_result(uuid, uuid, text, text) TO hon_communication_worker;
+  END IF;
+END;
+$$;
+
 COMMIT;
