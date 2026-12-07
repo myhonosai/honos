@@ -321,7 +321,10 @@ test('0337 Stripe charges: off-session direct charge on the school account, atte
   const t = fakeTransport([
     { method: 'POST', url: 'https://api.stripe.com/v1/payment_intents', reply: () => reply },
     { method: 'GET', url: /^https:\/\/api\.stripe\.com\/v1\/payment_intents\?/, reply: () => list },
+    { method: 'POST', url: /^https:\/\/api\.stripe\.com\/v1\/payment_intents\/pi_Test123\/cancel$/, reply: () => cancelReply },
   ]);
+  let cancelReply = { status: 200, body: intent({ status: 'canceled' }) };
+  const cancels = () => t.calls.filter(c => c.url.endsWith('/cancel'));
   const stripe = new StripeConnectTestAdapter(STRIPE_KEY, t.send);
   const request = { accountRef: ACCOUNT, customerRef: 'cus_Test123', methodRef: 'pm_Test123', methodKind: 'CARD', attemptId: ATTEMPT, amountMinor: 20000, currency: 'USD' };
   assert.deepEqual(await stripe.chargeOffSession(request), { outcome: 'SUCCEEDED', chargeRef: 'pi_Test123', failureClass: null, amountMinor: 20000, currency: 'USD' });
@@ -334,8 +337,19 @@ test('0337 Stripe charges: off-session direct charge on the school account, atte
   reply = { status: 200, body: intent({ status: 'processing' }) };
   assert.equal((await stripe.chargeOffSession({ ...request, methodKind: 'US_BANK_ACCOUNT' })).outcome, 'PROCESSING');
   assert.equal(form(t.calls.at(-1).body)['payment_method_types[0]'], 'us_bank_account');
+  assert.equal(cancels().length, 0, 'a success or a processing intent is never cancelled');
   reply = { status: 200, body: intent({ status: 'requires_action' }) };
   assert.deepEqual(await stripe.chargeOffSession(request), { outcome: 'FAILED', chargeRef: 'pi_Test123', failureClass: 'AUTHENTICATION_REQUIRED', amountMinor: 20000, currency: 'USD' });
+  // 5d: the intent that still needs the payer is cancelled on the school account under its own key before FAILED is reported.
+  const cancel = cancels().at(-1);
+  assert.equal(cancel.headers['Stripe-Account'], ACCOUNT); assert.equal(cancel.headers['Idempotency-Key'], `hon-school-pay-cancel-${ATTEMPT}`);
+  assert.deepEqual(form(cancel.body), { cancellation_reason: 'abandoned' });
+  for (const [bad, label] of [[{ status: 502, body: null }, 'Stripe did not answer'], [{ status: 400, body: { error: { code: 'payment_intent_unexpected_state' } } }, 'Stripe refused'],
+    [{ status: 200, body: intent({ status: 'requires_action' }) }, 'not cancelled'], [{ status: 200, body: intent({ id: 'pi_Other', status: 'canceled' }) }, 'another intent']]) {
+    cancelReply = bad;
+    await assert.rejects(stripe.chargeOffSession(request), (e) => e.outcome === 'UNKNOWN', `uncancelled is UNKNOWN: ${label}`);
+  }
+  cancelReply = { status: 200, body: intent({ status: 'canceled' }) };
   const declined = (code, decline) => ({ status: 402, body: { error: { type: 'card_error', code, decline_code: decline,
     payment_intent: intent({ status: 'requires_payment_method', last_payment_error: { code, decline_code: decline } }) } } });
   for (const [code, decline, expected] of [['card_declined', 'insufficient_funds', 'INSUFFICIENT_FUNDS'], ['expired_card', undefined, 'EXPIRED_CARD'],
@@ -344,6 +358,7 @@ test('0337 Stripe charges: off-session direct charge on the school account, atte
     const seen = await stripe.chargeOffSession(request);
     assert.equal(seen.outcome, 'FAILED'); assert.equal(seen.failureClass, expected, `${code}/${decline}`); assert.equal(seen.chargeRef, 'pi_Test123');
   }
+  assert.equal(cancels().length, 1 + 4 + 5, 'every declined intent left open was cancelled');
   reply = { status: 402, body: { error: { type: 'card_error', code: 'card_declined' } } };
   assert.deepEqual(await stripe.chargeOffSession(request), { outcome: 'FAILED', chargeRef: null, failureClass: 'DECLINED', amountMinor: 20000, currency: 'USD' });
   for (const [bad, label] of [[intent({ amount: 19999 }), 'another amount'], [intent({ currency: 'eur' }), 'another currency'], [intent({ metadata: { hon_attempt_id: 'x' } }), 'another attempt'],
@@ -371,6 +386,15 @@ test('0337 Stripe charges: off-session direct charge on the school account, atte
   await assert.rejects(stripe.findCharge(lookup), (e) => e.outcome === 'UNKNOWN', 'a further page might hold it');
   list = { status: 200, body: { data: [intent(), intent({ id: 'pi_Test456' })], has_more: false } };
   await assert.rejects(stripe.findCharge(lookup), (e) => e.outcome === 'UNKNOWN', 'two intents for one attempt');
+  // 5d: a lookup cancels an open failed intent only once the attempt is ten minutes old; before that it is UNKNOWN.
+  list = { status: 200, body: { data: [intent({ status: 'requires_payment_method', last_payment_error: { code: 'card_declined', decline_code: 'generic_decline' } })], has_more: false } };
+  const n = cancels().length;
+  assert.deepEqual(await stripe.findCharge(lookup), { outcome: 'FAILED', chargeRef: 'pi_Test123', failureClass: 'DECLINED', amountMinor: 20000, currency: 'USD' });
+  assert.equal(cancels().length, n + 1, 'the old open intent was cancelled');
+  await assert.rejects(stripe.findCharge({ ...lookup, createdAt: new Date().toISOString() }), (e) => e.outcome === 'UNKNOWN', 'a young open intent is left alone');
+  assert.equal(cancels().length, n + 1);
+  list = { status: 200, body: { data: [intent({ status: 'canceled' })], has_more: false } };
+  assert.equal((await stripe.findCharge(lookup)).outcome, 'FAILED'); assert.equal(cancels().length, n + 1, 'a cancelled intent is not cancelled again');
 
   const none = fakeTransport([]);
   const square = new SquareSandboxAdapter(SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_ID, SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_SECRET, none.send);

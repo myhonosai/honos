@@ -48,6 +48,7 @@ const ERRORS: Record<string, (code: string) => HttpException> = {
   SCHOOL_PAY_SCHOOL_TIME_ZONE_INVALID: code => new UnprocessableEntityException({ code, detail: 'The school time zone is not set.' }),
   SCHOOL_PAY_AUTOPAY_STATE: code => new ConflictException({ code, detail: 'This autopay plan is paused or cancelled.' }),
   SCHOOL_PAY_CHARGE_EXISTS: code => new ConflictException({ code, detail: 'This cycle already has a charge that is paid or still open.' }),
+  SCHOOL_PAY_CHARGE_REVIEW_OPEN: code => new ConflictException({ code, detail: 'A person must review an earlier charge for this cycle first.' }),
   SCHOOL_PAY_CHARGE_INVOICES_CHANGED: code => new ConflictException({ code, detail: 'An invoice of this cycle changed or has a recorded payment. Review the invoices first.' }),
   SCHOOL_PAY_CHARGE_STATE: code => new ConflictException({ code, detail: 'This charge is already settled.' }),
   SCHOOL_PAY_CHARGE_REF_MISMATCH: code => new ConflictException({ code, detail: 'The processor answered for a different charge. Nothing was recorded.' }),
@@ -93,7 +94,7 @@ export class SchoolPayChargeService {
     // Only the request that wrote this attempt records its first answer; anything later is reconcile's job.
     if (current.attempt.state !== 'PENDING') return { receipt: current.attempt, replayed: begun.replayed };
     const observation = await this.observe(current, !begun.replayed);
-    const finished = await this.finish(context, current.attempt, observation, this.derivedKey(context.idempotencyKey, 'finish'));
+    const finished = await this.settled(context, current.attempt, () => this.finish(context, current.attempt, observation, this.derivedKey(context.idempotencyKey, 'finish')));
     return { receipt: finished.receipt, replayed: begun.replayed };
   }
 
@@ -106,15 +107,31 @@ export class SchoolPayChargeService {
       throw new ConflictException({ code: 'SCHOOL_PAY_CHARGE_STATE', detail: 'This charge is already settled.' });
     }
     const observation = await this.observe(current, false);
-    return this.finish(context, current.attempt, observation, context.idempotencyKey);
+    return this.settled(context, current.attempt, () => this.finish(context, current.attempt, observation, context.idempotencyKey));
+  }
+
+  /**
+   * A verified provider event (0758) may settle the attempt while this request is between its processor call and its
+   * record. The record then meets a newer version: the attempt as it now stands is the answer.
+   */
+  private async settled(context: MembershipLifecycleContext, attempt: SchoolPayChargeAttempt, run: () => Receipt<SchoolPayChargeAttempt>): Receipt<SchoolPayChargeAttempt> {
+    try { return await run(); }
+    catch (error) {
+      const code = error instanceof ConflictException ? (error.getResponse() as { code?: string }).code : undefined;
+      if (code !== 'VERSION_CONFLICT') throw error;
+      const current = await this.context(context, attempt.attemptId);
+      if (current.attempt.version === attempt.version) throw error;
+      return { receipt: current.attempt, replayed: false };
+    }
   }
 
   /**
    * The processor's answer for one attempt. `fresh`: this request just wrote the attempt, so nothing can have been sent
    * yet. Otherwise the processor's record is looked up first; a resend (same idempotency key) only happens inside the
-   * key window, and an attempt the processor never saw after that window is FAILED NOT_SENT.
+   * key window, and an attempt the processor never saw after that window is FAILED NOT_SENT. The autopay runner (0760)
+   * uses the same answer for its charges and reconciles.
    */
-  private async observe({ attempt, provider }: SchoolPayChargeContext, fresh: boolean): Promise<SchoolPayChargeObservation> {
+  async observe({ attempt, provider }: SchoolPayChargeContext, fresh: boolean): Promise<SchoolPayChargeObservation> {
     const expect = { amountMinor: attempt.amountMinor, currency: attempt.currency };
     // A provider with no test credentials here cannot have been called by this request: nothing was sent.
     if (fresh && !this.ready(provider.providerCode)) return { outcome: 'FAILED', chargeRef: null, failureClass: 'NOT_SENT', ...expect };
@@ -163,7 +180,7 @@ export class SchoolPayChargeService {
     return `charge-${step}-${createHash('sha256').update(`${key}\u0000${step}`, 'utf8').digest('hex')}`;
   }
 
-  private ready(code: string): boolean {
+  ready(code: string): boolean {
     const adapter = this.adapters.get(code as SchoolPayProviderCode);
     return !!adapter && adapter.providerCode === code && adapter.readiness() === 'READY';
   }

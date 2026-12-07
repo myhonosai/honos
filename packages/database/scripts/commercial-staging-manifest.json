@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "88c04878345b145a349de64f60e98c16aaed5cd3d2cffcdfafdede7511097c8b",
+  "chainSha256": "c62c9e54d1f708ac1fb0e8bdd6cd00a3c00777ec13be0a8b27d3f6bf5878aae8",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1293,6 +1293,22 @@
     {
       "file": "0757_belt_test_workspace.sql",
       "sha256": "4f839d06b54ee9d035f93a741ab8305ab3d0c075e4bed5dac91738a057c85a51"
+    },
+    {
+      "file": "0758_school_pay_provider_events.sql",
+      "sha256": "f336b8368d79019e2981bf344f879378016fecfde2fb4cbd4551badb2b0a908a"
+    },
+    {
+      "file": "0759_school_pay_retry_policy_and_failed_payments.sql",
+      "sha256": "58b77a6bd2e51be3af7ae1ed991cf26db6407338a644864485b6430b68304a31"
+    },
+    {
+      "file": "0760_school_pay_autopay_runner.sql",
+      "sha256": "2237639b066cd715bb3b285ce0ef889fcd268dc33a83ebdbaa731045d2f9fb15"
+    },
+    {
+      "file": "0761_school_pay_charge_reviews.sql",
+      "sha256": "9b14013d4d4a3b539052612bd558dfb8de012b6d19682f6e169669ff9b683ad3"
     }
   ]
 }
