@@ -4528,7 +4528,7 @@ BEGIN
 END $$;
 -- End walk-in kiosk exact verification.
 -- Automation workflows and contact tags exact verification (AU-1 0416): five private forced-RLS tables the runtime cannot
--- touch, twelve runtime entry points, and private helpers, guards, the actor check and the engine-only contact_tag_apply.
+-- touch, twelve runtime entry points, and private helpers, guards, the actor check and the engine-only contact_tag_apply. 0763 replaced the body of hon.automation_trigger_ok (CARD_EXPIRING); its hash is the 0763 body.
 DO $$ DECLARE f record; safe boolean; t text; BEGIN
   FOR f IN SELECT * FROM (VALUES
 ('hon.guard_automation_workflow_history()',true,false,'search_path=pg_catalog, hon','bd178753ff55c597469b68d05a5829e5101522af6b9cdc782f3d43c8a60ac54c'),
@@ -4546,7 +4546,7 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
 ('hon.automation_date(jsonb)',false,false,'search_path=pg_catalog, hon','2d19fde6d49d843494dc435c9e997868a340fcf2f3a2dc800df53c9b0a195711'),
 ('hon.automation_list(jsonb,integer,integer,text,text[])',false,false,'search_path=pg_catalog, hon','b849daf47d93c984a9a9f435d708c56e842db0ecbb63d00fdc9dd078bcf98585'),
 ('hon.automation_condition_ok(jsonb)',false,false,'search_path=pg_catalog, hon','eed03275166b416035957830f59432e09e9bcc87d0be47dece7f05c3e633d1a7'),
-('hon.automation_trigger_ok(jsonb)',false,false,'search_path=pg_catalog, hon','e24930c467c84a3d9f86b55e11e7c65ed3d302df9d76e9d9a5fb3e2771eac7e8'),
+('hon.automation_trigger_ok(jsonb)',false,false,'search_path=pg_catalog, hon','0172ea8e726af05d4896a7fee71010d0ef0e3df88910a536918d02de3887b3b1'),
 ('hon.automation_content_ok(jsonb,boolean)',false,false,'search_path=pg_catalog, hon','2c6f8abc08c73d81293577aecb30b681d721cc51b85b423028c525ac25b4200e'),
 ('hon.automation_step_edges(jsonb)',false,false,'search_path=pg_catalog, hon','6176fc7b319072743308e16c750e597a27f6f4c3725393593a88153977702beb'),
 ('hon.validate_automation_definition(jsonb)',false,false,'search_path=pg_catalog, hon','f55a4b450d85642b5515d5170bcd5e54649924ce1c5d2113a96587e81faf9898'),
@@ -4725,11 +4725,11 @@ END $$;
 -- Automation engine exact verification (AU-2 0423): three private forced-RLS engine tables nobody but the owner touches, four runtime
 -- entry points (turn on, pause, run history), two definer engine functions only the hon_automation_worker login (014) may call,
 -- private helpers, forward-only guards, the AUTOMATION principal and the message origin columns. 0574 replaced the body of
--- hon.automation_unavailable (the three date triggers now run); its hash below is the 0574 body.
+-- hon.automation_unavailable (the three date triggers now run) and 0763 again (CARD_EXPIRING); its hash below is the 0763 body.
 DO $$ DECLARE f record; safe boolean; t text; worker oid:=(SELECT oid FROM pg_roles WHERE rolname='hon_automation_worker'); BEGIN
   FOR f IN SELECT * FROM (VALUES
 ('hon.guard_automation_run()',true,false,false,'search_path=pg_catalog, hon','65683e06da1ed396b09ab9ac1a460ae718c0b4cfa31c6f1d97c90b8f627d0abb'),
-('hon.automation_unavailable(jsonb)',false,false,false,'search_path=pg_catalog, hon','178ad43fc35d2dd11aac3b3b37889c5ef41f213b496868d3692546658d362b3c'),
+('hon.automation_unavailable(jsonb)',false,false,false,'search_path=pg_catalog, hon','6ace01abe0c642ae2f3c43afb57dc88c3b53c7238e11e26848f5cbc9048de1c1'),
 ('hon.automation_references_ok(uuid,uuid,uuid,jsonb)',false,false,false,'search_path=pg_catalog, hon','af5fd466e05f55bd1afad7b4515edcc9606e71a86cb59dc4150e1d744b8976eb'),
 ('hon.automation_activator_ok(uuid,uuid,uuid)',false,false,false,'search_path=pg_catalog, hon','9803631a0c534efefcb11b57b618043e77e710db7a567a32a6700d993d414a9a'),
 ('hon.automation_trial_booked(uuid,uuid,uuid,timestamp with time zone)',false,false,false,'search_path=pg_catalog, hon','8c640f7d5e3056dfde834c683dfea98e68c609d89cc6fa13c21a5d4eec9acbb6'),
@@ -5483,13 +5483,13 @@ DO $$ DECLARE f record; safe boolean; BEGIN
 END $$;
 -- End calendar cards exact verification.
 -- Automation date triggers exact verification (AU-3 0574): one private forced-RLS scan receipt table nobody but the owner touches
--- (forward-only guards), private candidate and birthday helpers, and one definer scan only the hon_automation_worker login (014) may call.
+-- (forward-only guards), private candidate and birthday helpers, and one definer scan only the hon_automation_worker login (014) may call. 0763 replaced the candidate and scan bodies (CARD_EXPIRING); their hashes are the 0763 bodies.
 DO $$ DECLARE f record; safe boolean; worker oid:=(SELECT oid FROM pg_roles WHERE rolname='hon_automation_worker'); BEGIN
   FOR f IN SELECT * FROM (VALUES
 ('hon.automation_next_birthday(date,date)',false,false,false,'search_path=pg_catalog, hon','450419c70e89811c753abf222900b14d8c61c67dc1b09d76207d35f8c1440935'),
 ('hon.automation_date_subject_open(uuid,uuid,text)',false,false,false,'search_path=pg_catalog, hon','05f33adb132e3dace679fc0b201d1a299022a7a0ed84eb620e181f5926d372b3'),
-('hon.automation_date_candidates(hon.automation_workflows,jsonb,date,text)',false,false,false,'search_path=pg_catalog, hon','556603ea44a0f76545615877370cd5353043043766e2741bf747e039e622b3d6'),
-('hon.scan_automation_schedules(integer)',true,false,true,'search_path=pg_catalog, hon','cd26c195ee65ab4454751a225fde6072a62521e8816166d762a57b76bffe4173')) e(signature,definer,runtime_allowed,worker_allowed,config,body_hash) LOOP
+('hon.automation_date_candidates(hon.automation_workflows,jsonb,date,text)',false,false,false,'search_path=pg_catalog, hon','05e418196572105201167797c0e9fcb969be71d3d7f3254118e8b155028f072a'),
+('hon.scan_automation_schedules(integer)',true,false,true,'search_path=pg_catalog, hon','992bd127953140998151c268e0538fba395923d56d8e8d4bd4ad1850d2f01e0a')) e(signature,definer,runtime_allowed,worker_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
       AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
       AND (worker IS NULL OR has_function_privilege(worker,p.oid,'EXECUTE')=f.worker_allowed)

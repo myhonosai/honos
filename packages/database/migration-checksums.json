@@ -500,6 +500,7 @@
     "0759_school_pay_retry_policy_and_failed_payments.sql": "58b77a6bd2e51be3af7ae1ed991cf26db6407338a644864485b6430b68304a31",
     "0760_school_pay_autopay_runner.sql": "2237639b066cd715bb3b285ce0ef889fcd268dc33a83ebdbaa731045d2f9fb15",
     "0761_school_pay_charge_reviews.sql": "9b14013d4d4a3b539052612bd558dfb8de012b6d19682f6e169669ff9b683ad3",
-    "0762_school_blast_exclude_tags.sql": "893df17a4b5fad00e0daff5b7337ffbf0e7b62bcad0db9bc12b8b9180f9d5d35"
+    "0762_school_blast_exclude_tags.sql": "893df17a4b5fad00e0daff5b7337ffbf0e7b62bcad0db9bc12b8b9180f9d5d35",
+    "0763_automation_card_expiry_notices.sql": "54776e093ce8c409d4f7067ad86a346c49d4c4d90702007b960d7b17369a8bf9"
   }
 }

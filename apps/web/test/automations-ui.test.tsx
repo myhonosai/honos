@@ -52,6 +52,20 @@ describe('model', () => {
     expect(toDefinition(tagged).entry.conditions).toContainEqual({ kind: 'HAS_TAG', negate: false, tag: 'Black belt' });
     expect(delayMinutes({ ...tagged.sends[0]!, delayUnit: 'HOURS', delayAmount: 5 })).toBe(300);
   });
+  it('card expiring (0763) starts N days before a saved card expires, goes to the payer, and never puts card digits in the message', () => {
+    const a = fromTemplate('CARD_EXPIRING');
+    const d = toDefinition(a);
+    expect(d.trigger).toEqual({ kind: 'CARD_EXPIRING', config: { daysBefore: 21 } });
+    expect(d.entry.conditions).toEqual([]);
+    expect(d.steps.map(s => s.type)).toEqual(['SEND_EMAIL', 'WAIT', 'SEND_SMS']);
+    for (const x of a.sends) expect(`${x.subject} ${x.text}`).not.toMatch(/last4|\d{4}/);
+    expect(WHEN_DAYS.CARD_EXPIRING).toEqual({ min: 7, max: 60, fallback: 21 });
+    expect(() => toDefinition({ ...a, days: 6 })).toThrow();
+    expect(toDefinition({ ...a, days: 60 }).trigger).toEqual({ kind: 'CARD_EXPIRING', config: { daysBefore: 60 } });
+    const html = render({ editor: editor(a) });
+    expect(html).toContain('A saved card is about to expire');
+    expect(html).toContain('21 days before');
+  });
   it('a video link travels as the last line of the message and comes back as the video field', () => {
     const a: SimpleAutomation = { ...fromTemplate('WELCOME'), sends: [{ ...fromTemplate('WELCOME').sends[0]!, videoUrl: 'https://www.youtube.com/watch?v=abc123' }] };
     const d = toDefinition(a);
