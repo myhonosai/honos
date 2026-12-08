@@ -19,6 +19,8 @@ export type SchoolHomeViewProps = Readonly<{
   teamChat?: ReactNode;
   /** Ask HON in place from the orb card (owner 2026-11-27); absent in pure renders, which keep the plain link. */
   honAsk?: ReactNode;
+  /** Monthly goals card (owner 2026-12-08, 0767), right under the KPI tiles; absent in pure renders. */
+  goals?: ReactNode;
 }>;
 
 const LOCALES: Record<string, string> = { en: 'en-US', ko: 'ko-KR', es: 'es-US' };
@@ -33,7 +35,7 @@ function greetingKey(now: Date): HomeKey {
  * The school Home. Pure presentation of already verified reads: each panel shows its own
  * loading, denied or unverified state, and nothing is estimated or filled with samples.
  */
-export function SchoolHomeView({ language, mode, schoolName, selection, sources, now, timeZone, waiting = false, concealed = false, artStyle, onArtStyle, teamChat, honAsk }: SchoolHomeViewProps): React.ReactElement {
+export function SchoolHomeView({ language, mode, schoolName, selection, sources, now, timeZone, waiting = false, concealed = false, artStyle, onArtStyle, teamChat, honAsk, goals }: SchoolHomeViewProps): React.ReactElement {
   const t = (key: HomeKey, values?: Record<string, string | number>) => homeText(language, key, values);
   const locale = LOCALES[language] ?? 'en-US';
   const number = (value: number) => new Intl.NumberFormat(locale).format(value);
@@ -106,6 +108,8 @@ export function SchoolHomeView({ language, mode, schoolName, selection, sources,
       <h2 id="home-kpis" className={styles.visuallyHidden}>{t('kpiTitle')}</h2>
       <ul className={styles.kpis}>{kpis.map(kpi => <KpiTile key={kpi.key} kpi={kpi} t={t} number={number} />)}</ul>
     </section>
+
+    {goals}
 
     <div className={styles.grid}>
       <Card title={t('leadsTitle')} lead={t('leadsLead')} panel={sources.operations} t={t} footer={<a href={scoped('/staff/crm/leads', selection)}>{t('recentOpen')} →</a>}>

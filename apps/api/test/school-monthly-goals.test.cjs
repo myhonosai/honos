@@ -87,3 +87,24 @@ test('routes need the identity guard and their own human-command guard',()=>{
  assert.equal(new SchoolMonthlyGoalsReadHumanUiGuard().command,'planning.monthly-goals.read');
  assert.equal(new SchoolMonthlyGoalsSaveHumanUiGuard().command,'planning.monthly-goals.save');
 });
+
+test('Organization CRM MONTHLY_GOALS: a closed goal set, currency only with revenue, one target column per delivery',()=>{
+ const content={name:'January push',month:'2027-01',currency:'USD',revenueMinor:6000000,appointments:40,renewals:null,upgrades:5};
+ assert.deepEqual(c.validateOrganizationMonthlyGoalsContent(content),content);
+ for(const bad of [{...content,currency:null},{...content,revenueMinor:null},{...content,revenueMinor:null,currency:null,appointments:null,upgrades:null},
+   {...content,appointments:0},{...content,upgrades:100001},{...content,month:'2027-13'},{...content,name:'=SUM(A1)'},{...content,name:' x'},{...content,extra:1}])
+  assert.throws(()=>c.validateOrganizationMonthlyGoalsContent(bad),JSON.stringify(bad));
+ const create={operation:'CREATE',kind:'MONTHLY_GOALS',mode:'LOCKED',sendToNewLocations:true,content,schoolIds:'ALL'};
+ assert.deepEqual(c.validateOrganizationCrmCommand(create),create);
+ const update={operation:'UPDATE',itemId:randomUUID(),expectedRevision:2,content:{...content,appointments:45}};
+ assert.equal(c.validateOrganizationCrmCommand(update).content.appointments,45);
+ const org=randomUUID(),school=randomUUID();
+ const delivery={schoolId:school,programId:null,membershipPlanId:null,agreementVersionId:null,curriculumId:null,sopId:null,brandingSchoolId:null,messageTemplateId:null,
+  announcementId:null,socialPostId:null,creativeDesignId:null,aiTrainingItemId:null,aiSettingsSchoolId:null,leadFormId:null,monthlyGoalSchoolId:school,deliveredVersion:1,
+  localChanged:false,status:'ACTIVE',state:'CURRENT'};
+ const crm=items=>({organizationId:org,organizationName:'Demo Group',locations:[{schoolId:school,name:'Downtown',timezone:'America/Los_Angeles'}],items});
+ const item={itemId:randomUUID(),kind:'MONTHLY_GOALS',mode:'LOCKED',status:'ACTIVE',name:'January push',contentVersion:1,revision:1,sendToNewLocations:true,content,deliveries:[delivery]};
+ assert.equal(c.verifyOrganizationCrm(crm([item]),org).items[0].deliveries[0].monthlyGoalSchoolId,school);
+ assert.throws(()=>c.verifyOrganizationCrm(crm([{...item,deliveries:[{...delivery,programId:randomUUID()}]}]),org),'two target columns');
+ assert.throws(()=>c.verifyOrganizationCrm(crm([{...item,content:{...content,currency:null}}]),org),'bad content');
+});

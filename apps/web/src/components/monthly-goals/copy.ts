@@ -1,0 +1,70 @@
+/** Monthly goals card text (en/ko/es). */
+const en = {
+  title: 'Monthly goals', revenueTitle: 'Monthly revenue goal', prevMonth: 'Previous month', nextMonth: 'Next month',
+  goal: 'Goal', goalHint: 'Monthly revenue goal in {currency}', save: 'Save', saving: 'Saving…', cancel: 'Cancel', edit: 'Change', remove: 'Remove',
+  collected: 'Collected this month', collectedPast: 'Collected', ofGoal: 'of {goal}', stillNeeded: 'Still needed', perWeek: '{amount} per remaining week',
+  pace: 'Current pace', aheadBy: 'On pace, {amount} ahead of today’s target', onTarget: 'On pace with today’s target', behindBy: '{amount} behind today’s target',
+  met: 'Goal met', missedBy: 'Month ended {amount} short', notStarted: 'This month has not started yet',
+  completedPayments: 'Completed payments', noRevenueGoal: 'No revenue goal for this month yet.',
+  suggested: 'Active memberships bring about {amount} a month.', useSuggested: 'Use {amount}',
+  addGoal: 'Add a goal', addHint: 'Also track:', metricAPPOINTMENTS: 'Appointments', metricRENEWALS: 'Renewals', metricUPGRADES: 'Upgrades',
+  helpAPPOINTMENTS: 'Booked this month, not cancelled', helpRENEWALS: 'Memberships renewed this month', helpUPGRADES: 'Students moved to a bigger plan',
+  countOf: '{done} of {target}', countTarget: 'How many this month',
+  setBy: 'Set by {org}', locked: 'Locked', startingPoint: 'Starting point',
+  lockedHint: 'Your organization set this goal, so only the organization can change it.',
+  startingHint: 'Your organization suggested {target}. You can change it for this location.',
+  readOnly: 'Only people who manage revenue planning can change goals.',
+  loading: 'Loading goals…', unavailable: 'Goals could not be loaded.', retry: 'Try again', saved: 'Saved.', removed: 'Goal removed.',
+  errSESSION: 'Your session ended. Sign in again.', errDENIED: 'You need revenue planning access to change goals. Nothing changed.',
+  errLOCKED: 'Your organization locked this goal. Nothing changed.', errCHANGED: 'Someone changed this goal meanwhile. The card shows the latest.',
+  errNO_CHANGE: 'That is already the goal.', errBUSY: 'Someone else is saving goals. Try again in a moment.',
+  errINVALID: 'Enter a whole number above zero.', errUNKNOWN: 'The goal could not be saved. Try again.',
+};
+export type GoalKey = keyof typeof en;
+const ko: Record<GoalKey, string> = {
+  title: '월간 목표', revenueTitle: '월 매출 목표', prevMonth: '이전 달', nextMonth: '다음 달',
+  goal: '목표', goalHint: '{currency} 기준 월 매출 목표', save: '저장', saving: '저장 중…', cancel: '취소', edit: '변경', remove: '삭제',
+  collected: '이번 달 수금액', collectedPast: '수금액', ofGoal: '목표 {goal} 중', stillNeeded: '남은 금액', perWeek: '남은 주마다 {amount}',
+  pace: '현재 진행', aheadBy: '순조로움, 오늘 목표보다 {amount} 앞섬', onTarget: '오늘 목표와 같음', behindBy: '오늘 목표보다 {amount} 뒤처짐',
+  met: '목표 달성', missedBy: '{amount} 부족하게 마감', notStarted: '아직 시작되지 않은 달입니다',
+  completedPayments: '완료된 결제', noRevenueGoal: '이번 달 매출 목표가 아직 없습니다.',
+  suggested: '활성 멤버십으로 월 약 {amount}가 들어옵니다.', useSuggested: '{amount} 사용',
+  addGoal: '목표 추가', addHint: '함께 추적:', metricAPPOINTMENTS: '상담 예약', metricRENEWALS: '재등록', metricUPGRADES: '업그레이드',
+  helpAPPOINTMENTS: '이번 달 예약, 취소 제외', helpRENEWALS: '이번 달 갱신된 멤버십', helpUPGRADES: '더 큰 플랜으로 바꾼 학생',
+  countOf: '{target} 중 {done}', countTarget: '이번 달 목표 수',
+  setBy: '{org} 설정', locked: '잠김', startingPoint: '시작안',
+  lockedHint: '조직이 정한 목표라서 조직만 바꿀 수 있습니다.',
+  startingHint: '조직이 {target}을 제안했습니다. 이 지점에서 바꿀 수 있습니다.',
+  readOnly: '매출 계획 권한이 있는 사람만 목표를 바꿀 수 있습니다.',
+  loading: '목표 불러오는 중…', unavailable: '목표를 불러오지 못했습니다.', retry: '다시 시도', saved: '저장했습니다.', removed: '목표를 삭제했습니다.',
+  errSESSION: '세션이 끝났습니다. 다시 로그인하세요.', errDENIED: '목표를 바꾸려면 매출 계획 권한이 필요합니다. 변경되지 않았습니다.',
+  errLOCKED: '조직이 이 목표를 잠갔습니다. 변경되지 않았습니다.', errCHANGED: '그 사이 다른 사람이 목표를 바꿨습니다. 최신 내용을 보여 줍니다.',
+  errNO_CHANGE: '이미 그 목표입니다.', errBUSY: '다른 사람이 목표를 저장 중입니다. 잠시 후 다시 시도하세요.',
+  errINVALID: '0보다 큰 정수를 입력하세요.', errUNKNOWN: '목표를 저장하지 못했습니다. 다시 시도하세요.',
+};
+const es: Record<GoalKey, string> = {
+  title: 'Metas del mes', revenueTitle: 'Meta mensual de ingresos', prevMonth: 'Mes anterior', nextMonth: 'Mes siguiente',
+  goal: 'Meta', goalHint: 'Meta mensual de ingresos en {currency}', save: 'Guardar', saving: 'Guardando…', cancel: 'Cancelar', edit: 'Cambiar', remove: 'Quitar',
+  collected: 'Cobrado este mes', collectedPast: 'Cobrado', ofGoal: 'de {goal}', stillNeeded: 'Falta', perWeek: '{amount} por semana restante',
+  pace: 'Ritmo actual', aheadBy: 'A buen ritmo, {amount} por encima de la meta de hoy', onTarget: 'Al ritmo de la meta de hoy', behindBy: '{amount} por debajo de la meta de hoy',
+  met: 'Meta cumplida', missedBy: 'El mes cerró {amount} abajo', notStarted: 'Este mes aún no empieza',
+  completedPayments: 'Pagos completados', noRevenueGoal: 'Todavía no hay meta de ingresos para este mes.',
+  suggested: 'Las membresías activas traen unos {amount} al mes.', useSuggested: 'Usar {amount}',
+  addGoal: 'Agregar meta', addHint: 'Seguir también:', metricAPPOINTMENTS: 'Citas', metricRENEWALS: 'Renovaciones', metricUPGRADES: 'Mejoras de plan',
+  helpAPPOINTMENTS: 'Agendadas este mes, sin canceladas', helpRENEWALS: 'Membresías renovadas este mes', helpUPGRADES: 'Alumnos que pasaron a un plan mayor',
+  countOf: '{done} de {target}', countTarget: 'Cuántas este mes',
+  setBy: 'Definida por {org}', locked: 'Bloqueada', startingPoint: 'Punto de partida',
+  lockedHint: 'Tu organización definió esta meta, así que solo la organización puede cambiarla.',
+  startingHint: 'Tu organización sugirió {target}. Puedes cambiarla para esta sede.',
+  readOnly: 'Solo quien maneja la planificación de ingresos puede cambiar metas.',
+  loading: 'Cargando metas…', unavailable: 'No se pudieron cargar las metas.', retry: 'Reintentar', saved: 'Guardado.', removed: 'Meta quitada.',
+  errSESSION: 'Tu sesión terminó. Inicia sesión de nuevo.', errDENIED: 'Necesitas acceso a planificación de ingresos para cambiar metas. No cambió nada.',
+  errLOCKED: 'Tu organización bloqueó esta meta. No cambió nada.', errCHANGED: 'Alguien cambió esta meta mientras tanto. La tarjeta muestra lo último.',
+  errNO_CHANGE: 'Esa ya es la meta.', errBUSY: 'Otra persona está guardando metas. Intenta en un momento.',
+  errINVALID: 'Escribe un número entero mayor que cero.', errUNKNOWN: 'No se pudo guardar la meta. Intenta de nuevo.',
+};
+const TABLES: Record<string, Record<GoalKey, string>> = { en, ko, es };
+export function goalText(language: string, key: GoalKey, vars: Record<string, string | number> = {}): string {
+  const table = TABLES[language.slice(0, 2)] ?? en;
+  return (table[key] ?? en[key]).replace(/\{(\w+)\}/g, (whole, name: string) => (vars[name] !== undefined ? String(vars[name]) : whole));
+}
