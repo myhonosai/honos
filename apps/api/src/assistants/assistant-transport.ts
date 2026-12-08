@@ -1,7 +1,7 @@
 import { raw, type Request, type Response, type NextFunction } from 'express';
 import { ASSISTANT_READ_TOOLS } from '@hon/contracts';
 import { sharedPublicClientLimit, type PublicClientLimit } from '../schedule/public-client-limit.js';
-import { assistantConfig, assistantSecretHash, newAssistantSecret, pkceChallenge, type AssistantConfig } from './assistant-config.js';
+import { assistantClientName, assistantConfig, assistantSecretHash, newAssistantSecret, pkceChallenge, type AssistantConfig } from './assistant-config.js';
 import { emitTelemetry } from '../observability/telemetry.js';
 
 /**
@@ -53,13 +53,13 @@ export function assistantTransport(database: AssistantCalls, env: Record<string,
       return;
     }
     if (req.method === 'POST' && path === '/v1/assistant/oauth/register') {
-      const wait = clients.admit('book', req.headers['x-forwarded-for']);
+      const wait = clients.admit('assistant_register', req.headers['x-forwarded-for']);
       if (wait) { res.setHeader('Retry-After', String(wait)); res.status(429).json({ error: 'temporarily_unavailable' }); return; }
       readBody(req, res, json, 'application/json', body => { void register(database, config, body, res); });
       return;
     }
     if (req.method === 'POST' && path === '/v1/assistant/oauth/token') {
-      const wait = clients.admit('read', req.headers['x-forwarded-for']);
+      const wait = clients.admit('assistant_token', req.headers['x-forwarded-for']);
       if (wait) { res.setHeader('Retry-After', String(wait)); res.status(429).json({ error: 'temporarily_unavailable' }); return; }
       readBody(req, res, json, 'application/x-www-form-urlencoded', body => { void token(database, config, body, res); });
       return;
@@ -178,8 +178,8 @@ async function register(database: AssistantCalls, config: AssistantConfig, body:
   try {
     const meta = parseJson(body) as Json | undefined;
     if (!meta || typeof meta !== 'object' || Array.isArray(meta)) { res.status(400).json({ error: 'invalid_client_metadata' }); return; }
-    const name = typeof meta.client_name === 'string' && meta.client_name.trim() ? meta.client_name.trim().slice(0, 100) : 'AI assistant';
-    const answer = await database.runAssistantCall(REGISTER, [JSON.stringify({ kind: 'DCR', clientId: null, clientName: name.replace(/[<>\u0000-\u001f\u007f]/g, ''),
+    const name = (typeof meta.client_name === 'string' ? assistantClientName(meta.client_name) : '') || 'AI assistant';
+    const answer = await database.runAssistantCall(REGISTER, [JSON.stringify({ kind: 'DCR', clientId: null, clientName: name,
       clientUri: typeof meta.client_uri === 'string' ? meta.client_uri : null, redirectUris: meta.redirect_uris ?? null }), config.redirectHosts]) as Json;
     if (answer?.ok !== true) {
       res.status(answer?.error === 'temporarily_unavailable' ? 503 : 400).json({ error: answer?.error ?? 'invalid_client_metadata',

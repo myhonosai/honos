@@ -9258,8 +9258,8 @@ DO $$ DECLARE f record; tb text; BEGIN
     ('hon.assistant_disconnect(uuid,text,uuid)','6646007028fc02986d9624e7f19b1cbc','v',true,false),
     ('hon.read_assistant_connections(text)','e0e02e9d97bfe9f88fc3a6d71de0728a','v',true,true),
     ('hon.assistant_request_replay(uuid,uuid,uuid,uuid,text)','d5eb31a798bb132ba9f9dcb2a3f560ee','s',true,false),
-    ('hon.create_assistant_secret_link(text,jsonb,text,uuid,uuid,uuid)','8b7283c41b615e9ad38db33fb942590c','v',true,true),
-    ('hon.manage_assistant_connection(text,jsonb,uuid,uuid,uuid)','27a5adde89437a7e1ffed15c03ee52db','v',true,true),
+    ('hon.create_assistant_secret_link(text,jsonb,text,uuid,uuid,uuid)','d26ec1d8ddf8df3481d9fabe158441b5','v',true,true),
+    ('hon.manage_assistant_connection(text,jsonb,uuid,uuid,uuid)','09b16260a7677cadada0d2fca5f201d9','v',true,true),
     ('hon.assistant_client_for(text,text)','b972fa6c99b262507cc0048e4827ef46','s',true,false),
     ('hon.read_assistant_consent(text,jsonb)','925722aeaac059b672f976375ec20ef1','v',true,true),
     ('hon.approve_assistant_consent(text,jsonb,text,uuid,uuid,uuid)','60fcf518497937beab7e34a736c0bda7','v',true,true),
@@ -9276,7 +9276,7 @@ DO $$ DECLARE f record; tb text; BEGIN
     ('hon.assistant_tool_read(text,uuid,uuid,text,jsonb)','ac27dc1b9cc68f1fb7a7db3893b2ab21','v',true,false),
     ('hon.assistant_not_seen(uuid,uuid,integer)','50ac0115b2ff11a14cffd0ef82dc77e8','s',true,false),
     ('hon.assistant_log(uuid,uuid,uuid,text,text,text)','2159980f3bfcaeac6757a75fb64b4060','v',true,false),
-    ('hon.assistant_tool_call(text,text,text,jsonb)','1178ba358505b61f7db8d91dc711d087','v',true,true)) x(f,t,c,d,r) LOOP
+    ('hon.assistant_tool_call(text,text,text,jsonb)','6d47327f2ddfaee66ce78007f20dad90','v',true,true)) x(f,t,c,d,r) LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.f::regprocedure AND md5(p.prosrc)=f.t
         AND p.provolatile=f.c AND p.prosecdef=f.d AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
       OR has_function_privilege('hon_runtime',f.f::regprocedure,'EXECUTE')<>f.r

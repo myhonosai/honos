@@ -148,7 +148,7 @@ export function AssistantConsent({ query, api = assistantsApi, navigate = leave 
   }, [read, step, send]);
   const onCancel = useCallback(() => {
     if (read.state !== 'READY' || !query?.redirect_uri) return;
-    const back = cancelRedirect(query.redirect_uri, query.state ?? null, window.location.origin);
+    const back = cancelRedirect(query.redirect_uri, query.state ?? null, read.consent.issuer);
     if (!back) return;
     pending.current = null; setStep('LEAVING');
     void clearRequest().then(() => navigate(back));

@@ -90,9 +90,13 @@ it('manage sends the action with the read version; the answer must be the same a
 
 it('consent read sends the OAuth query as the body; approve must answer a return address carrying a HON code', async () => {
   const consent = { client: { name: 'Claude', uri: 'https://claude.ai', registration: 'DCR', redirectHost: 'claude.ai' }, sessionSchoolId: school,
-    locations: [{ schoolId: school, name: 'Synthetic North' }, { schoolId: second, name: 'Synthetic South' }] };
-  const f = stub(json({ data: consent, meta }));
+    locations: [{ schoolId: school, name: 'Synthetic North' }, { schoolId: second, name: 'Synthetic South' }], issuer: 'https://hon.example' };
+  let f = stub(json({ data: consent, meta }));
   expect((await assistantsApi.consent(scope, query, signal(), () => true)).client.name).toBe('Claude');
+  for (const issuer of ['http://hon.example', 'https://hon.example/x', undefined]) {
+    stub(json({ data: { ...consent, issuer }, meta }));
+    expect((await fails(assistantsApi.consent(scope, query, signal(), () => true))).kind).toBe('UNKNOWN');
+  }
   let [path, init] = f.mock.calls[0] as unknown as [string, RequestInit];
   expect(path).toBe(`/api/v1/organizations/${org}/schools/${school}/assistants/consent/read`);
   expect(init).toMatchObject({ method: 'POST', headers: { 'X-HON-Human-Command': 'assistants.consent.read' } });
@@ -183,7 +187,7 @@ it('settings page: connector address, secret form, connections with recent activ
 
 const consentProps = (over: Partial<AssistantConsentViewProps> = {}): AssistantConsentViewProps => ({ language: 'en', waiting: false, step: null, canRetry: false, pickOne: false,
   read: { state: 'READY', consent: { client: { name: 'Claude', uri: 'https://claude.ai', registration: 'DCR', redirectHost: 'claude.ai' }, sessionSchoolId: school,
-    locations: [{ schoolId: school, name: 'Synthetic North' }, { schoolId: second, name: 'Synthetic South' }] } }, ...over });
+    locations: [{ schoolId: school, name: 'Synthetic North' }, { schoolId: second, name: 'Synthetic South' }], issuer: 'https://hon.example' } }, ...over });
 
 it('consent page: who asks and where it returns, the owner\'s locations with this school ticked, read-only, Allow and Cancel', () => {
   const html = renderToStaticMarkup(<AssistantConsentView {...consentProps()} />);
@@ -196,7 +200,7 @@ it('consent page: who asks and where it returns, the owner\'s locations with thi
   expect(html).toContain('data-consent-action="allow"');
   expect(html).toContain('data-consent-action="cancel"');
   const one = renderToStaticMarkup(<AssistantConsentView {...consentProps({ read: { state: 'READY', consent: { client: { name: 'Claude', uri: null, registration: 'CIMD', redirectHost: 'claude.ai' },
-    sessionSchoolId: school, locations: [{ schoolId: school, name: 'Synthetic North' }] } } })} />);
+    sessionSchoolId: school, locations: [{ schoolId: school, name: 'Synthetic North' }], issuer: 'https://hon.example' } } })} />);
   expect(one).toContain('data-testid="consent-single"');
   expect(one).not.toContain('type="checkbox"');
   expect(renderToStaticMarkup(<AssistantConsentView {...consentProps({ read: { state: 'MISSING' } })} />)).toContain('Start again from your assistant');

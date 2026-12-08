@@ -9,9 +9,9 @@ const {AssistantConnectionsReadHumanUiGuard,AssistantConsentApproveHumanUiGuard}
 const ON={HON_ASSISTANT_CONNECT_APPROVED:'true',HON_PUBLIC_ORIGIN:'https://app.myhonos.com'};
 function serve(answers,env=ON){
  const calls=[];const db={async runAssistantCall(statement,values){calls.push({statement,values});const a=answers(statement,values);if(a instanceof Error)throw a;return a;}};
- const limit={admit:()=>0};
+ const admitted=[];const limit={admit:(action)=>{admitted.push(action);return 0;}};
  const app=express();app.use(assistantTransport(db,env,limit));app.use((req,res)=>res.status(418).end());
- return new Promise(resolve=>{const server=app.listen(0,()=>resolve({calls,server,url:`http://127.0.0.1:${server.address().port}`}));});
+ return new Promise(resolve=>{const server=app.listen(0,()=>resolve({calls,admitted,server,url:`http://127.0.0.1:${server.address().port}`}));});
 }
 const post=(url,body,headers={})=>fetch(url,{method:'POST',headers:{'content-type':'application/json',...headers},body:typeof body==='string'?body:JSON.stringify(body)});
 const rpc=(method,params,id=1)=>({jsonrpc:'2.0',id,method,...(params?{params}:{})});
@@ -113,7 +113,7 @@ test('connector: credentials, origins, content type; initialize, tools/list, too
 });
 
 test('registration: public clients only, metadata cleaned, errors mapped',async()=>{
- const {server,url,calls}=await serve((s,v)=>{const input=JSON.parse(v[0]);
+ const {server,url,calls,admitted}=await serve((s,v)=>{const input=JSON.parse(v[0]);
   if(input.redirectUris?.[0]==='https://evil.example/cb')return {ok:false,error:'invalid_client_metadata'};
   return {ok:true,clientId:'hon_abc',clientName:input.clientName,redirectUris:input.redirectUris,issuedAt:1};});
  try{
@@ -125,12 +125,18 @@ test('registration: public clients only, metadata cleaned, errors mapped',async(
   r=await post(url+'/v1/assistant/oauth/register',{redirect_uris:['https://evil.example/cb']});
   assert.equal(r.status,400);assert.equal((await r.json()).error,'invalid_client_metadata');
   assert.equal((await post(url+'/v1/assistant/oauth/register','[1]')).status,400);
+  r=await post(url+'/v1/assistant/oauth/register',{client_name:' <> ',redirect_uris:['https://claude.ai/cb']});
+  assert.equal(JSON.parse(calls.at(-1).values[0]).clientName,'AI assistant','a name that is empty once cleaned falls back');
+  // Registration and tokens have their own server-to-server buckets, apart from the public booking ones.
+  assert.deepEqual([...new Set(admitted)],['assistant_register']);
+  const {PUBLIC_CLIENT_LIMITS}=require('../dist/schedule/public-client-limit.js');
+  assert.deepEqual([PUBLIC_CLIENT_LIMITS.assistant_register,PUBLIC_CLIENT_LIMITS.assistant_token],[{ms:60000,max:60},{ms:60000,max:600}]);
  }finally{server.close();}
 });
 
 test('token endpoint: code + PKCE and refresh grants send only hashes; errors are OAuth errors',async()=>{
  let next={ok:true,connectionId:randomUUID(),expiresIn:3600,scope:'school.read'};
- const {server,url,calls}=await serve(()=>next);
+ const {server,url,calls,admitted}=await serve(()=>next);
  const form=(o)=>fetch(url+'/v1/assistant/oauth/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(o).toString()});
  const code=newAssistantSecret('code'),verifier='dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk';
  try{
@@ -155,6 +161,7 @@ test('token endpoint: code + PKCE and refresh grants send only hashes; errors ar
   r=await fetch(url+'/v1/assistant/oauth/token',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&grant_type=authorization_code'});
   assert.equal(r.status,400);
   assert.equal(calls.length,before,'refused before the database');
+ assert.deepEqual([...new Set(admitted)],['assistant_token']);
  }finally{server.close();}
 });
 
@@ -205,19 +212,37 @@ test('owner service: secret address shown once, consent redirect carries code, s
  answer=()=>({connectionId:'c2',replayed:true});
  await assert.rejects(svc.approve(ctx,{request,schoolIds:[ctx.schoolId],allowTasks:false}),e=>e.response.code==='START_AGAIN');
  await assert.rejects(svc.approve(ctx,{request:{...request,resource:'https://other.example/mcp'},schoolIds:[ctx.schoolId],allowTasks:false}),e=>e.response.code==='INVALID_TARGET');
- // metadata documents
- const fetched=[];
- svc.fetchMetadata=async(url,init)=>{fetched.push([url,init.redirect]);return {ok:true,status:200,text:async()=>JSON.stringify({client_id:url,client_name:'ChatGPT',redirect_uris:['https://chatgpt.com/cb']})};};
- answer=()=>({client:{name:'ChatGPT'},sessionSchoolId:ctx.schoolId,locations:[]});
- await svc.consent(ctx,{...request,clientId:'https://chatgpt.com/oauth/client.json'});
+ // metadata documents: fetched only after the database proved the owner and did not know the client or return address
+ const fetched=[];let known=false;
+ const unknown=(sql)=>{if(!sql.includes('read_assistant_consent')||known)return {client:{name:'ChatGPT'},sessionSchoolId:ctx.schoolId,locations:[]};throw Object.assign(new Error('ASSISTANT_CLIENT_UNKNOWN'),{code:'P0002'});};
+ svc.fetchMetadata=async(url,init)=>{fetched.push([url,init.redirect]);return {ok:true,status:200,text:async()=>JSON.stringify({client_id:url,client_name:'<>',redirect_uris:['https://chatgpt.com/cb']})};};
+ database.runAssistantCall=async(sql,values)=>{queries.push({sql,values});known=true;return {ok:true};};
+ answer=unknown;
+ const consent=await svc.consent(ctx,{...request,clientId:'https://chatgpt.com/oauth/client.json'});
+ assert.equal(consent.issuer,'https://app.myhonos.com');
  assert.deepEqual(fetched,[['https://chatgpt.com/oauth/client.json','error']]);
- assert.equal(JSON.parse(queries.find(q=>q.sql.includes('register_assistant_oauth_client')).values[0]).kind,'CIMD');
- for(const id of ['https://evil.example/c.json','http://chatgpt.com/c.json','https://chatgpt.com:444/c.json','hon_abc']){await svc.consent(ctx,{...request,clientId:id});}
- assert.equal(fetched.length,1,'only https documents on allowed hosts are fetched');
+ const registered=JSON.parse(queries.find(q=>q.sql.includes('register_assistant_oauth_client')).values[0]);
+ assert.deepEqual([registered.kind,registered.clientName],['CIMD','AI assistant'],'a name that is empty once cleaned falls back');
+ assert.equal(queries.filter(q=>q.sql.includes('read_assistant_consent')).length,2,'read, register, read again');
+ fetched.length=0;
+ await svc.consent(ctx,{...request,clientId:'https://chatgpt.com/oauth/client.json'});
+ assert.equal(fetched.length,0,'a known client is not fetched again');
+ known=false;
+ for(const id of ['https://evil.example/c.json','http://chatgpt.com/c.json','https://chatgpt.com:444/c.json','hon_abc']){
+  await assert.rejects(svc.consent(ctx,{...request,clientId:id}),e=>e.response.code==='CLIENT_UNKNOWN');
+ }
+ assert.equal(fetched.length,0,'only https documents on allowed hosts are fetched');
+ answer=(sql)=>{if(sql.includes('read_assistant_consent'))throw Object.assign(new Error('ASSISTANT_OWNER_REQUIRED'),{code:'42501'});return {};};
+ await assert.rejects(svc.consent(ctx,{...request,clientId:'https://chatgpt.com/oauth/client.json'}),e=>e.response.code==='ASSISTANT_OWNER_REQUIRED');
+ assert.equal(fetched.length,0,'nothing is fetched for someone who is not an owner');
+ answer=unknown;
  svc.fetchMetadata=async()=>({ok:true,status:200,text:async()=>JSON.stringify({client_id:'https://chatgpt.com/other.json',client_name:'X',redirect_uris:[]})});
  const n=queries.filter(q=>q.sql.includes('register_assistant')).length;
- await svc.consent(ctx,{...request,clientId:'https://chatgpt.com/oauth/client.json'});
+ await assert.rejects(svc.consent(ctx,{...request,clientId:'https://chatgpt.com/oauth/client.json'}),e=>e.response.code==='CLIENT_UNKNOWN');
  assert.equal(queries.filter(q=>q.sql.includes('register_assistant')).length,n,'a document naming another client is ignored');
+ svc.fetchMetadata=async(url)=>({ok:true,status:200,text:async()=>JSON.stringify({client_id:url,client_name:'C',redirect_uris:['https://chatgpt.com/cb']})});
+ database.runAssistantCall=async()=>{throw Object.assign(new Error('boom'),{code:'XX000'});};
+ await assert.rejects(svc.consent(ctx,{...request,clientId:'https://chatgpt.com/oauth/client.json'}),e=>e.response.code==='ASSISTANTS_UNAVAILABLE');
  svc.env={};
  await assert.rejects(svc.createSecretLink(ctx,{label:'Grok',schoolIds:[ctx.schoolId],allowTasks:false}),e=>e.response.code==='ASSISTANTS_NOT_ENABLED');
  answer=()=>({ownerLocations:[],limits:{perMinute:60,perDay:2000},connections:[]});

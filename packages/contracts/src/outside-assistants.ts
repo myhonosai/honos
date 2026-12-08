@@ -41,6 +41,8 @@ export interface AssistantAuthorizeRequest {
 export interface AssistantConsent {
   client: { name: string; uri: string | null; registration: 'DCR' | 'CIMD'; redirectHost: string };
   sessionSchoolId: string; locations: AssistantLocation[];
+  /** HON's OAuth issuer (its public origin), sent back with Cancel as RFC 9207 asks. */
+  issuer: string;
 }
 export interface ApproveAssistantConsentInput { request: AssistantAuthorizeRequest; schoolIds: string[]; allowTasks: boolean }
 export interface ApproveAssistantConsentResult { connectionId: string; redirectTo: string }

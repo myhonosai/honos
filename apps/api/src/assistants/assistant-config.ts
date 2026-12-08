@@ -43,3 +43,8 @@ export function pkceChallenge(verifier: unknown): string | null {
   if (typeof verifier !== 'string' || !/^[A-Za-z0-9._~-]{43,128}$/.test(verifier)) return null;
   return createHash('sha256').update(verifier, 'ascii').digest('base64url');
 }
+
+/** A client's own name, cleaned for display: no angle brackets or control characters, trimmed, at most 100 characters. */
+export function assistantClientName(value: string): string {
+  return value.replace(/[<>\u0000-\u001f\u007f]/g, '').trim().slice(0, 100).trim();
+}

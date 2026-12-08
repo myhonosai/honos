@@ -181,7 +181,17 @@ try{
  assert.deepEqual((await activity(made.connectionId)).slice(-2).map(r=>[r.outcome,r.detail]),[['LIMITED','MINUTE_LIMIT'],['LIMITED','DAY_LIMIT']]);
  assert.equal((await q("SELECT calls FROM hon.assistant_call_windows WHERE connection_id=$1 AND window_kind='DAY'",[made.connectionId]))[0].calls,2000);
  await q("UPDATE hon.assistant_call_windows SET calls=1 WHERE connection_id=$1",[made.connectionId]);
- pass('60 calls a minute and 2,000 a day: a call over either limit is refused with a retry time, logged LIMITED and not counted');
+ // A read that fails for any other reason is still counted and logged, never free to retry.
+ await q('ALTER FUNCTION hon.school_dashboard_kpis(uuid,uuid,text,timestamptz,timestamptz) RENAME TO oaa_kpis_away');
+ let failed;
+ try { failed=await tool('SECRET_LINK',secret,'school_overview',{location:down}); }
+ finally { await q('ALTER FUNCTION hon.oaa_kpis_away(uuid,uuid,text,timestamptz,timestamptz) RENAME TO school_dashboard_kpis'); }
+ assert.equal(failed.error,'READ_FAILED');
+ assert.deepEqual((await activity(made.connectionId)).slice(-1).map(r=>[r.outcome,r.detail]),[['REFUSED','READ_FAILED']]);
+ assert.equal((await q("SELECT calls FROM hon.assistant_call_windows WHERE connection_id=$1 AND window_kind='MINUTE'",[made.connectionId]))[0].calls,2);
+ assert.equal((await tool('SECRET_LINK',secret,'school_overview',{location:down})).ok,true);
+ await q("UPDATE hon.assistant_call_windows SET calls=1 WHERE connection_id=$1",[made.connectionId]);
+ pass('60 calls a minute and 2,000 a day: a call over either limit is refused with a retry time, logged LIMITED and not counted; a read that fails is still counted and logged');
 
  // ---------- owner access ends ----------
  const ownerGrant=(await q("SELECT g.id FROM hon.principal_role_grants g JOIN hon.roles r ON r.id=g.role_id WHERE g.principal_id=$1 AND g.school_id=$2 AND r.code='OWNER' AND g.revoked_at IS NULL",[g1.principal,west]))[0].id;
@@ -279,7 +289,23 @@ try{
  assert.equal(view.connections.find(c=>c.connectionId===ap5.connectionId).clientHost,'claude.ai');
  assert.equal((await page(solo,org,north)).connections.some(c=>c.connectionId===ap5.connectionId),true);
  assert.equal((await q('SELECT count(*)::int c FROM hon.assistant_oauth_tokens WHERE token_hash IN ($1,$2)',[access,ref]))[0].c,2);
- pass('consent: only a live owner of every ticked location allows; a 5-minute PKCE S256 code is single use (a wrong verifier or client burns it; reuse disconnects); tokens are bearer-only; refresh rotates and revokes the old pair; a reused refresh disconnects; an expired access token or code is refused; task permission shows in the scope; the page shows sign-in connections with the client host');
+ // A sign-in still waiting for its code can be disconnected, which makes the code useless; nothing else can change it.
+ const P6=pkce(),code6=hex(),ap6=await approve(g1,org,down,C({codeChallenge:P6.challenge}),code6);
+ const v6=(await page(g1,org,down)).connections.find(c=>c.connectionId===ap6.connectionId);
+ assert.equal(v6.status,'PENDING');
+ await deny(manage(g1,org,down,{connectionId:ap6.connectionId,action:'ALLOW_TASKS',expectedVersion:v6.version}),'P0002');
+ assert.equal((await manage(g1,org,down,{connectionId:ap6.connectionId,action:'DISCONNECT',expectedVersion:v6.version})).connection.status,'DISCONNECTED');
+ assert.equal((await exchange(E({codeHash:code6,verifierChallenge:P6.challenge}))).error,'invalid_grant');
+ // Abandoned sign-ins (waiting more than 10 minutes) never count toward the 50 connections, for secret addresses as for sign-ins.
+ const live=(await q("SELECT count(*)::int c FROM hon.assistant_connections WHERE organization_id=$1 AND (status='ACTIVE' OR (status='PENDING' AND created_at>clock_timestamp()-interval '10 minutes'))",[org]))[0].c;
+ const owner=(await q('SELECT owner_principal_id o, oauth_client_id k FROM hon.assistant_connections WHERE id=$1',[ap4.connectionId]))[0];
+ await q("INSERT INTO hon.assistant_connections(organization_id,owner_principal_id,method,oauth_client_id,label,status,created_at) SELECT $1,$2,'OAUTH',$3,'Abandoned','PENDING',clock_timestamp()-interval '1 hour' FROM generate_series(1,$4::int)",[org,owner.o,owner.k,50-live]);
+ const lateLink=await link(g1,org,down,{label:'After abandoned',schoolIds:[down],allowTasks:false});
+ assert.equal(lateLink.secretShown,true);
+ await q("UPDATE hon.assistant_connections SET created_at=clock_timestamp() WHERE organization_id=$1 AND label='Abandoned'",[org]);
+ await deny(link(g1,org,down,{label:'Over the cap',schoolIds:[down],allowTasks:false}),'54000');
+ await q("DELETE FROM hon.assistant_connections WHERE organization_id=$1 AND label='Abandoned'",[org]);
+ pass('consent: only a live owner of every ticked location allows; a 5-minute PKCE S256 code is single use (a wrong verifier or client burns it; reuse disconnects); tokens are bearer-only; refresh rotates and revokes the old pair; a reused refresh disconnects; an expired access token or code is refused; task permission shows in the scope; the page shows sign-in connections with the client host; a waiting sign-in can only be disconnected, which voids its code; abandoned sign-ins never count toward the 50 connections');
 }finally{
  await Promise.allSettled([admin.end(),rt.end()]);
 }

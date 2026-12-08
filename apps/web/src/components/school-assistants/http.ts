@@ -114,9 +114,10 @@ export function verifyAssistantConnectionsPage(v: unknown): AssistantConnections
 }
 export function verifyAssistantConsent(v: unknown): AssistantConsent {
   const r = record(v), c = record(r?.client);
-  if (!r || !c || !str(c.name) || !str(c.uri, true) || !['DCR', 'CIMD'].includes(c.registration as string) || !str(c.redirectHost) || !uuid(r.sessionSchoolId)) fail();
+  if (!r || !c || !str(c.name) || !str(c.uri, true) || !['DCR', 'CIMD'].includes(c.registration as string) || !str(c.redirectHost) || !uuid(r.sessionSchoolId)
+    || typeof r.issuer !== 'string' || !/^https:\/\/[^\s/?#]+$/.test(r.issuer)) fail();
   return { client: { name: c.name as string, uri: c.uri as string | null, registration: c.registration as 'DCR' | 'CIMD', redirectHost: c.redirectHost as string },
-    sessionSchoolId: r.sessionSchoolId as string, locations: locations(r.locations) };
+    sessionSchoolId: r.sessionSchoolId as string, locations: locations(r.locations), issuer: r.issuer };
 }
 const verified = <T>(check: () => T): T => { try { return check(); } catch { throw new AssistantError('UNKNOWN'); } };
 

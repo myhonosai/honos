@@ -6,7 +6,7 @@ import type {
   CreateAssistantSecretLinkInput, CreateAssistantSecretLinkResult, ManageAssistantConnectionInput, ManageAssistantConnectionResult,
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
-import { assistantConfig, assistantSecretHash, newAssistantSecret, type AssistantConfig } from './assistant-config.js';
+import { assistantClientName, assistantConfig, assistantSecretHash, newAssistantSecret, type AssistantConfig } from './assistant-config.js';
 
 /** The verified signed-in human at the school in use; the route ids are never authority (the database proves the owner role). */
 export interface AssistantOwnerContext {
@@ -70,9 +70,16 @@ export class AssistantOwnerService {
   async consent(context: AssistantOwnerContext, request: AssistantAuthorizeRequest): Promise<AssistantConsent> {
     const config = this.requireApproved();
     this.checkResource(config, request);
-    await this.registerMetadataDocument(config, request.clientId);
-    return this.run(context, true, async c => (await c.query<{ data: AssistantConsent }>('SELECT hon.read_assistant_consent($1,$2::jsonb) AS data',
+    const read = () => this.run(context, true, async c => (await c.query<{ data: Omit<AssistantConsent, 'issuer'> }>('SELECT hon.read_assistant_consent($1,$2::jsonb) AS data',
       [context.externalSubject, JSON.stringify({ clientId: request.clientId, redirectUri: request.redirectUri })])).rows[0]!.data);
+    // The database proves the owner before it looks up the client, so a metadata document is fetched only for a proven owner,
+    // and only when HON does not know the client or this return address yet.
+    let data: Omit<AssistantConsent, 'issuer'>;
+    try { data = await read(); } catch (error) {
+      if (!(error instanceof NotFoundException) || !(await this.registerMetadataDocument(config, request.clientId))) throw error;
+      data = await read();
+    }
+    return { ...data, issuer: config.origin! };
   }
 
   async approve(context: AssistantOwnerContext, input: ApproveAssistantConsentInput): Promise<ApproveAssistantConsentResult> {
@@ -109,23 +116,27 @@ export class AssistantOwnerService {
    * A client id that is an https address on an allowed assistant host is a Client ID Metadata Document: fetch it (5 seconds, 16 KiB,
    * no redirects), check it names itself, and register or refresh it. Any other address is left to the database, which refuses it.
    */
-  private async registerMetadataDocument(config: AssistantConfig, clientId: string): Promise<void> {
+  private async registerMetadataDocument(config: AssistantConfig, clientId: string): Promise<boolean> {
     let url: URL;
-    try { url = new URL(clientId); } catch { return; }
-    if (url.protocol !== 'https:' || !config.redirectHosts.includes(url.hostname) || url.username || url.password || url.hash || url.port) return;
+    try { url = new URL(clientId); } catch { return false; }
+    if (url.protocol !== 'https:' || !config.redirectHosts.includes(url.hostname) || url.username || url.password || url.hash || url.port) return false;
     let doc: Record<string, unknown>;
     try {
       const answer = await this.fetchMetadata(url.toString(), { signal: AbortSignal.timeout(5000), redirect: 'error', headers: { accept: 'application/json' } });
       const text = answer.ok ? await answer.text() : '';
-      if (!text || text.length > 16384) return;
+      if (!text || text.length > 16384) return false;
       doc = JSON.parse(text) as Record<string, unknown>;
-    } catch { return; }
-    if (!doc || typeof doc !== 'object' || doc.client_id !== clientId || typeof doc.client_name !== 'string' || !Array.isArray(doc.redirect_uris)) return;
+    } catch { return false; }
+    if (!doc || typeof doc !== 'object' || doc.client_id !== clientId || typeof doc.client_name !== 'string' || !Array.isArray(doc.redirect_uris)) return false;
     const auth = doc.token_endpoint_auth_method;
-    if (auth !== undefined && auth !== 'none') return;
-    await this.database.runAssistantCall('SELECT hon.register_assistant_oauth_client($1::jsonb,$2::text[]) AS data', [JSON.stringify({ kind: 'CIMD', clientId,
-      clientName: doc.client_name.trim().slice(0, 100).replace(/[<>\u0000-\u001f\u007f]/g, '') || 'AI assistant',
+    if (auth !== undefined && auth !== 'none') return false;
+    let answer: unknown;
+    try {
+      answer = await this.database.runAssistantCall('SELECT hon.register_assistant_oauth_client($1::jsonb,$2::text[]) AS data', [JSON.stringify({ kind: 'CIMD', clientId,
+      clientName: assistantClientName(doc.client_name) || 'AI assistant',
       clientUri: typeof doc.client_uri === 'string' ? doc.client_uri : null, redirectUris: doc.redirect_uris }), config.redirectHosts]);
+    } catch (error) { return translateAssistantOwnerError(error); }
+    return (answer as { ok?: unknown } | null)?.ok === true;
   }
 
   private async run<T>(context: AssistantOwnerContext, readOnly: boolean, work: (client: PoolClient) => Promise<T>): Promise<T> {

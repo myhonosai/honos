@@ -267,7 +267,9 @@ BEGIN
   fp:=encode(sha256(convert_to(p_input::text,'UTF8')),'hex');
   prior:=hon.assistant_request_replay(org,school,actor,p_key,fp);
   IF prior IS NOT NULL THEN RETURN prior || jsonb_build_object('secretShown',false); END IF;
-  IF (SELECT count(*) FROM hon.assistant_connections x WHERE x.organization_id=org AND x.status<>'DISCONNECTED')>=50 THEN
+  -- Same count as approve: active connections and sign-ins started in the last 10 minutes (an abandoned sign-in never blocks).
+  IF (SELECT count(*) FROM hon.assistant_connections x WHERE x.organization_id=org
+      AND (x.status='ACTIVE' OR (x.status='PENDING' AND x.created_at>clock_timestamp()-interval '10 minutes')))>=50 THEN
     RAISE EXCEPTION 'ASSISTANT_CONNECTION_LIMIT' USING ERRCODE='54000'; END IF;
   INSERT INTO hon.assistant_connections(organization_id,owner_principal_id,method,label,allow_tasks,status,activated_at)
     VALUES(org,actor,'SECRET_LINK',p_input->>'label',(p_input->>'allowTasks')::boolean,'ACTIVE',clock_timestamp()) RETURNING id INTO c;
@@ -302,7 +304,8 @@ BEGIN
   prior:=hon.assistant_request_replay(org,school,actor,p_key,fp);
   IF prior IS NOT NULL THEN RETURN prior; END IF;
   SELECT * INTO c FROM hon.assistant_connections WHERE id=(p_input->>'connectionId')::uuid AND organization_id=org FOR UPDATE;
-  IF NOT FOUND OR c.status='PENDING' THEN RAISE EXCEPTION 'ASSISTANT_CONNECTION_NOT_FOUND' USING ERRCODE='P0002'; END IF;
+  -- A sign-in still waiting for its code can only be disconnected (which also makes its code useless).
+  IF NOT FOUND OR (c.status='PENDING' AND v_action<>'DISCONNECT') THEN RAISE EXCEPTION 'ASSISTANT_CONNECTION_NOT_FOUND' USING ERRCODE='P0002'; END IF;
   SELECT array_agg(s.school_id) INTO old FROM hon.assistant_connection_schools s WHERE s.connection_id=c.id;
   IF v_action='DISCONNECT' THEN
     IF NOT EXISTS(SELECT 1 FROM unnest(old) o WHERE hon.assistant_owner_at(actor,org,o)) THEN RAISE EXCEPTION 'ASSISTANT_OWNER_REQUIRED' USING ERRCODE='42501'; END IF;
@@ -798,10 +801,14 @@ BEGIN
     result:=hon.assistant_tool_read(p_tool,c.organization_id,v_school,tz,args-'location');
   EXCEPTION WHEN invalid_parameter_value THEN
     v_detail:='ARGUMENTS_INVALID';
+  -- Any other failure of the read is still counted and logged (the call windows above are kept), never retried for free.
+  WHEN OTHERS THEN
+    v_detail:='READ_FAILED';
   END;
   IF v_detail IS NOT NULL THEN
     PERFORM hon.assistant_log(c.id,c.organization_id,v_school,p_tool,'REFUSED',v_detail);
-    RETURN jsonb_build_object('ok',false,'error',v_detail,'message','Check the arguments: dates are YYYY-MM-DD and at most 31 days apart; limit is 1-50.'); END IF;
+    RETURN jsonb_build_object('ok',false,'error',v_detail,'message',CASE WHEN v_detail='READ_FAILED' THEN 'HON could not read this just now. Try again later.'
+      ELSE 'Check the arguments: dates are YYYY-MM-DD and at most 31 days apart; limit is 1-50.' END); END IF;
   PERFORM hon.assistant_log(c.id,c.organization_id,v_school,p_tool,'ALLOWED',NULL);
   RETURN jsonb_build_object('ok',true,'location',jsonb_build_object('location',v_school,'name',v_name,'timezone',tz),'result',result);
 END $$;
