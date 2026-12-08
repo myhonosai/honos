@@ -8798,7 +8798,7 @@ BEGIN
 END $$;
 -- End HQ trial emails exact verification.
 
--- Organization CRM exact verification (0746, 0747 membership plans, 0748 membership agreement, 0749 belt charts): six private forced-RLS tables nobody but the owner can use, four runtime
+-- Organization CRM exact verification (0746, 0747 membership plans, 0748 membership agreement, 0749 belt charts; engine re-pinned by 0767): six private forced-RLS tables nobody but the owner can use, four runtime
 -- entry points and private helpers pinned by body, the program guard and new-location triggers in place, and the program
 -- sync number not writable by the runtime.
 DO $$ DECLARE f record; tb text; BEGIN
@@ -8809,7 +8809,7 @@ DO $$ DECLARE f record; tb text; BEGIN
     ('hon.organization_crm_program_manager(text)','acab3f9aac072fbfed5f12da752a46df','s',true,false),
     ('hon.organization_crm_program_content(jsonb)','d0dd9ad8e702ba1aea929eff456fdc97','i',false,false),
     ('hon.organization_crm_deliver_program(uuid,uuid,uuid,uuid,uuid,boolean)','acf32fef94ea7b39892595d4adb57937','v',true,false),
-    ('hon.organization_crm_item_json(uuid)','e90c7ee791237e035bc2e17f0b0af722','s',true,false),
+    ('hon.organization_crm_item_json(uuid)','a3eb6cfa591a58bb18dcf28f3a1cb5db','s',true,false),
     ('hon.guard_organization_crm_program()','00f01c7aa92d3da77a3a16c0f4f5baf2','v',true,false),
     ('hon.organization_crm_new_location()','a403ac27bb4ebed45d9bcc82aceda1ef','v',true,false),
     ('hon.read_organization_crm(text)','34eaa133ba048d96b2e3dcf8f3f1c76a','s',true,true),
@@ -8820,14 +8820,14 @@ DO $$ DECLARE f record; tb text; BEGIN
     ('hon.organization_crm_plan_content(jsonb)','57ccd8e7961a7192ca0196322ba3a315','v',true,false),
     ('hon.organization_crm_publish_plan_version(uuid,uuid,jsonb,uuid,uuid,integer,uuid,uuid)','db5446376e6c77532740f2c0d2e07dd6','v',true,false),
     ('hon.organization_crm_deliver_membership_plan(uuid,uuid,uuid,uuid,uuid,boolean)','866ab28d397bc149d5f6e8a52f202792','v',true,false),
-    ('hon.organization_crm_deliver(uuid,uuid,uuid,uuid,uuid,boolean)','35e06a74372133e2e5ee9281301a029f','v',true,false),
+    ('hon.organization_crm_deliver(uuid,uuid,uuid,uuid,uuid,boolean)','d8ffd541ef692c928a6d7f27ebcfcad3','v',true,false),
     ('hon.guard_organization_crm_membership_plan()','e0c866c3a8358a0bb048ce78844dfcc9','v',true,false),
     ('hon.read_school_organization_membership_plans(text)','30f7364ed0223b477502efdb64e89409','s',true,true),
     ('hon.take_organization_membership_plan_update(text,uuid,uuid,uuid)','19ba4a681fcddc5179d96d554f539725','v',true,true),
-    ('hon.organization_crm_kind_ok(text)','274fbf999529af1182272400fa0edf0e','i',false,false),
+    ('hon.organization_crm_kind_ok(text)','64105c65006a3f75f5180cb61ccbf60f','i',false,false),
     ('hon.organization_crm_agreement_manager(text)','32d377e3ad1bea6ed39eecaf4a2548da','s',true,false),
     ('hon.organization_crm_agreement_content(jsonb)','2c7d1f9cd819ad8a2e94d0ac4e5e08ed','i',false,false),
-    ('hon.organization_crm_checked_content(text,jsonb,uuid,uuid,text)','b63932744bcee5b8a8ef6a71ddffc82c','v',true,false),
+    ('hon.organization_crm_checked_content(text,jsonb,uuid,uuid,text)','2d5c1f8db48e4edfe2e2170592419614','v',true,false),
     ('hon.organization_crm_content_name(text,jsonb)','631ba72a1392faf4c682b1b421ce075f','i',false,false),
     ('hon.organization_crm_agreement_digests(uuid)','3758c0dff3986d62a6b730bc1c0945ed','s',true,false),
     ('hon.organization_crm_content_digests(jsonb)','ef4ace7a823a4048fb1c40077108107b','i',false,false),
@@ -9211,3 +9211,37 @@ DO $$ BEGIN
     RAISE EXCEPTION 'Unexpected campaign revenue report overload'; END IF;
 END $$;
 -- End campaign-to-revenue report exact verification.
+-- School monthly goals exact verification (0767): two private forced-RLS tables nobody but the owner can use (immutable receipts),
+-- two runtime entry points and six private helpers pinned by body.
+DO $$ DECLARE f record; tb text; BEGIN
+  FOR f IN SELECT * FROM (VALUES
+    ('hon.guard_school_monthly_goal_requests()','9906ee260f3bf830d1950c553ed9a31e','v',false,false),
+    ('hon.school_goal_permission(uuid,uuid,uuid)','31532f5cac642b059a85331e844c02a9','s',true,false),
+    ('hon.school_goal_monthly_value(integer,text,integer)','90352bcc9028bf56aee2710e2942d218','i',false,false),
+    ('hon.school_goal_owner(uuid,uuid)','57580a715cc9ff5dfe91de427c1fcc02','s',true,false),
+    ('hon.organization_crm_monthly_goals_content(jsonb)','8b37bd41544b8088ea02b7c35974bcdf','s',false,false),
+    ('hon.organization_crm_deliver_monthly_goals(uuid,uuid,uuid,uuid,uuid,boolean)','aee0dcf444bf93fe75402953cfd90a5f','v',true,false),
+    ('hon.read_school_monthly_goals(text,jsonb)','46c0f747b1cd10744e8ec11410682ac8','s',true,true),
+    ('hon.save_school_monthly_goal(text,jsonb,uuid,uuid,uuid)','3ffc127dd456999d038e3344673bc1ff','v',true,true)) x(f,t,c,d,r) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.f::regprocedure AND md5(p.prosrc)=f.t
+        AND p.provolatile=f.c AND p.prosecdef=f.d AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
+      OR has_function_privilege('hon_runtime',f.f::regprocedure,'EXECUTE')<>f.r
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f.f::regprocedure AND a.grantee<>p.proowner
+        AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE')) THEN
+      RAISE EXCEPTION 'School monthly goals function body/posture drift: %',f.f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('guard_school_monthly_goal_requests','school_goal_permission',
+      'school_goal_monthly_value','school_goal_owner','organization_crm_monthly_goals_content','organization_crm_deliver_monthly_goals',
+      'read_school_monthly_goals','save_school_monthly_goal'))<>8 THEN
+    RAISE EXCEPTION 'Unexpected school monthly goals overload'; END IF;
+  FOREACH tb IN ARRAY ARRAY['school_monthly_goals','school_monthly_goal_requests'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=('hon.'||tb)::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='hon' AND tablename=tb)
+      OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid=('hon.'||tb)::regclass AND a.grantee<>c.relowner) THEN
+      RAISE EXCEPTION 'Unsafe school monthly goals table: %',tb; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.school_monthly_goal_requests'::regclass AND tgname IN ('immutable','no_truncate')
+      AND tgfoid='hon.guard_school_monthly_goal_requests()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>2 THEN
+    RAISE EXCEPTION 'School monthly goal receipt triggers missing'; END IF;
+END $$;
+-- End school monthly goals exact verification.

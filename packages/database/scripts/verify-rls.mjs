@@ -276,6 +276,8 @@ const expectedRlsTables = [
   'belt_test_requests',
   'google_lead_hooks',
   'google_lead_receipts',
+  'school_monthly_goals',
+  'school_monthly_goal_requests',
   'organization_crm_sync_marks',
   'school_demo_data_sets',
   'school_demo_data_rows',

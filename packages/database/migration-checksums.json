@@ -503,6 +503,7 @@
     "0762_school_blast_exclude_tags.sql": "893df17a4b5fad00e0daff5b7337ffbf0e7b62bcad0db9bc12b8b9180f9d5d35",
     "0763_automation_card_expiry_notices.sql": "54776e093ce8c409d4f7067ad86a346c49d4c4d90702007b960d7b17369a8bf9",
     "0764_google_ads_lead_forms.sql": "cdb9c86abe985e6fb1fb8ee726c94c00754f2f8e11b293d878a2ae31fc8d8583",
-    "0765_campaign_revenue_report.sql": "21c5243b5287ac9b1b732c3de8a4c02bac0fc10dd3f613f59f0924c0c764d708"
+    "0765_campaign_revenue_report.sql": "21c5243b5287ac9b1b732c3de8a4c02bac0fc10dd3f613f59f0924c0c764d708",
+    "0767_school_monthly_goals.sql": "466f8b92ef04dc0d270dc1ea4a5a9b790b8757ffb52250fc99db266da7f1d6fa"
   }
 }
