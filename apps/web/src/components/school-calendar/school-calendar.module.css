@@ -141,6 +141,10 @@
 .field input, .field select { min-height: var(--hon-target, 44px); box-sizing: border-box; width: 100%; padding: 6px 10px; border: 1px solid var(--hon-line, #24405a); border-radius: 10px;
   background: #0b1828; color: #eef6fc; font: inherit; font-size: 15px; font-weight: 400; color-scheme: dark; }
 .field input:focus-visible, .field select:focus-visible { outline: 3px solid var(--hon-accent, #8de3d8); outline-offset: 1px; }
+/* Tick boxes and radio choices inside a field (location lists, Locked / Starting point): their own size, beside their words. */
+.field input:is([type="checkbox"], [type="radio"]) { width: 18px; height: 18px; min-height: 0; margin: 0 8px 0 0; padding: 0; border: 0; vertical-align: -3px; accent-color: var(--hon-accent, #8de3d8); }
+fieldset.field { margin: 0; padding: 10px 12px; border: 1px solid var(--hon-line, #24405a); border-radius: 10px; }
+fieldset.field > label { display: block; padding: 4px 0; color: #dbe7f2; font-size: 14px; font-weight: 600; }
 .kinds, .weekdays { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .kinds legend, .weekdays legend { width: 100%; padding: 0 0 6px; color: var(--hon-muted, #9fb4c8); font-size: 12px; font-weight: 800; }
 .kindOption, .weekdayOption { position: relative; display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border: 1px solid var(--hon-line, #24405a); border-left-width: 4px;
