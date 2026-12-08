@@ -504,6 +504,7 @@
     "0763_automation_card_expiry_notices.sql": "54776e093ce8c409d4f7067ad86a346c49d4c4d90702007b960d7b17369a8bf9",
     "0764_google_ads_lead_forms.sql": "cdb9c86abe985e6fb1fb8ee726c94c00754f2f8e11b293d878a2ae31fc8d8583",
     "0765_campaign_revenue_report.sql": "21c5243b5287ac9b1b732c3de8a4c02bac0fc10dd3f613f59f0924c0c764d708",
-    "0767_school_monthly_goals.sql": "466f8b92ef04dc0d270dc1ea4a5a9b790b8757ffb52250fc99db266da7f1d6fa"
+    "0767_school_monthly_goals.sql": "466f8b92ef04dc0d270dc1ea4a5a9b790b8757ffb52250fc99db266da7f1d6fa",
+    "0768_outside_ai_assistants.sql": "2254b070db449655f4c8108f155e7ed2fb4a3abbd3e6fc767189afa767889f09"
   }
 }

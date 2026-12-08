@@ -6908,3 +6908,35 @@ DO $$ DECLARE r text; f text; t text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_school_monthly_goals(text,jsonb), hon.save_school_monthly_goal(text,jsonb,uuid,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0768 connect your own AI assistant: nine private forced-RLS tables (no runtime table privilege) and ten runtime entry points (owner
+-- page reads and commands, consent, OAuth register/exchange/refresh, the call session read and the tool call); every helper stays private.
+DO $$ DECLARE r text; f text; t text; BEGIN
+  IF to_regprocedure('hon.assistant_tool_call(text,text,text,jsonb)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0768 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['assistant_oauth_clients','assistant_connections','assistant_connection_schools','assistant_secret_links','assistant_oauth_codes',
+    'assistant_oauth_tokens','assistant_call_windows','assistant_activity','assistant_connection_requests'] LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM PUBLIC',t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM %I',t,r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_assistant_connection_requests()','hon.assistant_owner_at(uuid,uuid,uuid)','hon.assistant_owner_human(text)',
+    'hon.assistant_owner_locations(uuid,uuid)','hon.assistant_checked_schools(uuid,uuid,jsonb)','hon.assistant_connection_json(uuid)',
+    'hon.assistant_disconnect(uuid,text,uuid)','hon.read_assistant_connections(text)','hon.assistant_request_replay(uuid,uuid,uuid,uuid,text)',
+    'hon.create_assistant_secret_link(text,jsonb,text,uuid,uuid,uuid)','hon.manage_assistant_connection(text,jsonb,uuid,uuid,uuid)',
+    'hon.assistant_client_for(text,text)','hon.read_assistant_consent(text,jsonb)','hon.approve_assistant_consent(text,jsonb,text,uuid,uuid,uuid)',
+    'hon.assistant_redirect_ok(text,text[])','hon.register_assistant_oauth_client(jsonb,text[])','hon.exchange_assistant_oauth_code(jsonb)',
+    'hon.refresh_assistant_oauth_token(jsonb)','hon.assistant_connection_for(text,text)','hon.assistant_live_locations(uuid)',
+    'hon.read_assistant_session(text,text)','hon.assistant_page(jsonb)','hon.assistant_date(jsonb,text,date)','hon.assistant_local(timestamptz,text)',
+    'hon.assistant_tool_read(text,uuid,uuid,text,jsonb)','hon.assistant_not_seen(uuid,uuid,integer)','hon.assistant_log(uuid,uuid,uuid,text,text,text)',
+    'hon.assistant_tool_call(text,text,text,jsonb)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_assistant_connections(text), hon.create_assistant_secret_link(text,jsonb,text,uuid,uuid,uuid),
+      hon.manage_assistant_connection(text,jsonb,uuid,uuid,uuid), hon.read_assistant_consent(text,jsonb),
+      hon.approve_assistant_consent(text,jsonb,text,uuid,uuid,uuid), hon.register_assistant_oauth_client(jsonb,text[]),
+      hon.exchange_assistant_oauth_code(jsonb), hon.refresh_assistant_oauth_token(jsonb), hon.read_assistant_session(text,text),
+      hon.assistant_tool_call(text,text,text,jsonb) TO hon_runtime;
+  END IF;
+END $$;

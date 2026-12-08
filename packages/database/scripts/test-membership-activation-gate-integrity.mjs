@@ -701,9 +701,11 @@ try {
   // in a staff report); it is read-only and grants no booking, attendance or check-in benefit.
   // The 0755 organization_crm_transfer_summary reader only lists a moving student's live memberships (plan, state, end date)
   // in the frozen move summary; it never changes a membership and grants no booking, attendance or check-in benefit.
+  // The 0768 assistant_tool_read reader lists memberships (student, plan, state, term dates) for an owner-connected outside AI
+  // assistant; it is read-only and books, checks in and grants nothing.
   const readers = (await sql("SELECT proname FROM pg_proc WHERE pronamespace='hon'::regnamespace AND prosrc ~* '\\mmemberships\\M' ORDER BY proname")).map((r) => r.proname);
   assert.deepEqual(readers, ['acknowledge_retention_review_evidence', 'activate_school_membership', 'apply_billing_import_row', 'apply_maya_renewal_preps',
-    'approve_maya_check_in_draft', 'automation_condition_holds', 'automation_date_candidates', 'automation_enrolled', 'automation_event_subject',
+    'approve_maya_check_in_draft', 'assistant_tool_read', 'automation_condition_holds', 'automation_date_candidates', 'automation_enrolled', 'automation_event_subject',
     'begin_hon_turn_0284', 'billing_import_has_membership', 'cancel_school_membership', 'claire_kpi_count', 'crm_adult_membership_draft_is_current',
     'crm_guardian_child_membership_draft_current', 'demo_data_person_tables', 'draft_crm_adult_membership', 'draft_crm_adult_membership_from_plan',
     'draft_crm_guardian_child_membership_from_plan', 'draft_owner_launch_membership', 'eian_facts_ok', 'evaluate_membership_activation', 'evaluate_membership_date_revision',
