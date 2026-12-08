@@ -203,7 +203,16 @@ try{
  assert.equal((await tool('SECRET_LINK',secret,'school_overview')).error,'NO_LOCATION');
  await q("UPDATE hon.schools SET status='ACTIVE' WHERE id=$1",[down]);
  await q('UPDATE hon.principal_role_grants SET effective_until=NULL WHERE id=$1',[ownerGrant]);
- pass('the connecting owner losing the owner role at a location, or the location no longer ACTIVE, stops that location at the next call');
+ // A suspended organization (or one outside its entitlement window) has no location an assistant can read.
+ assert.equal((await tool('SECRET_LINK',secret,'school_overview',{location:down})).ok,true);
+ const ent=(await q('SELECT status FROM hon.organization_entitlements WHERE organization_id=$1',[org]))[0];
+ await q("UPDATE hon.organization_entitlements SET status='SUSPENDED' WHERE organization_id=$1",[org]);
+ let susp;
+ try { susp=await tool('SECRET_LINK',secret,'school_overview'); }
+ finally { await q('UPDATE hon.organization_entitlements SET status=$2 WHERE organization_id=$1',[org,ent.status]); }
+ assert.equal(susp.error,'NO_LOCATION');
+ assert.equal((await session('SECRET_LINK',secret)).locations.length>0,true);
+ pass('the connecting owner losing the owner role at a location, the location no longer ACTIVE, or the organization suspended stops that location at the next call');
 
  // ---------- manage ----------
  const M=(o={})=>({connectionId:made.connectionId,action:'ALLOW_TASKS',expectedVersion:1,...o});

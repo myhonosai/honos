@@ -9268,7 +9268,7 @@ DO $$ DECLARE f record; tb text; BEGIN
     ('hon.exchange_assistant_oauth_code(jsonb)','e95126cd51db623e202f82b94a401e89','v',true,true),
     ('hon.refresh_assistant_oauth_token(jsonb)','7c6f26edb1356fc6c6279550a61df6c4','v',true,true),
     ('hon.assistant_connection_for(text,text)','4cf10854ac0a38c8e4b2598dfc1ad15e','s',true,false),
-    ('hon.assistant_live_locations(uuid)','8e1a149431923bbab52dea3a1cbf7eca','v',true,false),
+    ('hon.assistant_live_locations(uuid)','c704638396a11356ffb48d0ddec2de38','v',true,false),
     ('hon.read_assistant_session(text,text)','714c3f3fe605fd59c68801fd13894938','v',true,true),
     ('hon.assistant_page(jsonb)','70d51564e444e6bd1aaccadea149ee3e','i',false,false),
     ('hon.assistant_date(jsonb,text,date)','3955ea71434feefdeafbf70007c4c524','i',false,false),

@@ -529,6 +529,8 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
   SELECT s.id, s.name, s.timezone FROM hon.assistant_connections c JOIN hon.assistant_connection_schools x ON x.connection_id=c.id
   JOIN hon.schools s ON s.id=x.school_id AND s.organization_id=c.organization_id AND s.status='ACTIVE'
   WHERE c.id=p_connection AND hon.assistant_owner_at(c.owner_principal_id,c.organization_id,s.id)
+    -- A suspended organization, or one outside its entitlement window, has no location an assistant can read.
+    AND coalesce((hon.saas_entitlement_json(c.organization_id)->>'inEffect')::boolean,false)
   ORDER BY s.created_at, s.id
 $$;
 
