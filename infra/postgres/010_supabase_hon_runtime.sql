@@ -6888,3 +6888,23 @@ DO $$ DECLARE r text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_school_campaign_revenue(text,jsonb) TO hon_runtime;
   END IF;
 END $$;
+-- 0767 monthly goals on the school dashboard: two private forced-RLS tables (no runtime table privilege) and two runtime entry points
+-- (read the month's goals, save one goal); the Organization CRM MONTHLY_GOALS delivery and every helper stay private.
+DO $$ DECLARE r text; f text; t text; BEGIN
+  IF to_regprocedure('hon.read_school_monthly_goals(text,jsonb)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0767 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['school_monthly_goals','school_monthly_goal_requests'] LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM PUBLIC',t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM %I',t,r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_school_monthly_goal_requests()','hon.school_goal_permission(uuid,uuid,uuid)','hon.school_goal_monthly_value(integer,text,integer)',
+    'hon.school_goal_owner(uuid,uuid)','hon.organization_crm_monthly_goals_content(jsonb)','hon.organization_crm_deliver_monthly_goals(uuid,uuid,uuid,uuid,uuid,boolean)',
+    'hon.read_school_monthly_goals(text,jsonb)','hon.save_school_monthly_goal(text,jsonb,uuid,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_monthly_goals(text,jsonb), hon.save_school_monthly_goal(text,jsonb,uuid,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;

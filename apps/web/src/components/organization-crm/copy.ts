@@ -1,5 +1,14 @@
 /** Organization CRM page text (en/ko/es). */
 const en = {
+  monthlyGoals: 'Monthly goals', monthlyGoalsIntro: 'Set a month’s revenue, appointments, renewals and upgrades goals and send them to your locations. They show on each location’s Home goal card.',
+  monthlyGoalsNone: 'No group goals yet.', addGoals: 'Set goals for a month', goalsName: 'Name', goalsNameHint: 'For example January push',
+  goalsMonth: 'Month', goalsMonthFixed: 'The month stays the same after sending. Set a new goal set for another month.',
+  goalsRevenue: 'Revenue goal', goalsCurrency: 'Currency', goalsAppointments: 'Appointments', goalsRenewals: 'Renewals', goalsUpgrades: 'Upgrades',
+  goalsBlankHelp: 'Leave a goal blank to not set it. Each location gets the same numbers.',
+  goalsLockedHelp: 'locations see the goals but cannot change them', goalsStartingHelp: 'locations start with these numbers and can change them',
+  goalsLockedUpdate: 'Saving updates the goals at every location that has them.', goalsStartingUpdate: 'Saving updates locations that kept the group numbers; locations that changed theirs keep their own.',
+  goalsCheck: 'Add a name and at least one goal. Goals are whole numbers above zero, and revenue needs a 3-letter currency like USD.',
+  reasonGOALS_BELONG_TO_ANOTHER_ITEM: 'its goals for that month already come from another group goal set',
   brandKit: 'Brand kit', brandKitIntro: 'Your logo, cover photo and accent colour on every location\'s pages (booking, sign-up and checkout). A group brand kit is always locked: locations cannot change the logo, cover or colour, and each keeps its own address and phone line.',
   brandKitNone: 'No group brand kit yet.', addBrandKit: 'Set the group brand kit', brandLogo: 'Logo image link (https, optional)', brandCover: 'Cover photo link (https, optional)',
   brandAccent: 'Accent colour', brandAccentNone: 'No accent colour', brandLogoSet: 'logo', brandCoverSet: 'cover photo',
@@ -188,6 +197,15 @@ const en = {
 };
 export type OrganizationCrmKey = keyof typeof en;
 const ko: Record<OrganizationCrmKey, string> = {
+  monthlyGoals: '월간 목표', monthlyGoalsIntro: '한 달의 매출, 상담 예약, 재등록, 업그레이드 목표를 정해 지점에 보냅니다. 각 지점 홈의 목표 카드에 표시됩니다.',
+  monthlyGoalsNone: '아직 그룹 목표가 없습니다.', addGoals: '월 목표 정하기', goalsName: '이름', goalsNameHint: '예: 1월 집중',
+  goalsMonth: '월', goalsMonthFixed: '보낸 뒤에는 월을 바꿀 수 없습니다. 다른 달은 새 목표로 정하세요.',
+  goalsRevenue: '매출 목표', goalsCurrency: '통화', goalsAppointments: '상담 예약', goalsRenewals: '재등록', goalsUpgrades: '업그레이드',
+  goalsBlankHelp: '정하지 않을 목표는 비워 두세요. 모든 지점이 같은 숫자를 받습니다.',
+  goalsLockedHelp: '지점은 목표를 보지만 바꿀 수 없습니다', goalsStartingHelp: '지점은 이 숫자로 시작하고 바꿀 수 있습니다',
+  goalsLockedUpdate: '저장하면 목표가 있는 모든 지점이 업데이트됩니다.', goalsStartingUpdate: '저장하면 그룹 숫자를 유지한 지점만 업데이트되고, 직접 바꾼 지점은 그대로입니다.',
+  goalsCheck: '이름과 목표를 하나 이상 넣으세요. 목표는 0보다 큰 정수이고, 매출에는 USD 같은 3글자 통화가 필요합니다.',
+  reasonGOALS_BELONG_TO_ANOTHER_ITEM: '그 달의 목표가 이미 다른 그룹 목표에서 옵니다',
   brandKit: '브랜드 키트', brandKitIntro: '모든 지점 페이지(예약, 가입, 결제)에 쓰이는 로고, 커버 사진, 강조 색상입니다. 그룹 브랜드 키트는 항상 잠김입니다. 지점은 로고, 커버, 색상을 바꿀 수 없으며 각 지점의 주소와 전화번호 줄은 그대로 둡니다.',
   brandKitNone: '아직 그룹 브랜드 키트가 없습니다.', addBrandKit: '그룹 브랜드 키트 설정', brandLogo: '로고 이미지 링크 (https, 선택)', brandCover: '커버 사진 링크 (https, 선택)',
   brandAccent: '강조 색상', brandAccentNone: '강조 색상 없음', brandLogoSet: '로고', brandCoverSet: '커버 사진',
@@ -376,6 +394,15 @@ const ko: Record<OrganizationCrmKey, string> = {
   reasonFORM_LIMIT: '그 지점은 양식 한도에 도달했습니다',
 };
 const es: Record<OrganizationCrmKey, string> = {
+  monthlyGoals: 'Metas del mes', monthlyGoalsIntro: 'Define las metas de ingresos, citas, renovaciones y mejoras de plan de un mes y envíalas a tus sedes. Aparecen en la tarjeta de metas del Inicio de cada sede.',
+  monthlyGoalsNone: 'Todavía no hay metas del grupo.', addGoals: 'Definir metas de un mes', goalsName: 'Nombre', goalsNameHint: 'Por ejemplo Impulso de enero',
+  goalsMonth: 'Mes', goalsMonthFixed: 'El mes no cambia después de enviar. Define otro juego de metas para otro mes.',
+  goalsRevenue: 'Meta de ingresos', goalsCurrency: 'Moneda', goalsAppointments: 'Citas', goalsRenewals: 'Renovaciones', goalsUpgrades: 'Mejoras de plan',
+  goalsBlankHelp: 'Deja una meta en blanco para no definirla. Cada sede recibe los mismos números.',
+  goalsLockedHelp: 'las sedes ven las metas pero no pueden cambiarlas', goalsStartingHelp: 'las sedes empiezan con estos números y pueden cambiarlos',
+  goalsLockedUpdate: 'Al guardar se actualizan las metas en cada sede que las tiene.', goalsStartingUpdate: 'Al guardar se actualizan las sedes que mantuvieron los números del grupo; las que cambiaron los suyos los conservan.',
+  goalsCheck: 'Agrega un nombre y al menos una meta. Las metas son números enteros mayores que cero, y los ingresos necesitan una moneda de 3 letras como USD.',
+  reasonGOALS_BELONG_TO_ANOTHER_ITEM: 'sus metas de ese mes ya vienen de otro juego de metas del grupo',
   brandKit: 'Kit de marca', brandKitIntro: 'Su logo, foto de portada y color de acento en las páginas de cada sede (reservas, inscripción y pago). El kit de marca del grupo siempre está bloqueado: las sedes no pueden cambiar el logo, la portada ni el color, y cada una conserva su propia línea de dirección y teléfono.',
   brandKitNone: 'Todavía no hay kit de marca del grupo.', addBrandKit: 'Definir el kit de marca del grupo', brandLogo: 'Enlace a la imagen del logo (https, opcional)', brandCover: 'Enlace a la foto de portada (https, opcional)',
   brandAccent: 'Color de acento', brandAccentNone: 'Sin color de acento', brandLogoSet: 'logo', brandCoverSet: 'foto de portada',

@@ -713,7 +713,7 @@ try {
     'read_crm_adult_membership_preparation', 'read_crm_guardian_child_enrollment', 'read_crm_lead_memberships', 'read_crm_lead_registration_recovery', 'read_maya_at_risk_students',
     'read_membership_date_confirmation_queue', 'read_membership_date_history', 'read_membership_pauses_and_refunds', 'read_monthly_goal_plan', 'read_owner_launch_membership_draft', 'read_parent_billing_view',
     'read_parent_testing_status', 'read_person_membership_start', 'read_retention_review_signals', 'read_school_campaign_revenue', 'read_school_command_center', 'read_school_contact_card', 'read_school_contact_list',
-    'read_school_contact_membership_details', 'read_school_health_score', 'read_school_membership_list', 'read_school_membership_status_summary', 'read_school_reports', 'read_school_reports_locations',
+    'read_school_contact_membership_details', 'read_school_health_score', 'read_school_membership_list', 'read_school_membership_status_summary', 'read_school_monthly_goals', 'read_school_reports', 'read_school_reports_locations',
     'read_specialist_school_facts', 'record_maya_renewal_prep', 'record_membership_refund', 'record_retention_attention_alert', 'renewal_membership_facts', 'resolve_retention_attention_alert',
     'resume_school_membership', 'revenue_plan_snapshot', 'review_request_recipient', 'revise_membership_dates', 'save_school_onboarding', 'school_blast_resolve', 'school_briefing_daily_figures', 'school_contact_archive_plan', 'school_contact_facts',
     'school_contact_merge_plan', 'school_dashboard_kpis', 'school_dashboard_members', 'school_demo_data_write', 'school_merge_values', 'school_pay_autopay_due', 'school_renewals_due', 'school_report_periods', 'start_person_membership']);
@@ -721,6 +721,8 @@ try {
   // review request; it is read-only and grants no booking, attendance or check-in benefit.
   // 0659 read_school_contact_membership_details is a read-only staff view of each membership's payer, schedule and payments
   // on the contact card; it books, checks in and grants nothing.
+  // 0767 read_school_monthly_goals counts renewals and upgrades for the dashboard goals card (term dates and plan prices); it is
+  // read-only and books, checks in and grants nothing.
   // 0686 (G1) read_monthly_goal_plan and school_renewals_due are read-only goal and renewal counts: they read term dates,
   // plan selections and payment schedules, and book, check in and grant nothing.
   // 0323 save_school_onboarding names the closed import-wish code 'MEMBERSHIPS' only; it never reads hon.memberships.
