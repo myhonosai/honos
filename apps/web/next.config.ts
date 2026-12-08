@@ -11,6 +11,15 @@ const nextConfig: NextConfig = {
       { source: '/m/:token', destination: `${apiBaseUrl}/v1/public/media/:token` },
       // 0654: a video's poster picture.
       { source: '/m/:token/poster', destination: `${apiBaseUrl}/v1/public/media/:token/poster` },
+      // 0768 outside AI assistants: HON's connector (Claude, ChatGPT, Grok) and its OAuth endpoints. /oauth/authorize is a page here.
+      { source: '/mcp', destination: `${apiBaseUrl}/v1/assistant/mcp` },
+      { source: '/mcp/s/:secret', destination: `${apiBaseUrl}/v1/assistant/mcp/s/:secret` },
+      { source: '/.well-known/oauth-protected-resource', destination: `${apiBaseUrl}/v1/assistant/oauth/protected-resource` },
+      { source: '/.well-known/oauth-protected-resource/mcp', destination: `${apiBaseUrl}/v1/assistant/oauth/protected-resource` },
+      { source: '/.well-known/oauth-authorization-server', destination: `${apiBaseUrl}/v1/assistant/oauth/authorization-server` },
+      { source: '/.well-known/oauth-authorization-server/mcp', destination: `${apiBaseUrl}/v1/assistant/oauth/authorization-server` },
+      { source: '/oauth/register', destination: `${apiBaseUrl}/v1/assistant/oauth/register` },
+      { source: '/oauth/token', destination: `${apiBaseUrl}/v1/assistant/oauth/token` },
     ];
   },
 };
