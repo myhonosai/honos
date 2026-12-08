@@ -777,8 +777,10 @@ try {
   // write the {{next_class}} and {{plan_name}} merge tag text; it books, checks in and grants nothing.
   // 0755 organization_crm_transfer_summary counts a moving student's attended classes and lists their live memberships only
   // for the frozen move summary; it books, checks in and grants nothing.
+  // 0768 assistant_tool_read reads memberships, classes and attendance marks only to answer an outside AI assistant's
+  // read-only questions for the connected owner's locations; it books, checks in and grants nothing.
   assert.deepEqual((await sql("SELECT proname FROM pg_proc WHERE pronamespace='hon'::regnamespace AND prosrc ~* '\\mmemberships\\M' AND prosrc ~* '(class_bookings|attendance_records|class_pass|kiosk|check_in)' ORDER BY 1")).map((r) => r.proname),
-    ['acknowledge_retention_review_evidence', 'approve_maya_check_in_draft', 'automation_condition_holds', 'automation_date_candidates', 'automation_event_subject', 'begin_hon_turn_0284', 'claire_kpi_count', 'maya_check_in_view', 'maya_renewal_facts', 'organization_crm_transfer_summary', 'read_maya_at_risk_students', 'read_retention_review_signals', 'read_school_contact_card', 'read_school_health_score', 'record_retention_attention_alert',
+    ['acknowledge_retention_review_evidence', 'approve_maya_check_in_draft', 'assistant_tool_read', 'automation_condition_holds', 'automation_date_candidates', 'automation_event_subject', 'begin_hon_turn_0284', 'claire_kpi_count', 'maya_check_in_view', 'maya_renewal_facts', 'organization_crm_transfer_summary', 'read_maya_at_risk_students', 'read_retention_review_signals', 'read_school_contact_card', 'read_school_health_score', 'record_retention_attention_alert',
       'school_briefing_daily_figures', 'school_merge_values', 'school_report_periods']);
   assert.equal((await sql("SELECT count(*)::int n FROM pg_proc WHERE pronamespace='hon'::regnamespace AND prosrc ~* '\\mmemberships\\M' AND prosrc ~* '(INSERT\\s+INTO|UPDATE)\\s+(hon\\.)?(class_bookings|attendance_records|class_pass\\w*|kiosk\\w*|check_in\\w*)'"))[0].n, 0);
   assert.equal((await sql("SELECT count(*)::int n FROM pg_views WHERE definition ~* '\\mmemberships\\M'"))[0].n, 0);
