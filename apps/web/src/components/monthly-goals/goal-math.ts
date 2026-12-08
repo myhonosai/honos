@@ -18,4 +18,3 @@ export function parseGoal(text: string, metric: SchoolGoalMetric, currency: stri
   const value = metric === 'REVENUE' ? Math.round(Number(clean) * 10 ** currencyDigits(currency)) : Number(clean);
   return Number.isSafeInteger(value) && value > 0 ? value : null;
 }
-
