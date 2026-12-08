@@ -31,8 +31,8 @@ const item = (over: Partial<OrganizationCrmProgramItem> = {}): OrganizationCrmPr
   itemId, kind: 'PROGRAM', mode: 'LOCKED', status: 'ACTIVE', name: 'Little Dragons', contentVersion: 2, revision: 3, sendToNewLocations: true,
   content: { name: 'Little Dragons', description: 'Ages 4 to 6', minimumAgeMonths: 48, maximumAgeMonths: 72 },
   deliveries: [
-    { schoolId: down, programId, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null, deliveredVersion: 2, localChanged: false, status: 'ACTIVE', state: 'CURRENT' },
-    { schoolId: west, programId: id(61), membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null, deliveredVersion: 1, localChanged: true, status: 'ACTIVE', state: 'CHANGED_LOCALLY' },
+    { schoolId: down, programId, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null, monthlyGoalSchoolId: null, deliveredVersion: 2, localChanged: false, status: 'ACTIVE', state: 'CURRENT' },
+    { schoolId: west, programId: id(61), membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null, monthlyGoalSchoolId: null, deliveredVersion: 1, localChanged: true, status: 'ACTIVE', state: 'CHANGED_LOCALLY' },
   ], ...over });
 const crm = (items: OrganizationCrmItem[] = [item()]): OrganizationCrm => ({ organizationId: org, organizationName: 'Demo Martial Arts Group',
   locations: [{ schoolId: down, name: 'Downtown', timezone: 'America/Los_Angeles' }, { schoolId: west, name: 'Westside', timezone: 'America/Los_Angeles' },
@@ -185,7 +185,7 @@ describe('Organization CRM membership plans (0747)', () => {
     name: 'Kids Unlimited', contentVersion: 1, revision: 1, sendToNewLocations: true,
     content: { planCode: 'KIDS-UNLIMITED', displayName: 'Kids Unlimited', description: null, programItemId: itemId, availability: 'AVAILABLE', currency: 'USD', classesPerWeek: 2,
       features: ['Uniform'], paymentOptions: [{ optionNo: 1, label: 'Monthly', priceMinor: 15900, billingFrequency: 'MONTHLY', payments: null, termMonths: null, downPaymentMinor: null, checkoutEnabled: true }] },
-    deliveries: [{ schoolId: down, programId: null, membershipPlanId: planAtDown, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
+    deliveries: [{ schoolId: down, programId: null, membershipPlanId: planAtDown, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null, monthlyGoalSchoolId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
   const withPlan = crm([item(), plan()]);
 
   it('lists group plans apart from programs, with their payment options and per-location state, and an Add membership plan button', () => {
@@ -235,7 +235,7 @@ describe('Organization CRM membership agreement (0748)', () => {
   const agreement = (over: Partial<OrganizationCrmAgreementItem> = {}): OrganizationCrmAgreementItem => ({ itemId: agreementItemId, kind: 'MEMBERSHIP_AGREEMENT', mode: 'LOCKED',
     status: 'ACTIVE', name: 'Membership agreement', contentVersion: 1, revision: 1, sendToNewLocations: true,
     content: { texts: { en: { title: 'Membership agreement', body: 'Synthetic text.' }, es: { title: 'Acuerdo', body: 'Texto.' } } },
-    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: id(91), curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
+    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: id(91), curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null, monthlyGoalSchoolId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
 
   it('shows the agreement section with its languages and per-location state; Write only while none is live', () => {
     const html = view({ read: { state: 'READY', crm: crm([item(), agreement()]) } });
@@ -269,7 +269,7 @@ describe('Organization CRM belt chart (0749)', () => {
   const chart = (over: Partial<OrganizationCrmRankChartItem> = {}): OrganizationCrmRankChartItem => ({ itemId: chartId, kind: 'RANK_CHART', mode: 'LOCKED',
     status: 'ACTIVE', name: 'Kids Taekwondo', contentVersion: 1, revision: 1, sendToNewLocations: true,
     content: { name: 'Kids Taekwondo', ranks: [{ key: white, name: 'White', color: '#FFFFFF', classes: 0, days: 0 }, { key: yellow, name: 'Yellow', color: null, classes: 24, days: 60 }] },
-    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
+    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null, monthlyGoalSchoolId: null, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
 
   it('lists belt charts with their belts in order, and offers Add', () => {
     const html = view({ read: { state: 'READY', crm: crm([item(), chart()]) } });
@@ -384,7 +384,7 @@ describe('Organization CRM staff SOPs (0751)', () => {
   const sopItem = (over: Partial<OrganizationCrmSopItem> = {}): OrganizationCrmSopItem => ({
     itemId: sopItemId, kind: 'SOP', mode: 'LOCKED', status: 'ACTIVE', name: 'Opening the school', contentVersion: 3, revision: 4, sendToNewLocations: true,
     content: { title: 'Opening the school', category: 'Front desk', body: 'Unlock, lights, mats.' },
-    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null, deliveredVersion: 3, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }],
+    deliveries: [{ schoolId: down, programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null, monthlyGoalSchoolId: null, deliveredVersion: 3, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }],
     ...over });
   const progress: OrganizationSopProgress = { sops: [{ itemId: sopItemId, name: 'Opening the school', contentVersion: 3, locations: [
     { schoolId: down, schoolName: 'Downtown', sopId, version: 3, deliveredVersion: 3, staffCount: 4, acknowledgedCount: 2,
@@ -433,7 +433,7 @@ describe('Organization CRM staff SOPs (0751)', () => {
 });
 
 describe('Organization CRM brand kit, templates and announcements (0752)', () => {
-  const none = { programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null };
+  const none = { programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null, monthlyGoalSchoolId: null };
   const brand = (over: Partial<OrganizationCrmBrandKitItem> = {}): OrganizationCrmBrandKitItem => ({ itemId: id(100), kind: 'BRAND_KIT', mode: 'LOCKED', status: 'ACTIVE',
     name: 'Brand kit', contentVersion: 1, revision: 1, sendToNewLocations: true, content: { logoUrl: 'https://example.test/logo.png', coverUrl: null, accentColor: '#c81e1e' },
     deliveries: [{ schoolId: down, ...none, brandingSchoolId: down, deliveredVersion: 1, localChanged: false, status: 'ACTIVE', state: 'CURRENT' }], ...over });
@@ -504,7 +504,7 @@ describe('Organization CRM brand kit, templates and announcements (0752)', () =>
 });
 
 describe('Organization CRM social posts and designs (0753)', () => {
-  const none = { programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null };
+  const none = { programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null, monthlyGoalSchoolId: null };
   const social = (over: Partial<OrganizationCrmSocialPostItem> = {}): OrganizationCrmSocialPostItem => ({ itemId: id(120), kind: 'SOCIAL_POST', mode: 'STARTING_POINT', status: 'ACTIVE',
     name: 'Free trial week', contentVersion: 1, revision: 1, sendToNewLocations: false,
     content: { text: 'Free trial week at every location!', linkUrl: 'https://example.test/trial', publish: 'LOCATION_APPROVES', suggestedBoost: { budgetCents: 5000, days: 7 } },
@@ -561,7 +561,7 @@ describe('Organization CRM social posts and designs (0753)', () => {
 });
 
 describe('Organization CRM AI team and lead forms (0754)', () => {
-  const none = { programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null };
+  const none = { programId: null, membershipPlanId: null, agreementVersionId: null, curriculumId: null, sopId: null, brandingSchoolId: null, messageTemplateId: null, announcementId: null, socialPostId: null, creativeDesignId: null, aiTrainingItemId: null, aiSettingsSchoolId: null, leadFormId: null, monthlyGoalSchoolId: null };
   const card = (over: Partial<OrganizationCrmAiTrainingItem> = {}): OrganizationCrmAiTrainingItem => ({ itemId: id(140), kind: 'AI_TRAINING', mode: 'LOCKED', status: 'ACTIVE',
     name: 'Trial class', contentVersion: 1, revision: 1, sendToNewLocations: true,
     content: { kind: 'FAQ', title: 'Trial class', question: 'Do you offer a free trial?', body: 'Yes, your first class is free.', staffNote: null },

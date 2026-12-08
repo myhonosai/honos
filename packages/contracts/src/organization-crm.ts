@@ -23,7 +23,7 @@ export const ORGANIZATION_AI_TAKE_UPDATE_COMMAND = 'organization-crm.ai.take-upd
 export const ORGANIZATION_CRM_MAX_LOCATIONS = 200;
 export const ORGANIZATION_CRM_MODES = ['LOCKED', 'STARTING_POINT'] as const;
 export type OrganizationCrmMode = (typeof ORGANIZATION_CRM_MODES)[number];
-export const ORGANIZATION_CRM_KINDS = ['PROGRAM', 'MEMBERSHIP_PLAN', 'MEMBERSHIP_AGREEMENT', 'RANK_CHART', 'SOP', 'BRAND_KIT', 'MESSAGE_TEMPLATE', 'ANNOUNCEMENT', 'SOCIAL_POST', 'CREATIVE_DESIGN', 'AI_TRAINING', 'AI_REPLY_SETTINGS', 'LEAD_FORM'] as const;
+export const ORGANIZATION_CRM_KINDS = ['PROGRAM', 'MEMBERSHIP_PLAN', 'MEMBERSHIP_AGREEMENT', 'RANK_CHART', 'SOP', 'BRAND_KIT', 'MESSAGE_TEMPLATE', 'ANNOUNCEMENT', 'SOCIAL_POST', 'CREATIVE_DESIGN', 'AI_TRAINING', 'AI_REPLY_SETTINGS', 'LEAD_FORM', 'MONTHLY_GOALS'] as const;
 export type OrganizationCrmKind = (typeof ORGANIZATION_CRM_KINDS)[number];
 export type OrganizationDeliveryState = 'CURRENT' | 'NEWER_VERSION_WAITING' | 'CHANGED_LOCALLY' | 'DETACHED';
 export type OrganizationDeliveryResult = 'CREATED' | 'LINKED' | 'UPDATED' | 'CURRENT' | 'NEWER_VERSION_WAITING' | 'SKIPPED';
@@ -81,11 +81,15 @@ export interface OrganizationAiSettingsContent { handoffWords: string[]; afterHo
 /** 0754: a group lead form (the 0075 rules), created as a draft at each location. */
 export const ORGANIZATION_LEAD_FORM_FIELDS = ['ageBand', 'experience', 'preferredTime'] as const;
 export interface OrganizationLeadFormContent { title: string; description: string; optionalFields: string[] }
+/** 0767: a named month of goals sent to locations; any of revenue (cents, with its currency), appointments, renewals, upgrades. */
+export interface OrganizationMonthlyGoalsContent {
+  name: string; month: string; currency: string | null; revenueMinor: number | null; appointments: number | null; renewals: number | null; upgrades: number | null;
+}
 export interface OrganizationCrmLocation { schoolId: string; name: string; timezone: string }
 export interface OrganizationCrmDelivery {
   schoolId: string; programId: string | null; membershipPlanId: string | null; agreementVersionId: string | null; curriculumId: string | null; sopId: string | null;
   brandingSchoolId: string | null; messageTemplateId: string | null; announcementId: string | null; socialPostId: string | null; creativeDesignId: string | null;
-  aiTrainingItemId: string | null; aiSettingsSchoolId: string | null; leadFormId: string | null;
+  aiTrainingItemId: string | null; aiSettingsSchoolId: string | null; leadFormId: string | null; monthlyGoalSchoolId: string | null;
   deliveredVersion: number; localChanged: boolean; status: 'ACTIVE' | 'DETACHED';
   state: OrganizationDeliveryState;
 }
@@ -106,16 +110,17 @@ export interface OrganizationCrmDesignItem extends OrganizationCrmItemBase { kin
 export interface OrganizationCrmAiTrainingItem extends OrganizationCrmItemBase { kind: 'AI_TRAINING'; content: OrganizationAiTrainingContent }
 export interface OrganizationCrmAiSettingsItem extends OrganizationCrmItemBase { kind: 'AI_REPLY_SETTINGS'; content: OrganizationAiSettingsContent }
 export interface OrganizationCrmLeadFormItem extends OrganizationCrmItemBase { kind: 'LEAD_FORM'; content: OrganizationLeadFormContent }
+export interface OrganizationCrmMonthlyGoalsItem extends OrganizationCrmItemBase { kind: 'MONTHLY_GOALS'; content: OrganizationMonthlyGoalsContent }
 export type OrganizationCrmItem = OrganizationCrmProgramItem | OrganizationCrmPlanItem | OrganizationCrmAgreementItem | OrganizationCrmRankChartItem | OrganizationCrmSopItem
   | OrganizationCrmBrandKitItem | OrganizationCrmTemplateItem | OrganizationCrmAnnouncementItem | OrganizationCrmSocialPostItem | OrganizationCrmDesignItem
-  | OrganizationCrmAiTrainingItem | OrganizationCrmAiSettingsItem | OrganizationCrmLeadFormItem;
+  | OrganizationCrmAiTrainingItem | OrganizationCrmAiSettingsItem | OrganizationCrmLeadFormItem | OrganizationCrmMonthlyGoalsItem;
 export interface OrganizationCrm {
   organizationId: string; organizationName: string; locations: OrganizationCrmLocation[]; items: OrganizationCrmItem[];
 }
 export interface OrganizationLocationResult {
   schoolId: string; result: OrganizationDeliveryResult; programId?: string; membershipPlanId?: string; agreementVersionId?: string; curriculumId?: string; sopId?: string;
   brandingSchoolId?: string; messageTemplateId?: string; announcementId?: string; socialPostId?: string; creativeDesignId?: string;
-  aiTrainingItemId?: string; aiSettingsSchoolId?: string; leadFormId?: string; reason?: string;
+  aiTrainingItemId?: string; aiSettingsSchoolId?: string; leadFormId?: string; monthlyGoalSchoolId?: string; reason?: string;
 }
 export interface OrganizationCrmCommandResult {
   operation: OrganizationCrmCommand['operation']; item: OrganizationCrmItem; locations: OrganizationLocationResult[]; replayed: boolean;
@@ -135,8 +140,10 @@ export type OrganizationCrmCommand =
   | { operation: 'CREATE'; kind: 'AI_TRAINING'; mode: OrganizationCrmMode; sendToNewLocations: boolean; content: OrganizationAiTrainingContent; schoolIds: OrganizationSchoolTargets }
   | { operation: 'CREATE'; kind: 'AI_REPLY_SETTINGS'; mode: OrganizationCrmMode; sendToNewLocations: boolean; content: OrganizationAiSettingsContent; schoolIds: OrganizationSchoolTargets }
   | { operation: 'CREATE'; kind: 'LEAD_FORM'; mode: 'STARTING_POINT'; sendToNewLocations: boolean; content: OrganizationLeadFormContent; schoolIds: OrganizationSchoolTargets }
+  | { operation: 'CREATE'; kind: 'MONTHLY_GOALS'; mode: OrganizationCrmMode; sendToNewLocations: boolean; content: OrganizationMonthlyGoalsContent; schoolIds: OrganizationSchoolTargets }
   | { operation: 'UPDATE'; itemId: string; expectedRevision: number; content: OrganizationProgramContent | OrganizationMembershipPlanContentInput | OrganizationAgreementContent | OrganizationRankChartContent | SopContent
-      | OrganizationBrandKitContent | OrganizationTemplateContent | OrganizationDesignInput | OrganizationAiTrainingContent | OrganizationAiSettingsContent }
+      | OrganizationBrandKitContent | OrganizationTemplateContent | OrganizationDesignInput | OrganizationAiTrainingContent | OrganizationAiSettingsContent
+      | OrganizationMonthlyGoalsContent }
   | { operation: 'SEND'; itemId: string; expectedRevision: number; schoolIds: OrganizationSchoolTargets }
   | { operation: 'STOP'; itemId: string; expectedRevision: number };
 /** School CRM: a program at this location that came from the organization. */
@@ -376,6 +383,19 @@ export function validateOrganizationLeadFormContent(value: unknown): Organizatio
     || new Set(r.optionalFields).size !== r.optionalFields.length) invalid();
   return { title: r.title as string, description: r.description as string, optionalFields: r.optionalFields as string[] };
 }
+const GOAL_MONTH = /^20\d{2}-(0[1-9]|1[0-2])$/;
+const goalCount = (v: unknown, max: number) => v === null || (typeof v === 'number' && Number.isSafeInteger(v) && v >= 1 && v <= max);
+/** 0767 goal month: a name (1-80, plain), YYYY-MM, at least one goal; currency (3 capitals) exactly when revenue is set. */
+export function validateOrganizationMonthlyGoalsContent(value: unknown): OrganizationMonthlyGoalsContent {
+  const r = exact(value, ['name', 'month', 'currency', 'revenueMinor', 'appointments', 'renewals', 'upgrades']);
+  if (typeof r.name !== 'string' || r.name.length < 1 || r.name.length > 80 || r.name.trim() !== r.name || CONTROL.test(r.name) || /[\r\n]/.test(r.name)
+    || /^[=+@-]/.test(r.name) || typeof r.month !== 'string' || !GOAL_MONTH.test(r.month)) invalid();
+  if (!goalCount(r.revenueMinor, 10_000_000_000) || !goalCount(r.appointments, 100_000) || !goalCount(r.renewals, 100_000) || !goalCount(r.upgrades, 100_000)) invalid();
+  if ((r.revenueMinor === null) !== (r.currency === null) || (r.currency !== null && (typeof r.currency !== 'string' || !/^[A-Z]{3}$/.test(r.currency)))) invalid();
+  if (r.revenueMinor === null && r.appointments === null && r.renewals === null && r.upgrades === null) invalid();
+  return { name: r.name, month: r.month, currency: r.currency as string | null, revenueMinor: r.revenueMinor as number | null,
+    appointments: r.appointments as number | null, renewals: r.renewals as number | null, upgrades: r.upgrades as number | null };
+}
 const has = (value: unknown, key: string) => !!value && typeof value === 'object' && Object.hasOwn(value as object, key);
 const isSopContent = (value: unknown) => !!value && typeof value === 'object' && Object.hasOwn(value as object, 'category');
 const isRankChartContent = (value: unknown) => !!value && typeof value === 'object' && Object.hasOwn(value as object, 'ranks');
@@ -388,6 +408,7 @@ function anyContent(value: unknown) {
   if (has(value, 'sourceDesignId')) return validateOrganizationDesignInput(value);
   if (has(value, 'optionalFields')) return invalid(); // lead forms never change
   if (has(value, 'handoffWords')) return validateOrganizationAiSettingsContent(value);
+  if (has(value, 'revenueMinor')) return validateOrganizationMonthlyGoalsContent(value);
   if (has(value, 'staffNote')) return validateOrganizationAiTrainingContent(value);
   if (isSopContent(value)) return validateSopContent(value);
   return isRankChartContent(value) ? validateOrganizationRankChartContent(value) : isAgreementContent(value) ? validateOrganizationAgreementContent(value)
@@ -430,6 +451,7 @@ export function validateOrganizationCrmCommand(value: unknown): OrganizationCrmC
     if (r.kind === 'CREATIVE_DESIGN') return { ...common, kind: 'CREATIVE_DESIGN', content: validateOrganizationDesignInput(r.content) };
     if (r.kind === 'AI_TRAINING') return { ...common, kind: 'AI_TRAINING', content: validateOrganizationAiTrainingContent(r.content) };
     if (r.kind === 'AI_REPLY_SETTINGS') return { ...common, kind: 'AI_REPLY_SETTINGS', content: validateOrganizationAiSettingsContent(r.content) };
+    if (r.kind === 'MONTHLY_GOALS') return { ...common, kind: 'MONTHLY_GOALS', content: validateOrganizationMonthlyGoalsContent(r.content) };
     if (r.kind === 'LEAD_FORM') {
       if (common.mode !== 'STARTING_POINT') invalid();
       return { ...common, mode: 'STARTING_POINT', kind: 'LEAD_FORM', content: validateOrganizationLeadFormContent(r.content) };
@@ -485,9 +507,9 @@ function planContent(value: unknown): OrganizationMembershipPlanContent {
 const STATES: readonly OrganizationDeliveryState[] = ['CURRENT', 'NEWER_VERSION_WAITING', 'CHANGED_LOCALLY', 'DETACHED'];
 function delivery(value: unknown): OrganizationCrmDelivery {
   const r = exact(value, ['schoolId', 'programId', 'membershipPlanId', 'agreementVersionId', 'curriculumId', 'sopId', 'brandingSchoolId', 'messageTemplateId', 'announcementId',
-    'socialPostId', 'creativeDesignId', 'aiTrainingItemId', 'aiSettingsSchoolId', 'leadFormId', 'deliveredVersion', 'localChanged', 'status', 'state'], unverified);
+    'socialPostId', 'creativeDesignId', 'aiTrainingItemId', 'aiSettingsSchoolId', 'leadFormId', 'monthlyGoalSchoolId', 'deliveredVersion', 'localChanged', 'status', 'state'], unverified);
   if ([r.programId, r.membershipPlanId, r.agreementVersionId, r.curriculumId, r.sopId, r.brandingSchoolId, r.messageTemplateId, r.announcementId,
-    r.socialPostId, r.creativeDesignId, r.aiTrainingItemId, r.aiSettingsSchoolId, r.leadFormId].filter((x) => x !== null).length !== 1) unverified();
+    r.socialPostId, r.creativeDesignId, r.aiTrainingItemId, r.aiSettingsSchoolId, r.leadFormId, r.monthlyGoalSchoolId].filter((x) => x !== null).length !== 1) unverified();
   const opt = (x: unknown) => (x === null ? null : uuid(x, unverified));
   if (typeof r.localChanged !== 'boolean' || (r.status !== 'ACTIVE' && r.status !== 'DETACHED') || !STATES.includes(r.state as OrganizationDeliveryState)) unverified();
   return { schoolId: uuid(r.schoolId, unverified), programId: r.programId === null ? null : uuid(r.programId, unverified),
@@ -496,7 +518,7 @@ function delivery(value: unknown): OrganizationCrmDelivery {
     curriculumId: r.curriculumId === null ? null : uuid(r.curriculumId, unverified), sopId: r.sopId === null ? null : uuid(r.sopId, unverified),
     brandingSchoolId: opt(r.brandingSchoolId), messageTemplateId: opt(r.messageTemplateId), announcementId: opt(r.announcementId),
     socialPostId: opt(r.socialPostId), creativeDesignId: opt(r.creativeDesignId), aiTrainingItemId: opt(r.aiTrainingItemId),
-    aiSettingsSchoolId: opt(r.aiSettingsSchoolId), leadFormId: opt(r.leadFormId), deliveredVersion: positive(r.deliveredVersion, unverified),
+    aiSettingsSchoolId: opt(r.aiSettingsSchoolId), leadFormId: opt(r.leadFormId), monthlyGoalSchoolId: opt(r.monthlyGoalSchoolId), deliveredVersion: positive(r.deliveredVersion, unverified),
     localChanged: r.localChanged, status: r.status, state: r.state as OrganizationDeliveryState };
 }
 function item(value: unknown): OrganizationCrmItem {
@@ -547,6 +569,9 @@ function item(value: unknown): OrganizationCrmItem {
     if (base.mode !== 'STARTING_POINT') unverified();
     try { return { ...base, kind: 'LEAD_FORM', content: validateOrganizationLeadFormContent(r.content) }; } catch { return unverified(); }
   }
+  if (r.kind === 'MONTHLY_GOALS') {
+    try { return { ...base, kind: 'MONTHLY_GOALS', content: validateOrganizationMonthlyGoalsContent(r.content) }; } catch { return unverified(); }
+  }
   return r.kind === 'MEMBERSHIP_PLAN' ? { ...base, kind: 'MEMBERSHIP_PLAN', content: planContent(r.content) } : { ...base, kind: 'PROGRAM', content: content(r.content) };
 }
 export function verifyOrganizationCrm(value: unknown, organizationId: string): OrganizationCrm {
@@ -562,7 +587,7 @@ const RESULTS: readonly OrganizationDeliveryResult[] = ['CREATED', 'LINKED', 'UP
 function locationResult(value: unknown): OrganizationLocationResult {
   if (!value || typeof value !== 'object' || Array.isArray(value)) unverified();
   const r = value as Record<string, unknown>;
-  if (!RESULTS.includes(r.result as OrganizationDeliveryResult) || Object.keys(r).some((k) => !['schoolId', 'result', 'programId', 'membershipPlanId', 'agreementVersionId', 'curriculumId', 'sopId', 'brandingSchoolId', 'messageTemplateId', 'announcementId', 'socialPostId', 'creativeDesignId', 'aiTrainingItemId', 'aiSettingsSchoolId', 'leadFormId', 'reason'].includes(k))) unverified();
+  if (!RESULTS.includes(r.result as OrganizationDeliveryResult) || Object.keys(r).some((k) => !['schoolId', 'result', 'programId', 'membershipPlanId', 'agreementVersionId', 'curriculumId', 'sopId', 'brandingSchoolId', 'messageTemplateId', 'announcementId', 'socialPostId', 'creativeDesignId', 'aiTrainingItemId', 'aiSettingsSchoolId', 'leadFormId', 'monthlyGoalSchoolId', 'reason'].includes(k))) unverified();
   const out: OrganizationLocationResult = { schoolId: uuid(r.schoolId, unverified), result: r.result as OrganizationDeliveryResult };
   if (r.programId !== undefined) out.programId = uuid(r.programId, unverified);
   if (r.membershipPlanId !== undefined) out.membershipPlanId = uuid(r.membershipPlanId, unverified);
@@ -577,6 +602,7 @@ function locationResult(value: unknown): OrganizationLocationResult {
   if (r.aiTrainingItemId !== undefined) out.aiTrainingItemId = uuid(r.aiTrainingItemId, unverified);
   if (r.aiSettingsSchoolId !== undefined) out.aiSettingsSchoolId = uuid(r.aiSettingsSchoolId, unverified);
   if (r.leadFormId !== undefined) out.leadFormId = uuid(r.leadFormId, unverified);
+  if (r.monthlyGoalSchoolId !== undefined) out.monthlyGoalSchoolId = uuid(r.monthlyGoalSchoolId, unverified);
   if (r.reason !== undefined) out.reason = text(r.reason, 80);
   return out;
 }
