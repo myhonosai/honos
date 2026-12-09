@@ -53,4 +53,13 @@ psql(canonical,database);psql(canonical,database);
 const workerSql=(await readFile(new URL('../../../infra/postgres/013_supabase_hon_communication_worker.sql',import.meta.url),'utf8'))
  .replaceAll('hon_communication_worker',worker).replaceAll('<PASTE_FRESH_BASE64URL_PASSWORD_HERE>',workerPassword).replaceAll('DATABASE postgres',`DATABASE ${database}`);
 psql(workerSql+`\nCOMMENT ON ROLE ${worker} IS '${marker}';`,database);
+// Same as the Champions Club fixture: hon.lock_school_account_authority (0191) takes SHARE ROW EXCLUSIVE ... NOWAIT on these
+// tables, and an autovacuum/autoanalyze worker's SHARE UPDATE EXCLUSIVE turns a sequential proof's school registration into
+// 55P03 at random once ~30 proofs have written to this shared fixture (seen in CI on school calls and voice apps). Proofs that
+// test busy use their own blockers; background maintenance is switched off for these tables in this fixture only.
+psql(`ALTER TABLE hon.organizations SET (autovacuum_enabled=false); ALTER TABLE hon.schools SET (autovacuum_enabled=false);
+ ALTER TABLE hon.users SET (autovacuum_enabled=false); ALTER TABLE hon.principals SET (autovacuum_enabled=false);
+ ALTER TABLE hon.principal_role_grants SET (autovacuum_enabled=false); ALTER TABLE hon.hq_operator_grants SET (autovacuum_enabled=false);
+ ALTER TABLE hon.family_access_grants SET (autovacuum_enabled=false); ALTER TABLE hon.roles SET (autovacuum_enabled=false);
+ ALTER TABLE hon.role_permissions SET (autovacuum_enabled=false);`,database);
 console.log('PASS: dedicated marked localhost communication delivery database migrated; canonical runtime grants applied twice and the 013 worker role created. Credentials remain only in the fresh private job env file.');
