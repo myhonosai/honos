@@ -9329,7 +9329,7 @@ END $$;
 -- Organization CRM people and leads search exact verification (0772): one runtime entry point pinned by body.
 DO $$ BEGIN
   IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid='hon.read_organization_crm_people(text,jsonb)'::regprocedure
-      AND md5(p.prosrc)='a62d92f0fa9e63f0fd5c1590c52526d3' AND p.provolatile='s' AND p.prosecdef
+      AND md5(p.prosrc)='fc1c3f8639b544567973a200a4a3a803' AND p.provolatile='s' AND p.prosecdef
       AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
     OR NOT has_function_privilege('hon_runtime','hon.read_organization_crm_people(text,jsonb)'::regprocedure,'EXECUTE')
     OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid='hon.read_organization_crm_people(text,jsonb)'::regprocedure

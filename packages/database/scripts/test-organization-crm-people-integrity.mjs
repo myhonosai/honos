@@ -104,8 +104,15 @@ try{
  // ---------- refused ----------
  for(const bad of [{},{text:1},{text:'x'.repeat(81)},{text:'a',schoolId:down},null,[]]) await deny(search(g1,org,down,bad),'22023',/PEOPLE_INVALID/);
  await deny(search(solo,org,north,{text:''}),'42501');
+ // A suspended group (no paid access in effect) is refused, like its School CRM; restoring access restores the read.
+ await q("UPDATE hon.organization_entitlements SET status='SUSPENDED' WHERE organization_id=$1",[org]);
+ await deny(search(g1,org,down,{text:''}),'42501',/ORGANIZATION_CRM_FORBIDDEN/);
+ await q("UPDATE hon.organization_entitlements SET status='ACTIVE',effective_until=clock_timestamp()-interval '1 second' WHERE organization_id=$1",[org]);
+ await deny(search(g1,org,down,{text:''}),'42501',/ORGANIZATION_CRM_FORBIDDEN/);
+ await q("UPDATE hon.organization_entitlements SET status='ACTIVE',effective_until=NULL WHERE organization_id=$1",[org]);
+ assert.equal((await search(g1,org,down,{text:''})).leads.length,2);
  await revoke(grp);
  await deny(search(g1,org,down,{text:''}),'42501');
- pass('bad input refused; a location owner who is not the group owner and an ended group owner are refused');
+ pass('bad input refused; a location owner who is not the group owner, a group without paid access in effect and an ended group owner are refused');
 }finally{await Promise.allSettled([admin.end(),rt.end()]);}
 console.log(`Organization CRM people proof passed: ${groups} groups.`);

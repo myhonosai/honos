@@ -508,6 +508,6 @@
     "0768_outside_ai_assistants.sql": "d1eac6a602adcc2d8905d082e729162adcb870048be12deb61cc48bfaf7ab543",
     "0769_contact_task_assignee_and_assistant_tasks.sql": "f419d6fd3763f2362486a3273614fc5293226da10956696152e181679deafb4f",
     "0770_assistant_task_follow_ups.sql": "fe5dcf11017074a21754788bf45a0ba7386418dd5601840917fd40749feacfd9",
-    "0772_organization_crm_people_search.sql": "56cd45fda741eb757f9f7b963a0e591197bbc3d5caa2fb903230e03ed2d0dd0f"
+    "0772_organization_crm_people_search.sql": "d999258c944545e75aa3f466c507c868e3fc03a69a00a41341f4870476ea841f"
   }
 }

@@ -18,6 +18,9 @@ DECLARE org uuid; v_text text;
 BEGIN
   PERFORM hon.require_organization_crm_actor(p_subject);
   org:=hon.current_organization_id();
+  -- A group without paid access (or an access exception) in effect is refused, like its School CRM (review P2).
+  IF NOT coalesce((hon.saas_entitlement_json(org)->>'inEffect')::boolean,false) THEN
+    RAISE EXCEPTION 'ORGANIZATION_CRM_FORBIDDEN' USING ERRCODE='42501'; END IF;
   IF p_input IS NULL OR jsonb_typeof(p_input)<>'object' OR ARRAY(SELECT jsonb_object_keys(p_input) ORDER BY 1)<>ARRAY['text']
     OR jsonb_typeof(p_input->'text')<>'string' OR length(btrim(p_input->>'text'))>80 THEN
     RAISE EXCEPTION 'ORGANIZATION_CRM_PEOPLE_INVALID' USING ERRCODE='22023'; END IF;
