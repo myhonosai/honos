@@ -52,7 +52,7 @@ it('HQ uses the exact minimized production directory and submits school-only inp
  nodes(render()).find(e=>e.type==='select')!.props.onChange({target:{value:id}});
  const emailField=nodes(render()).find(e=>e.type==='input'&&e.props.type==='email')!;emailField.props.onChange({target:{value:'owner@example.invalid'}});click('Generate private token');
  f.mockResolvedValueOnce(response({invitationId:id,schoolId:id,organizationId:'00000000-0000-4000-8000-000000000002',email:'owner@example.invalid',expiresAt:'2026-11-01T00:00:00.000Z',status:'PENDING'}));
- expect(button('Record owner invitation').props.disabled).toBe(false);click('Record owner invitation');click('Record owner invitation');await settle();expect(f).toHaveBeenCalledTimes(4);
+ expect(button('Record owner invitation').props.disabled).toBe(false);click('Record owner invitation');click('Record owner invitation');await settle();expect(f).toHaveBeenCalledTimes(5);
  const submitted=JSON.parse(f.mock.calls[3]![1]!.body as string);expect(Object.keys(submitted).sort()).toEqual(['email','schoolId','token','ttlHours']);expect(validateOwnerInvitationInput(submitted).schoolId).toBe(id);expect(submitted).not.toHaveProperty('organizationId');
  expect(text(render())).toContain('Invitation recorded.');
 });
@@ -89,7 +89,7 @@ it('switching windows keeps the owner acceptance form intact',async()=>{
 it('the confirm dialog taking focus does not stop Record from submitting',async()=>{
  const f=await hqReady();window.confirm=()=>{window.dispatchEvent(new Event('blur'));return true;};
  f.mockResolvedValueOnce(response(invitationReceipt));click('Record owner invitation');await settle();
- expect(f).toHaveBeenCalledTimes(4);expect(f.mock.calls[3]![1]!.method).toBe('POST');expect(text(render())).toContain('Invitation recorded.');
+ expect(f).toHaveBeenCalledTimes(5);expect(f.mock.calls[3]![1]!.method).toBe('POST');expect(text(render())).toContain('Invitation recorded.');
 });
 it('a command blocked by concealment says so instead of failing silently',async()=>{
  const f=await hqReady();window.confirm=()=>{window.dispatchEvent(new Event('hon:school-context-changed'));return true;};
@@ -136,9 +136,22 @@ it('organization page: one whole-group invite for the fixed organization, no sch
  expect(nodes(render()).some(e=>e.type==='input'&&e.props.type==='checkbox')).toBe(false);expect(text(render())).toContain('every location in Synthetic Group');
  nodes(render()).find(e=>e.type==='input'&&e.props.type==='email')!.props.onChange({target:{value:'owner@example.invalid'}});click('Generate private token');
  f.mockResolvedValueOnce(response({invitationId:id,schoolId:id,organizationId:'00000000-0000-4000-8000-000000000002',email:'owner@example.invalid',expiresAt:'2026-11-01T00:00:00.000Z',status:'PENDING'}));
- click('Record owner invitation');await settle();expect(f).toHaveBeenCalledTimes(3);
+ click('Record owner invitation');await settle();expect(f).toHaveBeenCalledTimes(4);
+ // Right after recording, HON is asked to email it: the invitation and token only, never an address.
+ const [mailPath,mailInit]=f.mock.calls[3]!;expect(mailPath).toBe('/api/v1/hq/school-owner-invitations/email');
+ const mailBody=JSON.parse(mailInit!.body as string);expect(Object.keys(mailBody).sort()).toEqual(['invitationId','schoolId','token']);expect(mailBody.invitationId).toBe(id);
  const [path,init]=f.mock.calls[2]!;expect(path).toBe('/api/v1/hq/school-owner-invitations');
  const submitted=JSON.parse(init!.body as string);expect(submitted).toMatchObject({schoolId:id,scope:'GROUP',ttlHours:24});expect(validateOwnerInvitationInput(submitted).schoolId).toBe(id);
  expect(text(render())).toContain('Invitation recorded.');
 });
 it('organization mode is HQ only: without hq the acceptance form shows as before',()=>{orgMode={schoolId:id,organizationName:'Synthetic Group'};expect(text(render())).toContain('Welcome to HON OS');});
+it('HQ says the invitation was emailed when HON sends it, and says to share by hand when email is off',async()=>{
+ hqMode=true;orgMode={schoolId:id,organizationName:'Synthetic Group'};const f=vi.spyOn(globalThis,'fetch').mockResolvedValueOnce(response({externalSubject:'hq-owner'})).mockResolvedValueOnce(response({hqRole:'HON_HQ_OWNER'}));
+ click('Verify access');await settle();
+ nodes(render()).find(e=>e.type==='input'&&e.props.type==='email')!.props.onChange({target:{value:'owner@example.invalid'}});click('Generate private token');
+ f.mockResolvedValueOnce(response({invitationId:id,schoolId:id,organizationId:'00000000-0000-4000-8000-000000000002',email:'owner@example.invalid',expiresAt:'2026-11-01T00:00:00.000Z',status:'PENDING'}))
+  .mockResolvedValueOnce(response({invitationId:id,email:'owner@example.invalid',delivery:'SENT'}));
+ click('Record owner invitation');await settle();expect(text(render())).toContain('Invitation emailed to owner@example.invalid');
+ f.mockResolvedValueOnce(new Response(JSON.stringify({code:'ACCOUNT_EMAIL_OFF'}),{status:503,headers:{'Content-Type':'application/json'}}));
+ click('Email the invitation again');await settle();expect(text(render())).toContain('Email sending is off');
+});
