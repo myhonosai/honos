@@ -17,6 +17,7 @@ Progress. `hon.read_school_onboarding` recomputes every step on each read from l
 | CLASS_SCHEDULE | an ACTIVE class series or an upcoming SCHEDULED session | NEEDS_REVIEW with only past sessions |
 | MEMBERSHIP_PLAN | a plan whose current version is AVAILABLE | IN_PROGRESS with only unavailable plans |
 | FIRST_LEAD | a lead that is not ARCHIVED | NOT_STARTED |
+| FIRST_FOLLOW_UP (0771, never skippable) | a non-archived lead whose person got a sent (QUEUED) text or email after it came in, or with a completed follow-up task, a SCHEDULED/COMPLETED appointment, or status WON | IN_PROGRESS while leads exist, else NOT_STARTED |
 | TRIAL_BOOKED (optional) | a SCHEDULED or COMPLETED appointment | NOT_STARTED |
 | FIRST_STUDENT | an ACTIVE student profile | NOT_STARTED |
 | STAFF (optional) | an ACCEPTED staff invitation | IN_PROGRESS with an unexpired PENDING one |

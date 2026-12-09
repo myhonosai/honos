@@ -36,3 +36,28 @@ export function validateOwnerAccountReceipt(v: unknown): OwnerAccountReceipt {
   if(o.accountStatus!=='OWNER_BOUND'||o.accessGranted!==false||o.billingActivated!==false||o.aiCreditsGranted!==false) throw new Error('ACCOUNT_RESPONSE_INVALID');
   return {invitationId:accountUuid(o.invitationId),organizationId:accountUuid(o.organizationId),schoolId:accountUuid(o.schoolId),accountStatus:'OWNER_BOUND',accessGranted:false,billingActivated:false,aiCreditsGranted:false};
 }
+
+/**
+ * HQ "Email the invitation": HON emails one pending owner invitation's link to the address the invitation was recorded for.
+ * The address comes from the database, never from this input. The link alone gives nobody access: accepting still needs a
+ * HON-verified sign-in with the invited email and the matching token.
+ */
+export interface OwnerInvitationEmailInput { schoolId: string; invitationId: string; token: string }
+export function validateOwnerInvitationEmailInput(v: unknown): OwnerInvitationEmailInput {
+  const o = accountClosed(v, ['schoolId', 'invitationId', 'token']);
+  return Object.freeze({ schoolId: accountUuid(o.schoolId), invitationId: accountUuid(o.invitationId), token: token(o.token) });
+}
+export const OWNER_INVITATION_EMAIL_DELIVERIES = ['SENT', 'NOT_SENT', 'UNKNOWN'] as const;
+export type OwnerInvitationEmailDelivery = typeof OWNER_INVITATION_EMAIL_DELIVERIES[number];
+export interface OwnerInvitationEmailReceipt { invitationId: string; email: string; delivery: OwnerInvitationEmailDelivery }
+export function validateOwnerInvitationEmailReceipt(v: unknown): OwnerInvitationEmailReceipt {
+  const o = accountClosed(v, ['invitationId', 'email', 'delivery']);
+  if (typeof o.email !== 'string' || o.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(o.email)
+    || typeof o.delivery !== 'string' || !(OWNER_INVITATION_EMAIL_DELIVERIES as readonly string[]).includes(o.delivery)) throw new Error('ACCOUNT_RESPONSE_INVALID');
+  return Object.freeze({ invitationId: accountUuid(o.invitationId), email: o.email, delivery: o.delivery as OwnerInvitationEmailDelivery });
+}
+/** The public page the emailed button opens. The ID and token ride in the fragment, which browsers never send to a server. */
+export const OWNER_INVITE_LINK_PATH = '/owner-invite' as const;
+export function ownerInviteLink(origin: string, invitationId: string, inviteToken: string): string {
+  return `${origin}${OWNER_INVITE_LINK_PATH}#i=${accountUuid(invitationId)}&c=${token(inviteToken)}`;
+}

@@ -295,3 +295,7 @@ it('0769 consent and secret form: task choice off by default, phishing warning, 
     { source: '/staff/settings/ai-assistants/connect', headers: ASSISTANT_CONSENT_FRAME_HEADERS },
     { source: '/oauth/authorize', headers: ASSISTANT_CONSENT_FRAME_HEADERS }]);
 });
+
+it('the task box uses the exact words the Privacy Policy quotes', () => {
+  expect(ASSISTANT_COPY.en.tasksChoice.startsWith('Let it create and assign tasks.')).toBe(true);
+});
