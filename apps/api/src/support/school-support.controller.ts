@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { HonIdentityGuard } from '../foundation/hon-identity.guard.js';
 import type { HonRequest } from '../foundation/hon-identity.service.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
-import { SchoolSupportMessageHumanUiGuard, SchoolSupportReadHumanUiGuard, SchoolSupportSubmitHumanUiGuard } from './school-support.guard.js';
+import { HonCancelRequestHumanUiGuard, SchoolSupportMessageHumanUiGuard, SchoolSupportReadHumanUiGuard, SchoolSupportSubmitHumanUiGuard } from './school-support.guard.js';
 import { SchoolSupportService, type SchoolSupportContext } from './school-support.service.js';
 
 const PERMISSION = 'support.request';
@@ -46,6 +46,31 @@ export class SchoolSupportController {
     @Param('requestId', new ParseUUIDPipe()) requestId: string, @Headers('idempotency-key') idempotencyKey: string | undefined, @Body() input: unknown, @Req() request: HonRequest) {
     const context = await this.context(request, organizationId, schoolId, this.key(idempotencyKey));
     const result = await this.support.message(context, requestId, input);
+    return { data: result.request, meta: { requestId: context.requestId, correlationId: context.correlationId, replayed: result.replayed } };
+  }
+
+  /** 0777 GET .../support-requests/hon-cancel: the organization's cancel-or-pause requests (any support.request holder). */
+  @Get('hon-cancel')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('Referrer-Policy', 'no-referrer')
+  @UseGuards(SchoolSupportReadHumanUiGuard)
+  async cancelState(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined, @Req() request: HonRequest) {
+    if (idempotencyKey !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
+    const context = await this.context(request, organizationId, schoolId, '');
+    return { data: await this.support.cancelState(context), meta: { requestId: context.requestId, correlationId: context.correlationId } };
+  }
+
+  /** 0777 POST .../support-requests/hon-cancel: the school owner asks to pause, cancel or talk first (checked in the database). */
+  @Post('hon-cancel')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'private, no-store')
+  @Header('Referrer-Policy', 'no-referrer')
+  @UseGuards(HonCancelRequestHumanUiGuard)
+  async requestCancel(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined, @Body() input: unknown, @Req() request: HonRequest) {
+    const context = await this.context(request, organizationId, schoolId, this.key(idempotencyKey));
+    const result = await this.support.requestCancel(context, input);
     return { data: result.request, meta: { requestId: context.requestId, correlationId: context.correlationId, replayed: result.replayed } };
   }
 

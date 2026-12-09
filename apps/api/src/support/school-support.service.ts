@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import {
-  validateSupportMessageInput, validateSupportSubmitInput, verifySupportRequest, verifySupportRequestList, type SupportRequest, type SupportRequestList,
+  validateHonCancelInput, validateSupportMessageInput, validateSupportSubmitInput, verifyHonCancelRequest, verifyHonCancelState, verifySupportRequest,
+  verifySupportRequestList, type HonCancelRequest, type HonCancelState, type SupportRequest, type SupportRequestList,
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 import type { MembershipLifecycleContext } from '../billing/membership.service.js';
@@ -17,6 +18,7 @@ const ERRORS: Record<string, [string[], (code: string) => HttpException]> = {
   IDEMPOTENCY_KEY_REUSED: [['23505'], code => new ConflictException({ code, detail: 'The idempotency key was already used for a different request.' })],
   SUPPORT_RATE_LIMITED: [['54000'], code => new HttpException({ code, detail: 'This school reached today\'s support limit. Try again later.' }, HttpStatus.TOO_MANY_REQUESTS)],
   SUPPORT_REQUEST_NOT_FOUND: [['P0002'], code => new NotFoundException({ code })],
+  HON_CANCEL_ALREADY_OPEN: [['23514'], code => new ConflictException({ code, detail: 'HQ already has an open cancel or pause request for this school. Reply on it in Help instead.' })],
   SUPPORT_REQUEST_CLOSED: [['23514'], code => new ConflictException({ code, detail: 'This request is closed. Ask a new question instead.' })],
 };
 function translate(error: unknown): never {
@@ -78,6 +80,37 @@ export class SchoolSupportService {
         const result = receipt(r.rows[0]?.data, r.rows.length);
         if (result.request.requestId.toLowerCase() !== requestId.toLowerCase()) throw new Error('Unverified support receipt.');
         return result;
+      });
+    } catch (error) { return translate(error); }
+  }
+
+  /** 0777 the organization's cancel-or-pause requests, and whether this person (the school owner) may ask. */
+  async cancelState(context: SchoolSupportContext): Promise<HonCancelState> {
+    this.assertHuman(context, false);
+    try {
+      return await this.database.withTenantReadOnlyTransaction(context, async client => {
+        await client.query(LIMITS); await client.query(HUMAN_SETTINGS, [context.externalSubject]);
+        return verifyHonCancelState((await client.query<{ data: unknown }>('SELECT hon.read_school_hon_cancel($1) AS data', [context.externalSubject])).rows[0]?.data);
+      });
+    } catch (error) { return translate(error); }
+  }
+
+  /** 0777 the owner asks to pause, cancel or talk first: a BILLING support case for HQ. Nothing is charged or switched off here. */
+  async requestCancel(context: SchoolSupportContext, value: unknown): Promise<{ request: HonCancelRequest; replayed: boolean }> {
+    this.assertHuman(context, true);
+    let input;
+    try { input = validateHonCancelInput(value); } catch { throw new BadRequestException({ code: 'SUPPORT_INVALID' }); }
+    if (context.idempotencyKey.length > 180) throw new BadRequestException({ code: 'IDEMPOTENCY_KEY_REQUIRED' });
+    try {
+      return await this.database.withTenantTransaction(context, async client => {
+        await client.query(LIMITS); await client.query(HUMAN_SETTINGS, [context.externalSubject]);
+        const r = await client.query<{ data: Record<string, unknown> }>('SELECT hon.request_school_hon_cancel($1,$2::jsonb,$3,$4::uuid,$5::uuid) AS data',
+          [context.externalSubject, JSON.stringify(input), context.idempotencyKey, context.requestId, context.correlationId]);
+        const data = r.rows[0]?.data;
+        if (r.rows.length !== 1 || !data || Object.keys(data).sort().join(',') !== 'record,replayed' || typeof data.replayed !== 'boolean') throw new Error('Unverified cancel receipt.');
+        const request = verifyHonCancelRequest(data.record);
+        if (request.kind !== input.kind || request.reason !== input.reason || request.pauseMonths !== input.pauseMonths) throw new Error('Unverified cancel receipt.');
+        return { request, replayed: data.replayed };
       });
     } catch (error) { return translate(error); }
   }

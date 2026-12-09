@@ -143,6 +143,8 @@ export const SCHOOL_SHELL_UNLISTED_ROUTES: readonly string[] = [
   '/staff/testing/certificates/print',
   // Belt tests (0757): the older certificate record form, linked from the Certificates page.
   '/staff/testing/certificates/records',
+  // Cancel or pause HON OS (0777): owner-only, opened from Account & usage.
+  '/staff/account-status/cancel',
   // Part of Classes > Calendar (2026-11-16): the booking page is opened from other pages with a class chosen; the other
   // three redirect to the matching Calendar tab for old links and bookmarks.
   '/staff/schedule/bookings',

@@ -93,6 +93,6 @@ export function SchoolAccountStatus({ sessionSubject, initialOrganizationId, ini
     </div>
     <aside className={styles.note}><h2>{t('agentTitle')}</h2><p>{t('agentHelp')}</p></aside>
     <p className={styles.help}>{t('snapshotHelp')}</p>
-    <nav aria-label={t('nav')} className={styles.actions}><a href="/auth/login">{t('signIn')}</a><a href="/staff/entry">{t('back')}</a></nav>
+    <nav aria-label={t('nav')} className={styles.actions}><a href="/auth/login">{t('signIn')}</a><a href="/staff/entry">{t('back')}</a><a href="/staff/account-status/cancel" data-testid="account-cancel">{t('cancelOrPause')}</a></nav>
   </main>;
 }

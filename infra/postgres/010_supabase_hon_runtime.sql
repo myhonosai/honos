@@ -7012,3 +7012,20 @@ DO $$ DECLARE r text; BEGIN
       EXECUTE format('REVOKE ALL ON FUNCTION hon.purge_assistant_activity(integer) FROM %I',r); END LOOP;
   END IF;
 END $$;
+-- 0777 cancel or pause HON OS: no table privilege; the runtime reads the school's requests and (owner, checked inside) asks.
+DO $$ DECLARE r text; f regprocedure; BEGIN
+  IF to_regclass('hon.school_hon_cancel_requests') IS NULL THEN RAISE EXCEPTION 'Apply migration 0777 first'; END IF;
+  ALTER TABLE hon.school_hon_cancel_requests ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.school_hon_cancel_requests FORCE ROW LEVEL SECURITY;
+  REVOKE ALL ON TABLE hon.school_hon_cancel_requests FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.school_hon_cancel_requests FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.school_hon_cancel_owner(uuid,uuid,uuid)','hon.school_hon_cancel_json(hon.school_hon_cancel_requests)',
+    'hon.read_school_hon_cancel(text)','hon.request_school_hon_cancel(text,jsonb,text,uuid,uuid)']::regprocedure[] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_hon_cancel(text), hon.request_school_hon_cancel(text,jsonb,text,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;

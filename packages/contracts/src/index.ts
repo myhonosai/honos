@@ -1180,6 +1180,7 @@ export * from './monthly-goal-plan.js';
 export * from './school-monthly-goals.js';
 export * from './school-onboarding.js';
 export * from './school-support.js';
+export * from './hon-cancel.js';
 export * from './automation-workflows.js';
 export * from './billing-imports.js';
 export * from './custom-tools.js';
