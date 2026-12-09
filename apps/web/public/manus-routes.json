@@ -634,7 +634,11 @@
     },
     {
       "path": "/staff/organization/people",
-      "title": "HON | Organization CRM | Move students"
+      "title": "HON | Organization CRM | Students"
+    },
+    {
+      "path": "/staff/organization/leads",
+      "title": "HON | Organization CRM | Leads"
     },
     {
       "path": "/staff/organization/staff",

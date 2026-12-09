@@ -800,3 +800,42 @@ describe('Organization CRM as its own CRM (owner 2026-12-09)', () => {
     expect(renderToStaticMarkup(<LocationsSideBySide t={t} report={{ state: 'DENIED' }} language="en"/>)).toContain('cannot see reports');
   });
 });
+
+describe('Organization CRM people and leads across locations (0772)', () => {
+  const person = { personId: id(90), schoolId: west, schoolName: 'Westside', givenName: 'Mia', familyName: 'Lopez', email: 'mia@example.com', phoneE164: null, student: true, guardian: true, lead: false };
+  const lead = { leadId: id(91), schoolId: north, schoolName: 'Northside', givenName: 'Ana', familyName: 'Kim', email: null, phoneE164: '+15555550101', nextFollowUpAt: null, createdAt: '2026-12-09T03:00:00.000Z' };
+  const search = { people: [person], leads: [lead], leadCounts: [{ schoolId: north, schoolName: 'Northside', open: 1 }] };
+  it('lists people at every location, each opening its own location, and open leads with counts', async () => {
+    const { OrganizationPeopleView, personHref, leadHref } = await import('../src/components/organization-crm/people');
+    const html = renderToStaticMarkup(<OrganizationPeopleView t={t} organizationId={org} read={{ state: 'READY', search }} text="" tab="PEOPLE" language="en"/>);
+    expect(html).toContain(`href="/staff/people?organizationId=${org}&amp;schoolId=${west}&amp;person=${id(90)}"`);
+    expect(html).toContain('Student · Parent');
+    expect(html).toContain('Westside');
+    const leads = renderToStaticMarkup(<OrganizationPeopleView t={t} organizationId={org} read={{ state: 'READY', search }} text="" tab="LEADS" language="en"/>);
+    expect(leads).toContain('Northside: 1 open');
+    expect(leads).toContain(`href="/staff/crm?organizationId=${org}&amp;schoolId=${north}"`);
+    expect(leads).toContain('Not set');
+    expect(personHref(org, { schoolId: 'x', personId: id(90) })).toBeNull();
+    expect(leadHref('bad', { schoolId: north })).toBeNull();
+    expect(renderToStaticMarkup(<OrganizationPeopleView t={t} organizationId={org} read={{ state: 'UNAVAILABLE' }} text="" tab="PEOPLE" language="en"/>)).toContain('could not be loaded');
+  });
+  it('sends one closed read as its own command and verifies the answer', async () => {
+    const { organizationPeopleApi } = await import('../src/components/organization-crm/http');
+    const fetchMock = vi.fn(async () => json({ data: search, meta: { requestId: id(99) } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const out = await organizationPeopleApi.search(scope, ' mia ', signal(), () => true);
+    expect(out.people[0]!.personId).toBe(id(90));
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`/api/v1/organizations/${org}/schools/${down}/organization-crm/people/search`);
+    expect(JSON.parse(String(init.body))).toEqual({ text: 'mia' });
+    expect((init.headers as Record<string, string>)['X-HON-Human-Command'] ?? new Headers(init.headers).get('X-HON-Human-Command')).toBe('organization-crm.people.search');
+    vi.stubGlobal('fetch', vi.fn(async () => json({ data: { ...search, extra: 1 }, meta: {} })));
+    await expect(organizationPeopleApi.search(scope, '', signal(), () => true)).rejects.toBeTruthy();
+    await expect(organizationPeopleApi.search(scope, 'x'.repeat(81), signal(), () => true)).rejects.toBeTruthy();
+  });
+  it('the people and leads pages show the search; other pages do not', () => {
+    expect(view({ area: 'leads', peopleSlot: <p>people-slot</p> })).toContain('people-slot');
+    expect(view({ area: 'people', peopleSlot: <p>people-slot</p> })).toContain('people-slot');
+    expect(view({ area: 'programs', peopleSlot: <p>people-slot</p> })).not.toContain('people-slot');
+  });
+});

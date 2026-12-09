@@ -9,9 +9,9 @@ import styles from '../school-calendar/school-calendar.module.css';
 import table from '../school-reports/school-reports.module.css';
 
 type T = (key: OrganizationCrmKey, vars?: Record<string, string | number>) => string;
-export type OrganizationArea = 'dashboard' | 'locations' | 'people' | 'staff' | 'programs' | 'policies' | 'marketing' | 'ai';
+export type OrganizationArea = 'dashboard' | 'locations' | 'people' | 'leads' | 'staff' | 'programs' | 'policies' | 'marketing' | 'ai';
 export const ORGANIZATION_AREA_PATH: Record<OrganizationArea, string> = {
-  dashboard: '/staff/organization', locations: '/staff/organization/locations', people: '/staff/organization/people', staff: '/staff/organization/staff',
+  dashboard: '/staff/organization', locations: '/staff/organization/locations', people: '/staff/organization/people', leads: '/staff/organization/leads', staff: '/staff/organization/staff',
   programs: '/staff/organization/programs', policies: '/staff/organization/policies', marketing: '/staff/organization/marketing', ai: '/staff/organization/ai-team',
 };
 /** Where each kind of group item is managed. */

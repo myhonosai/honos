@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "ca3863d0be05198d21b36bb50a9540440bc3373936579be531a34e25963ff35d",
+  "chainSha256": "07b24d8c58b99945d067acb62d35c2a1556e18fdacfa455d7549f269cdbacbe6",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1345,6 +1345,10 @@
     {
       "file": "0771_setup_checklist_first_follow_up.sql",
       "sha256": "8651a68ff5597397e91671dd574ce86a03f65777e67bb0941b09f721bac8b777"
+    },
+    {
+      "file": "0772_organization_crm_people_search.sql",
+      "sha256": "d999258c944545e75aa3f466c507c868e3fc03a69a00a41341f4870476ea841f"
     }
   ]
 }

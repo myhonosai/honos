@@ -6965,3 +6965,13 @@ DO $$ DECLARE r text; f text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.assign_school_contact_task(text,jsonb,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0772 Organization CRM people and leads across every location: one runtime entry point (the group owner's read-only search).
+DO $$ DECLARE r text; BEGIN
+  IF to_regprocedure('hon.read_organization_crm_people(text,jsonb)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0772 first'; END IF;
+  REVOKE ALL ON FUNCTION hon.read_organization_crm_people(text,jsonb) FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION hon.read_organization_crm_people(text,jsonb) FROM %I', r); END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_organization_crm_people(text,jsonb) TO hon_runtime;
+  END IF;
+END $$;
