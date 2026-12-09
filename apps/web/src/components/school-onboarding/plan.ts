@@ -10,13 +10,13 @@ import {
 
 /** Where each step's real work happens. Every href is an existing staff page that re-verifies the school itself. */
 export const STEP_HREF: Readonly<Partial<Record<OnboardingStepKey, string>>> = {
-  PROGRAM: '/staff/launch', CLASS_SCHEDULE: '/staff/schedule/sessions/create', MEMBERSHIP_PLAN: '/staff/billing/membership-plans', FIRST_LEAD: '/staff/crm/leads',
+  PROGRAM: '/staff/launch', CLASS_SCHEDULE: '/staff/schedule/sessions/create', MEMBERSHIP_PLAN: '/staff/billing/membership-plans', FIRST_LEAD: '/staff/crm/leads', FIRST_FOLLOW_UP: '/staff/crm/leads',
   TRIAL_BOOKED: '/staff/crm/trials', FIRST_STUDENT: '/staff/launch', STAFF: '/staff/team/invitations', IMPORT: '/staff/migration/students',
 };
 
 /** Which setup steps move each welcome goal forward. Used for a hint only; it never changes a status. */
 const GOAL_STEPS: Readonly<Record<OnboardingGoal, readonly OnboardingStepKey[]>> = {
-  MORE_STUDENTS: ['FIRST_LEAD', 'TRIAL_BOOKED'], LEAD_FOLLOW_UP: ['FIRST_LEAD', 'TRIAL_BOOKED'], SIMPLER_OPERATIONS: ['CLASS_SCHEDULE', 'STAFF'],
+  MORE_STUDENTS: ['FIRST_LEAD', 'FIRST_FOLLOW_UP', 'TRIAL_BOOKED'], LEAD_FOLLOW_UP: ['FIRST_LEAD', 'FIRST_FOLLOW_UP', 'TRIAL_BOOKED'], SIMPLER_OPERATIONS: ['CLASS_SCHEDULE', 'STAFF'],
   SAVE_TIME: ['IMPORT', 'STAFF'], RETENTION: ['FIRST_STUDENT', 'CLASS_SCHEDULE'], MEMBERSHIPS_PAYMENTS: ['MEMBERSHIP_PLAN'],
   REPORTING: ['FIRST_STUDENT', 'IMPORT'], MULTI_LOCATION: ['STAFF'],
 };
