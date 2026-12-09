@@ -25,6 +25,8 @@ export class SchoolOwnerInvitationController {
   constructor(private readonly invitations: SchoolOwnerInvitationService) {}
   @Post('hq/school-owner-invitations') @HttpCode(200)
   invite(@Req() r: HonRequest,@Body() b: unknown,@Headers('idempotency-key') k: string) { return this.invitations.command(r,'invite',b,k).then(data=>({data})); }
+  @Post('hq/school-owner-invitations/email') @HttpCode(200)
+  email(@Req() r: HonRequest,@Body() b: unknown,@Headers('idempotency-key') k: string) { return this.invitations.email(r,b,k).then(data=>({data})); }
   @Post('hq/school-owner-invitations/revoke') @HttpCode(200)
   revoke(@Req() r: HonRequest,@Body() b: unknown,@Headers('idempotency-key') k: string) { return this.invitations.command(r,'revoke',b,k).then(data=>({data})); }
   @Post('account/school-owner-invitations/accept') @HttpCode(200)
