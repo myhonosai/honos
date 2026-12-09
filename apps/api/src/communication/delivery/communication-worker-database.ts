@@ -73,6 +73,8 @@ export interface CommunicationWorkerStore {
   recordSchoolBriefingResult?(issueId: string, leaseToken: string, outcome: 'ACCEPTED' | 'RETRYABLE' | 'FAILED' | 'UNKNOWN', providerMessageId: string | null):
     Promise<{ status: string; accepted: boolean }>;
   /** 0769 task emails: lease queued "New task" emails and record each send. */
+  /** 0776: remove assistant activity older than 90 days and call windows older than 2 days, up to `limit` of each. */
+  purgeAssistantActivity?(limit: number): Promise<{ activity: number; windows: number }>;
   claimContactTaskEmails?(limit: number, leaseSeconds: number): Promise<ClaimedContactTaskEmail[]>;
   recordContactTaskEmailResult?(emailId: string, leaseToken: string, outcome: 'ACCEPTED' | 'RETRYABLE' | 'FAILED' | 'UNKNOWN', providerMessageId: string | null):
     Promise<{ status: string; accepted: boolean }>;
@@ -488,6 +490,11 @@ export class CommunicationWorkerDatabase implements CommunicationWorkerStore, Tw
     return { status: row.status, accepted: row.accepted };
   }
 
+  async purgeAssistantActivity(limit: number): Promise<{ activity: number; windows: number }> {
+    const rows = await this.query<{ data: { activity?: unknown; windows?: unknown } }>('SELECT hon.purge_assistant_activity($1) AS data', [limit]);
+    const n = (v: unknown) => (Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : 0);
+    return { activity: n(rows[0]?.data?.activity), windows: n(rows[0]?.data?.windows) };
+  }
   async claimContactTaskEmails(limit: number, leaseSeconds: number): Promise<ClaimedContactTaskEmail[]> {
     const rows = await this.query<{ email_id: string; lease_token: string; organization_id: string; school_id: string; school_name: string;
       recipient_address: string; subject: string; body: string; attempt: number; task_title: string; contact_name: string; person_id: string;

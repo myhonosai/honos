@@ -185,3 +185,12 @@ queue slot.
 2. `list_staff` names staff, so it is offered and answered only on connections where the owner allowed task changes
    (the same gate as the write tools); read-only connections get TASKS_NOT_ALLOWED and do not see it in tools/list.
 3. The `/mcp` shared-vendor-address note and the refresh-grace trade-off are written above.
+
+## 0776: periodic purge of old activity
+
+Until 0776, `assistant_activity` rows older than 90 days and call windows older than 2 days were removed only when the same
+connection made its next call, so a disconnected or quiet connection kept its log forever. `hon.purge_assistant_activity(limit)`
+removes up to `limit` of each across all connections, oldest first. Only the communication worker can run it (013 grants it;
+010 revokes it from every other role). The worker's dispatch tick calls it about once an hour with a limit of 5,000
+(`AssistantActivityPurge`), so any backlog clears over the following hours. There is no switch: it only deletes rows past
+their keep period.

@@ -14,6 +14,7 @@ import {
 import { MissedCallTextBackDispatcher } from './missed-call-text-back.js';
 import { SchoolBriefingDispatcher } from './school-briefing-dispatcher.js';
 import { ContactTaskEmailDispatcher } from './contact-task-dispatcher.js';
+import { AssistantActivityPurge } from './assistant-activity-purge.js';
 import { SocialPostDispatcher } from '../../marketing/social/social-post-dispatcher.js';
 
 export interface DispatchSummary {
@@ -115,7 +116,7 @@ export class CommunicationDispatchScheduler implements OnModuleInit, OnModuleDes
   private running = false;
   constructor(private readonly dispatcher: CommunicationDispatcher, @Optional() private readonly missedCalls?: MissedCallTextBackDispatcher,
     @Optional() private readonly socialPosts?: SocialPostDispatcher, @Optional() private readonly briefings?: SchoolBriefingDispatcher,
-    @Optional() private readonly taskEmails?: ContactTaskEmailDispatcher) {}
+    @Optional() private readonly taskEmails?: ContactTaskEmailDispatcher, @Optional() private readonly assistantPurge?: AssistantActivityPurge) {}
 
   onModuleInit(): void {
     const raw = process.env.HON_COMMUNICATION_DISPATCH_INTERVAL_SECONDS;
@@ -157,6 +158,13 @@ export class CommunicationDispatchScheduler implements OnModuleInit, OnModuleDes
         if (tasks?.claimed) emitTelemetry('info', 'communication.contact_task_email_completed', { component: 'communication-dispatch', message: JSON.stringify(tasks) });
       } catch {
         emitTelemetry('error', 'communication.contact_task_email_failed', { component: 'communication-dispatch' });
+      }
+      // 0776: hourly removal of old outside-assistant activity and call windows. Its own catch.
+      try {
+        const purged = await this.assistantPurge?.runOnce();
+        if (purged?.activity || purged?.windows) emitTelemetry('info', 'communication.assistant_activity_purged', { component: 'communication-dispatch', message: JSON.stringify(purged) });
+      } catch {
+        emitTelemetry('error', 'communication.assistant_activity_purge_failed', { component: 'communication-dispatch' });
       }
       // 0348: approved school posts, only when publishing is READY.
       const posts = await this.socialPosts?.runOnce();

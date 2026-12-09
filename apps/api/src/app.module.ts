@@ -524,6 +524,7 @@ import { SchoolMissedCallHqController, SchoolMissedCallsController, SchoolTextSe
 import { MissedCallTextBackDispatcher } from './communication/delivery/missed-call-text-back.js';
 import { SchoolBriefingDispatcher } from './communication/delivery/school-briefing-dispatcher.js';
 import { ContactTaskEmailDispatcher } from './communication/delivery/contact-task-dispatcher.js';
+import { AssistantActivityPurge } from './communication/delivery/assistant-activity-purge.js';
 import { SchoolNumberController, SchoolNumberOrderHqController } from './communication/delivery/school-number.controller.js';
 import {
   SchoolNumberCancelHumanUiGuard, SchoolNumberOrderHumanUiGuard, SchoolNumberReadHumanUiGuard, SchoolNumberTransferCancelHumanUiGuard,
@@ -1148,6 +1149,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     MissedCallTextBackDispatcher,
     SchoolBriefingDispatcher,
     ContactTaskEmailDispatcher,
+    AssistantActivityPurge,
     CommunicationDispatchScheduler,
     HqMessageWorkerDatabase,
     { provide: HQ_MESSAGE_WORKER_STORE, useExisting: HqMessageWorkerDatabase },

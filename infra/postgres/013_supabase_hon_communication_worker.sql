@@ -337,4 +337,13 @@ BEGIN
 END;
 $$;
 
+-- 0776: the worker removes assistant activity older than 90 days and call windows older than 2 days (when applied).
+DO $$
+BEGIN
+  IF to_regprocedure('hon.purge_assistant_activity(integer)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION hon.purge_assistant_activity(integer) TO hon_communication_worker;
+  END IF;
+END;
+$$;
+
 COMMIT;
