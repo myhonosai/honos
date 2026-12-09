@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { OnboardingProfile, OnboardingStep, SchoolOnboarding } from '@hon/contracts';
+import { verifySchoolOnboarding } from '@hon/contracts';
 import { ONBOARDING_LANGUAGES, onboardingText } from '../src/components/school-onboarding/copy';
 import { OnboardingError, keepForRetry, onboardingApi, onboardingErrorFor } from '../src/components/school-onboarding/http';
-import { EMPTY_ANSWERS, cleanAnswers, goalsForStep, nextStep, progressOf, saveInputFor, schoolTime, skipInputFor, textProblem } from '../src/components/school-onboarding/plan';
+import { EMPTY_ANSWERS, STEP_HREF, canSkip, cleanAnswers, goalsForStep, nextStep, progressOf, saveInputFor, schoolTime, skipInputFor, textProblem } from '../src/components/school-onboarding/plan';
 import { SchoolOnboardingView, type SchoolOnboardingViewProps } from '../src/components/school-onboarding/view';
 import { WelcomeChat, chatAfter, chatAnswer, chatQuestions, chatStart } from '../src/components/school-onboarding/chat';
 import { CHAT_COPY } from '../src/components/school-onboarding/chat-copy';
@@ -101,6 +102,14 @@ it('picks the next required step and counts only required steps, never trusting 
   expect(progressOf(o)).toEqual({ done: 3, total: 5 });
   expect(nextStep(preAccess())?.key).toBe('WELCOME');
   expect(goalsForStep('FIRST_LEAD', ['MORE_STUDENTS', 'RETENTION'])).toEqual(['MORE_STUDENTS']);
+  // 0771: the checklist ends at a lead that was followed up; it is required and points at the leads page.
+  const followUp = active({ steps: [step('SCHOOL_DETAILS', 'COMPLETE'), step('WELCOME', 'COMPLETE'), step('FIRST_LEAD', 'COMPLETE'), step('FIRST_FOLLOW_UP', 'IN_PROGRESS')] });
+  expect(verifySchoolOnboarding(JSON.parse(JSON.stringify(followUp))).steps.map(x => x.key)).toContain('FIRST_FOLLOW_UP');
+  expect(nextStep(followUp)?.key).toBe('FIRST_FOLLOW_UP');
+  expect(progressOf(followUp)).toEqual({ done: 3, total: 4 });
+  expect(STEP_HREF.FIRST_FOLLOW_UP).toBe('/staff/crm/leads');
+  expect(goalsForStep('FIRST_FOLLOW_UP', ['LEAD_FOLLOW_UP', 'RETENTION'])).toEqual(['LEAD_FOLLOW_UP']);
+  expect(canSkip({ ...step('FIRST_FOLLOW_UP'), optional: true })).toBe(false);
   expect(schoolTime('2026-11-27T05:30:00.000Z', 'America/Chicago', 'en-US', true)).toBe('November 26, 2026');
   expect(schoolTime('2026-11-27T05:30:00.000Z', 'Not/AZone', 'en-US', true)).toBe('November 27, 2026');
 });
@@ -240,6 +249,9 @@ it('0770 chat: the page keeps the place (Chat -> Form -> Chat), and a changed ea
   expect(chatStart(true).at).toBe(Number.MAX_SAFE_INTEGER);
   expect(chatAfter({ at: 2, reached: 2 }, 2)).toEqual({ at: 3, reached: 3 });
   expect(chatAfter({ at: 0, reached: 4 }, 0)).toEqual({ at: 4, reached: 4 }); // changed question 1: back to the review
+  // Changing the path to Switching while editing adds Previous software and Imports: ask them next, don't jump past them.
+  expect(chatAfter({ at: 3, reached: 4 }, 3, true)).toEqual({ at: 4, reached: 4 });
+  expect(chatAfter({ at: 3, reached: 99 }, 3, true)).toEqual({ at: 4, reached: 4 });
   const draft = { ...EMPTY_ANSWERS, situation: 'NEW_SCHOOL' as const, disciplines: ['KARATE' as const] };
   const html = renderToStaticMarkup(<SchoolOnboardingView {...base({ view: 'CHAT', read: { state: 'READY', onboarding: preAccess() }, draft, chatPlace: { at: 2, reached: 2 } })} />);
   expect(html).toContain('data-chat="ask-goals"');

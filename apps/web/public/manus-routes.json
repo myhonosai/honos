@@ -1017,6 +1017,10 @@
       "title": "HON Family | Invitation"
     },
     {
+      "path": "/owner-invite",
+      "title": "HON OS | Owner invitation"
+    },
+    {
       "path": "/staff/founder-setup",
       "title": "HON OS | Founder Setup"
     },

@@ -1,6 +1,10 @@
-import { BadRequestException, ForbiddenException, HttpException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, HttpException, Inject, Injectable, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { accountClosed, accountUuid, validateOwnerInvitation, validateOwnerInvitationInput, validateOwnerInvitationAcceptance, validateOwnerAccountReceipt } from '@hon/contracts';
+import { accountClosed, accountUuid, validateOwnerInvitation, validateOwnerInvitationInput, validateOwnerInvitationAcceptance, validateOwnerAccountReceipt,
+  validateOwnerInvitationEmailInput, validateOwnerInvitationEmailReceipt, type OwnerInvitationEmailDelivery, type OwnerInvitationEmailInput } from '@hon/contracts';
+import { COMMUNICATION_PROVIDER_ADAPTERS, CommunicationProviderError, type CommunicationProviderAdapter } from '../communication/delivery/communication-provider.js';
+import { familyInviteOrigin } from './family-invitation-email.js';
+import { ownerInvitationEmail } from './owner-invitation-email.js';
 import { cookieValue, HON_SESSION_COOKIE, sessionConfig, verifySession } from '@hon/auth';
 import type { HonRequest } from '../foundation/hon-identity.service.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
@@ -8,7 +12,38 @@ import { SchoolAccountRateLimit } from './school-account-rate-limit.js';
 @Injectable()
 export class SchoolOwnerInvitationService {
   private readonly rateLimit = new SchoolAccountRateLimit();
-  constructor(private readonly database: RuntimeDatabaseService) {}
+  constructor(private readonly database: RuntimeDatabaseService,
+    @Optional() @Inject(COMMUNICATION_PROVIDER_ADAPTERS) private readonly adapters: readonly CommunicationProviderAdapter[] = []) {}
+  /**
+   * HQ "Email the invitation": HON emails one PENDING owner invitation's link. Authority, the invitation and the only
+   * address used come from the HQ-owner invitation read (0204), never from the request; the token is held for this one
+   * send and never stored. Nothing is read or sent while email sending is off (no READY adapter or no public origin).
+   */
+  async email(req: HonRequest, raw: unknown, key: unknown) {
+    let input: OwnerInvitationEmailInput;
+    try { accountUuid(key); input=validateOwnerInvitationEmailInput(raw); } catch { throw new BadRequestException({code:'ACCOUNT_INPUT_INVALID'}); }
+    // An invitation email shares the invite budget: both start something for a person outside HON.
+    this.admit(req,'invite');
+    const adapter=this.adapters.find(candidate=>candidate.channel==='EMAIL'&&candidate.readiness()==='READY');
+    const origin=familyInviteOrigin(process.env.HON_PUBLIC_ORIGIN);
+    if(!adapter||!origin) throw new HttpException({code:'ACCOUNT_EMAIL_OFF',outcome:'NOT_SUBMITTED'},503);
+    const data=await this.run('list',[req.honIdentity!.externalSubject,input.schoolId]);
+    if(!Array.isArray(data)||data.length>50) throw new ServiceUnavailableException({code:'ACCOUNT_UNAVAILABLE'});
+    const invitation=data.map(validateOwnerInvitation).find(i=>i.invitationId===input.invitationId);
+    if(!invitation||invitation.status!=='PENDING'||Date.parse(invitation.expiresAt)<=Date.now()) throw new HttpException({code:'ACCOUNT_UNAVAILABLE'},404);
+    const mail=ownerInvitationEmail({origin,invitationId:invitation.invitationId,token:input.token,expiresAt:invitation.expiresAt});
+    let delivery: OwnerInvitationEmailDelivery='SENT'; let timer: NodeJS.Timeout|undefined;
+    try {
+      await Promise.race([
+        adapter.send({deliveryId:key as string,messageId:invitation.invitationId,organizationId:invitation.organizationId,schoolId:invitation.schoolId,channel:'EMAIL',
+          recipientAddress:invitation.email,content:mail.text,html:mail.html,subject:mail.subject,schoolName:'HON OS',attempt:1,purpose:'ACCOUNT'}),
+        new Promise<never>((_,reject)=>{ timer=setTimeout(()=>reject(new CommunicationProviderError('UNKNOWN')),20_000); }),
+      ]);
+    } catch (error) {
+      delivery=error instanceof CommunicationProviderError&&error.outcome!=='UNKNOWN'?'NOT_SENT':'UNKNOWN';
+    } finally { if(timer) clearTimeout(timer); }
+    return validateOwnerInvitationEmailReceipt({invitationId:invitation.invitationId,email:invitation.email,delivery});
+  }
   private admit(req: HonRequest, operation: 'invite'|'revoke'|'accept'|'list') {
     const wait = this.rateLimit.admit(req.honIdentity!.externalSubject, operation);
     if (wait) {

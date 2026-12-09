@@ -1,7 +1,7 @@
 ---
 title: Privacy Policy
 description: What information HON OS collects for martial arts schools, staff, students and families, why we use it, who we share it with, and the choices you have.
-updated: 2026-12-03
+updated: 2026-12-09
 ---
 This Privacy Policy explains how HON OS Labs LLC ("HON", "we", "us") handles personal information in HON OS, the HON Family parent app, HON HQ, the HON Shopify app and this website (together, the "Services").
 
@@ -61,7 +61,7 @@ HON OS and the HON Family app use cookies or secure app storage to keep you sign
 We use personal information to:
 
 - provide the Services the school asked for, such as managing students and families, classes, attendance, belts, billing, messages and marketing;
-- run the AI features the school turns on (see "AI features");
+- run the AI features the school turns on, and answer outside AI assistants the school connects (see "AI features" and "Outside AI assistants a school connects");
 - keep the Services secure, prevent fraud and abuse, and keep audit records of who did what;
 - send service messages to school owners and staff, such as account, billing and security notices;
 - provide support when a school asks for help;
@@ -73,6 +73,16 @@ We use the information a school puts into HON OS only to provide the Services to
 ## AI features
 
 HON OS includes AI assistants that help a school draft messages, summarize records, suggest follow-ups, create marketing images and videos, and similar tasks. When a school uses these features, the information needed for the task is sent to the AI service provider that performs it. Those providers process it under their own terms. **HON does not use a school's student, family or staff information to train AI models.** Actions that send messages, spend money or change important records go through approval rules the school controls, and staff should review AI output before relying on it.
+
+## Outside AI assistants a school connects
+
+A school owner can connect an outside AI assistant, such as Claude, ChatGPT or Grok, to the school's HON OS account so the owner can ask that assistant questions about the school. HON never makes this connection by itself. The owner starts it in Settings > AI assistants, signs in, chooses which locations to share and approves the connection on a HON consent page. For assistants that cannot sign in, HON gives the owner a private secret address instead, which works like a password.
+
+While a connection is on, the assistant can read information from the shared locations when the owner asks it to: contacts and leads, students and families, classes, attendance, memberships, invoices, staff names and tasks. This can include information about children. The connection cannot send messages, take or refund payments, or delete records. If the owner also ticks "Let it create and assign tasks", the assistant can create, update and assign tasks, and HON may email the staff member a task is assigned to.
+
+Information HON sends to an outside assistant is then held by the company that runs it, under that company's own terms and privacy policy, not this one. HON does not control how that company stores or uses it. The school chooses whether to connect, and is responsible for that choice and for any notice or parental consent the law requires.
+
+The owner can disconnect at any time in Settings > AI assistants; HON stops answering that connection immediately. Each connection is limited to 60 requests a minute and 2,000 a day, and HON keeps a log of each request (which tool, when and whether it succeeded) for security, under "How long we keep information".
 
 ## The HON Shopify app
 
@@ -88,7 +98,7 @@ When a merchant uninstalls the HON app or disconnects the store, HON destroys it
 
 ## Children's privacy
 
-HON OS is used by schools that teach children, so a school may keep information about students under 13. That information is provided by the school or by a parent or guardian, not collected directly from children by HON. Schools agree in our Terms to obtain any parental consent the law requires, including under the Children's Online Privacy Protection Act (COPPA), before adding a child's information or turning on features such as face check-in. The HON Family app is meant for parents, guardians and adult students, and schools agree not to invite children to their own accounts. A parent or guardian can ask the school, or us, to review or delete their child's information and to stop further collection; we will work with the school to do that. If we learn that we have collected a child's information directly without the required consent, we will delete it.
+HON OS is used by schools that teach children, so a school may keep information about students under 13. That information is provided by the school or by a parent or guardian, not collected directly from children by HON. Schools agree in our Terms to obtain any parental consent the law requires, including under the Children's Online Privacy Protection Act (COPPA), before adding a child's information or turning on features such as face check-in. The HON Family app is meant for parents, guardians and adult students, and schools agree not to invite children to their own accounts. A parent or guardian can ask the school, or us, to review or delete their child's information and to stop further collection; we will work with the school to do that. If we learn that we have collected a child's information directly without the required consent, we will delete it. A school that connects an outside AI assistant is responsible for deciding whether children's information may be shared with it.
 
 ## How we share information
 
@@ -96,7 +106,7 @@ We share personal information only:
 
 - **With the school**: information in a school's account is available to that school's authorized staff, according to the roles the school sets. Families see their own information in the HON Family app.
 - **With service providers** that host, secure and run the Services for us, under contracts that limit their use of the information to providing their service (see "Service providers" below).
-- **With services the school connects**, when the school asks us to, such as sending a text, posting to the school's social accounts or taking a payment.
+- **With services the school connects**, when the school asks us to, such as sending a text, posting to the school's social accounts, taking a payment, or answering an AI assistant the school has connected.
 - **For legal reasons**, when required by law or valid legal process, or to protect the rights, safety and security of HON, schools, families or the public.
 - **In a business transfer**, such as a merger or sale of HON, where the information stays subject to this policy.
 
