@@ -5,6 +5,10 @@
       "title": "HON | School Account & Usage"
     },
     {
+      "path": "/staff/account-status/cancel",
+      "title": "HON | Cancel or pause HON OS"
+    },
+    {
       "path": "/staff/entry",
       "title": "HON | School Workspace"
     },

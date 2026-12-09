@@ -1,4 +1,5 @@
 import {
+  HON_CANCEL_COMMAND, validateHonCancelInput, verifyHonCancelRequest, verifyHonCancelState, type HonCancelInput, type HonCancelRequest, type HonCancelState,
   SUPPORT_MESSAGE_COMMAND, SUPPORT_SUBMIT_COMMAND, validateSupportMessageInput, validateSupportSubmitInput, verifySupportRequest, verifySupportRequestList,
   type SupportMessageInput, type SupportRequest, type SupportRequestList, type SupportSubmitInput,
 } from '@hon/contracts';
@@ -52,6 +53,7 @@ export function supportErrorFor(status: number, code: string | null): SupportErr
   if (status === 429) return new SupportError('LIMIT', code);
   if (status === 400) return new SupportError('INVALID', code);
   if (status === 409 && code === 'SUPPORT_REQUEST_CLOSED') return new SupportError('CLOSED', code);
+  if (status === 409 && code === 'HON_CANCEL_ALREADY_OPEN') return new SupportError('CLOSED', code);
   if (status === 409 && (code === 'IDEMPOTENCY_KEY_REUSED' || code === 'IDEMPOTENCY_KEY_REQUIRED')) return new SupportError('INVALID', code);
   return new SupportError('UNKNOWN', code);
 }
@@ -85,6 +87,24 @@ export const supportApi = {
     return command(path, SUPPORT_MESSAGE_COMMAND, body, key, (v) => {
       const r = verifySupportRequest(v);
       if (r.requestId.toLowerCase() !== requestId.toLowerCase()) throw new Error('request');
+      return r;
+    }, signal, owned);
+  },
+  /** 0777 this organization's cancel-or-pause requests and whether this person (the owner) may ask. */
+  async cancelState(scope: SupportScope, signal: AbortSignal, owned: Owned): Promise<HonCancelState> {
+    const path = `${base(scope)}/hon-cancel`;
+    let answer: { status: number; value: unknown };
+    try { answer = await exchange(path, signal, owned); }
+    catch (error) { if (error instanceof SupportError || signal.aborted) throw error; throw new SupportError('UNKNOWN'); }
+    if (answer.status !== 200) throw supportErrorFor(answer.status, codeOf(answer.value));
+    try { return verifyHonCancelState(data(answer.value)); } catch { throw new SupportError('UNKNOWN'); }
+  },
+  /** 0777 the owner asks HQ to pause, cancel or talk first. Nothing is charged or switched off by this. */
+  async requestCancel(scope: SupportScope, input: HonCancelInput, key: string, signal: AbortSignal, owned: Owned): Promise<HonCancelRequest> {
+    const path = `${base(scope)}/hon-cancel`, body = checked(() => validateHonCancelInput(input));
+    return command(path, HON_CANCEL_COMMAND, body, key, (v) => {
+      const r = verifyHonCancelRequest(v);
+      if (r.kind !== body.kind || r.reason !== body.reason || r.pauseMonths !== body.pauseMonths) throw new Error('receipt');
       return r;
     }, signal, owned);
   },
