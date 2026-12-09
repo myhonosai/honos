@@ -1,6 +1,6 @@
 const en = {
   title: 'Your school workspace', intro: 'Open the existing HON OS workflows for one authorized school at a time.',
-  verify: 'Verify school access', restore: 'Verify access and restore', choose: 'Choose and verify school', school: 'Authorized schools',
+  verify: 'Verify school access', restore: 'Verify access and restore', choose: 'Choose and verify school', school: 'Authorized schools', orgCrm: 'Organization CRM', orgCrmHelp: 'Manage every location of {org} in one place',
   IDLE: 'No school information has been loaded.', LOADING: 'Verifying your session and current school access…', CHOICE: 'Choose one authorized school. No school is selected automatically.',
   READY: 'Current school access verified. Each destination checks its own permissions again.', CONCEALED: 'School information is hidden. Verify access to restore it.',
   SESSION: 'Your session ended. Sign in again, then explicitly open your school workspace.', DENIED: 'This read is not authorized. No school information is shown.',
@@ -23,7 +23,7 @@ const en = {
 } as const;
 type Key = keyof typeof en;
 const ko: Record<Key, string> = {
-  title: '내 도장 업무 공간', intro: '권한이 확인된 도장 한 곳의 HON OS 업무를 엽니다.', verify: '도장 접근 권한 확인', restore: '접근 권한 확인 후 다시 표시', choose: '도장 선택 및 권한 확인', school: '접근 가능한 도장',
+  title: '내 도장 업무 공간', intro: '권한이 확인된 도장 한 곳의 HON OS 업무를 엽니다.', verify: '도장 접근 권한 확인', restore: '접근 권한 확인 후 다시 표시', choose: '도장 선택 및 권한 확인', school: '접근 가능한 도장', orgCrm: '조직 CRM', orgCrmHelp: '{org}의 모든 지점을 한곳에서 관리',
   IDLE: '도장 정보를 아직 불러오지 않았습니다.', LOADING: '로그인 세션과 현재 도장 접근 권한을 확인하는 중입니다…', CHOICE: '접근 가능한 도장 한 곳을 선택하세요. 자동으로 선택하지 않습니다.', READY: '현재 도장 접근 권한을 확인했습니다. 각 업무 화면에서 권한을 다시 확인합니다.',
   CONCEALED: '도장 정보를 숨겼습니다. 접근 권한을 확인하면 다시 표시됩니다.', SESSION: '세션이 만료되었습니다. 다시 로그인한 후 도장 업무 공간을 직접 여세요.', DENIED: '이 조회 권한이 없습니다. 도장 정보를 표시하지 않습니다.', UNAVAILABLE: '도장 접근 권한을 확인할 수 없습니다. 접근이 정지되었거나 도장을 특정할 수 없거나 일시적인 오류일 수 있습니다. 이 화면은 접근 권한을 부여하지 않습니다.', IDENTITY: '로그인 사용자가 변경되었습니다. 다시 로그인한 후 업무 공간을 여세요.',
   selected: '현재 권한이 확인된 도장', change: '도장 변경 또는 다시 확인', signIn: '다시 로그인', hq: 'HQ 업무 공간', scope: '도장 범위 상세 정보', operations: '도장 업무', boundary: '링크를 열어도 등록, 활성화, 예약, 출석 처리, 결제 또는 메시지 발송은 실행되지 않습니다.',
@@ -35,7 +35,7 @@ const ko: Record<Key, string> = {
   backToEntry: '도장 선택 또는 다시 확인', navigationPaused: '이 페이지를 나가기 전에 진행 중인 업무를 완료하거나 해결하세요.', navigationHelp: '각 대상 화면에서 접근 권한을 다시 확인합니다. 링크를 열어도 작업이 실행되지 않습니다.',
 };
 const es: Record<Key, string> = {
-  title: 'Espacio de tu escuela', intro: 'Abre los flujos existentes de HON OS para una escuela autorizada a la vez.', verify: 'Verificar acceso a la escuela', restore: 'Verificar acceso y mostrar', choose: 'Elegir y verificar escuela', school: 'Escuelas autorizadas',
+  title: 'Espacio de tu escuela', intro: 'Abre los flujos existentes de HON OS para una escuela autorizada a la vez.', verify: 'Verificar acceso a la escuela', restore: 'Verificar acceso y mostrar', choose: 'Elegir y verificar escuela', school: 'Escuelas autorizadas', orgCrm: 'CRM de la organización', orgCrmHelp: 'Administra todas las sedes de {org} en un solo lugar',
   IDLE: 'No se ha cargado información de la escuela.', LOADING: 'Verificando tu sesión y el acceso actual a la escuela…', CHOICE: 'Elige una escuela autorizada. No se selecciona automáticamente.', READY: 'Acceso actual verificado. Cada destino vuelve a comprobar sus permisos.', CONCEALED: 'La información está oculta. Verifica el acceso para mostrarla.', SESSION: 'Tu sesión terminó. Inicia sesión y abre explícitamente el espacio de tu escuela.', DENIED: 'Esta consulta no está autorizada. No se muestra información de la escuela.', UNAVAILABLE: 'No se pudo verificar el acceso. Puede estar suspendido, ser ambiguo o no estar disponible temporalmente. Esta pantalla no concede acceso.', IDENTITY: 'Cambió la identidad de la sesión. Inicia sesión y vuelve a abrir este espacio.',
   selected: 'Escuela autorizada actual', change: 'Cambiar o volver a verificar escuela', signIn: 'Volver a iniciar sesión', hq: 'Espacio de HQ', scope: 'Detalles del ámbito escolar', operations: 'Flujos de la escuela', boundary: 'Abrir un enlace no registra, activa, reserva, marca asistencia, cobra ni envía mensajes.',
   crm: 'Leads y seguimiento CRM', crmHelp: 'Elige un lead, registra seguimiento interno, programa una clase de prueba y revisa su resultado.', registration: 'Registro de adultos o familias', registrationHelp: 'Abre CRM, verifica el lead y utiliza su paso de registro existente. El registro no es una inscripción pagada.', membership: 'Activación e historial de membresías', membershipHelp: 'Elige un lead CRM y recupera sus membresías. Revisa cada estudiante; la activación requiere dos confirmaciones.',

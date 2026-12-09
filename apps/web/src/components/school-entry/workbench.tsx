@@ -6,6 +6,14 @@ import { SchoolEntryController, schoolWorkflowLinks } from './controller';
 import { entryText } from './copy';
 import styles from './workbench.module.css';
 
+export const ORGANIZATION_CRM_PATH = '/staff/organization';
+/** One Organization CRM choice per organization where this person can open two or more locations; listed first. */
+export function organizationChoices(choices: readonly { schoolId: string; organizationId: string; organizationName: string }[]): { organizationId: string; organizationName: string; schoolId: string }[] {
+  const seen = new Map<string, { organizationId: string; organizationName: string; schoolId: string; n: number }>();
+  for (const c of choices) { const o = seen.get(c.organizationId); if (o) o.n++; else seen.set(c.organizationId, { organizationId: c.organizationId, organizationName: c.organizationName, schoolId: c.schoolId, n: 1 }); }
+  return [...seen.values()].filter(o => o.n >= 2).map(({ n: _n, ...o }) => o);
+}
+
 export function SchoolEntry({ sessionSubject }: { sessionSubject: string }): React.ReactElement {
   const locale = useLocale(), t = (key: Parameters<typeof entryText>[1]) => entryText(locale.preferences.language, key);
   const controller = useRef<SchoolEntryController | null>(null);
@@ -36,6 +44,12 @@ export function SchoolEntry({ sessionSubject }: { sessionSubject: string }): Rea
       document.removeEventListener('visibilitychange', visibility);
     };
   }, [entry]);
+  // Organization CRM: opened through one of the organization's locations (the page and API prove live group ownership).
+  const openOrganization = async (schoolId: string, revision: number) => {
+    await entry.choose(schoolId, revision);
+    const now = entry.snapshot();
+    if (now.selection?.schoolId === schoolId && entry.canNavigate(now.revision, now.selection)) globalThis.location?.assign(ORGANIZATION_CRM_PATH);
+  };
   const current = snapshot.revision === entry.snapshot().revision;
   const privateVisible = current && (snapshot.phase === 'READY' || snapshot.phase === 'CHOICE');
   const links = snapshot.selection ? schoolWorkflowLinks(snapshot.selection) : [];
@@ -51,6 +65,9 @@ export function SchoolEntry({ sessionSubject }: { sessionSubject: string }): Rea
     </div>
     <div key={snapshot.revision} ref={privateArea} hidden={!privateVisible} inert={!privateVisible} data-testid="entry-private">
       {privateVisible && snapshot.phase === 'CHOICE' && <section aria-labelledby="entry-school-choice"><h2 id="entry-school-choice">{t('school')}</h2>
+        {organizationChoices(snapshot.choices).length > 0 && <ul className={styles.choices} data-testid="organization-choices">{organizationChoices(snapshot.choices).map(org => <li key={org.organizationId}>
+          <button type="button" data-testid={`organization-choice-${org.organizationId}`} onClick={() => void openOrganization(org.schoolId, snapshot.revision)}>
+            <strong>{org.organizationName} — {t('orgCrm')}</strong><span>{t('orgCrmHelp').replace('{org}', org.organizationName)}</span></button></li>)}</ul>}
         <ul className={styles.choices}>{snapshot.choices.map(choice => <li key={choice.schoolId}><button type="button" data-testid={`school-choice-${choice.schoolId}`} onClick={() => void entry.choose(choice.schoolId, snapshot.revision)}>{choice.schoolName} — {choice.organizationName}<span>{t('choose')}</span></button></li>)}</ul>
       </section>}
       {privateVisible && snapshot.selection && <>
