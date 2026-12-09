@@ -14,8 +14,11 @@ type T = (key: OnboardingKey, vars?: Record<string, string>) => string;
 /** The question shown and the furthest one reached (a changed earlier answer jumps back to it). */
 export type ChatPlace = Readonly<{ at: number; reached: number }>;
 export const chatStart = (saved: boolean): ChatPlace => saved ? { at: Number.MAX_SAFE_INTEGER, reached: Number.MAX_SAFE_INTEGER } : { at: 0, reached: 0 };
-/** After answering question `i`: the next one, or straight back to the furthest point reached when changing an earlier answer. */
-export const chatAfter = (place: ChatPlace, i: number): ChatPlace => { const at = Math.max(i + 1, place.reached); return { at, reached: at }; };
+/**
+ * After answering question `i`: the next one, or straight back to the furthest point reached when changing an earlier answer.
+ * When the answer adds questions (path changed to Switching), the new ones come next, so nothing new is skipped.
+ */
+export const chatAfter = (place: ChatPlace, i: number, grew = false): ChatPlace => { const at = grew ? i + 1 : Math.max(i + 1, place.reached); return { at, reached: at }; };
 export type ChatQuestion = 'situation' | 'disciplines' | 'goals' | 'path' | 'previous' | 'imports';
 
 /** The welcome questions in the form's order; previous software and imports only when moving from other software. */
@@ -69,8 +72,8 @@ export function WelcomeChat(p: WelcomeChatProps): React.ReactElement {
   const questions = chatQuestions(p.draft);
   const current = Math.min(at, questions.length);
   const set = (patch: Partial<OnboardingAnswers>) => p.onDraft?.({ ...p.draft, ...patch });
-  const advance = () => move(chatAfter(place, current));
-  const answer = (patch: Partial<OnboardingAnswers>) => { set(patch); advance(); };
+  const advance = (grew = false) => move(chatAfter(place, current, grew));
+  const answer = (patch: Partial<OnboardingAnswers>) => { set(patch); advance(chatQuestions({ ...p.draft, ...patch }).length > questions.length); };
   const school = o.schoolName;
 
   const ask = (q: ChatQuestion): React.ReactNode => {
@@ -88,7 +91,7 @@ export function WelcomeChat(p: WelcomeChatProps): React.ReactElement {
         {d.previousSoftware === 'OTHER' && <div className={styles.actions}>
           <label className={base.field}>{p.t('previousOther')}
             <input maxLength={60} value={d.previousSoftwareOther ?? ''} aria-invalid={textProblem(d.previousSoftwareOther)} disabled={dis} onChange={(e) => set({ previousSoftwareOther: e.target.value })} /></label>
-          <button type="button" className={base.primary} disabled={dis || bad} onClick={advance}>{c('done')}</button></div>}
+          <button type="button" className={base.primary} disabled={dis || bad} onClick={() => advance()}>{c('done')}</button></div>}
       </>;
     }
     const multi = q === 'disciplines' ? { all: ONBOARDING_DISCIPLINES, chosen: d.disciplines as string[], key: 'dis_', field: 'disciplines' as const }
@@ -104,7 +107,7 @@ export function WelcomeChat(p: WelcomeChatProps): React.ReactElement {
         <input maxLength={60} value={d.customDiscipline ?? ''} aria-invalid={customBad} disabled={dis} onChange={(e) => set({ customDiscipline: e.target.value })} /></label>}
       {customBad && <p className={base.warnText} role="alert">{p.t('textProblem')}</p>}
       {q === 'imports' && <p className={base.meta}>{p.t('importNote')}</p>}
-      <div className={styles.actions}><button type="button" className={base.primary} disabled={dis || customBad} onClick={advance} data-chat-done={q}>{c('done')}</button></div>
+      <div className={styles.actions}><button type="button" className={base.primary} disabled={dis || customBad} onClick={() => advance()} data-chat-done={q}>{c('done')}</button></div>
     </>;
   };
 

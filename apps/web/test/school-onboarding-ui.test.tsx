@@ -240,6 +240,9 @@ it('0770 chat: the page keeps the place (Chat -> Form -> Chat), and a changed ea
   expect(chatStart(true).at).toBe(Number.MAX_SAFE_INTEGER);
   expect(chatAfter({ at: 2, reached: 2 }, 2)).toEqual({ at: 3, reached: 3 });
   expect(chatAfter({ at: 0, reached: 4 }, 0)).toEqual({ at: 4, reached: 4 }); // changed question 1: back to the review
+  // Changing the path to Switching while editing adds Previous software and Imports: ask them next, don't jump past them.
+  expect(chatAfter({ at: 3, reached: 4 }, 3, true)).toEqual({ at: 4, reached: 4 });
+  expect(chatAfter({ at: 3, reached: 99 }, 3, true)).toEqual({ at: 4, reached: 4 });
   const draft = { ...EMPTY_ANSWERS, situation: 'NEW_SCHOOL' as const, disciplines: ['KARATE' as const] };
   const html = renderToStaticMarkup(<SchoolOnboardingView {...base({ view: 'CHAT', read: { state: 'READY', onboarding: preAccess() }, draft, chatPlace: { at: 2, reached: 2 } })} />);
   expect(html).toContain('data-chat="ask-goals"');
