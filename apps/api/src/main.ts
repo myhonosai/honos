@@ -20,6 +20,8 @@ import { paymentWebhookTransport } from './payments/payment-webhook-transport.js
 import { schoolPayWebhookTransport } from './school-payments/school-pay-webhook.js';
 import { shopifyWebhookTransport } from './commerce/shopify/shopify-webhook.js';
 import { communicationWebhookTransport } from './communication/delivery/communication-webhook.controller.js';
+import { assistantTransport } from './assistants/assistant-transport.js';
+import { RuntimeDatabaseService } from './foundation/runtime-database.service.js';
 import { validateDeploymentConfiguration } from './foundation/production-config.js';
 import { emitTelemetry, HonTelemetryLogger } from './observability/telemetry.js';
 import { diagnosticIdMiddleware, HonExceptionFilter, installProcessTelemetry, transportErrorHandler } from './observability/http-telemetry.js';
@@ -54,6 +56,8 @@ async function bootstrap(): Promise<void> {
   app.use(schoolPayWebhookTransport());
   app.use(shopifyWebhookTransport());
   app.use(communicationWebhookTransport());
+  // 0768 outside AI assistants: HON's connector and its OAuth endpoints (404 until HON_ASSISTANT_CONNECT_APPROVED=true).
+  app.use(assistantTransport(app.get(RuntimeDatabaseService)));
   app.use(generalJsonTransport());
   app.use(transportErrorHandler());
   app.setGlobalPrefix('v1');

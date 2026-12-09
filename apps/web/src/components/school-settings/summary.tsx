@@ -13,6 +13,7 @@ import { hqContactApi } from '../hq-contact/http';
 import { CommsError } from '../hq-communications/http';
 import { settingsText, type SettingsKey } from './copy';
 import { demoCopy } from '../school-demo-data/copy';
+import { assistantCopy } from '../school-assistants/copy';
 import styles from './summary.module.css';
 
 /**
@@ -88,6 +89,7 @@ export function SettingsSummaryView({ language, preferences, sources }: { langua
       <Card id="automation" title={t('automation')} href="/staff/automations" lines={[{ text: t('automationLine') }]} t={t} action="open" />
       <Card id="help" title={t('help')} href="/staff/help" lines={[{ text: t('helpLine') }]} t={t} action="open" />
       <Card id="demo-data" title={demoCopy(language).summaryTitle} href="/staff/settings/demo-data" lines={[{ text: demoCopy(language).summaryLine }]} t={t} action="open" />
+      <Card id="ai-assistants" title={assistantCopy(language).summaryTitle} href="/staff/settings/ai-assistants" lines={[{ text: assistantCopy(language).summaryLine }]} t={t} action="open" />
       <Card id="tour" title={t('tour')} href="/staff/settings?tour=1" lines={[{ text: t('tourLine') }]} t={t} action="start" />
     </section>
     <p className={styles.setup}><strong>{t('setupTitle')}</strong> {t('setupLine')} <a href="/staff/welcome">{t('setupOpen')}</a></p>

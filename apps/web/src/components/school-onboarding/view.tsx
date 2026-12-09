@@ -173,6 +173,7 @@ export function SchoolOnboardingView(p: SchoolOnboardingViewProps): React.ReactE
       <ol className={styles.steps}>{o.steps.map((s) => <Step key={s.key} step={s} t={t} isNext={next?.key === s.key} goals={goalNames(s.key)} locked={p.locked || formOpen} onSkip={p.onSkip} />)}</ol>
       <p className={styles.meta}>{t('checkedAt', { time: schoolTime(o.checkedAt, o.timezone, p.locale) })}</p>
       <p className={styles.meta}><a href="/staff/founder-setup">{t('founderGuide')}</a></p>
+      <p className={styles.meta}><a href="/staff/settings/ai-assistants" data-onboarding-assistants>{t('connectAssistant')}</a></p>
     </div>
   </section>;
 }

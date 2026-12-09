@@ -237,6 +237,8 @@ import { MonthlyGoalPlanController } from './planning/monthly-goal-plan.controll
 import { MonthlyGoalPlanService } from './planning/monthly-goal-plan.service.js';
 import { SchoolMonthlyGoalsController, SchoolMonthlyGoalsReadHumanUiGuard, SchoolMonthlyGoalsSaveHumanUiGuard } from './planning/school-monthly-goals.controller.js';
 import { SchoolMonthlyGoalsService } from './planning/school-monthly-goals.service.js';
+import { AssistantOwnerController, AssistantConnectionsReadHumanUiGuard, AssistantSecretLinkHumanUiGuard, AssistantManageHumanUiGuard, AssistantConsentReadHumanUiGuard, AssistantConsentApproveHumanUiGuard } from './assistants/assistant-owner.controller.js';
+import { AssistantOwnerService } from './assistants/assistant-owner.service.js';
 import { MembershipActivationHumanUiGuard, SimpleInvoiceCreateHumanUiGuard, TuitionPaymentRecordHumanUiGuard, TuitionPaymentVoidHumanUiGuard, TuitionReadHumanUiGuard } from './billing/membership-activation-human-ui.guard.js';
 import { TuitionPaymentController } from './billing/tuition-payment.controller.js';
 import { SimpleInvoiceController } from './billing/simple-invoice.controller.js';
@@ -853,6 +855,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     PersonMembershipStartController,
     MonthlyGoalPlanController,
     SchoolMonthlyGoalsController,
+    AssistantOwnerController,
     CrmAdultMembershipDraftController,
     CrmAdultMembershipDraftFromPlanController,
     MembershipPlanController,
@@ -1232,6 +1235,12 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolMonthlyGoalsService,
     SchoolMonthlyGoalsReadHumanUiGuard,
     SchoolMonthlyGoalsSaveHumanUiGuard,
+    AssistantOwnerService,
+    AssistantConnectionsReadHumanUiGuard,
+    AssistantSecretLinkHumanUiGuard,
+    AssistantManageHumanUiGuard,
+    AssistantConsentReadHumanUiGuard,
+    AssistantConsentApproveHumanUiGuard,
     SchoolEventService,
     SchoolEventReadHumanUiGuard,
     SchoolEventSaveHumanUiGuard,

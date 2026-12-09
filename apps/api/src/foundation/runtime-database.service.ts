@@ -856,6 +856,32 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
   }
 
   /**
+   * 0768 outside AI assistants: the fixed machine calls (connector session and tool call, OAuth client registration, code
+   * exchange, refresh), one short transaction each, no tenant settings. The credential hash is the only scope; the database proves
+   * the connection, the connecting owner at the location and the limits, and logs each call.
+   */
+  async runAssistantCall(statement: string, values: unknown[]): Promise<unknown> {
+    if (![
+      'SELECT hon.read_assistant_session($1,$2) AS data',
+      'SELECT hon.assistant_tool_call($1,$2,$3,$4::jsonb) AS data',
+      'SELECT hon.register_assistant_oauth_client($1::jsonb,$2::text[]) AS data',
+      'SELECT hon.exchange_assistant_oauth_code($1::jsonb) AS data',
+      'SELECT hon.refresh_assistant_oauth_token($1::jsonb) AS data',
+    ].includes(statement)) throw new Error('Unknown assistant call.');
+    await this.assertRuntimePosture();
+    const client = await this.getPool().connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SET LOCAL statement_timeout='10s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
+      const result = await client.query<{ data: unknown }>(statement, values);
+      await client.query('COMMIT');
+      if (result.rows.length !== 1) throw new Error('Unverified assistant call.');
+      return result.rows[0]!.data;
+    } catch (error) { await client.query('ROLLBACK').catch(() => undefined); throw error; }
+    finally { client.release(); }
+  }
+
+  /**
    * 0654 school video copy job: the three fixed calls (claim, finish, fail), one short transaction each, no tenant settings.
    * The lease returned by the claim is the only scope; the database records the work as its code-owned 0654 service.
    */

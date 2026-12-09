@@ -76,6 +76,14 @@ const OPEN_BY_DESIGN={
  'hon.teaching_action_is_current(uuid,jsonb)':'boolean predicate over ids; returns no data and grants nothing',
  'hon.principal_has_school_permission(uuid,uuid,uuid,text)':'boolean permission predicate; grants nothing by itself',
  'hon.human_action_reviewer()':'returns the fixed reviewer identity; no school data',
+ // 0768 outside AI assistants: called with a credential or client hash, never a subject; an unknown one answers a refusal
+ // object (ok:false), which this proof cannot tell from data. Data access is gated in hon.assistant_live_locations: a
+ // suspended or out-of-window organization has no readable location (test-outside-ai-assistants-integrity.mjs proves it).
+ 'hon.assistant_tool_call(text,text,text,jsonb)':'0768 assistant tool call by credential hash; unknown credential answers UNAUTHORIZED; a suspended organization has no readable location (NO_LOCATION)',
+ 'hon.read_assistant_session(text,text)':'0768 assistant session by credential hash; unknown credential answers UNAUTHORIZED; lists only live locations, none for a suspended organization',
+ 'hon.exchange_assistant_oauth_code(jsonb)':'0768 OAuth code exchange by code hash; unknown code answers invalid_grant; the tokens it issues read nothing for a suspended organization',
+ 'hon.refresh_assistant_oauth_token(jsonb)':'0768 OAuth refresh by token hash; unknown token answers invalid_grant; the tokens it issues read nothing for a suspended organization',
+ 'hon.register_assistant_oauth_client(jsonb,text[])':'0768 public OAuth client registration (RFC 7591): stores an assistant name and return addresses only; no school data, no organization',
  'hon.demo_data_removal_allows(text,jsonb)':'0459 boolean guard predicate: true only for a registered demo row in a set the calling transaction is removing; returns no data and grants nothing',
 };
 // Reviewed gaps: none open. The six staff scope resolvers recorded here before (achievements, staff reporting,

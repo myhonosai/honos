@@ -247,6 +247,7 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
   return <section data-testid="organization-crm">
     {header}
     <p className={styles.intro}>{t('intro', { org: crm.organizationName })}</p>
+    <p className={styles.meta}><a href="/staff/settings/ai-assistants" data-testid="organization-assistants-link">{t('assistantsLink')}</a></p>
     {p.message ? <div className={styles.notice} role={p.message.error ? 'alert' : 'status'} data-testid="organization-crm-message"><p>{p.message.text}</p>
       {p.message.lines?.length ? <ul>{p.message.lines.map((l) => <li key={l}>{l}</li>)}</ul> : null}</div> : null}
     <div className={styles.settingsSection} data-testid="organization-locations">

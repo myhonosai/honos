@@ -35,7 +35,7 @@ const en = {
   e_DENIED: 'You are not allowed to change this school\'s setup. Nothing changed.', e_CHANGED: 'Someone else changed these answers. Nothing changed; the latest answers are shown.',
   e_INVALID: 'These answers were not accepted. Check them and try again. Nothing changed.', e_RATE: 'Too many requests. Nothing changed. Wait a minute and try again.',
   e_UNKNOWN: 'We could not confirm whether this was saved. Try again sends exactly the same answers, and they cannot be saved twice.', e_SESSION: 'Your session ended. Sign in again.', tryAgain: 'Try again',
-  founderGuide: 'Read the Founder Setup guide →',
+  founderGuide: 'Read the Founder Setup guide →', connectAssistant: 'Last step, if you like: connect your own AI assistant (Claude, ChatGPT or Grok) to your school data →',
 };
 export type OnboardingKey = keyof typeof en;
 
@@ -75,7 +75,7 @@ const ko: Record<OnboardingKey, string> = {
   e_DENIED: '이 도장의 설정을 바꿀 권한이 없습니다. 변경된 것은 없습니다.', e_CHANGED: '다른 사람이 답변을 바꿨습니다. 변경된 것은 없으며, 최신 답변을 표시합니다.',
   e_INVALID: '답변이 받아들여지지 않았습니다. 확인 후 다시 시도하세요. 변경된 것은 없습니다.', e_RATE: '요청이 너무 많습니다. 변경된 것은 없습니다. 잠시 후 다시 시도하세요.',
   e_UNKNOWN: '저장되었는지 확인하지 못했습니다. 다시 시도하면 똑같은 답변을 보내며, 두 번 저장되지 않습니다.', e_SESSION: '세션이 끝났습니다. 다시 로그인하세요.', tryAgain: '다시 시도',
-  founderGuide: '창업 설정 가이드 읽기 →',
+  founderGuide: '창업 설정 가이드 읽기 →', connectAssistant: '원하면 마지막 단계로, 내 AI 어시스턴트(Claude, ChatGPT 또는 Grok)를 도장 데이터에 연결하세요 →',
 };
 
 const es: Record<OnboardingKey, string> = {
@@ -114,7 +114,7 @@ const es: Record<OnboardingKey, string> = {
   e_DENIED: 'No tiene permiso para cambiar la configuración de esta escuela. No cambió nada.', e_CHANGED: 'Otra persona cambió estas respuestas. No cambió nada; se muestran las más recientes.',
   e_INVALID: 'No se aceptaron estas respuestas. Revíselas y vuelva a intentarlo. No cambió nada.', e_RATE: 'Demasiadas solicitudes. No cambió nada. Espere un minuto y vuelva a intentarlo.',
   e_UNKNOWN: 'No pudimos confirmar si se guardó. Reintentar envía exactamente las mismas respuestas y no se pueden guardar dos veces.', e_SESSION: 'Su sesión terminó. Inicie sesión de nuevo.', tryAgain: 'Reintentar',
-  founderGuide: 'Leer la guía de configuración inicial →',
+  founderGuide: 'Leer la guía de configuración inicial →', connectAssistant: 'Último paso, si quiere: conecte su propio asistente de IA (Claude, ChatGPT o Grok) a los datos de su escuela →',
 };
 
 export const ONBOARDING_LANGUAGES = { en, ko, es } as const;

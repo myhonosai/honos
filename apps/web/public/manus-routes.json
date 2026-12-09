@@ -545,6 +545,14 @@
       "title": "HON | Demo data"
     },
     {
+      "path": "/staff/settings/ai-assistants",
+      "title": "HON | AI assistants"
+    },
+    {
+      "path": "/staff/settings/ai-assistants/connect",
+      "title": "HON | Connect an AI assistant"
+    },
+    {
       "path": "/staff/settings/membership-agreement",
       "title": "HON | Membership agreement"
     },
