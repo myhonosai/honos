@@ -546,3 +546,34 @@ test('0772 people and leads across every location: closed input, verified answer
   assert.throws(()=>g.canActivate(hctx({headers:{origin:'https://hon.example','content-type':'application/json','x-hon-human-command':c.ORGANIZATION_CRM_STUDENT_SEARCH_COMMAND}})),'another command name is refused');
  }finally{process.env=saved;}
 });
+
+test('0773 calendar across every location: closed two-week window, verified answer, own command',async()=>{
+ const ctl=require('../dist/organization-crm/organization-crm.controller.js');
+ assert.deepEqual(c.validateOrganizationCalendar({from:'2026-12-07',to:'2026-12-13'}),{from:'2026-12-07',to:'2026-12-13'});
+ assert.deepEqual(c.validateOrganizationCalendar({from:'2026-12-07',to:'2026-12-20'}),{from:'2026-12-07',to:'2026-12-20'});
+ for(const bad of [{},{from:'2026-12-07'},{from:'2026-12-08',to:'2026-12-07'},{from:'2026-12-07',to:'2026-12-21'},{from:'2026-02-30',to:'2026-03-01'},{from:'2026-12-07',to:'2026-12-08',schoolId:school}])
+  assert.throws(()=>c.validateOrganizationCalendar(bad));
+ const input={from:'2026-12-07',to:'2026-12-13'};
+ const s={sessionId:randomUUID(),kind:'CLASS',status:'SCHEDULED',name:'Little Tigers',programName:'Kids',room:null,startsAt:'2026-12-08T01:00:00.000Z',endsAt:'2026-12-08T01:45:00.000Z',instructor:'Sam Lee',booked:8,attended:0};
+ const loc={schoolId:school,schoolName:'Downtown',timezone:'America/Los_Angeles',localToday:'2026-12-08',truncated:false,sessions:[s]};
+ const answer={...input,locations:[loc]};
+ assert.equal(c.verifyOrganizationCalendar(answer,input).locations[0].sessions[0].instructor,'Sam Lee');
+ for(const bad of [{...answer,from:'2026-12-06'},{...answer,extra:1},{...answer,locations:[loc,loc]},{...answer,locations:[{...loc,sessions:[{...s,kind:'PARTY'}]}]},
+   {...answer,locations:[{...loc,sessions:[{...s,booked:-1}]}]},{...answer,locations:[{...loc,sessions:[{...s,notes:'x'}]}]}]) assert.throws(()=>c.verifyOrganizationCalendar(bad,input));
+ const scope={organizationId:org,schoolId:school,principalId:randomUUID()};
+ const ctx=await organizationCrmContext({resolveAuthorizedScope:async()=>scope},'subj',org,school,'');
+ const sql=[];const client={query:async(text,args)=>{sql.push([text,args]);return /read_organization_crm_calendar/.test(text)?{rows:[{data:answer}]}:{rows:[]};}};
+ const service=new OrganizationCrmService({withTenantTransaction:async(x,work)=>work(client),withTenantReadOnlyTransaction:async(x,work)=>work(client)});
+ assert.equal((await service.calendar(ctx,input)).locations[0].schoolName,'Downtown');
+ assert.deepEqual(JSON.parse(sql.find(([q])=>/read_organization_crm_calendar/.test(q))[1][1]),input);
+ const code=(message,st)=>{try{translateOrganizationCrmError(Object.assign(new Error(message),{code:st}));}catch(e){return [e.status,e.response.code];}};
+ assert.deepEqual(code('ORGANIZATION_CRM_CALENDAR_INVALID','22023'),[400,'INVALID_ORGANIZATION_CRM_INPUT']);
+ assert.deepEqual(code('ORGANIZATION_CRM_CALENDAR_TOO_MANY_LOCATIONS','22023'),[422,'ORGANIZATION_CRM_CALENDAR_TOO_MANY_LOCATIONS']);
+ assert.equal(c.ORGANIZATION_CRM_CALENDAR_COMMAND,'organization-crm.calendar.read');
+ const saved={...process.env};process.env.HON_WEB_ORIGIN='https://hon.example';
+ try{
+  const g=new ctl.OrganizationCrmCalendarHumanUiGuard();
+  const hctx=h=>({switchToHttp:()=>({getRequest:()=>({method:'POST',...h})})});
+  assert.throws(()=>g.canActivate(hctx({headers:{origin:'https://hon.example','content-type':'application/json','x-hon-human-command':c.ORGANIZATION_CRM_PEOPLE_SEARCH_COMMAND}})),'another command name is refused');
+ }finally{process.env=saved;}
+});

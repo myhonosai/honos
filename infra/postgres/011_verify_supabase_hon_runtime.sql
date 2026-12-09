@@ -9338,3 +9338,15 @@ DO $$ BEGIN
     RAISE EXCEPTION 'Organization CRM people search function body/posture drift'; END IF;
 END $$;
 -- End Organization CRM people and leads search exact verification.
+-- Organization CRM calendar exact verification (0773): one runtime entry point pinned by body.
+DO $$ BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid='hon.read_organization_crm_calendar(text,jsonb)'::regprocedure
+      AND md5(p.prosrc)='fdeced1087417f44dabde6c61ff95924' AND p.provolatile='s' AND p.prosecdef
+      AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
+    OR NOT has_function_privilege('hon_runtime','hon.read_organization_crm_calendar(text,jsonb)'::regprocedure,'EXECUTE')
+    OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid='hon.read_organization_crm_calendar(text,jsonb)'::regprocedure
+      AND a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    OR (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname='read_organization_crm_calendar')<>1 THEN
+    RAISE EXCEPTION 'Organization CRM calendar function body/posture drift'; END IF;
+END $$;
+-- End Organization CRM calendar exact verification.

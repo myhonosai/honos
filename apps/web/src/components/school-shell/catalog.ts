@@ -116,6 +116,7 @@ export const ORGANIZATION_SHELL_SECTIONS: readonly Readonly<{ key: OrganizationS
 ];
 export const ORGANIZATION_SHELL_NAV: readonly SchoolShellItem[] = [
   { key: 'home', titleKey: 'navOrgDashboard', section: 'orgOverview', routes: [r(ORGANIZATION_SHELL_PATH, 'routeOrgDashboard')] },
+  { key: 'classes', titleKey: 'navOrgCalendar', section: 'orgOverview', routes: [r('/staff/organization/calendar', 'routeOrgCalendar')] },
   { key: 'locations', titleKey: 'navOrgLocations', section: 'orgOverview', routes: [r('/staff/organization/locations', 'routeOrgLocations')] },
   { key: 'analytics', titleKey: 'navAnalytics', section: 'orgOverview', routes: [r('/staff/organization/reports', 'routeOrgReports')] },
   { key: 'students', titleKey: 'navOrgPeople', section: 'orgPeople', routes: [r('/staff/organization/people', 'routeOrgPeople')] },

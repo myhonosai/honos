@@ -2,7 +2,7 @@
 const en = {
   sectionOrgOverview: 'Overview', sectionOrgPeople: 'People', sectionOrgSetup: 'Setup for every location', sectionOrgGrowth: 'Growth',
   navOrgDashboard: 'Dashboard', navOrgLocations: 'Locations', navOrgPeople: 'Students', navOrgPrograms: 'Programs & memberships', navOrgPolicies: 'Policies & SOPs',
-  routeOrgDashboard: 'All locations', routeOrgLocations: 'Locations', routeOrgReports: 'Reports by location', routeOrgPeople: 'Find and move students', navOrgLeads: 'Leads', routeOrgLeads: 'Open leads', routeOrgStaff: 'Staff & regions',
+  routeOrgDashboard: 'All locations', navOrgCalendar: 'Calendar', routeOrgCalendar: 'Every location\'s classes', routeOrgLocations: 'Locations', routeOrgReports: 'Reports by location', routeOrgPeople: 'Find and move students', navOrgLeads: 'Leads', routeOrgLeads: 'Open leads', routeOrgStaff: 'Staff & regions',
   routeOrgPrograms: 'Programs, memberships & belts', routeOrgPolicies: 'Agreement & SOPs', routeOrgMarketing: 'Brand, messages & posts', routeOrgAiTeam: 'AI team for every location',
   orgCrm: 'Organization CRM', openLocation: 'Open one location', menuLeadOrg: 'Every location of your organization',
   searchPlaceholder: 'Search contacts, leads, pages…', searchOpen: 'Search everything', searchInput: 'Search contacts, leads, classes and pages', searchClose: 'Close search',
@@ -45,7 +45,7 @@ export type ShellKey = keyof typeof en;
 const ko: Record<ShellKey, string> = {
   sectionOrgOverview: '개요', sectionOrgPeople: '사람', sectionOrgSetup: '모든 지점 설정', sectionOrgGrowth: '성장',
   navOrgDashboard: '대시보드', navOrgLocations: '지점', navOrgPeople: '학생', navOrgPrograms: '프로그램 및 회원권', navOrgPolicies: '정책 및 SOP',
-  routeOrgDashboard: '모든 지점', routeOrgLocations: '지점', routeOrgReports: '지점별 보고서', routeOrgPeople: '학생 찾기 및 이동', navOrgLeads: '리드', routeOrgLeads: '진행 중인 리드', routeOrgStaff: '직원 및 지역',
+  routeOrgDashboard: '모든 지점', navOrgCalendar: '캘린더', routeOrgCalendar: '모든 지점의 수업', routeOrgLocations: '지점', routeOrgReports: '지점별 보고서', routeOrgPeople: '학생 찾기 및 이동', navOrgLeads: '리드', routeOrgLeads: '진행 중인 리드', routeOrgStaff: '직원 및 지역',
   routeOrgPrograms: '프로그램, 회원권 및 띠', routeOrgPolicies: '약관 및 SOP', routeOrgMarketing: '브랜드, 메시지 및 게시물', routeOrgAiTeam: '모든 지점의 AI 팀',
   orgCrm: '조직 CRM', openLocation: '한 지점 열기', menuLeadOrg: '조직의 모든 지점',
   searchPlaceholder: '연락처, 문의, 페이지 검색…', searchOpen: '전체 검색', searchInput: '연락처, 문의, 수업, 페이지 검색', searchClose: '검색 닫기',
@@ -87,7 +87,7 @@ const ko: Record<ShellKey, string> = {
 const es: Record<ShellKey, string> = {
   sectionOrgOverview: 'Resumen', sectionOrgPeople: 'Personas', sectionOrgSetup: 'Configuración de todas las sedes', sectionOrgGrowth: 'Crecimiento',
   navOrgDashboard: 'Panel', navOrgLocations: 'Sedes', navOrgPeople: 'Alumnos', navOrgPrograms: 'Programas y membresías', navOrgPolicies: 'Políticas y SOP',
-  routeOrgDashboard: 'Todas las sedes', routeOrgLocations: 'Sedes', routeOrgReports: 'Informes por sede', routeOrgPeople: 'Buscar y mover alumnos', navOrgLeads: 'Prospectos', routeOrgLeads: 'Prospectos abiertos', routeOrgStaff: 'Personal y regiones',
+  routeOrgDashboard: 'Todas las sedes', navOrgCalendar: 'Calendario', routeOrgCalendar: 'Clases de todas las sedes', routeOrgLocations: 'Sedes', routeOrgReports: 'Informes por sede', routeOrgPeople: 'Buscar y mover alumnos', navOrgLeads: 'Prospectos', routeOrgLeads: 'Prospectos abiertos', routeOrgStaff: 'Personal y regiones',
   routeOrgPrograms: 'Programas, membresías y cinturones', routeOrgPolicies: 'Contrato y SOP', routeOrgMarketing: 'Marca, mensajes y publicaciones', routeOrgAiTeam: 'Equipo de IA para todas las sedes',
   orgCrm: 'CRM de la organización', openLocation: 'Abrir una sede', menuLeadOrg: 'Todas las sedes de su organización',
   searchPlaceholder: 'Buscar contactos, prospectos, páginas…', searchOpen: 'Buscar en todo', searchInput: 'Buscar contactos, prospectos, clases y páginas', searchClose: 'Cerrar búsqueda',
