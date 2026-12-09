@@ -73,11 +73,11 @@ export interface CommunicationWorkerStore {
   recordSchoolBriefingResult?(issueId: string, leaseToken: string, outcome: 'ACCEPTED' | 'RETRYABLE' | 'FAILED' | 'UNKNOWN', providerMessageId: string | null):
     Promise<{ status: string; accepted: boolean }>;
   /** 0769 task emails: lease queued "New task" emails and record each send. */
-  /** 0776: remove assistant activity older than 90 days and call windows older than 2 days, up to `limit` of each. */
-  purgeAssistantActivity?(limit: number): Promise<{ activity: number; windows: number }>;
   claimContactTaskEmails?(limit: number, leaseSeconds: number): Promise<ClaimedContactTaskEmail[]>;
   recordContactTaskEmailResult?(emailId: string, leaseToken: string, outcome: 'ACCEPTED' | 'RETRYABLE' | 'FAILED' | 'UNKNOWN', providerMessageId: string | null):
     Promise<{ status: string; accepted: boolean }>;
+  /** 0776: remove assistant activity older than 90 days and call windows older than 2 days, up to `limit` of each. */
+  purgeAssistantActivity?(limit: number): Promise<{ activity: number; windows: number }>;
   recordMissedCallTextBackResult?(missedCallId: string, leaseToken: string, outcome: 'ACCEPTED' | 'RETRYABLE' | 'FAILED' | 'UNKNOWN',
     providerMessageId: string | null): Promise<{ textBackStatus: string; accepted: boolean }>;
   recordZernioLead?(lead: ZernioLeadRecord): Promise<{ outcome: ZernioLeadOutcome; leadId: string | null }>;

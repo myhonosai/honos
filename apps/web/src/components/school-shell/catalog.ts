@@ -116,17 +116,19 @@ export const ORGANIZATION_SHELL_SECTIONS: readonly Readonly<{ key: OrganizationS
 ];
 export const ORGANIZATION_SHELL_NAV: readonly SchoolShellItem[] = [
   { key: 'home', titleKey: 'navOrgDashboard', section: 'orgOverview', routes: [r(ORGANIZATION_SHELL_PATH, 'routeOrgDashboard')] },
+  { key: 'classes', titleKey: 'navOrgCalendar', section: 'orgOverview', routes: [r('/staff/organization/calendar', 'routeOrgCalendar')] },
   { key: 'locations', titleKey: 'navOrgLocations', section: 'orgOverview', routes: [r('/staff/organization/locations', 'routeOrgLocations')] },
   { key: 'analytics', titleKey: 'navAnalytics', section: 'orgOverview', routes: [r('/staff/organization/reports', 'routeOrgReports')] },
-  { key: 'students', titleKey: 'navOrgPeople', section: 'orgPeople', routes: [r('/staff/organization/people', 'routeOrgTransfers')] },
+  { key: 'students', titleKey: 'navOrgPeople', section: 'orgPeople', routes: [r('/staff/organization/people', 'routeOrgPeople')] },
+  { key: 'crm', titleKey: 'navOrgLeads', section: 'orgPeople', routes: [r('/staff/organization/leads', 'routeOrgLeads')] },
   { key: 'staff', titleKey: 'navStaff', section: 'orgPeople', routes: [r('/staff/organization/staff', 'routeOrgStaff')] },
   { key: 'programs', titleKey: 'navOrgPrograms', section: 'orgSetup', routes: [r('/staff/organization/programs', 'routeOrgPrograms')] },
   { key: 'policies', titleKey: 'navOrgPolicies', section: 'orgSetup', routes: [r('/staff/organization/policies', 'routeOrgPolicies')] },
   { key: 'marketing', titleKey: 'navMarketing', section: 'orgGrowth', routes: [r('/staff/organization/marketing', 'routeOrgMarketing')] },
   { key: 'aiTeam', titleKey: 'navAiTeam', section: 'orgGrowth', routes: [r('/staff/organization/ai-team', 'routeOrgAiTeam')] },
 ];
-export const ORGANIZATION_SHELL_MOBILE: readonly SchoolShellIcon[] = ['home', 'locations', 'students', 'programs'];
-export const ORGANIZATION_SHELL_EVERYDAY: readonly SchoolShellIcon[] = ['home', 'locations', 'analytics', 'students', 'staff', 'programs'];
+export const ORGANIZATION_SHELL_MOBILE: readonly SchoolShellIcon[] = ['home', 'locations', 'students', 'crm'];
+export const ORGANIZATION_SHELL_EVERYDAY: readonly SchoolShellIcon[] = ['home', 'locations', 'analytics', 'students', 'crm', 'programs'];
 
 export const isOrganizationShellPath = (path: string): boolean => path === ORGANIZATION_SHELL_PATH || path.startsWith(`${ORGANIZATION_SHELL_PATH}/`);
 

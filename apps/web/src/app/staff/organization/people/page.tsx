@@ -3,7 +3,7 @@ import { OrganizationCrmPage } from '../../../../components/organization-crm/org
 import { requireVerifiedWebSession } from '../../../../server/require-web-session';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: 'HON | Organization CRM | Move students', referrer: 'no-referrer', robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: 'HON | Organization CRM | Students', referrer: 'no-referrer', robots: { index: false, follow: false } };
 
-/** Organization CRM > Move students: the API re-proves the live group owner on every call; this page only asks. */
+/** Organization CRM > Students: the API re-proves the live group owner on every call; this page only asks. */
 export default async function OrganizationCrmAreaRoute() { await requireVerifiedWebSession(); return <OrganizationCrmPage area="people" />; }

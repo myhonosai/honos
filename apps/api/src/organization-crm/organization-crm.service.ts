@@ -1,5 +1,5 @@
 import {
-  BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException, ServiceUnavailableException,
+  BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException, ServiceUnavailableException, UnprocessableEntityException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
@@ -7,6 +7,8 @@ import {
   verifyOrganizationCrm, verifyOrganizationCrmCommandResult, verifyOrganizationSopProgress, verifySchoolSopAcknowledgement, verifySchoolSopCommandResult, verifySchoolSopList, verifySchoolSopRead,
   type OrganizationSopProgress, type SchoolSopAcknowledgement, type SchoolSopCommand, type SchoolSopCommandResult, type SchoolSopList, type SchoolSopRead, verifyOrganizationCrmStaff, verifyOrganizationCrmStaffResult, verifyOrganizationLocationResult, verifySchoolOrganizationAgreement, verifySchoolOrganizationMembershipPlans, verifySchoolOrganizationPrograms, verifySchoolOrganizationRankCharts, verifySchoolOrganizationMarketing, type SchoolOrganizationMarketing, verifySchoolOrganizationAi, type SchoolOrganizationAi,
   verifyOrganizationStudentTransferResult, verifyOrganizationStudentTransfers, verifyOrganizationStudentSearch, verifySchoolStudentTransfers,
+  verifyOrganizationPeopleSearch, type OrganizationPeopleSearch, type OrganizationPeopleSearchInput,
+  verifyOrganizationCalendar, type OrganizationCalendar, type OrganizationCalendarInput,
   type OrganizationStudentTransferInput, type OrganizationStudentTransferResult, type OrganizationStudentTransfers, type OrganizationStudentSearchInput,
   type OrganizationStudentSearch, type SchoolStudentTransfers,
   type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmStaff, type OrganizationCrmStaffCommand, type OrganizationCrmStaffResult, type OrganizationCrmCommandResult, type OrganizationLocationResult, type SchoolOrganizationAgreementRead, type SchoolOrganizationMembershipPlans,
@@ -52,6 +54,9 @@ const CODES: Record<string, (code: string) => HttpException> = {
   ORGANIZATION_CRM_AI_UNAVAILABLE: code => new ConflictException({ code }),
   CONVERSATION_AI_FORBIDDEN: () => new ForbiddenException({ code: 'ORGANIZATION_CRM_FORBIDDEN' }),
   ORGANIZATION_CRM_TRANSFER_INVALID: () => new BadRequestException({ code: 'INVALID_ORGANIZATION_CRM_INPUT' }),
+  ORGANIZATION_CRM_PEOPLE_INVALID: () => new BadRequestException({ code: 'INVALID_ORGANIZATION_CRM_INPUT' }),
+  ORGANIZATION_CRM_CALENDAR_INVALID: () => new BadRequestException({ code: 'INVALID_ORGANIZATION_CRM_INPUT' }),
+  ORGANIZATION_CRM_CALENDAR_TOO_MANY_LOCATIONS: () => new UnprocessableEntityException({ code: 'ORGANIZATION_CRM_CALENDAR_TOO_MANY_LOCATIONS' }),
   ORGANIZATION_CRM_TRANSFER_NOT_FOUND: code => new NotFoundException({ code }),
   ORGANIZATION_CRM_TRANSFER_EXISTS: code => new ConflictException({ code }),
   ORGANIZATION_CRM_TRANSFER_UNAVAILABLE: code => new ConflictException({ code }),
@@ -225,6 +230,18 @@ export class OrganizationCrmService {
   searchStudents(context: OrganizationCrmContext, input: OrganizationStudentSearchInput): Promise<OrganizationStudentSearch> {
     return this.run(context, true, async client => verifyOrganizationStudentSearch(
       (await client.query<{ data: unknown }>('SELECT hon.read_organization_crm_students($1,$2::jsonb) AS data', [context.externalSubject, JSON.stringify(input)])).rows[0]?.data, input.schoolId));
+  }
+
+  /** 0772: people and open leads at every active location (live group owner only). */
+  searchPeople(context: OrganizationCrmContext, input: OrganizationPeopleSearchInput): Promise<OrganizationPeopleSearch> {
+    return this.run(context, true, async client => verifyOrganizationPeopleSearch(
+      (await client.query<{ data: unknown }>('SELECT hon.read_organization_crm_people($1,$2::jsonb) AS data', [context.externalSubject, JSON.stringify(input)])).rows[0]?.data));
+  }
+
+  /** 0773: every active location's sessions for up to 14 days (live group owner only). */
+  calendar(context: OrganizationCrmContext, input: OrganizationCalendarInput): Promise<OrganizationCalendar> {
+    return this.run(context, true, async client => verifyOrganizationCalendar(
+      (await client.query<{ data: unknown }>('SELECT hon.read_organization_crm_calendar($1,$2::jsonb) AS data', [context.externalSubject, JSON.stringify(input)])).rows[0]?.data, input));
   }
 
   transfers(context: OrganizationCrmContext): Promise<OrganizationStudentTransfers> {

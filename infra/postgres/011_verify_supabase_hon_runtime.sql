@@ -8798,14 +8798,14 @@ BEGIN
 END $$;
 -- End HQ trial emails exact verification.
 
--- Organization CRM exact verification (0746, 0747 membership plans, 0748 membership agreement, 0749 belt charts; engine re-pinned by 0767): six private forced-RLS tables nobody but the owner can use, four runtime
+-- Organization CRM exact verification (0746, 0747 membership plans, 0748 membership agreement, 0749 belt charts; engine re-pinned by 0767; group-owner check re-pinned by 0774 paid-access gate): six private forced-RLS tables nobody but the owner can use, four runtime
 -- entry points and private helpers pinned by body, the program guard and new-location triggers in place, and the program
 -- sync number not writable by the runtime.
 DO $$ DECLARE f record; tb text; BEGIN
   FOR f IN SELECT * FROM (VALUES
     ('hon.guard_organization_crm_history()','9696b0fef1e70482dd4dad49773c48e6','v',false,false),
     ('hon.organization_crm_human(text)','d69a692ab39278368ec599e6b93639f2','s',true,false),
-    ('hon.require_organization_crm_actor(text)','b8a84919883d26eabf41b0127de89d4e','s',true,false),
+    ('hon.require_organization_crm_actor(text)','224c158fb0cad7df5bdf8a64e2015bef','s',true,false),
     ('hon.organization_crm_program_manager(text)','acab3f9aac072fbfed5f12da752a46df','s',true,false),
     ('hon.organization_crm_program_content(jsonb)','d0dd9ad8e702ba1aea929eff456fdc97','i',false,false),
     ('hon.organization_crm_deliver_program(uuid,uuid,uuid,uuid,uuid,boolean)','acf32fef94ea7b39892595d4adb57937','v',true,false),
@@ -9326,3 +9326,65 @@ DO $$ DECLARE f text; BEGIN
     RAISE EXCEPTION 'Contact task email guard missing'; END IF;
 END $$;
 -- End contact task assignee and task email exact verification.
+-- Assistant activity purge exact verification (0776): definer, fixed search path, the communication worker's only.
+DO $$ BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid='hon.purge_assistant_activity(integer)'::regprocedure
+      AND p.prosecdef AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)) THEN
+    RAISE EXCEPTION 'Unsafe assistant activity purge function'; END IF;
+  IF has_function_privilege('hon_runtime','hon.purge_assistant_activity(integer)'::regprocedure,'EXECUTE')
+    OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid='hon.purge_assistant_activity(integer)'::regprocedure
+      AND a.grantee<>p.proowner AND (a.is_grantable OR a.privilege_type<>'EXECUTE'
+        OR a.grantee NOT IN (SELECT oid FROM pg_roles WHERE rolname='hon_communication_worker'))) THEN
+    RAISE EXCEPTION 'Assistant activity purge grant drift'; END IF;
+END $$;
+-- End assistant activity purge exact verification.
+-- Organization CRM people and leads search exact verification (0772): one runtime entry point pinned by body.
+DO $$ BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid='hon.read_organization_crm_people(text,jsonb)'::regprocedure
+      AND md5(p.prosrc)='fc1c3f8639b544567973a200a4a3a803' AND p.provolatile='s' AND p.prosecdef
+      AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
+    OR NOT has_function_privilege('hon_runtime','hon.read_organization_crm_people(text,jsonb)'::regprocedure,'EXECUTE')
+    OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid='hon.read_organization_crm_people(text,jsonb)'::regprocedure
+      AND a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    OR (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname='read_organization_crm_people')<>1 THEN
+    RAISE EXCEPTION 'Organization CRM people search function body/posture drift'; END IF;
+END $$;
+-- End Organization CRM people and leads search exact verification.
+-- Organization CRM calendar exact verification (0773): one runtime entry point pinned by body.
+DO $$ BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid='hon.read_organization_crm_calendar(text,jsonb)'::regprocedure
+      AND md5(p.prosrc)='fdeced1087417f44dabde6c61ff95924' AND p.provolatile='s' AND p.prosecdef
+      AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
+    OR NOT has_function_privilege('hon_runtime','hon.read_organization_crm_calendar(text,jsonb)'::regprocedure,'EXECUTE')
+    OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid='hon.read_organization_crm_calendar(text,jsonb)'::regprocedure
+      AND a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    OR (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname='read_organization_crm_calendar')<>1 THEN
+    RAISE EXCEPTION 'Organization CRM calendar function body/posture drift'; END IF;
+END $$;
+-- End Organization CRM calendar exact verification.
+-- HON book-a-demo requests exact verification (0775): one forced-RLS, policy-free, grant-free, append-only table; the runtime
+-- runs the public submit, the founder spots read and the HQ marketing read only; the text helper stays private.
+DO $$ DECLARE f text; d boolean; r boolean; BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid='hon.hon_demo_requests'::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid='hon.hon_demo_requests'::regclass)
+    OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid='hon.hon_demo_requests'::regclass AND a.grantee<>c.relowner) THEN
+    RAISE EXCEPTION 'Unsafe HON demo request table posture'; END IF;
+  IF (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.hon_demo_requests'::regclass AND tgname IN ('immutable','no_truncate')
+      AND tgfoid='hon.guard_hq_communication_evidence()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>2 THEN
+    RAISE EXCEPTION 'HON demo request triggers missing'; END IF;
+  FOR f,d,r IN SELECT * FROM (VALUES
+    ('hon.hon_demo_text(jsonb,integer)',false,false),
+    ('hon.submit_hon_demo_request(jsonb,text,text,text)',true,true),
+    ('hon.read_hon_founder_spots()',true,true),
+    ('hon.read_hq_prospect_demo_requests(text,uuid)',true,true)) x(f,d,r) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef=d
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (NOT d OR owner.rolsuper OR owner.rolbypassrls))
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee<>p.proowner
+        AND (a.is_grantable OR a.privilege_type<>'EXECUTE' OR a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime'))) THEN
+      RAISE EXCEPTION 'HON demo request function posture drift: %',f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('hon_demo_text','submit_hon_demo_request','read_hon_founder_spots','read_hq_prospect_demo_requests'))<>4 THEN
+    RAISE EXCEPTION 'Unexpected HON demo request overload'; END IF;
+END $$;
+-- End HON book-a-demo requests exact verification.

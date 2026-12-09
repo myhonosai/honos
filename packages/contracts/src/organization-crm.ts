@@ -902,3 +902,86 @@ export function verifySchoolStudentTransfers(value: unknown): SchoolStudentTrans
   return { transfers: list(r.transfers, 100).map(transfer),
     locations: list(r.locations, 300).map((s) => { const x = exact(s, ['schoolId', 'name'], unverified); return { schoolId: vid(x.schoolId), name: vtext(x.name) }; }) };
 }
+
+/** 0772: a live group owner finds people and open leads at every active location of the group (read only). */
+export const ORGANIZATION_CRM_PEOPLE_SEARCH_COMMAND = 'organization-crm.people.search';
+export const ORGANIZATION_PEOPLE_SEARCH_MAX = 80;
+export interface OrganizationPeopleSearchInput { text: string }
+export interface OrganizationPersonHit {
+  personId: string; schoolId: string; schoolName: string; givenName: string; familyName: string; email: string | null; phoneE164: string | null;
+  student: boolean; guardian: boolean; lead: boolean;
+}
+export interface OrganizationLeadHit {
+  leadId: string; schoolId: string; schoolName: string; givenName: string; familyName: string; email: string | null; phoneE164: string | null;
+  nextFollowUpAt: string | null; createdAt: string;
+}
+export interface OrganizationPeopleSearch { people: OrganizationPersonHit[]; leads: OrganizationLeadHit[]; leadCounts: { schoolId: string; schoolName: string; open: number }[] }
+export function validateOrganizationPeopleSearch(value: unknown): OrganizationPeopleSearchInput {
+  const r = exact(value, ['text']);
+  if (typeof r.text !== 'string' || r.text.trim().length > ORGANIZATION_PEOPLE_SEARCH_MAX || CONTROL.test(r.text)) invalid();
+  return { text: r.text.trim() };
+}
+const vinstant = (value: unknown): string => { if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) unverified(); return value as string; };
+const vnullText = (value: unknown, max: number): string | null => value === null ? null : vtext(value, max);
+export function verifyOrganizationPeopleSearch(value: unknown): OrganizationPeopleSearch {
+  const r = exact(value, ['people', 'leads', 'leadCounts'], unverified);
+  const people = list(r.people, 50).map((p) => {
+    const x = exact(p, ['personId', 'schoolId', 'schoolName', 'givenName', 'familyName', 'email', 'phoneE164', 'student', 'guardian', 'lead'], unverified);
+    return { personId: vid(x.personId), schoolId: vid(x.schoolId), schoolName: vtext(x.schoolName), givenName: vtext(x.givenName), familyName: vtext(x.familyName),
+      email: vnullText(x.email, 320), phoneE164: vnullText(x.phoneE164, 32), student: flag(x.student), guardian: flag(x.guardian), lead: flag(x.lead) };
+  });
+  const leads = list(r.leads, 50).map((p) => {
+    const x = exact(p, ['leadId', 'schoolId', 'schoolName', 'givenName', 'familyName', 'email', 'phoneE164', 'nextFollowUpAt', 'createdAt'], unverified);
+    return { leadId: vid(x.leadId), schoolId: vid(x.schoolId), schoolName: vtext(x.schoolName), givenName: vtext(x.givenName), familyName: vtext(x.familyName),
+      email: vnullText(x.email, 320), phoneE164: vnullText(x.phoneE164, 32), nextFollowUpAt: x.nextFollowUpAt === null ? null : vinstant(x.nextFollowUpAt), createdAt: vinstant(x.createdAt) };
+  });
+  const leadCounts = list(r.leadCounts, 300).map((p) => {
+    const x = exact(p, ['schoolId', 'schoolName', 'open'], unverified);
+    if (!Number.isSafeInteger(x.open) || (x.open as number) < 0) unverified();
+    return { schoolId: vid(x.schoolId), schoolName: vtext(x.schoolName), open: x.open as number };
+  });
+  if (new Set(people.map((p) => p.personId)).size !== people.length || new Set(leads.map((l) => l.leadId)).size !== leads.length) unverified();
+  return { people, leads, leadCounts };
+}
+
+/** 0773: every active location's sessions for up to 14 days, each in its own time zone (read only, group owner). */
+export const ORGANIZATION_CRM_CALENDAR_COMMAND = 'organization-crm.calendar.read';
+export const ORGANIZATION_CALENDAR_MAX_DAYS = 14;
+export interface OrganizationCalendarInput { from: string; to: string }
+export interface OrganizationCalendarSession {
+  sessionId: string; kind: 'CLASS' | 'PRIVATE_LESSON' | 'TRIAL' | 'EVENT'; status: 'DRAFT' | 'SCHEDULED' | 'CANCELLED' | 'COMPLETED'; name: string; programName: string | null; room: string | null;
+  startsAt: string; endsAt: string; instructor: string | null; booked: number; attended: number;
+}
+export interface OrganizationCalendarLocation { schoolId: string; schoolName: string; timezone: string; localToday: string; truncated: boolean; sessions: OrganizationCalendarSession[] }
+export interface OrganizationCalendar { from: string; to: string; locations: OrganizationCalendarLocation[] }
+const CAL_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const calDay = (value: unknown, fail: () => never): string => {
+  if (typeof value !== 'string' || !CAL_DAY.test(value) || new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) !== value) fail();
+  return value as string;
+};
+export function validateOrganizationCalendar(value: unknown): OrganizationCalendarInput {
+  const r = exact(value, ['from', 'to']);
+  const from = calDay(r.from, invalid), to = calDay(r.to, invalid);
+  const days = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000;
+  if (days < 0 || days > ORGANIZATION_CALENDAR_MAX_DAYS - 1) invalid();
+  return { from, to };
+}
+const SESSION_KINDS = ['CLASS', 'PRIVATE_LESSON', 'TRIAL', 'EVENT'] as const, SESSION_STATUSES = ['DRAFT', 'SCHEDULED', 'CANCELLED', 'COMPLETED'] as const;
+const count0v = (value: unknown): number => { if (!Number.isSafeInteger(value) || (value as number) < 0) unverified(); return value as number; };
+export function verifyOrganizationCalendar(value: unknown, input: OrganizationCalendarInput): OrganizationCalendar {
+  const r = exact(value, ['from', 'to', 'locations'], unverified);
+  if (r.from !== input.from || r.to !== input.to) unverified();
+  const locations = list(r.locations, 20).map((l) => {
+    const x = exact(l, ['schoolId', 'schoolName', 'timezone', 'localToday', 'truncated', 'sessions'], unverified);
+    const sessions = list(x.sessions, 300).map((s) => {
+      const y = exact(s, ['sessionId', 'kind', 'status', 'name', 'programName', 'room', 'startsAt', 'endsAt', 'instructor', 'booked', 'attended'], unverified);
+      if (!SESSION_KINDS.includes(y.kind as never) || !SESSION_STATUSES.includes(y.status as never)) unverified();
+      return { sessionId: vid(y.sessionId), kind: y.kind as OrganizationCalendarSession['kind'], status: y.status as OrganizationCalendarSession['status'], name: vtext(y.name, 120),
+        programName: vnullText(y.programName, 120), room: vnullText(y.room, 120), startsAt: vinstant(y.startsAt), endsAt: vinstant(y.endsAt),
+        instructor: vnullText(y.instructor, 200), booked: count0v(y.booked), attended: count0v(y.attended) };
+    });
+    return { schoolId: vid(x.schoolId), schoolName: vtext(x.schoolName), timezone: vtext(x.timezone, 64), localToday: calDay(x.localToday, unverified), truncated: flag(x.truncated), sessions };
+  });
+  if (new Set(locations.map((l) => l.schoolId)).size !== locations.length) unverified();
+  return { from: input.from, to: input.to, locations };
+}

@@ -6,7 +6,7 @@ import { CommsError } from '../hq-communications/http';
 import { useCommsCommand, useConcealment, type CommsOutcome } from '../hq-communications/model';
 import { prospectsApi, type ProspectsApi } from './http';
 import type { ProspectKey } from './copy';
-import { ProspectDetailView, ProspectListView, consentInputFrom, createInputFrom, updateInputFrom, type ConsentDraft, type ProspectDetailState,
+import { ProspectDetailView, ProspectListView, consentInputFrom, createInputFrom, updateInputFrom, type ConsentDraft, type DemoRequestsState, type ProspectDetailState,
   type ProspectDraft, type ProspectListState } from './view';
 
 const readFailure = (error: unknown) => error instanceof CommsError ? error.kind : 'UNKNOWN';
@@ -67,6 +67,7 @@ export function HqProspects({ api = prospectsApi }: { api?: ProspectsApi }): Rea
 export function HqProspect({ prospectId, api = prospectsApi }: { prospectId: string; api?: ProspectsApi }): React.ReactElement {
   const { preferences, formattingLocale } = useLocale();
   const [state, setState] = useState<ProspectDetailState>({ state: 'LOADING' });
+  const [demo, setDemo] = useState<DemoRequestsState>({ state: 'LOADING' });
   const [refresh, setRefresh] = useState(0), [formKey, setFormKey] = useState(0), [localInvalid, setLocalInvalid] = useState<ProspectKey | null>(null);
   const generation = useRef(0), mounted = useRef(false), dropRef = useRef<() => void>(() => {});
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; generation.current++; }; }, []);
@@ -80,6 +81,8 @@ export function HqProspect({ prospectId, api = prospectsApi }: { prospectId: str
     const current = ++generation.current, shown = privacy.current;
     const owned = () => mounted.current && current === generation.current && shown === privacy.current;
     const abort = new AbortController(), signal = AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]);
+    api.demoRequests(prospectId, signal, owned).then(d => { if (owned()) setDemo({ state: 'READY', requests: d.requests }); },
+      (error: unknown) => { if (owned() && readFailure(error) !== 'SESSION') setDemo({ state: 'UNAVAILABLE' }); });
     api.read(prospectId, signal, owned).then(detail => { if (owned()) setState({ state: 'READY', detail }); }, (error: unknown) => {
       if (!owned()) return; const kind = readFailure(error);
       if (kind === 'SESSION') return;
@@ -106,7 +109,7 @@ export function HqProspect({ prospectId, api = prospectsApi }: { prospectId: str
     run(input, 'consentInvalid', (key, signal, owned) => api.consent(prospectId, input!, key, signal, owned));
   }, [api, current, prospectId, run]);
 
-  return <ProspectDetailView language={preferences.language} formattingLocale={formattingLocale} concealed={concealed} state={state}
+  return <ProspectDetailView language={preferences.language} formattingLocale={formattingLocale} concealed={concealed} state={state} demoRequests={demo}
     outcome={command.outcome} locked={command.locked} canRetry={command.canRetry} localInvalid={localInvalid} formKey={formKey}
     onRefresh={() => setRefresh(n => n + 1)} onReveal={() => { reveal(); setRefresh(n => n + 1); }} onEdit={onEdit} onStatus={onStatus} onConsent={onConsent}
     onTryAgain={command.tryAgain}/>;

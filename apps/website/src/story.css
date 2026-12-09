@@ -240,6 +240,7 @@ html:not(.story) .inside .stage{padding:100px 0}
 .save b{color:var(--ink)}
 .offer{display:flex;gap:14px;align-items:center;margin-top:22px;border-top:1px solid var(--ink);border-bottom:1px solid var(--paper-line);padding:16px 0;font-size:15px}
 .offer svg{flex:none;color:var(--sage)}
+.offer{flex-wrap:wrap}.offer .spots{flex-basis:100%;margin:0;font-weight:700;color:var(--sage)}
 .plans{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:22px}
 .plan{background:#fff;color:var(--ink);border:1px solid var(--paper-line);border-radius:4px;padding:28px}
 .plan.hot{background:var(--bg);color:#eef1f8;border-color:var(--bg)}

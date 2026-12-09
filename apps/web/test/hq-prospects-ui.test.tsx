@@ -127,3 +127,26 @@ it('is in the Growth nav with a page label, a manifest route, and every language
   for (const path of ['/hq/growth/prospects', '/hq/growth/prospects/:prospectId']) expect(routes.some((r) => r.path === path)).toBe(true);
   for (const language of ['ko', 'es']) expect(prospectText(language, 'title')).not.toBe(prospectText('en', 'title'));
 });
+
+it('0775: shows website demo requests on a prospect, reads them from the declared path, and refuses drift', async () => {
+  const req = { fullName: 'Synthetic Owner', schoolName: 'Synthetic Dojo', email: 'o@example.test', phone: '+15550100102', studentsBand: 'FROM_50_TO_150' as const,
+    currentSoftware: 'Spreadsheet', note: 'Tuesdays work best.', language: 'ko' as const, emailOptIn: true, textOptIn: false, createdAt: T };
+  const ready = { state: 'READY' as const, detail: { prospect: prospect({ source: 'WEBSITE_DEMO' }), consentHistory: [], viewer: person, asOf: T } };
+  const html = renderToStaticMarkup(<ProspectDetailView {...detailProps({ state: ready, demoRequests: { state: 'READY', requests: [req] } })}/>);
+  expect(html).toContain('Website demo requests');
+  expect(html).toContain('Website demo request');
+  expect(html).toContain('Students: 50 to 150');
+  expect(html).toContain('Uses now: Spreadsheet');
+  expect(html).toContain('Tuesdays work best.');
+  expect(html).toContain('Email news: yes · Texts: no');
+  const none = renderToStaticMarkup(<ProspectDetailView {...detailProps({ state: ready, demoRequests: { state: 'READY', requests: [] } })}/>);
+  expect(none).not.toContain('data-prospect-demo');
+  expect(renderToStaticMarkup(<ProspectDetailView {...detailProps({ state: ready, demoRequests: { state: 'UNAVAILABLE' } })}/>)).toContain('could not be read');
+  for (const language of ['ko', 'es']) expect(prospectText(language, 'WEBSITE_DEMO')).not.toBe(prospectText('en', 'WEBSITE_DEMO'));
+
+  const f = stub(json({ data: { requests: [req], asOf: T } }), json({ data: { requests: [{ ...req, clientIp: '203.0.113.9' }], asOf: T } }));
+  await expect(prospectsApi.demoRequests(id(1), signal(), yes)).resolves.toMatchObject({ requests: [{ schoolName: 'Synthetic Dojo' }] });
+  expect(call(f)[0]).toBe(`/api/v1/hq/prospects/${id(1)}/demo-requests`);
+  await expect(prospectsApi.demoRequests(id(1), signal(), yes)).rejects.toBeTruthy();
+  await expect(prospectsApi.demoRequests('nope', signal(), yes)).rejects.toMatchObject({ kind: 'INVALID' });
+});

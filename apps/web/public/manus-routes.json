@@ -265,6 +265,10 @@
       "title": "Family Referral Invitation"
     },
     {
+      "path": "/demo",
+      "title": "Book a HON OS demo"
+    },
+    {
       "path": "/book/:publicId",
       "title": "Book a time"
     },
@@ -629,12 +633,20 @@
       "title": "HON | Organization CRM"
     },
     {
+      "path": "/staff/organization/calendar",
+      "title": "HON | Organization CRM | Calendar"
+    },
+    {
       "path": "/staff/organization/locations",
       "title": "HON | Organization CRM | Locations"
     },
     {
       "path": "/staff/organization/people",
-      "title": "HON | Organization CRM | Move students"
+      "title": "HON | Organization CRM | Students"
+    },
+    {
+      "path": "/staff/organization/leads",
+      "title": "HON | Organization CRM | Leads"
     },
     {
       "path": "/staff/organization/staff",

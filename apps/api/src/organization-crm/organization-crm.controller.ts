@@ -1,6 +1,7 @@
 import { BadRequestException, Body, ConflictException, Controller, Get, Header, Headers, HttpCode, HttpStatus, Injectable, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
 import { SCHOOL_SOP_ACKNOWLEDGE_COMMAND, SCHOOL_SOP_COMMAND, SCHOOL_SOP_READ_COMMAND, validateSchoolSopAcknowledgement, validateSchoolSopCommand, ORGANIZATION_AGREEMENT_TAKE_UPDATE_COMMAND, ORGANIZATION_CRM_COMMAND, ORGANIZATION_CRM_STAFF_COMMAND, validateOrganizationCrmStaffCommand, ORGANIZATION_RANK_CHART_TAKE_UPDATE_COMMAND, ORGANIZATION_TEMPLATE_TAKE_UPDATE_COMMAND, ORGANIZATION_DESIGN_TAKE_UPDATE_COMMAND, ORGANIZATION_AI_TAKE_UPDATE_COMMAND, ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND, ORGANIZATION_PROGRAM_TAKE_UPDATE_COMMAND, validateOrganizationCrmCommand,
-  ORGANIZATION_CRM_TRANSFER_COMMAND, ORGANIZATION_CRM_STUDENT_SEARCH_COMMAND, SCHOOL_STUDENT_TRANSFERS_READ_COMMAND, validateOrganizationStudentTransfer, validateOrganizationStudentSearch } from '@hon/contracts';
+  ORGANIZATION_CRM_TRANSFER_COMMAND, ORGANIZATION_CRM_STUDENT_SEARCH_COMMAND, SCHOOL_STUDENT_TRANSFERS_READ_COMMAND, validateOrganizationStudentTransfer, validateOrganizationStudentSearch,
+  ORGANIZATION_CRM_PEOPLE_SEARCH_COMMAND, validateOrganizationPeopleSearch, ORGANIZATION_CRM_CALENDAR_COMMAND, validateOrganizationCalendar } from '@hon/contracts';
 import { HonIdentityGuard } from '../foundation/hon-identity.guard.js';
 import type { HonRequest } from '../foundation/hon-identity.service.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
@@ -61,6 +62,12 @@ function noSelectors(request: HonRequest): void {
 }
 @Injectable() export class OrganizationCrmStudentSearchHumanUiGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = ORGANIZATION_CRM_STUDENT_SEARCH_COMMAND;
+}
+@Injectable() export class OrganizationCrmPeopleSearchHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = ORGANIZATION_CRM_PEOPLE_SEARCH_COMMAND;
+}
+@Injectable() export class OrganizationCrmCalendarHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = ORGANIZATION_CRM_CALENDAR_COMMAND;
 }
 @Injectable() export class SchoolStudentTransfersReadHumanUiGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = SCHOOL_STUDENT_TRANSFERS_READ_COMMAND;
@@ -155,6 +162,32 @@ export class OrganizationCrmController {
     try { input = validateOrganizationStudentSearch(body); } catch { throw new BadRequestException({ code: 'INVALID_ORGANIZATION_CRM_INPUT' }); }
     const context = await organizationCrmContext(this.database, request.honIdentity?.externalSubject, organizationId, schoolId, '');
     return { data: await this.crm.searchStudents(context, input), meta: { requestId: context.requestId } };
+  }
+
+  /** 0772: people and open leads at every active location of the group, by name, email or phone (a read sent as its own command, never replayable). */
+  @Post('people/search') @HttpCode(HttpStatus.OK) @UseGuards(OrganizationCrmPeopleSearchHumanUiGuard)
+  @Header('Cache-Control', 'private, no-store') @Header('Referrer-Policy', 'no-referrer')
+  async searchPeople(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Headers('idempotency-key') key: string | undefined, @Body() body: unknown, @Req() request: HonRequest) {
+    if (key !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
+    noSelectors(request);
+    let input;
+    try { input = validateOrganizationPeopleSearch(body); } catch { throw new BadRequestException({ code: 'INVALID_ORGANIZATION_CRM_INPUT' }); }
+    const context = await organizationCrmContext(this.database, request.honIdentity?.externalSubject, organizationId, schoolId, '');
+    return { data: await this.crm.searchPeople(context, input), meta: { requestId: context.requestId } };
+  }
+
+  /** 0773: every active location's sessions for up to 14 days, each in its own time zone (a read sent as its own command, never replayable). */
+  @Post('calendar') @HttpCode(HttpStatus.OK) @UseGuards(OrganizationCrmCalendarHumanUiGuard)
+  @Header('Cache-Control', 'private, no-store') @Header('Referrer-Policy', 'no-referrer')
+  async calendar(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Headers('idempotency-key') key: string | undefined, @Body() body: unknown, @Req() request: HonRequest) {
+    if (key !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
+    noSelectors(request);
+    let input;
+    try { input = validateOrganizationCalendar(body); } catch { throw new BadRequestException({ code: 'INVALID_ORGANIZATION_CRM_INPUT' }); }
+    const context = await organizationCrmContext(this.database, request.honIdentity?.externalSubject, organizationId, schoolId, '');
+    return { data: await this.crm.calendar(context, input), meta: { requestId: context.requestId } };
   }
 
   /** 0755: move a student to another location of the group. Nothing in billing changes. */

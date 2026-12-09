@@ -23,6 +23,9 @@ DECLARE n_activity integer; n_windows integer; lim integer;
 BEGIN
   IF p_limit IS NULL OR p_limit < 1 OR p_limit > 50000 THEN RAISE EXCEPTION 'INVALID_LIMIT' USING ERRCODE='22023'; END IF;
   lim := p_limit;
+  -- A second API instance running the same tick skips instead of waiting on the first one's deletes.
+  IF NOT pg_try_advisory_xact_lock(hashtext('hon.purge_assistant_activity')) THEN
+    RETURN jsonb_build_object('activity', 0, 'windows', 0, 'skipped', true); END IF;
   DELETE FROM hon.assistant_activity WHERE id IN (
     SELECT id FROM hon.assistant_activity WHERE at < clock_timestamp()-interval '90 days' ORDER BY at LIMIT lim);
   GET DIAGNOSTICS n_activity = ROW_COUNT;

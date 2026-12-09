@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "79e8ddc1720976916725e6b117a1ae5a16667dc836a96214a20cc9a481f73a19",
+  "chainSha256": "62e6366220f90879449c315e0e6d6e440ac6153cbd44e58a41b1517ce708d685",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1347,8 +1347,24 @@
       "sha256": "8651a68ff5597397e91671dd574ce86a03f65777e67bb0941b09f721bac8b777"
     },
     {
+      "file": "0772_organization_crm_people_search.sql",
+      "sha256": "d999258c944545e75aa3f466c507c868e3fc03a69a00a41341f4870476ea841f"
+    },
+    {
+      "file": "0773_organization_crm_calendar.sql",
+      "sha256": "d1426e19fe28262b0d501b97503cc281864eecf17c4e0e6c29fce7de9b858122"
+    },
+    {
+      "file": "0774_organization_crm_paid_access_gate.sql",
+      "sha256": "9fe36637fd63c126c1cb1b34f5133667310fc67329a5a36faa703171a4f00f5f"
+    },
+    {
+      "file": "0775_hon_demo_requests.sql",
+      "sha256": "4587b5d0e55d0fd950311fdda85f601a74982525cbe6710baa9dc2275df77fa2"
+    },
+    {
       "file": "0776_assistant_activity_purge.sql",
-      "sha256": "36443f287016b2841bc940d7b67650c58495aca3f4bbf4d0a983434dacb801c4"
+      "sha256": "8a1543fe769a1d37563740ab6bbf153608cceb22426b7c7843a22b1238acc9e9"
     }
   ]
 }
