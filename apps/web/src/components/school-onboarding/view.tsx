@@ -5,7 +5,7 @@ import {
 } from '@hon/contracts';
 import { HON_INTERFACE_THEMES, type HonInterfaceTheme } from '@hon/design-system';
 import { onboardingText, type OnboardingKey } from './copy';
-import { WelcomeChat } from './chat';
+import { WelcomeChat, type ChatPlace } from './chat';
 import { chatText } from './chat-copy';
 import type { OnboardingErrorKind } from './http';
 import { STEP_HREF, canSkip, goalsForStep, nextStep, progressOf, schoolTime, textProblem, toggle } from './plan';
@@ -27,6 +27,7 @@ export type SchoolOnboardingViewProps = Readonly<{
   onMode?: ((mode: HonInterfaceTheme) => void) | undefined; onLanguage?: ((language: 'en' | 'ko' | 'es') => void) | undefined; onTryAgain?: (() => void) | undefined;
   /** 0770: HON guides setup as a chat (default); the form is one tap away. askSlot is the in-place Ask HON box. */
   view?: 'CHAT' | 'FORM' | undefined; onView?: ((view: 'CHAT' | 'FORM') => void) | undefined; askSlot?: React.ReactNode | undefined;
+  chatPlace?: ChatPlace | undefined; onChatPlace?: ((place: ChatPlace) => void) | undefined;
 }>;
 
 function Access({ onboarding, t, locale }: { onboarding: SchoolOnboarding; t: T; locale: string }): React.ReactElement | null {
@@ -158,7 +159,7 @@ export function SchoolOnboardingView(p: SchoolOnboardingViewProps): React.ReactE
 
     {view === 'CHAT' ? <div className={styles.card} data-onboarding-chat-card>
       <WelcomeChat key={formOpen ? 'asking' : 'walking'} language={p.language} t={t} onboarding={o} draft={p.draft} editing={p.editing} locked={p.locked}
-        summary={saved ? <Summary answers={saved} t={t} /> : null} askSlot={p.askSlot}
+        summary={saved ? <Summary answers={saved} t={t} /> : null} askSlot={p.askSlot} place={p.chatPlace} onPlace={p.onChatPlace}
         onDraft={p.onDraft} onSave={p.onSave} onEdit={p.onEdit} onSkip={p.onSkip} />
     </div> : <>
     <div className={styles.card} data-onboarding-welcome>

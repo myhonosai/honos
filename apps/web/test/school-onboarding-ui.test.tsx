@@ -7,7 +7,7 @@ import { ONBOARDING_LANGUAGES, onboardingText } from '../src/components/school-o
 import { OnboardingError, keepForRetry, onboardingApi, onboardingErrorFor } from '../src/components/school-onboarding/http';
 import { EMPTY_ANSWERS, cleanAnswers, goalsForStep, nextStep, progressOf, saveInputFor, schoolTime, skipInputFor, textProblem } from '../src/components/school-onboarding/plan';
 import { SchoolOnboardingView, type SchoolOnboardingViewProps } from '../src/components/school-onboarding/view';
-import { WelcomeChat, chatAnswer, chatQuestions } from '../src/components/school-onboarding/chat';
+import { WelcomeChat, chatAfter, chatAnswer, chatQuestions, chatStart } from '../src/components/school-onboarding/chat';
 import { CHAT_COPY } from '../src/components/school-onboarding/chat-copy';
 import { SCHOOL_SHELL_NAV, schoolShellActiveRoute } from '../src/components/school-shell/catalog';
 import { id } from './account-status-fixtures';
@@ -233,4 +233,14 @@ it('0770 chat: every chat wording exists in English, Korean and Spanish', () => 
   const keys = Object.keys(CHAT_COPY.en).sort();
   for (const language of ['ko', 'es'] as const) expect(Object.keys(CHAT_COPY[language]).sort()).toEqual(keys);
   for (const table of Object.values(CHAT_COPY)) for (const value of Object.values(table)) expect(value.trim().length).toBeGreaterThan(0);
+});
+
+it('0770 chat: the page keeps the place (Chat -> Form -> Chat), and a changed earlier answer jumps back to where the owner was', () => {
+  expect(chatStart(false)).toEqual({ at: 0, reached: 0 });
+  expect(chatStart(true).at).toBe(Number.MAX_SAFE_INTEGER);
+  expect(chatAfter({ at: 2, reached: 2 }, 2)).toEqual({ at: 3, reached: 3 });
+  expect(chatAfter({ at: 0, reached: 4 }, 0)).toEqual({ at: 4, reached: 4 }); // changed question 1: back to the review
+  const draft = { ...EMPTY_ANSWERS, situation: 'NEW_SCHOOL' as const, disciplines: ['KARATE' as const] };
+  const html = renderToStaticMarkup(<SchoolOnboardingView {...base({ view: 'CHAT', read: { state: 'READY', onboarding: preAccess() }, draft, chatPlace: { at: 2, reached: 2 } })} />);
+  expect(html).toContain('data-chat="ask-goals"');
 });

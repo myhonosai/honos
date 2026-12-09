@@ -11,6 +11,11 @@ import base from './school-onboarding.module.css';
 import styles from './chat.module.css';
 
 type T = (key: OnboardingKey, vars?: Record<string, string>) => string;
+/** The question shown and the furthest one reached (a changed earlier answer jumps back to it). */
+export type ChatPlace = Readonly<{ at: number; reached: number }>;
+export const chatStart = (saved: boolean): ChatPlace => saved ? { at: Number.MAX_SAFE_INTEGER, reached: Number.MAX_SAFE_INTEGER } : { at: 0, reached: 0 };
+/** After answering question `i`: the next one, or straight back to the furthest point reached when changing an earlier answer. */
+export const chatAfter = (place: ChatPlace, i: number): ChatPlace => { const at = Math.max(i + 1, place.reached); return { at, reached: at }; };
 export type ChatQuestion = 'situation' | 'disciplines' | 'goals' | 'path' | 'previous' | 'imports';
 
 /** The welcome questions in the form's order; previous software and imports only when moving from other software. */
@@ -42,6 +47,8 @@ function You({ label, children, testid }: { label: string; children: React.React
 export type WelcomeChatProps = Readonly<{
   language: string; t: T; onboarding: SchoolOnboarding; draft: OnboardingAnswers; editing: boolean; locked: boolean;
   summary: React.ReactNode; askSlot?: React.ReactNode | undefined; initialAt?: number | undefined;
+  /** Where the questions are, kept by the page so Chat -> Form -> Chat comes back to the same place. Uncontrolled when absent. */
+  place?: ChatPlace | undefined; onPlace?: ((place: ChatPlace) => void) | undefined;
   onDraft?: ((next: OnboardingAnswers) => void) | undefined; onSave?: (() => void) | undefined; onEdit?: ((editing: boolean) => void) | undefined;
   onSkip?: ((key: OnboardingSkippableStep, skip: boolean) => void) | undefined;
 }>;
@@ -56,11 +63,14 @@ export function WelcomeChat(p: WelcomeChatProps): React.ReactElement {
   const c = (key: ChatKey, vars?: Record<string, string>) => chatText(p.language, key, vars);
   const o = p.onboarding, saved = o.profile, asking = !saved || p.editing;
   // Changing saved answers opens on the review with every answer and its Change link; a first visit starts at question one.
-  const [at, setAt] = useState(p.initialAt ?? (saved ? Number.MAX_SAFE_INTEGER : 0));
+  const [own, setOwn] = useState<ChatPlace>(p.initialAt !== undefined ? { at: p.initialAt, reached: p.initialAt } : chatStart(!!saved));
+  const place = p.place ?? own, at = place.at;
+  const move = (next: ChatPlace) => { if (p.onPlace) p.onPlace(next); else setOwn(next); };
   const questions = chatQuestions(p.draft);
   const current = Math.min(at, questions.length);
   const set = (patch: Partial<OnboardingAnswers>) => p.onDraft?.({ ...p.draft, ...patch });
-  const answer = (patch: Partial<OnboardingAnswers>) => { set(patch); setAt(current + 1); };
+  const advance = () => move(chatAfter(place, current));
+  const answer = (patch: Partial<OnboardingAnswers>) => { set(patch); advance(); };
   const school = o.schoolName;
 
   const ask = (q: ChatQuestion): React.ReactNode => {
@@ -78,7 +88,7 @@ export function WelcomeChat(p: WelcomeChatProps): React.ReactElement {
         {d.previousSoftware === 'OTHER' && <div className={styles.actions}>
           <label className={base.field}>{p.t('previousOther')}
             <input maxLength={60} value={d.previousSoftwareOther ?? ''} aria-invalid={textProblem(d.previousSoftwareOther)} disabled={dis} onChange={(e) => set({ previousSoftwareOther: e.target.value })} /></label>
-          <button type="button" className={base.primary} disabled={dis || bad} onClick={() => setAt(current + 1)}>{c('done')}</button></div>}
+          <button type="button" className={base.primary} disabled={dis || bad} onClick={advance}>{c('done')}</button></div>}
       </>;
     }
     const multi = q === 'disciplines' ? { all: ONBOARDING_DISCIPLINES, chosen: d.disciplines as string[], key: 'dis_', field: 'disciplines' as const }
@@ -94,7 +104,7 @@ export function WelcomeChat(p: WelcomeChatProps): React.ReactElement {
         <input maxLength={60} value={d.customDiscipline ?? ''} aria-invalid={customBad} disabled={dis} onChange={(e) => set({ customDiscipline: e.target.value })} /></label>}
       {customBad && <p className={base.warnText} role="alert">{p.t('textProblem')}</p>}
       {q === 'imports' && <p className={base.meta}>{p.t('importNote')}</p>}
-      <div className={styles.actions}><button type="button" className={base.primary} disabled={dis || customBad} onClick={() => setAt(current + 1)} data-chat-done={q}>{c('done')}</button></div>
+      <div className={styles.actions}><button type="button" className={base.primary} disabled={dis || customBad} onClick={advance} data-chat-done={q}>{c('done')}</button></div>
     </>;
   };
 
@@ -127,7 +137,7 @@ export function WelcomeChat(p: WelcomeChatProps): React.ReactElement {
       {questions.slice(0, current).map((q, i) => <React.Fragment key={q}>
         <Hon name={c('honName')}><p>{p.t(QUESTION_KEY[q])}</p></Hon>
         <You label={c('you')} testid={`answer-${q}`}><p>{chatAnswer(q, p.draft, p.t, none)}</p>
-          <button type="button" className={styles.link} disabled={p.locked} onClick={() => setAt(i)}>{c('change')}</button></You>
+          <button type="button" className={styles.link} disabled={p.locked} onClick={() => move({ at: i, reached: Math.max(place.reached, current) })}>{c('change')}</button></You>
       </React.Fragment>)}
       {current < questions.length
         ? <Hon name={c('honName')} testid={`ask-${questions[current]}`}><p><strong>{p.t(QUESTION_KEY[questions[current]!])}</strong></p>{ask(questions[current]!)}</Hon>
