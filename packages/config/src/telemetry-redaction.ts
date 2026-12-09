@@ -82,7 +82,8 @@ export function redactTelemetryValue(value: unknown, depth = 0): unknown {
 // route word or opaque identifier (for example an email, token or phone number) replaced.
 export function redactTelemetryPath(path: unknown): string {
   if (typeof path !== 'string' || !path.startsWith('/')) return 'unknown';
-  const bare = path.split(/[?#]/, 1)[0]!.slice(0, 512);
+  // 0769: an assistant's secret address (/mcp/s/<secret>) never reaches a log, whatever the secret looks like.
+  const bare = path.split(/[?#]/, 1)[0]!.slice(0, 512).replace(/\/mcp\/s\/[^/]*/gi, '/mcp/s/:secret');
   return bare.split('/').map((segment) => {
     if (segment === '' || /^:[A-Za-z][A-Za-z0-9_]*$/.test(segment)) return segment;
     // Route words are lowercase letters and dashes (identifiers and tokens contain digits).

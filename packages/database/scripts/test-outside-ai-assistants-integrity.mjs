@@ -1,6 +1,7 @@
-// Connect your own AI assistant (0768) integrity proof, TEST MODE, disposable Champions Club database only.
+// Connect your own AI assistant (0768, 0769) integrity proof, TEST MODE, disposable Champions Club database only.
 // Owner (David, 2026-12-08): Claude/ChatGPT sign in with a consent page, Grok uses a secret address; read-only unless allowed;
-// 60 calls a minute and 2,000 a day; recent activity per assistant; group owners tick locations.
+// 60 calls a minute and 2,000 a day; recent activity per assistant; group owners tick locations. 0769: contact-task assignee and
+// task email queue, assistant task tools (only when allowed), and the pre-switch-on hardening.
 import { CHAMPIONS_OWNER_ROLE, CHAMPIONS_RUNTIME_ROLE, championsProofTargets, verifyChampionsProofConnection } from './champions-proof-target.mjs';
 import pg from 'pg';
 import assert from 'node:assert/strict';
@@ -138,7 +139,7 @@ try{
  assert.equal((await tool('SECRET_LINK',secret,'school_overview',{location:north})).error,'LOCATION_NOT_ALLOWED');
  assert.equal((await tool('SECRET_LINK',secret,'school_overview',{location:B.schoolId})).error,'LOCATION_NOT_ALLOWED');
  assert.equal((await tool('SECRET_LINK',secret,'drop_tables')).error,'TOOL_UNKNOWN');
- assert.equal((await tool('SECRET_LINK',secret,'create_task',{location:down})).error,'TOOL_UNKNOWN');
+ assert.equal((await tool('SECRET_LINK',secret,'create_task',{location:down})).error,'TASKS_NOT_ALLOWED'); // read-only connection
  assert.equal((await tool('SECRET_LINK',secret,'school_overview',{location:down,sql:'x'})).error,'ARGUMENTS_INVALID');
  const ov=await tool('SECRET_LINK',secret,'school_overview',{location:down});
  assert.equal(ov.ok,true);assert.equal(ov.location.location,down);
@@ -168,7 +169,7 @@ try{
  assert.deepEqual(log.slice(0,4).map(r=>[r.tool,r.outcome,r.detail]),[['list_locations','ALLOWED',null],['school_overview','REFUSED','LOCATION_REQUIRED'],['school_overview','REFUSED','LOCATION_NOT_ALLOWED'],['school_overview','REFUSED','LOCATION_NOT_ALLOWED']]);
  const callsNow=(await q("SELECT calls FROM hon.assistant_call_windows WHERE connection_id=$1 AND window_kind='DAY'",[made.connectionId]))[0].calls;
  assert.equal(callsNow,log.length);
- pass('a wrong secret or the wrong credential kind is unauthorized (not logged); the session lists two locations; a location is required with several and must be one of the connection\'s; unknown tools (including task changes) and unknown or bad arguments refused; overview, contacts (search by name, email and phone digits, LIKE wildcards literal, paging), memberships, plans, classes (at most 31 days), attendance, members not seen, invoices and tasks answer at each location; every proved call logged and counted');
+ pass('a wrong secret or the wrong credential kind is unauthorized (not logged); the session lists two locations; a location is required with several and must be one of the connection\'s; unknown tools, task changes on a read-only connection and unknown or bad arguments refused; overview, contacts (search by name, email and phone digits, LIKE wildcards literal, paging), memberships, plans, classes (at most 31 days), attendance, members not seen, invoices and tasks answer at each location; every proved call logged and counted');
 
  // ---------- limits ----------
  await q("UPDATE hon.assistant_call_windows SET calls=60 WHERE connection_id=$1 AND window_kind='MINUTE'",[made.connectionId]);
@@ -244,12 +245,20 @@ try{
    R({redirectUris:['https://claude.ai.evil.example/cb']})])
   assert.equal((await register(bad)).error,'invalid_client_metadata',JSON.stringify(bad));
  assert.equal((await register(R(),['Bad Host'])).error,'invalid_client_metadata');
+ // 0769: the database keeps its own host list; a caller can narrow it, never widen it.
+ assert.equal((await register(R({redirectUris:['https://evil.example/cb']}),['claude.ai','evil.example'])).error,'invalid_client_metadata');
+ assert.equal((await register(R(),['chatgpt.com'])).error,'invalid_client_metadata');
+ assert.equal((await register(R({kind:'CIMD',clientId:'https://evil.example/meta.json'}),['evil.example'])).error,'invalid_client_metadata');
+ // 0769: dynamic clients that never got a connection are removed after 24 hours, on the next registration.
+ const stale=(await q("INSERT INTO hon.assistant_oauth_clients(client_id,registration_kind,client_name,redirect_uris,created_at) VALUES('hon_stale_'||$1,'DCR','Stale',ARRAY['https://claude.ai/cb'],clock_timestamp()-interval '25 hours') RETURNING id",[tag]))[0].id;
+ const fresh=(await q("INSERT INTO hon.assistant_oauth_clients(client_id,registration_kind,client_name,redirect_uris,created_at) VALUES('hon_fresh_'||$1,'DCR','Fresh',ARRAY['https://claude.ai/cb'],clock_timestamp()-interval '23 hours') RETURNING id",[tag]))[0].id;
  const dcr=await register(R({redirectUris:['https://claude.ai/api/mcp/auth_callback','http://localhost:6274/cb']}));
  assert.equal(dcr.ok,true);assert.match(dcr.clientId,/^hon_[0-9a-f]{36}$/);
+ assert.deepEqual((await q('SELECT id FROM hon.assistant_oauth_clients WHERE id IN ($1,$2)',[stale,fresh])).map(r=>r.id),[fresh]);
  const cimd=await register(R({kind:'CIMD',clientId:'https://chatgpt.com/oauth/client.json',clientName:'ChatGPT',clientUri:'https://chatgpt.com',redirectUris:['https://chatgpt.com/connector_platform_oauth_redirect']}));
  assert.equal(cimd.clientId,'https://chatgpt.com/oauth/client.json');
  assert.equal((await register(R({kind:'CIMD',clientId:'https://chatgpt.com/oauth/client.json',clientName:'ChatGPT 2',clientUri:'https://chatgpt.com',redirectUris:['https://chatgpt.com/connector_platform_oauth_redirect']}))).clientName,'ChatGPT 2');
- pass('dynamic registration gives a new client id; return addresses must be https on an allowed host (exact) or http localhost; no fragments; a client metadata document address must be https on an allowed host and a newer one replaces the name; bad metadata refused');
+ pass('dynamic registration gives a new client id; return addresses must be https on an allowed host (exact) or http localhost; no fragments; a client metadata document address must be https on an allowed host and a newer one replaces the name; bad metadata refused; the database\'s own host list wins over the caller\'s (narrow only); unused dynamic clients go after 24 hours');
 
  // ---------- OAuth: consent, code, tokens ----------
  const redirect='https://claude.ai/api/mcp/auth_callback';
@@ -282,7 +291,11 @@ try{
  assert.equal((await tool('BEARER',access2,'list_locations')).ok,true);
  await q("UPDATE hon.assistant_oauth_tokens SET expires_at=clock_timestamp()-interval '1 second' WHERE token_hash=$1",[access2]);
  assert.equal((await tool('BEARER',access2,'list_locations')).error,'UNAUTHORIZED');
- assert.equal((await refresh({refreshHash:ref,clientId:dcr.clientId,accessHash:hex(),newRefreshHash:hex()})).error,'invalid_grant'); // reuse of a rotated refresh: disconnects
+ // 0769 retry grace: the refresh just rotated (a lost answer) is refused without disconnecting.
+ assert.equal((await refresh({refreshHash:ref,clientId:dcr.clientId,accessHash:hex(),newRefreshHash:hex()})).error,'invalid_grant');
+ assert.equal((await q('SELECT status FROM hon.assistant_connections WHERE id=$1',[ap3.connectionId]))[0].status,'ACTIVE');
+ await q("UPDATE hon.assistant_oauth_tokens SET revoked_at=revoked_at-interval '31 seconds' WHERE token_hash=$1",[ref]);
+ assert.equal((await refresh({refreshHash:ref,clientId:dcr.clientId,accessHash:hex(),newRefreshHash:hex()})).error,'invalid_grant'); // older reuse of a rotated refresh: disconnects
  assert.equal((await q('SELECT disconnect_reason FROM hon.assistant_connections WHERE id=$1',[ap3.connectionId]))[0].disconnect_reason,'REFRESH_REUSED');
  assert.equal((await refresh({refreshHash:ref2,clientId:dcr.clientId,accessHash:hex(),newRefreshHash:hex()})).error,'invalid_grant');
  // expired code
@@ -314,7 +327,141 @@ try{
  await q("UPDATE hon.assistant_connections SET created_at=clock_timestamp() WHERE organization_id=$1 AND label='Abandoned'",[org]);
  await deny(link(g1,org,down,{label:'Over the cap',schoolIds:[down],allowTasks:false}),'54000');
  await q("DELETE FROM hon.assistant_connections WHERE organization_id=$1 AND label='Abandoned'",[org]);
- pass('consent: only a live owner of every ticked location allows; a 5-minute PKCE S256 code is single use (a wrong verifier or client burns it; reuse disconnects); tokens are bearer-only; refresh rotates and revokes the old pair; a reused refresh disconnects; an expired access token or code is refused; task permission shows in the scope; the page shows sign-in connections with the client host; a waiting sign-in can only be disconnected, which voids its code; abandoned sign-ins never count toward the 50 connections');
+ pass('consent: only a live owner of every ticked location allows; a 5-minute PKCE S256 code is single use (a wrong verifier or client burns it; reuse disconnects); tokens are bearer-only; refresh rotates and revokes the old pair; a refresh reused within 30 seconds is refused without disconnecting, later reuse disconnects; an expired access token or code is refused; task permission shows in the scope; the page shows sign-in connections with the client host; a waiting sign-in can only be disconnected, which voids its code; abandoned sign-ins never count toward the 50 connections');
+
+ // ---------- 0769: staff assignee and the task email queue ----------
+ for(const [f,ok] of [['assign_school_contact_task(text,jsonb,uuid)',true],['claim_contact_task_emails(integer,integer)',false],
+   ['record_contact_task_email_result(uuid,uuid,text,text)',false],['contact_task_assignee_ok(uuid,uuid,uuid)',false],['contact_task_assignees_json(uuid,uuid)',false],
+   ['contact_task_email_queue(uuid,uuid,text)',false],['contact_task_set_assignee(uuid,uuid,uuid,uuid,integer,uuid,uuid,text)',false],
+   ['assistant_task_tool(text,uuid,uuid,uuid,text,uuid,text,jsonb)',false],['assistant_allowed_hosts()',false],['guard_contact_task_email()',false]])
+  assert.equal((await q("SELECT has_function_privilege($1,$2::regprocedure,'EXECUTE') ok",[CHAMPIONS_RUNTIME_ROLE,'hon.'+f]))[0].ok,ok,f);
+ assert.equal((await q("SELECT has_table_privilege($1,'hon.contact_task_emails','SELECT,INSERT,UPDATE,DELETE') ok",[CHAMPIONS_RUNTIME_ROLE]))[0].ok,false);
+ assert.equal((await q("SELECT c.relforcerowsecurity f FROM pg_class c WHERE c.oid='hon.contact_task_emails'::regclass"))[0].f,true);
+ const a69='-- Contact task assignee and task email exact verification (0769)',b69='-- End contact task assignee and task email exact verification.';
+ const sec69=canonical.slice(canonical.indexOf(a69),canonical.indexOf(b69));assert(sec69.length>200,a69);await admin.query(sec69.replaceAll('hon_runtime',CHAMPIONS_RUNTIME_ROLE));
+ const work=(who,school,personId)=>as(who,org,school,()=>call('SELECT hon.read_school_contact_work($1,$2,$3) r',[who.subject,school,personId]));
+ const assign=(who,input,key=K())=>as(who,org,down,()=>call('SELECT hon.assign_school_contact_task($1,$2::jsonb,$3) r',[who.subject,JSON.stringify(input),key]));
+ const task0=(await q('SELECT id,version FROM hon.contact_tasks WHERE person_id=$1',[ppl[0]]))[0];
+ const w0=await work(g1,down,ppl[0]);
+ assert.deepEqual([w0.tasks[0].assigneeId,w0.tasks[0].assigneeName],[null,null]);
+ assert.deepEqual(w0.assignees.map(a=>a.assigneeId).sort(),[g1.principal,manager.principal].sort());
+ assert.deepEqual((await work(manager,down,ppl[0])).assignees,[]); // a reader who cannot edit gets no picker
+ const A0=(o={})=>({schoolId:down,personId:ppl[0],taskId:task0.id,expectedVersion:task0.version,assigneeId:manager.principal,...o});
+ for(const bad of [{...A0(),extra:1},A0({assigneeId:'x'}),A0({expectedVersion:0}),A0({taskId:null})])await deny(assign(g1,bad),'22023');
+ await deny(assign(manager,A0()),'42501',/PERSON_FORBIDDEN/);
+ await deny(assign(g1,A0({expectedVersion:task0.version+1})),'40001');
+ await deny(assign(g1,A0({assigneeId:outsider.principal})),'22023',/CONTACT_TASK_ASSIGNEE_INVALID/);
+ await deny(assign(g1,A0({personId:ppl[1]})),'P0002');
+ const akey=K(),a1=await assign(g1,A0(),akey);
+ assert.deepEqual([a1.work.tasks[0].assigneeId,a1.work.tasks[0].assigneeName,a1.work.tasks[0].version],[manager.principal,'OAA staff',task0.version+1]);
+ assert.deepEqual(await assign(g1,A0(),akey),a1); // replay
+ await deny(assign(g1,A0({assigneeId:null}),akey),'23505'); // key reuse
+ await deny(assign(g1,A0({expectedVersion:task0.version+1})),'22023',/PERSON_UNCHANGED/); // same assignee
+ let mail=await q("SELECT id,status,assignee_principal_id a,assigned_by_principal_id b,assistant_label l FROM hon.contact_task_emails WHERE task_id=$1",[task0.id]);
+ assert.deepEqual(mail.map(m=>[m.status,m.a,m.b,m.l]),[['QUEUED',manager.principal,g1.principal,null]]);
+ assert.equal((await q("SELECT count(*)::int c FROM hon.audit_events WHERE entity_id=$1 AND action_code='people.task.assign' AND source='HUMAN_UI'",[task0.id]))[0].c,1);
+ // The worker claims it: one plain-text email to the assignee's own sign-in address, built from the task as it is now.
+ const claim=()=>q('SELECT * FROM hon.claim_contact_task_emails(10,60)');
+ const record=(id,lease,outcome,msg=null)=>q('SELECT * FROM hon.record_contact_task_email_result($1,$2,$3,$4)',[id,lease,outcome,msg]);
+ let got=await claim();
+ assert.equal(got.length,1);
+ assert.deepEqual([got[0].recipient_address,got[0].subject,got[0].task_title,got[0].contact_name,got[0].priority,got[0].assigned_by_name,got[0].assistant_label,got[0].attempt],
+  [manager.email,'New task: Call about trial','Call about trial','Ana Rivera','HIGH',(await q('SELECT display_name d FROM hon.principals WHERE id=$1',[g1.principal]))[0].d,null,1]);
+ assert.match(got[0].body,/Contact: Ana Rivera/);assert.match(got[0].body,/Due: No due time/);
+ assert.deepEqual(await claim(),[]); // leased
+ assert.deepEqual((await record(got[0].email_id,K(),'ACCEPTED','m-1'))[0],{status:'SENDING',accepted:false}); // not its lease
+ assert.deepEqual((await record(got[0].email_id,got[0].lease_token,'RETRYABLE'))[0],{status:'QUEUED',accepted:true});
+ await q("ALTER TABLE hon.contact_task_emails DISABLE TRIGGER guarded");
+ await q("UPDATE hon.contact_task_emails SET next_attempt_at=now() WHERE id=$1",[got[0].email_id]);
+ await q("ALTER TABLE hon.contact_task_emails ENABLE TRIGGER guarded");
+ got=await claim();assert.equal(got[0].attempt,2);
+ assert.deepEqual((await record(got[0].email_id,got[0].lease_token,'ACCEPTED','sg-123'))[0],{status:'SENT',accepted:true});
+ await assert.rejects(q("UPDATE hon.contact_task_emails SET status='QUEUED' WHERE id=$1",[got[0].email_id]),/CONTACT_TASK_EMAIL_IMMUTABLE/);
+ // Assigning to yourself sends nothing; clearing works; a closed task or a new assignee skips a waiting email.
+ let v=a1.work.tasks[0].version;
+ const a2=await assign(g1,A0({expectedVersion:v,assigneeId:g1.principal}));v=a2.work.tasks[0].version;
+ assert.equal((await q("SELECT count(*)::int c FROM hon.contact_task_emails WHERE task_id=$1",[task0.id]))[0].c,1);
+ const a3=await assign(g1,A0({expectedVersion:v,assigneeId:null}));v=a3.work.tasks[0].version;
+ assert.equal(a3.work.tasks[0].assigneeId,null);
+ const a4=await assign(g1,A0({expectedVersion:v}));v=a4.work.tasks[0].version;
+ const a5=await assign(g1,A0({expectedVersion:v,assigneeId:g1.principal}));v=a5.work.tasks[0].version;
+ got=await claim();assert.deepEqual(got,[]);
+ mail=await q("SELECT status,skip_reason FROM hon.contact_task_emails WHERE task_id=$1 ORDER BY created_at",[task0.id]);
+ assert.deepEqual(mail.map(m=>[m.status,m.skip_reason]),[['SENT',null],['SKIPPED','REASSIGNED']]);
+ const a6=await assign(g1,A0({expectedVersion:v,assigneeId:manager.principal}));v=a6.work.tasks[0].version;
+ await as(g1,org,down,()=>call('SELECT hon.change_school_contact_task($1,$2::jsonb,$3) r',[g1.subject,JSON.stringify({schoolId:down,personId:ppl[0],action:'DONE',taskId:task0.id,expectedVersion:v,title:null,dueAt:null,priority:null}),K()]));
+ await deny(assign(g1,A0({expectedVersion:v+1,assigneeId:null})),'22023',/PERSON_UNCHANGED/); // closed tasks keep their assignee
+ assert.deepEqual(await claim(),[]);
+ assert.equal((await q("SELECT skip_reason r FROM hon.contact_task_emails WHERE task_id=$1 ORDER BY created_at DESC LIMIT 1",[task0.id]))[0].r,'NOT_OPEN');
+ // Late (over 24 hours) and lost leases.
+ const t2=(await q("INSERT INTO hon.contact_tasks(organization_id,school_id,person_id,title,priority,status,created_by_principal_id,version,assigned_to_principal_id,assigned_by_principal_id,assigned_at) VALUES($1,$2,$3,'Old one','LOW','OPEN',$4,1,$5,$4,now()) RETURNING id",[org,down,ppl[2],g1.principal,manager.principal]))[0].id;
+ await q("INSERT INTO hon.contact_task_emails(organization_id,school_id,task_id,assignee_principal_id,assigned_by_principal_id,status,created_at) VALUES($1,$2,$3,$4,$5,'QUEUED',now()-interval '25 hours'),($1,$2,$3,$4,$5,'QUEUED',now())",[org,down,t2,manager.principal,g1.principal]);
+ got=await claim();assert.equal(got.length,1);
+ assert.equal((await q("SELECT count(*)::int c FROM hon.contact_task_emails WHERE task_id=$1 AND skip_reason='LATE'",[t2]))[0].c,1);
+ await q("ALTER TABLE hon.contact_task_emails DISABLE TRIGGER guarded");
+ await q("UPDATE hon.contact_task_emails SET lease_expires_at=now()-interval '1 second' WHERE id=$1",[got[0].email_id]);
+ await q("ALTER TABLE hon.contact_task_emails ENABLE TRIGGER guarded");
+ assert.deepEqual(await claim(),[]);
+ assert.equal((await q("SELECT status FROM hon.contact_task_emails WHERE id=$1",[got[0].email_id]))[0].status,'UNKNOWN'); // never resent
+ assert.deepEqual((await record(got[0].email_id,got[0].lease_token,'ACCEPTED','late'))[0],{status:'UNKNOWN',accepted:false});
+ await assert.rejects(q("SELECT * FROM hon.record_contact_task_email_result($1,$2,'ACCEPTED',NULL)",[got[0].email_id,K()]),/INVALID_SAAS_INPUT/);
+ pass('0769 staff assignee (the canonical 011 section passes): only an editor assigns an open task to a staff member of that school who can read people (outsiders, readers, wrong version, wrong person, same assignee refused); replay and key reuse; audited; the card shows the assignee and editors get the picker; a new assignee other than the actor queues one email; the worker builds it from the task as it is now, leases it, retries, settles SENT, and skips reassigned, closed and late ones; a lost lease is UNKNOWN and never resent; settled rows never change');
+
+ // ---------- 0769: assistant task tools ----------
+ const tsec=hex();await link(g1,org,down,{label:'Grok tasks',schoolIds:[down],allowTasks:true},tsec);
+ const T=(name,args)=>tool('SECRET_LINK',tsec,name,args);
+ const staff=await T('list_staff');
+ assert.deepEqual(staff.result.staff.map(x=>x.staffId).sort(),[g1.principal,manager.principal].sort());
+ const req=K(),D=(o={})=>({personId:ppl[1],title:'Call Ben about the belt test',dueAt:'2026-12-31T17:00:00.000Z',priority:'HIGH',assigneeId:manager.principal,requestId:req,...o});
+ for(const bad of [D({title:'<b>hi</b>'}),D({title:''}),D({title:'x'.repeat(121)}),D({dueAt:'2026-12-31'}),D({priority:'URGENT'}),D({assigneeId:'nope'}),D({personId:null}),D({requestId:'x'})])
+  assert.equal((await T('create_task',bad)).error,'ARGUMENTS_INVALID',JSON.stringify(bad));
+ assert.equal((await T('create_task',{...D(),notes:'x'})).error,'ARGUMENTS_INVALID');
+ assert.equal((await T('create_task',D({assigneeId:outsider.principal,requestId:K()}))).error,'ASSIGNEE_INVALID');
+ assert.equal((await T('create_task',D({personId:(await q('SELECT id FROM hon.people WHERE school_id=$1',[west]))[0].id,requestId:K()}))).error,'NOT_FOUND');
+ const c1=await T('create_task',D());
+ assert.equal(c1.ok,true);
+ const tk=c1.result.task;
+ assert.deepEqual([tk.title,tk.personId,tk.priority,tk.status,tk.version,tk.assigneeId,tk.assignee,tk.dueAt],['Call Ben about the belt test',ppl[1],'HIGH','OPEN',1,manager.principal,'OAA staff','2026-12-31T09:00']);
+ const row=(await q('SELECT created_by_principal_id c FROM hon.contact_tasks WHERE id=$1',[tk.taskId]))[0];assert.equal(row.c,g1.principal);
+ assert.deepEqual((await T('create_task',D())).result,{...c1.result,replayed:true});
+ assert.equal((await T('create_task',D({title:'Something else'}))).error,'REQUEST_REUSED');
+ assert.equal((await q('SELECT count(*)::int c FROM hon.contact_tasks WHERE person_id=$1',[ppl[1]]))[0].c,1);
+ assert.deepEqual((await q('SELECT assistant_label l,status FROM hon.contact_task_emails WHERE task_id=$1',[tk.taskId])).map(r=>[r.l,r.status]),[['Grok tasks','QUEUED']]);
+ const au=(await q("SELECT source,action_code,next_state FROM hon.audit_events WHERE entity_id=$1",[tk.taskId]))[0];
+ assert.deepEqual([au.source,au.action_code,au.next_state.assistantConnectionId!=null],['INTEGRATION','people.task.add',true]);
+ assert.equal((await T('update_task',{taskId:tk.taskId,expectedVersion:2,status:'DONE'})).error,'VERSION_CONFLICT');
+ assert.equal((await T('update_task',{taskId:tk.taskId,expectedVersion:1})).error,'UNCHANGED');
+ const u1=await T('update_task',{taskId:tk.taskId,expectedVersion:1,title:'Call Ben today',status:'DONE'});
+ assert.deepEqual([u1.result.task.title,u1.result.task.status,u1.result.task.version],['Call Ben today','DONE',2]);
+ assert.equal((await T('update_task',{taskId:tk.taskId,expectedVersion:2,title:'Nope'})).error,'UNCHANGED'); // closed: only reopen
+ const u2=await T('update_task',{taskId:tk.taskId,expectedVersion:2,status:'OPEN'});
+ assert.deepEqual([u2.result.task.status,u2.result.task.version],['OPEN',3]);
+ assert.equal((await T('assign_task',{taskId:tk.taskId,expectedVersion:3})).error,'ARGUMENTS_INVALID');
+ const as1=await T('assign_task',{taskId:tk.taskId,expectedVersion:3,assigneeId:null});
+ assert.equal(as1.result.task.assigneeId,null);
+ assert.equal((await T('assign_task',{taskId:tk.taskId,expectedVersion:4,assigneeId:null})).error,'UNCHANGED');
+ assert.equal((await T('assign_task',{taskId:tk.taskId,expectedVersion:4,assigneeId:g1.principal})).ok,true); // the owner: no email to themselves
+ assert.equal((await q('SELECT count(*)::int c FROM hon.contact_task_emails WHERE task_id=$1',[tk.taskId]))[0].c,1);
+ const lt=(await T('list_tasks',{})).result.tasks.find(x=>x.taskId===tk.taskId);
+ assert.deepEqual([lt.assigneeId,lt.version],[g1.principal,5]);
+ assert.deepEqual((await q("SELECT action_code FROM hon.audit_events WHERE entity_id=$1 ORDER BY occurred_at,id",[tk.taskId])).map(r=>r.action_code),
+  ['people.task.add','people.task.done','people.task.reopen','people.task.assign','people.task.assign']);
+ // A change that fails is rolled back but still counted and logged; nothing is half written.
+ await q('ALTER FUNCTION hon.contact_task_email_queue(uuid,uuid,text) RENAME TO oaa_queue_away');
+ let wf;
+ try { wf=await T('create_task',D({requestId:K(),title:'Should not exist'})); }
+ finally { await q('ALTER FUNCTION hon.oaa_queue_away(uuid,uuid,text) RENAME TO contact_task_email_queue'); }
+ assert.equal(wf.error,'WRITE_FAILED');
+ assert.equal((await q("SELECT count(*)::int c FROM hon.contact_tasks WHERE title='Should not exist'"))[0].c,0);
+ const tlog=await q('SELECT a.tool,a.outcome,a.detail FROM hon.assistant_activity a JOIN hon.assistant_secret_links l ON l.connection_id=a.connection_id WHERE l.token_hash=$1 ORDER BY a.id',[tsec]);
+ assert.deepEqual(tlog.slice(-1).map(r=>[r.tool,r.outcome,r.detail]),[['create_task','REFUSED','WRITE_FAILED']]);
+ assert(tlog.every(r=>r.detail===null||/^[A-Z_]+$/.test(r.detail))); // never the title
+ // Read-only again: changes stop at once.
+ const tconn=(await q('SELECT c.id,c.version FROM hon.assistant_connections c JOIN hon.assistant_secret_links l ON l.connection_id=c.id WHERE l.token_hash=$1',[tsec]))[0];
+ await manage(g1,org,down,{connectionId:tconn.id,action:'READ_ONLY',expectedVersion:tconn.version});
+ assert.equal((await T('assign_task',{taskId:tk.taskId,expectedVersion:5,assigneeId:null})).error,'TASKS_NOT_ALLOWED');
+ assert.equal((await T('list_staff')).ok,true);
+ pass('0769 assistant task tools: list_staff; create_task (plain-text 1-120 titles, UTC due time, priority, a staff assignee of that location, replay-safe requestId), update_task (versioned; closed tasks only reopen) and assign_task act as the connecting owner, audited INTEGRATION with the connection; a new assignee other than the owner gets the email with the assistant named; list_tasks shows the assignee; a failed change is rolled back, counted and logged; read-only connections cannot change tasks');
 }finally{
  await Promise.allSettled([admin.end(),rt.end()]);
 }

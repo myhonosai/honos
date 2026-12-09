@@ -91,7 +91,7 @@ test('B-CRM-1b closed birth date body: calendar date, reason required, no organi
   await assert.rejects(failing([sqlstate,message]).updateBirthDate({honIdentity:{externalSubject:'s'}},b,key),e=>e.getStatus()===status&&e.getResponse().code===expected&&!JSON.stringify(e.getResponse()).includes(message==='x'?'x"':'SELECT'));
 });
 test('0730 contact notes and tasks: closed bodies, exact actions, subject from the session, closed responses',async()=>{
- const s=randomUUID(),p=randomUUID(),n=randomUUID(),t=randomUUID(),now='2026-12-03T10:00:00.000Z';
+ const s=randomUUID(),p=randomUUID(),n=randomUUID(),t=randomUUID(),a=randomUUID(),now='2026-12-03T10:00:00.000Z';
  const add={schoolId:s,personId:p,action:'ADD',noteId:null,expectedVersion:null,body:'  Prefers evening calls\nAsk about sparring '};
  assert.deepEqual(c.validateContactNoteChangeInput(add),{...add,body:'Prefers evening calls\nAsk about sparring'});
  assert.deepEqual(c.validateContactNoteChangeInput({...add,action:'PIN',noteId:n,expectedVersion:2,body:null}).action,'PIN');
@@ -106,11 +106,23 @@ test('0730 contact notes and tasks: closed bodies, exact actions, subject from t
    {dueAt:'1999-12-31T23:59:59.999Z'},{dueAt:'2100-01-01T00:00:00.000Z'},{taskId:t},{action:'DONE',taskId:t,expectedVersion:1},{action:'EDIT',taskId:null,expectedVersion:null},{assigneeId:randomUUID()}])
   assert.throws(()=>c.validateContactTaskChangeInput({...task,...patch}),/PERSON_INPUT_INVALID/);
  const work={personId:p,canEdit:true,notes:[{noteId:n,version:1,body:'Prefers evening calls',pinned:true,authorName:'Sam Lee',mine:true,createdAt:now}],
-  tasks:[{taskId:t,version:2,title:'Call about the trial',priority:'NORMAL',status:'DONE',dueAt:null,createdByName:'Sam Lee',createdAt:now,closedAt:now}]};
+  tasks:[{taskId:t,version:2,title:'Call about the trial',priority:'NORMAL',status:'DONE',dueAt:null,createdByName:'Sam Lee',createdAt:now,closedAt:now,assigneeId:null,assigneeName:null}],
+  assignees:[{assigneeId:a,name:'Kim Park'}]};
  assert.deepEqual(c.validateContactWork(work,p),work);
+ const held={...work,tasks:[{...work.tasks[0],assigneeId:a,assigneeName:'Kim Park'}]};
+ assert.deepEqual(c.validateContactWork(held,p),held);
  for(const bad of [{...work,personId:randomUUID()},{...work,canEdit:'yes'},{...work,notes:[{...work.notes[0],removedAt:now}]},{...work,notes:[work.notes[0],work.notes[0]]},
-   {...work,tasks:[{...work.tasks[0],closedAt:null}]},{...work,tasks:[{...work.tasks[0],status:'OPEN'}]},{...work,notes:[{...work.notes[0],body:' x'}]},{...work,tasks:[{...work.tasks[0],dueAt:'soon'}]}])
+   {...work,tasks:[{...work.tasks[0],closedAt:null}]},{...work,tasks:[{...work.tasks[0],status:'OPEN'}]},{...work,notes:[{...work.notes[0],body:' x'}]},{...work,tasks:[{...work.tasks[0],dueAt:'soon'}]},
+   // 0769 assignee shape: closed keys, a name only with an id, the picker only for editors, no duplicates.
+   {...work,tasks:[{...work.tasks[0],assigneeName:'Kim Park'}]},{...work,tasks:[{...work.tasks[0],assigneeId:'x',assigneeName:'K'}]},
+   {...work,assignees:undefined},{...work,canEdit:false},{...work,assignees:[work.assignees[0],work.assignees[0]]},{...work,assignees:[{assigneeId:a,name:''}]},
+   (({assignees,...rest})=>rest)(work)])
   assert.throws(()=>c.validateContactWork(bad,p),/PERSON_RESPONSE_INVALID/);
+ const assignIn={schoolId:s,personId:p,taskId:t,expectedVersion:2,assigneeId:a};
+ assert.deepEqual(c.validateContactTaskAssignInput(assignIn),assignIn);
+ assert.equal(c.validateContactTaskAssignInput({...assignIn,assigneeId:null}).assigneeId,null);
+ for(const patch of [{assigneeId:'x'},{expectedVersion:0},{taskId:null},{extra:1}])assert.throws(()=>c.validateContactTaskAssignInput({...assignIn,...patch}),/PERSON_INPUT_INVALID/);
+ assert.throws(()=>c.validateContactTaskAssignInput((({assigneeId,...rest})=>rest)(assignIn)),/PERSON_INPUT_INVALID/);
  const calls=[];const svc=new SchoolPersonRecordService({callSchoolPersonRecord:async(op,args)=>{calls.push([op,args]);return op==='workRead'?work:op==='note'?{noteId:n,work}:{taskId:t,work};}});
  const req={honIdentity:{externalSubject:'oidc:fixture:staff'}},key=randomUUID();
  assert.deepEqual(await svc.readWork(req,s,p),work);assert.deepEqual(calls[0],['workRead',['oidc:fixture:staff',s,p]]);
@@ -119,11 +131,16 @@ test('0730 contact notes and tasks: closed bodies, exact actions, subject from t
  for(const [fn,b,k] of [['changeNote',add,'nope'],['changeNote',{...add,body:''},key],['changeTask',{...task,priority:'X'},key],['changeTask',task,undefined]])
   await assert.rejects(()=>svc[fn](req,b,k),e=>e.status===400&&e.response.code==='PERSON_INPUT_INVALID');
  await assert.rejects(()=>svc.readWork(req,s,'x'),e=>e.status===400);assert.equal(calls.length,3);
+ await svc.assignTask(req,assignIn,key);assert.deepEqual([calls[3][0],JSON.parse(calls[3][1][1]),calls[3][1][2]],['assign',assignIn,key]);
+ await assert.rejects(()=>svc.assignTask(req,{...assignIn,assigneeId:'nope'},key),e=>e.status===400&&e.response.code==='PERSON_INPUT_INVALID');
+ assert.equal(calls.length,4);
  const other=new SchoolPersonRecordService({callSchoolPersonRecord:async()=>({noteId:n,work:{...work,personId:randomUUID()}})});
  await assert.rejects(()=>other.changeNote(req,add,key),/PERSON_RESPONSE_INVALID/);
  for(const [code,message,status,closedCode] of [['P0002','CONTACT_NOTE_UNAVAILABLE',404,'CONTACT_NOTE_UNAVAILABLE'],['P0002','CONTACT_TASK_UNAVAILABLE',404,'CONTACT_TASK_UNAVAILABLE'],
-   ['P0002','PERSON_UNAVAILABLE',404,'PERSON_UNAVAILABLE'],['40001','x',409,'PERSON_VERSION_CONFLICT'],['22023','PERSON_UNCHANGED',400,'PERSON_UNCHANGED'],['42501','x',403,'PERSON_FORBIDDEN']]){
+   ['P0002','PERSON_UNAVAILABLE',404,'PERSON_UNAVAILABLE'],['40001','x',409,'PERSON_VERSION_CONFLICT'],['22023','PERSON_UNCHANGED',400,'PERSON_UNCHANGED'],['42501','x',403,'PERSON_FORBIDDEN'],
+   ['22023','CONTACT_TASK_ASSIGNEE_INVALID',400,'CONTACT_TASK_ASSIGNEE_INVALID']]){
   const failing=new SchoolPersonRecordService({callSchoolPersonRecord:async()=>{throw Object.assign(new Error(message),{code});}});
   await assert.rejects(()=>failing.changeTask(req,task,key),e=>e.status===status&&e.response.code===closedCode);
+  await assert.rejects(()=>failing.assignTask(req,assignIn,key),e=>e.status===status&&e.response.code===closedCode);
  }
 });

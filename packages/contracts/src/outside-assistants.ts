@@ -111,7 +111,7 @@ export function validateApproveAssistantConsent(value: unknown): ApproveAssistan
   return { request: r as unknown as AssistantAuthorizeRequest, schoolIds: schoolIds(row.schoolIds), allowTasks: row.allowTasks };
 }
 
-/** The read-only tools HON's connector offers (0768). Task tools come with 0769. */
+/** The tools HON's connector offers: read-only (0768, plus list_staff in 0769) and the 0769 task changes. */
 export interface AssistantToolDefinition { name: string; title: string; description: string; inputSchema: Record<string, unknown> }
 const location = { type: 'string', description: 'Location id from list_locations. Needed only when the connection has several locations.' };
 const paging = {
@@ -133,5 +133,20 @@ export const ASSISTANT_READ_TOOLS: readonly AssistantToolDefinition[] = [
   { name: 'list_attendance', title: 'Attendance', description: 'Attendance records in a date range (school time): class, student and status.', inputSchema: schema({ location, ...dates('the last 7 days'), ...paging }) },
   { name: 'members_not_seen', title: 'Members not seen', description: 'Current members with no attendance for a number of days (7-120, default 14), longest absent first, with phone and email for follow-up.', inputSchema: schema({ location, days: { type: 'integer', minimum: 7, maximum: 120 }, ...paging }) },
   { name: 'list_invoices', title: 'Invoices', description: 'Invoices, newest first: payer, student, status, total (minor units), currency and due date.', inputSchema: schema({ location, status: { type: 'string', enum: ['OPEN', 'PAID', 'VOID', 'UNCOLLECTIBLE'] }, ...paging }) },
-  { name: 'list_tasks', title: 'Tasks', description: 'Contact tasks (default open ones): title, contact, due time, priority and status.', inputSchema: schema({ location, status: { type: 'string', enum: ['OPEN', 'DONE', 'CANCELLED'] }, ...paging }) },
+  { name: 'list_tasks', title: 'Tasks', description: 'Contact tasks (default open ones): title, contact, due time, priority, status, version and who holds it.', inputSchema: schema({ location, status: { type: 'string', enum: ['OPEN', 'DONE', 'CANCELLED'] }, ...paging }) },
+  { name: 'list_staff', title: 'Staff', description: 'Staff members who can be given tasks at this location, with their staffId.', inputSchema: schema({ location }) },
+];
+const uuid = { type: 'string', format: 'uuid' };
+const title = { type: 'string', minLength: 1, maxLength: 120, description: 'Plain text, 1-120 characters, no < or >.' };
+const dueAt = { type: ['string', 'null'], description: 'When it is due, as a UTC time like 2026-12-31T17:00:00.000Z, or null for no due time.' };
+const priority = { type: 'string', enum: ['LOW', 'NORMAL', 'HIGH'] };
+const taskRef = { taskId: uuid, expectedVersion: { type: 'integer', minimum: 1, description: 'The task version from list_tasks.' } };
+/** 0769: offered only when the school owner allowed task changes. They change contact tasks of that location only and never message a family. */
+export const ASSISTANT_TASK_TOOLS: readonly AssistantToolDefinition[] = [
+  { name: 'create_task', title: 'Create task', description: 'Add a follow-up task on a contact (personId from search_contacts). Optionally give it to a staff member (staffId from list_staff as assigneeId), who then gets a task email. Pass a new requestId (uuid) so a retry never makes a second task.',
+    inputSchema: { ...schema({ location, personId: uuid, title, dueAt, priority, assigneeId: { ...uuid, description: 'staffId from list_staff.' }, requestId: uuid }), required: ['personId', 'title'] } },
+  { name: 'update_task', title: 'Update task', description: 'Change a task\'s title, due time or priority, finish it (DONE), cancel it (CANCELLED) or reopen it (OPEN). A finished or cancelled task can only be reopened.',
+    inputSchema: { ...schema({ location, ...taskRef, title, dueAt, priority, status: { type: 'string', enum: ['OPEN', 'DONE', 'CANCELLED'] } }), required: ['taskId', 'expectedVersion'] } },
+  { name: 'assign_task', title: 'Assign task', description: 'Give an open task to a staff member (staffId from list_staff), who then gets a task email, or clear it with null.',
+    inputSchema: { ...schema({ location, ...taskRef, assigneeId: { type: ['string', 'null'], format: 'uuid', description: 'staffId from list_staff, or null.' } }), required: ['taskId', 'expectedVersion', 'assigneeId'] } },
 ];

@@ -1,5 +1,6 @@
-import { accountClosed, accountUuid, validateContactNoteChangeInput, validateContactNoteChangeResult, validateContactTaskChangeInput,
-  validateContactTaskChangeResult, validateContactWork, type ContactNoteChangeInput, type ContactTaskChangeInput, type ContactWork } from '@hon/contracts';
+import { accountClosed, accountUuid, validateContactNoteChangeInput, validateContactNoteChangeResult, validateContactTaskAssignInput,
+  validateContactTaskChangeInput, validateContactTaskChangeResult, validateContactWork, type ContactNoteChangeInput, type ContactTaskAssignInput,
+  type ContactTaskChangeInput, type ContactWork } from '@hon/contracts';
 import { PersonRecordError, codeOf, exchange, personErrorFor } from './http';
 
 /**
@@ -37,6 +38,12 @@ export const workApi = {
     let body: ContactTaskChangeInput;
     try { body = validateContactTaskChangeInput(input); accountUuid(key); } catch { throw new PersonRecordError('INVALID'); }
     return command('/api/v1/school/people/tasks', body, key, signal, owned, v => validateContactTaskChangeResult(v, body.personId).work);
+  },
+  /** 0769: give an open task to a staff member (or to nobody). The server checks the assignee can see contacts here. */
+  async assign(input: ContactTaskAssignInput, key: string, signal: AbortSignal, owned: Owned): Promise<ContactWork> {
+    let body: ContactTaskAssignInput;
+    try { body = validateContactTaskAssignInput(input); accountUuid(key); } catch { throw new PersonRecordError('INVALID'); }
+    return command('/api/v1/school/people/tasks/assign', body, key, signal, owned, v => validateContactTaskChangeResult(v, body.personId).work);
   },
 };
 export type WorkApi = typeof workApi;

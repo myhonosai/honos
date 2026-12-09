@@ -6940,3 +6940,28 @@ DO $$ DECLARE r text; f text; t text; BEGIN
       hon.assistant_tool_call(text,text,text,jsonb) TO hon_runtime;
   END IF;
 END $$;
+-- 0769 contact-task assignee, task email and assistant task tools: the task email queue is private (no runtime or worker table
+-- privilege); the runtime runs only the staff assign command (plus the 0768 entry points above). Claim and record are the
+-- communication worker's (013), so this block never revokes them from that worker.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regclass('hon.contact_task_emails') IS NULL THEN RAISE EXCEPTION 'Apply migration 0769 first'; END IF;
+  ALTER TABLE hon.contact_task_emails ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.contact_task_emails FORCE ROW LEVEL SECURITY;
+  REVOKE ALL ON TABLE hon.contact_task_emails FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.contact_task_emails FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.contact_task_assignee_ok(uuid,uuid,uuid)','hon.contact_task_assignees_json(uuid,uuid)','hon.guard_contact_task_email()',
+    'hon.contact_task_email_queue(uuid,uuid,text)','hon.contact_task_set_assignee(uuid,uuid,uuid,uuid,integer,uuid,uuid,text)',
+    'hon.assign_school_contact_task(text,jsonb,uuid)','hon.assistant_task_tool(text,uuid,uuid,uuid,text,uuid,text,jsonb)','hon.assistant_allowed_hosts()'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.claim_contact_task_emails(integer,integer)','hon.record_contact_task_email_result(uuid,uuid,text,text)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.assign_school_contact_task(text,jsonb,uuid) TO hon_runtime;
+  END IF;
+END $$;

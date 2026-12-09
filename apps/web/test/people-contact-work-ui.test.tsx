@@ -20,9 +20,10 @@ const school = id(2), person = id(610), now = Date.parse('2026-12-03T12:00:00.00
 const work = (over: Partial<ContactWork> = {}): ContactWork => ({ personId: person, canEdit: true,
   notes: [{ noteId: id(620), version: 2, body: 'Prefers evening calls.\nAsk about sparring.', pinned: true, authorName: 'Sam Lee', mine: true, createdAt: '2026-12-02T18:00:00.000Z' },
     { noteId: id(621), version: 1, body: 'Mom asked about summer camp.', pinned: false, authorName: 'Kim Park', mine: false, createdAt: '2026-12-03T09:00:00.000Z' }],
-  tasks: [{ taskId: id(630), version: 1, title: 'Call about the trial class', priority: 'HIGH', status: 'OPEN', dueAt: '2026-12-01T17:00:00.000Z', createdByName: 'Sam Lee', createdAt: '2026-11-30T10:00:00.000Z', closedAt: null },
-    { taskId: id(631), version: 1, title: 'Send the uniform size chart', priority: 'LOW', status: 'OPEN', dueAt: null, createdByName: 'Kim Park', createdAt: '2026-12-01T10:00:00.000Z', closedAt: null },
-    { taskId: id(632), version: 3, title: 'Book the belt test', priority: 'NORMAL', status: 'DONE', dueAt: null, createdByName: 'Sam Lee', createdAt: '2026-11-20T10:00:00.000Z', closedAt: '2026-11-28T10:00:00.000Z' }],
+  tasks: [{ taskId: id(630), version: 1, title: 'Call about the trial class', priority: 'HIGH', status: 'OPEN', dueAt: '2026-12-01T17:00:00.000Z', createdByName: 'Sam Lee', createdAt: '2026-11-30T10:00:00.000Z', closedAt: null, assigneeId: id(640), assigneeName: 'Kim Park' },
+    { taskId: id(631), version: 1, title: 'Send the uniform size chart', priority: 'LOW', status: 'OPEN', dueAt: null, createdByName: 'Kim Park', createdAt: '2026-12-01T10:00:00.000Z', closedAt: null, assigneeId: null, assigneeName: null },
+    { taskId: id(632), version: 3, title: 'Book the belt test', priority: 'NORMAL', status: 'DONE', dueAt: null, createdByName: 'Sam Lee', createdAt: '2026-11-20T10:00:00.000Z', closedAt: '2026-11-28T10:00:00.000Z', assigneeId: null, assigneeName: null }],
+  assignees: [{ assigneeId: id(640), name: 'Kim Park' }, { assigneeId: id(641), name: 'Lee Choi' }],
   ...over });
 const ready = (over: Partial<ContactWork> = {}) => ({ state: 'READY', work: work(over) } as const);
 
@@ -127,4 +128,24 @@ it('every language has every label', () => {
   const keys = Object.keys(CARD_WORK_COPY.en).sort();
   for (const lang of ['ko', 'es'] as const) expect(Object.keys(CARD_WORK_COPY[lang]).sort()).toEqual(keys);
   for (const lang of ['en', 'ko', 'es'] as const) { expect(CARD_COPY[lang].notes).toBeTruthy(); expect(CARD_COPY[lang].leadFollowUps).toBeTruthy(); }
+});
+
+it('0769: assigns an open task by a fixed path, shows who has it, and offers the picker only to editors with a staff list', async () => {
+  const key = '99999999-9999-4999-8999-999999999999';
+  const fetch = stub(json({ data: { taskId: id(631), work: work() } }));
+  await workApi.assign({ schoolId: school, personId: person, taskId: id(631), expectedVersion: 1, assigneeId: id(641) }, key, signal(), () => true);
+  const [path, init] = fetch.mock.calls[0] as unknown as [string, RequestInit & { headers: Record<string, string> }];
+  expect(path).toBe('/api/v1/school/people/tasks/assign');
+  expect(init.headers['Idempotency-Key']).toBe(key);
+  expect(JSON.parse(init.body as string)).toEqual({ schoolId: school, personId: person, taskId: id(631), expectedVersion: 1, assigneeId: id(641) });
+  await expect(workApi.assign({ schoolId: school, personId: person, taskId: id(631), expectedVersion: 1, assigneeId: 'nope' }, key, signal(), () => true)).rejects.toMatchObject({ kind: 'INVALID' });
+  // A reader that cannot edit must not be handed the staff list.
+  stub(json({ data: work({ canEdit: false }) }));
+  await expect(workApi.read(school, person, signal())).rejects.toMatchObject({ kind: 'UNKNOWN' });
+  const html = renderToStaticMarkup(<CardWorkTasksView language="en" state={ready()} now={now} onChange={async () => true} onAssign={async () => true}/>);
+  expect(html).toContain('Assigned to Kim Park');
+  expect(html.match(/data-testid="card-task-assign"/g)).toHaveLength(2);
+  expect(html).toContain('Lee Choi');
+  expect(renderToStaticMarkup(<CardWorkTasksView language="en" state={ready({ canEdit: false, assignees: [] })} now={now}/>)).not.toContain('card-task-assign');
+  expect(renderToStaticMarkup(<CardWorkTasksView language="en" state={ready({ assignees: [] })} now={now} onChange={async () => true} onAssign={async () => true}/>)).not.toContain('card-task-assign');
 });

@@ -21,6 +21,7 @@ export interface AssistantCopy {
   summaryTitle: string; summaryLine: string;
   consentTitle: string; consentAsks: (name: string) => string; consentSite: (host: string) => string; consentReturn: (host: string) => string;
   consentUnverified: string; consentLocations: string; consentCanRead: string; consentReadOnly: string; allow: string; cancel: string;
+  tasksChoice: string; consentPhishing: string; otherPrefer: string;
   consentMissing: string; consentDenied: string; consentClient: string; consentStartAgain: string; consentSending: string; consentBack: string; consentPickOne: string;
 }
 
@@ -62,8 +63,11 @@ const en: AssistantCopy = {
   consentTitle: 'Connect an AI assistant', consentAsks: (name) => `${name} wants to read your school data in HON.`,
   consentSite: (host) => `Its website: ${host}`, consentReturn: (host) => `After you choose, HON sends you back to ${host}.`,
   consentUnverified: 'The name and website are what the assistant told HON. Only allow assistants you set up yourself.',
+  tasksChoice: 'Also let it add, change and assign follow-up tasks. The person a task is given to gets an email. It still cannot send messages, pay or delete anything.',
+  consentPhishing: 'Only continue if you started connecting this assistant yourself, a moment ago. If someone sent you this link, press Cancel.',
+  otherPrefer: 'Use Claude or ChatGPT sign-in above when you can. A secret address works for anyone who gets hold of it.',
   consentLocations: 'Locations to share', consentCanRead: 'It will be able to read:',
-  consentReadOnly: 'Read-only: it cannot change, send or pay anything. You can disconnect it at any time in Settings > AI assistants.',
+  consentReadOnly: 'Read-only unless you tick the box below. It can never send messages or pay for anything. You can disconnect it at any time in Settings > AI assistants.',
   allow: 'Allow', cancel: 'Cancel',
   consentMissing: 'There is no sign-in request from an assistant here, or it expired. Start again from your assistant.',
   consentDenied: 'Only a school owner can connect an AI assistant. If you own another school, switch to it and start again from your assistant.',
@@ -109,8 +113,11 @@ const ko: AssistantCopy = {
   consentTitle: 'AI 어시스턴트 연결', consentAsks: (name) => `${name}이(가) HON의 도장 데이터를 읽으려고 합니다.`,
   consentSite: (host) => `웹사이트: ${host}`, consentReturn: (host) => `선택하면 HON이 ${host}(으)로 돌려보냅니다.`,
   consentUnverified: '이름과 웹사이트는 어시스턴트가 HON에 알려 준 정보입니다. 직접 설정한 어시스턴트만 허용하세요.',
+  tasksChoice: '후속 할 일을 추가, 변경, 배정하는 것도 허용합니다. 할 일을 받은 사람에게 이메일이 갑니다. 메시지 발송, 결제, 삭제는 여전히 할 수 없습니다.',
+  consentPhishing: '방금 직접 이 어시스턴트 연결을 시작한 경우에만 계속하세요. 누군가 이 링크를 보냈다면 취소를 누르세요.',
+  otherPrefer: '가능하면 위의 Claude 또는 ChatGPT 로그인을 사용하세요. 비밀 주소는 그것을 가진 누구나 사용할 수 있습니다.',
   consentLocations: '공유할 지점', consentCanRead: '읽을 수 있는 것:',
-  consentReadOnly: '읽기 전용: 아무것도 바꾸거나 보내거나 결제할 수 없습니다. 설정 > AI 어시스턴트에서 언제든 연결을 끊을 수 있습니다.',
+  consentReadOnly: '아래 상자를 체크하지 않으면 읽기 전용입니다. 메시지를 보내거나 결제하는 일은 절대 할 수 없습니다. 설정 > AI 어시스턴트에서 언제든 연결을 끊을 수 있습니다.',
   allow: '허용', cancel: '취소',
   consentMissing: '어시스턴트의 로그인 요청이 없거나 만료되었습니다. 어시스턴트에서 다시 시작하세요.',
   consentDenied: '도장 관장만 AI 어시스턴트를 연결할 수 있습니다. 다른 도장의 관장이라면 그 도장으로 바꾼 뒤 어시스턴트에서 다시 시작하세요.',
@@ -156,8 +163,11 @@ const es: AssistantCopy = {
   consentTitle: 'Conectar un asistente de IA', consentAsks: (name) => `${name} quiere leer los datos de su escuela en HON.`,
   consentSite: (host) => `Su sitio web: ${host}`, consentReturn: (host) => `Cuando elija, HON lo regresará a ${host}.`,
   consentUnverified: 'El nombre y el sitio web son los que el asistente le dio a HON. Permita solo asistentes que usted mismo configuró.',
+  tasksChoice: 'Permitir también agregar, cambiar y asignar tareas de seguimiento. La persona a quien se asigna una tarea recibe un correo. Aun así no puede enviar mensajes, pagar ni borrar nada.',
+  consentPhishing: 'Continúe solo si usted mismo empezó a conectar este asistente hace un momento. Si alguien le envió este enlace, pulse Cancelar.',
+  otherPrefer: 'Cuando pueda, use el inicio de sesión de Claude o ChatGPT de arriba. Una dirección secreta funciona para cualquiera que la tenga.',
   consentLocations: 'Ubicaciones que compartirá', consentCanRead: 'Podrá leer:',
-  consentReadOnly: 'Solo lectura: no puede cambiar, enviar ni pagar nada. Puede desconectarlo cuando quiera en Ajustes > Asistentes de IA.',
+  consentReadOnly: 'Solo lectura, salvo que marque la casilla de abajo. Nunca puede enviar mensajes ni pagar nada. Puede desconectarlo cuando quiera en Ajustes > Asistentes de IA.',
   allow: 'Permitir', cancel: 'Cancelar',
   consentMissing: 'No hay una solicitud de inicio de sesión de un asistente aquí, o venció. Empiece de nuevo desde su asistente.',
   consentDenied: 'Solo el dueño de una escuela puede conectar un asistente de IA. Si es dueño de otra escuela, cámbiese a ella y empiece de nuevo desde su asistente.',

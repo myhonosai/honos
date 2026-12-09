@@ -202,7 +202,7 @@ it('consent page: who asks and where it returns, the owner\'s locations with thi
   const one = renderToStaticMarkup(<AssistantConsentView {...consentProps({ read: { state: 'READY', consent: { client: { name: 'Claude', uri: null, registration: 'CIMD', redirectHost: 'claude.ai' },
     sessionSchoolId: school, locations: [{ schoolId: school, name: 'Synthetic North' }], issuer: 'https://hon.example' } } })} />);
   expect(one).toContain('data-testid="consent-single"');
-  expect(one).not.toContain('type="checkbox"');
+  expect(one).not.toContain('name="schoolId"');
   expect(renderToStaticMarkup(<AssistantConsentView {...consentProps({ read: { state: 'MISSING' } })} />)).toContain('Start again from your assistant');
   expect(renderToStaticMarkup(<AssistantConsentView {...consentProps({ read: { state: 'REFUSED', kind: 'DENIED' } })} />)).toContain('Only a school owner');
   expect(renderToStaticMarkup(<AssistantConsentView {...consentProps({ read: { state: 'REFUSED', kind: 'CLIENT' } })} />)).toContain('does not accept this assistant');
@@ -271,6 +271,27 @@ it('the pages are in the school shell under Settings and in the route manifest, 
   }
   // /oauth/authorize is served by the web app; the API endpoints are rewritten to the private API.
   const config = readFileSync('next.config.ts', 'utf8');
-  expect(config).not.toMatch(/source:\s*'\/oauth\/authorize'/);
+  expect(config).not.toMatch(/source:\s*'\/oauth\/authorize',\s*destination/);
   for (const path of ['/mcp', '/oauth/register', '/oauth/token']) expect(config).toContain(`'${path}'`);
+});
+
+// 0769: the owner chooses whether the assistant may manage tasks (off unless ticked), the consent page warns against links
+// someone else sent, the secret-address form prefers sign-in, and the consent page cannot be framed.
+it('0769 consent and secret form: task choice off by default, phishing warning, frame headers', async () => {
+  const html = renderToStaticMarkup(<AssistantConsentView {...consentProps()} />);
+  expect(html).toContain('data-testid="consent-phishing"');
+  expect(html).toContain('If someone sent you this link, press Cancel.');
+  const box = /<input type="checkbox"[^>]*data-consent-tasks=""[^>]*\/>/.exec(html)?.[0] ?? '';
+  expect(box).toContain('name="allowTasks"'); expect(box).toContain('value="yes"'); expect(box).not.toContain('checked');
+  expect(html).toContain('Read-only unless you tick the box below.');
+  for (const language of ['ko', 'es']) expect(renderToStaticMarkup(<AssistantConsentView {...consentProps({ language })} />)).toContain('data-consent-tasks');
+  const settings = renderToStaticMarkup(<AssistantSettingsView {...props()} />);
+  expect(settings).toContain('data-testid="assistant-secret-prefer"');
+  const secretBox = /<input type="checkbox"[^>]*data-assistant-tasks=""[^>]*\/>/.exec(settings)?.[0] ?? '';
+  expect(secretBox).toContain('name="allowTasks"'); expect(secretBox).not.toContain('checked');
+  const { ASSISTANT_CONSENT_FRAME_HEADERS, nextConfig } = await import('../next.config');
+  expect(ASSISTANT_CONSENT_FRAME_HEADERS).toEqual([{ key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }, { key: 'X-Frame-Options', value: 'DENY' }]);
+  expect(await nextConfig.headers!()).toEqual([
+    { source: '/staff/settings/ai-assistants/connect', headers: ASSISTANT_CONSENT_FRAME_HEADERS },
+    { source: '/oauth/authorize', headers: ASSISTANT_CONSENT_FRAME_HEADERS }]);
 });

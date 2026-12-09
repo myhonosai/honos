@@ -327,4 +327,14 @@ BEGIN
 END;
 $$;
 
+-- 0769 task email: the worker claims due task emails and records each send (when applied).
+DO $$
+BEGIN
+  IF to_regprocedure('hon.claim_contact_task_emails(integer,integer)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION hon.claim_contact_task_emails(integer, integer),
+      hon.record_contact_task_email_result(uuid, uuid, text, text) TO hon_communication_worker;
+  END IF;
+END;
+$$;
+
 COMMIT;

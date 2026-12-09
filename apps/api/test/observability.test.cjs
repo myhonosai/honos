@@ -57,6 +57,9 @@ test('paths keep route words and identifiers but drop queries and personal segme
   assert.equal(redactTelemetryPath('/v1/people/jane@example.com/profile'), '/v1/people/:value/profile');
   assert.equal(redactTelemetryPath('/v1/public/forms/abcdef0123456789abcdef0123456789abcdef0123456789/submissions'), '/v1/public/forms/:value/submissions');
   assert.equal(redactTelemetryPath('/v1/leads/:leadId/close'), '/v1/leads/:leadId/close');
+  // 0769: an assistant's secret address is never logged, even one made only of lowercase letters.
+  assert.equal(redactTelemetryPath('/v1/assistant/mcp/s/abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuv'), '/v1/assistant/mcp/s/:secret');
+  assert.equal(redactTelemetryPath('/mcp/s/Ab3_x-ZZ?x=1'), '/mcp/s/:secret');
   assert.equal(redactTelemetryPath('not-a-path'), 'unknown');
 });
 

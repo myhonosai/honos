@@ -382,7 +382,7 @@ export function People({ api = peopleApi, consents = consentApi, contacts = cont
   const notesSlot = useCallback((c: SchoolContactCard) => <CardNotesView key={`notes:${c.person.personId}`} language={preferences.language}
     state={workFor(work, c.person.personId)} busy={work.busy} notice={work.notice} onChange={work.note}/>, [work, preferences.language]);
   const workTasksSlot = useCallback((c: SchoolContactCard) => <CardWorkTasksView key={`tasks:${c.person.personId}`} language={preferences.language}
-    state={workFor(work, c.person.personId)} busy={work.busy} notice={work.notice} onChange={work.task}/>, [work, preferences.language]);
+    state={workFor(work, c.person.personId)} busy={work.busy} notice={work.notice} onChange={work.task} onAssign={work.assign}/>, [work, preferences.language]);
   const workSummarySlot = useCallback((c: SchoolContactCard) => <CardWorkSummary language={preferences.language} state={workFor(work, c.person.personId)}/>,
     [work, preferences.language]);
   // Add contact: the new main contact's card opens (the student when there is one) and the list is read again.

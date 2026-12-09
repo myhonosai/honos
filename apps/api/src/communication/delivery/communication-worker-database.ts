@@ -72,6 +72,10 @@ export interface CommunicationWorkerStore {
   claimSchoolBriefings?(limit: number, leaseSeconds: number): Promise<ClaimedSchoolBriefing[]>;
   recordSchoolBriefingResult?(issueId: string, leaseToken: string, outcome: 'ACCEPTED' | 'RETRYABLE' | 'FAILED' | 'UNKNOWN', providerMessageId: string | null):
     Promise<{ status: string; accepted: boolean }>;
+  /** 0769 task emails: lease queued "New task" emails and record each send. */
+  claimContactTaskEmails?(limit: number, leaseSeconds: number): Promise<ClaimedContactTaskEmail[]>;
+  recordContactTaskEmailResult?(emailId: string, leaseToken: string, outcome: 'ACCEPTED' | 'RETRYABLE' | 'FAILED' | 'UNKNOWN', providerMessageId: string | null):
+    Promise<{ status: string; accepted: boolean }>;
   recordMissedCallTextBackResult?(missedCallId: string, leaseToken: string, outcome: 'ACCEPTED' | 'RETRYABLE' | 'FAILED' | 'UNKNOWN',
     providerMessageId: string | null): Promise<{ textBackStatus: string; accepted: boolean }>;
   recordZernioLead?(lead: ZernioLeadRecord): Promise<{ outcome: ZernioLeadOutcome; leadId: string | null }>;
@@ -177,6 +181,26 @@ export interface ClaimedSchoolBriefing {
   kind: 'WEEKLY' | 'DAILY';
   sendDate: string;
   figures: { label: string; value: string }[];
+}
+
+/** 0769: one leased "New task" email to the assignee's own account address. */
+export interface ClaimedContactTaskEmail {
+  emailId: string;
+  leaseToken: string;
+  organizationId: string;
+  schoolId: string;
+  schoolName: string;
+  recipientAddress: string;
+  subject: string;
+  body: string;
+  attempt: number;
+  taskTitle: string;
+  contactName: string;
+  personId: string;
+  dueLocal: string | null;
+  priority: string;
+  assignedByName: string | null;
+  assistantLabel: string | null;
 }
 
 export const COMMUNICATION_WORKER_STORE = Symbol('COMMUNICATION_WORKER_STORE');
@@ -461,6 +485,24 @@ export class CommunicationWorkerDatabase implements CommunicationWorkerStore, Tw
     const row = (await this.query<{ status: string; accepted: boolean }>(
       'SELECT * FROM hon.record_school_briefing_result($1, $2, $3, $4)', [issueId, leaseToken, outcome, providerMessageId]))[0];
     if (!row) throw new Error('COMMUNICATION_BRIEFING_RESULT_NOT_RECORDED');
+    return { status: row.status, accepted: row.accepted };
+  }
+
+  async claimContactTaskEmails(limit: number, leaseSeconds: number): Promise<ClaimedContactTaskEmail[]> {
+    const rows = await this.query<{ email_id: string; lease_token: string; organization_id: string; school_id: string; school_name: string;
+      recipient_address: string; subject: string; body: string; attempt: number; task_title: string; contact_name: string; person_id: string;
+      due_local: string | null; priority: string; assigned_by_name: string | null; assistant_label: string | null }>(
+      'SELECT * FROM hon.claim_contact_task_emails($1, $2)', [limit, leaseSeconds]);
+    return rows.map((row) => ({ emailId: row.email_id, leaseToken: row.lease_token, organizationId: row.organization_id, schoolId: row.school_id,
+      schoolName: row.school_name, recipientAddress: row.recipient_address, subject: row.subject, body: row.body, attempt: row.attempt,
+      taskTitle: row.task_title, contactName: row.contact_name, personId: row.person_id, dueLocal: row.due_local, priority: row.priority,
+      assignedByName: row.assigned_by_name, assistantLabel: row.assistant_label }));
+  }
+
+  async recordContactTaskEmailResult(emailId: string, leaseToken: string, outcome: 'ACCEPTED' | 'RETRYABLE' | 'FAILED' | 'UNKNOWN', providerMessageId: string | null) {
+    const row = (await this.query<{ status: string; accepted: boolean }>(
+      'SELECT * FROM hon.record_contact_task_email_result($1, $2, $3, $4)', [emailId, leaseToken, outcome, providerMessageId]))[0];
+    if (!row) throw new Error('COMMUNICATION_TASK_EMAIL_RESULT_NOT_RECORDED');
     return { status: row.status, accepted: row.accepted };
   }
 

@@ -13,7 +13,7 @@ export type ConsentRead = { state: 'MISSING' | 'LOADING' | 'UNAVAILABLE' } | { s
 export type ConsentStep = null | 'SENDING' | 'LEAVING' | Readonly<{ kind: AssistantErrorKind }>;
 export type AssistantConsentViewProps = Readonly<{
   language: string; waiting: boolean; read: ConsentRead; step: ConsentStep; canRetry: boolean; pickOne: boolean;
-  onAllow?: ((schoolIds: string[]) => void) | undefined; onCancel?: (() => void) | undefined; onTryAgain?: (() => void) | undefined; onRefresh?: (() => void) | undefined;
+  onAllow?: ((schoolIds: string[], allowTasks: boolean) => void) | undefined; onCancel?: (() => void) | undefined; onTryAgain?: (() => void) | undefined; onRefresh?: (() => void) | undefined;
 }>;
 
 const host = (uri: string | null): string | null => { try { return uri ? new URL(uri).host : null; } catch { return null; } };
@@ -36,8 +36,10 @@ export function AssistantConsentView(p: AssistantConsentViewProps): React.ReactE
     const k = read.consent, site = host(k.client.uri), single = k.locations.length === 1;
     return <form className={styles.form} aria-label={c.consentTitle} data-testid="consent-form" onSubmit={e => {
       e.preventDefault();
-      p.onAllow?.(single ? [k.locations[0]!.schoolId] : new FormData(e.currentTarget).getAll('schoolId').map(String));
+      const form = new FormData(e.currentTarget);
+      p.onAllow?.(single ? [k.locations[0]!.schoolId] : form.getAll('schoolId').map(String), form.get('allowTasks') === 'yes');
     }}>
+      <p className={`${styles.notice} ${styles.warn}`} role="note" data-testid="consent-phishing">{c.consentPhishing}</p>
       <p><strong data-testid="consent-client">{c.consentAsks(k.client.name)}</strong></p>
       {site ? <p className={styles.meta}>{c.consentSite(site)}</p> : null}
       <p className={styles.meta}>{c.consentReturn(k.client.redirectHost)}</p>
@@ -53,6 +55,9 @@ export function AssistantConsentView(p: AssistantConsentViewProps): React.ReactE
       <p>{c.consentCanRead}</p>
       <ul>{c.whatLines.map(line => <li key={line}>{line}</li>)}</ul>
       <p className={styles.meta}>{c.consentReadOnly}</p>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+        <input type="checkbox" name="allowTasks" value="yes" disabled={busy} data-consent-tasks="" />
+        <span>{c.tasksChoice}</span></label>
       {p.step === 'SENDING' ? <p className={styles.notice} role="status">{c.consentSending}</p>
         : p.step === 'LEAVING' ? <p className={styles.notice} role="status" data-testid="consent-leaving">{c.consentBack}</p>
         : p.step ? <div className={`${styles.notice} ${styles.warn}`} role="alert" data-testid="consent-outcome" data-kind={p.step.kind}>
@@ -95,7 +100,7 @@ export function AssistantConsent({ query, api = assistantsApi, navigate = leave 
   const [step, setStep] = useState<ConsentStep>(null);
   const [pickOne, setPickOne] = useState(false);
   const [refresh, setRefresh] = useState(0);
-  const pending = useRef<{ key: string; schoolIds: string[] } | null>(null), mounted = useRef(false), privacy = useRef(0);
+  const pending = useRef<{ key: string; schoolIds: string[]; allowTasks: boolean } | null>(null), mounted = useRef(false), privacy = useRef(0);
   const [kept, setKept] = useState(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; privacy.current++; }; }, []);
   useEffect(() => onShellPrivacyEvent(() => { privacy.current++; pending.current = null; setKept(false); setStep(null); setRead(query ? { state: 'LOADING' } : { state: 'MISSING' }); setRefresh(n => n + 1); },
@@ -123,7 +128,7 @@ export function AssistantConsent({ query, api = assistantsApi, navigate = leave 
     setStep('SENDING');
     try {
       const authorize = validateAssistantAuthorizeQuery(query);
-      const result = await api.approve({ organizationId: orgId, schoolId }, { request: authorize, schoolIds: request.schoolIds, allowTasks: false }, request.key,
+      const result = await api.approve({ organizationId: orgId, schoolId }, { request: authorize, schoolIds: request.schoolIds, allowTasks: request.allowTasks }, request.key,
         AbortSignal.timeout(20000), () => mounted.current && shown === privacy.current);
       pending.current = null; setKept(false);
       if (!mounted.current || shown !== privacy.current) return;
@@ -139,11 +144,11 @@ export function AssistantConsent({ query, api = assistantsApi, navigate = leave 
     }
   }, [api, query, orgId, schoolId, navigate]);
 
-  const onAllow = useCallback((schoolIds: string[]) => {
+  const onAllow = useCallback((schoolIds: string[], allowTasks: boolean) => {
     if (read.state !== 'READY' || step === 'SENDING' || step === 'LEAVING' || pending.current) return;
     if (schoolIds.length === 0) { setPickOne(true); return; }
     setPickOne(false);
-    pending.current = { key: globalThis.crypto.randomUUID(), schoolIds };
+    pending.current = { key: globalThis.crypto.randomUUID(), schoolIds, allowTasks };
     void send();
   }, [read, step, send]);
   const onCancel = useCallback(() => {

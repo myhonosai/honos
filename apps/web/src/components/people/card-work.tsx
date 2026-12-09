@@ -15,7 +15,8 @@ export type WorkState = Readonly<{ state: 'NONE' | 'LOADING' | 'DENIED' | 'UNAVA
 export type NoteChange = Readonly<{ action: ContactNoteAction; note?: ContactNote; body?: string }>;
 export type TaskChange = Readonly<{ action: ContactTaskAction; task?: ContactTask; title?: string; dueAt?: string | null; priority?: ContactTaskPriority }>;
 export type ContactWorkHandle = Readonly<{ personId: string | null; state: WorkState; busy: boolean; notice: WorkKey | null;
-  note: (change: NoteChange) => Promise<boolean>; task: (change: TaskChange) => Promise<boolean> }>;
+  note: (change: NoteChange) => Promise<boolean>; task: (change: TaskChange) => Promise<boolean>;
+  assign?: ((task: ContactTask, assigneeId: string | null) => Promise<boolean>) | undefined }>;
 const lower = (v: string) => v.toLowerCase();
 const newKey = () => crypto.randomUUID();
 
@@ -70,7 +71,9 @@ export function useContactWork(schoolId: string | null, personId: string | null,
     taskId: c.task?.taskId ?? null, expectedVersion: c.task?.version ?? null,
     title: c.action === 'ADD' || c.action === 'EDIT' ? c.title ?? '' : null, dueAt: c.action === 'ADD' || c.action === 'EDIT' ? c.dueAt ?? null : null,
     priority: c.action === 'ADD' || c.action === 'EDIT' ? c.priority ?? 'NORMAL' : null }, newKey(), signal, owned)), [run, api, schoolId, personId]);
-  return { personId, state, busy, notice, note, task };
+  const assign = useCallback((x: ContactTask, assigneeId: string | null) => run((signal, owned) => api.assign({ schoolId: lower(schoolId!), personId: lower(personId!),
+    taskId: x.taskId, expectedVersion: x.version, assigneeId }, newKey(), signal, owned)), [run, api, schoolId, personId]);
+  return { personId, state, busy, notice, note, task, assign };
 }
 
 const when = (language: string, at: string) => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at));
@@ -137,14 +140,17 @@ function dueText(t: Tr, language: string, task: ContactTask, now: number): strin
 }
 
 /** Follow-ups tab, top: this contact's own tasks with Add task, Done, Cancel task and Reopen. */
-export function CardWorkTasksView({ language, state, busy = false, notice = null, now = Date.now(), onChange }: { language: string; state: WorkState; busy?: boolean;
-  notice?: WorkKey | null; now?: number; onChange?: ((change: TaskChange) => Promise<boolean>) | undefined }): React.ReactElement {
+export function CardWorkTasksView({ language, state, busy = false, notice = null, now = Date.now(), onChange, onAssign }: { language: string; state: WorkState; busy?: boolean;
+  notice?: WorkKey | null; now?: number; onChange?: ((change: TaskChange) => Promise<boolean>) | undefined;
+  onAssign?: ((task: ContactTask, assigneeId: string | null) => Promise<boolean>) | undefined }): React.ReactElement {
   const t = tr(language), base = useId();
   const [title, setTitle] = useState('');
   const [due, setDue] = useState('');
   const [priority, setPriority] = useState<ContactTaskPriority>('NORMAL');
   const work = state.state === 'READY' ? state.work : null;
   const edit = work?.canEdit && onChange ? onChange : undefined;
+  // 0769: the Assign box shows only when the role may change tasks and the server listed who can take them.
+  const give = work?.canEdit && onAssign && work.assignees.length ? onAssign : undefined;
   const dueAt = dueFromLocal(due);
   const ready = title.trim().length >= 1 && title.trim().length <= CONTACT_TASK_TITLE_MAX && dueAt !== 'INVALID';
   const open = work ? work.tasks.filter(x => x.status === 'OPEN').length : 0;
@@ -174,12 +180,21 @@ export function CardWorkTasksView({ language, state, busy = false, notice = null
         </span>
         <span className={own.formRow}>
           <small className={styles.meta}>{[x.status === 'OPEN' ? dueText(t, language, x, now) : x.closedAt ? t('closedOn', { status: t(`status_${x.status}`), date: when(language, x.closedAt) }) : null,
-            t('addedBy', { name: x.createdByName })].filter(Boolean).join(' · ')}</small>
+            t('addedBy', { name: x.createdByName }), x.assigneeId ? t('assignedTo', { name: x.assigneeName || t('someone') }) : null].filter(Boolean).join(' · ')}</small>
           {edit ? <span className={own.actions}>{x.status === 'OPEN' ? <>
             <button type="button" className={own.small} data-action="done" disabled={busy} onClick={() => void edit({ action: 'DONE', task: x })}>{t('taskDone')}</button>
             <button type="button" className={own.small} disabled={busy} onClick={() => void edit({ action: 'CANCEL', task: x })}>{t('taskCancel')}</button></>
             : <button type="button" className={own.small} disabled={busy} onClick={() => void edit({ action: 'REOPEN', task: x })}>{t('taskReopen')}</button>}</span> : null}
         </span>
+        {give && x.status === 'OPEN' ? <span className={own.formRow}>
+          <label htmlFor={`${base}-assign-${x.taskId}`} className={own.label}>{t('assignLabel')}</label>
+          <select id={`${base}-assign-${x.taskId}`} className={own.input} data-testid="card-task-assign" value={x.assigneeId ?? ''} disabled={busy}
+            onChange={e => { const next = e.currentTarget.value || null; if (next !== x.assigneeId) void give(x, next); }}>
+            <option value="">{t('assignNobody')}</option>
+            {x.assigneeId && !work.assignees.some(a => a.assigneeId === x.assigneeId) ? <option value={x.assigneeId}>{x.assigneeName || t('someone')}</option> : null}
+            {work.assignees.map(a => <option key={a.assigneeId} value={a.assigneeId}>{a.name || t('someone')}</option>)}
+          </select>
+        </span> : null}
       </li>)}</ul> : <p className={styles.meta}>{t('tasksNone')}</p>}
     </Fold> : null}
   </div>;

@@ -164,8 +164,11 @@ try {
 
   // 2. Empty read; canEdit follows live authority.
   const fresh = await success(() => read(EDITOR, people.ana), 'first read');
-  ok(JSON.stringify(fresh) === JSON.stringify({ personId: people.ana, canEdit: true, notes: [], tasks: [] }), `fresh ${JSON.stringify(fresh)}`);
-  ok((await success(() => read(READER, people.ana), 'reader read')).canEdit === false, 'a reader cannot edit');
+  // 0769: an editor also gets the staff who can take a task (name and id only); a reader gets none.
+  ok(JSON.stringify({ ...fresh, assignees: undefined }) === JSON.stringify({ personId: people.ana, canEdit: true, notes: [], tasks: [] })
+    && Array.isArray(fresh.assignees) && fresh.assignees.length >= 1 && fresh.assignees.every((a) => JSON.stringify(Object.keys(a)) === '["assigneeId","name"]'), `fresh ${JSON.stringify(fresh)}`);
+  const readerFresh = await success(() => read(READER, people.ana), 'reader read');
+  ok(readerFresh.canEdit === false && JSON.stringify(readerFresh.assignees) === '[]', 'a reader cannot edit and is not shown the staff list');
 
   // 3. Refusals: permission, school, organization; nothing is written.
   await refused(() => read(NONE, people.ana), 403, 'PERSON_FORBIDDEN', 'no people.read');
@@ -224,7 +227,8 @@ try {
   // 7. Tasks: add (due, priority), edit, done, reopen, cancel; open first by due time; version and state rules.
   const due = '2026-12-10T17:30:00.000Z';
   const t1 = await success(() => taskCmd(EDITOR, task(people.ana, 'ADD', { title: '  Call about the trial class ', dueAt: due, priority: 'HIGH' })), 'add task');
-  ok(t1.work.tasks[0].title === 'Call about the trial class' && t1.work.tasks[0].dueAt === due && t1.work.tasks[0].status === 'OPEN' && t1.work.tasks[0].closedAt === null, `task ${JSON.stringify(t1)}`);
+  ok(t1.work.tasks[0].title === 'Call about the trial class' && t1.work.tasks[0].dueAt === due && t1.work.tasks[0].status === 'OPEN' && t1.work.tasks[0].closedAt === null
+    && t1.work.tasks[0].assigneeId === null && t1.work.tasks[0].assigneeName === null, `task ${JSON.stringify(t1)}`);
   const t2 = await success(() => taskCmd(EDITOR, task(people.ana, 'ADD', { title: 'Send the uniform size chart', priority: 'LOW' })), 'add task without due');
   ok(t2.work.tasks.map((t) => t.taskId).join() === [t1.taskId, t2.taskId].join(), 'dated task first, undated last');
   await refused(() => taskCmd(EDITOR, task(people.ana, 'EDIT', { taskId: t1.taskId, expectedVersion: 1, title: 'Call about the trial class', dueAt: due, priority: 'HIGH' })), 400, 'PERSON_UNCHANGED', 'edit unchanged');
@@ -248,7 +252,9 @@ try {
   await sql('BEGIN'); await assert.rejects(sql("UPDATE hon.contact_tasks SET status='DONE' WHERE id=$1", [t1.taskId])); await sql('ROLLBACK'); checks += 1;
   for (const t of ['contact_notes', 'contact_tasks']) {
     await sql('BEGIN'); await assert.rejects(sql(`DELETE FROM hon.${t} WHERE organization_id=$1`, [ids.organization]), /CONTACT_WORK_ROWS_ARE_KEPT/); await sql('ROLLBACK'); checks += 1;
-    await sql('BEGIN'); await assert.rejects(sql(`TRUNCATE hon.${t}`), /CONTACT_WORK_ROWS_ARE_KEPT/); await sql('ROLLBACK'); checks += 1;
+    // 0769: contact_task_emails references contact_tasks, so Postgres refuses a plain TRUNCATE of tasks before the trigger runs.
+    await sql('BEGIN'); await assert.rejects(sql(`TRUNCATE hon.${t}`), t === 'contact_tasks' ? /CONTACT_WORK_ROWS_ARE_KEPT|referenced in a foreign key/ : /CONTACT_WORK_ROWS_ARE_KEPT/); await sql('ROLLBACK'); checks += 1;
+    if (t === 'contact_tasks') { await sql('BEGIN'); await assert.rejects(sql(`TRUNCATE hon.${t} CASCADE`), /CONTACT_WORK_ROWS_ARE_KEPT|CONTACT_TASK_EMAIL_IMMUTABLE/); await sql('ROLLBACK'); checks += 1; }
   }
 
   // 8. Another person and another school see none of it; the reader sees all of it read-only.
@@ -288,7 +294,7 @@ try {
   ok((await sql('SELECT (SELECT count(*) FROM hon.contact_notes WHERE id=$1)+(SELECT count(*) FROM hon.contact_tasks WHERE id=$2) n', [sampleNote, sampleTask])).rows[0].n === '0', 'sample note and task are gone');
   ok((await sql('SELECT count(*)::int n FROM hon.contact_notes WHERE id=$1', [n2.noteId])).rows[0].n === 1, 'real notes untouched');
   await sql('BEGIN'); await assert.rejects(sql('DELETE FROM hon.contact_notes WHERE id=$1', [n2.noteId]), /CONTACT_WORK_ROWS_ARE_KEPT/); await sql('ROLLBACK'); checks += 1;
-  await sql('BEGIN'); await assert.rejects(sql('TRUNCATE hon.contact_tasks'), /CONTACT_WORK_ROWS_ARE_KEPT/); await sql('ROLLBACK'); checks += 1;
+  await sql('BEGIN'); await assert.rejects(sql('TRUNCATE hon.contact_tasks'), /CONTACT_WORK_ROWS_ARE_KEPT|referenced in a foreign key/); await sql('ROLLBACK'); checks += 1;
   console.log(`PASS: contact notes and tasks (0730), ${checks} checks.`);
 } finally {
   await app?.close();

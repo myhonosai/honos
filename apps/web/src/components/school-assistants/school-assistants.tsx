@@ -79,10 +79,10 @@ export function SchoolAssistantSettings({ api = assistantsApi }: { api?: Assista
   const page = read.state === 'READY' ? read.read : null;
   const ready = lock === 'NONE' && !pending.current && !sending.current && !!orgId && !!schoolId && !!page;
   const scope = (): AssistantScope => ({ organizationId: orgId!, schoolId: schoolId! });
-  const onCreate = useCallback((label: string, schoolIds: string[]) => {
+  const onCreate = useCallback((label: string, schoolIds: string[], allowTasks: boolean) => {
     if (!ready || !page?.enabled) return;
     if (schoolIds.length === 0) { setOutcome({ kind: 'INVALID' }); return; }
-    pending.current = { kind: 'CREATE', key: globalThis.crypto.randomUUID(), scope: scope(), input: { label: label || assistantCopy(preferences.language).nameDefault, schoolIds, allowTasks: false } };
+    pending.current = { kind: 'CREATE', key: globalThis.crypto.randomUUID(), scope: scope(), input: { label: label || assistantCopy(preferences.language).nameDefault, schoolIds, allowTasks } };
     setCopied(null); void send();
   }, [ready, page, orgId, schoolId, send, preferences.language]);
   const manage = useCallback((input: ManageAssistantConnectionInput) => {
