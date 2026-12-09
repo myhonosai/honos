@@ -134,6 +134,10 @@ test('privacy policy covers what the app stores ask about', () => {
     ['contact email', /myhonosai@gmail\.com/],
     ['mailing address', /San Gabriel, CA 91776/],
     ['changes', /changes to this/i],
+    ['outside AI assistants a school connects', /## Outside AI assistants a school connects|Outside AI assistants a school connects/],
+    ['outside assistant provider terms apply', /under that company's own terms and privacy policy/],
+    ['outside assistant can include children', /This can include information about children/],
+    ['outside assistant limits', /60 requests a minute and 2,000 a day/],
   ]) assert.match(text, re, `privacy policy covers ${topic}`);
 });
 
@@ -161,6 +165,9 @@ test('terms cover the school agreement and data processing', () => {
     ['breach notice within 72 hours', /within 72 hours/],
     ['export window', /30 days so you can export/],
     ['contact', /contact/i],
+    ['outside AI assistants', /Outside AI assistants/],
+    ['outside assistant is not a subprocessor', /it is not one of HON's subprocessors/],
+    ['connecting is an instruction', /Connecting an outside AI assistant is an instruction from you/],
   ]) assert.match(text, re, `terms cover ${topic}`);
 });
 

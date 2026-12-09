@@ -121,6 +121,35 @@ try{
  await q("UPDATE hon.programs SET status='CANCELLED' WHERE id=$1",[program]);
  o=await get(a);assert.equal(step(o,'PROGRAM').status,'NOT_STARTED');assert.equal(step(o,'CLASS_SCHEDULE').status,'NOT_STARTED');
  assert.equal(step(o,'STAFF').status,'NOT_STARTED');assert.equal(step(o,'STAFF').skipped,true);assert.equal(step(o,'IMPORT').status,'NOT_STARTED');
+ // 0771: the checklist ends at a lead that was followed up; recomputed from live records like every other step.
+ const fu=o=>step(o,'FIRST_FOLLOW_UP');
+ o=await get(a);assert.equal(fu(o).status,'NOT_STARTED');assert.equal(fu(o).optional,false);assert.equal(fu(o).skipped,false);
+ assert.equal(o.steps.findIndex(x=>x.key==='FIRST_FOLLOW_UP'),o.steps.findIndex(x=>x.key==='FIRST_LEAD')+1);
+ const pipe=(await q("INSERT INTO hon.crm_pipelines(organization_id,school_id,name) VALUES($1,$2,'Synthetic') RETURNING id",[a.org,a.school]))[0].id;
+ const stage=(await q("INSERT INTO hon.crm_pipeline_stages(organization_id,school_id,pipeline_id,name,position) VALUES($1,$2,$3,'New',1) RETURNING id",[a.org,a.school,pipe]))[0].id;
+ const leadPerson=K(),lead=K();
+ await q("INSERT INTO hon.people(id,organization_id,school_id,given_name,family_name) VALUES($1,$2,$3,'Synthetic','Lead')",[leadPerson,a.org,a.school]);
+ await q("INSERT INTO hon.crm_leads(id,organization_id,school_id,primary_person_id,pipeline_id,pipeline_stage_id,status) VALUES($1,$2,$3,$4,$5,$6,'OPEN')",[lead,a.org,a.school,leadPerson,pipe,stage]);
+ o=await get(a);assert.equal(step(o,'FIRST_LEAD').status,'COMPLETE');assert.deepEqual([fu(o).status,fu(o).count,fu(o).firstAt],['IN_PROGRESS',0,null]);
+ const ownerP=(await q('SELECT p.id FROM hon.principals p JOIN hon.users u ON u.id=p.user_id WHERE u.external_subject=$1',[a.externalSubject]))[0].id;
+ const msg=(await q("INSERT INTO hon.communication_messages(organization_id,school_id,recipient_person_id,channel,content,lifecycle,created_by_principal_id) VALUES($1,$2,$3,'SMS','Synthetic hello','DRAFT',$4) RETURNING id",[a.org,a.school,leadPerson,ownerP]))[0].id;
+ o=await get(a);assert.equal(fu(o).status,'IN_PROGRESS','a draft text is not a follow-up');
+ await q("UPDATE hon.communication_messages SET lifecycle='QUEUED',queued_by_principal_id=$2 WHERE id=$1",[msg,ownerP]);
+ o=await get(a);assert.equal(fu(o).status,'COMPLETE');assert.equal(fu(o).count,1);assert(fu(o).firstAt);
+ await q("UPDATE hon.communication_messages SET lifecycle='CANCELLED' WHERE id=$1",[msg]);
+ o=await get(a);assert.equal(fu(o).status,'IN_PROGRESS','a cancelled text no longer counts');
+ await q("INSERT INTO hon.crm_appointments(organization_id,school_id,crm_lead_id,appointment_type,starts_at,ends_at,created_by_principal_id) VALUES($1,$2,$3,'TRIAL',clock_timestamp()+interval '1 day',clock_timestamp()+interval '1 day 1 hour',$4)",[a.org,a.school,lead,ownerP]);
+ o=await get(a);assert.equal(fu(o).status,'COMPLETE','a booked trial counts');assert.equal(step(o,'TRIAL_BOOKED').status,'COMPLETE');
+ await q("UPDATE hon.crm_appointments SET status='CANCELLED' WHERE crm_lead_id=$1",[lead]);
+ o=await get(a);assert.equal(fu(o).status,'IN_PROGRESS');
+ const lead2=K(),lead3=K(),p2=K(),p3=K();
+ await q("INSERT INTO hon.people(id,organization_id,school_id,given_name,family_name) VALUES($1,$2,$3,'Synthetic','Won'),($4,$2,$3,'Synthetic','Archived')",[p2,a.org,a.school,p3]);
+ await q("INSERT INTO hon.crm_leads(id,organization_id,school_id,primary_person_id,pipeline_id,pipeline_stage_id,status) VALUES($1,$2,$3,$4,$5,$6,'WON'),($7,$2,$3,$8,$5,$6,'ARCHIVED')",[lead2,a.org,a.school,p2,pipe,stage,lead3,p3]);
+ o=await get(a);assert.equal(fu(o).status,'COMPLETE','a won lead counts');assert.equal(fu(o).count,1);
+ await q("INSERT INTO hon.communication_messages(organization_id,school_id,recipient_person_id,channel,content,lifecycle,created_by_principal_id,queued_by_principal_id) VALUES($1,$2,$3,'SMS','Synthetic hello','QUEUED',$4,$4)",[a.org,a.school,p3,ownerP]);
+ o=await get(a);assert.equal(fu(o).count,1,'an archived lead never counts');assert.equal(step(o,'FIRST_LEAD').count,2);
+ for(const x of o.steps)assert(!JSON.stringify(x).includes('Synthetic'),'no names in steps');
+ pass('0771 the required follow-up step comes right after the first lead: IN_PROGRESS with a lead, COMPLETE after a sent text, a booked trial or a won lead, back when the text or trial is cancelled; archived leads never count');
  p=ok(await save(a,{...first,path:'NEW'},2));o=await get(a);assert.equal(step(o,'IMPORT'),undefined);
  pass('with access each step reads live records: a program and a class turn COMPLETE, then back to NOT_STARTED once cancelled; the switching-only import step follows the path; skips are kept');
 

@@ -7,7 +7,8 @@
 .panel input:not([type=checkbox]) { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: 10px; border: 1px solid #6a91a8; border-radius: 7px; background: #0b1f30; color: #fff; font: inherit; }
 .confirm { display: flex; align-items: flex-start; gap: 12px; max-width: 80ch; margin: 20px 0; line-height: 1.6; }
 .confirm input { flex-shrink: 0; width: 24px; height: 24px; }
-.panel button, .panel a { display: inline-block; min-height: 44px; box-sizing: border-box; padding: 12px 18px; border: 1px solid #8be1d8; border-radius: 8px; background: #8be1d8; color: #09202d; font: inherit; font-weight: 700; cursor: pointer; }
+/* a:link and a:visited outrank the HQ shell's ".shell a { color: inherit }" whatever order the CSS chunks load in (a muted p would otherwise show through). */
+.panel button, .panel a, .panel a:link, .panel a:visited { display: inline-block; min-height: 44px; box-sizing: border-box; padding: 12px 18px; border: 1px solid #8be1d8; border-radius: 8px; background: #8be1d8; color: #09202d; font: inherit; font-weight: 700; cursor: pointer; }
 .panel button:disabled { opacity: .6; cursor: default; }
 .panel :focus-visible { outline: 3px solid #f5dd9a; outline-offset: 3px; }
 .panel dd { margin: 8px 0 16px; }
