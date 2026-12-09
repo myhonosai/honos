@@ -16,7 +16,7 @@ const en = {
   readOnly: 'You can look at this design but not change it.', conflict: 'This design was changed somewhere else. Reload it to keep working.', reload: 'Reload',
   archivedNote: 'This design is archived. Restore it to change it.',
   addText: 'Text', addRect: 'Box', addEllipse: 'Circle', addLine: 'Line', addPhoto: 'Photo', undo: 'Undo', redo: 'Redo', download: 'Download PNG',
-  front: 'Front', backSide: 'Back', page: 'Page', canvasLabel: 'Design canvas. Click an item to select it, drag to move it, use the arrow keys to nudge it.',
+  slide: 'Slide {n}', addSlide: 'Add slide', duplicateSlide: 'Duplicate slide', deleteSlide: 'Delete slide', slideLeft: 'Move left', slideRight: 'Move right', slideLimit: 'A deck holds up to 20 slides.', slides: 'Slides', present: 'Present', presentLoop: 'Play on a loop', loopSeconds: 'Seconds per slide', exitPresent: 'Exit (Esc)', slideCount: '{n} of {total}', downloadDeckPdf: 'Download PDF', downloadPptx: 'Download PowerPoint', presentLabel: 'Slide show. Use the arrow keys or click to move between slides.', front: 'Front', backSide: 'Back', page: 'Page', canvasLabel: 'Design canvas. Click an item to select it, drag to move it, use the arrow keys to nudge it.',
   layers: 'Layers', layersNone: 'Nothing on this page yet.', properties: 'Selected item', pageSettings: 'Page', background: 'Background color',
   text: 'Text', font: 'Font', fontSize: 'Size', bold: 'Bold', italic: 'Italic', color: 'Color', align: 'Align', alignLeft: 'Left', alignCenter: 'Center', alignRight: 'Right',
   lineHeight: 'Line spacing', fill: 'Fill', noFill: 'No fill', stroke: 'Outline', noStroke: 'No outline', strokeWidth: 'Outline width', lineWidth: 'Thickness',
@@ -63,7 +63,7 @@ const ko: Record<DesignKey, string> = {
   readOnly: '이 디자인을 볼 수는 있지만 바꿀 수는 없습니다.', conflict: '이 디자인이 다른 곳에서 바뀌었습니다. 다시 불러온 뒤 계속하세요.', reload: '다시 불러오기',
   archivedNote: '보관된 디자인입니다. 바꾸려면 복원하세요.',
   addText: '텍스트', addRect: '상자', addEllipse: '원', addLine: '선', addPhoto: '사진', undo: '실행 취소', redo: '다시 실행', download: 'PNG 내려받기',
-  front: '앞면', backSide: '뒷면', page: '페이지', canvasLabel: '디자인 캔버스. 항목을 눌러 선택하고, 끌어서 옮기고, 화살표 키로 조금씩 움직이세요.',
+  slide: '슬라이드 {n}', addSlide: '슬라이드 추가', duplicateSlide: '슬라이드 복제', deleteSlide: '슬라이드 삭제', slideLeft: '왼쪽으로', slideRight: '오른쪽으로', slideLimit: '슬라이드는 최대 20장입니다.', slides: '슬라이드', present: '발표', presentLoop: '자동 반복 재생', loopSeconds: '슬라이드당 초', exitPresent: '나가기 (Esc)', slideCount: '{n} / {total}', downloadDeckPdf: 'PDF 다운로드', downloadPptx: '파워포인트 다운로드', presentLabel: '슬라이드 쇼. 화살표 키나 클릭으로 슬라이드를 넘기세요.', front: '앞면', backSide: '뒷면', page: '페이지', canvasLabel: '디자인 캔버스. 항목을 눌러 선택하고, 끌어서 옮기고, 화살표 키로 조금씩 움직이세요.',
   layers: '레이어', layersNone: '이 페이지에는 아직 아무것도 없습니다.', properties: '선택한 항목', pageSettings: '페이지', background: '배경색',
   text: '텍스트', font: '글꼴', fontSize: '크기', bold: '굵게', italic: '기울임', color: '색상', align: '정렬', alignLeft: '왼쪽', alignCenter: '가운데', alignRight: '오른쪽',
   lineHeight: '줄 간격', fill: '채우기', noFill: '채우기 없음', stroke: '테두리', noStroke: '테두리 없음', strokeWidth: '테두리 두께', lineWidth: '두께',
@@ -108,7 +108,7 @@ const es: Record<DesignKey, string> = {
   readOnly: 'Puedes ver este diseño pero no cambiarlo.', conflict: 'Este diseño cambió en otro lugar. Vuelve a cargarlo para seguir.', reload: 'Volver a cargar',
   archivedNote: 'Este diseño está archivado. Restáuralo para cambiarlo.',
   addText: 'Texto', addRect: 'Caja', addEllipse: 'Círculo', addLine: 'Línea', addPhoto: 'Foto', undo: 'Deshacer', redo: 'Rehacer', download: 'Descargar PNG',
-  front: 'Frente', backSide: 'Reverso', page: 'Página', canvasLabel: 'Lienzo del diseño. Haz clic en un elemento para elegirlo, arrástralo para moverlo y usa las flechas para ajustarlo.',
+  slide: 'Diapositiva {n}', addSlide: 'Añadir diapositiva', duplicateSlide: 'Duplicar diapositiva', deleteSlide: 'Eliminar diapositiva', slideLeft: 'Mover a la izquierda', slideRight: 'Mover a la derecha', slideLimit: 'Una presentación admite hasta 20 diapositivas.', slides: 'Diapositivas', present: 'Presentar', presentLoop: 'Reproducir en bucle', loopSeconds: 'Segundos por diapositiva', exitPresent: 'Salir (Esc)', slideCount: '{n} de {total}', downloadDeckPdf: 'Descargar PDF', downloadPptx: 'Descargar PowerPoint', presentLabel: 'Presentación. Usa las flechas o haz clic para pasar de diapositiva.', front: 'Frente', backSide: 'Reverso', page: 'Página', canvasLabel: 'Lienzo del diseño. Haz clic en un elemento para elegirlo, arrástralo para moverlo y usa las flechas para ajustarlo.',
   layers: 'Capas', layersNone: 'Aún no hay nada en esta página.', properties: 'Elemento elegido', pageSettings: 'Página', background: 'Color de fondo',
   text: 'Texto', font: 'Fuente', fontSize: 'Tamaño', bold: 'Negrita', italic: 'Cursiva', color: 'Color', align: 'Alinear', alignLeft: 'Izquierda', alignCenter: 'Centro', alignRight: 'Derecha',
   lineHeight: 'Interlineado', fill: 'Relleno', noFill: 'Sin relleno', stroke: 'Borde', noStroke: 'Sin borde', strokeWidth: 'Grosor del borde', lineWidth: 'Grosor',
@@ -149,15 +149,15 @@ export function designText(language: string, key: DesignKey, vars?: Record<strin
 
 const SIZE_NAMES: Record<string, Record<CreativeDesignSizeCode, string>> = {
   en: { FLYER_LETTER: 'Flyer, letter', FLYER_HALF: 'Flyer, half page', POSTER_11X17: 'Poster, small', POSTER_18X24: 'Poster, large', POSTCARD_4X6: 'Postcard', POSTCARD_5X7: 'Postcard, large',
-    SOCIAL_SQUARE: 'Instagram post', SOCIAL_STORY: 'Story or reel cover', EVENT_COVER: 'Facebook event cover', CERTIFICATE_LETTER: 'Certificate' },
+    SOCIAL_SQUARE: 'Instagram post', SOCIAL_STORY: 'Story or reel cover', EVENT_COVER: 'Facebook event cover', CERTIFICATE_LETTER: 'Certificate', SLIDES_16_9: 'Slide show' },
   ko: { FLYER_LETTER: '전단지 (레터)', FLYER_HALF: '전단지 (반 페이지)', POSTER_11X17: '포스터 (소)', POSTER_18X24: '포스터 (대)', POSTCARD_4X6: '엽서', POSTCARD_5X7: '엽서 (대)',
-    SOCIAL_SQUARE: '인스타그램 게시물', SOCIAL_STORY: '스토리 또는 릴스 표지', EVENT_COVER: '페이스북 이벤트 표지', CERTIFICATE_LETTER: '수료증' },
+    SOCIAL_SQUARE: '인스타그램 게시물', SOCIAL_STORY: '스토리 또는 릴스 표지', EVENT_COVER: '페이스북 이벤트 표지', CERTIFICATE_LETTER: '수료증', SLIDES_16_9: '슬라이드 쇼' },
   es: { FLYER_LETTER: 'Volante, carta', FLYER_HALF: 'Volante, media página', POSTER_11X17: 'Cartel, pequeño', POSTER_18X24: 'Cartel, grande', POSTCARD_4X6: 'Postal', POSTCARD_5X7: 'Postal, grande',
-    SOCIAL_SQUARE: 'Publicación de Instagram', SOCIAL_STORY: 'Portada de historia o reel', EVENT_COVER: 'Portada de evento de Facebook', CERTIFICATE_LETTER: 'Certificado' },
+    SOCIAL_SQUARE: 'Publicación de Instagram', SOCIAL_STORY: 'Portada de historia o reel', EVENT_COVER: 'Portada de evento de Facebook', CERTIFICATE_LETTER: 'Certificado', SLIDES_16_9: 'Presentación de diapositivas' },
 };
 const SIZE_MEASURE: Record<CreativeDesignSizeCode, string> = {
   FLYER_LETTER: '8.5 × 11 in', FLYER_HALF: '5.5 × 8.5 in', POSTER_11X17: '11 × 17 in', POSTER_18X24: '18 × 24 in', POSTCARD_4X6: '6 × 4 in', POSTCARD_5X7: '7 × 5 in',
-  SOCIAL_SQUARE: '1080 × 1080 px', SOCIAL_STORY: '1080 × 1920 px', EVENT_COVER: '1920 × 1005 px', CERTIFICATE_LETTER: '11 × 8.5 in',
+  SOCIAL_SQUARE: '1080 × 1080 px', SOCIAL_STORY: '1080 × 1920 px', EVENT_COVER: '1920 × 1005 px', CERTIFICATE_LETTER: '11 × 8.5 in', SLIDES_16_9: '16:9 · 1920 × 1080 px',
 };
 export function sizeName(language: string, code: CreativeDesignSizeCode): string { return (SIZE_NAMES[language.slice(0, 2)] ?? SIZE_NAMES.en!)[code]; }
 export function sizeMeasure(code: CreativeDesignSizeCode): string { return SIZE_MEASURE[code]; }

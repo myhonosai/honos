@@ -5,6 +5,7 @@ import { loadDesignFonts } from './fonts';
 import { paintPage } from './paint';
 import { STYLE_FONTS, TEMPLATE_IDS, TEMPLATE_STYLES, TEMPLATE_THEMES, templateParts, type Brand, type TemplateCopy, type TemplateTheme } from './templates';
 import { templateWords } from './template-copy';
+import { DECK_TEMPLATE_IDS, deckTemplateName, deckWords, isDeckTemplateId } from './deck-templates';
 import { CERTIFICATE_FONTS, CERTIFICATE_TEMPLATE_IDS, anyTemplateDocument, certificateStyle, certificateWords, isCertificateTemplateId, type AnyTemplateId } from './certificate-templates';
 import s from './design-editor.module.css';
 
@@ -18,7 +19,9 @@ export type GalleryChoice = AnyTemplateId | '';
 export function galleryItems(filter: TemplateTheme | 'all', code: CreativeDesignSizeCode | null = null): readonly AnyTemplateId[] {
   const themed = filter === 'all' ? TEMPLATE_IDS : TEMPLATE_IDS.filter(id => templateParts(id).theme === filter);
   // Certificate size: the four certificate looks come first (shown with every filter), then the themed templates.
-  return code === 'CERTIFICATE_LETTER' ? [...CERTIFICATE_TEMPLATE_IDS, ...themed] : themed;
+  if (code === 'CERTIFICATE_LETTER') return [...CERTIFICATE_TEMPLATE_IDS, ...themed];
+  // 0778 slide decks: the five starter decks first (shown with every filter), then the themed templates as one-slide starts.
+  return code === 'SLIDES_16_9' ? [...DECK_TEMPLATE_IDS, ...themed] : themed;
 }
 
 export const ALL_STYLE_FONTS = [...TEMPLATE_STYLES.flatMap(style => STYLE_FONTS[style]), ...CERTIFICATE_FONTS];
@@ -65,7 +68,8 @@ export function TemplateGallery({ code, language, brand, value, onChange, blankL
           <span className={s.tileLabel}>{blankLabel}</span>
         </button>
         {items.map(id => {
-          const label = isCertificateTemplateId(id) ? `${certificateWords(language).name} · ${certificateWords(language).styles[certificateStyle(id)]}`
+          const label = isDeckTemplateId(id) ? `${deckWords(language).label} · ${deckTemplateName(language, id)}`
+            : isCertificateTemplateId(id) ? `${certificateWords(language).name} · ${certificateWords(language).styles[certificateStyle(id)]}`
             : `${words.themes[templateParts(id).theme].name} · ${words.styles[templateParts(id).style]}`;
           return (
             <button key={id} type="button" role="option" aria-selected={value === id} className={s.tile} onClick={() => onChange(id)}

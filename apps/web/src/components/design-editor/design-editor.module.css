@@ -87,3 +87,12 @@
 .canvaLinks a { color: #9fd0ff; }
 .linkButton { padding: 0; border: 0; background: none; color: #9fd0ff; font: inherit; text-decoration: underline; cursor: pointer; }
 .linkButton:disabled { opacity: 0.5; cursor: default; }
+/* 0778 slide decks: the slide strip and the full-screen presenter. */
+.slideStrip { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.slideThumb { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border: 2px solid transparent; border-radius: 8px; background: none; color: inherit; cursor: pointer; font-size: 12px; }
+.slideThumb[aria-pressed="true"] { border-color: #4f8cff; }
+.slideThumb canvas { display: block; width: 96px; height: 54px; border-radius: 4px; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); }
+.presenter { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: #000; outline: none; }
+.presenterSlide { display: block; cursor: pointer; }
+.presenterBar { display: flex; gap: 12px; align-items: center; color: #ddd; font-size: 14px; opacity: .35; transition: opacity .2s; }
+.presenterBar:hover, .presenterBar:focus-within { opacity: 1; }
