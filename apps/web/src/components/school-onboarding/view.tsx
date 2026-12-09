@@ -5,6 +5,8 @@ import {
 } from '@hon/contracts';
 import { HON_INTERFACE_THEMES, type HonInterfaceTheme } from '@hon/design-system';
 import { onboardingText, type OnboardingKey } from './copy';
+import { WelcomeChat, type ChatPlace } from './chat';
+import { chatText } from './chat-copy';
 import type { OnboardingErrorKind } from './http';
 import { STEP_HREF, canSkip, goalsForStep, nextStep, progressOf, schoolTime, textProblem, toggle } from './plan';
 import styles from './school-onboarding.module.css';
@@ -23,6 +25,9 @@ export type SchoolOnboardingViewProps = Readonly<{
   onRefresh?: (() => void) | undefined; onDraft?: ((next: OnboardingAnswers) => void) | undefined; onEdit?: ((editing: boolean) => void) | undefined;
   onSave?: (() => void) | undefined; onSkip?: ((key: OnboardingSkippableStep, skip: boolean) => void) | undefined;
   onMode?: ((mode: HonInterfaceTheme) => void) | undefined; onLanguage?: ((language: 'en' | 'ko' | 'es') => void) | undefined; onTryAgain?: (() => void) | undefined;
+  /** 0770: HON guides setup as a chat (default); the form is one tap away. askSlot is the in-place Ask HON box. */
+  view?: 'CHAT' | 'FORM' | undefined; onView?: ((view: 'CHAT' | 'FORM') => void) | undefined; askSlot?: React.ReactNode | undefined;
+  chatPlace?: ChatPlace | undefined; onChatPlace?: ((place: ChatPlace) => void) | undefined;
 }>;
 
 function Access({ onboarding, t, locale }: { onboarding: SchoolOnboarding; t: T; locale: string }): React.ReactElement | null {
@@ -141,19 +146,30 @@ export function SchoolOnboardingView(p: SchoolOnboardingViewProps): React.ReactE
   const outcome = p.outcome;
   // A skip saves the last-saved answers, so it waits while the welcome form is open and could hold unsaved changes.
   const formOpen = !saved || p.editing;
+  const view = p.view ?? 'CHAT';
+  const toggle = <div className={styles.row}><button type="button" className={styles.secondary} data-onboarding-view={view === 'CHAT' ? 'FORM' : 'CHAT'}
+    onClick={() => p.onView?.(view === 'CHAT' ? 'FORM' : 'CHAT')}>{chatText(p.language, view === 'CHAT' ? 'showForm' : 'showChat')}</button></div>;
   return <section className={styles.page}>
     {head}
+    {toggle}
     <Access onboarding={o} t={t} locale={p.locale} />
     {outcome && outcome.kind !== 'SENDING' && <div className={`${styles.notice} ${outcome.kind === 'DONE' ? '' : styles.warn}`} role={outcome.kind === 'DONE' ? 'status' : 'alert'} data-onboarding-outcome={outcome.kind}>
       <p>{outcome.kind === 'DONE' ? t('saved') : t(`e_${outcome.kind}`)}</p>
       {p.canRetry && <button type="button" className={styles.primary} onClick={p.onTryAgain}>{t('tryAgain')}</button>}</div>}
 
+    {view === 'CHAT' ? <div className={styles.card} data-onboarding-chat-card>
+      <WelcomeChat key={formOpen ? 'asking' : 'walking'} language={p.language} t={t} onboarding={o} draft={p.draft} editing={p.editing} locked={p.locked}
+        summary={saved ? <Summary answers={saved} t={t} /> : null} askSlot={p.askSlot} place={p.chatPlace} onPlace={p.onChatPlace}
+        onDraft={p.onDraft} onSave={p.onSave} onEdit={p.onEdit} onSkip={p.onSkip} />
+    </div> : <>
     <div className={styles.card} data-onboarding-welcome>
       <div className={styles.cardHead}><h2>{t('welcomeTitle')}</h2>
         {saved && !p.editing && <button type="button" className={styles.secondary} disabled={p.locked} onClick={() => p.onEdit?.(true)}>{t('edit')}</button>}</div>
       {saved && !p.editing ? <Summary answers={saved} t={t} />
         : <WelcomeForm draft={p.draft} t={t} locked={p.locked} onDraft={p.onDraft} onSave={p.onSave} onCancel={saved ? () => p.onEdit?.(false) : undefined} />}
     </div>
+
+    </>}
 
     <div className={styles.card} data-onboarding-interface>
       <h2>{t('interfaceTitle')}</h2><p className={styles.meta}>{t('interfaceHelp')}</p>
@@ -166,7 +182,7 @@ export function SchoolOnboardingView(p: SchoolOnboardingViewProps): React.ReactE
         disabled={p.languageBlocked} onClick={() => p.onLanguage?.(l)}>{t(`lang_${l}`)}</button>)}</div>
     </div>
 
-    <div className={styles.card} data-onboarding-checklist>
+    {view === 'FORM' && <div className={styles.card} data-onboarding-checklist>
       <div className={styles.cardHead}><h2>{t('checklistTitle')}</h2>
         <span className={styles.meta}>{t('progress', { done: String(progress.done), total: String(progress.total) })}</span></div>
       <p data-onboarding-next>{next ? t('nextStep', { step: t(`step_${next.key}`) }) : t('allDone')}</p>
@@ -174,6 +190,6 @@ export function SchoolOnboardingView(p: SchoolOnboardingViewProps): React.ReactE
       <p className={styles.meta}>{t('checkedAt', { time: schoolTime(o.checkedAt, o.timezone, p.locale) })}</p>
       <p className={styles.meta}><a href="/staff/founder-setup">{t('founderGuide')}</a></p>
       <p className={styles.meta}><a href="/staff/settings/ai-assistants" data-onboarding-assistants>{t('connectAssistant')}</a></p>
-    </div>
+    </div>}
   </section>;
 }

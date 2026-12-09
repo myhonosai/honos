@@ -446,6 +446,12 @@ try{
  assert.deepEqual([lt.assigneeId,lt.version],[g1.principal,5]);
  assert.deepEqual((await q("SELECT action_code FROM hon.audit_events WHERE entity_id=$1 ORDER BY occurred_at,id",[tk.taskId])).map(r=>r.action_code),
   ['people.task.add','people.task.done','people.task.reopen','people.task.assign','people.task.assign']);
+ // 0770: reassigning A -> B -> A -> B keeps one waiting email (to the current assignee); the earlier ones are SKIPPED REASSIGNED.
+ assert.equal((await q("SELECT status,skip_reason FROM hon.contact_task_emails WHERE task_id=$1",[tk.taskId])).map(r=>r.status+':'+r.skip_reason).join(),'SKIPPED:REASSIGNED');
+ for(const [v,who] of [[5,manager.principal],[6,g1.principal],[7,manager.principal]]) assert.equal((await T('assign_task',{taskId:tk.taskId,expectedVersion:v,assigneeId:who})).ok,true);
+ const waiting=await q("SELECT assignee_principal_id a FROM hon.contact_task_emails WHERE task_id=$1 AND status='QUEUED'",[tk.taskId]);
+ assert.deepEqual(waiting.map(r=>r.a),[manager.principal]);
+ assert.equal((await q("SELECT count(*)::int c FROM hon.contact_task_emails WHERE task_id=$1 AND status='SKIPPED' AND skip_reason='REASSIGNED'",[tk.taskId]))[0].c,2);
  // A change that fails is rolled back but still counted and logged; nothing is half written.
  await q('ALTER FUNCTION hon.contact_task_email_queue(uuid,uuid,text) RENAME TO oaa_queue_away');
  let wf;
@@ -459,9 +465,9 @@ try{
  // Read-only again: changes stop at once.
  const tconn=(await q('SELECT c.id,c.version FROM hon.assistant_connections c JOIN hon.assistant_secret_links l ON l.connection_id=c.id WHERE l.token_hash=$1',[tsec]))[0];
  await manage(g1,org,down,{connectionId:tconn.id,action:'READ_ONLY',expectedVersion:tconn.version});
- assert.equal((await T('assign_task',{taskId:tk.taskId,expectedVersion:5,assigneeId:null})).error,'TASKS_NOT_ALLOWED');
- assert.equal((await T('list_staff')).ok,true);
- pass('0769 assistant task tools: list_staff; create_task (plain-text 1-120 titles, UTC due time, priority, a staff assignee of that location, replay-safe requestId), update_task (versioned; closed tasks only reopen) and assign_task act as the connecting owner, audited INTEGRATION with the connection; a new assignee other than the owner gets the email with the assistant named; list_tasks shows the assignee; a failed change is rolled back, counted and logged; read-only connections cannot change tasks');
+ assert.equal((await T('assign_task',{taskId:tk.taskId,expectedVersion:8,assigneeId:null})).error,'TASKS_NOT_ALLOWED');
+ assert.equal((await T('list_staff')).error,'TASKS_NOT_ALLOWED'); // 0770: staff names only with task changes allowed
+ pass('0769 assistant task tools: list_staff; create_task (plain-text 1-120 titles, UTC due time, priority, a staff assignee of that location, replay-safe requestId), update_task (versioned; closed tasks only reopen) and assign_task act as the connecting owner, audited INTEGRATION with the connection; a new assignee other than the owner gets the email with the assistant named; list_tasks shows the assignee; a failed change is rolled back, counted and logged; read-only connections cannot change tasks or list staff; 0770: reassigning keeps one waiting email, earlier ones SKIPPED REASSIGNED');
 }finally{
  await Promise.allSettled([admin.end(),rt.end()]);
 }

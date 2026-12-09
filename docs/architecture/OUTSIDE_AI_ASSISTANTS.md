@@ -1,4 +1,4 @@
-# Connect your own AI assistant (migrations 0768, 0769) and chat-style setup (0770 reserved)
+# Connect your own AI assistant (migrations 0768, 0769, 0770) and chat-style setup (0770)
 
 Owner (David, 2026-12-08, with a screenshot of a competitor write-up "Connect Your Own AI Assistant" and "A Chat-Style
 Setup With Kai"): asked to check whether HON has these and build what is missing ("Both").
@@ -75,7 +75,7 @@ A person who is OWNER at several locations of one organization (0745 group owner
 those locations and the connection holds the ticked ones. A location added later is not added automatically (the
 owner reconnects or ticks it). The Organization CRM page shows the same Connected assistants list for the whole group.
 
-### Chat-style setup (0770 reserved; owner choice pending: HON or Kai guides it)
+### Chat-style setup (0770; David chose: HON guides it)
 
 The welcome page becomes a conversation: the guide introduces itself the first time the school opens it, asks the same
 welcome questions one at a time as chat bubbles with tap answers, then walks the checklist step by step ("Next: add your
@@ -140,7 +140,8 @@ gates and limits). The form view stays one tap away. The last step offers "Conne
 1. Client registration: a per-address hourly bucket (300/hour) on top of the minute bucket; registered DCR clients that
    never got a connection are removed after 24 hours.
 2. Refresh retry grace: presenting a refresh token that was rotated in the last 30 seconds answers invalid_grant without
-   disconnecting (a lost network answer is not theft); older reuse still disconnects.
+   disconnecting (a lost network answer is not theft); older reuse still disconnects. Trade-off: a stolen refresh token
+   replayed inside those 30 seconds is not detected as reuse (it still gets nothing).
 3. The consent page sends `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY`.
 4. The consent page warns: only allow an assistant you started connecting yourself; the name is what the assistant says
    about itself and HON has not verified it.
@@ -151,8 +152,36 @@ gates and limits). The form view stays one tap away. The last step offers "Conne
    assistant, and David's OK. Not code; listed on the switch-on card.
 8. The database keeps its own allowed return-address host list (`assistant_allowed_hosts`, default claude.ai, claude.com,
    chatgpt.com, chat.openai.com; changed only by migration); the API's `HON_ASSISTANT_REDIRECT_HOSTS` can only narrow it.
-   `/mcp` gets a per-address limit (600 a minute) before the database is asked.
+   `/mcp` gets a per-address limit (600 a minute) before the database is asked. Claude and ChatGPT call from shared vendor
+   addresses, so many schools share that bucket: watch `/mcp` 429s after switch-on and raise it if real traffic hits it
+   (each connection still has its own 60 a minute and 2,000 a day in the database).
 9. Trailing space in this document removed.
 
 Each PR has tests; DB work has a disposable-local proof; independent review before merge; migration PRs merge in their
 queue slot.
+
+## 0770 spec: HON-guided chat setup, and the 0769 review follow-ups
+
+### HON guides the welcome page as a chat (web only)
+
+- The welcome page (/staff/welcome) opens as a chat with HON. Form view stays one tap away ("Show as a form"), and the
+  chat is one tap back ("Show as a chat"). The choice lives only in the page's memory (nothing kept on the device).
+- Before the welcome questions are saved, HON introduces itself ("Hi, I'm HON. I'll help you set up <school>. A few quick
+  questions first: tap an answer.") and asks the same welcome questions one at a time as chat bubbles: situation,
+  disciplines (tap several, then Done), goals (several, then Done), path, and only when switching: previous software and
+  what to bring over. Each answer shows as the owner's bubble with a Change link back to that question. Free text
+  ("Other") uses the same limits as the form. The last bubble offers Save, which is the existing welcome save (same
+  version, idempotency key and errors); nothing is saved before that.
+- After the answers are saved, HON shows a one-line summary with "Change answers", then walks the checklist the server
+  computed: "Next: <step>" with Open (and Skip where the form allows it), the progress count, and when everything is done
+  "All set". The last bubble offers "Connect your own AI assistant" (Settings > AI assistants).
+- Under the chat, the existing in-place Ask HON box (the school Home one): the real HON conversation for the verified
+  school, so every AI gate, limit and refusal is the existing one. Nothing new is called or charged.
+
+### Follow-ups from the #807 review (migration 0770, before switch-on)
+
+1. Reassigning A to B to A to B could queue two emails to B: queueing a task email now first marks any still-QUEUED email
+   for that task SKIPPED (REASSIGNED).
+2. `list_staff` names staff, so it is offered and answered only on connections where the owner allowed task changes
+   (the same gate as the write tools); read-only connections get TASKS_NOT_ALLOWED and do not see it in tools/list.
+3. The `/mcp` shared-vendor-address note and the refresh-grace trade-off are written above.

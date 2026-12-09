@@ -1,0 +1,16 @@
+/* 0770 HON-guided chat setup: HON's bubbles on the left, the owner's on the right; tap answers as pills. */
+.chat { display: grid; gap: 10px; min-width: 0; }
+.row { display: flex; gap: 10px; align-items: flex-end; min-width: 0; }
+.row[data-from="you"] { justify-content: flex-end; }
+.avatar { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, #8de3d8, #5fb8f0); color: #04202a; font-size: 12px; font-weight: 900; }
+.bubble { display: grid; gap: 8px; max-width: min(560px, 85%); min-width: 0; padding: 10px 14px; border-radius: 16px 16px 16px 4px; background: #13263a; border: 1px solid var(--hon-line, #24405a); color: #eaf4fb; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.row[data-from="you"] .bubble { border-radius: 16px 16px 4px 16px; background: #123047; border-color: var(--hon-accent, #8de3d8); }
+.bubble p { margin: 0; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill { min-height: var(--hon-target, 44px); padding: 8px 14px; border: 1px solid var(--hon-line, #24405a); border-radius: 999px; background: #0d1d2e; color: #cfe0f2; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.pill[aria-pressed="true"] { border-color: var(--hon-accent, #8de3d8); background: #123047; color: #eef6fc; }
+.pill:disabled { opacity: .55; cursor: not-allowed; }
+.pill:focus-visible, .link:focus-visible { outline: 3px solid var(--hon-accent, #8de3d8); outline-offset: 2px; }
+.link { padding: 0; border: 0; background: none; color: var(--hon-accent, #8de3d8); font: inherit; font-size: 13px; font-weight: 700; text-decoration: underline; cursor: pointer; justify-self: end; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ask { display: grid; gap: 6px; margin-top: 6px; }
