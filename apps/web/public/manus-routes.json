@@ -649,6 +649,10 @@
       "title": "HON | Organization CRM | Leads"
     },
     {
+      "path": "/staff/organization/settings",
+      "title": "HON | Organization CRM | Settings"
+    },
+    {
       "path": "/staff/organization/staff",
       "title": "HON | Organization CRM | Staff and regions"
     },

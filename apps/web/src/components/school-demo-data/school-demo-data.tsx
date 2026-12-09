@@ -32,10 +32,15 @@ export async function runDemoCommand(api: Pick<DemoDataApi, 'load' | 'remove'>, 
  * (0729) is Remove then Load, each with its own key: once the removal is known, a kept retry is just the load. Every answer
  * is followed by a fresh read and tells the staff banner to read again. A school change or session end drops a kept retry.
  */
-export function SchoolDemoDataSettings({ api = demoDataApi }: { api?: DemoDataApi }): React.ReactElement {
+export function SchoolDemoDataSettings({ api = demoDataApi, scope }: {
+  api?: DemoDataApi;
+  /** Organization CRM > Settings (owner 2026-12-09): the location the group owner picked there, instead of the School CRM's
+   *  chosen school. The server still checks this person's access at that location on every read and command. */
+  scope?: DemoScope | null;
+}): React.ReactElement {
   const { preferences } = useLocale();
   const shell = useSchoolShell();
-  const selection = shell.phase === 'READY' ? shell.selection : null;
+  const selection = scope !== undefined ? (shell.phase === 'READY' ? scope : null) : shell.phase === 'READY' ? shell.selection : null;
   const orgId = selection?.organizationId ?? null, schoolId = selection?.schoolId ?? null;
   const [read, setRead] = useState<DemoReadState>({ state: 'LOADING' });
   const [outcome, setOutcome] = useState<DemoOutcome>(null);
@@ -117,6 +122,6 @@ export function SchoolDemoDataSettings({ api = demoDataApi }: { api?: DemoDataAp
     <SchoolDemoDataSettingsView language={preferences.language} waiting={shell.phase === 'IDLE' || shell.phase === 'LOADING'} concealed={shell.phase === 'CONCEALED'}
       hasSchool={!!schoolId} read={read} outcome={outcome} locked={lock !== 'NONE'} canRetry={lock === 'KEPT'} confirming={confirming}
       onLoad={onLoad} onAskRemove={onAskRemove} onConfirmRemove={onConfirmRemove} onCancelRemove={onCancelRemove} onRefresh={onRefresh} onTryAgain={onTryAgain}
-      onRefreshDates={onRefreshDates} />
+      onRefreshDates={onRefreshDates} {...(scope !== undefined ? { embedded: true } : {})} />
   </div>;
 }

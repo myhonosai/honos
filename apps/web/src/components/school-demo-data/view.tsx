@@ -7,6 +7,8 @@ export type DemoReadState = { state: 'LOADING' | 'DENIED' | 'UNAVAILABLE' } | { 
 export type DemoOutcome = null | Readonly<{ kind: DemoOutcomeKind; tables?: readonly string[] }>;
 export type SchoolDemoDataSettingsViewProps = Readonly<{
   language: string; waiting: boolean; concealed: boolean; hasSchool: boolean;
+  /** Shown inside another page (Organization CRM > Settings): its title is a section heading, not the page's h1. */
+  embedded?: boolean;
   read: DemoReadState; outcome: DemoOutcome; locked: boolean; canRetry: boolean; confirming: boolean;
   onLoad?: (() => void) | undefined; onAskRemove?: (() => void) | undefined; onConfirmRemove?: (() => void) | undefined; onCancelRemove?: (() => void) | undefined;
   onRefresh?: (() => void) | undefined; onTryAgain?: (() => void) | undefined;
@@ -26,7 +28,7 @@ export function SchoolDemoDataSettingsView(p: SchoolDemoDataSettingsViewProps): 
   const view = read.state === 'READY' ? read.read : null;
   return <section className={styles.page} aria-labelledby="school-demo-data-title" data-demo-data={view?.status ?? read.state}>
     <header className={styles.head}><div>
-      <h1 id="school-demo-data-title">{c.pageTitle}</h1>
+      {p.embedded ? <h2 id="school-demo-data-title">{c.pageTitle}</h2> : <h1 id="school-demo-data-title">{c.pageTitle}</h1>}
       <p className={styles.intro}>{c.pageIntro}</p>
     </div></header>
     {p.concealed ? <p className={styles.notice} role="status">{c.hidden}</p>
