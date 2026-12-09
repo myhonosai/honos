@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "b2a56a263ba4276f42e1f22fc4e6b2090ecade3800e2ae518744a86d3c6643a6",
+  "chainSha256": "62e6366220f90879449c315e0e6d6e440ac6153cbd44e58a41b1517ce708d685",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1361,6 +1361,10 @@
     {
       "file": "0775_hon_demo_requests.sql",
       "sha256": "4587b5d0e55d0fd950311fdda85f601a74982525cbe6710baa9dc2275df77fa2"
+    },
+    {
+      "file": "0776_assistant_activity_purge.sql",
+      "sha256": "8a1543fe769a1d37563740ab6bbf153608cceb22426b7c7843a22b1238acc9e9"
     }
   ]
 }

@@ -468,6 +468,36 @@ try{
  assert.equal((await T('assign_task',{taskId:tk.taskId,expectedVersion:8,assigneeId:null})).error,'TASKS_NOT_ALLOWED');
  assert.equal((await T('list_staff')).error,'TASKS_NOT_ALLOWED'); // 0770: staff names only with task changes allowed
  pass('0769 assistant task tools: list_staff; create_task (plain-text 1-120 titles, UTC due time, priority, a staff assignee of that location, replay-safe requestId), update_task (versioned; closed tasks only reopen) and assign_task act as the connecting owner, audited INTEGRATION with the connection; a new assignee other than the owner gets the email with the assistant named; list_tasks shows the assignee; a failed change is rolled back, counted and logged; read-only connections cannot change tasks or list staff; 0770: reassigning keeps one waiting email, earlier ones SKIPPED REASSIGNED');
+ // ---------- 0776: periodic purge, also for disconnected connections ----------
+ {
+  const fn='hon.purge_assistant_activity(integer)';
+  const a76='-- Assistant activity purge exact verification (0776)',b76='-- End assistant activity purge exact verification.';
+  const sec76=canonical.slice(canonical.indexOf(a76),canonical.indexOf(b76));assert(sec76.length>200,a76);await admin.query(sec76.replaceAll('hon_runtime',CHAMPIONS_RUNTIME_ROLE));
+  assert.equal((await q("SELECT has_function_privilege($1,$2::regprocedure,'EXECUTE') ok",[CHAMPIONS_RUNTIME_ROLE,fn]))[0].ok,false,'runtime cannot purge');
+  assert.equal((await q("SELECT has_function_privilege('public',$1::regprocedure,'EXECUTE') ok",[fn]))[0].ok,false,'public cannot purge');
+  if((await q("SELECT 1 FROM pg_roles WHERE rolname='hon_communication_worker'")).length)
+   assert.equal((await q("SELECT has_function_privilege('hon_communication_worker',$1::regprocedure,'EXECUTE') ok",[fn]))[0].ok,true,'worker can purge');
+  const [c]=await q("SELECT id,organization_id FROM hon.assistant_connections WHERE status='DISCONNECTED' ORDER BY created_at LIMIT 1");assert(c,'a disconnected connection');
+  await q("DELETE FROM hon.assistant_activity WHERE at<clock_timestamp()-interval '90 days'");
+  await q("DELETE FROM hon.assistant_call_windows WHERE window_start<clock_timestamp()-interval '2 days'");
+  await q(`INSERT INTO hon.assistant_activity(connection_id,organization_id,tool,outcome,at) VALUES
+   ($1,$2,'school_overview','ALLOWED',clock_timestamp()-interval '200 days'),($1,$2,'school_overview','ALLOWED',clock_timestamp()-interval '91 days'),
+   ($1,$2,'school_overview','ALLOWED',clock_timestamp()-interval '89 days')`,[c.id,c.organization_id]);
+  await q("INSERT INTO hon.assistant_call_windows(connection_id,window_kind,window_start,calls) VALUES($1,'DAY',date_trunc('day',clock_timestamp())-interval '5 days',3)",[c.id]);
+  const old=async()=>Number((await q("SELECT count(*) n FROM hon.assistant_activity WHERE connection_id=$1 AND at<clock_timestamp()-interval '90 days'",[c.id]))[0].n);
+  assert.deepEqual((await q('SELECT hon.purge_assistant_activity(1) r'))[0].r,{activity:1,windows:1});
+  assert.equal(await old(),1,'one old row left after a limit of 1');
+  assert.equal(Number((await q("SELECT count(*) n FROM hon.assistant_activity WHERE connection_id=$1 AND at<clock_timestamp()-interval '150 days'",[c.id]))[0].n),0,'oldest goes first');
+  assert.deepEqual((await q('SELECT hon.purge_assistant_activity(50000) r'))[0].r,{activity:1,windows:0});
+  assert.equal(await old(),0);
+  assert.equal(Number((await q("SELECT count(*) n FROM hon.assistant_activity WHERE connection_id=$1 AND at>clock_timestamp()-interval '90 days' AND at<clock_timestamp()-interval '88 days'",[c.id]))[0].n),1,'89-day row kept');
+  { const other=new pg.Client(targets.owner);await other.connect();
+    try{await other.query("BEGIN");await other.query("SELECT pg_advisory_xact_lock(hashtext('hon.purge_assistant_activity'))");
+      assert.deepEqual((await q('SELECT hon.purge_assistant_activity(10) r'))[0].r,{activity:0,windows:0,skipped:true},'a second caller skips, never waits');
+      await other.query('ROLLBACK');}finally{await other.end();} }
+  for(const bad of [0,50001])await assert.rejects(q('SELECT hon.purge_assistant_activity($1)',[bad]),/INVALID_LIMIT/);
+  pass('0776 purge: the communication worker (not runtime or public) (the canonical 011 section passes) removes activity older than 90 days and call windows older than 2 days for every connection, disconnected ones included, oldest first, up to the limit; newer rows stay; a second caller at the same moment skips');
+ }
 }finally{
  await Promise.allSettled([admin.end(),rt.end()]);
 }

@@ -7004,3 +7004,11 @@ DO $$ DECLARE r text; f regprocedure; BEGIN
       hon.read_hq_prospect_demo_requests(text,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0776 assistant activity purge: the communication worker's only (013 grants it), so this block never revokes it from that worker.
+DO $$ DECLARE r text; BEGIN
+  IF to_regprocedure('hon.purge_assistant_activity(integer)') IS NOT NULL THEN
+    REVOKE ALL ON FUNCTION hon.purge_assistant_activity(integer) FROM PUBLIC;
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION hon.purge_assistant_activity(integer) FROM %I',r); END LOOP;
+  END IF;
+END $$;

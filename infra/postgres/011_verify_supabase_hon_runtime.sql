@@ -9326,6 +9326,18 @@ DO $$ DECLARE f text; BEGIN
     RAISE EXCEPTION 'Contact task email guard missing'; END IF;
 END $$;
 -- End contact task assignee and task email exact verification.
+-- Assistant activity purge exact verification (0776): definer, fixed search path, the communication worker's only.
+DO $$ BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid='hon.purge_assistant_activity(integer)'::regprocedure
+      AND p.prosecdef AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)) THEN
+    RAISE EXCEPTION 'Unsafe assistant activity purge function'; END IF;
+  IF has_function_privilege('hon_runtime','hon.purge_assistant_activity(integer)'::regprocedure,'EXECUTE')
+    OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid='hon.purge_assistant_activity(integer)'::regprocedure
+      AND a.grantee<>p.proowner AND (a.is_grantable OR a.privilege_type<>'EXECUTE'
+        OR a.grantee NOT IN (SELECT oid FROM pg_roles WHERE rolname='hon_communication_worker'))) THEN
+    RAISE EXCEPTION 'Assistant activity purge grant drift'; END IF;
+END $$;
+-- End assistant activity purge exact verification.
 -- Organization CRM people and leads search exact verification (0772): one runtime entry point pinned by body.
 DO $$ BEGIN
   IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid='hon.read_organization_crm_people(text,jsonb)'::regprocedure
