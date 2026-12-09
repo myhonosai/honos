@@ -902,3 +902,44 @@ export function verifySchoolStudentTransfers(value: unknown): SchoolStudentTrans
   return { transfers: list(r.transfers, 100).map(transfer),
     locations: list(r.locations, 300).map((s) => { const x = exact(s, ['schoolId', 'name'], unverified); return { schoolId: vid(x.schoolId), name: vtext(x.name) }; }) };
 }
+
+/** 0772: a live group owner finds people and open leads at every active location of the group (read only). */
+export const ORGANIZATION_CRM_PEOPLE_SEARCH_COMMAND = 'organization-crm.people.search';
+export const ORGANIZATION_PEOPLE_SEARCH_MAX = 80;
+export interface OrganizationPeopleSearchInput { text: string }
+export interface OrganizationPersonHit {
+  personId: string; schoolId: string; schoolName: string; givenName: string; familyName: string; email: string | null; phoneE164: string | null;
+  student: boolean; guardian: boolean; lead: boolean;
+}
+export interface OrganizationLeadHit {
+  leadId: string; schoolId: string; schoolName: string; givenName: string; familyName: string; email: string | null; phoneE164: string | null;
+  nextFollowUpAt: string | null; createdAt: string;
+}
+export interface OrganizationPeopleSearch { people: OrganizationPersonHit[]; leads: OrganizationLeadHit[]; leadCounts: { schoolId: string; schoolName: string; open: number }[] }
+export function validateOrganizationPeopleSearch(value: unknown): OrganizationPeopleSearchInput {
+  const r = exact(value, ['text']);
+  if (typeof r.text !== 'string' || r.text.trim().length > ORGANIZATION_PEOPLE_SEARCH_MAX || CONTROL.test(r.text)) invalid();
+  return { text: r.text.trim() };
+}
+const vinstant = (value: unknown): string => { if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) unverified(); return value as string; };
+const vnullText = (value: unknown, max: number): string | null => value === null ? null : vtext(value, max);
+export function verifyOrganizationPeopleSearch(value: unknown): OrganizationPeopleSearch {
+  const r = exact(value, ['people', 'leads', 'leadCounts'], unverified);
+  const people = list(r.people, 50).map((p) => {
+    const x = exact(p, ['personId', 'schoolId', 'schoolName', 'givenName', 'familyName', 'email', 'phoneE164', 'student', 'guardian', 'lead'], unverified);
+    return { personId: vid(x.personId), schoolId: vid(x.schoolId), schoolName: vtext(x.schoolName), givenName: vtext(x.givenName), familyName: vtext(x.familyName),
+      email: vnullText(x.email, 320), phoneE164: vnullText(x.phoneE164, 32), student: flag(x.student), guardian: flag(x.guardian), lead: flag(x.lead) };
+  });
+  const leads = list(r.leads, 50).map((p) => {
+    const x = exact(p, ['leadId', 'schoolId', 'schoolName', 'givenName', 'familyName', 'email', 'phoneE164', 'nextFollowUpAt', 'createdAt'], unverified);
+    return { leadId: vid(x.leadId), schoolId: vid(x.schoolId), schoolName: vtext(x.schoolName), givenName: vtext(x.givenName), familyName: vtext(x.familyName),
+      email: vnullText(x.email, 320), phoneE164: vnullText(x.phoneE164, 32), nextFollowUpAt: x.nextFollowUpAt === null ? null : vinstant(x.nextFollowUpAt), createdAt: vinstant(x.createdAt) };
+  });
+  const leadCounts = list(r.leadCounts, 300).map((p) => {
+    const x = exact(p, ['schoolId', 'schoolName', 'open'], unverified);
+    if (!Number.isSafeInteger(x.open) || (x.open as number) < 0) unverified();
+    return { schoolId: vid(x.schoolId), schoolName: vtext(x.schoolName), open: x.open as number };
+  });
+  if (new Set(people.map((p) => p.personId)).size !== people.length || new Set(leads.map((l) => l.leadId)).size !== leads.length) unverified();
+  return { people, leads, leadCounts };
+}

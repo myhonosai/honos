@@ -515,3 +515,34 @@ test('0755 student transfers: closed input, verified answers, routes and guards'
   assert.throws(()=>g.canActivate(hctx({headers:{origin:'https://hon.example','content-type':'application/json','x-hon-human-command':c.ORGANIZATION_CRM_STUDENT_SEARCH_COMMAND}})),'a search can never be replayed as a transfer');
  }finally{process.env=saved;}
 });
+
+test('0772 people and leads across every location: closed input, verified answer, own command',async()=>{
+ const ctl=require('../dist/organization-crm/organization-crm.controller.js');
+ assert.deepEqual(c.validateOrganizationPeopleSearch({text:'  mia '}),{text:'mia'});
+ assert.deepEqual(c.validateOrganizationPeopleSearch({text:''}),{text:''});
+ for(const bad of [{},{text:1},{text:'x'.repeat(81)},{text:'a\u0001'},{text:'a',schoolId:school}]) assert.throws(()=>c.validateOrganizationPeopleSearch(bad));
+ const west=randomUUID(),person=randomUUID(),lead=randomUUID();
+ const hit={personId:person,schoolId:west,schoolName:'Westside',givenName:'Mia',familyName:'Lopez',email:'mia@example.com',phoneE164:null,student:true,guardian:false,lead:false};
+ const lhit={leadId:lead,schoolId:school,schoolName:'Downtown',givenName:'Ana',familyName:'Kim',email:null,phoneE164:'+15550100',nextFollowUpAt:null,createdAt:'2026-12-09T03:00:00.000Z'};
+ const answer={people:[hit],leads:[lhit],leadCounts:[{schoolId:school,schoolName:'Downtown',open:1}]};
+ assert.equal(c.verifyOrganizationPeopleSearch(answer).people[0].schoolName,'Westside');
+ for(const bad of [{...answer,extra:1},{...answer,people:[{...hit,birthDate:'2015-01-01'}]},{...answer,people:[hit,hit]},{...answer,leads:[{...lhit,createdAt:'soon'}]},
+   {...answer,leadCounts:[{schoolId:school,schoolName:'Downtown',open:-1}]},{...answer,people:Array(51).fill(hit)}]) assert.throws(()=>c.verifyOrganizationPeopleSearch(bad));
+ const scope={organizationId:org,schoolId:school,principalId:randomUUID()};
+ const db={resolveAuthorizedScope:async()=>scope};
+ const ctx=await organizationCrmContext(db,'subj',org,school,'');
+ const sql=[];const client={query:async(text,args)=>{sql.push([text,args]);return /read_organization_crm_people/.test(text)?{rows:[{data:answer}]}:{rows:[]};}};
+ const service=new OrganizationCrmService({withTenantTransaction:async(x,work)=>work(client),withTenantReadOnlyTransaction:async(x,work)=>work(client)});
+ assert.equal((await service.searchPeople(ctx,{text:'mi'})).leads[0].leadId,lead);
+ assert.deepEqual(JSON.parse(sql.find(([s])=>/read_organization_crm_people/.test(s))[1][1]),{text:'mi'});
+ const code=(message,s)=>{try{translateOrganizationCrmError(Object.assign(new Error(message),{code:s}));}catch(e){return [e.status,e.response.code];}};
+ assert.deepEqual(code('ORGANIZATION_CRM_PEOPLE_INVALID','22023'),[400,'INVALID_ORGANIZATION_CRM_INPUT']);
+ assert.deepEqual(code('ORGANIZATION_CRM_FORBIDDEN','42501'),[403,'ORGANIZATION_CRM_FORBIDDEN']);
+ assert.equal(c.ORGANIZATION_CRM_PEOPLE_SEARCH_COMMAND,'organization-crm.people.search');
+ const saved={...process.env};process.env.HON_WEB_ORIGIN='https://hon.example';
+ try{
+  const g=new ctl.OrganizationCrmPeopleSearchHumanUiGuard();
+  const hctx=h=>({switchToHttp:()=>({getRequest:()=>({method:'POST',...h})})});
+  assert.throws(()=>g.canActivate(hctx({headers:{origin:'https://hon.example','content-type':'application/json','x-hon-human-command':c.ORGANIZATION_CRM_STUDENT_SEARCH_COMMAND}})),'another command name is refused');
+ }finally{process.env=saved;}
+});

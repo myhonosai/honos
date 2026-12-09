@@ -192,7 +192,7 @@ export function SchoolShellFrame(props: SchoolShellFrameProps): React.ReactEleme
     <nav className={styles.mobileNav} aria-label={t('mobileNav')} inert={modal}>
       {/* One short single-line label per slot (owner 2026-11-22: labels must line up); the full name stays as the link's name. */}
       {MOBILE.map(key => { const item = NAV.find(candidate => candidate.key === key)!;
-        const short = t(MOBILE_BAR_LABEL[key] ?? item.titleKey), full = t(item.titleKey);
+        const short = t((navSet.organization ? undefined : MOBILE_BAR_LABEL[key]) ?? item.titleKey), full = t(item.titleKey);
         return <a key={key} href={schoolShellHref(item.routes[0]!, verified)} aria-current={active?.key === key ? 'page' : undefined}
           aria-label={short === full ? undefined : full}><ShellIcon name={key} /><span>{short}</span></a>; })}
       {offBar ? <button type="button" aria-expanded={menuOpen} aria-current="true" aria-label={`${t('more')}: ${t('currentArea')} ${t(offBar.titleKey)}`} data-mobile-current="" onClick={() => onMenu(true)}>

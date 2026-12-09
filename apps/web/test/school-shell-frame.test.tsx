@@ -22,7 +22,8 @@ describe('school shell frame', () => {
     expect(html).toContain('>Setup for every location</p>');
     expect(html).toContain('data-nav="programs"');
     expect(html).toMatch(/data-nav="programs"[^>]*aria-current="page"|aria-current="page"[^>]*data-nav="programs"/);
-    expect(html).not.toContain('data-nav="crm"');
+    expect(html).not.toContain('data-nav="messages"');
+    expect(html).not.toContain('<span>Pipeline</span>');
     expect(html).toContain('Demo Group');
     expect(html).toContain('data-nav="open-location"');
     expect(html).toContain(`href="/staff/dashboard?organizationId=${A}&amp;schoolId=${B}"`);

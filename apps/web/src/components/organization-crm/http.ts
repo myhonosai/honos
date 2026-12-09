@@ -9,6 +9,7 @@ import {
   ORGANIZATION_CRM_TRANSFER_COMMAND, ORGANIZATION_CRM_STUDENT_SEARCH_COMMAND, validateOrganizationStudentTransfer, validateOrganizationStudentSearch,
   verifyOrganizationStudentTransferResult, verifyOrganizationStudentTransfers, verifyOrganizationStudentSearch, verifySchoolStudentTransfers,
   type OrganizationStudentTransferInput, type OrganizationStudentTransferResult, type OrganizationStudentTransfers, type OrganizationStudentSearch, type SchoolStudentTransfers,
+  ORGANIZATION_CRM_PEOPLE_SEARCH_COMMAND, validateOrganizationPeopleSearch, verifyOrganizationPeopleSearch, type OrganizationPeopleSearch,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
@@ -220,3 +221,15 @@ export const schoolStudentTransfersApi = {
   },
 };
 export type SchoolStudentTransfersApi = typeof schoolStudentTransfersApi;
+
+/** Organization CRM (0772): people and open leads at every active location of the group, by name, email or phone (read only). */
+export const organizationPeopleApi = {
+  search(scope: OrganizationCrmScope, text: string, signal: AbortSignal, owned: Owned): Promise<OrganizationPeopleSearch> {
+    return Promise.resolve().then(() => {
+      let body;
+      try { body = validateOrganizationPeopleSearch({ text }); } catch { throw new OrganizationCrmError('INVALID'); }
+      return exchange(`${base(scope)}/people/search`, verifyOrganizationPeopleSearch, signal, owned, { body, key: null, name: ORGANIZATION_CRM_PEOPLE_SEARCH_COMMAND });
+    });
+  },
+};
+export type OrganizationPeopleApi = typeof organizationPeopleApi;
