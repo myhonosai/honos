@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { OnboardingProfile, OnboardingStep, SchoolOnboarding } from '@hon/contracts';
+import { verifySchoolOnboarding } from '@hon/contracts';
 import { ONBOARDING_LANGUAGES, onboardingText } from '../src/components/school-onboarding/copy';
 import { OnboardingError, keepForRetry, onboardingApi, onboardingErrorFor } from '../src/components/school-onboarding/http';
-import { EMPTY_ANSWERS, cleanAnswers, goalsForStep, nextStep, progressOf, saveInputFor, schoolTime, skipInputFor, textProblem } from '../src/components/school-onboarding/plan';
+import { EMPTY_ANSWERS, STEP_HREF, canSkip, cleanAnswers, goalsForStep, nextStep, progressOf, saveInputFor, schoolTime, skipInputFor, textProblem } from '../src/components/school-onboarding/plan';
 import { SchoolOnboardingView, type SchoolOnboardingViewProps } from '../src/components/school-onboarding/view';
 import { SCHOOL_SHELL_NAV, schoolShellActiveRoute } from '../src/components/school-shell/catalog';
 import { id } from './account-status-fixtures';
@@ -99,6 +100,14 @@ it('picks the next required step and counts only required steps, never trusting 
   expect(progressOf(o)).toEqual({ done: 3, total: 5 });
   expect(nextStep(preAccess())?.key).toBe('WELCOME');
   expect(goalsForStep('FIRST_LEAD', ['MORE_STUDENTS', 'RETENTION'])).toEqual(['MORE_STUDENTS']);
+  // 0771: the checklist ends at a lead that was followed up; it is required and points at the leads page.
+  const followUp = active({ steps: [step('SCHOOL_DETAILS', 'COMPLETE'), step('WELCOME', 'COMPLETE'), step('FIRST_LEAD', 'COMPLETE'), step('FIRST_FOLLOW_UP', 'IN_PROGRESS')] });
+  expect(verifySchoolOnboarding(JSON.parse(JSON.stringify(followUp))).steps.map(x => x.key)).toContain('FIRST_FOLLOW_UP');
+  expect(nextStep(followUp)?.key).toBe('FIRST_FOLLOW_UP');
+  expect(progressOf(followUp)).toEqual({ done: 3, total: 4 });
+  expect(STEP_HREF.FIRST_FOLLOW_UP).toBe('/staff/crm/leads');
+  expect(goalsForStep('FIRST_FOLLOW_UP', ['LEAD_FOLLOW_UP', 'RETENTION'])).toEqual(['LEAD_FOLLOW_UP']);
+  expect(canSkip({ ...step('FIRST_FOLLOW_UP'), optional: true })).toBe(false);
   expect(schoolTime('2026-11-27T05:30:00.000Z', 'America/Chicago', 'en-US', true)).toBe('November 26, 2026');
   expect(schoolTime('2026-11-27T05:30:00.000Z', 'Not/AZone', 'en-US', true)).toBe('November 27, 2026');
 });
