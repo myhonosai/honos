@@ -7,12 +7,16 @@ import type { ShellKey } from './copy';
  * prefill, which the destination re-verifies server-side.
  */
 export type SchoolShellIcon = 'home' | 'hon' | 'aiTeam' | 'conversationAi' | 'classes' | 'attendance' | 'students' | 'staff' | 'crm' | 'automation' | 'messages' | 'email' | 'parentApp'
-  | 'calls' | 'social' | 'checkout' | 'pos' | 'shopify' | 'invoices' | 'website' | 'marketing' | 'ads' | 'creative' | 'ranks' | 'testing' | 'promotions' | 'billing' | 'analytics' | 'community' | 'settings';
+  | 'calls' | 'social' | 'checkout' | 'pos' | 'shopify' | 'invoices' | 'website' | 'marketing' | 'ads' | 'creative' | 'ranks' | 'testing' | 'promotions' | 'billing' | 'analytics' | 'community' | 'settings'
+  | 'locations' | 'programs' | 'policies';
 /** Owner menu (David, 2026-11-16 07:52Z): eleven headings, each with its few pages under it. */
 export type SchoolShellSection = 'dashboard' | 'ai' | 'calendar' | 'contacts' | 'leads' | 'communication' | 'finance' | 'marketing' | 'ranks' | 'business' | 'community';
+/** Organization CRM menu headings (owner 2026-12-09). */
+export type OrganizationShellSection = 'orgOverview' | 'orgPeople' | 'orgSetup' | 'orgGrowth';
+export type ShellSection = SchoolShellSection | OrganizationShellSection;
 export type SchoolShellRoute = Readonly<{ href: string; titleKey: ShellKey; scoped: boolean; hidden?: boolean }>;
 /** One menu page. Its routes are the tabs inside the page; `section` is absent only for Settings, which sits at the bottom. */
-export type SchoolShellItem = Readonly<{ key: SchoolShellIcon; titleKey: ShellKey; section?: SchoolShellSection; routes: readonly SchoolShellRoute[];
+export type SchoolShellItem = Readonly<{ key: SchoolShellIcon; titleKey: ShellKey; section?: ShellSection; routes: readonly SchoolShellRoute[];
   /** One job done in order (Tests): the shell shows the routes as numbered steps instead of tabs. */
   steps?: true }>;
 
@@ -93,13 +97,41 @@ export const SCHOOL_SHELL_NAV: readonly SchoolShellItem[] = [
     h('/staff/billing/memberships', 'routeMemberships'), h('/staff/billing/membership-dates', 'routeDates'), h('/staff/billing/membership-changes', 'routeChanges'),
     r('/staff/billing/renewals', 'routeRenewals'), r('/staff/migration/memberships', 'routeBillingImport')] },
   { key: 'analytics', titleKey: 'navAnalytics', section: 'business', routes: [r('/staff/reports', 'routeSchoolReports'), r('/staff/reports/campaigns', 'routeCampaignRevenue'), r('/staff/operations', 'routeOperationsReport', true), r('/staff/health-score', 'routeHealthScore'),
-    r('/staff/planning/revenue', 'routeRevenuePlanning'), r('/staff/retention/review', 'routeRetention'), h('/staff/organization', 'routeOrganizationCrm')] },
+    r('/staff/planning/revenue', 'routeRevenuePlanning'), r('/staff/retention/review', 'routeRetention') ] },
   { key: 'community', titleKey: 'navCommunity', section: 'community', routes: [r('/community', 'routeCommunity'), r('/community/marketplace', 'routeMarketplace')] },
   { key: 'settings', titleKey: 'navSettings', routes: [r('/staff/settings', 'routeSettingsSummary'), r('/staff/settings/location', 'routeLocation'), r('/staff/settings/face-check-in', 'routeFaceCheckIn'), r('/staff/settings/membership-agreement', 'routeMembershipAgreement'), r('/staff/settings/branding', 'routeBranding'),
     r('/staff/settings/booking-types', 'routeBookingTypes'), r('/staff/settings/texting-number', 'routeTextingNumber'), r('/staff/settings/demo-data', 'routeDemoData'), r('/staff/settings/ai-assistants', 'routeAiAssistants'), r('/staff/billing/payment-processors', 'routePaymentProcessors'),
     r('/staff/billing/saved-payment-methods', 'routeSavedMethods'), r('/staff/billing/autopay', 'routeAutopay'), r('/settings/language-region', 'routeLanguage'), r('/settings/texts-from-hon', 'routeTextsFromHon'),
     r('/staff/account-status', 'routeAccount'), r('/staff/owners', 'routeOwners'), r('/staff/subscription', 'routeSubscription'), r('/staff/tool-maker', 'routeToolMaker'), r('/staff/help', 'routeHelp')] },
 ];
+
+/**
+ * Organization CRM (owner, 2026-12-09: "full CRM for organization"): its own menu for every /staff/organization page, so a
+ * group owner works across all locations in one place instead of inside one school. Same closed rules as the school menu.
+ */
+export const ORGANIZATION_SHELL_PATH = '/staff/organization';
+export const ORGANIZATION_SHELL_SECTIONS: readonly Readonly<{ key: OrganizationShellSection; titleKey: ShellKey }>[] = [
+  { key: 'orgOverview', titleKey: 'sectionOrgOverview' }, { key: 'orgPeople', titleKey: 'sectionOrgPeople' },
+  { key: 'orgSetup', titleKey: 'sectionOrgSetup' }, { key: 'orgGrowth', titleKey: 'sectionOrgGrowth' },
+];
+export const ORGANIZATION_SHELL_NAV: readonly SchoolShellItem[] = [
+  { key: 'home', titleKey: 'navOrgDashboard', section: 'orgOverview', routes: [r(ORGANIZATION_SHELL_PATH, 'routeOrgDashboard')] },
+  { key: 'classes', titleKey: 'navOrgCalendar', section: 'orgOverview', routes: [r('/staff/organization/calendar', 'routeOrgCalendar')] },
+  { key: 'locations', titleKey: 'navOrgLocations', section: 'orgOverview', routes: [r('/staff/organization/locations', 'routeOrgLocations')] },
+  { key: 'analytics', titleKey: 'navAnalytics', section: 'orgOverview', routes: [r('/staff/organization/reports', 'routeOrgReports')] },
+  { key: 'students', titleKey: 'navOrgPeople', section: 'orgPeople', routes: [r('/staff/organization/people', 'routeOrgPeople')] },
+  { key: 'crm', titleKey: 'navOrgLeads', section: 'orgPeople', routes: [r('/staff/organization/leads', 'routeOrgLeads')] },
+  { key: 'staff', titleKey: 'navStaff', section: 'orgPeople', routes: [r('/staff/organization/staff', 'routeOrgStaff')] },
+  { key: 'programs', titleKey: 'navOrgPrograms', section: 'orgSetup', routes: [r('/staff/organization/programs', 'routeOrgPrograms')] },
+  { key: 'policies', titleKey: 'navOrgPolicies', section: 'orgSetup', routes: [r('/staff/organization/policies', 'routeOrgPolicies')] },
+  { key: 'marketing', titleKey: 'navMarketing', section: 'orgGrowth', routes: [r('/staff/organization/marketing', 'routeOrgMarketing')] },
+  { key: 'aiTeam', titleKey: 'navAiTeam', section: 'orgGrowth', routes: [r('/staff/organization/ai-team', 'routeOrgAiTeam')] },
+];
+export const ORGANIZATION_SHELL_MOBILE: readonly SchoolShellIcon[] = ['home', 'locations', 'students', 'crm'];
+export const ORGANIZATION_SHELL_EVERYDAY: readonly SchoolShellIcon[] = ['home', 'locations', 'analytics', 'students', 'crm', 'programs'];
+
+export const isOrganizationShellPath = (path: string): boolean => path === ORGANIZATION_SHELL_PATH || path.startsWith(`${ORGANIZATION_SHELL_PATH}/`);
+
 
 /** Reached from a workflow, never from primary navigation. */
 export const SCHOOL_SHELL_UNLISTED_ROUTES: readonly string[] = [
@@ -133,10 +165,17 @@ export const SCHOOL_SHELL_MOBILE: readonly SchoolShellIcon[] = ['home', 'student
 /** Modern top bar: the everyday pages; every other page is one click away in the Menu (owner layout, 2026-11-16). */
 export const SCHOOL_SHELL_EVERYDAY: readonly SchoolShellIcon[] = ['home', 'classes', 'attendance', 'students', 'crm', 'messages'];
 
+export type ShellNavSet = Readonly<{ organization: boolean; sections: readonly Readonly<{ key: ShellSection; titleKey: ShellKey }>[]; nav: readonly SchoolShellItem[];
+  mobile: readonly SchoolShellIcon[]; everyday: readonly SchoolShellIcon[] }>;
+const SCHOOL_SET: ShellNavSet = { organization: false, sections: SCHOOL_SHELL_SECTIONS, nav: SCHOOL_SHELL_NAV, mobile: SCHOOL_SHELL_MOBILE, everyday: SCHOOL_SHELL_EVERYDAY };
+const ORGANIZATION_SET: ShellNavSet = { organization: true, sections: ORGANIZATION_SHELL_SECTIONS, nav: ORGANIZATION_SHELL_NAV, mobile: ORGANIZATION_SHELL_MOBILE, everyday: ORGANIZATION_SHELL_EVERYDAY };
+/** The menu for the page: the Organization CRM's own menu on its pages, the school menu everywhere else. */
+export const shellNavSet = (path: string): ShellNavSet => isOrganizationShellPath(path) ? ORGANIZATION_SET : SCHOOL_SET;
+
 /** The menu pages under one heading, in catalog order. */
-export const schoolShellSectionItems = (section: SchoolShellSection): SchoolShellItem[] => SCHOOL_SHELL_NAV.filter(item => item.section === section);
+export const schoolShellSectionItems = (section: ShellSection, nav: readonly SchoolShellItem[] = SCHOOL_SHELL_NAV): SchoolShellItem[] => nav.filter(item => item.section === section);
 /** Pages that sit at the bottom of the menu, not under a heading (Settings). */
-export const schoolShellFooterItems = (): SchoolShellItem[] => SCHOOL_SHELL_NAV.filter(item => !item.section);
+export const schoolShellFooterItems = (nav: readonly SchoolShellItem[] = SCHOOL_SHELL_NAV): SchoolShellItem[] => nav.filter(item => !item.section);
 
 /** The routes an area lists in its tabs and in the menu. */
 export const schoolShellListed = (item: SchoolShellItem): SchoolShellRoute[] => item.routes.filter(route => !route.hidden);
@@ -153,7 +192,7 @@ const owns = (href: string, path: string) => path === href || path.startsWith(`$
 /** The primary item that owns the path: the one with the longest matching route, so /staff/marketing/ads is Ads, not Marketing. */
 export function schoolShellActiveItem(path: string): SchoolShellItem | null {
   let best: SchoolShellItem | null = null, length = -1;
-  for (const item of SCHOOL_SHELL_NAV) for (const route of item.routes) if (owns(route.href, path) && route.href.length > length) { best = item; length = route.href.length; }
+  for (const item of shellNavSet(path).nav) for (const route of item.routes) if (owns(route.href, path) && route.href.length > length) { best = item; length = route.href.length; }
   return best;
 }
 

@@ -8798,14 +8798,14 @@ BEGIN
 END $$;
 -- End HQ trial emails exact verification.
 
--- Organization CRM exact verification (0746, 0747 membership plans, 0748 membership agreement, 0749 belt charts; engine re-pinned by 0767): six private forced-RLS tables nobody but the owner can use, four runtime
+-- Organization CRM exact verification (0746, 0747 membership plans, 0748 membership agreement, 0749 belt charts; engine re-pinned by 0767; group-owner check re-pinned by 0774 paid-access gate): six private forced-RLS tables nobody but the owner can use, four runtime
 -- entry points and private helpers pinned by body, the program guard and new-location triggers in place, and the program
 -- sync number not writable by the runtime.
 DO $$ DECLARE f record; tb text; BEGIN
   FOR f IN SELECT * FROM (VALUES
     ('hon.guard_organization_crm_history()','9696b0fef1e70482dd4dad49773c48e6','v',false,false),
     ('hon.organization_crm_human(text)','d69a692ab39278368ec599e6b93639f2','s',true,false),
-    ('hon.require_organization_crm_actor(text)','b8a84919883d26eabf41b0127de89d4e','s',true,false),
+    ('hon.require_organization_crm_actor(text)','224c158fb0cad7df5bdf8a64e2015bef','s',true,false),
     ('hon.organization_crm_program_manager(text)','acab3f9aac072fbfed5f12da752a46df','s',true,false),
     ('hon.organization_crm_program_content(jsonb)','d0dd9ad8e702ba1aea929eff456fdc97','i',false,false),
     ('hon.organization_crm_deliver_program(uuid,uuid,uuid,uuid,uuid,boolean)','acf32fef94ea7b39892595d4adb57937','v',true,false),
@@ -9326,6 +9326,30 @@ DO $$ DECLARE f text; BEGIN
     RAISE EXCEPTION 'Contact task email guard missing'; END IF;
 END $$;
 -- End contact task assignee and task email exact verification.
+-- Organization CRM people and leads search exact verification (0772): one runtime entry point pinned by body.
+DO $$ BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid='hon.read_organization_crm_people(text,jsonb)'::regprocedure
+      AND md5(p.prosrc)='fc1c3f8639b544567973a200a4a3a803' AND p.provolatile='s' AND p.prosecdef
+      AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
+    OR NOT has_function_privilege('hon_runtime','hon.read_organization_crm_people(text,jsonb)'::regprocedure,'EXECUTE')
+    OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid='hon.read_organization_crm_people(text,jsonb)'::regprocedure
+      AND a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    OR (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname='read_organization_crm_people')<>1 THEN
+    RAISE EXCEPTION 'Organization CRM people search function body/posture drift'; END IF;
+END $$;
+-- End Organization CRM people and leads search exact verification.
+-- Organization CRM calendar exact verification (0773): one runtime entry point pinned by body.
+DO $$ BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid='hon.read_organization_crm_calendar(text,jsonb)'::regprocedure
+      AND md5(p.prosrc)='fdeced1087417f44dabde6c61ff95924' AND p.provolatile='s' AND p.prosecdef
+      AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
+    OR NOT has_function_privilege('hon_runtime','hon.read_organization_crm_calendar(text,jsonb)'::regprocedure,'EXECUTE')
+    OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid='hon.read_organization_crm_calendar(text,jsonb)'::regprocedure
+      AND a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    OR (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname='read_organization_crm_calendar')<>1 THEN
+    RAISE EXCEPTION 'Organization CRM calendar function body/posture drift'; END IF;
+END $$;
+-- End Organization CRM calendar exact verification.
 -- HON book-a-demo requests exact verification (0775): one forced-RLS, policy-free, grant-free, append-only table; the runtime
 -- runs the public submit, the founder spots read and the HQ marketing read only; the text helper stays private.
 DO $$ DECLARE f text; d boolean; r boolean; BEGIN

@@ -509,6 +509,9 @@
     "0769_contact_task_assignee_and_assistant_tasks.sql": "f419d6fd3763f2362486a3273614fc5293226da10956696152e181679deafb4f",
     "0770_assistant_task_follow_ups.sql": "fe5dcf11017074a21754788bf45a0ba7386418dd5601840917fd40749feacfd9",
     "0771_setup_checklist_first_follow_up.sql": "8651a68ff5597397e91671dd574ce86a03f65777e67bb0941b09f721bac8b777",
+    "0772_organization_crm_people_search.sql": "d999258c944545e75aa3f466c507c868e3fc03a69a00a41341f4870476ea841f",
+    "0773_organization_crm_calendar.sql": "d1426e19fe28262b0d501b97503cc281864eecf17c4e0e6c29fce7de9b858122",
+    "0774_organization_crm_paid_access_gate.sql": "9fe36637fd63c126c1cb1b34f5133667310fc67329a5a36faa703171a4f00f5f",
     "0775_hon_demo_requests.sql": "4587b5d0e55d0fd950311fdda85f601a74982525cbe6710baa9dc2275df77fa2"
   }
 }

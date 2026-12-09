@@ -1,5 +1,10 @@
 /** School shell copy. ko/es are typed against en, so a missing key fails `pnpm check`. */
 const en = {
+  sectionOrgOverview: 'Overview', sectionOrgPeople: 'People', sectionOrgSetup: 'Setup for every location', sectionOrgGrowth: 'Growth',
+  navOrgDashboard: 'Dashboard', navOrgLocations: 'Locations', navOrgPeople: 'Students', navOrgPrograms: 'Programs & memberships', navOrgPolicies: 'Policies & SOPs',
+  routeOrgDashboard: 'All locations', navOrgCalendar: 'Calendar', routeOrgCalendar: 'Every location\'s classes', routeOrgLocations: 'Locations', routeOrgReports: 'Reports by location', routeOrgPeople: 'Find and move students', navOrgLeads: 'Leads', routeOrgLeads: 'Open leads', routeOrgStaff: 'Staff & regions',
+  routeOrgPrograms: 'Programs, memberships & belts', routeOrgPolicies: 'Agreement & SOPs', routeOrgMarketing: 'Brand, messages & posts', routeOrgAiTeam: 'AI team for every location',
+  orgCrm: 'Organization CRM', openLocation: 'Open one location', menuLeadOrg: 'Every location of your organization',
   searchPlaceholder: 'Search contacts, leads, pages…', searchOpen: 'Search everything', searchInput: 'Search contacts, leads, classes and pages', searchClose: 'Close search',
   searchGroupPages: 'Pages', searchGroupContacts: 'Contacts', searchGroupLeads: 'Leads', searchGroupClasses: 'Classes', searchGroupPrograms: 'Programs', searchGroupCurricula: 'Curricula',
   searchLoading: 'Searching…', searchNone: 'No matches', searchMore: 'Type 2 or more letters to search contacts and records too.', searchNoSchool: 'Contacts and records show once your school is verified.',
@@ -38,6 +43,11 @@ const en = {
 } as const;
 export type ShellKey = keyof typeof en;
 const ko: Record<ShellKey, string> = {
+  sectionOrgOverview: '개요', sectionOrgPeople: '사람', sectionOrgSetup: '모든 지점 설정', sectionOrgGrowth: '성장',
+  navOrgDashboard: '대시보드', navOrgLocations: '지점', navOrgPeople: '학생', navOrgPrograms: '프로그램 및 회원권', navOrgPolicies: '정책 및 SOP',
+  routeOrgDashboard: '모든 지점', navOrgCalendar: '캘린더', routeOrgCalendar: '모든 지점의 수업', routeOrgLocations: '지점', routeOrgReports: '지점별 보고서', routeOrgPeople: '학생 찾기 및 이동', navOrgLeads: '리드', routeOrgLeads: '진행 중인 리드', routeOrgStaff: '직원 및 지역',
+  routeOrgPrograms: '프로그램, 회원권 및 띠', routeOrgPolicies: '약관 및 SOP', routeOrgMarketing: '브랜드, 메시지 및 게시물', routeOrgAiTeam: '모든 지점의 AI 팀',
+  orgCrm: '조직 CRM', openLocation: '한 지점 열기', menuLeadOrg: '조직의 모든 지점',
   searchPlaceholder: '연락처, 문의, 페이지 검색…', searchOpen: '전체 검색', searchInput: '연락처, 문의, 수업, 페이지 검색', searchClose: '검색 닫기',
   searchGroupPages: '페이지', searchGroupContacts: '연락처', searchGroupLeads: '문의', searchGroupClasses: '수업', searchGroupPrograms: '프로그램', searchGroupCurricula: '커리큘럼',
   searchLoading: '검색 중…', searchNone: '결과 없음', searchMore: '두 글자 이상 입력하면 연락처와 기록도 검색합니다.', searchNoSchool: '도장이 확인되면 연락처와 기록이 표시됩니다.',
@@ -75,6 +85,11 @@ const ko: Record<ShellKey, string> = {
   routeTeam: '팀 및 초대', routeRoles: '역할 및 권한', routeShifts: '근무 일정', routeHours: '근무 시간', routeAvailability: '근무 가능 시간', routeQualifications: '사범 자격', routeAccount: '계정 및 사용량', routeOwners: '도장 소유자', routeSubscription: 'HON 구독', routeLaunch: '도장 개설', routeFounderSetup: '창업 설정 가이드', routeWelcome: '환영 및 설정', routeHelp: 'HON에 도움 요청',
 };
 const es: Record<ShellKey, string> = {
+  sectionOrgOverview: 'Resumen', sectionOrgPeople: 'Personas', sectionOrgSetup: 'Configuración de todas las sedes', sectionOrgGrowth: 'Crecimiento',
+  navOrgDashboard: 'Panel', navOrgLocations: 'Sedes', navOrgPeople: 'Alumnos', navOrgPrograms: 'Programas y membresías', navOrgPolicies: 'Políticas y SOP',
+  routeOrgDashboard: 'Todas las sedes', navOrgCalendar: 'Calendario', routeOrgCalendar: 'Clases de todas las sedes', routeOrgLocations: 'Sedes', routeOrgReports: 'Informes por sede', routeOrgPeople: 'Buscar y mover alumnos', navOrgLeads: 'Prospectos', routeOrgLeads: 'Prospectos abiertos', routeOrgStaff: 'Personal y regiones',
+  routeOrgPrograms: 'Programas, membresías y cinturones', routeOrgPolicies: 'Contrato y SOP', routeOrgMarketing: 'Marca, mensajes y publicaciones', routeOrgAiTeam: 'Equipo de IA para todas las sedes',
+  orgCrm: 'CRM de la organización', openLocation: 'Abrir una sede', menuLeadOrg: 'Todas las sedes de su organización',
   searchPlaceholder: 'Buscar contactos, prospectos, páginas…', searchOpen: 'Buscar en todo', searchInput: 'Buscar contactos, prospectos, clases y páginas', searchClose: 'Cerrar búsqueda',
   searchGroupPages: 'Páginas', searchGroupContacts: 'Contactos', searchGroupLeads: 'Prospectos', searchGroupClasses: 'Clases', searchGroupPrograms: 'Programas', searchGroupCurricula: 'Currículos',
   searchLoading: 'Buscando…', searchNone: 'Sin resultados', searchMore: 'Escribe 2 o más letras para buscar también contactos y registros.', searchNoSchool: 'Los contactos y registros aparecen cuando se verifica tu escuela.',
