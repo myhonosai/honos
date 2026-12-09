@@ -6,4 +6,4 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'HON | Organization CRM', referrer: 'no-referrer', robots: { index: false, follow: false } };
 
 /** Organization CRM (0746): the API re-proves the live group owner on every call; this page only asks. */
-export default async function OrganizationCrmRoute() { await requireVerifiedWebSession(); return <OrganizationCrmPage />; }
+export default async function OrganizationCrmRoute() { await requireVerifiedWebSession(); return <OrganizationCrmPage area="dashboard" />; }

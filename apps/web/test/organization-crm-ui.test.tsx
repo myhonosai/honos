@@ -22,7 +22,8 @@ import { ProgramsView } from '../src/components/school-calendar/programs-manager
 import { programErrorKind } from '../src/components/school-calendar/programs-http';
 import { settingsText } from '../src/components/school-calendar/settings-copy';
 import { SchoolSwitcherView } from '../src/components/school-switcher/switcher';
-import { SCHOOL_SHELL_NAV, schoolShellActiveRoute } from '../src/components/school-shell/catalog';
+import { ORGANIZATION_SHELL_NAV, SCHOOL_SHELL_NAV, schoolShellActiveRoute } from '../src/components/school-shell/catalog';
+import { KIND_AREA, LocationsSideBySide, organizationTodos } from '../src/components/organization-crm/dashboard';
 import { id } from './account-status-fixtures';
 
 const org = id(1), down = id(2), west = id(3), north = id(4), itemId = id(50), programId = id(60), key = id(77);
@@ -171,9 +172,10 @@ describe('Getting to Organization CRM', () => {
 
   it('the page is in the school shell and the route manifest, and keeps nothing on the device', () => {
     expect(schoolShellActiveRoute('/staff/organization')).toBeTruthy();
-    expect(JSON.stringify(SCHOOL_SHELL_NAV)).toContain('/staff/organization');
+    expect(JSON.stringify(SCHOOL_SHELL_NAV)).not.toContain('/staff/organization');
     const manifest = JSON.parse(readFileSync('public/manus-routes.json', 'utf8'));
-    expect(manifest.routes.filter((r: { path: string }) => r.path === '/staff/organization')).toHaveLength(1);
+    for (const route of ORGANIZATION_SHELL_NAV.flatMap((i) => i.routes))
+      expect(manifest.routes.filter((r: { path: string }) => r.path === route.href), route.href).toHaveLength(1);
     for (const file of ['src/components/organization-crm/organization-crm.tsx', 'src/components/organization-crm/http.ts'])
       expect(readFileSync(file, 'utf8')).not.toMatch(/localStorage|sessionStorage|indexedDB/);
   });
@@ -731,5 +733,70 @@ describe('Organization CRM move a student (0755)', () => {
     for (const lang of ['ko', 'es']) for (const k of ['transfers', 'transferKeep', 'transferBillingNote', 'movedTitle', 'transferErrIN_USE'] as const)
       expect(organizationCrmText(lang, k, { from: 'A', to: 'B' })).not.toBe(organizationCrmText('en', k, { from: 'A', to: 'B' }));
     expect(readFileSync('public/manus-routes.json', 'utf8')).toContain('"/staff/people/moved"');
+  });
+});
+
+describe('Organization CRM as its own CRM (owner 2026-12-09)', () => {
+  it('each area page shows only its own sections', () => {
+    const programs = view({ area: 'programs' });
+    expect(programs).toContain('data-testid="organization-programs"');
+    expect(programs).toContain('data-testid="organization-plans"');
+    expect(programs).toContain('data-testid="organization-rank-charts"');
+    expect(programs).not.toContain('data-testid="organization-sops"');
+    expect(programs).not.toContain('data-testid="organization-templates"');
+    expect(programs).toMatch(/<h1[^>]*>Programs, memberships and belts<\/h1>/);
+    const policies = view({ area: 'policies', staffSlot: <p>staff-slot</p>, transferSlot: <p>transfer-slot</p> });
+    expect(policies).toContain('data-testid="organization-agreements"');
+    expect(policies).toContain('data-testid="organization-sops"');
+    expect(policies).not.toContain('staff-slot');
+    expect(policies).not.toContain('transfer-slot');
+    expect(view({ area: 'staff', staffSlot: <p>staff-slot</p> })).toContain('staff-slot');
+    expect(view({ area: 'people', transferSlot: <p>transfer-slot</p> })).toContain('transfer-slot');
+    const marketing = view({ area: 'marketing' });
+    for (const tid of ['brand-kits', 'templates', 'announcements', 'social-posts', 'designs', 'lead-forms']) expect(marketing).toContain(`data-testid="organization-${tid}"`);
+    expect(marketing).not.toContain('data-testid="organization-ai-team"');
+    expect(view({ area: 'ai' })).toContain('data-testid="organization-ai-team"');
+    const dashboard = view({ area: 'dashboard', dashboardSlot: <p>dash-slot</p> });
+    expect(dashboard).toContain('dash-slot');
+    expect(dashboard).toContain('data-testid="organization-monthly-goals"');
+    expect(dashboard).not.toContain('data-testid="organization-programs"');
+    // No area: the whole library on one page, as before.
+    expect(view()).toContain('data-testid="organization-lead-forms"');
+  });
+
+  it('the Locations page opens each location in its School CRM', () => {
+    const html = view({ area: 'locations' });
+    expect(html).toContain(`href="/staff/dashboard?organizationId=${org}&amp;schoolId=${west}"`);
+    expect(html).toContain('HON HQ adds new locations');
+  });
+
+  it('lists what needs attention: locations behind or changed, and staff who have not read an SOP', () => {
+    const waiting = item({ deliveries: [{ ...item().deliveries[0]!, state: 'NEWER_VERSION_WAITING' }, item().deliveries[1]!] });
+    const sops: OrganizationSopProgress = { sops: [{ itemId: id(70), name: 'Opening checklist', contentVersion: 2, locations: [
+      { schoolId: north, schoolName: 'Northside', sopId: id(71), version: 2, deliveredVersion: 2, staffCount: 3, acknowledgedCount: 1, notAcknowledged: [{ principalId: id(72), name: 'A' }, { principalId: id(73), name: 'B' }] },
+      { schoolId: down, schoolName: 'Downtown', sopId: id(74), version: 2, deliveredVersion: 2, staffCount: 1, acknowledgedCount: 1, notAcknowledged: [] }] }] };
+    const todos = organizationTodos(t, crm([waiting, item({ itemId: id(51), status: 'STOPPED' })]), sops);
+    expect(todos.map((x) => x.text)).toEqual([
+      'Downtown has not taken the newest "Little Dragons" yet', 'Westside changed "Little Dragons" on its own', '2 staff at Northside have not read "Opening checklist"']);
+    expect(todos.map((x) => x.href)).toEqual(['/staff/organization/programs', '/staff/organization/programs', '/staff/organization/policies']);
+    expect(organizationTodos(t, crm([item({ deliveries: [] })]), null)).toEqual([]);
+    expect(Object.values(KIND_AREA).every((a) => typeof a === 'string')).toBe(true);
+  });
+
+  it('shows every location side by side for this month with a total row', () => {
+    const period = (month: string, active: number, net: number) => ({ month, from: `${month}-01`, to: `${month}-28`, partial: false,
+      attendance: { classesHeld: 4, checkIns: 10, absences: 0, studentsAttended: 5 }, enrollment: { newLeads: 2, leadsWon: 1, newMemberships: 1 },
+      retention: { activeAtStart: active, activeAtEnd: active, ended: 0, retainedFromStart: active },
+      revenue: [{ currency: 'USD', billedMinor: 0, recordedPaymentsMinor: net, onlinePaymentsMinor: 0, refundsMinor: 0 }] });
+    const read = { organizationId: org, months: 3, generatedAt: '2026-12-09T00:00:00Z', locations: [
+      { schoolId: down, schoolName: 'Downtown', timezone: 'America/Los_Angeles', cancelledWithoutDate: 0, periods: [period('2026-10', 1, 0), period('2026-11', 30, 100000), period('2026-12', 32, 50000)] },
+      { schoolId: west, schoolName: 'Westside', timezone: 'America/Los_Angeles', cancelledWithoutDate: 0, periods: [period('2026-10', 1, 0), period('2026-11', 20, 80000), period('2026-12', 21, 25000)] }] };
+    const html = renderToStaticMarkup(<LocationsSideBySide t={t} report={{ state: 'READY', read }} language="en"/>);
+    expect(html).toContain('Dec 2026 so far');
+    expect(html).toContain(`href="/staff/dashboard?organizationId=${org}&amp;schoolId=${down}"`);
+    expect(html).toContain('<td>53</td>');
+    expect(html).toContain('$750.00');
+    expect(html).toContain('$1,800.00');
+    expect(renderToStaticMarkup(<LocationsSideBySide t={t} report={{ state: 'DENIED' }} language="en"/>)).toContain('cannot see reports');
   });
 });

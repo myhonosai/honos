@@ -1,5 +1,12 @@
 /** Organization CRM page text (en/ko/es). */
 const en = {
+  areaDashboard: 'All locations', areaLocations: 'Locations', areaPeople: 'Move students between locations', areaStaff: 'Staff and regions', areaPrograms: 'Programs, memberships and belts',
+  areaPolicies: 'Agreement and SOPs', areaMarketing: 'Brand, messages and posts', areaAi: 'AI team for every location',
+  sideBySide: 'Locations side by side', todos: 'Needs your attention', todosNone: 'Nothing waiting. Every location is up to date.',
+  todoWaiting: '{location} has not taken the newest "{name}" yet', todoChanged: '{location} changed "{name}" on its own', todoSop: '{count} staff at {location} have not read "{name}"',
+  sideBySideMonth: '{month} so far', sideBySideDenied: 'Your account cannot see reports for these locations.', sideBySideUnavailable: 'Location numbers could not be loaded right now.',
+  sbsLocation: 'Location', sbsActive: 'Active members', sbsLeads: 'New leads', sbsJoined: 'New members', sbsCheckIns: 'Check-ins', sbsRevenue: 'Net revenue', sbsLastMonth: 'Last month', sbsTotal: 'All locations',
+  locationOpen: 'Open School CRM', locationTimezone: 'Time zone: {zone}', locationsHqNote: 'HON HQ adds new locations. Group items you set to "send to new locations" arrive there on their own.',
   monthlyGoals: 'Monthly goals', monthlyGoalsIntro: 'Set a month’s revenue, appointments, renewals and upgrades goals and send them to your locations. They show on each location’s Home goal card.',
   monthlyGoalsNone: 'No group goals yet.', addGoals: 'Set goals for a month', goalsName: 'Name', goalsNameHint: 'For example January push',
   goalsMonth: 'Month', goalsMonthFixed: 'The month stays the same after sending. Set a new goal set for another month.',
@@ -198,6 +205,13 @@ const en = {
 };
 export type OrganizationCrmKey = keyof typeof en;
 const ko: Record<OrganizationCrmKey, string> = {
+  areaDashboard: '모든 지점', areaLocations: '지점', areaPeople: '지점 간 학생 이동', areaStaff: '직원 및 지역', areaPrograms: '프로그램, 회원권 및 띠',
+  areaPolicies: '약관 및 SOP', areaMarketing: '브랜드, 메시지 및 게시물', areaAi: '모든 지점의 AI 팀',
+  sideBySide: '지점별 비교', todos: '확인이 필요한 일', todosNone: '기다리는 일이 없습니다. 모든 지점이 최신입니다.',
+  todoWaiting: '{location} 지점이 최신 "{name}"을(를) 아직 받지 않았습니다', todoChanged: '{location} 지점이 "{name}"을(를) 직접 바꿨습니다', todoSop: '{location} 지점 직원 {count}명이 "{name}"을(를) 읽지 않았습니다',
+  sideBySideMonth: '{month} 현재까지', sideBySideDenied: '이 계정은 이 지점들의 보고서를 볼 수 없습니다.', sideBySideUnavailable: '지금은 지점 수치를 불러올 수 없습니다.',
+  sbsLocation: '지점', sbsActive: '활성 회원', sbsLeads: '새 리드', sbsJoined: '새 회원', sbsCheckIns: '출석', sbsRevenue: '순매출', sbsLastMonth: '지난달', sbsTotal: '모든 지점',
+  locationOpen: '지점 CRM 열기', locationTimezone: '시간대: {zone}', locationsHqNote: '새 지점은 HON HQ가 추가합니다. "새 지점에도 보내기"로 정한 항목은 새 지점에 자동으로 갑니다.',
   monthlyGoals: '월간 목표', monthlyGoalsIntro: '한 달의 매출, 상담 예약, 재등록, 업그레이드 목표를 정해 지점에 보냅니다. 각 지점 홈의 목표 카드에 표시됩니다.',
   monthlyGoalsNone: '아직 그룹 목표가 없습니다.', addGoals: '월 목표 정하기', goalsName: '이름', goalsNameHint: '예: 1월 집중',
   goalsMonth: '월', goalsMonthFixed: '보낸 뒤에는 월을 바꿀 수 없습니다. 다른 달은 새 목표로 정하세요.',
@@ -396,6 +410,13 @@ const ko: Record<OrganizationCrmKey, string> = {
   reasonFORM_LIMIT: '그 지점은 양식 한도에 도달했습니다',
 };
 const es: Record<OrganizationCrmKey, string> = {
+  areaDashboard: 'Todas las sedes', areaLocations: 'Sedes', areaPeople: 'Mover alumnos entre sedes', areaStaff: 'Personal y regiones', areaPrograms: 'Programas, membresías y cinturones',
+  areaPolicies: 'Contrato y SOP', areaMarketing: 'Marca, mensajes y publicaciones', areaAi: 'Equipo de IA para todas las sedes',
+  sideBySide: 'Sedes lado a lado', todos: 'Necesita su atención', todosNone: 'Nada pendiente. Todas las sedes están al día.',
+  todoWaiting: '{location} aún no ha tomado la versión más nueva de "{name}"', todoChanged: '{location} cambió "{name}" por su cuenta', todoSop: '{count} del personal de {location} no han leído "{name}"',
+  sideBySideMonth: '{month} hasta hoy', sideBySideDenied: 'Su cuenta no puede ver informes de estas sedes.', sideBySideUnavailable: 'No se pudieron cargar los números de las sedes.',
+  sbsLocation: 'Sede', sbsActive: 'Miembros activos', sbsLeads: 'Nuevos prospectos', sbsJoined: 'Nuevos miembros', sbsCheckIns: 'Asistencias', sbsRevenue: 'Ingresos netos', sbsLastMonth: 'Mes pasado', sbsTotal: 'Todas las sedes',
+  locationOpen: 'Abrir CRM de la escuela', locationTimezone: 'Zona horaria: {zone}', locationsHqNote: 'HON HQ agrega sedes nuevas. Lo que marque como "enviar a sedes nuevas" llega solo.',
   monthlyGoals: 'Metas del mes', monthlyGoalsIntro: 'Define las metas de ingresos, citas, renovaciones y mejoras de plan de un mes y envíalas a tus sedes. Aparecen en la tarjeta de metas del Inicio de cada sede.',
   monthlyGoalsNone: 'Todavía no hay metas del grupo.', addGoals: 'Definir metas de un mes', goalsName: 'Nombre', goalsNameHint: 'Por ejemplo Impulso de enero',
   goalsMonth: 'Mes', goalsMonthFixed: 'El mes no cambia después de enviar. Define otro juego de metas para otro mes.',
