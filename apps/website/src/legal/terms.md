@@ -1,7 +1,7 @@
 ---
 title: Terms of Service
 description: The agreement between HON and the martial arts schools that use HON OS, including fees, acceptable use, AI features, texting rules and how HON processes school data.
-updated: 2026-12-03
+updated: 2026-12-09
 ---
 These Terms of Service ("Terms") are an agreement between HON OS Labs LLC ("HON", "we", "us") and the school or business that signs up for HON OS ("School", "you"). The person who accepts these Terms for a School confirms they are authorized to bind it. If you use the HON Family app as a parent, guardian or student, the section "For HON Family app users" applies to you.
 
@@ -72,6 +72,10 @@ These SMS Terms cover texts that HON OS Labs LLC sends from HON HQ's own number 
 
 The AI team and Creative Studio help you draft messages, summarize information, suggest next steps and create images, video and voice. AI output can be wrong or incomplete. You are responsible for reviewing it before you send, publish or rely on it, and actions that send messages, spend money or change important records follow the approval settings in your account. Do not use the AI features to create content that is unlawful, misleading, or that uses a person's likeness or voice without their permission. HON does not use your School's student, family or staff information to train AI models.
 
+## Outside AI assistants
+
+You may connect an outside AI assistant, such as Claude, ChatGPT or Grok, to your HON OS account in Settings > AI assistants. When you approve a connection, you instruct HON to give that assistant the School Data it asks for from the locations you chose, and, if you allow it, to let it create, update and assign tasks. The assistant is a third-party service: its provider's terms and privacy policy govern what it does with School Data, it is not one of HON's subprocessors, and HON is not responsible for it. Before you connect one, you are responsible for deciding that sharing School Data with it, including children's information, is lawful and appropriate, and for any notice or parental consent that requires. Keep secret addresses private and disconnect any connection you no longer use; anyone who has a secret address can use it until you disconnect it. HON may limit, pause or turn off connections to protect the Services or School Data.
+
 ## Third-party services
 
 You may connect services such as Stripe, Square, Shopify, Meta (Facebook and Instagram), Google and Zernio. Your use of each is governed by that company's own terms, and you authorize HON to access and exchange information with it on your behalf as described in our Privacy Policy. Money you spend on advertising is paid to Meta or Google under their terms. HON is not responsible for third-party services, their changes, or their outages.
@@ -96,7 +100,7 @@ You will not, and will not let anyone else:
 
 This section explains how HON processes personal information in School Data on your behalf. You are the business (or controller) for School Data, and HON is your service provider (or processor).
 
-1. **Instructions.** HON processes School Data only to provide, secure and support the Services, as your use of the Services and these Terms instruct, and as the law requires. HON will not sell School Data, share it for cross-context behavioral advertising, use it to advertise to your students or families, use it to train AI models, or combine it with other information except as needed to provide the Services.
+1. **Instructions.** HON processes School Data only to provide, secure and support the Services, as your use of the Services and these Terms instruct, and as the law requires. HON will not sell School Data, share it for cross-context behavioral advertising, use it to advertise to your students or families, use it to train AI models, or combine it with other information except as needed to provide the Services. Connecting an outside AI assistant is an instruction from you to share School Data with that assistant, as described in "Outside AI assistants".
 2. **Confidentiality.** HON personnel who can access School Data are bound by confidentiality and access it only when needed to run or support the Services.
 3. **Security.** HON keeps reasonable administrative, technical and physical safeguards, including encryption in transit and at rest, separation between schools enforced in the database, role-based access and audit logs.
 4. **Subprocessors.** You allow HON to use the subprocessors listed in our Privacy Policy. HON makes each one protect School Data at least as well as these terms require, and will update that list before adding a new one, so you can object.
