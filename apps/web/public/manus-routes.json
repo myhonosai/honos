@@ -629,6 +629,38 @@
       "title": "HON | Organization CRM"
     },
     {
+      "path": "/staff/organization/locations",
+      "title": "HON | Organization CRM | Locations"
+    },
+    {
+      "path": "/staff/organization/people",
+      "title": "HON | Organization CRM | Move students"
+    },
+    {
+      "path": "/staff/organization/staff",
+      "title": "HON | Organization CRM | Staff and regions"
+    },
+    {
+      "path": "/staff/organization/programs",
+      "title": "HON | Organization CRM | Programs and memberships"
+    },
+    {
+      "path": "/staff/organization/policies",
+      "title": "HON | Organization CRM | Agreement and SOPs"
+    },
+    {
+      "path": "/staff/organization/marketing",
+      "title": "HON | Organization CRM | Marketing"
+    },
+    {
+      "path": "/staff/organization/ai-team",
+      "title": "HON | Organization CRM | AI team"
+    },
+    {
+      "path": "/staff/organization/reports",
+      "title": "HON | Organization CRM | Reports"
+    },
+    {
       "path": "/staff/sops",
       "title": "HON | SOPs"
     },

@@ -2,7 +2,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { SCHOOL_SHELL_NAV, SCHOOL_SHELL_SECTIONS, SCHOOL_SHELL_UNLISTED_ROUTES, schoolShellActiveItem, schoolShellHref, schoolShellListed, schoolShellSectionItems } from '../src/components/school-shell/catalog';
+import { ORGANIZATION_SHELL_NAV, ORGANIZATION_SHELL_SECTIONS, SCHOOL_SHELL_NAV, SCHOOL_SHELL_SECTIONS, SCHOOL_SHELL_UNLISTED_ROUTES, schoolShellActiveItem, shellNavSet, schoolShellHref, schoolShellListed, schoolShellSectionItems } from '../src/components/school-shell/catalog';
 import { shellText, SHELL_LANGUAGES } from '../src/components/school-shell/copy';
 
 const APP = join(__dirname, '../src/app');
@@ -32,12 +32,29 @@ describe('school shell navigation catalog', () => {
     expect(new Set(hrefs).size).toBe(hrefs.length);
   });
 
+  it('gives the Organization CRM its own menu on its own pages (owner 2026-12-09)', () => {
+    expect(ORGANIZATION_SHELL_SECTIONS.map(section => shellText('en', section.titleKey))).toEqual(['Overview', 'People', 'Setup for every location', 'Growth']);
+    expect(ORGANIZATION_SHELL_NAV.map(item => shellText('en', item.titleKey))).toEqual(['Dashboard', 'Locations', 'Reports', 'Students', 'Staff', 'Programs & memberships', 'Policies & SOPs', 'Marketing', 'AI Team']);
+    for (const item of ORGANIZATION_SHELL_NAV) for (const route of item.routes) {
+      expect(pageExists(route.href), route.href).toBe(true);
+      expect(route.href.startsWith('/staff/organization'), route.href).toBe(true);
+      for (const language of SHELL_LANGUAGES) expect(shellText(language, route.titleKey)).toBeTruthy();
+    }
+    expect(shellNavSet('/staff/organization').organization).toBe(true);
+    expect(shellNavSet('/staff/organization/programs').organization).toBe(true);
+    expect(shellNavSet('/staff/organizations').organization).toBe(false);
+    expect(shellNavSet('/staff/dashboard').organization).toBe(false);
+    expect(schoolShellActiveItem('/staff/organization/marketing')?.key).toBe('marketing');
+    expect(schoolShellActiveItem('/staff/organization')?.titleKey).toBe('navOrgDashboard');
+    expect(schoolShellActiveItem('/staff/marketing')?.titleKey).toBe('navMarketing');
+  });
+
   it('only links to routes that exist', () => {
     for (const item of SCHOOL_SHELL_NAV) for (const route of item.routes) expect(pageExists(route.href), route.href).toBe(true);
   });
 
   it('covers every /staff page as a nav route or an explicitly listed detail route', () => {
-    const covered = new Set<string>([...SCHOOL_SHELL_NAV.flatMap(item => item.routes.map(route => route.href)), ...SCHOOL_SHELL_UNLISTED_ROUTES]);
+    const covered = new Set<string>([...[...SCHOOL_SHELL_NAV, ...ORGANIZATION_SHELL_NAV].flatMap(item => item.routes.map(route => route.href)), ...SCHOOL_SHELL_UNLISTED_ROUTES]);
     const missing = staffPages().filter(page => !covered.has(page));
     expect(missing).toEqual([]);
   });

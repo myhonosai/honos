@@ -3,13 +3,13 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   OrganizationCrm, OrganizationCrmAgreementItem, OrganizationCrmCommand, OrganizationCrmCommandResult, OrganizationCrmItem, OrganizationCrmMode, OrganizationCrmPlanItem, OrganizationCrmRankChartItem, OrganizationCrmSopItem,
   OrganizationCrmBrandKitItem, OrganizationCrmTemplateItem, OrganizationCrmDesignItem, OrganizationCrmAiTrainingItem, OrganizationCrmAiSettingsItem,
-  OrganizationCrmProgramItem, OrganizationProgramContent, OrganizationCrmMonthlyGoalsItem,
+  OrganizationCrmProgramItem, OrganizationProgramContent, OrganizationCrmMonthlyGoalsItem, OrganizationSopProgress,
 } from '@hon/contracts';
 import { useLocale } from '../localization/provider';
 import { useSchoolShell } from '../school-shell/context';
 import { concealShellPrivateNow, onShellPrivacyEvent } from '../school-shell/privacy';
 import { HON_SCHOOL_CONTEXT_CHANGED_EVENT, HON_SESSION_INVALIDATED_EVENT } from '../session-invalidation';
-import { OrganizationCrmError, organizationCrmApi, type OrganizationCrmApi } from './http';
+import { OrganizationCrmError, organizationCrmApi, organizationSopApi, type OrganizationCrmApi, type OrganizationSopApi } from './http';
 import { organizationCrmText, type OrganizationCrmKey } from './copy';
 import { PlanEditorPanel, PlanSummary } from './plans';
 import { AgreementEditorPanel, AgreementSummary } from './agreement';
@@ -22,6 +22,9 @@ import { AnnouncementEditorPanel, AnnouncementSummary, BrandKitEditorPanel, Bran
 import { DesignEditorPanel, DesignSummary, SocialPostEditorPanel, SocialPostSummary, type SourceDesign } from './social';
 import { AiSettingsEditorPanel, AiSettingsSummary, AiTrainingEditorPanel, AiTrainingSummary, LeadFormEditorPanel, LeadFormSummary } from './ai';
 import { loadDesigns } from '../design-editor/http';
+import { schoolShellHref, SCHOOL_SHELL_NAV } from '../school-shell/catalog';
+import { ReportsError, schoolReportsApi, type SchoolReportsApi } from '../school-reports/http';
+import { LocationsSideBySide, OrganizationTodoList, organizationTodos, type DashboardReport, type OrganizationArea } from './dashboard';
 import styles from '../school-calendar/school-calendar.module.css';
 
 /**
@@ -30,6 +33,9 @@ import styles from '../school-calendar/school-calendar.module.css';
  * change is one protected command and the page reads the library again after each answer.
  */
 type T = (key: OrganizationCrmKey, vars?: Record<string, string | number>) => string;
+const AREA_TITLE: Record<OrganizationArea, OrganizationCrmKey> = {
+  dashboard: 'areaDashboard', locations: 'areaLocations', people: 'areaPeople', staff: 'areaStaff', programs: 'areaPrograms', policies: 'areaPolicies', marketing: 'areaMarketing', ai: 'areaAi',
+};
 export type OrganizationCrmRead = Readonly<{ state: 'LOADING' | 'DENIED' | 'UNAVAILABLE' | 'NO_SCHOOL' } | { state: 'READY'; crm: OrganizationCrm }>;
 export type ProgramForm = Readonly<{
   itemId: string | null; revision: number | null; name: string; description: string; minText: string; maxText: string;
@@ -69,7 +75,7 @@ export function resultLines(t: T, crm: OrganizationCrm, result: OrganizationCrmC
 
 export type OrganizationCrmViewProps = Readonly<{
   t: T; read: OrganizationCrmRead; busy: boolean; message?: Readonly<{ text: string; lines?: readonly string[]; error?: boolean }> | null;
-  onRetry?: () => void; onCommand?: (input: OrganizationCrmCommand, label: string) => Promise<boolean>; reportsHref?: string;
+  onRetry?: () => void; onCommand?: (input: OrganizationCrmCommand, label: string) => Promise<boolean>; reportsHref?: string | undefined;
   initialForm?: ProgramForm | null; initialStopping?: OrganizationCrmItem | null; initialSending?: OrganizationCrmItem | null;
   initialPlanEdit?: { item: OrganizationCrmPlanItem | null } | null;
   initialAgreementEdit?: { item: OrganizationCrmAgreementItem | null } | null;
@@ -87,6 +93,8 @@ export type OrganizationCrmViewProps = Readonly<{
   /** 0753: active designs at the current location, the sources a design share can copy from (null while loading or unreadable). */
   sourceDesigns?: readonly SourceDesign[] | null; sourceSchoolId?: string | null;
   staffSlot?: React.ReactNode; sopProgressSlot?: React.ReactNode; transferSlot?: React.ReactNode;
+  /** One page of the Organization CRM (owner 2026-12-09); absent shows every section (one long page, the 0746 layout). */
+  area?: OrganizationArea; dashboardSlot?: React.ReactNode;
 }>;
 
 export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactElement {
@@ -108,7 +116,8 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
   const [aiTrainingEdit, setAiTrainingEdit] = useState<{ item: OrganizationCrmAiTrainingItem | null } | null>(p.initialAiTrainingEdit ?? null);
   const [aiSettingsEdit, setAiSettingsEdit] = useState<{ item: OrganizationCrmAiSettingsItem | null } | null>(p.initialAiSettingsEdit ?? null);
   const [leadFormEdit, setLeadFormEdit] = useState(p.initialLeadFormEdit ?? false);
-  const header = <><h1 className={styles.title ?? undefined}>{t('title')}</h1></>;
+  const area = p.area, show = (a: OrganizationArea) => !area || area === a;
+  const header = <><h1 className={styles.title ?? undefined}>{area ? t(AREA_TITLE[area]) : t('title')}</h1></>;
   if (read.state !== 'READY') {
     const key: OrganizationCrmKey = read.state === 'LOADING' ? 'loading' : read.state === 'DENIED' ? 'denied' : read.state === 'NO_SCHOOL' ? 'noSchool' : 'unavailable';
     return <section data-testid="organization-crm">{header}<div className={styles.notice} role={read.state === 'LOADING' ? 'status' : 'alert'} data-testid="organization-crm-state">
@@ -246,23 +255,27 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
   const socialItems = crm.items.filter((i) => i.kind === 'SOCIAL_POST'), designItems = crm.items.filter((i): i is OrganizationCrmDesignItem => i.kind === 'CREATIVE_DESIGN');
   return <section data-testid="organization-crm">
     {header}
-    <p className={styles.intro}>{t('intro', { org: crm.organizationName })}</p>
-    <p className={styles.meta}><a href="/staff/settings/ai-assistants" data-testid="organization-assistants-link">{t('assistantsLink')}</a></p>
+    {show('dashboard') ? <p className={styles.intro}>{t('intro', { org: crm.organizationName })}</p> : null}
+    {show('dashboard') ? <p className={styles.meta}><a href="/staff/settings/ai-assistants" data-testid="organization-assistants-link">{t('assistantsLink')}</a></p> : null}
     {p.message ? <div className={styles.notice} role={p.message.error ? 'alert' : 'status'} data-testid="organization-crm-message"><p>{p.message.text}</p>
       {p.message.lines?.length ? <ul>{p.message.lines.map((l) => <li key={l}>{l}</li>)}</ul> : null}</div> : null}
-    <div className={styles.settingsSection} data-testid="organization-locations">
+    {p.dashboardSlot && show('dashboard') ? p.dashboardSlot : null}
+    {show('locations') ? <div className={styles.settingsSection} data-testid="organization-locations">
       <h2>{t('locations')}</h2>
-      <ul className={styles.settingsList}>{crm.locations.map((l) => <li key={l.schoolId} className={styles.settingsRow}>{l.name}</li>)}</ul>
+      <ul className={styles.settingsList}>{crm.locations.map((l) => <li key={l.schoolId} className={styles.settingsRow}>{area === 'locations'
+        ? <><strong>{l.name}</strong> <small className={styles.meta}>{t('locationTimezone', { zone: l.timezone })}</small>{' '}
+          <a href={schoolShellHref(SCHOOL_SHELL_NAV[0]!.routes[0]!, { organizationId: crm.organizationId, schoolId: l.schoolId })}>{t('locationOpen')}</a></> : l.name}</li>)}</ul>
+      {area === 'locations' ? <p className={styles.meta}>{t('locationsHqNote')}</p> : null}
       {p.reportsHref ? <p><a href={p.reportsHref}>{t('allReports')}</a></p> : null}
-    </div>
-    <div className={styles.settingsSection} data-testid="organization-monthly-goals">
+    </div> : null}
+    {show('dashboard') ? <div className={styles.settingsSection} data-testid="organization-monthly-goals">
       <h2>{t('monthlyGoals')}</h2>
       <p className={styles.intro}>{t('monthlyGoalsIntro')}</p>
       {goalItems.length ? <ul className={styles.settingsList}>{goalItems.map(row)}</ul> : <p className={styles.notice}>{t('monthlyGoalsNone')}</p>}
       {goalsEdit && !goalsEdit.item ? <MonthlyGoalsEditorPanel t={t} crm={crm} item={null} busy={p.busy} onCommand={p.onCommand} onDone={() => setGoalsEdit(null)} language={p.language ?? 'en'}/>
         : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => setGoalsEdit({ item: null })}>{t('addGoals')}</button></div>}
-    </div>
-    <div className={styles.settingsSection} data-testid="organization-programs">
+    </div> : null}
+    {show('programs') ? <div className={styles.settingsSection} data-testid="organization-programs">
       <h2>{t('programs')}</h2>
       <p className={styles.intro}>{t('programsIntro')}</p>
       {stopping ? <div className={styles.notice} role="alertdialog" aria-label={t('stop')} data-testid="organization-program-stop-ask">
@@ -275,77 +288,77 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
       {programItems.length ? <ul className={styles.settingsList}>{programItems.map(row)}</ul> : <p className={styles.notice}>{t('none')}</p>}
       {form && !form.itemId ? programForm(form)
         : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => { setForm(newProgramForm(crm)); setInvalid(false); }}>{t('add')}</button></div>}
-    </div>
-    <div className={styles.settingsSection} data-testid="organization-plans">
+    </div> : null}
+    {show('programs') ? <div className={styles.settingsSection} data-testid="organization-plans">
       <h2>{t('plans')}</h2>
       <p className={styles.intro}>{t('plansIntro')}</p>
       {planItems.length ? <ul className={styles.settingsList}>{planItems.map(row)}</ul> : <p className={styles.notice}>{t('plansNone')}</p>}
       {planEdit && !planEdit.item ? <PlanEditorPanel t={t} crm={crm} item={null} busy={p.busy} onCommand={p.onCommand} onDone={() => setPlanEdit(null)}/>
         : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => setPlanEdit({ item: null })}>{t('addPlan')}</button></div>}
-    </div>
-    <div className={styles.settingsSection} data-testid="organization-rank-charts">
+    </div> : null}
+    {show('programs') ? <div className={styles.settingsSection} data-testid="organization-rank-charts">
       <h2>{t('rankCharts')}</h2>
       <p className={styles.intro}>{t('rankChartsIntro')}</p>
       {chartItems.length ? <ul className={styles.settingsList}>{chartItems.map(row)}</ul> : <p className={styles.notice}>{t('rankChartsNone')}</p>}
       {chartEdit && !chartEdit.item ? <RankChartEditorPanel t={t} crm={crm} item={null} busy={p.busy} onCommand={p.onCommand} onDone={() => setChartEdit(null)}/>
         : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => setChartEdit({ item: null })}>{t('addRankChart')}</button></div>}
-    </div>
-    <div className={styles.settingsSection} data-testid="organization-agreements">
+    </div> : null}
+    {show('policies') ? <div className={styles.settingsSection} data-testid="organization-agreements">
       <h2>{t('agreement')}</h2>
       <p className={styles.intro}>{t('agreementIntro')}</p>
       {agreementItems.length ? <ul className={styles.settingsList}>{agreementItems.map(row)}</ul> : <p className={styles.notice}>{t('agreementNone')}</p>}
       {agreementEdit && !agreementEdit.item ? <AgreementEditorPanel t={t} crm={crm} item={null} busy={p.busy} onCommand={p.onCommand} onDone={() => setAgreementEdit(null)}/>
         : liveAgreement ? null
         : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => setAgreementEdit({ item: null })}>{t('addAgreement')}</button></div>}
-    </div>
-    {p.staffSlot ?? null}
-    {p.transferSlot ?? null}
-    <div className={styles.settingsSection} data-testid="organization-sops">
+    </div> : null}
+    {show('staff') ? p.staffSlot ?? null : null}
+    {show('people') ? p.transferSlot ?? null : null}
+    {show('policies') ? <div className={styles.settingsSection} data-testid="organization-sops">
       <h2>{t('sops')}</h2>
       <p className={styles.intro}>{t('sopsIntro')}</p>
       {sopItems.length ? <ul className={styles.settingsList}>{sopItems.map(row)}</ul> : <p className={styles.notice}>{t('sopsNone')}</p>}
       {sopEdit && !sopEdit.item ? <SopEditorPanel t={t} crm={crm} item={null} busy={p.busy} onCommand={p.onCommand} onDone={() => setSopEdit(null)}/>
         : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => setSopEdit({ item: null })}>{t('addSop')}</button></div>}
-    </div>
-    {p.sopProgressSlot ?? null}
-    <div className={styles.settingsSection} data-testid="organization-brand-kits">
+    </div> : null}
+    {show('policies') ? p.sopProgressSlot ?? null : null}
+    {show('marketing') ? <div className={styles.settingsSection} data-testid="organization-brand-kits">
       <h2>{t('brandKit')}</h2>
       <p className={styles.intro}>{t('brandKitIntro')}</p>
       {brandItems.length ? <ul className={styles.settingsList}>{brandItems.map(row)}</ul> : <p className={styles.notice}>{t('brandKitNone')}</p>}
       {brandEdit && !brandEdit.item ? <BrandKitEditorPanel t={t} crm={crm} item={null} busy={p.busy} onCommand={p.onCommand} onDone={() => setBrandEdit(null)}/>
         : liveBrand ? null
         : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => setBrandEdit({ item: null })}>{t('addBrandKit')}</button></div>}
-    </div>
-    <div className={styles.settingsSection} data-testid="organization-templates">
+    </div> : null}
+    {show('marketing') ? <div className={styles.settingsSection} data-testid="organization-templates">
       <h2>{t('templates')}</h2>
       <p className={styles.intro}>{t('templatesIntro')}</p>
       {templateItems.length ? <ul className={styles.settingsList}>{templateItems.map(row)}</ul> : <p className={styles.notice}>{t('templatesNone')}</p>}
       {templateEdit && !templateEdit.item ? <TemplateEditorPanel t={t} crm={crm} item={null} busy={p.busy} onCommand={p.onCommand} onDone={() => setTemplateEdit(null)}/>
         : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => setTemplateEdit({ item: null })}>{t('addTemplate')}</button></div>}
-    </div>
-    <div className={styles.settingsSection} data-testid="organization-announcements">
+    </div> : null}
+    {show('marketing') ? <div className={styles.settingsSection} data-testid="organization-announcements">
       <h2>{t('announcements')}</h2>
       <p className={styles.intro}>{t('announcementsIntro')}</p>
       {announcementItems.length ? <ul className={styles.settingsList}>{announcementItems.map(row)}</ul> : <p className={styles.notice}>{t('announcementsNone')}</p>}
       {announcementEdit ? <AnnouncementEditorPanel t={t} crm={crm} busy={p.busy} onCommand={p.onCommand} onDone={() => setAnnouncementEdit(false)}/>
         : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => setAnnouncementEdit(true)}>{t('addAnnouncement')}</button></div>}
-    </div>
-    <div className={styles.settingsSection} data-testid="organization-social-posts">
+    </div> : null}
+    {show('marketing') ? <div className={styles.settingsSection} data-testid="organization-social-posts">
       <h2>{t('socialPosts')}</h2>
       <p className={styles.intro}>{t('socialPostsIntro')}</p>
       {socialItems.length ? <ul className={styles.settingsList}>{socialItems.map(row)}</ul> : <p className={styles.notice}>{t('socialPostsNone')}</p>}
       {socialEdit ? <SocialPostEditorPanel t={t} crm={crm} busy={p.busy} onCommand={p.onCommand} onDone={() => setSocialEdit(false)}/>
         : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => setSocialEdit(true)}>{t('addSocialPost')}</button></div>}
-    </div>
-    <div className={styles.settingsSection} data-testid="organization-designs">
+    </div> : null}
+    {show('marketing') ? <div className={styles.settingsSection} data-testid="organization-designs">
       <h2>{t('designs')}</h2>
       <p className={styles.intro}>{t('designsIntro')}</p>
       {designItems.length ? <ul className={styles.settingsList}>{designItems.map(row)}</ul> : <p className={styles.notice}>{t('designsNone')}</p>}
       {designEdit && p.sourceSchoolId ? <DesignEditorPanel t={t} crm={crm} busy={p.busy} onCommand={p.onCommand} onDone={() => setDesignEdit(false)}
         schoolId={p.sourceSchoolId} designs={p.sourceDesigns ?? []}/>
         : <div><button type="button" className={styles.primary} disabled={p.busy || editing || !p.sourceSchoolId || !p.sourceDesigns} onClick={() => setDesignEdit(true)}>{t('addDesign')}</button></div>}
-    </div>
-    <div className={styles.settingsSection} data-testid="organization-ai-team">
+    </div> : null}
+    {show('ai') ? <div className={styles.settingsSection} data-testid="organization-ai-team">
       <h2>{t('aiTeam')}</h2>
       <p className={styles.intro}>{t('aiTeamIntro')}</p>
       <h3>{t('aiSettings')}</h3>
@@ -357,21 +370,21 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
       {aiTrainingItems.length ? <ul className={styles.settingsList}>{aiTrainingItems.map(row)}</ul> : <p className={styles.notice}>{t('aiTrainingNone')}</p>}
       {aiTrainingEdit && !aiTrainingEdit.item ? <AiTrainingEditorPanel t={t} crm={crm} item={null} busy={p.busy} onCommand={p.onCommand} onDone={() => setAiTrainingEdit(null)}/>
         : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => setAiTrainingEdit({ item: null })}>{t('addAiTraining')}</button></div>}
-    </div>
-    <div className={styles.settingsSection} data-testid="organization-lead-forms">
+    </div> : null}
+    {show('marketing') ? <div className={styles.settingsSection} data-testid="organization-lead-forms">
       <h2>{t('leadForms')}</h2>
       <p className={styles.intro}>{t('leadFormsIntro')}</p>
       {leadFormItems.length ? <ul className={styles.settingsList}>{leadFormItems.map(row)}</ul> : <p className={styles.notice}>{t('leadFormsNone')}</p>}
       {leadFormEdit ? <LeadFormEditorPanel t={t} crm={crm} busy={p.busy} onCommand={p.onCommand} onDone={() => setLeadFormEdit(false)}/>
         : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => setLeadFormEdit(true)}>{t('addLeadForm')}</button></div>}
-    </div>
+    </div> : null}
   </section>;
 }
 
 const signalFor = (abort: AbortController) => AbortSignal.any([abort.signal, AbortSignal.timeout(30000)]);
 
-export function OrganizationCrmPage({ api = organizationCrmApi, reportsHref = '/staff/reports', loadDesignsFn = loadDesigns }: {
-  api?: OrganizationCrmApi; reportsHref?: string; loadDesignsFn?: typeof loadDesigns | null;
+export function OrganizationCrmPage({ api = organizationCrmApi, reportsHref = '/staff/organization/reports', loadDesignsFn = loadDesigns, area, reportsApi = schoolReportsApi, sopApi = organizationSopApi }: {
+  api?: OrganizationCrmApi; reportsHref?: string; loadDesignsFn?: typeof loadDesigns | null; area?: OrganizationArea; reportsApi?: Pick<SchoolReportsApi, 'locations'>; sopApi?: OrganizationSopApi;
 }): React.ReactElement {
   const { preferences } = useLocale();
   const t: T = (key, vars) => organizationCrmText(preferences.language, key, vars);
@@ -398,15 +411,29 @@ export function OrganizationCrmPage({ api = organizationCrmApi, reportsHref = '/
   }, [api, orgId, schoolId, refresh, shell.phase]);
   // 0753: this location's active designs are the sources a design share copies from; read only once the group read proved a group owner.
   const ready = read.state === 'READY';
+  const wants = (a: OrganizationArea) => !area || area === a;
+  // Dashboard (owner 2026-12-09): every location side by side (0332 report read) and what needs attention (SOP progress read).
+  const [report, setReport] = useState<DashboardReport>({ state: 'LOADING' });
+  const [sops, setSops] = useState<OrganizationSopProgress | null>(null);
+  useEffect(() => {
+    setReport({ state: 'LOADING' }); setSops(null);
+    if (!ready || !orgId || !schoolId || area !== 'dashboard') return;
+    const shown = privacy.current, abort = new AbortController();
+    const owned = () => mounted.current && shown === privacy.current && !abort.signal.aborted;
+    reportsApi.locations({ organizationId: orgId, schoolId }, 3, signalFor(abort), owned).then((r) => { if (owned()) setReport({ state: 'READY', read: r }); },
+      (error) => { if (owned()) setReport({ state: error instanceof ReportsError && error.kind === 'DENIED' ? 'DENIED' : 'UNAVAILABLE' }); });
+    sopApi.progress({ organizationId: orgId, schoolId }, signalFor(abort), owned).then((r) => { if (owned()) setSops(r); }, () => { /* to-dos from the library only */ });
+    return () => abort.abort();
+  }, [ready, orgId, schoolId, refresh, area, sopApi, reportsApi]);
   useEffect(() => {
     setSourceDesigns(null);
-    if (!ready || !orgId || !schoolId || !loadDesignsFn) return;
+    if (!ready || !orgId || !schoolId || !loadDesignsFn || !wants('marketing')) return;
     const shown = privacy.current, abort = new AbortController();
     loadDesignsFn({ organizationId: orgId, schoolId }, { status: 'ACTIVE' }, signalFor(abort)).then(
       (list) => { if (mounted.current && shown === privacy.current && !abort.signal.aborted) setSourceDesigns(list.designs.map((d) => ({ designId: d.designId, name: d.name }))); },
       () => { /* no sources: Add design stays disabled */ });
     return () => abort.abort();
-  }, [ready, orgId, schoolId, refresh, loadDesignsFn]);
+  }, [ready, orgId, schoolId, refresh, loadDesignsFn, area]); // eslint-disable-line react-hooks/exhaustive-deps
   const onCommand = useCallback((input: OrganizationCrmCommand, label: string) => {
     if (busy || !orgId || !schoolId || read.state !== 'READY') return Promise.resolve(false);
     const crm = read.crm, shown = privacy.current, abort = new AbortController();
@@ -426,12 +453,20 @@ export function OrganizationCrmPage({ api = organizationCrmApi, reportsHref = '/
     });
   }, [busy, orgId, schoolId, read, api, preferences.language]); // eslint-disable-line react-hooks/exhaustive-deps
   // Staff loads only once the group read proved a live group owner, and reloads after a privacy event.
-  const staffSlot = read.state === 'READY' && orgId && schoolId
+  const staffSlot = read.state === 'READY' && orgId && schoolId && wants('staff')
     ? <OrganizationStaffSection t={t} scope={{ organizationId: orgId, schoolId }} privacy={privacy.current}/> : null;
-  const sopProgressSlot = read.state === 'READY' && orgId && schoolId
+  const sopProgressSlot = read.state === 'READY' && orgId && schoolId && wants('policies')
     ? <OrganizationSopProgressSection t={t} scope={{ organizationId: orgId, schoolId }} privacy={privacy.current} version={refresh}/> : null;
-  const transferSlot = read.state === 'READY' && orgId && schoolId
+  const transferSlot = read.state === 'READY' && orgId && schoolId && wants('people')
     ? <OrganizationTransfersSection t={t} scope={{ organizationId: orgId, schoolId }} locations={read.crm.locations} privacy={privacy.current}/> : null;
-  return <OrganizationCrmView t={t} read={read} busy={busy} message={message} onRetry={() => setRefresh((n) => n + 1)} onCommand={onCommand} reportsHref={reportsHref} language={preferences.language}
+  const dashboardSlot = read.state === 'READY' && area === 'dashboard' ? <>
+    <div className={styles.settingsSection} data-testid="organization-dashboard-todos"><h2>{t('todos')}</h2>
+      <OrganizationTodoList t={t} todos={organizationTodos(t, read.crm, sops)}/></div>
+    <div className={styles.settingsSection} data-testid="organization-dashboard-locations"><h2>{t('sideBySide')}</h2>
+      <LocationsSideBySide t={t} report={report} language={preferences.language}/>
+      <p><a href={reportsHref}>{t('allReports')}</a></p></div>
+  </> : null;
+  return <OrganizationCrmView t={t} read={read} busy={busy} message={message} onRetry={() => setRefresh((n) => n + 1)} onCommand={onCommand} reportsHref={area === 'dashboard' ? undefined : reportsHref} language={preferences.language}
+    {...(area ? { area } : {})} dashboardSlot={dashboardSlot}
     staffSlot={staffSlot} sopProgressSlot={sopProgressSlot} transferSlot={transferSlot} sourceDesigns={sourceDesigns} sourceSchoolId={schoolId}/>;
 }

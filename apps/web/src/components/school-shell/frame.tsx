@@ -3,8 +3,8 @@ import { honInterfaceView, type HonInterfaceTheme } from '@hon/design-system';
 import type { EntryPhase } from '../school-entry/controller';
 import type { StaffReportingSchoolChoice } from '../staff-reporting-schools-http';
 import type { OperationalSchoolScope } from '../operational-navigation';
-import { SCHOOL_SHELL_EVERYDAY, SCHOOL_SHELL_MOBILE, SCHOOL_SHELL_NAV, SCHOOL_SHELL_SECTIONS, schoolShellActiveItem, schoolShellActiveRoute, schoolShellFooterItems, schoolShellHref,
-  schoolShellListed, schoolShellSectionItems, type SchoolShellItem } from './catalog';
+import { schoolShellActiveItem, schoolShellActiveRoute, schoolShellFooterItems, schoolShellHref,
+  schoolShellListed, schoolShellSectionItems, shellNavSet, SCHOOL_SHELL_NAV, type SchoolShellItem } from './catalog';
 import { shellText, type ShellKey } from './copy';
 import { ShellIcon } from './icons';
 import { HonOrb } from '../hon-command/hon-orb';
@@ -55,13 +55,16 @@ export function SchoolShellFrame(props: SchoolShellFrameProps): React.ReactEleme
   const t = (key: ShellKey) => shellText(language, key);
   const verified = phase === 'READY' ? props.selection : null;
   const active = schoolShellActiveItem(path), activeRoute = schoolShellActiveRoute(path);
-  const lockedPages = verified ? props.lockedPages ?? new Set<SchoolShellItem['key']>() : new Set<SchoolShellItem['key']>();
+  // Organization CRM pages carry their own menu (owner 2026-12-09); every other page keeps the school menu.
+  const navSet = shellNavSet(path), { sections: SECTIONS, nav: NAV, mobile: MOBILE, everyday: EVERYDAY } = navSet;
+  const orgName = navSet.organization && verified ? props.choices.find(c => c.schoolId === verified.schoolId && c.organizationId === verified.organizationId)?.organizationName ?? null : null;
+  const lockedPages = verified && !navSet.organization ? props.lockedPages ?? new Set<SchoolShellItem['key']>() : new Set<SchoolShellItem['key']>();
   const locked = (item: SchoolShellItem) => lockedPages.has(item.key);
   const ended = phase === 'SESSION' || phase === 'IDENTITY';
   // Two levels only (owner, 2026-11-16): the menu lists pages; the tab row shows the current page's tabs.
   const tabRoutes = active ? schoolShellListed(active) : [];
   // Phone "where am I": when the current area is not one of the four bottom shortcuts, the last slot names it.
-  const offBar = active && !SCHOOL_SHELL_MOBILE.includes(active.key) ? active : null;
+  const offBar = active && !MOBILE.includes(active.key) ? active : null;
   // Modern: a top navigation bar with a Menu panel. Big Button: large cards. Presentation only; every link is the same
   // closed catalog. (Classic's left sidebar was retired with Classic, owner 2026-12-03.)
   // HON waits in the corner on every page except where it is already the main content; it opens as a pop-up over the page.
@@ -74,7 +77,7 @@ export function SchoolShellFrame(props: SchoolShellFrameProps): React.ReactEleme
   // Owner 2026-12-03 (light tidy): once the school is verified it sits in the top bar above the page title instead of
   // its own bar. The bar stays while the school loads, needs choosing, is refused or the session ended: it carries those actions.
   const schoolLine = <section className={styles.schoolLine} aria-label={t('schoolRegion')} data-phase={phase}>
-    <strong data-shell-private="">{props.schoolName ?? t('READY')}</strong>
+    <strong data-shell-private="">{navSet.organization ? orgName ?? t('orgCrm') : props.schoolName ?? t('READY')}</strong>
     {/* One switcher, not two: hidden by CSS while the account switcher is on screen (Modern view). */}
     <button type="button" className={styles.schoolSwap} data-school-switch="" onClick={props.onSwitch} aria-label={t('switchSchool')} title={t('switchSchool')}><ShellIcon name="swap" /></button>
   </section>;
@@ -95,7 +98,7 @@ export function SchoolShellFrame(props: SchoolShellFrameProps): React.ReactEleme
     </ul>}
   </section>;
 
-  const navLink = (item: SchoolShellItem) => <a key={item.key} data-nav={item.key} data-everyday={SCHOOL_SHELL_EVERYDAY.includes(item.key) ? 'true' : 'false'}
+  const navLink = (item: SchoolShellItem) => <a key={item.key} data-nav={item.key} data-everyday={EVERYDAY.includes(item.key) ? 'true' : 'false'}
     href={schoolShellHref(item.routes[0]!, verified)} aria-current={active?.key === item.key ? 'page' : undefined}
     data-tour-current={tourArea !== null && tourArea === (item.section ?? 'settings') ? 'true' : undefined} data-plan-locked={locked(item) ? 'true' : undefined} onClick={() => onMenu(false)}><ShellIcon name={item.key} /><span>{t(item.titleKey)}</span>
     {locked(item) && <PlanLockMark language={language} />}</a>;
@@ -105,16 +108,18 @@ export function SchoolShellFrame(props: SchoolShellFrameProps): React.ReactEleme
   </li>;
 
   const rail = <>
-    <a className={styles.brand} href={schoolShellHref(SCHOOL_SHELL_NAV[0]!.routes[0]!, verified)}>
+    <a className={styles.brand} href={schoolShellHref(NAV[0]!.routes[0]!, verified)}>
       <img className={styles.brandMark} src="/brand/hon-os-mark-dark.svg" alt="" width={36} height={36} /><span><strong>{t('brand')}</strong><small>{t('brandTagline')}</small></span>
     </a>
     {props.switcher}
     <nav className={styles.nav} aria-label={t('primaryNav')}>
-      {SCHOOL_SHELL_SECTIONS.map(section => <div key={section.key} className={styles.navSection} role="group" aria-labelledby={`hon-nav-${section.key}`} data-nav-section={section.key}>
+      {SECTIONS.map(section => <div key={section.key} className={styles.navSection} role="group" aria-labelledby={`hon-nav-${section.key}`} data-nav-section={section.key}>
         <p className={styles.navHeading} id={`hon-nav-${section.key}`}>{t(section.titleKey)}</p>
-        {schoolShellSectionItems(section.key).map(navLink)}
+        {schoolShellSectionItems(section.key, NAV).map(navLink)}
       </div>)}
-      <div className={styles.navSection} data-nav-section="footer">{schoolShellFooterItems().map(navLink)}</div>
+      <div className={styles.navSection} data-nav-section="footer">{schoolShellFooterItems(NAV).map(navLink)}
+        {navSet.organization ? <a data-nav="open-location" data-everyday="false" href={schoolShellHref(SCHOOL_SHELL_NAV[0]!.routes[0]!, verified)} onClick={() => onMenu(false)}>
+          <ShellIcon name="school" /><span>{t('openLocation')}</span></a> : null}</div>
     </nav>
     {/* Top bar only: the areas that do not fit stay one click away in the Menu instead of silently disappearing. */}
     {mode === 'modern' && <button type="button" className={styles.navMore} data-nav-more="" aria-expanded={menuOpen} onClick={() => onMenu(true)}>
@@ -138,13 +143,15 @@ export function SchoolShellFrame(props: SchoolShellFrameProps): React.ReactEleme
     {tourStep !== null && <div inert={asleep} style={{ display: 'contents' }}><div className={styles.tourScrim} aria-hidden="true" onClick={() => onTour(null)} />
       <SchoolTourDialog language={language} step={tourStep} verified={verified} onStep={onTour} onClose={() => onTour(null)} /></div>}
     {menuOpen && tourStep === null && <div className={styles.menuPanel} role="dialog" aria-modal="true" aria-label={t('menuTitle')} inert={asleep}>
-      <header><strong>{t('menuTitle')}</strong><small>{t('menuLead')}</small>
+      <header><strong>{t('menuTitle')}</strong><small>{t(navSet.organization ? 'menuLeadOrg' : 'menuLead')}</small>
         <button type="button" className={styles.closeMenu} aria-label={t('closeMenu')} onClick={() => onMenu(false)} autoFocus><ShellIcon name="close" /></button></header>
-      {SCHOOL_SHELL_SECTIONS.map(section => <section key={section.key} className={styles.menuSection} aria-labelledby={`hon-menu-${section.key}`} data-menu-section={section.key}>
+      {SECTIONS.map(section => <section key={section.key} className={styles.menuSection} aria-labelledby={`hon-menu-${section.key}`} data-menu-section={section.key}>
         <h2 id={`hon-menu-${section.key}`}>{t(section.titleKey)}</h2>
-        <ul className={styles.menuGrid}>{schoolShellSectionItems(section.key).map(menuCard)}</ul>
+        <ul className={styles.menuGrid}>{schoolShellSectionItems(section.key, NAV).map(menuCard)}</ul>
       </section>)}
-      <ul className={styles.menuGrid} data-menu-section="footer">{schoolShellFooterItems().map(menuCard)}</ul>
+      <ul className={styles.menuGrid} data-menu-section="footer">{schoolShellFooterItems(NAV).map(menuCard)}
+        {navSet.organization ? <li data-menu="open-location"><a href={schoolShellHref(SCHOOL_SHELL_NAV[0]!.routes[0]!, verified)} onClick={() => onMenu(false)}>
+          <span className={styles.menuIcon} aria-hidden="true"><ShellIcon name="school" size={24} /></span><strong>{t('openLocation')}</strong></a></li> : null}</ul>
       <footer className={styles.menuFoot}>
         <button type="button" className={styles.tourStart} data-tour-start="" onClick={() => { onMenu(false); onTour(0); }}>{tourCopy(language).start}</button>
         <SignOutButton label={t('signOut')} className={styles.signOut} /></footer>
@@ -184,7 +191,7 @@ export function SchoolShellFrame(props: SchoolShellFrameProps): React.ReactEleme
     {!honHere && <ShellHonCorner inert={modal} asleep={asleep} path={path} label={t('askHon')} title={t('honLauncher')} />}
     <nav className={styles.mobileNav} aria-label={t('mobileNav')} inert={modal}>
       {/* One short single-line label per slot (owner 2026-11-22: labels must line up); the full name stays as the link's name. */}
-      {SCHOOL_SHELL_MOBILE.map(key => { const item = SCHOOL_SHELL_NAV.find(candidate => candidate.key === key)!;
+      {MOBILE.map(key => { const item = NAV.find(candidate => candidate.key === key)!;
         const short = t(MOBILE_BAR_LABEL[key] ?? item.titleKey), full = t(item.titleKey);
         return <a key={key} href={schoolShellHref(item.routes[0]!, verified)} aria-current={active?.key === key ? 'page' : undefined}
           aria-label={short === full ? undefined : full}><ShellIcon name={key} /><span>{short}</span></a>; })}

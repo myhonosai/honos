@@ -28,18 +28,22 @@ export function dashboardLinks(selection: Parameters<typeof schoolShellHref>[1])
  * School reports (R1, 0331) and the same across locations (R2, 0332). Reads month by month totals for the selected school or its locations; a school change, a session end or the
  * shell's privacy events hide the page at once and retire any read in flight. Nothing here writes, sends or charges.
  */
-export function SchoolReportsPage({ api = schoolReportsApi }: { api?: SchoolReportsApi }): React.ReactElement {
+export function SchoolReportsPage({ api = schoolReportsApi, initialScope = 'THIS', initialView = 'OVERVIEW' }: {
+  api?: SchoolReportsApi;
+  /** Organization CRM > Reports opens on every location side by side, month by month. */
+  initialScope?: ReportsScopeChoice; initialView?: ReportsViewChoice;
+}): React.ReactElement {
   const { preferences } = useLocale();
   const shell = useSchoolShell();
   const selection = shell.phase === 'READY' ? shell.selection : null;
   const orgId = selection?.organizationId ?? null, schoolId = selection?.schoolId ?? null;
   const [months, setMonths] = useState<number>(SCHOOL_REPORT_MONTHS_DEFAULT);
   const [report, setReport] = useState<ReportsReadState>({ state: 'LOADING' });
-  const [scope, setScope] = useState<ReportsScopeChoice>('THIS');
+  const [scope, setScope] = useState<ReportsScopeChoice>(initialScope);
   const [locations, setLocations] = useState<LocationsReadState>({ state: 'LOADING' });
   const [locationMonth, setLocationMonth] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
-  const [view, setView] = useState<ReportsViewChoice>('OVERVIEW');
+  const [view, setView] = useState<ReportsViewChoice>(initialView);
   const [range, setRange] = useState<SchoolDashboardRange>(SCHOOL_DASHBOARD_RANGE_DEFAULT);
   const [dashboard, setDashboard] = useState<DashboardReadState>({ state: 'LOADING' });
   const gen = useRef(0), privacy = useRef(0), mounted = useRef(false);
