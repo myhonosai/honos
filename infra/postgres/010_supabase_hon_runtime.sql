@@ -6985,3 +6985,22 @@ DO $$ DECLARE r text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_organization_crm_calendar(text,jsonb) TO hon_runtime;
   END IF;
 END $$;
+-- 0775 book-a-demo form: no table privilege; the runtime submits a demo request, reads the founder spots left and (HQ
+-- marketing readers, checked inside) a prospect's demo requests. The text helper is private.
+DO $$ DECLARE r text; f regprocedure; BEGIN
+  IF to_regclass('hon.hon_demo_requests') IS NULL THEN RAISE EXCEPTION 'Apply migration 0775 first'; END IF;
+  ALTER TABLE hon.hon_demo_requests ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.hon_demo_requests FORCE ROW LEVEL SECURITY;
+  REVOKE ALL ON TABLE hon.hon_demo_requests FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.hon_demo_requests FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.hon_demo_text(jsonb,integer)','hon.submit_hon_demo_request(jsonb,text,text,text)','hon.read_hon_founder_spots()',
+    'hon.read_hq_prospect_demo_requests(text,uuid)']::regprocedure[] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.submit_hon_demo_request(jsonb,text,text,text), hon.read_hon_founder_spots(),
+      hon.read_hq_prospect_demo_requests(text,uuid) TO hon_runtime;
+  END IF;
+END $$;

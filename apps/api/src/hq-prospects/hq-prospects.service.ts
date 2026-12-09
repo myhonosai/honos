@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { saasUuid, validateHqProspectConsentInput, validateHqProspectCreateInput, validateHqProspectDetail, validateHqProspectList,
   validateHqProspectListQuery, validateHqProspectReceipt, validateHqProspectUpdateInput, type HqProspectReceipt,
-  validateHqProspectMoveInput, validateHqProspectStagesInput, verifyHqProspectBoard, verifyHqProspectMoveReceipt, verifyHqProspectStagesReceipt } from '@hon/contracts';
+  validateHqProspectMoveInput, validateHqProspectStagesInput, validateHqProspectDemoRequests, verifyHqProspectBoard, verifyHqProspectMoveReceipt, verifyHqProspectStagesReceipt } from '@hon/contracts';
 import { SaasBillingService } from '../saas-billing/saas-billing.service.js';
 
 function parse<T>(f: () => T): T { try { return f(); } catch { throw new BadRequestException({ code: 'INVALID_SAAS_INPUT' }); } }
@@ -23,6 +23,11 @@ export class HqProspectsService {
         || (q.campaignId !== null && (p.campaign === null || !same(p.campaign.campaignId, q.campaignId))))) throw new Error('mismatch');
       return list;
     });
+  }
+  /** 0775: a prospect's book-a-demo requests from myhonos.com (newest first, at most 20). */
+  async demoRequests(subject: string, id: unknown) {
+    const prospectId = parse(() => saasUuid(id));
+    return this.billing.call('readHqProspectDemoRequests', [subject, prospectId], (v) => validateHqProspectDemoRequests(v));
   }
   async read(subject: string, id: unknown) {
     const prospectId = parse(() => saasUuid(id));

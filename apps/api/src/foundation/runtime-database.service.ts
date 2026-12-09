@@ -330,6 +330,7 @@ const SAAS_BILLING_CALLS = {
   removeMyHqPhone: { sql: 'SELECT hon.remove_my_hq_phone($1,$2::jsonb,$3::uuid) AS data', arity: 3, readOnly: false },
   readHqProspects: { sql: 'SELECT hon.read_hq_prospects($1,$2,$3::uuid,$4::timestamptz,$5::uuid,$6::integer) AS data', arity: 6, readOnly: true },
   readHqProspect: { sql: 'SELECT hon.read_hq_prospect($1,$2::uuid) AS data', arity: 2, readOnly: true },
+  readHqProspectDemoRequests: { sql: 'SELECT hon.read_hq_prospect_demo_requests($1,$2::uuid) AS data', arity: 2, readOnly: true },
   createHqProspect: { sql: 'SELECT hon.create_hq_prospect($1,$2::jsonb,$3::uuid) AS data', arity: 3, readOnly: false },
   updateHqProspect: { sql: 'SELECT hon.update_hq_prospect($1,$2::uuid,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
   recordHqProspectConsent: { sql: 'SELECT hon.record_hq_prospect_consent($1,$2::uuid,$3::jsonb,$4::uuid) AS data', arity: 4, readOnly: false },
@@ -802,6 +803,33 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
     finally { client.release(); }
   }
   /** TX1 (0727): the submitter's IP address and browser travel only into the text consent proof (owner decision 2026-12-03). */
+  /** 0775: a myhonos.com demo request; the database re-checks everything and answers accepted, invalid or rate-limited. */
+  async submitHonDemoRequest(input: object, key: string, submitter: { ip: string | null; userAgent: string | null }): Promise<string> {
+    await this.assertRuntimePosture();
+    const client = await this.getPool().connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
+      const result = await client.query<{ result: string }>('SELECT hon.submit_hon_demo_request($1::jsonb,$2,$3,$4) result',
+        [JSON.stringify(input), key, submitter.ip, submitter.userAgent]);
+      await client.query('COMMIT');
+      return result.rows[0]!.result;
+    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    finally { client.release(); }
+  }
+  /** 0775: the founder spots left (capacity and remaining only). */
+  async readHonFounderSpots(): Promise<unknown> {
+    await this.assertRuntimePosture();
+    const client = await this.getPool().connect();
+    try {
+      await client.query('BEGIN READ ONLY');
+      await client.query("SET LOCAL statement_timeout='3s'");
+      const result = await client.query<{ spots: unknown }>('SELECT hon.read_hon_founder_spots() spots');
+      await client.query('COMMIT');
+      return result.rows[0]!.spots;
+    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    finally { client.release(); }
+  }
   async submitPublishedLeadForm(publicId: string, input: object, key: string, submitter: { ip: string | null; userAgent: string | null } = { ip: null, userAgent: null }): Promise<string> {
     await this.assertRuntimePosture();
     const client = await this.getPool().connect();

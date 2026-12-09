@@ -2,7 +2,8 @@ import { HQ_PROSPECT_BOARD_COMMANDS, validateHqProspectMoveInput, validateHqPros
   verifyHqProspectStagesReceipt, type HqProspectBoard, type HqProspectMoveInput, type HqProspectMoveReceipt, type HqProspectStagesInput,
   type HqProspectStagesReceipt, HQ_PROSPECT_COMMANDS, encodeHqProspectCursor, validateHqProspectConsentInput, validateHqProspectCreateInput, validateHqProspectDetail,
   validateHqProspectList, validateHqProspectReceipt, validateHqProspectUpdateInput, type HqProspectConsentInput, type HqProspectCreateInput,
-  type HqProspectCursor, type HqProspectDetail, type HqProspectList, type HqProspectReceipt, type HqProspectStatus, type HqProspectUpdateInput } from '@hon/contracts';
+  type HqProspectCursor, type HqProspectDetail, type HqProspectList, type HqProspectReceipt, type HqProspectStatus, type HqProspectUpdateInput,
+  validateHqProspectDemoRequests, type HqProspectDemoRequests } from '@hon/contracts';
 import { CommsError, commsCommand, commsId, commsRead, type Owned } from '../hq-communications/http';
 
 /**
@@ -55,6 +56,12 @@ export const prospectsApi = {
     const r = await commsCommand(`${BASE}/${id}/consents`, HQ_PROSPECT_COMMANDS.consent, body, key, signal, owned, validateHqProspectReceipt, HQ_PROSPECT_REFUSALS);
     if (r.operation !== 'CONSENT' || !same(r.prospect.prospectId, id) || r.prospect.version !== body.expectedVersion + 1) throw new CommsError('UNKNOWN');
     return r;
+  },
+  /** 0775: what this prospect wrote on the website's book-a-demo form (newest first, at most 20). */
+  demoRequests(prospectId: string, signal: AbortSignal, owned: Owned): Promise<HqProspectDemoRequests> {
+    const id = commsId(prospectId);
+    if (!id) return Promise.reject(new CommsError('INVALID'));
+    return commsRead(`${BASE}/${id}/demo-requests`, signal, owned, validateHqProspectDemoRequests);
   },
   /** 0715 pipeline board: stages, open prospects and customer schools by real status. */
   board(signal: AbortSignal, owned: Owned): Promise<HqProspectBoard> { return commsRead(`${BASE}/board`, signal, owned, verifyHqProspectBoard); },

@@ -37,6 +37,8 @@ function args(f,k,target=k){
 }
 // Reviewed: open to a suspended school on purpose. B6A keeps billing recovery and settings available.
 const OPEN_BY_DESIGN={
+ 'hon.read_hon_founder_spots()':'public HON marketing (0775): the myhonos.com founder banner reads how many of the 50 founder spots are left; no subject, no school, no names, read only',
+ 'hon.submit_hon_demo_request(jsonb,text,text,text)':'public HON marketing (0775): the book-a-demo form saves a request and an HQ prospect; it takes no subject, reads and changes no school data, and is rate-limited per IP and overall',
  'hon.read_parent_family_choices(text)':'account identity (0471 family picker): a signed-in parent lists only the families their own live grants link them to, with the school name, so they can choose or switch; read only, grants nothing, and every portal read still enforces its own school entitlement',
  'hon.read_hon_os_registration(text)':'account identity (B-ID-5 0241): the signed-in owner sees the sign-up program, current terms and their own REGISTERED school before any access exists; read only, grants nothing',
  'hon.read_hon_os_trial(text)':'account identity (D11-B 0246): the registered owner sees the trial program, the public trial they may start and their own trial before any access exists; read only, grants nothing',

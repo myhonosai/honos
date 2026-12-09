@@ -28,6 +28,8 @@ export class HqProspectsController {
   }
   @Get() @UseGuards(SaasReadGuard) @SaasReadQuery(['status', 'campaignId', 'cursor', 'limit'])
   async list(@Req() req: HonRequest, @Query() query: Record<string, unknown>) { return { data: await this.prospects.list(subject(req), query) }; }
+  @Get(':prospectId/demo-requests') @UseGuards(SaasReadGuard)
+  async demoRequests(@Req() req: HonRequest, @Param('prospectId') id: string) { return { data: await this.prospects.demoRequests(subject(req), id) }; }
   @Get(':prospectId') @UseGuards(SaasReadGuard)
   async read(@Req() req: HonRequest, @Param('prospectId') id: string) { return { data: await this.prospects.read(subject(req), id) }; }
   @Post() @HttpCode(200) @UseGuards(SaasCommandGuard) @SaasCommandName(SAAS_COMMANDS.createHqProspect)

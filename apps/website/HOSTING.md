@@ -37,7 +37,7 @@ Add to `render.yaml` under `services:` only with that OK, then turn Auto Sync ba
     headers:
       - path: /*
         name: Content-Security-Policy
-        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'"
+        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://app.myhonos.com; frame-ancestors 'none'; base-uri 'self'; form-action 'none'"
       - path: /*
         name: X-Content-Type-Options
         value: nosniff
@@ -75,6 +75,8 @@ Add to `render.yaml` under `services:` only with that OK, then turn Auto Sync ba
 ### Applying the caching headers to the live site
 
 The live `hon-website` service was created in the Render dashboard, not from `render.yaml`, so these header rules are set in its **Settings → Headers**. Changing them is a production change: it needs David's OK and is done together with the next redeploy. Until then the site still works; browsers just re-check these files more often.
+
+**Founder spots counter (0775):** `connect-src` names the app origin so `site.js` can read `GET /api/v1/public/hon/founder-spots`. Until the live header is changed (David's OK, with the website redeploy), the browser blocks that read and the banner keeps its fixed Founder 50 text; nothing breaks. Use the same origin as `HON_WEBSITE_APP_URL`.
 
 Checked locally: all three language pages render with this Content-Security-Policy and show no CSP errors (2026-11-12).
 
