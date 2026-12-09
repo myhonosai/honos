@@ -629,6 +629,10 @@
       "title": "HON | Organization CRM"
     },
     {
+      "path": "/staff/organization/calendar",
+      "title": "HON | Organization CRM | Calendar"
+    },
+    {
       "path": "/staff/organization/locations",
       "title": "HON | Organization CRM | Locations"
     },

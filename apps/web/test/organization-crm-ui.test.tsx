@@ -839,3 +839,58 @@ describe('Organization CRM people and leads across locations (0772)', () => {
     expect(view({ area: 'programs', peopleSlot: <p>people-slot</p> })).not.toContain('people-slot');
   });
 });
+
+describe('Organization CRM calendar across locations (0773)', () => {
+  const s = (n: number, over: Record<string, unknown> = {}) => ({ sessionId: id(n), kind: 'CLASS', status: 'SCHEDULED', name: 'Little Tigers', programName: 'Kids', room: 'Mat 1',
+    startsAt: '2026-12-08T01:00:00.000Z', endsAt: '2026-12-08T01:45:00.000Z', instructor: 'Sam Lee', booked: 8, attended: 0, ...over });
+  const calendar = { from: '2026-12-07', to: '2026-12-13', locations: [
+    { schoolId: down, schoolName: 'Downtown', timezone: 'America/Los_Angeles', localToday: '2026-12-08', truncated: false, sessions: [s(80), s(81, { name: 'Snow day', status: 'CANCELLED', startsAt: '2026-12-10T02:00:00.000Z', endsAt: '2026-12-10T03:00:00.000Z' })] },
+    { schoolId: north, schoolName: 'Northside', timezone: 'America/New_York', localToday: '2026-12-08', truncated: true, sessions: [s(82, { kind: 'PRIVATE_LESSON', name: 'Private', startsAt: '2026-12-07T05:30:00.000Z', endsAt: '2026-12-07T06:00:00.000Z', attended: 1, instructor: null, room: null })] },
+  ] } as const;
+  it('puts each session on its own location\'s day, one column a location, and links each location', async () => {
+    const { OrganizationCalendarView, localDay, mondayOf, addDays, locationCalendarHref } = await import('../src/components/organization-crm/calendar');
+    expect(mondayOf('2026-12-09')).toBe('2026-12-07');
+    expect(mondayOf('2026-12-13')).toBe('2026-12-07');
+    expect(mondayOf('2026-12-07')).toBe('2026-12-07');
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+    expect(localDay('2026-12-08T01:00:00.000Z', 'America/Los_Angeles')).toBe('2026-12-07');
+    expect(localDay('2026-12-07T05:30:00.000Z', 'America/New_York')).toBe('2026-12-07');
+    expect(locationCalendarHref('bad', north)).toBeNull();
+    const html = renderToStaticMarkup(<OrganizationCalendarView t={t} organizationId={org} read={{ state: 'READY', calendar: calendar as never }} from="2026-12-07" language="en"/>);
+    expect(html).toContain(`href="/staff/schedule?organizationId=${org}&amp;schoolId=${down}"`);
+    const monday = html.slice(html.indexOf('data-day="2026-12-07"'), html.indexOf('data-day="2026-12-08"'));
+    expect(monday).toContain('Little Tigers');
+    expect(monday).toContain('5:00');
+    expect(monday).toContain('Private lesson');
+    expect(monday).toContain('1 checked in');
+    expect(html).toContain('Sam Lee · Mat 1 · 8 booked');
+    expect(html).toContain('<s>Snow day</s>');
+    expect(html).toContain('Northside has more classes this week');
+    expect((html.match(/data-testid="organization-calendar-session"/g) ?? []).length).toBe(3);
+  });
+  it('shows loading, too many locations and a retry', async () => {
+    const { OrganizationCalendarView } = await import('../src/components/organization-crm/calendar');
+    expect(renderToStaticMarkup(<OrganizationCalendarView t={t} organizationId={org} read={{ state: 'TOO_MANY' }} from="2026-12-07" language="en"/>)).toContain('more than 20 locations');
+    expect(renderToStaticMarkup(<OrganizationCalendarView t={t} organizationId={org} read={{ state: 'UNAVAILABLE' }} from="2026-12-07" language="en"/>)).toContain('could not be loaded');
+  });
+  it('sends one closed week read as its own command and verifies the answer', async () => {
+    const { organizationCalendarApi, organizationCrmErrorKind } = await import('../src/components/organization-crm/http');
+    const fetchMock = vi.fn(async () => json({ data: calendar, meta: { requestId: id(99) } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const out = await organizationCalendarApi.read(scope, { from: '2026-12-07', to: '2026-12-13' }, signal(), () => true);
+    expect(out.locations).toHaveLength(2);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`/api/v1/organizations/${org}/schools/${down}/organization-crm/calendar`);
+    expect(JSON.parse(String(init.body))).toEqual({ from: '2026-12-07', to: '2026-12-13' });
+    expect((init.headers as Record<string, string>)['X-HON-Human-Command'] ?? new Headers(init.headers).get('X-HON-Human-Command')).toBe('organization-crm.calendar.read');
+    vi.stubGlobal('fetch', vi.fn(async () => json({ data: { ...calendar, from: '2026-12-06' }, meta: {} })));
+    await expect(organizationCalendarApi.read(scope, { from: '2026-12-07', to: '2026-12-13' }, signal(), () => true)).rejects.toBeTruthy();
+    await expect(organizationCalendarApi.read(scope, { from: '2026-12-07', to: '2026-12-25' }, signal(), () => true)).rejects.toBeTruthy();
+    expect(organizationCrmErrorKind(422, 'ORGANIZATION_CRM_CALENDAR_TOO_MANY_LOCATIONS')).toBe('TOO_MANY');
+  });
+  it('only the calendar page shows the calendar', () => {
+    expect(view({ area: 'calendar', calendarSlot: <p>cal-slot</p> })).toContain('cal-slot');
+    expect(view({ area: 'dashboard', calendarSlot: <p>cal-slot</p> })).not.toContain('cal-slot');
+    expect(view({ area: 'calendar' })).toContain('Calendar for every location');
+  });
+});

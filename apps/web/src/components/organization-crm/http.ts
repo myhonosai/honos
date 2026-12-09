@@ -10,6 +10,7 @@ import {
   verifyOrganizationStudentTransferResult, verifyOrganizationStudentTransfers, verifyOrganizationStudentSearch, verifySchoolStudentTransfers,
   type OrganizationStudentTransferInput, type OrganizationStudentTransferResult, type OrganizationStudentTransfers, type OrganizationStudentSearch, type SchoolStudentTransfers,
   ORGANIZATION_CRM_PEOPLE_SEARCH_COMMAND, validateOrganizationPeopleSearch, verifyOrganizationPeopleSearch, type OrganizationPeopleSearch,
+  ORGANIZATION_CRM_CALENDAR_COMMAND, validateOrganizationCalendar, verifyOrganizationCalendar, type OrganizationCalendar, type OrganizationCalendarInput,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
@@ -19,7 +20,7 @@ import { reportConfirmedSessionInvalidation } from '../session-invalidation';
  */
 export type OrganizationCrmScope = Readonly<{ organizationId: string; schoolId: string }>;
 export type Owned = () => boolean;
-export type OrganizationCrmErrorKind = 'SESSION' | 'DENIED' | 'CHANGED' | 'EXISTS' | 'STOPPED' | 'NO_CHANGE' | 'IN_USE' | 'INVALID' | 'GONE' | 'UNKNOWN';
+export type OrganizationCrmErrorKind = 'SESSION' | 'DENIED' | 'CHANGED' | 'EXISTS' | 'STOPPED' | 'NO_CHANGE' | 'IN_USE' | 'INVALID' | 'GONE' | 'TOO_MANY' | 'UNKNOWN';
 export class OrganizationCrmError extends Error { constructor(readonly kind: OrganizationCrmErrorKind) { super(kind); } }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -38,6 +39,7 @@ export function organizationCrmErrorKind(status: number, code: string | null): O
   if (status === 409 && (code === 'ORGANIZATION_CRM_RANK_IN_USE' || code === 'ORGANIZATION_CRM_TRANSFER_UNAVAILABLE')) return 'IN_USE';
   if (status === 409 && code === 'ORGANIZATION_CRM_TRANSFER_EXISTS') return 'EXISTS';
   if (status === 409 && code === 'IDEMPOTENCY_KEY_REUSED') return 'INVALID';
+  if (status === 422 && code === 'ORGANIZATION_CRM_CALENDAR_TOO_MANY_LOCATIONS') return 'TOO_MANY';
   return 'UNKNOWN';
 }
 const codeOf = (v: unknown): string | null => {
@@ -233,3 +235,15 @@ export const organizationPeopleApi = {
   },
 };
 export type OrganizationPeopleApi = typeof organizationPeopleApi;
+
+/** 0773: every active location's classes for up to 14 days, read only. */
+export const organizationCalendarApi = {
+  read(scope: OrganizationCrmScope, input: OrganizationCalendarInput, signal: AbortSignal, owned: Owned): Promise<OrganizationCalendar> {
+    return Promise.resolve().then(() => {
+      let body: OrganizationCalendarInput;
+      try { body = validateOrganizationCalendar(input); } catch { throw new OrganizationCrmError('INVALID'); }
+      return exchange(`${base(scope)}/calendar`, (v) => verifyOrganizationCalendar(v, body), signal, owned, { body, key: null, name: ORGANIZATION_CRM_CALENDAR_COMMAND });
+    });
+  },
+};
+export type OrganizationCalendarApi = typeof organizationCalendarApi;

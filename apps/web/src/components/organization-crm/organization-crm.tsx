@@ -17,6 +17,7 @@ import { RankChartEditorPanel, RankChartSummary } from './rank-chart';
 import { OrganizationStaffSection } from './staff';
 import { OrganizationTransfersSection } from './transfers';
 import { OrganizationPeopleSection } from './people';
+import { OrganizationCalendarSection } from './calendar';
 import { OrganizationSopProgressSection, SopEditorPanel, SopSummary } from './sop';
 import { MonthlyGoalsEditorPanel, MonthlyGoalsSummary } from './goals';
 import { AnnouncementEditorPanel, AnnouncementSummary, BrandKitEditorPanel, BrandKitSummary, TemplateEditorPanel, TemplateSummary } from './marketing';
@@ -35,7 +36,7 @@ import styles from '../school-calendar/school-calendar.module.css';
  */
 type T = (key: OrganizationCrmKey, vars?: Record<string, string | number>) => string;
 const AREA_TITLE: Record<OrganizationArea, OrganizationCrmKey> = {
-  dashboard: 'areaDashboard', locations: 'areaLocations', people: 'areaPeople', leads: 'areaLeads', staff: 'areaStaff', programs: 'areaPrograms', policies: 'areaPolicies', marketing: 'areaMarketing', ai: 'areaAi',
+  dashboard: 'areaDashboard', calendar: 'areaCalendar', locations: 'areaLocations', people: 'areaPeople', leads: 'areaLeads', staff: 'areaStaff', programs: 'areaPrograms', policies: 'areaPolicies', marketing: 'areaMarketing', ai: 'areaAi',
 };
 export type OrganizationCrmRead = Readonly<{ state: 'LOADING' | 'DENIED' | 'UNAVAILABLE' | 'NO_SCHOOL' } | { state: 'READY'; crm: OrganizationCrm }>;
 export type ProgramForm = Readonly<{
@@ -95,7 +96,7 @@ export type OrganizationCrmViewProps = Readonly<{
   sourceDesigns?: readonly SourceDesign[] | null; sourceSchoolId?: string | null;
   staffSlot?: React.ReactNode; sopProgressSlot?: React.ReactNode; transferSlot?: React.ReactNode;
   /** One page of the Organization CRM (owner 2026-12-09); absent shows every section (one long page, the 0746 layout). */
-  area?: OrganizationArea; dashboardSlot?: React.ReactNode; peopleSlot?: React.ReactNode;
+  area?: OrganizationArea; dashboardSlot?: React.ReactNode; peopleSlot?: React.ReactNode; calendarSlot?: React.ReactNode;
 }>;
 
 export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactElement {
@@ -313,6 +314,7 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
         : <div><button type="button" className={styles.primary} disabled={p.busy || editing} onClick={() => setAgreementEdit({ item: null })}>{t('addAgreement')}</button></div>}
     </div> : null}
     {show('staff') ? p.staffSlot ?? null : null}
+    {area === 'calendar' ? p.calendarSlot ?? null : null}
     {area === 'people' || area === 'leads' ? p.peopleSlot ?? null : null}
     {show('people') ? p.transferSlot ?? null : null}
     {show('policies') ? <div className={styles.settingsSection} data-testid="organization-sops">
@@ -464,6 +466,8 @@ export function OrganizationCrmPage({ api = organizationCrmApi, reportsHref = '/
   const peopleScope = useMemo(() => orgId && schoolId ? { organizationId: orgId, schoolId } : null, [orgId, schoolId]);
   const peopleSlot = read.state === 'READY' && peopleScope && (area === 'people' || area === 'leads')
     ? <OrganizationPeopleSection t={t} scope={peopleScope} privacy={privacy.current} language={preferences.language} initialTab={area === 'leads' ? 'LEADS' : 'PEOPLE'}/> : null;
+  const calendarSlot = read.state === 'READY' && peopleScope && area === 'calendar'
+    ? <OrganizationCalendarSection t={t} scope={peopleScope} privacy={privacy.current} language={preferences.language}/> : null;
   const dashboardSlot = read.state === 'READY' && area === 'dashboard' ? <>
     <div className={styles.settingsSection} data-testid="organization-dashboard-todos"><h2>{t('todos')}</h2>
       <OrganizationTodoList t={t} todos={organizationTodos(t, read.crm, sops)}/></div>
@@ -472,6 +476,6 @@ export function OrganizationCrmPage({ api = organizationCrmApi, reportsHref = '/
       <p><a href={reportsHref}>{t('allReports')}</a></p></div>
   </> : null;
   return <OrganizationCrmView t={t} read={read} busy={busy} message={message} onRetry={() => setRefresh((n) => n + 1)} onCommand={onCommand} reportsHref={area === 'dashboard' ? undefined : reportsHref} language={preferences.language}
-    {...(area ? { area } : {})} dashboardSlot={dashboardSlot} peopleSlot={peopleSlot}
+    {...(area ? { area } : {})} dashboardSlot={dashboardSlot} peopleSlot={peopleSlot} calendarSlot={calendarSlot}
     staffSlot={staffSlot} sopProgressSlot={sopProgressSlot} transferSlot={transferSlot} sourceDesigns={sourceDesigns} sourceSchoolId={schoolId}/>;
 }

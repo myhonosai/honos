@@ -34,7 +34,7 @@ describe('school shell navigation catalog', () => {
 
   it('gives the Organization CRM its own menu on its own pages (owner 2026-12-09)', () => {
     expect(ORGANIZATION_SHELL_SECTIONS.map(section => shellText('en', section.titleKey))).toEqual(['Overview', 'People', 'Setup for every location', 'Growth']);
-    expect(ORGANIZATION_SHELL_NAV.map(item => shellText('en', item.titleKey))).toEqual(['Dashboard', 'Locations', 'Reports', 'Students', 'Leads', 'Staff', 'Programs & memberships', 'Policies & SOPs', 'Marketing', 'AI Team']);
+    expect(ORGANIZATION_SHELL_NAV.map(item => shellText('en', item.titleKey))).toEqual(['Dashboard', 'Calendar', 'Locations', 'Reports', 'Students', 'Leads', 'Staff', 'Programs & memberships', 'Policies & SOPs', 'Marketing', 'AI Team']);
     for (const item of ORGANIZATION_SHELL_NAV) for (const route of item.routes) {
       expect(pageExists(route.href), route.href).toBe(true);
       expect(route.href.startsWith('/staff/organization'), route.href).toBe(true);
