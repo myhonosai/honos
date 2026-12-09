@@ -7,6 +7,8 @@ import { ONBOARDING_LANGUAGES, onboardingText } from '../src/components/school-o
 import { OnboardingError, keepForRetry, onboardingApi, onboardingErrorFor } from '../src/components/school-onboarding/http';
 import { EMPTY_ANSWERS, cleanAnswers, goalsForStep, nextStep, progressOf, saveInputFor, schoolTime, skipInputFor, textProblem } from '../src/components/school-onboarding/plan';
 import { SchoolOnboardingView, type SchoolOnboardingViewProps } from '../src/components/school-onboarding/view';
+import { WelcomeChat, chatAnswer, chatQuestions } from '../src/components/school-onboarding/chat';
+import { CHAT_COPY } from '../src/components/school-onboarding/chat-copy';
 import { SCHOOL_SHELL_NAV, schoolShellActiveRoute } from '../src/components/school-shell/catalog';
 import { id } from './account-status-fixtures';
 
@@ -105,7 +107,7 @@ it('picks the next required step and counts only required steps, never trusting 
 
 const base = (over: Partial<SchoolOnboardingViewProps> = {}): SchoolOnboardingViewProps => ({ language: 'en', locale: 'en-US', waiting: false, concealed: false, hasSchool: true,
   read: { state: 'READY', onboarding: active() }, draft: EMPTY_ANSWERS, editing: false, outcome: null, locked: false, canRetry: false,
-  mode: 'modern', modeState: 'IDLE', languageBlocked: false, ...over });
+  mode: 'modern', modeState: 'IDLE', languageBlocked: false, view: 'FORM', ...over });
 
 it('shows nothing from the school while waiting, hidden, with no school, or refused', () => {
   for (const over of [{ waiting: true }, { concealed: true }, { hasSchool: false }, { read: { state: 'DENIED' as const } }, { read: { state: 'UNAVAILABLE' as const } }]) {
@@ -168,4 +170,67 @@ it('has every wording in English, Korean and Spanish, a staff route, and saves t
   const controller = readFileSync('src/components/school-onboarding/welcome.tsx', 'utf8');
   expect(controller).toContain("shell.onMode(mode, 'ONBOARDING')"); expect(controller).toContain('data-shell-private');
   expect(readFileSync('src/components/school-shell/shell.tsx', 'utf8')).toContain('onMode: saveMode');
+});
+
+// 0770 (owner 2026-12-08: HON guides setup): the welcome page opens as a chat with HON; the form is one tap away.
+const t = (key: Parameters<typeof onboardingText>[1], vars?: Record<string, string>) => onboardingText('en', key, vars);
+const chat = (over: Partial<React.ComponentProps<typeof WelcomeChat>> = {}) => renderToStaticMarkup(<WelcomeChat language="en" t={t}
+  onboarding={active({ profile: null })} draft={EMPTY_ANSWERS} editing={false} locked={false} summary={null} {...over} />);
+
+it('0770 chat: the page opens as a chat by default, HON introduces itself and asks the first question with tap answers', () => {
+  const html = renderToStaticMarkup(<SchoolOnboardingView {...base({ view: undefined, read: { state: 'READY', onboarding: preAccess() }, askSlot: <p data-ask-slot>ask</p> })} />);
+  expect(html).toContain('data-onboarding-chat="asking"');
+  expect(html).toContain('Hi, I’m HON. I’ll help you set up Synthetic Dojo.');
+  expect(html).toContain('data-chat="ask-situation"');
+  expect(html).toContain('Opening a new school');
+  expect(html).not.toContain('data-onboarding-form');
+  expect(html).not.toContain('data-onboarding-checklist');
+  expect(html).toContain('data-onboarding-view="FORM"');
+  expect(html).toContain('Show as a form');
+  expect(html).toContain('data-ask-slot');
+  expect(html).toContain('data-onboarding-interface');
+  const form = renderToStaticMarkup(<SchoolOnboardingView {...base({ read: { state: 'READY', onboarding: preAccess() } })} />);
+  expect(form).toContain('data-onboarding-form'); expect(form).toContain('Show as a chat'); expect(form).not.toContain('data-onboarding-chat=');
+});
+
+it('0770 chat: answered questions show as the owner\'s bubbles with Change; several-answer questions end with Done; the review saves', () => {
+  const draft = { ...EMPTY_ANSWERS, situation: 'EXISTING_SCHOOL' as const, disciplines: ['TAEKWONDO' as const, 'OTHER' as const], customDiscipline: 'Hapkido' };
+  const mid = chat({ draft, initialAt: 2 });
+  expect(mid).toMatch(/data-chat="answer-situation"[^]*Running an existing school[^]*Change/);
+  expect(mid).toMatch(/data-chat="answer-disciplines"[^]*Taekwondo, Hapkido/);
+  expect(mid).toContain('data-chat="ask-goals"'); expect(mid).toContain('data-chat-done="goals"');
+  expect(mid).not.toContain('data-chat-save');
+  const switching = { ...draft, goals: ['RETENTION' as const], path: 'SWITCHING' as const, previousSoftware: 'SPARK' as const, importWishes: ['STUDENTS' as const] };
+  expect(chatQuestions(switching)).toEqual(['situation', 'disciplines', 'goals', 'path', 'previous', 'imports']);
+  expect(chatQuestions({ ...switching, path: 'NEW' })).toEqual(['situation', 'disciplines', 'goals', 'path']);
+  const review = chat({ draft: switching, initialAt: 99 });
+  expect(review).toContain('data-chat="review"'); expect(review).toContain('data-chat-save');
+  expect(review).toMatch(/data-chat="answer-previous"[^]*Spark Membership/);
+  expect(review).not.toContain('Keep my saved answers');
+  expect(chat({ draft: switching, initialAt: 99, locked: true })).toMatch(/disabled=""[^>]*data-chat-save/);
+  expect(chatAnswer('goals', EMPTY_ANSWERS, t, 'None of these')).toBe('None of these');
+  const other = chat({ draft: { ...switching, previousSoftware: 'OTHER', previousSoftwareOther: '<bad>' }, initialAt: 4 });
+  expect(other).toMatch(/<button type="button" class="[^"]*" disabled="">Done<\/button>/);
+});
+
+it('0770 chat: after saving, HON recaps, walks the server checklist with Open and Skip, then offers the assistant step', () => {
+  const html = chat({ onboarding: active(), summary: <dl data-summary/>, askSlot: <p data-ask-slot/> });
+  expect(html).toContain('data-onboarding-chat="walking"');
+  expect(html).not.toContain('data-chat="hello"');
+  expect(html).toContain('data-summary'); expect(html).toContain('Change answers');
+  expect(html).toContain('3 of 5 required steps complete');
+  expect(html).toMatch(/data-chat="next"[^]*Next: [^<]+<[^]*href="\/staff\/launch"/);
+  expect(html).toMatch(/data-chat="optional-TRIAL_BOOKED"[^]*Skip for now/);
+  expect(html).toMatch(/data-chat="optional-STAFF"[^]*Bring it back/);
+  expect(html).toContain('href="/staff/settings/ai-assistants"');
+  const done = chat({ onboarding: active({ steps: [step('WELCOME', 'COMPLETE'), step('PROGRAM', 'COMPLETE')] }), summary: null });
+  expect(done).toContain('All set: every required step is done.');
+  const editing = chat({ onboarding: active(), editing: true, draft: { ...EMPTY_ANSWERS, situation: 'NEW_SCHOOL', disciplines: ['KARATE'], goals: ['MORE_STUDENTS'], path: 'NEW' }, summary: null });
+  expect(editing).toContain('data-chat="review"'); expect(editing).toContain('Keep my saved answers');
+});
+
+it('0770 chat: every chat wording exists in English, Korean and Spanish', () => {
+  const keys = Object.keys(CHAT_COPY.en).sort();
+  for (const language of ['ko', 'es'] as const) expect(Object.keys(CHAT_COPY[language]).sort()).toEqual(keys);
+  for (const table of Object.values(CHAT_COPY)) for (const value of Object.values(table)) expect(value.trim().length).toBeGreaterThan(0);
 });

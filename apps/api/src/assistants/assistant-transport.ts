@@ -149,12 +149,12 @@ async function mcp(database: AssistantCalls, config: AssistantConfig, credential
           serverInfo: { name: 'hon-os', title: 'HON OS', version: '1.0.0' }, instructions: INSTRUCTIONS } });
         return;
       }
-      // Task changes are listed only when the owner allowed them (the database refuses them otherwise anyway).
+      // Staff names and task changes are listed only when the owner allowed task changes (the database refuses them otherwise anyway).
       res.json({ jsonrpc: '2.0', id, result: { tools: [
         ...ASSISTANT_READ_TOOLS.map(t => ({ ...t,
           annotations: { title: t.title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } })),
         ...(session.allowTasks === true ? ASSISTANT_TASK_TOOLS.map(t => ({ ...t,
-          annotations: { title: t.title, readOnlyHint: false, destructiveHint: false, idempotentHint: t.name !== 'create_task', openWorldHint: false } })) : []),
+          annotations: { title: t.title, readOnlyHint: t.name === 'list_staff', destructiveHint: false, idempotentHint: t.name !== 'create_task', openWorldHint: false } })) : []),
       ] } });
       return;
     }

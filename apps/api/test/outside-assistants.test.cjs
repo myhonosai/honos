@@ -93,9 +93,11 @@ test('connector: credentials, origins, content type; initialize, tools/list, too
   // 0769: a connection the owner allowed to manage tasks also lists the three task tools, marked as writes.
   r=await (await post(url+'/v1/assistant/mcp',rpc('tools/list'),{authorization:`Bearer ${tasker}`})).json();
   assert.deepEqual(r.result.tools.map(t=>t.name),[...c.ASSISTANT_READ_TOOLS,...c.ASSISTANT_TASK_TOOLS].map(t=>t.name));
-  const writes=r.result.tools.filter(t=>c.ASSISTANT_TASK_TOOLS.some(x=>x.name===t.name));
-  assert.deepEqual(writes.map(t=>t.name),['create_task','update_task','assign_task']);
-  assert(writes.every(t=>t.annotations.readOnlyHint===false&&t.inputSchema.additionalProperties===false));
+  const tasks=r.result.tools.filter(t=>c.ASSISTANT_TASK_TOOLS.some(x=>x.name===t.name));
+  // 0770: list_staff (staff names) comes only with task changes; it is the one read among them.
+  assert.deepEqual(tasks.map(t=>t.name),['list_staff','create_task','update_task','assign_task']);
+  assert(!c.ASSISTANT_READ_TOOLS.some(t=>t.name==='list_staff'));
+  assert(tasks.every(t=>t.annotations.readOnlyHint===(t.name==='list_staff')&&t.inputSchema.additionalProperties===false));
   r=await (await post(url+'/v1/assistant/mcp',rpc('tools/call',{name:'school_overview',arguments:{}}),auth)).json();
   assert.equal(r.result.isError,false);assert.equal(r.result.structuredContent.activeStudents,12);assert.equal(JSON.parse(r.result.content[0].text).location.name,'Main');
   r=await (await post(url+'/v1/assistant/mcp',rpc('tools/call',{name:'list_tasks'}),auth)).json();

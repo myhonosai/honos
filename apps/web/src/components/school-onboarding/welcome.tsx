@@ -9,6 +9,7 @@ import { HON_SCHOOL_CONTEXT_CHANGED_EVENT, HON_SESSION_INVALIDATED_EVENT } from 
 import { OnboardingError, keepForRetry, onboardingApi, type OnboardingApi, type OnboardingScope } from './http';
 import { EMPTY_ANSWERS, answersOf, saveInputFor, skipInputFor } from './plan';
 import { SchoolOnboardingView, type ModeState, type ReadState, type SaveOutcome } from './view';
+import { HonHomeAsk } from '../home/hon-ask';
 
 /** A save whose outcome is not known: the exact answers and key, in memory only, so Try again replays it (the server returns the first receipt). */
 type Pending = Readonly<{ key: string; scope: OnboardingScope; input: OnboardingSaveInput }>;
@@ -31,6 +32,8 @@ export function SchoolOnboarding({ api = onboardingApi }: { api?: OnboardingApi 
   const [lock, setLock] = useState<Lock>('NONE');
   const [modeState, setModeState] = useState<ModeState>('IDLE');
   const [refresh, setRefresh] = useState(0);
+  // 0770: HON guides setup as a chat by default; the form is one tap away. Kept in memory only.
+  const [view, setView] = useState<'CHAT' | 'FORM'>('CHAT');
   const gen = useRef(0), privacy = useRef(0), mounted = useRef(false), dirty = useRef(false), sending = useRef(false), pending = useRef<Pending | null>(null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; privacy.current++; gen.current++; pending.current = null; }; }, []);
 
@@ -108,6 +111,7 @@ export function SchoolOnboarding({ api = onboardingApi }: { api?: OnboardingApi 
       concealed={shell.phase === 'CONCEALED'} hasSchool={!!schoolId} read={read} draft={draft} editing={editing} outcome={outcome}
       locked={lock !== 'NONE'} canRetry={lock === 'KEPT'} mode={shell.mode} modeState={modeState} languageBlocked={locale.blocked}
       onRefresh={() => setRefresh((n) => n + 1)} onDraft={onDraft} onEdit={onEdit} onSave={onSave} onSkip={onSkip} onMode={onMode}
-      onLanguage={locale.chooseLanguage} onTryAgain={() => { void send(); }} />
+      onLanguage={locale.chooseLanguage} onTryAgain={() => { void send(); }} view={view} onView={setView}
+      askSlot={orgId && schoolId && read.state === 'READY' ? <HonHomeAsk school={{ organizationId: orgId, schoolId }} language={locale.preferences.language} returnPath="/staff/welcome" /> : null} />
   </div>;
 }
