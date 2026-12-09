@@ -122,6 +122,13 @@ try{
   await q("UPDATE hon.roles SET code='OWNER' WHERE organization_id=$1 AND code='OWNER_X'",[b.org]);
  }
  s=await state(b);assert.equal(s.canRequest,true);assert.deepEqual(s.requests,[]);
+ // A non-owner support holder of an organization with requests sees none of them (the owner's wish to leave stays private).
+ await q("UPDATE hon.roles SET code='OWNER_X' WHERE organization_id=$1 AND code='OWNER' AND is_system_role",[a.org]).catch(()=>null);
+ if((await q("SELECT count(*) n FROM hon.roles WHERE organization_id=$1 AND code='OWNER_X'",[a.org]))[0].n==='1'){
+  s=await state(a);assert.equal(s.canRequest,false);assert.equal(s.open,null);assert.deepEqual(s.requests,[]);
+  await q("UPDATE hon.roles SET code='OWNER' WHERE organization_id=$1 AND code='OWNER_X'",[a.org]);
+  s=await state(a);assert.equal(s.requests.length,2);
+ }
  r=await send(cbase({...b,org:a.org,school:a.school}),{identity:b});assert.equal(r.status,403);
  r=await cancel({...b,org:a.org,school:a.school},ask0);assert.equal(r.status,403);
  await assert.rejects(q("UPDATE hon.school_hon_cancel_requests SET reason='OTHER' WHERE id=$1",[req.cancelRequestId]),/SUPPORT_REQUEST_IMMUTABLE/);

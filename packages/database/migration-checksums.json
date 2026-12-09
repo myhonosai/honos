@@ -514,6 +514,6 @@
     "0774_organization_crm_paid_access_gate.sql": "9fe36637fd63c126c1cb1b34f5133667310fc67329a5a36faa703171a4f00f5f",
     "0775_hon_demo_requests.sql": "4587b5d0e55d0fd950311fdda85f601a74982525cbe6710baa9dc2275df77fa2",
     "0776_assistant_activity_purge.sql": "8a1543fe769a1d37563740ab6bbf153608cceb22426b7c7843a22b1238acc9e9",
-    "0777_school_hon_cancel_requests.sql": "596405b7a2e7efaf15b1244f999e9392edbc9a93c8e39c3dcc7909fc18cd495c"
+    "0777_school_hon_cancel_requests.sql": "8f64b98150ba39bd4fd29a768d884bbc425483ec5b69169e4b864d7e28e3c1cd"
   }
 }

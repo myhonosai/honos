@@ -54,17 +54,23 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,hon AS $$
 $$;
 
 -- {canRequest, open, requests[≤10]} for the session organization. Readable by any support.request holder (no entitlement
--- needed, like 0335): a school whose access lapsed can still see and ask.
+-- needed, like 0335): a school whose access lapsed can still see and ask. Only the school OWNER sees the requests: staff
+-- who hold support.request never learn that the owner asked to cancel or pause.
 CREATE FUNCTION hon.read_school_hon_cancel(p_subject text) RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 DECLARE org uuid:=hon.current_organization_id(); school uuid:=hon.current_school_id(); actor uuid; list jsonb; open_one jsonb;
+  owner boolean;
 BEGIN
   actor:=hon.require_support_request_actor(p_subject);
+  owner:=hon.school_hon_cancel_owner(actor,org,school);
+  IF NOT owner THEN
+    RETURN jsonb_build_object('canRequest',false,'open',NULL,'requests','[]'::jsonb,'pauseMonthlyUsd',29,'asOf',hon.saas_ts(clock_timestamp()));
+  END IF;
   SELECT coalesce(jsonb_agg(j ORDER BY at DESC, id DESC),'[]'::jsonb) INTO list FROM (
     SELECT hon.school_hon_cancel_json(x) j, x.created_at at, x.id FROM hon.school_hon_cancel_requests x
     WHERE x.organization_id=org ORDER BY x.created_at DESC, x.id DESC LIMIT 10) q;
   SELECT j INTO open_one FROM jsonb_array_elements(list) j WHERE j->>'status' NOT IN ('RESOLVED','CLOSED') LIMIT 1;
-  RETURN jsonb_build_object('canRequest',hon.school_hon_cancel_owner(actor,org,school),'open',open_one,'requests',list,
+  RETURN jsonb_build_object('canRequest',true,'open',open_one,'requests',list,
     'pauseMonthlyUsd',29,'asOf',hon.saas_ts(clock_timestamp()));
 END $$;
 
@@ -105,7 +111,9 @@ BEGIN
   IF NOT replay THEN
     -- One open request per organization, decided under the organization's lock.
     PERFORM pg_advisory_xact_lock(hashtextextended('school-hon-cancel:'||org::text,0));
-    IF EXISTS(SELECT 1 FROM hon.school_hon_cancel_requests q JOIN hon.school_support_requests s ON s.id=q.support_request_id
+    -- A retry of a request that committed while this one waited for the lock is a replay, not a second open request.
+    replay:=EXISTS(SELECT 1 FROM hon.school_support_commands WHERE organization_id=org AND school_id=school AND principal_id=actor AND idempotency_key=inner_key);
+    IF NOT replay AND EXISTS(SELECT 1 FROM hon.school_hon_cancel_requests q JOIN hon.school_support_requests s ON s.id=q.support_request_id
         JOIN hon.hq_support_cases c ON c.id=s.case_id WHERE q.organization_id=org AND c.status NOT IN ('RESOLVED','CLOSED')) THEN
       RAISE EXCEPTION 'HON_CANCEL_ALREADY_OPEN' USING ERRCODE='23514'; END IF;
   END IF;
