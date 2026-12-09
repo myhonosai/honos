@@ -8798,14 +8798,14 @@ BEGIN
 END $$;
 -- End HQ trial emails exact verification.
 
--- Organization CRM exact verification (0746, 0747 membership plans, 0748 membership agreement, 0749 belt charts; engine re-pinned by 0767): six private forced-RLS tables nobody but the owner can use, four runtime
+-- Organization CRM exact verification (0746, 0747 membership plans, 0748 membership agreement, 0749 belt charts; engine re-pinned by 0767; group-owner check re-pinned by 0774 paid-access gate): six private forced-RLS tables nobody but the owner can use, four runtime
 -- entry points and private helpers pinned by body, the program guard and new-location triggers in place, and the program
 -- sync number not writable by the runtime.
 DO $$ DECLARE f record; tb text; BEGIN
   FOR f IN SELECT * FROM (VALUES
     ('hon.guard_organization_crm_history()','9696b0fef1e70482dd4dad49773c48e6','v',false,false),
     ('hon.organization_crm_human(text)','d69a692ab39278368ec599e6b93639f2','s',true,false),
-    ('hon.require_organization_crm_actor(text)','b8a84919883d26eabf41b0127de89d4e','s',true,false),
+    ('hon.require_organization_crm_actor(text)','224c158fb0cad7df5bdf8a64e2015bef','s',true,false),
     ('hon.organization_crm_program_manager(text)','acab3f9aac072fbfed5f12da752a46df','s',true,false),
     ('hon.organization_crm_program_content(jsonb)','d0dd9ad8e702ba1aea929eff456fdc97','i',false,false),
     ('hon.organization_crm_deliver_program(uuid,uuid,uuid,uuid,uuid,boolean)','acf32fef94ea7b39892595d4adb57937','v',true,false),
