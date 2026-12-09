@@ -124,6 +124,26 @@ try {
   eq((await consents(p2.id)).filter((c) => c.channel === 'SMS').length, 0, 'no text consent for a phone the prospect does not hold');
   eq((await one(admin, 'SELECT count(*)::int n FROM hon.hon_demo_requests WHERE prospect_id=$1', [p1.id])).n, 2, 'the phone owner got nothing new');
 
+  // ---------- 4b. a form tick never reverses an opt-out ----------
+  // p1 texted STOP (any SMS opt-out stops every text) and unsubscribed from email news; someone typing the same email and phone
+  // two days later with both boxes ticked is accepted, the ticks stay on the request row, and both answers stay OPTED_OUT.
+  const latest = async (id, channel, purpose) => (await one(admin, `SELECT status FROM hon.hq_prospect_consents WHERE prospect_id=$1 AND channel=$2 AND purpose=$3
+    ORDER BY captured_at DESC, recorded_at DESC, id DESC LIMIT 1`, [id, channel, purpose]))?.status;
+  await admin.query(`INSERT INTO hon.hq_prospect_consents (prospect_id, channel, purpose, status, source, address, captured_at, recorded_at) VALUES
+    ($1,'SMS','MARKETING','OPTED_OUT','RECIPIENT','+15550000001',clock_timestamp(),clock_timestamp()),
+    ($1,'EMAIL','MARKETING','OPTED_OUT','RECIPIENT',$2,clock_timestamp(),clock_timestamp())`, [p1.id, mail(1)]);
+  await admin.query('BEGIN');
+  await admin.query('ALTER TABLE hon.hon_demo_requests DISABLE TRIGGER USER');
+  await admin.query("UPDATE hon.hon_demo_requests SET created_at = created_at - interval '2 days' WHERE prospect_id=$1", [p1.id]);
+  await admin.query('ALTER TABLE hon.hon_demo_requests ENABLE TRIGGER USER');
+  await admin.query('COMMIT');
+  const before = (await consents(p1.id)).length;
+  eq(await submit(base(1, { phone: '+15550000001', emailOptIn: true, textOptIn: true, note: 'Opted out before' }), K(), '203.0.113.10'), 'accepted', 'opted-out prospect asks again with both boxes ticked');
+  eq([await latest(p1.id, 'SMS', 'SERVICE'), await latest(p1.id, 'SMS', 'MARKETING'), await latest(p1.id, 'EMAIL', 'MARKETING')],
+    ['OPTED_IN', 'OPTED_OUT', 'OPTED_OUT'], 'STOP and unsubscribe stand (no new SMS or email-marketing opt-in)');
+  eq((await consents(p1.id)).length, before + 1, 'only the email service answer was added');
+  eq(await one(admin, "SELECT email_opt_in e, text_opt_in t FROM hon.hon_demo_requests WHERE prospect_id=$1 AND note='Opted out before'", [p1.id]), { e: true, t: true }, 'the ticks stay on the request row');
+
   // ---------- 5. limits ----------
   for (let i = 0; i < 5; i += 1) eq(await submit(base(100 + i), K(), '198.51.100.20'), 'accepted', `ip ${i + 1} of 5`);
   eq(await submit(base(106), K(), '198.51.100.20'), 'rate-limited', 'sixth from one IP in an hour');
@@ -155,7 +175,7 @@ try {
   await admin.query('COMMIT');
   const read = async (who, id) => (await one(runtime, 'SELECT hon.read_hq_prospect_demo_requests($1,$2::uuid) d', [humans[who].subject, id])).d;
   const mine = await read('hqOwner', p1.id);
-  eq(mine.requests.length, 2, 'HQ owner reads both requests on the prospect');
+  eq(mine.requests.length, 3, 'HQ owner reads all three requests on the prospect');
   eq(Object.keys(mine.requests[0]).sort(), ['createdAt', 'currentSoftware', 'email', 'emailOptIn', 'fullName', 'language', 'note', 'phone', 'schoolName', 'studentsBand', 'textOptIn'], 'no ip or user agent in the HQ read');
   await assert.rejects(read('stranger', p1.id), (e) => e.code === '42501'); ok(true, 'non-HQ refused');
   await assert.rejects(read('hqOwner', K()), (e) => e.code === 'P0002'); ok(true, 'unknown prospect');

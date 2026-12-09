@@ -137,16 +137,22 @@ BEGIN
     VALUES (p.id, name_t.v, school_t.v, v_email, v_phone, band, soft_t.v, note_t.v, lang, email_in, text_in, disclosure, ip, ua, p_key, fp, at);
 
   -- Consent is recorded for the address the person typed, only when it is the prospect's own address (0283 rule: an answer
-  -- belongs to one address and never carries over).
+  -- belongs to one address and never carries over). A form tick never reverses an opt-out (STOP, unsubscribe, HQ-recorded):
+  -- anyone can type an address, so only the person's own channel (a START text, a recipient link) or HQ may undo one. The
+  -- ticks stay on the request row either way.
   IF p.email = v_email THEN
-    INSERT INTO hon.hq_prospect_consents (prospect_id, channel, purpose, status, source, address, disclosure_version, captured_at, recorded_at)
-      VALUES (p.id, 'EMAIL', 'SERVICE', 'OPTED_IN', 'SIGN_UP_FORM', v_email, disclosure, at, at);
-    IF email_in THEN
+    IF coalesce(hon.hq_prospect_consent_now(p, 'EMAIL', 'SERVICE')->>'status', '') <> 'OPTED_OUT' THEN
+      INSERT INTO hon.hq_prospect_consents (prospect_id, channel, purpose, status, source, address, disclosure_version, captured_at, recorded_at)
+        VALUES (p.id, 'EMAIL', 'SERVICE', 'OPTED_IN', 'SIGN_UP_FORM', v_email, disclosure, at, at);
+    END IF;
+    IF email_in AND coalesce(hon.hq_prospect_consent_now(p, 'EMAIL', 'MARKETING')->>'status', '') <> 'OPTED_OUT' THEN
       INSERT INTO hon.hq_prospect_consents (prospect_id, channel, purpose, status, source, address, disclosure_version, captured_at, recorded_at)
         VALUES (p.id, 'EMAIL', 'MARKETING', 'OPTED_IN', 'SIGN_UP_FORM', v_email, disclosure, at, at);
     END IF;
   END IF;
-  IF text_in AND p.phone_e164 = v_phone THEN
+  -- A texting opt-out on either purpose (STOP stops every text) blocks the form's text opt-in.
+  IF text_in AND p.phone_e164 = v_phone AND coalesce(hon.hq_prospect_consent_now(p, 'SMS', 'SERVICE')->>'status', '') <> 'OPTED_OUT'
+      AND coalesce(hon.hq_prospect_consent_now(p, 'SMS', 'MARKETING')->>'status', '') <> 'OPTED_OUT' THEN
     INSERT INTO hon.hq_prospect_consents (prospect_id, channel, purpose, status, source, address, disclosure_version, captured_at, recorded_at)
       VALUES (p.id, 'SMS', 'SERVICE', 'OPTED_IN', 'SIGN_UP_FORM', v_phone, disclosure, at, at);
   END IF;
