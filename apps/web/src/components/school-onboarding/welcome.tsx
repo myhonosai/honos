@@ -8,7 +8,9 @@ import { concealShellPrivateNow, onShellPrivacyEvent } from '../school-shell/pri
 import { HON_SCHOOL_CONTEXT_CHANGED_EVENT, HON_SESSION_INVALIDATED_EVENT } from '../session-invalidation';
 import { OnboardingError, keepForRetry, onboardingApi, type OnboardingApi, type OnboardingScope } from './http';
 import { EMPTY_ANSWERS, answersOf, saveInputFor, skipInputFor } from './plan';
+import { chatStart, type ChatPlace } from './chat';
 import { SchoolOnboardingView, type ModeState, type ReadState, type SaveOutcome } from './view';
+import { HonHomeAsk } from '../home/hon-ask';
 
 /** A save whose outcome is not known: the exact answers and key, in memory only, so Try again replays it (the server returns the first receipt). */
 type Pending = Readonly<{ key: string; scope: OnboardingScope; input: OnboardingSaveInput }>;
@@ -31,12 +33,15 @@ export function SchoolOnboarding({ api = onboardingApi }: { api?: OnboardingApi 
   const [lock, setLock] = useState<Lock>('NONE');
   const [modeState, setModeState] = useState<ModeState>('IDLE');
   const [refresh, setRefresh] = useState(0);
+  // 0770: HON guides setup as a chat by default; the form is one tap away. Kept in memory only.
+  const [view, setView] = useState<'CHAT' | 'FORM'>('CHAT');
+  const [chatPlace, setChatPlace] = useState<ChatPlace>(chatStart(false));
   const gen = useRef(0), privacy = useRef(0), mounted = useRef(false), dirty = useRef(false), sending = useRef(false), pending = useRef<Pending | null>(null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; privacy.current++; gen.current++; pending.current = null; }; }, []);
 
   useEffect(() => onShellPrivacyEvent(() => {
     concealShellPrivateNow(); gen.current++; privacy.current++; pending.current = null; dirty.current = false;
-    setLock(sending.current ? 'SENDING' : 'NONE'); setOutcome(null); setDraft(EMPTY_ANSWERS); setEditing(false); setModeState('IDLE'); setRead({ state: 'LOADING' });
+    setLock(sending.current ? 'SENDING' : 'NONE'); setOutcome(null); setDraft(EMPTY_ANSWERS); setEditing(false); setModeState('IDLE'); setRead({ state: 'LOADING' }); setChatPlace(chatStart(false));
   }, [HON_SESSION_INVALIDATED_EVENT, HON_SCHOOL_CONTEXT_CHANGED_EVENT]), []);
 
   useEffect(() => {
@@ -89,6 +94,7 @@ export function SchoolOnboarding({ api = onboardingApi }: { api?: OnboardingApi 
   const onEdit = useCallback((on: boolean) => {
     if (lock !== 'NONE') return;
     dirty.current = false; setEditing(on); setOutcome(null); setDraft(answersOf(profile));
+    if (on) setChatPlace(chatStart(true)); // changing saved answers opens on the review with every answer
   }, [lock, profile]);
   const onSave = useCallback(() => start(saveInputFor(draft, profile)), [start, draft, profile]);
   const onSkip = useCallback((key: OnboardingSkippableStep, skip: boolean) => start(skipInputFor(profile, key, skip)), [start, profile]);
@@ -108,6 +114,7 @@ export function SchoolOnboarding({ api = onboardingApi }: { api?: OnboardingApi 
       concealed={shell.phase === 'CONCEALED'} hasSchool={!!schoolId} read={read} draft={draft} editing={editing} outcome={outcome}
       locked={lock !== 'NONE'} canRetry={lock === 'KEPT'} mode={shell.mode} modeState={modeState} languageBlocked={locale.blocked}
       onRefresh={() => setRefresh((n) => n + 1)} onDraft={onDraft} onEdit={onEdit} onSave={onSave} onSkip={onSkip} onMode={onMode}
-      onLanguage={locale.chooseLanguage} onTryAgain={() => { void send(); }} />
+      onLanguage={locale.chooseLanguage} onTryAgain={() => { void send(); }} view={view} onView={setView} chatPlace={chatPlace} onChatPlace={setChatPlace}
+      askSlot={orgId && schoolId && read.state === 'READY' ? <HonHomeAsk school={{ organizationId: orgId, schoolId }} language={locale.preferences.language} returnPath="/staff/welcome" /> : null} />
   </div>;
 }

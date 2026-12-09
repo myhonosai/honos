@@ -9276,7 +9276,7 @@ DO $$ DECLARE f record; tb text; BEGIN
     ('hon.assistant_tool_read(text,uuid,uuid,text,jsonb)','ac27dc1b9cc68f1fb7a7db3893b2ab21','v',true,false),
     ('hon.assistant_not_seen(uuid,uuid,integer)','50ac0115b2ff11a14cffd0ef82dc77e8','s',true,false),
     ('hon.assistant_log(uuid,uuid,uuid,text,text,text)','2159980f3bfcaeac6757a75fb64b4060','v',true,false),
-    ('hon.assistant_tool_call(text,text,text,jsonb)','0e3f04fea8946b3a3a3957c7d9e18c29','v',true,true),
+    ('hon.assistant_tool_call(text,text,text,jsonb)','cfa2d5309dd16fcee10919c977a93583','v',true,true),
     ('hon.assistant_task_tool(text,uuid,uuid,uuid,text,uuid,text,jsonb)','719b107ae2ab41553cee11ea6f27e46b','v',true,false),
     ('hon.assistant_allowed_hosts()','7b55404223072a1c3fbe87c5dab16949','i',false,false)) x(f,t,c,d,r) LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.f::regprocedure AND md5(p.prosrc)=f.t

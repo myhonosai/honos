@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "739001776eccfc28b9b313081a562185f0d6665325410bf95ccd8170a504d483",
+  "chainSha256": "ca3863d0be05198d21b36bb50a9540440bc3373936579be531a34e25963ff35d",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1337,6 +1337,10 @@
     {
       "file": "0769_contact_task_assignee_and_assistant_tasks.sql",
       "sha256": "f419d6fd3763f2362486a3273614fc5293226da10956696152e181679deafb4f"
+    },
+    {
+      "file": "0770_assistant_task_follow_ups.sql",
+      "sha256": "fe5dcf11017074a21754788bf45a0ba7386418dd5601840917fd40749feacfd9"
     },
     {
       "file": "0771_setup_checklist_first_follow_up.sql",
