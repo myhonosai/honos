@@ -36,6 +36,7 @@ const api=createServer(async(r,s)=>{
    try{const input=validateOwnerInvitationInput(JSON.parse(body));assert.equal(input.schoolId,ids.schoolId);assert(!Object.hasOwn(input,'organizationId'));}
    catch{send(400);return;}
   }
+  if(r.url==='/v1/hq/school-owner-invitations/email'){send(200,{invitationId:ids.invitationId,email:inv.email,delivery:'SENT'});return;}
   const result=r.url.endsWith('/accept')?account:inv;
   if(state.hold){state.settle=()=>send(state.status,result);return;}send(state.status,result);return;
  }
@@ -58,7 +59,7 @@ try{
   await page.evaluate(()=>{window.dispatchEvent(new Event('blur'));Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>'hidden'});document.dispatchEvent(new Event('visibilitychange'));delete document.visibilityState;});
   assert.equal(await page.getByText('Private account information is concealed.',{exact:false}).count(),0);assert.equal(await tokenBox.inputValue(),token);assert.equal(await page.getByLabel('Owner email',{exact:true}).inputValue(),inv.email);
   const beforeInvite=state.posts.length;page.on('dialog',d=>d.accept());await page.evaluate(()=>{const native=window.confirm;window.confirm=m=>{window.dispatchEvent(new Event('blur'));return native.call(window,m);};});await page.getByRole('button',{name:'Record owner invitation'}).click();await page.getByText('Invitation recorded.',{exact:false}).waitFor();
-  assert.equal(JSON.parse(state.posts[beforeInvite].body).token,token);assert.equal(await page.getByLabel('Recorded invitation token',{exact:true}).inputValue(),token);assert.equal(await page.getByLabel('Invitation ID',{exact:true}).inputValue(),ids.invitationId);assert.equal(state.posts.length,beforeInvite+1);assert.deepEqual(Object.keys(JSON.parse(state.posts[beforeInvite].body)).sort(),['email','schoolId','token','ttlHours']);await capture(page,size+'-hq-owner-invitation');await context.close();
+  assert.equal(JSON.parse(state.posts[beforeInvite].body).token,token);assert.equal(await page.getByLabel('Recorded invitation token',{exact:true}).inputValue(),token);assert.equal(await page.getByLabel('Invitation ID',{exact:true}).inputValue(),ids.invitationId);await page.getByText('Invitation emailed to',{exact:false}).waitFor();assert.equal(state.posts.length,beforeInvite+2);assert.equal(state.posts[beforeInvite+1].path,'/v1/hq/school-owner-invitations/email');assert.deepEqual(JSON.parse(state.posts[beforeInvite+1].body),{schoolId:ids.schoolId,invitationId:ids.invitationId,token});assert.deepEqual(Object.keys(JSON.parse(state.posts[beforeInvite].body)).sort(),['email','schoolId','token','ttlHours']);await capture(page,size+'-hq-owner-invitation');await context.close();
   ({page,context}=await open(false,viewport));await page.getByLabel('Invitation ID',{exact:true}).fill(ids.invitationId);await page.getByLabel('Private invitation token',{exact:true}).fill('A'.repeat(43));await page.getByRole('checkbox').check();
   state.hold=true;const before=state.posts.length;await page.getByRole('button',{name:'Accept invitation',exact:true}).click();await page.waitForTimeout(100);assert.equal(state.posts.length,before+1);
   await page.evaluate(()=>window.dispatchEvent(new Event('blur')));assert.equal(await page.getByText('Private account information is concealed.',{exact:false}).count(),0);
