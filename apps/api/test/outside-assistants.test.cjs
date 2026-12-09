@@ -7,9 +7,9 @@ const {AssistantOwnerService,translateAssistantOwnerError}=require('../dist/assi
 const {AssistantConnectionsReadHumanUiGuard,AssistantConsentApproveHumanUiGuard}=require('../dist/assistants/assistant-owner.controller.js');
 
 const ON={HON_ASSISTANT_CONNECT_APPROVED:'true',HON_PUBLIC_ORIGIN:'https://app.myhonos.com'};
-function serve(answers,env=ON){
+function serve(answers,env=ON,busy={}){
  const calls=[];const db={async runAssistantCall(statement,values){calls.push({statement,values});const a=answers(statement,values);if(a instanceof Error)throw a;return a;}};
- const admitted=[];const limit={admit:(action)=>{admitted.push(action);return 0;}};
+ const admitted=[];const limit={admit:(action)=>{admitted.push(action);return busy[action]??0;}};
  const app=express();app.use(assistantTransport(db,env,limit));app.use((req,res)=>res.status(418).end());
  return new Promise(resolve=>{const server=app.listen(0,()=>resolve({calls,admitted,server,url:`http://127.0.0.1:${server.address().port}`}));});
 }
@@ -61,10 +61,10 @@ test('metadata: protected resource and authorization server name HON\'s origin, 
 });
 
 test('connector: credentials, origins, content type; initialize, tools/list, tools/call and refusals; notifications',async()=>{
- const access=newAssistantSecret('access'),secret=newAssistantSecret('secret');
- const good=new Set([assistantSecretHash('access',access),assistantSecretHash('secret',secret)]);
+ const access=newAssistantSecret('access'),secret=newAssistantSecret('secret'),tasker=newAssistantSecret('access');
+ const good=new Set([assistantSecretHash('access',access),assistantSecretHash('secret',secret),assistantSecretHash('access',tasker)]);
  const {server,url,calls}=await serve((statement,values)=>{
-  if(statement.includes('read_assistant_session'))return good.has(values[1])?{ok:true,label:'Claude',allowTasks:false,locations:[]}:{ok:false,error:'UNAUTHORIZED'};
+  if(statement.includes('read_assistant_session'))return good.has(values[1])?{ok:true,label:'Claude',allowTasks:values[1]===assistantSecretHash('access',tasker),locations:[]}:{ok:false,error:'UNAUTHORIZED'};
   if(!good.has(values[1]))return {ok:false,error:'UNAUTHORIZED'};
   if(values[2]==='school_overview')return {ok:true,location:{location:'x',name:'Main',timezone:'America/Los_Angeles'},result:{activeStudents:12}};
   if(values[2]==='list_tasks')return {ok:false,error:'RATE_LIMITED',message:'Limit: 60 calls a minute.',retryAfterSeconds:12};
@@ -90,6 +90,12 @@ test('connector: credentials, origins, content type; initialize, tools/list, too
   r=await (await post(url+'/v1/assistant/mcp',rpc('tools/list'),auth)).json();
   assert.deepEqual(r.result.tools.map(t=>t.name),c.ASSISTANT_READ_TOOLS.map(t=>t.name));
   assert(r.result.tools.every(t=>t.annotations.readOnlyHint===true&&t.inputSchema.type==='object'&&t.inputSchema.additionalProperties===false));
+  // 0769: a connection the owner allowed to manage tasks also lists the three task tools, marked as writes.
+  r=await (await post(url+'/v1/assistant/mcp',rpc('tools/list'),{authorization:`Bearer ${tasker}`})).json();
+  assert.deepEqual(r.result.tools.map(t=>t.name),[...c.ASSISTANT_READ_TOOLS,...c.ASSISTANT_TASK_TOOLS].map(t=>t.name));
+  const writes=r.result.tools.filter(t=>c.ASSISTANT_TASK_TOOLS.some(x=>x.name===t.name));
+  assert.deepEqual(writes.map(t=>t.name),['create_task','update_task','assign_task']);
+  assert(writes.every(t=>t.annotations.readOnlyHint===false&&t.inputSchema.additionalProperties===false));
   r=await (await post(url+'/v1/assistant/mcp',rpc('tools/call',{name:'school_overview',arguments:{}}),auth)).json();
   assert.equal(r.result.isError,false);assert.equal(r.result.structuredContent.activeStudents,12);assert.equal(JSON.parse(r.result.content[0].text).location.name,'Main');
   r=await (await post(url+'/v1/assistant/mcp',rpc('tools/call',{name:'list_tasks'}),auth)).json();
@@ -128,9 +134,11 @@ test('registration: public clients only, metadata cleaned, errors mapped',async(
   r=await post(url+'/v1/assistant/oauth/register',{client_name:' <> ',redirect_uris:['https://claude.ai/cb']});
   assert.equal(JSON.parse(calls.at(-1).values[0]).clientName,'AI assistant','a name that is empty once cleaned falls back');
   // Registration and tokens have their own server-to-server buckets, apart from the public booking ones.
-  assert.deepEqual([...new Set(admitted)],['assistant_register']);
+  // 0769: plus an hourly bucket for registration, and a per-address bucket on /mcp itself.
+  assert.deepEqual([...new Set(admitted)],['assistant_register','assistant_register_hour']);
   const {PUBLIC_CLIENT_LIMITS}=require('../dist/schedule/public-client-limit.js');
-  assert.deepEqual([PUBLIC_CLIENT_LIMITS.assistant_register,PUBLIC_CLIENT_LIMITS.assistant_token],[{ms:60000,max:60},{ms:60000,max:600}]);
+  assert.deepEqual([PUBLIC_CLIENT_LIMITS.assistant_register,PUBLIC_CLIENT_LIMITS.assistant_token,PUBLIC_CLIENT_LIMITS.assistant_register_hour,PUBLIC_CLIENT_LIMITS.assistant_mcp],
+   [{ms:60000,max:60},{ms:60000,max:600},{ms:3600000,max:300},{ms:60000,max:600}]);
  }finally{server.close();}
 });
 
@@ -254,4 +262,13 @@ test('owner service: secret address shown once, consent redirect carries code, s
  assert.deepEqual(code('ASSISTANT_CLIENT_UNKNOWN','P0002'),[404,'CLIENT_UNKNOWN']);
  assert.deepEqual(code('ASSISTANT_INPUT_INVALID','22023'),[400,'VALIDATION_FAILED']);
  assert.deepEqual(code('boom','XX000'),[503,'ASSISTANTS_UNAVAILABLE']);
+});
+
+test('0769 connector: a per-address limit on /mcp answers 429 before any credential or database work',async()=>{
+ const {server,url,calls,admitted}=await serve(()=>({ok:false,error:'UNAUTHORIZED'}),ON,{assistant_mcp:7});
+ try{
+  const r=await post(url+'/v1/assistant/mcp',rpc('initialize',{}),{authorization:`Bearer ${newAssistantSecret('access')}`});
+  assert.equal(r.status,429);assert.equal(r.headers.get('retry-after'),'7');assert.equal((await r.json()).error.code,-32000);
+  assert.deepEqual(admitted,['assistant_mcp']);assert.equal(calls.length,0);
+ }finally{server.close();}
 });

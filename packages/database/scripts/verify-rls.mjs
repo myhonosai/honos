@@ -287,6 +287,7 @@ const expectedRlsTables = [
   'assistant_call_windows',
   'assistant_activity',
   'assistant_connection_requests',
+  'contact_task_emails',
   'organization_crm_sync_marks',
   'school_demo_data_sets',
   'school_demo_data_rows',

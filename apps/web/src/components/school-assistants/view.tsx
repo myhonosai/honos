@@ -14,7 +14,7 @@ export type AssistantSettingsViewProps = Readonly<{
   copied: 'CONNECTOR' | 'SECRET' | null;
   confirming: string | null; editing: string | null;
   onCopy?: ((what: 'CONNECTOR' | 'SECRET', text: string) => void) | undefined;
-  onCreate?: ((label: string, schoolIds: string[]) => void) | undefined; onDismissSecret?: (() => void) | undefined;
+  onCreate?: ((label: string, schoolIds: string[], allowTasks: boolean) => void) | undefined; onDismissSecret?: (() => void) | undefined;
   onAskDisconnect?: ((connectionId: string) => void) | undefined; onConfirmDisconnect?: (() => void) | undefined; onCancelDisconnect?: (() => void) | undefined;
   onEditLocations?: ((connectionId: string | null) => void) | undefined; onSaveLocations?: ((connectionId: string, schoolIds: string[]) => void) | undefined;
   onRefresh?: (() => void) | undefined; onTryAgain?: (() => void) | undefined;
@@ -129,6 +129,7 @@ export function AssistantSettingsView(p: AssistantSettingsViewProps): React.Reac
               <article className={styles.form} aria-label={c.otherTitle} data-testid="assistant-secret-form">
                 <h2>{c.otherTitle}</h2>
                 <p className={styles.meta}>{c.otherLead}</p>
+                <p className={styles.meta} data-testid="assistant-secret-prefer">{c.otherPrefer}</p>
                 {p.secret ? <div className={`${styles.notice} ${styles.warn}`} data-testid="assistant-secret">
                   <p><strong>{c.secretTitle}</strong></p>
                   {p.secret.secretUrl ? <>
@@ -141,12 +142,16 @@ export function AssistantSettingsView(p: AssistantSettingsViewProps): React.Reac
                   <button type="button" className={styles.primary} onClick={p.onDismissSecret} data-assistant-action="dismiss-secret">{c.done}</button>
                 </div>
                 : <form onSubmit={e => { e.preventDefault(); const f = e.currentTarget;
-                    p.onCreate?.(String(new FormData(f).get('label') ?? '').trim(), single ? page.ownerLocations.map(l => l.schoolId) : ticked(f)); }}>
+                    p.onCreate?.(String(new FormData(f).get('label') ?? '').trim(), single ? page.ownerLocations.map(l => l.schoolId) : ticked(f),
+                      new FormData(f).get('allowTasks') === 'yes'); }}>
                   <fieldset disabled={p.locked} style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: 8 }}>
                     <label htmlFor="assistant-label">{c.nameLabel}</label>
                     <input id="assistant-label" name="label" defaultValue={c.nameDefault} required maxLength={100} />
                     {single ? null : <><span>{c.locationsLabel}</span>
                       <LocationBoxes name="new" locations={page.ownerLocations} checked={() => true} disabled={p.locked} /></>}
+                    <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                      <input type="checkbox" name="allowTasks" value="yes" data-assistant-tasks="" />
+                      <span>{c.tasksChoice}</span></label>
                   </fieldset>
                   <div className={styles.row}><button type="submit" className={styles.primary} disabled={p.locked} data-assistant-action="create-secret">{c.create}</button></div>
                 </form>}

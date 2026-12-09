@@ -9264,9 +9264,9 @@ DO $$ DECLARE f record; tb text; BEGIN
     ('hon.read_assistant_consent(text,jsonb)','925722aeaac059b672f976375ec20ef1','v',true,true),
     ('hon.approve_assistant_consent(text,jsonb,text,uuid,uuid,uuid)','60fcf518497937beab7e34a736c0bda7','v',true,true),
     ('hon.assistant_redirect_ok(text,text[])','9d3c60ee44b62c410c53e9a34554861b','i',false,false),
-    ('hon.register_assistant_oauth_client(jsonb,text[])','08473d64f2b7a9cdecfdf9a05cb1b776','v',true,true),
+    ('hon.register_assistant_oauth_client(jsonb,text[])','d0343ca3d00e34bfe3b6f1a37634d29a','v',true,true),
     ('hon.exchange_assistant_oauth_code(jsonb)','e95126cd51db623e202f82b94a401e89','v',true,true),
-    ('hon.refresh_assistant_oauth_token(jsonb)','7c6f26edb1356fc6c6279550a61df6c4','v',true,true),
+    ('hon.refresh_assistant_oauth_token(jsonb)','3b91bbe763755d7462a6b7549cae4efc','v',true,true),
     ('hon.assistant_connection_for(text,text)','4cf10854ac0a38c8e4b2598dfc1ad15e','s',true,false),
     ('hon.assistant_live_locations(uuid)','c704638396a11356ffb48d0ddec2de38','v',true,false),
     ('hon.read_assistant_session(text,text)','714c3f3fe605fd59c68801fd13894938','v',true,true),
@@ -9276,7 +9276,9 @@ DO $$ DECLARE f record; tb text; BEGIN
     ('hon.assistant_tool_read(text,uuid,uuid,text,jsonb)','ac27dc1b9cc68f1fb7a7db3893b2ab21','v',true,false),
     ('hon.assistant_not_seen(uuid,uuid,integer)','50ac0115b2ff11a14cffd0ef82dc77e8','s',true,false),
     ('hon.assistant_log(uuid,uuid,uuid,text,text,text)','2159980f3bfcaeac6757a75fb64b4060','v',true,false),
-    ('hon.assistant_tool_call(text,text,text,jsonb)','6d47327f2ddfaee66ce78007f20dad90','v',true,true)) x(f,t,c,d,r) LOOP
+    ('hon.assistant_tool_call(text,text,text,jsonb)','0e3f04fea8946b3a3a3957c7d9e18c29','v',true,true),
+    ('hon.assistant_task_tool(text,uuid,uuid,uuid,text,uuid,text,jsonb)','719b107ae2ab41553cee11ea6f27e46b','v',true,false),
+    ('hon.assistant_allowed_hosts()','7b55404223072a1c3fbe87c5dab16949','i',false,false)) x(f,t,c,d,r) LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.f::regprocedure AND md5(p.prosrc)=f.t
         AND p.provolatile=f.c AND p.prosecdef=f.d AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
       OR has_function_privilege('hon_runtime',f.f::regprocedure,'EXECUTE')<>f.r
@@ -9284,7 +9286,7 @@ DO $$ DECLARE f record; tb text; BEGIN
         AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE')) THEN
       RAISE EXCEPTION 'Outside AI assistants function body/posture drift: %',f.f; END IF;
   END LOOP;
-  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('guard_assistant_connection_requests','assistant_owner_at','assistant_owner_human','assistant_owner_locations','assistant_checked_schools','assistant_connection_json','assistant_disconnect','read_assistant_connections','assistant_request_replay','create_assistant_secret_link','manage_assistant_connection','assistant_client_for','read_assistant_consent','approve_assistant_consent','assistant_redirect_ok','register_assistant_oauth_client','exchange_assistant_oauth_code','refresh_assistant_oauth_token','assistant_connection_for','assistant_live_locations','read_assistant_session','assistant_page','assistant_date','assistant_local','assistant_tool_read','assistant_not_seen','assistant_log','assistant_tool_call'))<>28 THEN
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('guard_assistant_connection_requests','assistant_owner_at','assistant_owner_human','assistant_owner_locations','assistant_checked_schools','assistant_connection_json','assistant_disconnect','read_assistant_connections','assistant_request_replay','create_assistant_secret_link','manage_assistant_connection','assistant_client_for','read_assistant_consent','approve_assistant_consent','assistant_redirect_ok','register_assistant_oauth_client','exchange_assistant_oauth_code','refresh_assistant_oauth_token','assistant_connection_for','assistant_live_locations','read_assistant_session','assistant_page','assistant_date','assistant_local','assistant_tool_read','assistant_not_seen','assistant_log','assistant_tool_call','assistant_task_tool','assistant_allowed_hosts'))<>30 THEN
     RAISE EXCEPTION 'Unexpected outside AI assistants overload'; END IF;
   FOREACH tb IN ARRAY ARRAY['assistant_oauth_clients','assistant_connections','assistant_connection_schools','assistant_secret_links','assistant_oauth_codes',
     'assistant_oauth_tokens','assistant_call_windows','assistant_activity','assistant_connection_requests'] LOOP
@@ -9298,3 +9300,29 @@ DO $$ DECLARE f record; tb text; BEGIN
     RAISE EXCEPTION 'Assistant connection receipt triggers missing'; END IF;
 END $$;
 -- End outside AI assistants exact verification.
+-- Contact task assignee and task email exact verification (0769): one private forced-RLS queue nobody but the owner can
+-- touch, one runtime entry point (staff assign), claim/record for the communication worker only, every helper private.
+DO $$ DECLARE f text; BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid='hon.contact_task_emails'::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid='hon.contact_task_emails'::regclass)
+    OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid='hon.contact_task_emails'::regclass AND a.grantee<>c.relowner) THEN
+    RAISE EXCEPTION 'Unsafe contact task email table posture'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.contact_task_assignee_ok(uuid,uuid,uuid)','hon.contact_task_assignees_json(uuid,uuid)','hon.contact_task_email_queue(uuid,uuid,text)',
+    'hon.contact_task_set_assignee(uuid,uuid,uuid,uuid,integer,uuid,uuid,text)','hon.assign_school_contact_task(text,jsonb,uuid)',
+    'hon.claim_contact_task_emails(integer,integer)','hon.record_contact_task_email_result(uuid,uuid,text,text)'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)) THEN
+      RAISE EXCEPTION 'Unsafe contact task assignee function: %',f; END IF;
+    IF has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>(f='hon.assign_school_contact_task(text,jsonb,uuid)')
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee<>p.proowner
+        AND (a.is_grantable OR a.privilege_type<>'EXECUTE' OR a.grantee NOT IN (SELECT oid FROM pg_roles WHERE rolname IN ('hon_runtime','hon_communication_worker'))
+          OR (a.grantee=(SELECT oid FROM pg_roles WHERE rolname='hon_communication_worker')
+            AND f NOT IN ('hon.claim_contact_task_emails(integer,integer)','hon.record_contact_task_email_result(uuid,uuid,text,text)')))) THEN
+      RAISE EXCEPTION 'Contact task assignee function grant drift: %',f; END IF;
+  END LOOP;
+  IF has_function_privilege('hon_runtime','hon.guard_contact_task_email()'::regprocedure,'EXECUTE')
+    OR (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.contact_task_emails'::regclass AND tgname IN ('guarded','no_truncate')
+      AND tgfoid='hon.guard_contact_task_email()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>2 THEN
+    RAISE EXCEPTION 'Contact task email guard missing'; END IF;
+END $$;
+-- End contact task assignee and task email exact verification.

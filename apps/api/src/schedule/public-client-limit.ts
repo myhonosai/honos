@@ -18,7 +18,7 @@ import { isIP } from 'node:net';
  * Addresses are kept only as keyed hashes in process memory (an IPv6 address counts by its /64). Memory is fixed: when a window
  * already tracks MAX_CLIENTS addresses, a new address is let through untracked rather than refused.
  */
-export type PublicClientAction = 'read' | 'book' | 'cancel' | 'media' | 'assistant_register' | 'assistant_token';
+export type PublicClientAction = 'read' | 'book' | 'cancel' | 'media' | 'assistant_register' | 'assistant_register_hour' | 'assistant_token' | 'assistant_mcp';
 const WINDOWS: Record<PublicClientAction, { ms: number; max: number }> = {
   read: { ms: 60_000, max: 120 },
   book: { ms: 3_600_000, max: 20 },
@@ -29,6 +29,10 @@ const WINDOWS: Record<PublicClientAction, { ms: number; max: number }> = {
   // addresses, so these get their own buckets sized for that (the database also caps new registrations at 500 an hour).
   assistant_register: { ms: 60_000, max: 60 },
   assistant_token: { ms: 60_000, max: 600 },
+  // 0769 (review on #806): an hourly cap on new registrations per address, and a per-address cap on connector calls before the
+  // database is asked (each connection also keeps its own 60 a minute and 2,000 a day there).
+  assistant_register_hour: { ms: 3_600_000, max: 300 },
+  assistant_mcp: { ms: 60_000, max: 600 },
 };
 export const PUBLIC_CLIENT_LIMITS = WINDOWS;
 const MAX_CLIENTS = 20_000;

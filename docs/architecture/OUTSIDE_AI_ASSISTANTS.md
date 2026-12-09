@@ -56,7 +56,7 @@ only; sample (demo) data is labelled as sample.
 ### Limits and safety
 
 - 60 calls a minute and 2,000 a day per connection (counted in the database; a refused call is logged as LIMITED and
-  answers a JSON-RPC error saying when to retry). 
+  answers a JSON-RPC error saying when to retry).
 - Secret addresses and tokens are random 32-byte values shown once; only SHA-256 hashes are stored.
 - OAuth: authorization code + PKCE S256 only; codes live 5 minutes, single use; access tokens 1 hour; refresh tokens 30
   days, rotated on each use (reuse of an old refresh token disconnects the connection). Clients register by Dynamic
@@ -90,8 +90,69 @@ gates and limits). The form view stays one tap away. The last step offers "Conne
    OAuth metadata/register/token, owner routes for the settings page; web rewrites for /mcp, /.well-known/oauth-*,
    /oauth/register, /oauth/token. Off switch.
 3. **Web**: Settings > AI assistants page, consent page, Organization CRM list, setup last step.
-4. **0769**: contact-task assignee + task email; task tools for assistants.
-5. **0770**: chat-style setup.
+4. **0769**: contact-task assignee + task email; task tools for assistants; the pre-switch-on hardening (below).
+5. **0770**: chat-style setup. Owner choice (David, 2026-12-08): **HON guides setup**.
+
+## 0769 spec: task assignee, task email, assistant task tools, hardening
+
+### Assignee on contact tasks (staff and assistants)
+
+- A contact task may have one assignee: a staff member with a live grant at that school who can read people
+  (`people.read`). `contact_tasks` gains `assigned_to_principal_id`, `assigned_by_principal_id`, `assigned_at` (all null
+  or all set). The task card shows "Assigned to <name>" and an Assign picker (staff who can edit people).
+- New staff command `assign_school_contact_task(subject, {schoolId, personId, taskId, expectedVersion, assigneeId|null},
+  key)`: same authority, idempotency, version and audit rules as 0730; only an OPEN task; null clears the assignee; the
+  same assignee again is PERSON_UNCHANGED. The existing 0730 add/edit command keeps its exact input (no deploy-window break).
+- The contact card read adds `assigneeId`/`assigneeName` per task and, when the reader can edit, `assignees` (id, name)
+  for the picker.
+
+### Task email
+
+- Assigning a task to someone other than the person (or owner) assigning it queues one **task email** to the assignee's
+  own sign-in address: subject "New task: <title>", the school, the contact's name, due time (school time), priority, who
+  assigned it (and "using <assistant name>" when an assistant did), and an "Open contact" link. No family data beyond the
+  contact's name; the title is plain text (HTML-escaped in the card).
+- Queue table `contact_task_emails` (forced RLS, no runtime privilege). The communication worker (013) claims with a
+  60-second lease and records SENT / retry (3 tries) / FAILED / UNKNOWN (never resent), like the 0756 briefing sender.
+  A task that is no longer OPEN or no longer assigned to that person at claim time is SKIPPED; older than 24 hours is
+  SKIPPED LATE.
+- Off switch: `HON_CONTACT_TASK_EMAIL_APPROVED=true` on hon-api (default off; David's OK at deploy). While off nothing is
+  claimed; rows wait and go LATE after 24 hours.
+
+### Assistant task tools (only when the owner allowed task changes)
+
+| Tool | Does |
+|---|---|
+| `list_staff` | Staff who can be assigned tasks at the location: id, name (read-only, always allowed) |
+| `create_task` | `personId`, `title`, optional `dueAt` (UTC `YYYY-MM-DDTHH:MM:SS.sssZ`), `priority`, `assigneeId`, `requestId` |
+| `update_task` | `taskId`, `expectedVersion`, optional `title`, `dueAt`, `priority`, `status` (DONE, CANCELLED, OPEN) |
+| `assign_task` | `taskId`, `expectedVersion`, `assigneeId` (or null to clear) |
+
+- The change is made as the connection's owner (their principal is the actor), only while that owner is still OWNER at
+  the location, and is audited with source INTEGRATION and the connection id. `requestId` (uuid) makes create replay
+  safe. Each write counts as a call and is logged (tool, location, outcome; never the title).
+- Prompt-injection care: write tools only change tasks of that location; they never send anything to a family, never
+  delete, and never touch notes, memberships, money or messages. Titles are plain text, 1-120 characters, no control
+  characters or angle brackets. The only email is the staff task email above, to a staff member of that school.
+
+### Hardening before switch-on (reviewer P3s on #806)
+
+1. Client registration: a per-address hourly bucket (300/hour) on top of the minute bucket; registered DCR clients that
+   never got a connection are removed after 24 hours.
+2. Refresh retry grace: presenting a refresh token that was rotated in the last 30 seconds answers invalid_grant without
+   disconnecting (a lost network answer is not theft); older reuse still disconnects.
+3. The consent page sends `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY`.
+4. The consent page warns: only allow an assistant you started connecting yourself; the name is what the assistant says
+   about itself and HON has not verified it.
+5. Secret addresses: the API's own request log and error log write `/mcp/s/[secret]`, never the secret. (Render's edge log
+   still sees the path; the settings page tells owners to prefer sign-in connections where the assistant supports them.)
+6. Prompt-injection care for the write tools (above).
+7. Before switch-on: privacy/terms wording for sending school data (including minors' names) to the owner's chosen AI
+   assistant, and David's OK. Not code; listed on the switch-on card.
+8. The database keeps its own allowed return-address host list (`assistant_allowed_hosts`, default claude.ai, claude.com,
+   chatgpt.com, chat.openai.com; changed only by migration); the API's `HON_ASSISTANT_REDIRECT_HOSTS` can only narrow it.
+   `/mcp` gets a per-address limit (600 a minute) before the database is asked.
+9. Trailing space in this document removed.
 
 Each PR has tests; DB work has a disposable-local proof; independent review before merge; migration PRs merge in their
 queue slot.

@@ -28,6 +28,9 @@ export class SchoolPersonRecordController {
   changeNote(@Req() r: HonRequest, @Body() b: unknown, @Headers('idempotency-key') k: string) { return this.people.changeNote(r, b, k).then(data => ({ data })); }
   @Post('school/people/tasks') @HttpCode(200)
   changeTask(@Req() r: HonRequest, @Body() b: unknown, @Headers('idempotency-key') k: string) { return this.people.changeTask(r, b, k).then(data => ({ data })); }
+  /** 0769: assign an open task to a staff member of the school (or clear it); a new assignee gets one task email. */
+  @Post('school/people/tasks/assign') @HttpCode(200)
+  assignTask(@Req() r: HonRequest, @Body() b: unknown, @Headers('idempotency-key') k: string) { return this.people.assignTask(r, b, k).then(data => ({ data })); }
   @Post('school/people/birth-date') @HttpCode(200)
   updateBirthDate(@Req() r: HonRequest, @Body() b: unknown, @Headers('idempotency-key') k: string) { return this.people.updateBirthDate(r, b, k).then(data => ({ data })); }
 }

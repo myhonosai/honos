@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { accountUuid, validateContactNoteChangeInput, validateContactNoteChangeResult, validateContactTaskChangeInput, validateContactTaskChangeResult, validateContactWork, validatePersonDetails, validatePersonDetailsUpdateInput, validatePersonDetailsUpdateResult, validatePersonRecord, validatePersonRecordUpdateInput, validatePersonRecordUpdateResult, validateStudentBirthDateUpdateInput, validateStudentBirthDateUpdateResult } from '@hon/contracts';
+import { accountUuid, validateContactNoteChangeInput, validateContactNoteChangeResult, validateContactTaskAssignInput, validateContactTaskChangeInput, validateContactTaskChangeResult, validateContactWork, validatePersonDetails, validatePersonDetailsUpdateInput, validatePersonDetailsUpdateResult, validatePersonRecord, validatePersonRecordUpdateInput, validatePersonRecordUpdateResult, validateStudentBirthDateUpdateInput, validateStudentBirthDateUpdateResult } from '@hon/contracts';
 import type { HonRequest } from '../foundation/hon-identity.service.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 
@@ -8,7 +8,7 @@ import { RuntimeDatabaseService } from '../foundation/runtime-database.service.j
 export class SchoolPersonRecordService {
   constructor(private readonly database: RuntimeDatabaseService) {}
 
-  private async run(operation: 'read'|'update'|'birthDate'|'detailsRead'|'details'|'workRead'|'note'|'task', args: (string|null)[]): Promise<unknown> {
+  private async run(operation: 'read'|'update'|'birthDate'|'detailsRead'|'details'|'workRead'|'note'|'task'|'assign', args: (string|null)[]): Promise<unknown> {
     try { return await this.database.callSchoolPersonRecord(operation, args); }
     catch (e) {
       const { code, message } = e as { code?: string; message?: string };
@@ -21,6 +21,7 @@ export class SchoolPersonRecordService {
       if (code === '23505') throw new ConflictException({ code: 'PERSON_IDEMPOTENCY_CONFLICT' });
       if (code === '55P03') throw new HttpException({ code: 'PERSON_BUSY', outcome: 'NOT_SUBMITTED' }, 503);
       if (code === '22023' && message === 'PERSON_UNCHANGED') throw new BadRequestException({ code: 'PERSON_UNCHANGED' });
+      if (code === '22023' && message === 'CONTACT_TASK_ASSIGNEE_INVALID') throw new BadRequestException({ code: 'CONTACT_TASK_ASSIGNEE_INVALID' });
       if (code === '22023' || code === '22P02') throw new BadRequestException({ code: 'PERSON_INPUT_INVALID' });
       throw new ServiceUnavailableException({ code: 'PERSON_UNAVAILABLE', outcome: 'UNKNOWN_OR_RETRY_REQUIRED' });
     }
@@ -65,6 +66,13 @@ export class SchoolPersonRecordService {
     let input;
     try { accountUuid(key); input = validateContactTaskChangeInput(raw); } catch { throw new BadRequestException({ code: 'PERSON_INPUT_INVALID' }); }
     return validateContactTaskChangeResult(await this.run('task', [req.honIdentity!.externalSubject, JSON.stringify(input), key as string]), input.personId);
+  }
+
+  /** 0769: assign an open task to a staff member who can read people at this school, or clear it (assigneeId null). */
+  async assignTask(req: HonRequest, raw: unknown, key: unknown) {
+    let input;
+    try { accountUuid(key); input = validateContactTaskAssignInput(raw); } catch { throw new BadRequestException({ code: 'PERSON_INPUT_INVALID' }); }
+    return validateContactTaskChangeResult(await this.run('assign', [req.honIdentity!.externalSubject, JSON.stringify(input), key as string]), input.personId);
   }
 
   async updateBirthDate(req: HonRequest, raw: unknown, key: unknown) {

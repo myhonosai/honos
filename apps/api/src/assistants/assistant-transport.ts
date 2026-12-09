@@ -1,5 +1,5 @@
 import { raw, type Request, type Response, type NextFunction } from 'express';
-import { ASSISTANT_READ_TOOLS } from '@hon/contracts';
+import { ASSISTANT_READ_TOOLS, ASSISTANT_TASK_TOOLS } from '@hon/contracts';
 import { sharedPublicClientLimit, type PublicClientLimit } from '../schedule/public-client-limit.js';
 import { assistantClientName, assistantConfig, assistantSecretHash, newAssistantSecret, pkceChallenge, type AssistantConfig } from './assistant-config.js';
 import { emitTelemetry } from '../observability/telemetry.js';
@@ -47,13 +47,18 @@ export function assistantTransport(database: AssistantCalls, env: Record<string,
     if (path === '/v1/assistant/mcp' || /^\/v1\/assistant\/mcp\/s\/[A-Za-z0-9_-]{48}$/.test(path)) {
       if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); res.status(405).json({ error: 'method_not_allowed' }); return; }
       if (!originAllowed(req.headers.origin, config)) { res.status(403).json({ error: 'origin_not_allowed' }); return; }
+      // 0769: a per-address limit before the database is asked (each connection also has its own 60 a minute in the database).
+      const busy = clients.admit('assistant_mcp', req.headers['x-forwarded-for']);
+      if (busy) { res.setHeader('Retry-After', String(busy)); res.status(429).json(rpcError(null, -32000, 'Too many requests. Try again shortly.')); return; }
       const credential = credentialOf(req, path);
       if (!credential) { unauthorized(res, config, path !== '/v1/assistant/mcp'); return; }
       readBody(req, res, json, 'application/json', body => { void mcp(database, config, credential, body, res); });
       return;
     }
     if (req.method === 'POST' && path === '/v1/assistant/oauth/register') {
-      const wait = clients.admit('assistant_register', req.headers['x-forwarded-for']);
+      // 0769: a minute bucket and an hourly bucket per address.
+      const wait = clients.admit('assistant_register', req.headers['x-forwarded-for'])
+        || clients.admit('assistant_register_hour', req.headers['x-forwarded-for']);
       if (wait) { res.setHeader('Retry-After', String(wait)); res.status(429).json({ error: 'temporarily_unavailable' }); return; }
       readBody(req, res, json, 'application/json', body => { void register(database, config, body, res); });
       return;
@@ -144,8 +149,13 @@ async function mcp(database: AssistantCalls, config: AssistantConfig, credential
           serverInfo: { name: 'hon-os', title: 'HON OS', version: '1.0.0' }, instructions: INSTRUCTIONS } });
         return;
       }
-      res.json({ jsonrpc: '2.0', id, result: { tools: ASSISTANT_READ_TOOLS.map(t => ({ ...t,
-        annotations: { title: t.title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } })) } });
+      // Task changes are listed only when the owner allowed them (the database refuses them otherwise anyway).
+      res.json({ jsonrpc: '2.0', id, result: { tools: [
+        ...ASSISTANT_READ_TOOLS.map(t => ({ ...t,
+          annotations: { title: t.title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } })),
+        ...(session.allowTasks === true ? ASSISTANT_TASK_TOOLS.map(t => ({ ...t,
+          annotations: { title: t.title, readOnlyHint: false, destructiveHint: false, idempotentHint: t.name !== 'create_task', openWorldHint: false } })) : []),
+      ] } });
       return;
     }
     if (message.method === 'tools/call') {
