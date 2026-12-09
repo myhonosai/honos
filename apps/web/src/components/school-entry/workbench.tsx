@@ -5,6 +5,7 @@ import { HON_SESSION_INVALIDATED_EVENT, HON_SCHOOL_CONTEXT_CHANGED_EVENT } from 
 import { SchoolEntryController, schoolWorkflowLinks } from './controller';
 import { entryText } from './copy';
 import styles from './workbench.module.css';
+import { organizationCrmApi } from '../organization-crm/http';
 
 export const ORGANIZATION_CRM_PATH = '/staff/organization';
 /** One Organization CRM choice per organization where this person can open two or more locations; listed first. */
@@ -14,7 +15,23 @@ export function organizationChoices(choices: readonly { schoolId: string; organi
   return [...seen.values()].filter(o => o.n >= 2).map(({ n: _n, ...o }) => o);
 }
 
-export function SchoolEntry({ sessionSubject }: { sessionSubject: string }): React.ReactElement {
+/** Sign-in lands a group owner straight in Organization CRM (owner 2026-12-09): only when this person's choices hold exactly
+ *  one organization with two or more locations; anyone with several groups, or none, still chooses here. */
+export function singleOrganization(choices: readonly { schoolId: string; organizationId: string; organizationName: string }[]): { organizationId: string; organizationName: string; schoolId: string } | null {
+  const orgs = organizationChoices(choices);
+  return orgs.length === 1 ? orgs[0]! : null;
+}
+/** Once per signed-in person per browser tab, so coming back to this page (Change school) never bounces straight out again;
+ *  a different sign-in in the same tab lands in Organization CRM again. */
+export const ORGANIZATION_AUTO_OPEN_KEY = 'hon.entry.organization-auto-opened';
+export function claimOrganizationAutoOpen(storage: Pick<Storage, 'getItem' | 'setItem'> | null | undefined, subject: string): boolean {
+  if (!subject) return false;
+  let h = 5381; for (let i = 0; i < subject.length; i++) h = ((h * 33) ^ subject.charCodeAt(i)) >>> 0; // not the raw sign-in id
+  const mark = h.toString(36);
+  try { if (!storage || storage.getItem(ORGANIZATION_AUTO_OPEN_KEY) === mark) return false; storage.setItem(ORGANIZATION_AUTO_OPEN_KEY, mark); return true; } catch { return false; }
+}
+
+export function SchoolEntry({ sessionSubject, organizationApi = organizationCrmApi }: { sessionSubject: string; organizationApi?: Pick<typeof organizationCrmApi, 'read'> }): React.ReactElement {
   const locale = useLocale(), t = (key: Parameters<typeof entryText>[1]) => entryText(locale.preferences.language, key);
   const controller = useRef<SchoolEntryController | null>(null);
   if (!controller.current) controller.current = new SchoolEntryController(sessionSubject);
@@ -50,6 +67,25 @@ export function SchoolEntry({ sessionSubject }: { sessionSubject: string }): Rea
     const now = entry.snapshot();
     if (now.selection?.schoolId === schoolId && entry.canNavigate(now.revision, now.selection)) globalThis.location?.assign(ORGANIZATION_CRM_PATH);
   };
+  // A live group owner goes straight to Organization CRM: the group read proves it first (a staff member who merely works at
+  // two locations is refused there and simply chooses below). Nothing is selected until the read succeeds.
+  const [opening, setOpening] = useState(false);
+  const autoTried = useRef(false);
+  useEffect(() => {
+    if (snapshot.phase !== 'CHOICE' || autoTried.current) return;
+    const org = singleOrganization(snapshot.choices);
+    if (!org) return;
+    autoTried.current = true;
+    let storage: Storage | null = null; try { storage = globalThis.sessionStorage ?? null; } catch { storage = null; }
+    if (!claimOrganizationAutoOpen(storage, sessionSubject)) return;
+    const revision = snapshot.revision, abort = new AbortController();
+    const owned = () => !abort.signal.aborted && entry.snapshot().revision === revision && entry.snapshot().phase === 'CHOICE';
+    setOpening(true);
+    organizationApi.read({ organizationId: org.organizationId, schoolId: org.schoolId }, AbortSignal.any([abort.signal, AbortSignal.timeout(10000)]), owned)
+      .then(() => { if (owned()) return openOrganization(org.schoolId, revision); }, () => undefined)
+      .finally(() => setOpening(false));
+    return () => abort.abort();
+  }, [snapshot.phase, snapshot.revision]); // eslint-disable-line react-hooks/exhaustive-deps
   const current = snapshot.revision === entry.snapshot().revision;
   const privateVisible = current && (snapshot.phase === 'READY' || snapshot.phase === 'CHOICE');
   const links = snapshot.selection ? schoolWorkflowLinks(snapshot.selection) : [];
@@ -58,7 +94,7 @@ export function SchoolEntry({ sessionSubject }: { sessionSubject: string }): Rea
     <header><p>HON OS</p><h1>{t('title')}</h1><p>{t('intro')}</p></header>
     <fieldset className={styles.modes}><legend>{t('mode')}</legend>{(['modern', 'big'] as const).map(value => <button key={value} type="button" aria-pressed={mode === value} onClick={() => setMode(value)}>{t(value)}</button>)}</fieldset>
     <p className={styles.help}>{t('modeHelp')}</p>
-    <p className={styles.status} role="status" aria-live="polite" aria-atomic="true" data-testid="entry-status">{t(snapshot.phase)}</p>
+    <p className={styles.status} role="status" aria-live="polite" aria-atomic="true" data-testid="entry-status">{opening ? t('orgOpening') : t(snapshot.phase)}</p>
     <div className={styles.actions}>
       <button type="button" data-testid="verify-entry" disabled={locked} onClick={() => void entry.load()}>{t(snapshot.phase === 'CONCEALED' ? 'restore' : snapshot.phase === 'READY' ? 'change' : 'verify')}</button>
       <a href="/auth/login">{t('signIn')}</a>
