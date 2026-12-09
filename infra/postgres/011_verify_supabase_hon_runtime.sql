@@ -9326,3 +9326,29 @@ DO $$ DECLARE f text; BEGIN
     RAISE EXCEPTION 'Contact task email guard missing'; END IF;
 END $$;
 -- End contact task assignee and task email exact verification.
+-- HON book-a-demo requests exact verification (0775): one forced-RLS, policy-free, grant-free, append-only table; the runtime
+-- runs the public submit, the founder spots read and the HQ marketing read only; the text helper stays private.
+DO $$ DECLARE f text; d boolean; r boolean; BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid='hon.hon_demo_requests'::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid='hon.hon_demo_requests'::regclass)
+    OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid='hon.hon_demo_requests'::regclass AND a.grantee<>c.relowner) THEN
+    RAISE EXCEPTION 'Unsafe HON demo request table posture'; END IF;
+  IF (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.hon_demo_requests'::regclass AND tgname IN ('immutable','no_truncate')
+      AND tgfoid='hon.guard_hq_communication_evidence()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>2 THEN
+    RAISE EXCEPTION 'HON demo request triggers missing'; END IF;
+  FOR f,d,r IN SELECT * FROM (VALUES
+    ('hon.hon_demo_text(jsonb,integer)',false,false),
+    ('hon.submit_hon_demo_request(jsonb,text,text,text)',true,true),
+    ('hon.read_hon_founder_spots()',true,true),
+    ('hon.read_hq_prospect_demo_requests(text,uuid)',true,true)) x(f,d,r) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef=d
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (NOT d OR owner.rolsuper OR owner.rolbypassrls))
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee<>p.proowner
+        AND (a.is_grantable OR a.privilege_type<>'EXECUTE' OR a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime'))) THEN
+      RAISE EXCEPTION 'HON demo request function posture drift: %',f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('hon_demo_text','submit_hon_demo_request','read_hon_founder_spots','read_hq_prospect_demo_requests'))<>4 THEN
+    RAISE EXCEPTION 'Unexpected HON demo request overload'; END IF;
+END $$;
+-- End HON book-a-demo requests exact verification.

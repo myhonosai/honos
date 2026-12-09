@@ -76,7 +76,9 @@ export function buildSite({ outDir = join(root, 'dist'), env = process.env } = {
   for (const lang of LANGUAGES) {
     const dict = JSON.parse(readFileSync(join(root, 'src', 'i18n', `${lang}.json`), 'utf8'));
     // Site paths outside the home page (the blog) live under the language folder too.
-    homes[lang] = fill(localize(english, dict, lang), `${lang}/index.html`).replaceAll('href="/blog/"', `href="/${lang}/blog/"`);
+    homes[lang] = fill(localize(english, dict, lang), `${lang}/index.html`).replaceAll('href="/blog/"', `href="/${lang}/blog/"`)
+      // The book-a-demo page opens in the visitor's language.
+      .replaceAll(`${app}/demo?lang=en"`, `${app}/demo?lang=${lang}"`);
   }
   const pages = [];
   for (const [lang, html] of Object.entries(homes)) pages.push({ file: lang === 'en' ? 'index.html' : `${lang}/index.html`, html, kind: 'home' });

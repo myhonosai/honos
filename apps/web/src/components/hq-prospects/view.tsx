@@ -1,7 +1,7 @@
 import React from 'react';
 import { HQ_PROSPECT_CHANNELS, HQ_PROSPECT_CONSENT_STATUSES, HQ_PROSPECT_LIMITS, HQ_PROSPECT_PURPOSES, hqMayRecordProspectConsent, isHqEmail,
   isHqProspectText, normalizeHqPhone, type HqProspect, type HqProspectChannel, type HqProspectConsentStatus, type HqProspectPurpose, type HqProspectConsentInput, type HqProspectCreateInput, type HqProspectDetail, type HqProspectList, type HqProspectReceipt,
-  type HqProspectStatus, type HqProspectUpdateInput } from '@hon/contracts';
+  type HqProspectStatus, type HqProspectUpdateInput, type HqProspectDemoRequest } from '@hon/contracts';
 import type { CommsOutcome } from '../hq-communications/model';
 import { formatTime } from '../hq-support/parts';
 import styles from '../hq-access/hq-access.module.css';
@@ -140,7 +140,9 @@ export function ProspectListView(p: ProspectListViewProps): React.ReactElement {
 
 export type ProspectDetailState = { state: 'LOADING' } | { state: 'DENIED' } | { state: 'UNAVAILABLE' } | { state: 'GONE' } | { state: 'INVALID' }
   | { state: 'READY'; detail: HqProspectDetail };
+export type DemoRequestsState = { state: 'LOADING' } | { state: 'UNAVAILABLE' } | { state: 'READY'; requests: readonly HqProspectDemoRequest[] };
 export type ProspectDetailViewProps = Readonly<{ language: string; formattingLocale: string; concealed: boolean; state: ProspectDetailState;
+  demoRequests?: DemoRequestsState;
   outcome: CommsOutcome<HqProspectReceipt>; locked: boolean; canRetry: boolean; localInvalid: ProspectKey | null; formKey: number;
   onRefresh: () => void; onReveal: () => void; onEdit: (d: ProspectDraft) => void; onStatus: (s: HqProspectStatus) => void; onConsent: (d: ConsentDraft) => void;
   onTryAgain: () => void }>;
@@ -178,6 +180,7 @@ export function ProspectDetailView(p: ProspectDetailViewProps): React.ReactEleme
     </section>
     {x.status === 'ACTIVE' && <details className={styles.card}><summary>{t('edit')}</summary>
       <ProspectForm key={p.formKey} t={t} prospect={x} withSource={false} locked={p.locked} label="save" onSubmit={p.onEdit}/></details>}
+    {p.demoRequests && <DemoRequests t={t} locale={p.formattingLocale} state={p.demoRequests}/>}
     <section className={styles.card} aria-labelledby="hq-prospect-consent-title"><h2 id="hq-prospect-consent-title">{t('consent')}</h2>
       <p className={styles.meta}>{t('consentHelp')}</p><ConsentGrid t={t} p={x} locale={p.formattingLocale}/>
       <h3>{t('record')}</h3><p className={styles.meta}>{t('recordHelp')}</p>
@@ -196,4 +199,19 @@ export function ProspectDetailView(p: ProspectDetailViewProps): React.ReactEleme
           {!h.current && ` (${t('notCurrent')})`}{h.note ? ` · “${h.note}”` : ''}{h.recordedBy ? ` · ${h.recordedBy.displayName}` : ''}</li>)}</ul>}
     </section>
   </main>;
+}
+
+/** 0775: the website book-a-demo answers. Hidden while there are none; IP address and browser are never sent here. */
+function DemoRequests({ t, locale, state }: { t: T; locale: string; state: DemoRequestsState }): React.ReactElement | null {
+  if (state.state === 'LOADING') return null;
+  if (state.state === 'UNAVAILABLE') return <section className={styles.card} data-prospect-demo="unavailable"><h2>{t('demoTitle')}</h2>
+    <p className={styles.meta} role="alert">{t('demoUnavailable')}</p></section>;
+  if (state.requests.length === 0) return null;
+  return <section className={styles.card} aria-labelledby="hq-prospect-demo-title" data-prospect-demo="ready"><h2 id="hq-prospect-demo-title">{t('demoTitle')}</h2>
+    <ul className={styles.list}>{state.requests.map((r, i) => <li key={i} data-prospect-demo-request>
+      <strong>{formatTime(locale, r.createdAt)}</strong>{` · ${r.fullName} · ${r.schoolName} · ${r.email}${r.phone ? ` · ${r.phone}` : ''}`}
+      <br/>{[r.studentsBand ? `${t('demoStudents')}: ${t(`band_${r.studentsBand}` as ProspectKey)}` : null, r.currentSoftware ? `${t('demoSoftware')}: ${r.currentSoftware}` : null,
+        `${t('demoLanguage')}: ${r.language}`, `${t('demoEmailOptIn')}: ${t(r.emailOptIn ? 'yes' : 'no')}`, `${t('demoTextOptIn')}: ${t(r.textOptIn ? 'yes' : 'no')}`]
+        .filter(Boolean).join(' · ')}
+      {r.note && <><br/>{`“${r.note}”`}</>}</li>)}</ul></section>;
 }

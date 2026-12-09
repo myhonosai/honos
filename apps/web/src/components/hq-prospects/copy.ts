@@ -8,7 +8,7 @@ const en = {
   filterAll: 'All', ACTIVE: 'Active', ARCHIVED: 'Archived', none: 'No prospects yet.', more: 'Show more', moreFailed: 'More prospects could not be read. Try again.',
   add: 'Add a prospect', fullName: 'Name', schoolName: 'School name (optional)', email: 'Email (optional)', phone: 'Mobile number (optional)',
   contactHelp: 'Give an email, a mobile number, or both.', source: 'How HON got them', HQ_ENTERED: 'Entered by HQ', IMPORT: 'Imported list',
-  PUBLIC_SIGN_UP: 'Public sign-up', TRIAL: 'Free trial', INBOUND_TEXT: 'Texted HON',
+  PUBLIC_SIGN_UP: 'Public sign-up', TRIAL: 'Free trial', INBOUND_TEXT: 'Texted HON', WEBSITE_DEMO: 'Website demo request',
   save: 'Save prospect', saved: 'Saved.', localInvalid: 'Check the name, and give a valid email or mobile number. Nothing was saved.',
   consentInvalid: 'Write a short note (3 to 300 characters), and choose an answer HQ may record for this address. Nothing was saved.',
   campaign: 'Campaign', noCampaign: 'No campaign', status: 'Status', created: 'Added', createdBy: 'Added by', updated: 'Updated',
@@ -28,6 +28,9 @@ const en = {
   r_HQ_PROSPECT_ARCHIVED: 'This prospect is archived. Restore it first.', r_HQ_PROSPECT_NO_ADDRESS: 'This prospect has no address on that channel.',
   r_HQ_CONSENT_NOT_ALLOWED: 'HQ cannot record that opt-in for someone. Only the person can give it.', r_HQ_CONSENT_NO_CHANGE: 'That is already the current answer.',
   r_OTHER: 'A rule refused this. Nothing was saved.',
+  demoTitle: 'Website demo requests', demoUnavailable: 'Demo requests could not be read. Refresh to try again.', demoStudents: 'Students',
+  demoSoftware: 'Uses now', demoLanguage: 'Language', demoEmailOptIn: 'Email news', demoTextOptIn: 'Texts', yes: 'yes', no: 'no',
+  band_UNDER_50: 'under 50', band_FROM_50_TO_150: '50 to 150', band_FROM_150_TO_300: '150 to 300', band_OVER_300: 'over 300',
 };
 type Key = keyof typeof en;
 const ko: Record<Key, string> = {
@@ -39,7 +42,7 @@ const ko: Record<Key, string> = {
   filterAll: '전체', ACTIVE: '활성', ARCHIVED: '보관됨', none: '아직 잠재 고객이 없습니다.', more: '더 보기', moreFailed: '더 불러올 수 없습니다. 다시 시도하세요.',
   add: '잠재 고객 추가', fullName: '이름', schoolName: '학교 이름 (선택)', email: '이메일 (선택)', phone: '휴대폰 번호 (선택)',
   contactHelp: '이메일이나 휴대폰 번호 중 하나 이상을 입력하세요.', source: '유입 경로', HQ_ENTERED: 'HQ 입력', IMPORT: '가져온 목록',
-  PUBLIC_SIGN_UP: '공개 가입', TRIAL: '무료 체험', INBOUND_TEXT: 'HON에 문자',
+  PUBLIC_SIGN_UP: '공개 가입', TRIAL: '무료 체험', INBOUND_TEXT: 'HON에 문자', WEBSITE_DEMO: '웹사이트 데모 신청',
   save: '저장', saved: '저장되었습니다.', localInvalid: '이름을 확인하고 올바른 이메일이나 휴대폰 번호를 입력하세요. 저장된 것은 없습니다.',
   consentInvalid: '짧은 메모(3~300자)를 쓰고, HQ가 이 주소에 기록할 수 있는 답변을 고르세요. 저장된 것은 없습니다.',
   campaign: '캠페인', noCampaign: '캠페인 없음', status: '상태', created: '추가일', createdBy: '추가한 사람', updated: '수정일',
@@ -59,6 +62,9 @@ const ko: Record<Key, string> = {
   r_HQ_PROSPECT_ARCHIVED: '보관된 잠재 고객입니다. 먼저 복원하세요.', r_HQ_PROSPECT_NO_ADDRESS: '이 채널의 주소가 없습니다.',
   r_HQ_CONSENT_NOT_ALLOWED: 'HQ가 대신 기록할 수 없는 동의입니다. 본인만 할 수 있습니다.', r_HQ_CONSENT_NO_CHANGE: '이미 현재 답변입니다.',
   r_OTHER: '규칙에 의해 거부되었습니다. 저장된 것은 없습니다.',
+  demoTitle: '웹사이트 데모 신청', demoUnavailable: '데모 신청을 불러오지 못했습니다. 새로고침해 다시 시도하세요.', demoStudents: '학생 수',
+  demoSoftware: '현재 사용', demoLanguage: '언어', demoEmailOptIn: '이메일 소식', demoTextOptIn: '문자', yes: '예', no: '아니요',
+  band_UNDER_50: '50명 미만', band_FROM_50_TO_150: '50~150명', band_FROM_150_TO_300: '150~300명', band_OVER_300: '300명 초과',
 };
 const es: Record<Key, string> = {
   title: 'Prospectos', detailTitle: 'Prospecto', back: 'Todos los prospectos', refresh: 'Actualizar',
@@ -69,7 +75,7 @@ const es: Record<Key, string> = {
   filterAll: 'Todos', ACTIVE: 'Activos', ARCHIVED: 'Archivados', none: 'Aún no hay prospectos.', more: 'Ver más', moreFailed: 'No se pudieron leer más prospectos. Intente de nuevo.',
   add: 'Agregar un prospecto', fullName: 'Nombre', schoolName: 'Nombre de la escuela (opcional)', email: 'Correo (opcional)', phone: 'Celular (opcional)',
   contactHelp: 'Escriba un correo, un celular o ambos.', source: 'Cómo llegó a HON', HQ_ENTERED: 'Ingresado por HQ', IMPORT: 'Lista importada',
-  PUBLIC_SIGN_UP: 'Registro público', TRIAL: 'Prueba gratis', INBOUND_TEXT: 'Envió un texto a HON',
+  PUBLIC_SIGN_UP: 'Registro público', TRIAL: 'Prueba gratis', INBOUND_TEXT: 'Envió un texto a HON', WEBSITE_DEMO: 'Pidió una demo en el sitio web',
   save: 'Guardar prospecto', saved: 'Guardado.', localInvalid: 'Revise el nombre y escriba un correo o celular válido. No se guardó nada.',
   consentInvalid: 'Escriba una nota corta (de 3 a 300 caracteres) y elija una respuesta que HQ pueda registrar para esta dirección. No se guardó nada.',
   campaign: 'Campaña', noCampaign: 'Sin campaña', status: 'Estado', created: 'Agregado', createdBy: 'Agregado por', updated: 'Actualizado',
@@ -89,6 +95,9 @@ const es: Record<Key, string> = {
   r_HQ_PROSPECT_ARCHIVED: 'Este prospecto está archivado. Restáurelo primero.', r_HQ_PROSPECT_NO_ADDRESS: 'Este prospecto no tiene dirección en ese canal.',
   r_HQ_CONSENT_NOT_ALLOWED: 'HQ no puede registrar esa aceptación por otra persona. Solo la persona puede darla.', r_HQ_CONSENT_NO_CHANGE: 'Esa ya es la respuesta actual.',
   r_OTHER: 'Una regla lo rechazó. No se guardó nada.',
+  demoTitle: 'Solicitudes de demo del sitio web', demoUnavailable: 'No se pudieron leer las solicitudes de demo. Actualice para intentarlo de nuevo.', demoStudents: 'Alumnos',
+  demoSoftware: 'Usa ahora', demoLanguage: 'Idioma', demoEmailOptIn: 'Noticias por correo', demoTextOptIn: 'Textos', yes: 'sí', no: 'no',
+  band_UNDER_50: 'menos de 50', band_FROM_50_TO_150: '50 a 150', band_FROM_150_TO_300: '150 a 300', band_OVER_300: 'más de 300',
 };
 export type ProspectKey = Key;
 export function prospectText(language: string, key: Key, vars: Record<string, string> = {}): string {

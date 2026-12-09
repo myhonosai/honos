@@ -60,7 +60,8 @@ test('every link on every page leads to a built page, an anchor that exists, or 
     assert.doesNotMatch(html, /<form\b|<input\b/i, `${file} collects no data`);
     for (const [, href] of html.matchAll(/<a\b[^>]*\shref="([^"]+)"/g)) {
       if (href.startsWith('https://app.example.test')) {
-        assert.ok(['https://app.example.test/account/start', 'https://app.example.test/auth/login'].includes(href), `${file}: ${href}`);
+        assert.ok((['https://app.example.test/account/start', 'https://app.example.test/auth/login'].includes(href)
+          || href === `https://app.example.test/demo?lang=${file.startsWith('ko/') ? 'ko' : file.startsWith('es/') ? 'es' : 'en'}`), `${file}: ${href}`);
         continue;
       }
       assert.match(href, /^\/|^#/, `${file}: ${href} stays on this site`);

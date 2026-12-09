@@ -538,6 +538,7 @@ const expectedRlsTables = [
   'hq_trial_email_settings', 'hq_trial_email_requests', 'hq_trial_emails',
   'hq_contact_requests',
   'hq_prospects',
+  'hon_demo_requests',
   'hq_prospect_consents',
   'hq_prospect_pipeline',
   'hq_prospect_stages',

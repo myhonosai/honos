@@ -91,7 +91,7 @@ test('every link to the app goes through the build placeholder to an allowed pag
   const appLinks = [...html.matchAll(/href="(\{\{APP_URL\}\}[^"]*)"/g)].map((m) => m[1]);
   assert.ok(appLinks.length >= 3, 'has start and sign-in links');
   for (const link of appLinks) {
-    assert.ok(['{{APP_URL}}/account/start', '{{APP_URL}}/auth/login'].includes(link), `${link} is allowed`);
+    assert.ok(['{{APP_URL}}/account/start', '{{APP_URL}}/auth/login', '{{APP_URL}}/demo?lang=en'].includes(link), `${link} is allowed`);
   }
   assert.ok(appLinks.includes('{{APP_URL}}/account/start'));
   assert.ok(appLinks.includes('{{APP_URL}}/auth/login'));
@@ -246,4 +246,14 @@ test('import wording covers CSV, Excel, paper copies and attendance cards, never
   for (const word of [/CSV/, /Excel/, /paper/i, /attendance cards/i]) assert.match(faq, word, `FAQ answer mentions ${word}`);
   assert.doesNotMatch(html, /with a CSV file\.|from a CSV file exported|guardians from CSV</, 'no CSV-only import wording left');
   assert.match(text, /Import students from CSV, Excel or paper/);
+});
+
+test('0775: book-a-demo opens the app form in the page language, and the founder counter starts hidden with the fixed text kept', () => {
+  assert.ok((html.match(/href="\{\{APP_URL\}\}\/demo\?lang=en">Book a demo<\/a>/g) ?? []).length >= 2, 'hero and final chapter');
+  assert.match(html, /<p class="spots" data-founder-spots data-url="\{\{APP_URL\}\}\/api\/v1\/public\/hon\/founder-spots" hidden><\/p>/);
+  assert.match(html, /the first 50 schools pay \$199\.20 a month/);
+  const site = readFileSync(new URL('../src/site.js', import.meta.url), 'utf8');
+  assert.match(site, /credentials:"omit"/);
+  assert.match(site, /\.catch\(function\(\)\{\}\)/);
+  assert.doesNotMatch(site, /innerHTML/);
 });

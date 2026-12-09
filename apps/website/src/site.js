@@ -25,6 +25,25 @@
   var shown=offerText(OFFER,document.documentElement.lang),slot=document.querySelector("[data-offer]");
   if(shown&&slot)slot.textContent=shown;
 
+  // founder spots: "N of 50 founder spots left", read live from the app (0775). Any failure keeps the fixed text above.
+  var SPOTS_TEXT={
+    en:"{n} of {cap} founder spots left",
+    ko:"창립 회원 자리 {cap}개 중 {n}개 남음",
+    es:"Quedan {n} de {cap} lugares de fundador"
+  };
+  var spots=document.querySelector("[data-founder-spots]");
+  if(spots&&window.fetch){
+    var url=spots.getAttribute("data-url")||"";
+    if(/^https?:\/\/[^\/]+\/api\/v1\/public\/hon\/founder-spots$/.test(url)){
+      fetch(url,{credentials:"omit",cache:"default",redirect:"error"}).then(function(r){return r.ok?r.json():null}).then(function(b){
+        var d=b&&b.data,cap=d&&d.capacity,n=d&&d.remaining;
+        if(!(cap===Math.floor(cap)&&cap>0&&cap<=1000&&n===Math.floor(n)&&n>=0&&n<=cap))return;
+        spots.textContent=(SPOTS_TEXT[document.documentElement.lang]||SPOTS_TEXT.en).replace("{cap}",String(cap)).replace("{n}",String(n));
+        spots.hidden=false;
+      }).catch(function(){});
+    }
+  }
+
   // chapter dots: highlight the chapter in view
   var links=document.querySelectorAll("[data-nav] a[href^='#']");
   if(links.length&&"IntersectionObserver" in window){

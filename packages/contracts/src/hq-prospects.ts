@@ -6,7 +6,7 @@ import { championsDrift as drift, championsExactKeys as exactKeys, championsInva
   championsIsTimestamp as isTimestamp, championsIsUuid as isUuid, championsRecord as record } from './champions-club.js';
 import { isHqEmail as isEmail, isHqPhone as isPhone } from './hq-communications.js';
 
-export const HQ_PROSPECT_SOURCES = ['PUBLIC_SIGN_UP', 'TRIAL', 'HQ_ENTERED', 'IMPORT', 'INBOUND_TEXT'] as const;
+export const HQ_PROSPECT_SOURCES = ['PUBLIC_SIGN_UP', 'TRIAL', 'HQ_ENTERED', 'IMPORT', 'INBOUND_TEXT', 'WEBSITE_DEMO'] as const;
 export const HQ_PROSPECT_HQ_SOURCES = ['HQ_ENTERED', 'IMPORT'] as const;
 export const HQ_PROSPECT_STATUSES = ['ACTIVE', 'ARCHIVED'] as const;
 export const HQ_PROSPECT_CHANNELS = ['EMAIL', 'SMS'] as const;
