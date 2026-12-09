@@ -3,17 +3,19 @@ import React, { useEffect, useRef, useState } from 'react';
 import { OWNER_INVITATION_CONFIRMATION, accountClosed, validateOwnerInvitation, validateOwnerAccountReceipt, type OwnerInvitation, type HqSchoolDirectoryEntry } from '@hon/contracts';
 import { HON_SESSION_INVALIDATED_EVENT, HON_SCHOOL_CONTEXT_CHANGED_EVENT, reportConfirmedSessionInvalidation } from '../session-invalidation';
 import { accountRequest, AccountError } from './http';
+import { dropOwnerInvite, readOwnerInvite } from '../owner-invite/store';
+import { validateOwnerInvitationEmailReceipt } from '@hon/contracts';
 import styles from './workbench.module.css';
 import { verifyHqSchoolDirectorySnapshot } from '../hq-school-directory-http';
 type School=HqSchoolDirectoryEntry;
 type Command=Readonly<{path:string;body:Readonly<Record<string,unknown>>;key:string;identity:string;kind:'invite'|'revoke'|'accept'}>;
 /** `organization`: HQ invite fixed to one organization (via one of its locations), always for the whole group. */
 export function SchoolOwnerInvitations({hq=false,organization}:{hq?:boolean;organization?:Readonly<{schoolId:string;organizationName:string}>}) {
-  const [hidden,setHidden]=useState(false),[verified,setVerified]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[schools,setSchools]=useState<School[]>([]),[school,setSchool]=useState(''),[items,setItems]=useState<OwnerInvitation[]>([]),[email,setEmail]=useState(''),[token,setToken]=useState(''),[invitation,setInvitation]=useState(''),[confirmed,setConfirmed]=useState(false),[retry,setRetry]=useState(false),[receipt,setReceipt]=useState(''),[shared,setShared]=useState<Readonly<{invitationId:string;token:string}>|null>(null),[group,setGroup]=useState(false);
+  const [hidden,setHidden]=useState(false),[verified,setVerified]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[schools,setSchools]=useState<School[]>([]),[school,setSchool]=useState(''),[items,setItems]=useState<OwnerInvitation[]>([]),[email,setEmail]=useState(''),[token,setToken]=useState(''),[invitation,setInvitation]=useState(''),[confirmed,setConfirmed]=useState(false),[retry,setRetry]=useState(false),[receipt,setReceipt]=useState(''),[shared,setShared]=useState<Readonly<{invitationId:string;token:string;schoolId:string}>|null>(null),[group,setGroup]=useState(false),[mail,setMail]=useState(''),[mailing,setMailing]=useState(false);
   const life=useRef({mounted:false,concealed:false,busy:false,epoch:0,identity:'',sensitive:false,mountId:0});
-  const pending=useRef<Command|null>(null),read=useRef<AbortController|null>(null);
+  const pending=useRef<Command|null>(null),read=useRef<AbortController|null>(null),kept=useRef(false);
   const fixed=hq&&organization?organization:null,target=fixed?fixed.schoolId:school,whole=fixed?true:group;
-  const conceal=()=>{ const s=life.current; if(!s.sensitive&&!s.identity&&!pending.current&&!s.busy)return; s.concealed=true;s.epoch++;read.current?.abort();setHidden(true);setVerified(false);setSchools([]);setItems([]);setReceipt('');setShared(null);setMessage('');setToken('');setEmail('');setInvitation('');setConfirmed(false); };
+  const conceal=()=>{ const s=life.current; if(!s.sensitive&&!s.identity&&!pending.current&&!s.busy)return; s.concealed=true;s.epoch++;read.current?.abort();setHidden(true);setVerified(false);setSchools([]);setItems([]);setReceipt('');setShared(null);setMail('');setMessage('');setToken('');setEmail('');setInvitation('');setConfirmed(false); };
   useEffect(()=>{
     life.current.mounted=true;life.current.mountId++;
     // Focus loss (window blur, tab hidden) deliberately does NOT conceal: it fires for window.confirm,
@@ -24,6 +26,21 @@ export function SchoolOwnerInvitations({hq=false,organization}:{hq?:boolean;orga
     for(const [e,h] of events)window.addEventListener(e,h);
     return ()=>{life.current.mounted=false;life.current.epoch++;read.current?.abort();pending.current=null;for(const[e,h]of events)window.removeEventListener(e,h);};
   },[hq]);
+  // An invitation opened from its email button is kept for this tab; fill it in once (acceptance only).
+  useEffect(()=>{ if(hq||kept.current)return; kept.current=true; const k=readOwnerInvite(); if(k){setInvitation(k.invitationId);setToken(k.token);} },[hq]);
+  /** HQ: HON emails the recorded invitation's link to the address the invitation holds. The ID and token stay below as a fallback. */
+  async function emailInvitation(target:Readonly<{invitationId:string;token:string;schoolId:string}>){
+    if(life.current.concealed||!life.current.mounted)return;
+    setMailing(true);setMail('Emailing the invitation…');
+    try{const r=validateOwnerInvitationEmailReceipt(await accountRequest('hq/school-owner-invitations/email',new AbortController().signal,{body:{schoolId:target.schoolId,invitationId:target.invitationId,token:target.token},key:crypto.randomUUID()}));
+      if(!life.current.mounted)return;
+      setMail(r.delivery==='SENT'?`Invitation emailed to ${r.email}. They press the button in the email, sign in with that address and accept.`
+        :r.delivery==='NOT_SENT'?'The email could not be sent. Try again, or share the ID and token below.':'We could not confirm the email was sent. Check with the owner before sending again, or share the ID and token below.');
+    }catch(e){if(!life.current.mounted)return;
+      setMail(e instanceof AccountError&&e.code==='ACCOUNT_EMAIL_OFF'?'Email sending is off, so nothing was emailed. Share the ID and token below.'
+        :e instanceof AccountError&&e.status===429?'Please wait up to 60 seconds, then email it again.':'The invitation could not be emailed. Share the ID and token below, or try again.');}
+    finally{if(life.current.mounted)setMailing(false);}
+  }
   async function verify() {
     if(life.current.busy)return;
     const s=life.current,instance=s.mountId,epoch=++s.epoch,controller=new AbortController(); read.current?.abort();read.current=controller;s.sensitive=true;s.busy=true;setBusy(true);
@@ -52,13 +69,13 @@ export function SchoolOwnerInvitations({hq=false,organization}:{hq?:boolean;orga
     // Command lifetime is independent of read epochs/focus loss; never abort an unsettled consequential request.
     try{const result=await accountRequest(command.path,new AbortController().signal,{body:command.body,key:command.key});
       if(!s.mounted||s.mountId!==instance||s.concealed)return;
-      if(command.kind==='accept'){validateOwnerAccountReceipt(result);setReceipt('School-owner account bound. Operating access depends on separate authorized entitlements. No payment or AI credits were activated.');}
+      if(command.kind==='accept'){validateOwnerAccountReceipt(result);dropOwnerInvite();setReceipt('School-owner account bound. Operating access depends on separate authorized entitlements. No payment or AI credits were activated.');}
       else{const i=validateOwnerInvitation(result);setItems([i]);
-        if(command.kind==='invite'){setShared(Object.freeze({invitationId:i.invitationId,token:String(command.body.token)}));setReceipt('Invitation recorded. Securely share the invitation ID and token below with the intended owner. Nothing was sent.');}
+        if(command.kind==='invite'){const sent=Object.freeze({invitationId:i.invitationId,token:String(command.body.token),schoolId:i.schoolId});setShared(sent);setReceipt('Invitation recorded.');void emailInvitation(sent);}
         else{setShared(null);setReceipt('Invitation and its own owner grant revoked. Other authority is unchanged.');}}
       pending.current=null;setRetry(false);setMessage('Verified command receipt received.');
     }catch(e){if(!s.mounted||s.mountId!==instance||s.concealed)return;
-      setMessage(e instanceof AccountError?(e.status===429?'Please wait up to 60 seconds, then explicitly retry the exact request. This attempt was not submitted; any earlier unknown outcome remains unresolved.':e.code):'Outcome unknown. Retry the exact request explicitly after checking access.');
+      setMessage(e instanceof AccountError&&command.kind==='accept'&&e.code==='ACCOUNT_REVIEW_REQUIRED'?'This login cannot become a school owner because it already has HQ access or a role at another school. Ask HQ to invite a different email address, then sign in with that one.':e instanceof AccountError?(e.status===429?'Please wait up to 60 seconds, then explicitly retry the exact request. This attempt was not submitted; any earlier unknown outcome remains unresolved.':e.code):'Outcome unknown. Retry the exact request explicitly after checking access.');
       if(e instanceof AccountError&&e.status>=400&&e.status<500&&e.status!==429){pending.current=null;setRetry(false);if(e.status===403)conceal();}
     }finally{if(s.mounted&&s.mountId===instance){s.busy=false;setBusy(false);}}
   }
@@ -80,6 +97,8 @@ export function SchoolOwnerInvitations({hq=false,organization}:{hq?:boolean;orga
     {(!verified||hidden)&&<div><p>{hidden?'Private account information is concealed. Verify access to continue.':'Verify your account before continuing.'}</p><button disabled={busy} onClick={()=>void verify()}>Verify access</button></div>}
     {verified&&!hidden&&<>
       {receipt&&<p className={styles.notice}>{receipt}</p>}
+      {hq&&shared&&mail&&<p className={styles.notice} role="status" data-owner-invite-email="">{mail}</p>}
+      {hq&&shared&&<button type="button" disabled={mailing} onClick={()=>void emailInvitation(shared)}>Email the invitation again</button>}
       {hq&&shared&&<aside aria-label="Recorded invitation to share">
         <label>Invitation ID<input value={shared.invitationId} readOnly autoComplete="off" onFocus={selectAll}/></label>
         <button type="button" onClick={()=>void copy(shared.invitationId,'Invitation ID')}>Copy invitation ID</button>
