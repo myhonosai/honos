@@ -7,29 +7,8 @@ import { entryText } from './copy';
 import styles from './workbench.module.css';
 import { organizationCrmApi } from '../organization-crm/http';
 
-export const ORGANIZATION_CRM_PATH = '/staff/organization';
-/** One Organization CRM choice per organization where this person can open two or more locations; listed first. */
-export function organizationChoices(choices: readonly { schoolId: string; organizationId: string; organizationName: string }[]): { organizationId: string; organizationName: string; schoolId: string }[] {
-  const seen = new Map<string, { organizationId: string; organizationName: string; schoolId: string; n: number }>();
-  for (const c of choices) { const o = seen.get(c.organizationId); if (o) o.n++; else seen.set(c.organizationId, { organizationId: c.organizationId, organizationName: c.organizationName, schoolId: c.schoolId, n: 1 }); }
-  return [...seen.values()].filter(o => o.n >= 2).map(({ n: _n, ...o }) => o);
-}
-
-/** Sign-in lands a group owner straight in Organization CRM (owner 2026-12-09): only when this person's choices hold exactly
- *  one organization with two or more locations; anyone with several groups, or none, still chooses here. */
-export function singleOrganization(choices: readonly { schoolId: string; organizationId: string; organizationName: string }[]): { organizationId: string; organizationName: string; schoolId: string } | null {
-  const orgs = organizationChoices(choices);
-  return orgs.length === 1 ? orgs[0]! : null;
-}
-/** Once per signed-in person per browser tab, so coming back to this page (Change school) never bounces straight out again;
- *  a different sign-in in the same tab lands in Organization CRM again. */
-export const ORGANIZATION_AUTO_OPEN_KEY = 'hon.entry.organization-auto-opened';
-export function claimOrganizationAutoOpen(storage: Pick<Storage, 'getItem' | 'setItem'> | null | undefined, subject: string): boolean {
-  if (!subject) return false;
-  let h = 5381; for (let i = 0; i < subject.length; i++) h = ((h * 33) ^ subject.charCodeAt(i)) >>> 0; // not the raw sign-in id
-  const mark = h.toString(36);
-  try { if (!storage || storage.getItem(ORGANIZATION_AUTO_OPEN_KEY) === mark) return false; storage.setItem(ORGANIZATION_AUTO_OPEN_KEY, mark); return true; } catch { return false; }
-}
+export { ORGANIZATION_CRM_PATH, organizationChoices, singleOrganization, ORGANIZATION_AUTO_OPEN_KEY, claimOrganizationAutoOpen } from './organizations';
+import { ORGANIZATION_CRM_PATH, organizationChoices, singleOrganization, claimOrganizationAutoOpen } from './organizations';
 
 export function SchoolEntry({ sessionSubject, organizationApi = organizationCrmApi }: { sessionSubject: string; organizationApi?: Pick<typeof organizationCrmApi, 'read'> }): React.ReactElement {
   const locale = useLocale(), t = (key: Parameters<typeof entryText>[1]) => entryText(locale.preferences.language, key);

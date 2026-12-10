@@ -77,6 +77,17 @@ describe('school shell frame', () => {
     expect(render({ phase: 'READY', choices })).not.toContain('South Dojang');
   });
 
+  it('offers the group\'s Organization CRM first in the chooser, opened through its first location (owner 2026-12-09)', () => {
+    const choices = [{ organizationId: A, schoolId: B, organizationName: 'Demo Group', schoolName: 'Downtown' },
+      { organizationId: A, schoolId: '33333333-3333-4333-8333-333333333333', organizationName: 'Demo Group', schoolName: 'Westside' }];
+    const opened: string[] = [];
+    const html = render({ phase: 'CHOICE', selection: null, choices, onOrganization: id => opened.push(id) });
+    expect(html).toMatch(/data-choice="organization"[^>]*><strong>Organization CRM<\/strong><small>Demo Group<\/small>/);
+    expect(html.indexOf('Organization CRM</strong>')).toBeLessThan(html.indexOf('Downtown'));
+    expect(render({ phase: 'CHOICE', selection: null, choices: choices.slice(0, 1), onOrganization: () => {} })).not.toContain('data-choice="organization"');
+    expect(render({ phase: 'CHOICE', selection: null, choices })).not.toContain('data-choice="organization"');
+  });
+
   it('offers sign-in instead of school controls when the session or identity ended', () => {
     for (const phase of ['SESSION', 'IDENTITY'] as const) {
       const html = render({ phase, selection: null });
