@@ -67,7 +67,7 @@
 </header>
 
 <nav class="rail" aria-label="Chapters" data-nav>
-  <a href="#top" aria-label="Start"></a><a href="#door" aria-label="Step inside"></a><a href="#why" aria-label="Why HON OS"></a><a href="#school" aria-label="Features"></a><a href="#ai-team" aria-label="AI team"></a><a href="#inside" aria-label="Inside HON OS"></a><a href="#payments" aria-label="Payments"></a><a href="#pricing" aria-label="Pricing"></a><a href="#faq" aria-label="FAQ"></a>
+  <a href="#top" aria-label="Start"></a><a href="#door" aria-label="Step inside"></a><a href="#why" aria-label="Why HON OS"></a><a href="#school" aria-label="Features"></a><a href="#calculator" aria-label="Calculator"></a><a href="#ai-team" aria-label="AI team"></a><a href="#inside" aria-label="Inside HON OS"></a><a href="#payments" aria-label="Payments"></a><a href="#pricing" aria-label="Pricing"></a><a href="#faq" aria-label="FAQ"></a>
 </nav>
 
 <main id="main">
@@ -223,6 +223,46 @@
     <p class="source">Estimate, not a promise. The real numbers are the school's own monthly records from September 2022 to October 2026: 1,266 trial appointments, 50% showed up, new members equalled 66% of show-ups, and about 3.7% of students left each month. For the HON OS estimate we replay the same months with the same appointments and assume reminders lift show-ups to 60% and absence alerts cut leaving to 2.9% a month; joining stays at 66%. That gives about 275 students by October 2026 instead of 200. Hours are our estimate of typical weekly office work.</p>
   </div>
 </section>
+
+<section class="chart-sec calc-sec" id="calculator">
+  <div class="wrap">
+    <div class="chart-head">
+      <div>
+        <span class="label">Free tool</span>
+        <h2 data-t>Your school, <em class="s">12 months out.</em></h2>
+      </div>
+      <p>Type in your own numbers to see how many students you could have a year from now, the way you run things today and with HON OS reminders and absence alerts. It works the same way as the estimate above. Nothing you type leaves this page.</p>
+    </div>
+    <div class="calc" data-calc role="group" aria-label="Student-growth calculator">
+      <fieldset class="calc-in">
+        <legend class="mono">Your school today</legend>
+        <label>Students today<input type="number" inputmode="numeric" min="0" max="5000" step="1" value="100" data-in="students"></label>
+        <label>Trial appointments a month<input type="number" inputmode="numeric" min="0" max="500" step="1" value="26" data-in="trials"></label>
+        <label>Trial students who show up (%)<input type="number" inputmode="decimal" min="0" max="100" step="1" value="50" data-in="show"></label>
+        <label>Show-ups who join (%)<input type="number" inputmode="decimal" min="0" max="100" step="1" value="66" data-in="join"></label>
+        <label>Students who leave each month (%)<input type="number" inputmode="decimal" min="0" max="30" step="0.1" value="3.7" data-in="leave"></label>
+        <label>Average monthly tuition (USD)<input type="number" inputmode="decimal" min="0" max="1000" step="1" value="150" data-in="tuition"></label>
+      </fieldset>
+      <div class="calc-out" aria-live="polite">
+        <div class="calc-nums">
+          <div><span class="mono">In 12 months, today's way</span><b data-out="now">0</b><small>students</small></div>
+          <div class="hot"><span class="mono">In 12 months, with HON OS</span><b data-out="hon">0</b><small>students</small></div>
+          <div><span class="mono">Difference</span><b data-out="extra">0</b><small>students</small></div>
+          <div><span class="mono">Extra tuition a month</span><b data-out="tuition">$0</b><small>at month 12</small></div>
+        </div>
+        <figure class="calc-chart">
+          <figcaption class="mono">Students each month for the next 12 months</figcaption>
+          <ul class="legend"><li><i aria-hidden="true"></i>Today's way</li><li class="hot"><i aria-hidden="true"></i>With HON OS</li></ul>
+          <div class="cbars" aria-hidden="true"><div class="cbar"><i data-bar="0" data-series="now"></i><i class="hot" data-bar="0" data-series="hon"></i></div><div class="cbar"><i data-bar="1" data-series="now"></i><i class="hot" data-bar="1" data-series="hon"></i></div><div class="cbar"><i data-bar="2" data-series="now"></i><i class="hot" data-bar="2" data-series="hon"></i></div><div class="cbar"><i data-bar="3" data-series="now"></i><i class="hot" data-bar="3" data-series="hon"></i></div><div class="cbar"><i data-bar="4" data-series="now"></i><i class="hot" data-bar="4" data-series="hon"></i></div><div class="cbar"><i data-bar="5" data-series="now"></i><i class="hot" data-bar="5" data-series="hon"></i></div><div class="cbar"><i data-bar="6" data-series="now"></i><i class="hot" data-bar="6" data-series="hon"></i></div><div class="cbar"><i data-bar="7" data-series="now"></i><i class="hot" data-bar="7" data-series="hon"></i></div><div class="cbar"><i data-bar="8" data-series="now"></i><i class="hot" data-bar="8" data-series="hon"></i></div><div class="cbar"><i data-bar="9" data-series="now"></i><i class="hot" data-bar="9" data-series="hon"></i></div><div class="cbar"><i data-bar="10" data-series="now"></i><i class="hot" data-bar="10" data-series="hon"></i></div><div class="cbar"><i data-bar="11" data-series="now"></i><i class="hot" data-bar="11" data-series="hon"></i></div></div>
+        </figure>
+        <p class="calc-joins mono" data-t>New members a month: <span data-out="joins-now">0</span> today, <span data-out="joins-hon">0</span> with HON OS.</p>
+        <div class="row calc-cta"><a class="btn primary" href="{{APP_URL}}/demo?lang=en">Book a demo</a></div>
+      </div>
+    </div>
+    <p class="source">Estimate, not a promise. Each month, students who leave are taken away and new members are added: trial appointments x show-up rate x join rate. With HON OS we use the same assumptions as the estimate above: trial reminders add 10 points to the show-up rate, and absence alerts cut the leaving rate by about a fifth (3.7% becomes 2.9%). Join rate stays the same. The starting numbers are the averages of the real school above. Your results will differ.</p>
+  </div>
+</section>
+
 </div>
 
 <section class="scene team" id="ai-team" data-scene="team">
@@ -518,5 +558,6 @@
 <script src="/loader.js" defer></script>
 <script src="/story.js" defer></script>
 <script src="/site.js" defer></script>
+<script src="/calc.js" defer></script>
 </body>
 </html>

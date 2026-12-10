@@ -15,7 +15,7 @@ Source of truth for every claim: `/mnt/project-files/website/HON_OS_WEBSITE_SUMM
 - Status labels on every feature that is not on `main`: "coming soon" or "soon". The AI team is shown as "launching with HON OS" / "at launch", because no real AI model is switched on.
 - Pricing (owner-approved): HON OS $249/month or $2,097/year. Founder 50: $199.20/month or $1,494/year, kept while the school stays subscribed; a cancelled or lapsed founder school returns at the standard price. 14-day free trial, no automatic charge. 12,000 Creative Studio credits a month; top-ups $30/$60/$120. No HON fee on tuition.
 - Calls to action: "Start a new school" links to the app's `/account/start`; "Sign in" links to the app's `/auth/login`. The app address is set at build time (`HON_WEBSITE_APP_URL`). Sign-up is switched off today, so the copy says sign-up opens at launch.
-- No forms and no data collection. The design page's email box is removed (it went nowhere).
+- No forms and no data collection. The design page's email box is removed (it went nowhere). The student-growth calculator's six number boxes (2026-12-10) are not a form: `calc.js` works them out in the browser and sends and stores nothing.
 - Search engines are told not to index the site (`noindex`) unless the build sets `HON_WEBSITE_INDEXABLE=1`, so a preview can't be found before launch.
 
 ## Out of scope (later slices)
@@ -137,3 +137,13 @@ Feature chart (David, 2026-12-05: "just checkmarks, feature on left"; then "incl
 - **Out of scope:** redeploying the site (needs David's OK), the growth chart, the app's `/pricing` page.
 
 Placement change (David, 2026-12-06, with a phone screenshot: "Bring this above pricing"): `#compare` now sits right before `#pricing` (after the Grow chapter), so visitors see the market comparison before HON's plans. Content unchanged. Test: compare sits between grow and pricing with no section in between.
+
+## Student-growth calculator (2026-12-10, marketing plan free tool)
+- Section `#calculator` right after "Real growth vs. HON OS". Six number boxes (students today, trial appointments a month,
+  show-up %, join % of show-ups, leaving % a month, average monthly tuition), prefilled with the real school's averages.
+- `src/calc.js` (versioned like the other scripts, no inline script): month by month for 12 months,
+  students x (1 - leaving) + trials x show-up x join. "With HON OS" uses the estimate's printed assumptions (show-up +10
+  points, leaving x 2.9/3.7, join unchanged). Shows both totals, the difference, extra monthly tuition at month 12, a
+  12-month bar chart and new members a month. One button: Book a demo.
+- Nothing typed is sent or stored; no email capture (a later step would need David's consent wording). Tests:
+  `test/calculator.test.mjs`. Spec: `/mnt/project-files/website-calculator/SPEC.md`.

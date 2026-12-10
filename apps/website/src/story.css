@@ -146,6 +146,31 @@ html.story .door .intro{display:flex}
 .est td:last-child{color:#2c56c8}
 .est .total th,.est .total td{font-weight:600;border-bottom:1px solid var(--ink)}
 .source{margin-top:22px;font-size:12px;color:var(--paper-muted);font-family:var(--mono)}
+/* Student-growth calculator (free tool): paper section after the estimate. */
+.calc-sec{padding-top:40px}
+.calc{display:grid;grid-template-columns:minmax(260px,1fr) 2fr;gap:40px;align-items:start}
+.calc-in{margin:0;padding:22px;border:1px solid var(--paper-line);border-radius:16px;display:grid;gap:14px;background:#fff}
+.calc-in legend{padding:0 6px;font-size:12px;color:var(--paper-muted)}
+.calc-in label{display:grid;gap:6px;font-size:14px;color:var(--ink)}
+.calc-in input{font:inherit;font-size:18px;padding:10px 12px;border:1px solid var(--paper-line);border-radius:10px;background:var(--paper);color:var(--ink);width:100%}
+.calc-in input:focus-visible{outline:2px solid #2c56c8;outline-offset:1px}
+.calc-nums{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.calc-nums>div{padding:16px;border:1px solid var(--paper-line);border-radius:14px;background:#fff;display:grid;gap:4px}
+.calc-nums>div.hot{border-color:#7aa7ff;background:#eef3ff}
+.calc-nums span{font-size:11px;color:var(--paper-muted)}
+.calc-nums b{font-size:clamp(26px,3vw,40px);line-height:1.1;color:var(--ink);font-weight:600}
+.calc-nums .hot b{color:#2c56c8}
+.calc-nums small{font-size:12px;color:var(--paper-muted)}
+.calc-chart{margin:28px 0 0}
+.calc-chart figcaption{font-size:12px;color:var(--paper-muted);margin-bottom:12px}
+.cbars{display:grid;grid-template-columns:repeat(12,1fr);gap:6px;height:180px;align-items:end;border-bottom:1px solid var(--paper-line)}
+.cbar{display:flex;gap:2px;height:100%;align-items:end}
+.cbar i{flex:1;height:var(--h,0%);background:#b7d0ff;border-radius:3px 3px 0 0;transition:height .3s ease}
+.cbar i.hot{background:#7aa7ff}
+.calc-joins{margin:14px 0 0;font-size:13px;color:var(--paper-muted)}
+.calc-cta{margin-top:20px}
+@media (max-width:860px){.calc{grid-template-columns:1fr}.calc-nums{grid-template-columns:1fr 1fr}}
+@media (prefers-reduced-motion:reduce){.cbar i{transition:none}}
 
 /* 4. AI team: passes by sideways */
 .team{--len:360vh}

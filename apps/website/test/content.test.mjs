@@ -80,7 +80,11 @@ test('shows built features without a soon tag', () => {
 
 test('collects no data: no forms and no email boxes', () => {
   assert.doesNotMatch(html, /<form\b/i);
-  assert.doesNotMatch(html, /<input\b/i);
+  // The only inputs are the calculator's number boxes, which never leave the page (calc.js sends and stores nothing).
+  const inputs = [...html.matchAll(/<input\b[^>]*>/gi)].map((m) => m[0]);
+  assert.equal(inputs.length, 6);
+  for (const input of inputs) assert.match(input, /^<input type="number" [^>]*data-in="(students|trials|show|join|leave|tuition)"[^>]*>$/);
+  assert.doesNotMatch(html, /type="(email|tel|text|password)"/i);
 });
 
 test('drops the design-review controls', () => {

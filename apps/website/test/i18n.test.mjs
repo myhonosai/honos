@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { buildSite, LANGUAGES } from '../scripts/build.mjs';
 import { phrases } from '../scripts/i18n.mjs';
 import { signupButtons } from '../scripts/signup.mjs';
+const withoutCalculator = (html) => html.replace(/<input type="number" [^>]*data-in="(?:students|trials|show|join|leave|tuition)"[^>]*>/g, ''); // the calculator's boxes never leave the page
+
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const english = readFileSync(join(root, 'src', 'index.html'), 'utf8');
@@ -55,7 +57,7 @@ for (const lang of LANGUAGES) {
       assert.match(m[0], WORDS[lang][m[1]], `${lang} card labelled ${m[1]}`);
     }
     for (const bad of [/\$149\b/, /\bCore\b/, /\bComplete\b/, /\bEssential\b/, ...WORDS[lang].banned]) assert.doesNotMatch(text, bad);
-    assert.doesNotMatch(html, /<form\b|<input\b/i);
+    assert.doesNotMatch(withoutCalculator(html), /<form\b|<input\b/i);
     assert.match(text, WORDS[lang].guarantee);
     assert.match(text, WORDS[lang].texting);
   });
