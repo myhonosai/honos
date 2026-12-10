@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import type { SaasHonOsSchoolOffer, SaasPriceAcceptancePreview, SaasScheduleBinding, SaasSchoolPriceSchedules } from '@hon/contracts';
+import type { SaasHonOsSchoolOffer, SaasPriceAcceptancePreview, SaasScheduleStartReceipt, SaasSchoolPriceSchedules } from '@hon/contracts';
 import { useLocale } from '../localization/provider';
 import { newKey, previewTerms, readSchoolPriceSchedules, subscribe, UpgradeError, type SubscribeKeys } from '../plan-upgrade/http';
 import type { SchoolAccount } from './http';
@@ -15,7 +15,7 @@ import styles from './subscription.module.css';
  * agreement is recorded that a later real subscription would trip over.
  */
 type Phase = { kind: 'idle' } | { kind: 'loading' } | { kind: 'review'; preview: SaasPriceAcceptancePreview }
-  | { kind: 'sending'; preview: SaasPriceAcceptancePreview } | { kind: 'done'; binding: SaasScheduleBinding }
+  | { kind: 'sending'; preview: SaasPriceAcceptancePreview } | { kind: 'done'; started: SaasScheduleStartReceipt }
   | { kind: 'failed'; preview: SaasPriceAcceptancePreview | null; error: UpgradeError };
 const KIND_ORDER = ['REGULAR_MONTHLY', 'REGULAR_ANNUAL', 'FOUNDER_MONTHLY', 'FOUNDER_ANNUAL'] as const;
 
@@ -56,7 +56,13 @@ export function SubscribeToPlan({ account, offers }: { account: SchoolAccount | 
     const id = preview.schedule.scheduleId;
     const k = keys[id] ?? { accept: newKey(), generation: newKey(), binding: newKey() };
     setKeys(prev => ({ ...prev, [id]: k })); setPhase({ kind: 'sending', preview });
-    try { setPhase({ kind: 'done', binding: await subscribe(schoolId, preview, k) }); }
+    try {
+      const started = await subscribe(schoolId, preview, k);
+      setPhase({ kind: 'done', started });
+      // B0 P3: Stripe's own payment page. HON never sees card details; access waits for Stripe's verified payment.
+      if (started.checkout?.outcome === 'OPENED' && started.checkout.checkoutUrl) window.location.assign(started.checkout.checkoutUrl);
+      else if (started.checkout?.outcome === 'ALREADY_PAID') window.location.assign(`/staff/subscription?binding=${started.binding.bindingId}&result=success`);
+    }
     catch (e) { setPhase({ kind: 'failed', preview, error: e instanceof UpgradeError ? e : new UpgradeError('UNKNOWN', 0, true) }); }
   }
 
@@ -101,9 +107,12 @@ export function SubscribeToPlan({ account, offers }: { account: SchoolAccount | 
                   {phase.kind === 'sending' ? t('Subscribing…') : phase.kind === 'failed' && phase.error.uncertain ? t('Try again') : t('Subscribe')}</button></>}
           </div>;
         })()}
-        {phase.kind === 'done' && <p role="status" data-subscribe-done="">{t('Subscription started in test mode. Your features unlock once HON verifies your first payment.')}</p>}
+        {phase.kind === 'done' && <p role="status" data-subscribe-done="">{phase.started.checkout?.outcome === 'OPENED'
+          ? t('Opening the secure payment page…')
+          : phase.started.checkout?.outcome === 'ALREADY_PAID' ? t('Payment received. Turning on access…')
+          : t('Subscription started in test mode. Your features unlock once HON verifies your first payment.')}</p>}
       </>}
     {phase.kind === 'failed' && <p className={styles.small} role="alert" data-subscribe-error={phase.error.code}>{failure(phase.error)}</p>}
-    <p className={styles.small}>{t('HON never collects card details here. A started subscription is not proof of payment.')}</p>
+    <p className={styles.small}>{t('Card details go only to Stripe, never to HON. A started subscription is not proof of payment.')}</p>
   </section>;
 }

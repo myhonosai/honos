@@ -4,7 +4,8 @@ import { randomUUID as K } from 'node:crypto';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SAAS_COMMANDS, honOsLaunchScheduleTerms } from '@hon/contracts';
-import { prepareCheckoutTerms, readSchoolPriceSchedules, subscribe, UpgradeError } from '../src/components/plan-upgrade/http';
+import { prepareCheckoutTerms, readScheduleBinding, readSchoolPriceSchedules, subscribe, UpgradeError } from '../src/components/plan-upgrade/http';
+import { classifyBinding } from '../src/components/school-subscription/checkout-return';
 import { SubscribeToPlan } from '../src/components/school-subscription/subscribe';
 import { PLAN_UPGRADE_HREF } from '../src/components/school-shell/plan-features';
 // @ts-expect-error synthetic fixture module without types
@@ -47,7 +48,8 @@ describe('plan upgrade (0707): Upgrade -> Subscribe on the 0230 schedule path', 
     });
     const keys = { accept: K(), generation: K(), binding: K() };
     const result = await subscribe(g.schoolId, preview as never, keys);
-    expect(result.bindingId).toBe(binding.bindingId);
+    expect(result.binding.bindingId).toBe(binding.bindingId);
+    expect(result.checkout).toBeNull();
     expect(fetch.mock.calls.map(c => String(c[0]))).toEqual([`/api/v1/schools/${g.schoolId}/hon-os-price-acceptances`,
       `/api/v1/schools/${g.schoolId}/hon-os-subscription-generations`, `/api/v1/schools/${g.schoolId}/hon-os-subscription-schedule-bindings`]);
     const sent = fetch.mock.calls.map(c => c[1] as RequestInit & { headers: Record<string, string> });
@@ -93,5 +95,53 @@ describe('plan upgrade (0707): Upgrade -> Subscribe on the 0230 schedule path', 
     expect(html).toContain('Subscribing is not available yet');
     expect(html).not.toContain('data-subscribe-confirm');
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('B0 P3: Subscribe goes to Stripe Checkout; the return re-reads the binding', () => {
+  const stripe = (b: Record<string, unknown>) => ({ ...b, provider: 'STRIPE' });
+  it('returns Stripe\'s own page only for a pending STRIPE binding; anything else is refused as unknown', async () => {
+    const { g, binding, preview } = chain();
+    const keys = { accept: K(), generation: K(), binding: K() };
+    let start: unknown = { binding: stripe(binding), replayed: false, checkout: { outcome: 'OPENED', checkoutUrl: 'https://checkout.stripe.com/c/pay/cs_test_A1#abc' } };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (path) => {
+      const p = String(path);
+      if (p.endsWith('hon-os-price-acceptances')) return ok({ acceptance: g.acceptance, replayed: false });
+      if (p.endsWith('hon-os-subscription-generations')) return ok({ generation: g, replayed: false });
+      return ok(start);
+    });
+    await expect(subscribe(g.schoolId, preview as never, keys)).resolves.toMatchObject({ checkout: { outcome: 'OPENED', checkoutUrl: 'https://checkout.stripe.com/c/pay/cs_test_A1#abc' } });
+    start = { binding: stripe(binding), replayed: true, checkout: { outcome: 'ALREADY_PAID', checkoutUrl: null } };
+    await expect(subscribe(g.schoolId, preview as never, keys)).resolves.toMatchObject({ checkout: { outcome: 'ALREADY_PAID' } });
+    for (const bad of [
+      { binding: stripe(binding), replayed: false, checkout: { outcome: 'OPENED', checkoutUrl: 'https://evil.example/pay' } },
+      { binding: stripe(binding), replayed: false, checkout: { outcome: 'OPENED', checkoutUrl: 'https://checkout.simulated.invalid/x' } },
+      { binding, replayed: false, checkout: { outcome: 'OPENED', checkoutUrl: 'https://checkout.stripe.com/c/pay/x' } },
+      { binding: stripe(binding), replayed: false, checkout: { outcome: 'ALREADY_PAID', checkoutUrl: 'https://checkout.stripe.com/c/pay/x' } },
+      { binding: stripe(binding), replayed: false, checkout: { outcome: 'OPENED', checkoutUrl: 'https://checkout.stripe.com/c/pay/x', extra: 1 } },
+    ]) { start = bad; await expect(subscribe(g.schoolId, preview as never, keys)).rejects.toMatchObject({ code: 'UNKNOWN', uncertain: true }); }
+  });
+  it('reads only the school\'s own binding and decides the return state from the server answer', async () => {
+    const { g, binding } = chain();
+    const view = (over: Record<string, unknown>, access: Record<string, unknown> = { accessActivation: 'NOT_ATTEMPTED', reason: null, paidThrough: null, accessUntil: null }) =>
+      ({ ...stripe(binding), ...over, access, welcomeCredit: { creditedMinor: 0, usedMinor: 0, remainingMinor: 0 }, lifetimeSwitch: null });
+    const bound = { status: 'BOUND_TEST_ONLY', statusReason: 'BINDING_OBSERVED_TEST_ONLY', version: 2, providerAccountReference: 'cus_A1', providerSubscriptionReference: 'sub_S1', providerScheduleReference: 'sub_sched_C1', boundAt: '2031-01-01T00:00:01.000Z' };
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => ok(view(bound)));
+    const v = await readScheduleBinding(g.schoolId, binding.bindingId);
+    expect(fetch.mock.calls[0]![0]).toBe(`/api/v1/schools/${g.schoolId}/hon-os-subscription-schedule-bindings/${binding.bindingId}`);
+    expect(classifyBinding(v)).toBe('checking');
+    expect(classifyBinding(view({ status: 'PENDING_PROVIDER_BINDING' }) as never)).toBe('checking');
+    expect(classifyBinding(view({ ...bound, status: 'ACTIVE', statusReason: 'FIRST_PAYMENT_VERIFIED', qualifyingPaidPeriodCount: 1, activatedAt: '2031-01-01T00:00:02.000Z' },
+      { accessActivation: 'APPLIED', reason: null, paidThrough: '2031-02-01T00:00:00.000Z', accessUntil: '2031-02-08T00:00:00.000Z' }) as never)).toBe('active');
+    expect(classifyBinding(view({ ...bound, status: 'NEEDS_REVIEW', statusReason: 'AMOUNT_MISMATCH' }) as never)).toBe('review');
+    expect(classifyBinding(view({ ...bound, status: 'CANCELLED_BEFORE_PAYMENT' }) as never)).toBe('ended');
+    fetch.mockImplementation(async () => ok(view({ ...bound, schoolId: K() })));
+    await expect(readScheduleBinding(g.schoolId, binding.bindingId)).rejects.toBeInstanceOf(UpgradeError);
+  });
+  it('the page sends the browser to the returned checkout page and says card details go only to Stripe', () => {
+    const src = readFileSync('src/components/school-subscription/subscribe.tsx', 'utf8');
+    expect(src).toContain('window.location.assign(started.checkout.checkoutUrl)');
+    expect(renderToStaticMarkup(<SubscribeToPlan account={null} offers={null}/>)).toContain('Verifying your school');
+    expect(readFileSync('src/app/staff/subscription/page.tsx', 'utf8')).toContain('returnBinding={binding}');
   });
 });
