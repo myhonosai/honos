@@ -140,7 +140,9 @@ try{
  assert.deepEqual([a0.status,a0.invoiceNumber,a0.taxStatus,a0.taxMinor,a0.totalMinor,a0.subtotalMinor,a0.delivery,a0.collection,a0.settlement.state,a0.settlement.balanceMinor],
   ['DRAFT',null,'UNRESOLVED',null,null,14900,'NOT_SENT','DISABLED','NOT_ISSUED',null]);
  assert.deepEqual(a0.lines.map(l=>[l.lineKind,l.amountMinor]),[['PLAN_FEE',14900]]);assert.match(a0.description,/^HON Core — monthly — service period \d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2}$/);
- const anchor=new Date(sA.serviceStartedAt),month=n=>{const x=new Date(anchor);x.setUTCMonth(x.getUTCMonth()+n);return x.toISOString();};
+ // UTC calendar months with month-end clamping, as 0201 bills them (Oct 31 + 1 month = Nov 30, not Dec 1).
+ const anchor=new Date(sA.serviceStartedAt),month=n=>{const x=new Date(anchor),day=x.getUTCDate();x.setUTCDate(1);x.setUTCMonth(x.getUTCMonth()+n);
+  x.setUTCDate(Math.min(day,new Date(Date.UTC(x.getUTCFullYear(),x.getUTCMonth()+1,0)).getUTCDate()));return x.toISOString();};
  assert.deepEqual(a0.servicePeriod,{startsAt:month(0),endsAt:month(1)});assert.equal(sA.currentPeriod.index,1);
  assert.equal((await draft(sA.subscriptionId,0,'operator',kA)).replayed,true);
  await deny(draft(sA.subscriptionId,0),422,'SAAS_INVOICE_EXISTS');
