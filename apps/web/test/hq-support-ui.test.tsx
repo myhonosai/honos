@@ -215,3 +215,8 @@ it('opens the case when the card itself is clicked, but leaves links and buttons
   card.props.onClick({ target: { closest: () => null } });
   expect(assign).toHaveBeenCalledWith(`/hq/support/${id(1)}`);
 });
+
+it('never labels a viewer-local time as UTC anywhere the shared support formatter is used', () => {
+  for (const file of ['hq-support/list-view.tsx', 'hq-support/case-view.tsx', 'hq-communications/view.tsx'])
+    expect(readFileSync(new URL(`../src/components/${file}`, import.meta.url), 'utf8'), file).not.toMatch(/formatTime\([^)]*\)\} UTC/);
+});
