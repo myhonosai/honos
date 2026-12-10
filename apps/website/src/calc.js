@@ -46,5 +46,13 @@
     });
   }
   form.addEventListener("input",draw);
+  // On leaving a box, show the value actually used (out-of-range numbers are kept inside the limits).
+  form.addEventListener("change",function(e){
+    var el=e.target,name=el&&el.getAttribute&&el.getAttribute("data-in");
+    if(!name||!LIMITS[name])return;
+    var v=clamp(el.value===""?0:el.valueAsNumber,LIMITS[name]);
+    if(String(v)!==el.value)el.value=String(v);
+    draw();
+  });
   draw();
 })(typeof window!=="undefined"?window:globalThis);

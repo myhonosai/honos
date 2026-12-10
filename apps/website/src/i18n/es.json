@@ -326,12 +326,12 @@
  "Marketing and growth": "Marketing y crecimiento",
  "AI and content creation": "IA y creación de contenido",
  "Apps and access": "Apps y acceso",
- "Your school, <em class=\"s\">12 months out.</em>": "Su escuela, <em class=\"s\">dentro de 12 meses.</em>",
+ "Your school, <em class=\"s\">12 months out.</em>": "Tu escuela, <em class=\"s\">dentro de 12 meses.</em>",
  "Calculator": "Calculadora",
  "Student-growth calculator": "Calculadora de crecimiento de alumnos",
  "Free tool": "Herramienta gratis",
- "Type in your own numbers to see how many students you could have a year from now, the way you run things today and with HON OS reminders and absence alerts. It works the same way as the estimate above. Nothing you type leaves this page.": "Escriba sus propios números para ver cuántos alumnos podría tener dentro de un año, tal como trabaja hoy y con los recordatorios y avisos de ausencia de HON OS. Funciona igual que la estimación de arriba. Nada de lo que escribe sale de esta página.",
- "Your school today": "Su escuela hoy",
+ "Type in your own numbers to see how many students you could have a year from now, the way you run things today and with HON OS reminders and absence alerts. It works the same way as the estimate above. Nothing you type leaves this page.": "Escribe tus propios números para ver cuántos alumnos podrías tener dentro de un año, tal como trabajas hoy y con los recordatorios y avisos de ausencia de HON OS. Funciona igual que la estimación de arriba. Nada de lo que escribes sale de esta página.",
+ "Your school today": "Tu escuela hoy",
  "Students today": "Alumnos hoy",
  "Trial appointments a month": "Clases de prueba agendadas al mes",
  "Trial students who show up (%)": "Alumnos de prueba que asisten (%)",
@@ -348,5 +348,5 @@
  "Today's way": "Como hoy",
  "With HON OS": "Con HON OS",
  "New members a month: <span data-out=\"joins-now\">0</span> today, <span data-out=\"joins-hon\">0</span> with HON OS.": "Nuevos miembros al mes: <span data-out=\"joins-now\">0</span> como hoy, <span data-out=\"joins-hon\">0</span> con HON OS.",
- "Estimate, not a promise. Each month, students who leave are taken away and new members are added: trial appointments x show-up rate x join rate. With HON OS we use the same assumptions as the estimate above: trial reminders add 10 points to the show-up rate, and absence alerts cut the leaving rate by about a fifth (3.7% becomes 2.9%). Join rate stays the same. The starting numbers are the averages of the real school above. Your results will differ.": "Estimación, no una promesa. Cada mes se restan los alumnos que se van y se suman los nuevos miembros: clases de prueba x tasa de asistencia x tasa de inscripción. Con HON OS usamos los mismos supuestos que la estimación de arriba: los recordatorios de prueba suben la asistencia 10 puntos y los avisos de ausencia bajan las salidas en una quinta parte (de 3.7% a 2.9%). La tasa de inscripción no cambia. Los números iniciales son los promedios de la escuela real de arriba. Sus resultados serán distintos."
+ "Estimate, not a promise. Each month, students who leave are taken away and new members are added: trial appointments x show-up rate x join rate. With HON OS we use the same assumptions as the estimate above: trial reminders add 10 points to the show-up rate, and absence alerts cut the leaving rate by about a fifth (3.7% becomes 2.9%). Join rate stays the same. The starting numbers are the averages of the real school above. Your results will differ.": "Estimación, no una promesa. Cada mes se restan los alumnos que se van y se suman los nuevos miembros: clases de prueba x tasa de asistencia x tasa de inscripción. Con HON OS usamos los mismos supuestos que la estimación de arriba: los recordatorios de prueba suben la asistencia 10 puntos y los avisos de ausencia bajan las salidas en aproximadamente una quinta parte (de 3.7% a 2.9%). La tasa de inscripción no cambia. Los números iniciales son los promedios de la escuela real de arriba. Tus resultados serán distintos."
 }
