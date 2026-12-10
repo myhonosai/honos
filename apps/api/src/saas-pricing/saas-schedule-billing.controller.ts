@@ -14,6 +14,11 @@ export class SaasScheduleBindingSchoolController {
   start(@Req() r: HonRequest,@Param('schoolId') school: string,@Body() body: unknown,@Headers('idempotency-key') key: string | undefined) {
     return this.schedules.start(subject(r),school,body,key).then(data => ({data}));
   }
+  /** 0782: OFF, TEST or LIVE for a new subscription here; declared before ':bindingId' so the literal path wins. */
+  @Get('checkout-mode') @UseGuards(SaasReadGuard)
+  checkoutMode(@Req() r: HonRequest,@Param('schoolId') school: string) {
+    return this.schedules.readCheckoutMode(subject(r),school).then(data => ({data}));
+  }
   /** 0709: the switch-to-lifetime quote; declared before ':bindingId' so the literal path wins. */
   @Get('lifetime-switch-quote') @UseGuards(SaasReadGuard)
   lifetimeSwitchQuote(@Req() r: HonRequest,@Param('schoolId') school: string) {
@@ -48,5 +53,17 @@ export class SaasScheduleBindingHqController {
   @Post(':bindingId/welcome-credit') @HttpCode(200) @UseGuards(SaasCommandGuard) @SaasCommandName(SAAS_COMMANDS.applyScheduleWelcomeCredit)
   applyWelcomeCredit(@Req() r: HonRequest,@Param('bindingId') binding: string,@Body() body: unknown,@Headers('idempotency-key') key: string | undefined) {
     return this.schedules.applyWelcomeCredit(subject(r),binding,body,key).then(data => ({data}));
+  }
+}
+
+/** 0782: the HQ owner's switch for real payments on HON OS plans (starts OFF). Reads: owner or billing operator. */
+@Controller('hq/saas/live-payments') @UseGuards(HonIdentityGuard)
+export class SaasLivePaymentsHqController {
+  constructor(private readonly schedules: SaasScheduleBillingService) {}
+  @Get() @UseGuards(SaasReadGuard)
+  read(@Req() r: HonRequest) { return this.schedules.readLiveProgram(subject(r)).then(data => ({data})); }
+  @Post() @HttpCode(200) @UseGuards(SaasCommandGuard) @SaasCommandName(SAAS_COMMANDS.setLivePaymentProgram)
+  set(@Req() r: HonRequest,@Body() body: unknown,@Headers('idempotency-key') key: string | undefined) {
+    return this.schedules.setLiveProgram(subject(r),body,key).then(data => ({data}));
   }
 }

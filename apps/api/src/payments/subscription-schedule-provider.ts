@@ -5,7 +5,8 @@ import { validateSaasSubscriptionGeneration, type SaasSubscriptionGeneration } f
 export const SUBSCRIPTION_SCHEDULE_PROVIDER = Symbol('SUBSCRIPTION_SCHEDULE_PROVIDER');
 export interface ProviderSubscriptionScheduleAdapter {
   readonly identity: string;
-  readonly mode: 'TEST';
+  /** 0782: LIVE only for the live Stripe adapter; a binding is served only by an adapter of its own mode. */
+  readonly mode: ProviderScheduleMode;
   inspectSchedule(requirements: ProviderScheduleRequirements): Promise<ProviderScheduleObservation>;
   /** A test-only binding key must be reused after an unknown outcome; never collect or calendar-advance. */
   bindOrFindSchedule(request: ProviderScheduleBindingRequest): Promise<ProviderScheduleBindingObservation>;
@@ -27,7 +28,8 @@ export interface ProviderSubscriptionScheduleAdapter {
   /** Server-side lookup (authenticated provider API) of the binding a charge belongs to. Null when it is not a schedule charge. */
   resolveChargeBinding?(chargeReference: string): Promise<ProviderChargeBinding | null>;
 }
-export type ProviderScheduleIdentity = 'DETERMINISTIC_FAKE' | 'STRIPE_TEST';
+export type ProviderScheduleIdentity = 'DETERMINISTIC_FAKE' | 'STRIPE_TEST' | 'STRIPE_LIVE';
+export type ProviderScheduleMode = 'TEST' | 'LIVE';
 export interface ProviderScheduleCheckoutRequest extends ProviderScheduleBindingRequest {
   /** What the hosted page charges now: the locked price, or a lifetime switch's amount due after its credit. */
   readonly amountMinor: number; readonly productName: string; readonly successUrl: string; readonly cancelUrl: string;
@@ -43,14 +45,14 @@ export interface ProviderScheduleStopObservation { outcome: 'STOPPED_NO_REFUND';
 export interface ProviderBalanceCreditRequest { accountReference: string; amountMinor: number; currency: 'USD'; creditKey: string }
 export interface ProviderBalanceCreditObservation { outcome: 'CREDITED'; creditKey: string; amountMinor: number }
 export interface ProviderScheduleLookupMiss {
-  readonly identity: ProviderScheduleIdentity; readonly mode: 'TEST'; readonly outcome: 'NOT_FOUND' | 'TERMS_MISMATCH' | 'UNKNOWN';
+  readonly identity: ProviderScheduleIdentity; readonly mode: ProviderScheduleMode; readonly outcome: 'NOT_FOUND' | 'TERMS_MISMATCH' | 'UNKNOWN';
   readonly bindingId: string; readonly bindingKey: string; readonly requirementsDigest: string;
 }
 export interface ProviderScheduleCancelRequest {
   readonly bindingId: string; readonly accountReference: string; readonly subscriptionReference: string; readonly scheduleReference: string;
 }
 export interface ProviderScheduleCancelObservation {
-  readonly identity: ProviderScheduleIdentity; readonly mode: 'TEST'; readonly outcome: 'CANCELLED_NOTHING_COLLECTED' | 'COLLECTED' | 'UNKNOWN';
+  readonly identity: ProviderScheduleIdentity; readonly mode: ProviderScheduleMode; readonly outcome: 'CANCELLED_NOTHING_COLLECTED' | 'COLLECTED' | 'UNKNOWN';
   readonly bindingId: string; readonly accountReference: string; readonly subscriptionReference: string; readonly scheduleReference: string;
 }
 export interface ProviderScheduleRequirements {
@@ -81,7 +83,7 @@ export interface ProviderScheduleBindingRequest {
 }
 /** The fake never collects or moves phases; Stripe test mode charges the saved card and moves phases by the calendar (recurring only). */
 export interface ProviderScheduleBindingObservation {
-  readonly identity: ProviderScheduleIdentity; readonly mode: 'TEST'; readonly outcome: 'BOUND' | 'ALREADY_BOUND';
+  readonly identity: ProviderScheduleIdentity; readonly mode: ProviderScheduleMode; readonly outcome: 'BOUND' | 'ALREADY_BOUND';
   readonly bindingId: string; readonly bindingKey: string; readonly requirementsDigest: string;
   readonly accountReference: string; readonly subscriptionReference: string; readonly scheduleReference: string;
   readonly automaticCalendarTransition: boolean; readonly automaticCollectionEnabled: boolean;

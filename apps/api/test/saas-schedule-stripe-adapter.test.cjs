@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),{createHmac,randomUUID:K}=require('node:crypto');
 const c=require('@hon/contracts');
-const {StripeScheduleTestAdapter,scheduleProviderFromEnvironment}=require('../dist/payments/stripe-schedule-test-adapter.js');
+const {StripeScheduleTestAdapter,StripeScheduleLiveAdapter,SchedulePaymentsConfigurationError,scheduleProviderFromEnvironment}=require('../dist/payments/stripe-schedule-test-adapter.js');
 const {scheduleEvidenceDigest,pgJsonbText}=require('../dist/payments/stripe-schedule-evidence.js');
 const {SaasScheduleBillingService}=require('../dist/saas-pricing/saas-schedule-billing.service.js');
 
@@ -133,7 +133,7 @@ test('B0 P2 webhook: lifetime checkout is its one payment; refunds resolve their
 });
 
 test('B0 P2 start: a hosted-checkout provider returns the page and leaves the binding pending; off by default nothing changes',async()=>{
-  const b=binding(),opened=[];const provider={async openCheckout(r){opened.push(r);return {outcome:'OPENED',bindingId:r.bindingId,sessionReference:'cs_test_A1',checkoutUrl:'https://checkout.stripe.com/c/pay/cs_test_A1'};},async bindOrFindSchedule(){throw Error('must not bind before payment');}};
+  const b=binding(),opened=[];const provider={mode:'TEST',async openCheckout(r){opened.push(r);return {outcome:'OPENED',bindingId:r.bindingId,sessionReference:'cs_test_A1',checkoutUrl:'https://checkout.stripe.com/c/pay/cs_test_A1'};},async bindOrFindSchedule(){throw Error('must not bind before payment');}};
   const billing={async call(op){if(op==='startScheduleBinding')return {binding:b,replayed:opened.length>0};throw Error('unexpected '+op);}};
   const old=process.env.HON_PUBLIC_ORIGIN;process.env.HON_PUBLIC_ORIGIN='https://hon.example';
   try{const svc=new SaasScheduleBillingService(billing,provider),input={generationId:b.generationId,generationDigest:b.generationDigest,confirmation:c.SAAS_SCHEDULE_BINDING_CONFIRMATION};
@@ -145,4 +145,89 @@ test('B0 P2 start: a hosted-checkout provider returns the page and leaves the bi
     // The webhook route is inert without the Stripe schedule adapter.
     assert.equal(await new SaasScheduleBillingService(billing,{}).handleStripeWebhook(Buffer.from('{}'),undefined),null);
   }finally{if(old===undefined)delete process.env.HON_PUBLIC_ORIGIN;else process.env.HON_PUBLIC_ORIGIN=old;}
+});
+
+// ---------- 0782 (B1): the same adapter in LIVE mode, behind an off switch ----------
+// Built at run time: a fixture, never a real key (and not a key-shaped literal in the source).
+const LKEY=['sk','live','fixtureKeyForTestsOnly0123456789'].join('_');
+const liveAdapter=s=>new StripeScheduleLiveAdapter({secretKey:LKEY,webhookSecret:SECRET,transport:s.transport,now:()=>NOW*1000});
+const liveBinding=(...a)=>({...binding(...a),mode:'LIVE'});
+
+test('0782: live is off unless the live flag and both live keys are set; test and live never run together',()=>{
+  const test={HON_SAAS_SCHEDULE_STRIPE_TEST:'1',STRIPE_TEST_SECRET_KEY:KEY,STRIPE_TEST_WEBHOOK_SECRET:SECRET};
+  const live={HON_SAAS_LIVE_PAYMENTS_APPROVED:'true',STRIPE_LIVE_SECRET_KEY:LKEY,STRIPE_LIVE_WEBHOOK_SECRET:SECRET};
+  // Live keys alone, or the flag set to false, change nothing.
+  assert.equal(scheduleProviderFromEnvironment({STRIPE_LIVE_SECRET_KEY:LKEY,STRIPE_LIVE_WEBHOOK_SECRET:SECRET}),null);
+  assert.equal(scheduleProviderFromEnvironment({...live,HON_SAAS_LIVE_PAYMENTS_APPROVED:'false'}),null);
+  assert.equal(scheduleProviderFromEnvironment({...test,HON_SAAS_LIVE_PAYMENTS_APPROVED:'false'}).mode,'TEST');
+  const a=scheduleProviderFromEnvironment(live);assert.deepEqual([a.identity,a.mode],['STRIPE_LIVE','LIVE']);
+  // Refused at startup: both switches, a missing live credential, a test key in the live slot, or an unclear flag value.
+  for(const env of [{...live,...test},{...live,STRIPE_LIVE_WEBHOOK_SECRET:''},{...live,STRIPE_LIVE_SECRET_KEY:undefined},{...live,STRIPE_LIVE_SECRET_KEY:KEY},{...live,HON_SAAS_LIVE_PAYMENTS_APPROVED:'yes'}])
+    assert.throws(()=>scheduleProviderFromEnvironment(env),SchedulePaymentsConfigurationError);
+  // The adapters themselves refuse the other mode's key.
+  assert.throws(()=>new StripeScheduleLiveAdapter({secretKey:KEY,webhookSecret:SECRET}));
+  assert.throws(()=>new StripeScheduleTestAdapter({secretKey:LKEY,webhookSecret:SECRET}),e=>e.reason==='LIVE_MODE_REFUSED');
+});
+
+test('0782: a live adapter takes only live sessions, objects and events, and reports the STRIPE_LIVE identity',async()=>{
+  const b=liveBinding(),sub={id:'sub_S1',customer:'cus_A1',schedule:'sub_sched_C1',livemode:true,metadata:{honBindingId:b.bindingId}};
+  let liveObjects=true;
+  const s=sim({'POST /v1/checkout/sessions':({body})=>({id:'cs_live_A1',object:'checkout.session',livemode:liveObjects,status:'open',url:'https://checkout.stripe.com/c/pay/cs_live_A1',client_reference_id:body.get('client_reference_id'),metadata:{honBindingId:body.get('metadata[honBindingId]')}}),
+    'GET /v1/checkout/sessions/cs_live_A1':()=>({id:'cs_live_A1',livemode:liveObjects,status:'complete',payment_status:'paid',mode:'subscription',customer:'cus_A1',subscription:sub,metadata:{honBindingId:b.bindingId,honBindingKey:b.bindingKey}})});
+  const a=liveAdapter(s),req={bindingId:b.bindingId,bindingKey:b.bindingKey,requirementsDigest:b.requirementsDigest,requirements:b.requirements};
+  const open={...req,amountMinor:24900,productName:'HON OS (monthly)',successUrl:'https://hon.example/s?result=success',cancelUrl:'https://hon.example/s?result=cancelled',reopen:false};
+  assert.equal((await a.openCheckout(open)).sessionReference,'cs_live_A1');
+  assert.equal(s.calls[0].body.get('metadata[honMode]'),'live');assert.match(s.calls[0].query.toString()+s.calls[0].key,/checkout\/sessions/);
+  const o=await a.bindOrFindSchedule({...req,checkoutSessionReference:'cs_live_A1'});
+  assert.deepEqual([o.identity,o.mode,o.subscriptionReference],['STRIPE_LIVE','LIVE','sub_S1']);
+  // A test session id, or a test object answered to the live key, is refused.
+  await assert.rejects(()=>a.bindOrFindSchedule({...req,checkoutSessionReference:'cs_test_A1'}),e=>e.outcome==='PRE_SEND');
+  liveObjects=false;await assert.rejects(()=>a.openCheckout(open),e=>e.reason==='LIVE_MODE_REFUSED');
+  // And the test adapter still refuses every live object.
+  liveObjects=true;await assert.rejects(()=>adapter(s).openCheckout(open),e=>e.reason==='LIVE_MODE_REFUSED');
+});
+
+test('0782: a binding is served only by an adapter of its own mode; webhooks of the other mode are refused',async()=>{
+  // Live adapter, live binding: the signed live invoice is applied with mode LIVE.
+  const b=liveBinding('MONTHLY','BOUND_TEST_ONLY'),calls=[],svc=service(b,liveAdapter(sim({})),calls);
+  const inv=event('invoice.paid',{id:'in_I1',object:'invoice',customer:'cus_A1',subscription:'sub_S1',currency:'usd',amount_paid:24900,billing_reason:'subscription_create',subscription_details:{metadata:{honBindingId:b.bindingId}},lines:{data:[{period:{start:NOW-10,end:NOW-10+31*86400}}]}},{livemode:true});
+  assert.equal((await deliver(svc,inv)).outcome,'APPLIED');
+  assert.equal(JSON.parse(calls.find(x=>x[0]==='ingestScheduleEvidence')[1][0]).mode,'LIVE');
+  // A test event at the live endpoint, or a live event naming a test binding: refused, nothing applied.
+  const n=calls.filter(x=>x[0]==='ingestScheduleEvidence').length;
+  await assert.rejects(()=>deliver(svc,{...inv,livemode:false}),e=>e.getStatus()===400);
+  const t=binding('MONTHLY','BOUND_TEST_ONLY'),tcalls=[];
+  await assert.rejects(()=>deliver(service(t,liveAdapter(sim({})),tcalls),{...inv,data:{object:{...inv.data.object,subscription_details:{metadata:{honBindingId:t.bindingId}}}}}),e=>e.getStatus()===400&&e.getResponse().reason==='MODE_MISMATCH');
+  assert.equal(calls.filter(x=>x[0]==='ingestScheduleEvidence').length+tcalls.filter(x=>x[0]==='ingestScheduleEvidence').length,n);
+  // Start: a pending binding of the other mode never reaches the provider.
+  const opened=[],provider={mode:'TEST',async openCheckout(r){opened.push(r);return {outcome:'OPENED',bindingId:r.bindingId,sessionReference:'cs_test_A1',checkoutUrl:'https://checkout.stripe.com/c/pay/cs_test_A1'};}};
+  const lb=liveBinding(),billing={async call(op){if(op==='startScheduleBinding')return {binding:lb,replayed:false};throw Error('unexpected '+op);}};
+  await assert.rejects(()=>new SaasScheduleBillingService(billing,provider).start('verified-purchaser',lb.schoolId,{generationId:lb.generationId,generationDigest:lb.generationDigest,confirmation:c.SAAS_SCHEDULE_BINDING_CONFIRMATION},K()),
+    e=>e.getResponse().code==='SAAS_SCHEDULE_PROVIDER_MODE_MISMATCH');
+  assert.equal(opened.length,0);
+});
+
+test('0782: HQ can turn live on only when this API runs live; the school sees OFF unless the database and API agree',async()=>{
+  const program=(status='OFF')=>({status,provider:'STRIPE',authorizationReference:status==='LIVE'?'OWNER OK':null,version:1,changedAt:'2031-01-01T00:00:00.000Z',cardDataStored:false,paidAccessProgram:'INACTIVE',openLiveBindings:0});
+  const sent=[];let dbMode='LIVE';
+  const billing={async call(op,args,validate){sent.push(op);
+    if(op==='readLivePaymentProgram')return validate(program());
+    if(op==='setLivePaymentProgram')return validate({program:program('LIVE'),replayed:false});
+    if(op==='readSchoolCheckoutMode')return validate({schoolId:args[1],mode:dbMode,asOf:'2031-01-01T00:00:00.000Z'});
+    throw Error('unexpected '+op);}};
+  const on={action:'TURN_ON_LIVE',expectedVersion:1,authorizationReference:'OWNER OK',confirmation:c.SAAS_LIVE_PAYMENTS_ON_CONFIRMATION};
+  const testApi=new SaasScheduleBillingService(billing,adapter(sim({}))),liveApi=new SaasScheduleBillingService(billing,liveAdapter(sim({})));
+  const offApi=new SaasScheduleBillingService(billing,{identity:'UNCONFIGURED',mode:'TEST'});
+  assert.deepEqual((await testApi.readLiveProgram('hq')).apiMode,'TEST');
+  await assert.rejects(()=>testApi.setLiveProgram('hq',on,K()),e=>e.getResponse().code==='SAAS_LIVE_PAYMENTS_NOT_CONFIGURED');
+  assert.equal(sent.includes('setLivePaymentProgram'),false);
+  assert.equal((await liveApi.setLiveProgram('hq',on,K())).program.status,'LIVE');
+  // The wrong confirmation phrase, or an off action with the on phrase, is refused before the database.
+  for(const bad of [{...on,confirmation:'yes'},{...on,action:'TURN_OFF'},{...on,extra:1}])await assert.rejects(()=>liveApi.setLiveProgram('hq',bad,K()),e=>e.getStatus()===400);
+  const school=K();
+  assert.equal((await liveApi.readCheckoutMode('p',school)).mode,'LIVE');
+  assert.equal((await testApi.readCheckoutMode('p',school)).mode,'OFF');
+  dbMode='TEST';assert.equal((await testApi.readCheckoutMode('p',school)).mode,'TEST');
+  assert.equal((await liveApi.readCheckoutMode('p',school)).mode,'OFF');
+  assert.equal((await offApi.readCheckoutMode('p',school)).mode,'OFF');
 });

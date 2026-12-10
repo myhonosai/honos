@@ -7049,3 +7049,23 @@ DO $$ DECLARE r text; f regprocedure; BEGIN
       hon.resolve_design_tv(text), hon.resolve_design_tv_photo(text,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0782 live payment program for HON OS plans (starts OFF): no table privilege; the runtime may only run the HQ-owner switch,
+-- the HQ read and the school checkout-mode read; the mode/identity helpers and the guard stay private.
+DO $$ DECLARE r text; f regprocedure; BEGIN
+  IF to_regclass('hon.saas_live_payment_program') IS NULL THEN RAISE EXCEPTION 'Apply migration 0782 first'; END IF;
+  ALTER TABLE hon.saas_live_payment_program ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.saas_live_payment_program FORCE ROW LEVEL SECURITY;
+  REVOKE ALL ON TABLE hon.saas_live_payment_program FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.saas_live_payment_program FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_saas_live_payment_program()','hon.saas_live_program_on()','hon.saas_schedule_program_mode()',
+    'hon.saas_schedule_provider_identity(text,text)','hon.saas_live_payment_program_json()','hon.set_saas_live_payment_program(text,jsonb,uuid,uuid,uuid)',
+    'hon.read_saas_live_payment_program(text)','hon.read_saas_school_checkout_mode(text,uuid)']::regprocedure[] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.set_saas_live_payment_program(text,jsonb,uuid,uuid,uuid), hon.read_saas_live_payment_program(text),
+      hon.read_saas_school_checkout_mode(text,uuid) TO hon_runtime;
+  END IF;
+END $$;
