@@ -216,3 +216,21 @@ waits for media storage.
   `/staff/creative-studio/designs`; HON does not send `correlation_state` yet, so Canva shows no return button until a
   follow-up. Canva requires one OAuth test before the app can be submitted for review.
 - **Tests.** `apps/web/test/design-canva-pptx.test.ts` (zip, XML, sizes, every template), `design-canva.test.ts`.
+
+## 0778 Slide decks (slide show S1)
+Owner decision (David, marketing plan): slide shows, decks in the design editor first, then a lobby TV mode (S2, later).
+Spec: `/mnt/project-files/slide-show/SPEC.md`.
+- New size **SLIDES_16_9** (1920 x 1080 px, screen). A deck has **1 to 20 slides** (`CREATIVE_DESIGN_MAX_SLIDES`); a new deck
+  starts with one. Every other size keeps its exact sides. `hon.creative_design_size` returns 20 as the most slides and
+  `hon.creative_design_document_ok` allows 1..20 pages for this size only (contracts: `creativeDesignPageCountOk`). Element
+  ids stay unique across the whole deck.
+- Editor (`editor.tsx`): a slide strip with live thumbnails, Add / Duplicate (new ids) / Move left / Move right / Delete
+  (never the last). **Present** (`present.tsx`) shows the deck full screen: arrows, Page keys, Space or a click to move, Esc
+  to leave, and "Play on a loop" every 5-60 seconds for a lobby screen from a browser.
+- Downloads: PNG of the open slide, **PDF** with one 13.333 x 7.5 in page per slide, and **PowerPoint** (the C1b writer, one
+  slide per page, words stay editable).
+- Five starter decks (`deck-templates.ts`, en/ko/es, school accent and contact line): Open house, New student orientation,
+  Belt test day, Event promo, Lobby welcome loop. The themed templates are also offered as one-slide starts. At a fixed
+  size a deck template gives only its title slide.
+- Nothing sends, publishes, charges or calls an outside service. Deploy: apply 0778 before hon-api, then hon-web (old
+  hon-web/hon-api refuse a SLIDES_16_9 design in a list; none exist until the new web makes one).

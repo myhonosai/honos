@@ -1,5 +1,5 @@
 import {
-  CREATIVE_DESIGN_FONTS, CREATIVE_DESIGN_LIMITS, CREATIVE_DESIGN_SIZES, type CreativeDesignDocument, type CreativeDesignElement, type CreativeDesignFont, type CreativeDesignPage,
+  CREATIVE_DESIGN_FONTS, CREATIVE_DESIGN_LIMITS, CREATIVE_DESIGN_MAX_SLIDES, CREATIVE_DESIGN_SIZES, type CreativeDesignDocument, type CreativeDesignElement, type CreativeDesignFont, type CreativeDesignPage,
   type CreativeDesignSize, type CreativeDesignSizeCode,
 } from '@hon/contracts';
 import { fontStack } from './fonts';
@@ -109,6 +109,42 @@ export function moveLayer(doc: CreativeDesignDocument, pageIndex: number, id: st
 }
 export function setBackground(doc: CreativeDesignDocument, pageIndex: number, color: string): CreativeDesignDocument {
   return mapPage(doc, pageIndex, p => ({ ...p, background: color }));
+}
+
+// 0778 slide decks: whole-slide edits. Each returns the document unchanged when the deck rule (1 to 20 slides) would break.
+/** A blank white slide after the given one. */
+export function addSlide(doc: CreativeDesignDocument, after: number): CreativeDesignDocument {
+  if (doc.pages.length >= CREATIVE_DESIGN_MAX_SLIDES) return doc;
+  const pages = [...doc.pages];
+  pages.splice(clamp(after + 1, 0, pages.length), 0, { background: '#FFFFFF', elements: [] });
+  return { ...doc, pages };
+}
+/** A copy of the slide right after it; every copied element gets a new id so ids stay unique across the deck. */
+export function duplicateSlide(doc: CreativeDesignDocument, index: number, random: () => number = Math.random): CreativeDesignDocument {
+  const page = doc.pages[index];
+  if (!page || doc.pages.length >= CREATIVE_DESIGN_MAX_SLIDES) return doc;
+  let working = doc;
+  const elements = page.elements.map(e => {
+    const id = newElementId(working, random);
+    working = { ...working, pages: [...working.pages, { background: '#FFFFFF', elements: [{ ...e, id }] }] };
+    return { ...e, id };
+  });
+  const pages = [...doc.pages];
+  pages.splice(index + 1, 0, { background: page.background, elements });
+  return { ...doc, pages };
+}
+/** The deck without this slide (never the last one). */
+export function removeSlide(doc: CreativeDesignDocument, index: number): CreativeDesignDocument {
+  if (doc.pages.length <= 1 || !doc.pages[index]) return doc;
+  return { ...doc, pages: doc.pages.filter((_, i) => i !== index) };
+}
+/** The slide moved one place left (-1) or right (+1). */
+export function moveSlide(doc: CreativeDesignDocument, index: number, by: -1 | 1): CreativeDesignDocument {
+  const to = index + by;
+  if (!doc.pages[index] || to < 0 || to >= doc.pages.length) return doc;
+  const pages = [...doc.pages];
+  [pages[index], pages[to]] = [pages[to]!, pages[index]!];
+  return { ...doc, pages };
 }
 
 /** The element's box with positive width and height (a line's box spans its two ends). */

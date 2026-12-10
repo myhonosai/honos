@@ -163,6 +163,19 @@ try{
  assert.deepEqual([certificate.sizeCode,certificate.document.pages.length,certificate.document.pages[0].elements[0].text],['CERTIFICATE_LETTER',1,'{{student_name}}\n{{rank}} · {{date}}']);
  assert.deepEqual((await q("SELECT width,height,sides FROM hon.creative_design_size('CERTIFICATE_LETTER')"))[0],{width:'792',height:'612',sides:1});
  assert.equal((await save(a,draft({name:'Two-page certificate',sizeCode:'CERTIFICATE_LETTER',document:doc([title()],2)}))).status,400,'a certificate has one page');
+ // 0778 slide decks: 1920 x 1080, 1 to 20 slides; element ids stay unique across the deck; every other size keeps its exact pages.
+ const slides=(n,second=[])=>({v:1,pages:Array.from({length:n},(_,i)=>({background:'#0B1F3A',elements:i===0?[title({w:1600,x:160,y:400})]:i===1?second:[]}))});
+ const deck=ok(await save(a,draft({name:'Open house deck',sizeCode:'SLIDES_16_9',document:slides(3,[title({id:'slide2-title',w:1600,x:160,y:200})])}))).data;
+ assert.deepEqual([deck.sizeCode,deck.document.pages.length],['SLIDES_16_9',3],'a three-slide deck');
+ assert.deepEqual((await q("SELECT width,height,sides FROM hon.creative_design_size('SLIDES_16_9')"))[0],{width:'1920',height:'1080',sides:20});
+ r=ok(await save(a,draft({designId:deck.designId,expectedVersion:1,name:'Open house deck',sizeCode:'SLIDES_16_9',document:slides(20)})));
+ assert.equal(r.data.document.pages.length,20,'a deck grows to twenty slides');
+ r=ok(await save(a,draft({designId:deck.designId,expectedVersion:2,name:'Open house deck',sizeCode:'SLIDES_16_9',document:slides(1)})));
+ assert.equal(r.data.document.pages.length,1,'and shrinks to one');
+ for(const [bad,why] of [[slides(21),'twenty-one slides'],[{v:1,pages:[]},'no slides'],[slides(2,[title()]),'an id used on two slides']])
+  assert.equal((await save(a,draft({name:'Bad deck',sizeCode:'SLIDES_16_9',document:bad}))).status,400,why);
+ for(const [size,n,want] of [['SLIDES_16_9',20,true],['SLIDES_16_9',21,false],['FLYER_LETTER',2,false],['POSTCARD_4X6',1,false],['POSTCARD_4X6',2,true],['CERTIFICATE_LETTER',3,false]])
+  assert.equal((await q('SELECT hon.creative_design_document_ok($1::jsonb,$2) ok',[JSON.stringify({v:1,pages:Array.from({length:n},()=>({background:"#FFFFFF",elements:[]}))}),size]))[0].ok,want,`${size} with ${n} pages`);
  const changed=doc([title({text:'Summer camp — last spots!'})]);
  r=ok(await save(a,draft({designId:flyer.designId,expectedVersion:1,name:'Summer camp flyer v2',document:changed})));
  assert.deepEqual([r.data.version,r.data.name,r.data.document],[2,'Summer camp flyer v2',changed]);
@@ -173,7 +186,7 @@ try{
  {const foreign=ok(await addPhoto(b,{mediaType:'image/png',data:png([],77).toString('base64')})).data;
   r=await save(a,draft({name:'Foreign photo',document:doc([{id:'x',kind:'image',...el,imageId:foreign.photoId,fit:'contain'}])}));
   assert.deepEqual([r.status,r.body.code],[404,'CREATIVE_DESIGN_PHOTO_NOT_FOUND'],'a design may only place this school\'s photos');}
- {const after=await counts();assert.equal(Number(after.d)-Number(before.d),3,'flyer, postcard and certificate');assert.equal(after.m,before.m,'no message is created');
+ {const after=await counts();assert.equal(Number(after.d)-Number(before.d),4,'flyer, postcard, certificate and deck');assert.equal(after.m,before.m,'no message is created');
   const audit=await q("SELECT action_code,next_state FROM hon.audit_events WHERE entity_type='CREATIVE_DESIGN' AND entity_id=$1 ORDER BY occurred_at,id",[flyer.designId]);
   assert.deepEqual(audit.map(x=>x.action_code),['creative_design.create','creative_design.update']);
   assert.deepEqual(Object.keys(audit[1].next_state).sort(),['designId','sizeCode','status','version'],'the audit keeps no text');

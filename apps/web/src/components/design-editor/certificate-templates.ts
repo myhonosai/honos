@@ -1,6 +1,7 @@
-import { CREATIVE_DESIGN_SIZES, blankCreativeDesignDocument, type CreativeDesignDocument, type CreativeDesignElement, type CreativeDesignFont, type CreativeDesignSizeCode } from '@hon/contracts';
+import { CREATIVE_DESIGN_SIZES, blankCreativeDesignDocument, creativeDesignIsDeck, type CreativeDesignDocument, type CreativeDesignElement, type CreativeDesignFont, type CreativeDesignSizeCode } from '@hon/contracts';
 import { fieldTag } from './certificate-fields';
 import { clampElement } from './model';
+import { deckDocument, deckTemplateName, isDeckTemplateId, type DeckTemplateId } from './deck-templates';
 import { LAYOUT, NO_BRAND, isTemplateId, templateDocument, templateName, type Brand, type Frame, type TemplateCopy, type TemplateId } from './templates';
 
 /**
@@ -15,7 +16,7 @@ export const CERTIFICATE_TEMPLATE_IDS: readonly CertificateTemplateId[] = CERTIF
 export function isCertificateTemplateId(value: string): value is CertificateTemplateId { return (CERTIFICATE_TEMPLATE_IDS as readonly string[]).includes(value); }
 
 /** Any template the new-design form can pick: one of the 40 themed templates or a certificate. */
-export type AnyTemplateId = TemplateId | CertificateTemplateId;
+export type AnyTemplateId = TemplateId | CertificateTemplateId | DeckTemplateId;
 
 export const CERTIFICATE_FONTS: readonly CreativeDesignFont[] = ['PLAYFAIR', 'DANCING', 'RALEWAY', 'MONTSERRAT', 'POPPINS', 'ANTON', 'BEBAS', 'BANGERS', 'NUNITO'];
 
@@ -166,11 +167,16 @@ export function certificateDocument(id: CertificateTemplateId, code: CreativeDes
 /** The document for any template the form can pick (null = blank). */
 export function anyTemplateDocument(id: AnyTemplateId | null, code: CreativeDesignSizeCode, language: string, brand: Brand = NO_BRAND, copy: TemplateCopy | null = null): CreativeDesignDocument {
   if (id && isCertificateTemplateId(id)) return certificateDocument(id, code, language, brand);
+  // 0778 a starter deck: every slide for a slide deck, only its title slide at a fixed-page size.
+  if (id && isDeckTemplateId(id)) {
+    const deck = deckDocument(id, code, language, brand);
+    return creativeDesignIsDeck(code) ? deck : { v: 1, pages: [deck.pages[0]!, ...blankCreativeDesignDocument(code).pages.slice(1)] };
+  }
   return templateDocument(id && isTemplateId(id) ? id : null, code, language, brand, copy);
 }
 /** The name a new design gets from any template. */
 export function anyTemplateName(language: string, id: AnyTemplateId): string {
-  return isCertificateTemplateId(id) ? certificateWords(language).name : templateName(language, id);
+  return isCertificateTemplateId(id) ? certificateWords(language).name : isDeckTemplateId(id) ? deckTemplateName(language, id) : templateName(language, id);
 }
 
 /**

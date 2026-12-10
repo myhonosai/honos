@@ -5,7 +5,7 @@
  * charges or calls an AI service.
  */
 export const CREATIVE_DESIGN_SIZE_CODES = ['FLYER_LETTER', 'FLYER_HALF', 'POSTER_11X17', 'POSTER_18X24', 'POSTCARD_4X6', 'POSTCARD_5X7',
-  'SOCIAL_SQUARE', 'SOCIAL_STORY', 'EVENT_COVER', 'CERTIFICATE_LETTER'] as const;
+  'SOCIAL_SQUARE', 'SOCIAL_STORY', 'EVENT_COVER', 'CERTIFICATE_LETTER', 'SLIDES_16_9'] as const;
 export type CreativeDesignSizeCode = (typeof CREATIVE_DESIGN_SIZE_CODES)[number];
 export type CreativeDesignSize = Readonly<{ code: CreativeDesignSizeCode; medium: 'PRINT' | 'SCREEN'; width: number; height: number; sides: 1 | 2 }>;
 /** Print sizes in points (72 per inch, exported at 300 dpi); screen sizes in pixels. Postcards are landscape with a back. */
@@ -21,7 +21,18 @@ export const CREATIVE_DESIGN_SIZES: Readonly<Record<CreativeDesignSizeCode, Crea
   EVENT_COVER: { code: 'EVENT_COVER', medium: 'SCREEN', width: 1920, height: 1005, sides: 1 },
   /** 0741 belt certificates: US letter landscape, 11 x 8.5 in. */
   CERTIFICATE_LETTER: { code: 'CERTIFICATE_LETTER', medium: 'PRINT', width: 792, height: 612, sides: 1 },
+  /** 0778 slide decks: 1920 x 1080 px; a new deck starts with one slide and may hold up to CREATIVE_DESIGN_MAX_SLIDES. */
+  SLIDES_16_9: { code: 'SLIDES_16_9', medium: 'SCREEN', width: 1920, height: 1080, sides: 1 },
 };
+/** 0778 the most slides in a SLIDES_16_9 deck (the database's creative_design_size sides for that size). */
+export const CREATIVE_DESIGN_MAX_SLIDES = 20;
+/** True for a size whose page count can change (slide decks); every other size has exactly its sides. */
+export const creativeDesignIsDeck = (sizeCode: CreativeDesignSizeCode): boolean => sizeCode === 'SLIDES_16_9';
+/** Whether a document of this size may have this many pages, the same rule as hon.creative_design_document_ok. */
+export function creativeDesignPageCountOk(sizeCode: CreativeDesignSizeCode, pages: number): boolean {
+  return creativeDesignIsDeck(sizeCode) ? Number.isInteger(pages) && pages >= 1 && pages <= CREATIVE_DESIGN_MAX_SLIDES
+    : pages === CREATIVE_DESIGN_SIZES[sizeCode].sides;
+}
 /** The six original system-font families (0617) and, from 0703, 16 open-licence designer fonts the web app ships. */
 export const CREATIVE_DESIGN_FONTS = ['SANS', 'SERIF', 'DISPLAY', 'ROUNDED', 'HANDWRITING', 'MONO',
   'MONTSERRAT', 'POPPINS', 'OSWALD', 'BEBAS', 'ANTON', 'ARCHIVO_BLACK', 'PLAYFAIR', 'MERRIWEATHER', 'RALEWAY', 'NUNITO',
@@ -164,11 +175,11 @@ function element(value: unknown, page: CreativeDesignSize): CreativeDesignElemen
   }
 }
 
-/** A version-1 document for the given size: one page per side, closed element shapes, unique ids, at most 300,000 characters. */
+/** A version-1 document for the given size: one page per side (1 to 20 slides for a deck), closed element shapes, unique ids, at most 300,000 characters. */
 export function validateCreativeDesignDocument(value: unknown, sizeCode: CreativeDesignSizeCode): CreativeDesignDocument {
   const page = CREATIVE_DESIGN_SIZES[sizeCode];
   const row = record(value, ['v', 'pages']);
-  if (row.v !== 1 || !Array.isArray(row.pages) || row.pages.length !== page.sides) invalid();
+  if (row.v !== 1 || !Array.isArray(row.pages) || !creativeDesignPageCountOk(sizeCode, row.pages.length)) invalid();
   const ids = new Set<string>();
   const pages = row.pages.map(p => {
     const r = record(p, ['background', 'elements']);

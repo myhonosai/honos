@@ -1,12 +1,12 @@
 'use client';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CREATIVE_DESIGN_FONTS, CREATIVE_DESIGN_LIMITS, creativeDesignPhotoIds, creativeDesignQrDataOk, creativeDesignTextOk,
-  type CreativeDesign, type CreativeDesignElement, type CreativeDesignFont, type CreativeDesignPhotoReceipt, type CreativeDesignReceipt, type AddCreativeDesignPhotoInput,
+  CREATIVE_DESIGN_FONTS, CREATIVE_DESIGN_LIMITS, CREATIVE_DESIGN_MAX_SLIDES, creativeDesignIsDeck, creativeDesignPhotoIds, creativeDesignQrDataOk, creativeDesignTextOk,
+  type CreativeDesign, type CreativeDesignElement, type CreativeDesignPage, type CreativeDesignSize, type CreativeDesignFont, type CreativeDesignPhotoReceipt, type CreativeDesignReceipt, type AddCreativeDesignPhotoInput,
   type CreativeDesignPhoto, type SaveCreativeDesignInput, type SetCreativeDesignStatusInput,
 } from '@hon/contracts';
 import {
-  addElement, commit, duplicateElement, findElement, hitTest, moveLayer, newElement, newElementId, newPhotoElement, normalizeColor, preview, record,
+  addElement, addSlide, commit, duplicateElement, duplicateSlide, moveSlide, removeSlide, findElement, hitTest, moveLayer, newElement, newElementId, newPhotoElement, normalizeColor, preview, record,
   redo, removeElement, resizeFrom, dragTo, setBackground, sizeOf, startHistory, undo, updateElement, boxOf,
   type AddKind, type Handle, type History, type LayerMove,
 } from './model';
@@ -21,6 +21,7 @@ import { useDesignWords } from './words';
 import { CERTIFICATE_FIELDS, fieldTag, type CertificateField } from './certificate-fields';
 import { buildDesignPptx } from './pptx';
 import { CanvaPanel } from './canva';
+import { Presenter } from './present';
 import type { CanvaApi } from './canva-http';
 import { FONT_NAMES, designText, sizeMeasure, sizeName, type DesignKey } from './copy';
 import s from './design-editor.module.css';
@@ -63,9 +64,22 @@ export function layerLabel(language: string, e: CreativeDesignElement): string {
 }
 
 /** A file name for a download: the design name in plain letters, then the side. */
-export function downloadName(name: string, side: string, extension: 'png' | 'pdf' = 'png'): string {
+export function downloadName(name: string, side: string, extension: 'png' | 'pdf' | 'pptx' = 'png'): string {
   const slug = name.normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60).toLowerCase() || 'design';
   return `${slug}${side ? '-' + side : ''}.${extension}`;
+}
+
+/** A small live picture of one slide for the slide strip. */
+function SlideThumb({ page, size, photos, fontsLoaded }: Readonly<{ page: CreativeDesignPage; size: CreativeDesignSize; photos: ReadonlyMap<string, PhotoSource>; fontsLoaded: number }>) {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const canvas = ref.current, ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    const k = 96 / size.width;
+    canvas.width = Math.round(size.width * k * 2); canvas.height = Math.round(size.height * k * 2);
+    paintPage(ctx, page, size, k * 2, photos);
+  }, [page, size, photos, fontsLoaded]);
+  return <canvas ref={ref} aria-hidden="true" />;
 }
 
 function saveFile(blob: Blob, filename: string): void {
@@ -97,7 +111,9 @@ export function DesignEditor({ scope, design: initial, language, api, onBack, on
   const [saveState, setSaveState] = useState<SaveState>({ kind: 'SAVED' });
   const [notice, setNotice] = useState<Notice>(null);
   const [photos, setPhotos] = useState<ReadonlyMap<string, PhotoSource>>(new Map());
-  const [busy, setBusy] = useState<'PHOTO' | 'STATUS' | 'PDF' | null>(null);
+  const [busy, setBusy] = useState<'PHOTO' | 'STATUS' | 'PDF' | 'PPTX' | null>(null);
+  const [presenting, setPresenting] = useState(false);
+  const deck = creativeDesignIsDeck(initial.sizeCode);
   const [scale, setScale] = useState(0.5);
   const [leaving, setLeaving] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -110,6 +126,8 @@ export function DesignEditor({ scope, design: initial, language, api, onBack, on
 
   const doc = history.present;
   const page = doc.pages[pageIndex] ?? doc.pages[0]!;
+  // A deck can lose slides (delete, undo): keep the open slide inside the deck.
+  useEffect(() => { if (pageIndex >= doc.pages.length) setPageIndex(doc.pages.length - 1); }, [pageIndex, doc.pages.length]);
   const element = findElement(doc, pageIndex, selected);
   const stopped = saveState.kind === 'CONFLICT' || saveState.kind === 'SESSION' || saveState.kind === 'READ_ONLY' || saveState.kind === 'ARCHIVED';
   const editable = design.status === 'ACTIVE' && !stopped;
@@ -272,7 +290,7 @@ export function DesignEditor({ scope, design: initial, language, api, onBack, on
     if (!ctx) return;
     paintPage(ctx, page, size, k, photos);
     const blob = await canvasBlob(canvas, 'image/png');
-    if (blob) saveFile(blob, downloadName(name, size.sides > 1 ? (pageIndex === 0 ? 'front' : 'back') : ''));
+    if (blob) saveFile(blob, downloadName(name, deck ? `slide-${pageIndex + 1}` : size.sides > 1 ? (pageIndex === 0 ? 'front' : 'back') : ''));
   };
   // C1b: the saved design as an editable PowerPoint file for Canva (words stay text; photos and QR codes go as pictures).
   const buildCanvaFile = async (): Promise<Uint8Array> => {
@@ -312,6 +330,44 @@ export function DesignEditor({ scope, design: initial, language, api, onBack, on
       }
       saveFile(new Blob([buildPrintPdf(size, images, name) as BlobPart], { type: 'application/pdf' }), downloadName(name, 'print', 'pdf'));
     } finally { setBusy(null); }
+  };
+
+  // 0778 slide decks: whole-slide edits, the deck as a PDF (one landscape page per slide, no bleed) and as PowerPoint.
+  const slideEdit = (fn: (d: History['present']) => History['present'], open: (count: number) => number) => {
+    if (!editable) return;
+    const next = fn(doc);
+    if (next === doc) { if (doc.pages.length >= CREATIVE_DESIGN_MAX_SLIDES) setNotice({ key: 'slideLimit', tone: 'warn' }); return; }
+    setHistory(h => record(h, next)); setSelected(null); setPageIndex(open(next.pages.length));
+  };
+  const addSlideAfter = (d: History['present']) => addSlide(d, pageIndex);
+  const downloadDeckPdf = async () => {
+    if (busy || !photosReady()) return;
+    setBusy('PDF');
+    try {
+      await fontsForExport();
+      const images: PdfImage[] = [];
+      for (const slide of doc.pages) {
+        const canvas = document.createElement('canvas');
+        canvas.width = size.width; canvas.height = size.height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        paintPage(ctx, slide, size, 1, photos);
+        const blob = await canvasBlob(canvas, 'image/jpeg', 0.92);
+        if (!blob) return;
+        images.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), width: canvas.width, height: canvas.height });
+        canvas.width = 0; canvas.height = 0;
+      }
+      // 13.333 x 7.5 in pages (PowerPoint widescreen), one per slide.
+      saveFile(new Blob([buildPrintPdf({ width: 960, height: 540 }, images, name, true) as BlobPart], { type: 'application/pdf' }), downloadName(name, 'slides', 'pdf'));
+    } finally { setBusy(null); }
+  };
+  const downloadPptx = async () => {
+    if (busy) return;
+    setBusy('PPTX');
+    try {
+      const bytes = await buildCanvaFile();
+      saveFile(new Blob([bytes as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }), downloadName(name, '', 'pptx'));
+    } catch { /* photos still loading: photosReady already said so */ } finally { setBusy(null); }
   };
 
   // Pointer: select, move and resize. Coordinates are converted to design units.
@@ -401,11 +457,33 @@ export function DesignEditor({ scope, design: initial, language, api, onBack, on
         <button type="button" className={s.secondary} disabled={!editable || history.future.length === 0} onClick={() => setHistory(redo)}>{t('redo')}</button>
         <button type="button" className={s.button} onClick={() => void download()}>{t('download')}</button>
         {size.medium === 'PRINT' ? <button type="button" className={s.button} disabled={busy !== null} onClick={() => void downloadPdf()}>{t('downloadPdf')}</button> : null}
+        {deck ? <>
+          <button type="button" className={s.button} disabled={busy !== null} onClick={() => void downloadDeckPdf()}>{t('downloadDeckPdf')}</button>
+          <button type="button" className={s.button} disabled={busy !== null} onClick={() => void downloadPptx()}>{t('downloadPptx')}</button>
+          <button type="button" className={s.button} onClick={() => { if (photosReady()) setPresenting(true); }} data-present>{t('present')}</button>
+        </> : null}
       </div>
       {api.canva && design.status === 'ACTIVE' ? <CanvaPanel api={api.canva} scope={scope} designId={design.designId} version={design.version}
         saved={saveState.kind === 'SAVED'} name={name} language={language} build={buildCanvaFile} /> : null}
       {notice ? <p className={s.notice} data-tone={notice.tone === 'warn' ? 'warn' : undefined} role={notice.tone === 'warn' ? 'alert' : 'status'}>{t(notice.key)}</p> : null}
-      {size.sides > 1 ? (
+      {deck ? (
+        <div className={s.slideStrip} role="group" aria-label={t('slides')} data-slide-strip>
+          {doc.pages.map((slide, i) => (
+            <button key={i} type="button" className={s.slideThumb} aria-pressed={i === pageIndex} onClick={() => { setPageIndex(i); setSelected(null); }}
+              aria-label={t('slide', { n: String(i + 1) })}>
+              <SlideThumb page={slide} size={size} photos={photos} fontsLoaded={fontsLoaded} />
+              <span>{i + 1}</span>
+            </button>
+          ))}
+          <button type="button" className={s.secondary} disabled={!editable} onClick={() => slideEdit(addSlideAfter, () => pageIndex + 1)}>{t('addSlide')}</button>
+          <button type="button" className={s.secondary} disabled={!editable} onClick={() => slideEdit(d => duplicateSlide(d, pageIndex), () => pageIndex + 1)}>{t('duplicateSlide')}</button>
+          <button type="button" className={s.secondary} disabled={!editable || pageIndex === 0} onClick={() => slideEdit(d => moveSlide(d, pageIndex, -1), () => pageIndex - 1)}>{t('slideLeft')}</button>
+          <button type="button" className={s.secondary} disabled={!editable || pageIndex >= doc.pages.length - 1} onClick={() => slideEdit(d => moveSlide(d, pageIndex, 1), () => pageIndex + 1)}>{t('slideRight')}</button>
+          <button type="button" className={s.secondary} disabled={!editable || doc.pages.length <= 1} onClick={() => slideEdit(d => removeSlide(d, pageIndex), n => Math.min(pageIndex, n - 1))}>{t('deleteSlide')}</button>
+        </div>
+      ) : null}
+      {presenting ? <Presenter doc={doc} size={size} photos={photos} language={language} start={pageIndex} onExit={() => setPresenting(false)} /> : null}
+      {!deck && size.sides > 1 ? (
         <div className={s.toolbar}>
           {doc.pages.map((_, i) => (
             <button key={i} type="button" className={s.secondary} aria-pressed={i === pageIndex} onClick={() => { setPageIndex(i); setSelected(null); }}>
