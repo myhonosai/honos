@@ -34,10 +34,14 @@ Add to `render.yaml` under `services:` only with that OK, then turn Auto Sync ba
         sync: false          # "1" only when David approves going live
       - key: HON_WEBSITE_SIGNUP_OPEN
         sync: false          # "1" at launch; until then sign-up buttons say "See founder pricing" (scripts/signup.mjs)
+      - key: HON_WEBSITE_CF_BEACON_TOKEN
+        sync: false          # Cloudflare Web Analytics token (not a secret: it is in every page); unset = no visitor counting
+      - key: HON_WEBSITE_GOOGLE_VERIFICATION
+        sync: false          # Search Console "HTML tag" content value; unset = no tag
     headers:
       - path: /*
         name: Content-Security-Policy
-        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://app.myhonos.com; frame-ancestors 'none'; base-uri 'self'; form-action 'none'"
+        value: "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://app.myhonos.com https://cloudflareinsights.com; frame-ancestors 'none'; base-uri 'self'; form-action 'none'"
       - path: /*
         name: X-Content-Type-Options
         value: nosniff
@@ -87,3 +91,14 @@ Checked locally: all three language pages render with this Content-Security-Poli
 - Before setting `HON_WEBSITE_INDEXABLE=1`: native-speaker read of the Korean and Spanish copy, and privacy and terms pages.
 
 **Scroll story (2026-11-19):** the home page needs no CSP change. Every script is a file (`boot.js` runs in `<head>` before first paint), and the door film plays from `/assets/` (no `blob:` URL). The film is scrubbed by scroll, so the host must answer HTTP Range requests for `.mp4` files (Render's CDN does; `python3 -m http.server` does not, so `pnpm preview` shows the painted doors instead of the film).
+
+## Visitor counting (2026-12-10)
+
+David chose Cloudflare Web Analytics (free, no cookies, so no consent banner). Setup:
+
+1. In Cloudflare: Analytics & Logs > Web Analytics > Add a site > `myhonos.com`. The DNS stays at GoDaddy; use the JavaScript snippet. Copy the token from the snippet.
+2. On the hon-website service: Environment > add `HON_WEBSITE_CF_BEACON_TOKEN` = that token (Save only).
+3. Headers: the Content-Security-Policy above already allows `https://static.cloudflareinsights.com` (script) and `https://cloudflareinsights.com` (beacon reports). Edit the live header to match before or with the redeploy, or the browser blocks the beacon.
+4. Redeploy. Every page then loads the beacon, and the privacy policy's "Website visitors" paragraph names Cloudflare Web Analytics (scripts/analytics.mjs swaps it at build time).
+
+Search Console: add the property `https://myhonos.com/` with the "HTML tag" method, put the `content` value in `HON_WEBSITE_GOOGLE_VERIFICATION`, redeploy, then press Verify and submit `https://myhonos.com/sitemap.xml`. Pages stay `noindex` until `HON_WEBSITE_INDEXABLE=1`, so Search Console will report them as excluded until then.
