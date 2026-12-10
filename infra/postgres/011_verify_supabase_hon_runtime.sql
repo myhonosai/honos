@@ -9444,3 +9444,50 @@ DO $$ DECLARE f text; d boolean; r boolean; BEGIN
     RAISE EXCEPTION 'Unexpected design TV link overload'; END IF;
 END $$;
 -- End lobby TV links exact verification.
+
+-- Staff alerts exact verification (0780): the runtime reads and sets its own two alert switches; the communication worker claims and
+-- records alert emails; both tables are forced-RLS, policy-free, grant-free and guarded; the two AFTER INSERT triggers are on.
+DO $$ DECLARE f text; t text; c text; d boolean; s text; r boolean; w boolean; tb text; m text;
+BEGIN
+  IF to_regprocedure('hon.claim_staff_alert_emails(integer,integer)') IS NULL THEN RETURN; END IF;
+  FOR f,t,c,d,s,r,w IN SELECT * FROM (VALUES
+    ('hon.claim_staff_alert_emails(integer,integer)','bbca0932d037d981a0b24ffb580b3b1c','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.guard_staff_alert_email()','c35102b612219f9de482d40371eb37f5','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.guard_staff_alert_preference()','39969495ee6c4dde9ed34c0dc451de33','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.read_my_staff_alerts(text)','a5aa0f004fcf05433a2b7262be29e91d','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.record_staff_alert_email_result(uuid,uuid,text,text)','9d86b9e80fd3f7a939ce4c91e151267c','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.require_staff_alert_actor(text)','4516e18ee7ad8b20165e4c44eac258ef','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.set_my_staff_alerts(text,jsonb,text,uuid,uuid)','b07ad8be17f49b4bb26e5923940cf1d8','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.staff_alert_on_lead()','2a5adf8396db1ed1baa1e84f5e7b1c97','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_on_message()','b545f9f0894d18daee16a2b018fb6a34','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_permission(text)','f56aef7eeb8b2a5fa71c73ba678c7d05','i',false,'search_path=pg_catalog',false,false),
+    ('hon.staff_alert_queue(uuid,uuid,text,uuid,uuid,uuid,uuid)','1b40ea1d9dc528d76e9ba223e1a72e25','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_source_label(text)','7c83aa917638f5ce5f33741a05b7ac0e','i',false,'search_path=pg_catalog',false,false),
+    ('hon.staff_alert_view(uuid)','91196e6ef79fb277530f12c1630ced9d','s',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_wants(uuid,uuid,uuid,text)','5b258c7c6b66eae7ef15684472999e69','s',true,'search_path=pg_catalog, hon',false,false)) x(f,t,c,d,s,r,w) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c AND p.prosecdef=d
+        AND p.proconfig IS NOT DISTINCT FROM ARRAY[s])
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
+      OR (EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_communication_worker') AND has_function_privilege('hon_communication_worker',f::regprocedure,'EXECUTE')<>w)
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee=0) THEN
+      RAISE EXCEPTION 'Staff alert function body/posture drift: %',f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('guard_staff_alert_preference','staff_alert_permission','staff_alert_wants',
+      'require_staff_alert_actor','staff_alert_view','read_my_staff_alerts','set_my_staff_alerts','guard_staff_alert_email','staff_alert_queue','staff_alert_on_lead',
+      'staff_alert_on_message','staff_alert_source_label','claim_staff_alert_emails','record_staff_alert_email_result'))<>14 THEN
+    RAISE EXCEPTION 'Unexpected staff alert overload'; END IF;
+  FOR tb,f,m IN SELECT * FROM (VALUES ('hon.staff_alert_preferences','hon.guard_staff_alert_preference()','3e5843bf80ef107834bb748fbe091642'),
+      ('hon.staff_alert_emails','hon.guard_staff_alert_email()','2136bad31daf68cb6f26b688e3943592')) x(tb,f,m) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=tb::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=tb::regclass)
+      OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid=tb::regclass AND a.grantee<>c.relowner)
+      OR (SELECT count(*) FROM pg_trigger WHERE tgrelid=tb::regclass AND tgname IN ('guarded','no_truncate') AND tgfoid=f::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>2
+      OR (SELECT md5(string_agg(pg_get_constraintdef(oid), ' ' ORDER BY pg_get_constraintdef(oid) COLLATE "C")) FROM pg_constraint
+        WHERE conrelid=tb::regclass AND contype='c') IS DISTINCT FROM m THEN
+      RAISE EXCEPTION 'Unsafe staff alert table %',tb; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.crm_leads'::regclass AND tgname='staff_alert' AND tgfoid='hon.staff_alert_on_lead()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)
+    OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.school_conversation_messages'::regclass AND tgname='staff_alert' AND tgfoid='hon.staff_alert_on_message()'::regprocedure AND tgenabled='O' AND NOT tgisinternal) THEN
+    RAISE EXCEPTION 'Staff alert triggers missing'; END IF;
+END $$;
+-- End staff alerts exact verification.

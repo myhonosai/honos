@@ -516,6 +516,7 @@
     "0776_assistant_activity_purge.sql": "8a1543fe769a1d37563740ab6bbf153608cceb22426b7c7843a22b1238acc9e9",
     "0777_school_hon_cancel_requests.sql": "8f64b98150ba39bd4fd29a768d884bbc425483ec5b69169e4b864d7e28e3c1cd",
     "0778_creative_design_slides.sql": "574ef62263d5799b0c8931f963d624d87f55e1228a818d9fabf7253a8d082273",
-    "0779_design_tv_links.sql": "2bf69c416956b93580aed2e7252bd7257eb664f1c72b050708f3b22bf8c4a3c6"
+    "0779_design_tv_links.sql": "2bf69c416956b93580aed2e7252bd7257eb664f1c72b050708f3b22bf8c4a3c6",
+    "0780_staff_alerts.sql": "953e649c15e58a2eb3d4350adc7e74ed81bfc75a8c54cd5faaa0c5e1230b3fef"
   }
 }
