@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildSite } from '../scripts/build.mjs';
 import { markdown, parsePost, BLOG_LANGS } from '../scripts/blog.mjs';
+const withoutCalculator = (html) => html.replace(/<input type="number" [^>]*data-in="(?:students|trials|show|join|leave|tuition)"[^>]*>/g, ''); // the calculator's boxes never leave the page
+
 
 const out = mkdtempSync(join(tmpdir(), 'hon-website-blog-'));
 const { posts } = buildSite({ outDir: out, env: { HON_WEBSITE_APP_URL: 'https://app.example.test' } });
@@ -57,7 +59,7 @@ test('every link on every page leads to a built page, an anchor that exists, or 
   for (const file of pages) {
     const html = read(file);
     assert.doesNotMatch(html, /\{\{[A-Z_]+\}\}/, `${file} has no placeholder left`);
-    assert.doesNotMatch(html, /<form\b|<input\b/i, `${file} collects no data`);
+    assert.doesNotMatch(withoutCalculator(html), /<form\b|<input\b/i, `${file} collects no data`);
     for (const [, href] of html.matchAll(/<a\b[^>]*\shref="([^"]+)"/g)) {
       if (href.startsWith('https://app.example.test')) {
         assert.ok((['https://app.example.test/account/start', 'https://app.example.test/auth/login'].includes(href)
