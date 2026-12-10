@@ -23,7 +23,7 @@ Source of truth for every claim: `/mnt/project-files/website/HON_OS_WEBSITE_SUMM
 - Privacy policy, terms and contact pages (need owner/legal text).
 - Replacing the app's old `/pricing` page (Core $149 / Complete / lifetime). It must not be linked from the site.
 - Hosting: a Render static site, only with David's OK. `render.yaml` is not changed in W1.
-- Analytics, cookie banner, social links (no accounts named yet).
+- Cookie banner, social links (no accounts named yet). Analytics: Cloudflare Web Analytics (cookieless, 2026-12-10), see HOSTING.md.
 
 ## Before going live
 

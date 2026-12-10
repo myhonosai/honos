@@ -3,6 +3,7 @@
 //   HON_WEBSITE_ORIGIN    public origin of this site, for canonical and share links (default https://myhonos.com)
 //   HON_WEBSITE_INDEXABLE set to 1 only when the site is approved to go live; otherwise pages are noindex.
 //   HON_WEBSITE_SIGNUP_OPEN set to 1 at launch; until then the sign-up buttons say "See founder pricing" (scripts/signup.mjs).
+//   HON_WEBSITE_CF_BEACON_TOKEN, HON_WEBSITE_GOOGLE_VERIFICATION: visitor counting + Search Console (scripts/analytics.mjs).
 import { cpSync, readFileSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
@@ -14,6 +15,7 @@ import { siteOrigin, seoHead, urlPath, robotsTxt, sitemapXml } from './seo.mjs';
 import { pageGraph, llmsTxt } from './structured.mjs';
 import { STRINGS } from './blog.mjs';
 import { signupOpen, signupButtons } from './signup.mjs';
+import { analyticsSettings, addAnalytics, privacyWording } from './analytics.mjs';
 
 export const LANGUAGES = ['ko', 'es'];
 
@@ -58,6 +60,7 @@ export function buildSite({ outDir = join(root, 'dist'), env = process.env } = {
   const indexable = env.HON_WEBSITE_INDEXABLE === '1';
   const robots = indexable ? 'index, follow' : 'noindex, nofollow';
   const open = signupOpen(env);
+  const analytics = analyticsSettings(env);
   const out = resolve(outDir);
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
@@ -85,7 +88,7 @@ export function buildSite({ outDir = join(root, 'dist'), env = process.env } = {
   const posts = loadPosts(join(root, 'src', 'blog', 'posts'));
   for (const p of blogPages({ posts, homes, app, open })) pages.push(p);
   const legal = legalPages({ dir: join(root, 'src', 'legal'), home: homes.en });
-  for (const { file, html } of legal) pages.push({ file, html, kind: 'legal' });
+  for (const { file, html } of legal) pages.push({ file, html: file.startsWith('privacy/') ? privacyWording(html, analytics) : html, kind: 'legal' });
   const sitemap = [];
   for (const { file, html, kind, post } of pages) {
     const path = urlPath(file);
@@ -94,7 +97,7 @@ export function buildSite({ outDir = join(root, 'dist'), env = process.env } = {
     sitemap.push({ path, lastmod: post?.date, alternates: Object.keys(alternates).length > 1 ? alternates : undefined });
     mkdirSync(dirname(join(out, file)), { recursive: true });
     const graph = pageGraph({ kind, origin, path, lang, html, post, homeName: 'HON OS', blogName: STRINGS[lang]?.blog ?? 'Blog' });
-    writeFileSync(join(out, file), seoHead(html, { origin, path, lang, graph }));
+    writeFileSync(join(out, file), addAnalytics(seoHead(html, { origin, path, lang, graph }), analytics));
   }
   writeFileSync(join(out, 'robots.txt'), robotsTxt({ origin, indexable }));
   writeFileSync(join(out, 'sitemap.xml'), sitemapXml({ origin, pages: sitemap }));
@@ -104,7 +107,7 @@ export function buildSite({ outDir = join(root, 'dist'), env = process.env } = {
     description: html.match(/<meta name="description" content="([^"]*)"/)[1],
   }));
   writeFileSync(join(out, 'llms.txt'), llmsTxt({ origin, app, open, homeHtml: homes.en, posts: posts.map((p) => ({ slug: p.slug, ...p.byLang.en })), legal: legalDocs }));
-  return { outDir: out, app, origin, robots, open, posts: posts.map((p) => p.slug) };
+  return { outDir: out, app, origin, robots, open, analytics: { cf: Boolean(analytics.cf), google: Boolean(analytics.google) }, posts: posts.map((p) => p.slug) };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
