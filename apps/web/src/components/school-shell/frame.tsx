@@ -16,12 +16,15 @@ import { SignOutButton } from '../auth/sign-out-button';
 import { DEMO_STALE_DAYS, demoAgeDays, demoCopy } from '../school-demo-data/copy';
 import { PlanLockMark, PlanLockedPage } from './plan-features';
 import styles from './shell.module.css';
+import { organizationChoices } from '../school-entry/organizations';
 
 export type ShellViewState = 'LOCAL' | 'SAVING' | 'SAVED' | 'ERROR';
 export type SchoolShellFrameProps = {
   path: string; language: string; phase: EntryPhase; selection: OperationalSchoolScope | null; schoolName: string | null;
   choices: readonly StaffReportingSchoolChoice[]; mode: HonInterfaceTheme; viewState: ShellViewState; menuOpen: boolean;
   onMode: (mode: HonInterfaceTheme) => void; onMenu: (open: boolean) => void; onSwitch: () => void; onChoose: (schoolId: string) => void; onRestore: () => void;
+  /** Owner 2026-12-09: the chooser also offers each group's Organization CRM first, opened through one of its locations. */
+  onOrganization?: (schoolId: string) => void;
   utility?: ReactNode; children?: ReactNode;
   /** The top-bar phone (0556), mounted by the container for the verified school only. */
   phone?: ReactNode;
@@ -93,6 +96,8 @@ export function SchoolShellFrame(props: SchoolShellFrameProps): React.ReactEleme
           : phase === 'READY' ? <button type="button" className={styles.schoolAction} onClick={props.onSwitch} aria-label={t('switchSchool')}><ShellIcon name="swap" /><span>{t('switchSchool')}</span></button>
             : null}
     {phase === 'CHOICE' && props.choices.length > 0 && <ul className={styles.choices} aria-label={t('chooseSchool')} data-shell-private="">
+      {props.onOrganization ? organizationChoices(props.choices).map(o => <li key={`org:${o.organizationId}`}><button type="button" data-choice="organization"
+        onClick={() => props.onOrganization?.(o.schoolId)}><strong>{t('orgCrm')}</strong><small>{o.organizationName}</small></button></li>) : null}
       {props.choices.map(choice => <li key={choice.schoolId}><button type="button" onClick={() => props.onChoose(choice.schoolId)}>
         <strong>{choice.schoolName}</strong><small>{choice.organizationName}</small></button></li>)}
     </ul>}

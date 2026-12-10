@@ -200,6 +200,13 @@ export function schoolShellActiveItem(path: string): SchoolShellItem | null {
   return best;
 }
 
+/** Where choosing a school from the shell goes (owner 2026-12-09): the same menu page, now for that school, so picking a
+ *  school on Settings > Demo data stays on Demo data. Pages not in the menu (a record of some other school) go home. */
+export function schoolShellChosenHref(path: string, selection: OperationalSchoolScope): string {
+  const route = schoolShellActiveRoute(path);
+  return route && route.href === path ? schoolShellHref({ ...route, scoped: true }, selection) : schoolShellHref(SCHOOL_SHELL_NAV[0]!.routes[0]!, selection);
+}
+
 export function schoolShellActiveRoute(path: string): SchoolShellRoute | null {
   const item = schoolShellActiveItem(path);
   return item?.routes.filter(route => owns(route.href, path)).sort((a, b) => b.href.length - a.href.length)[0] ?? null;
