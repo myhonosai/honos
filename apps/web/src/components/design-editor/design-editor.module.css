@@ -96,3 +96,8 @@
 .presenterSlide { display: block; cursor: pointer; }
 .presenterBar { display: flex; gap: 12px; align-items: center; color: #ddd; font-size: 14px; opacity: .35; transition: opacity .2s; }
 .presenterBar:hover, .presenterBar:focus-within { opacity: 1; }
+/* 0779 lobby TV link box and the full-screen TV page. */
+.tvLink { width: min(100%, 560px); padding: 8px 10px; border: 1px solid #35506d; border-radius: 8px; background: #081626; color: #e6f2ff; font: 13px/1.4 ui-monospace, monospace; }
+.tvScreen { position: fixed; inset: 0; display: grid; place-items: center; background: #000; cursor: none; overflow: hidden; }
+.tvScreen canvas { display: block; }
+.tvMessage { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; background: #000; color: #cfd8e3; font: 20px/1.5 system-ui, sans-serif; text-align: center; }

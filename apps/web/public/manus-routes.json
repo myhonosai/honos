@@ -277,6 +277,10 @@
       "title": "Book a time"
     },
     {
+      "path": "/tv/:token",
+      "title": "Lobby TV"
+    },
+    {
       "path": "/book/t/:publicId",
       "title": "Book a time"
     },

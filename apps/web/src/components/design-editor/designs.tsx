@@ -12,6 +12,7 @@ import {
 } from './http';
 import { DesignEditor, type EditorApi } from './editor';
 import { CANVA_RETURN_KEY, canvaApi, readCanvaReturn } from './canva-http';
+import { designTvApi } from './tv-http';
 import { DesignCommands } from './commands';
 import { NO_BRAND, type Brand, type TemplateCopy } from './templates';
 import { anyTemplateDocument, anyTemplateName, type AnyTemplateId } from './certificate-templates';
@@ -42,6 +43,7 @@ export const DESIGNS_API: DesignsApi = {
   },
   ai: designDraftApi,
   canva: canvaApi,
+  tv: designTvApi,
   organization: schoolOrganizationMarketingApi,
 };
 

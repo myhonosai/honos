@@ -869,6 +869,8 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       'SELECT hon.resolve_school_media_link($1) AS data',
       'SELECT hon.resolve_school_video_poster($1) AS data',
       'SELECT hon.resolve_school_video_page($1) AS data',
+      'SELECT hon.resolve_design_tv($1) AS data',
+      'SELECT hon.resolve_design_tv_photo($1,$2::uuid) AS data',
     ].includes(statement)) throw new Error('Unknown public event call.');
     await this.assertRuntimePosture();
     const client = await this.getPool().connect();

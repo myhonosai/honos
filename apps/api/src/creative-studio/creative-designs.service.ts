@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException, PayloadTooLargeException, ServiceUnavailableException } from '@nestjs/common';
 import {
-  validateAddCreativeDesignPhotoInput, validateCreativeDesignsQuery, validateSaveCreativeDesignInput, validateSetCreativeDesignStatusInput,
+  validateAddCreativeDesignPhotoInput, validateCreativeDesignsQuery, validateSetDesignTvInput, verifyDesignTvPhoto, verifyDesignTvReceipt,
+  verifyDesignTvShow, verifyDesignTvState, DESIGN_TV_TOKEN, type DesignTvPhoto, type DesignTvReceipt, type DesignTvShow, type DesignTvState, validateSaveCreativeDesignInput, validateSetCreativeDesignStatusInput,
   verifyCreativeDesign, verifyCreativeDesignList, verifyCreativeDesignPhoto, verifyCreativeDesignPhotoReceipt, verifyCreativeDesignReceipt,
   type CreativeDesign, type CreativeDesignList, type CreativeDesignPhoto, type CreativeDesignPhotoReceipt, type CreativeDesignReceipt,
 } from '@hon/contracts';
@@ -25,6 +26,8 @@ const ERRORS: Record<string, { states: string[]; make: (code: string) => HttpExc
   CREATIVE_DESIGN_NAME_TAKEN: { states: ['23505'], make: code => new ConflictException({ code, detail: 'Another design already has that name.' }) },
   CREATIVE_DESIGN_LIMIT: { states: ['54000'], make: code => new PayloadTooLargeException({ code, detail: 'This school has reached the design limit. Archive one first.' }) },
   CREATIVE_DESIGN_PHOTO_LIMIT: { states: ['54000'], make: code => new PayloadTooLargeException({ code, detail: 'This school has reached the photo limit.' }) },
+  DESIGN_TV_NOT_A_DECK: { states: ['55000'], make: code => new ConflictException({ code, detail: 'Only a saved slide show that is not archived can play on a TV.' }) },
+  DESIGN_TV_LINK_NOT_FOUND: { states: ['P0002'], make: code => new NotFoundException({ code, detail: 'This slide show has no TV link. Make a new one.' }) },
   VERSION_CONFLICT: { states: ['40001'], make: code => new ConflictException({ code, detail: 'The design has changed. Reload it and try again with a new Idempotency-Key.' }) },
   IDEMPOTENCY_KEY_REUSED: { states: ['23505'], make: code => new ConflictException({ code, detail: 'The idempotency key was already used for a different command.' }) },
   IDEMPOTENCY_IN_PROGRESS: { states: ['40001'], make: code => new ConflictException({ code, detail: 'The matching command is being processed.' }) },
@@ -101,6 +104,40 @@ export class CreativeDesignsService {
     const stored = { mediaType: input.mediaType, data: clean.toString('base64') };
     return this.command(context, 'SELECT hon.add_school_creative_design_photo($1,$2::jsonb,$3,$4::uuid,$5::uuid) AS data', stored,
       data => verifyCreativeDesignPhotoReceipt(data, { mediaType: input.mediaType }));
+  }
+
+  /** 0779 the deck's live TV link (or none). */
+  async tv(context: MembershipLifecycleContext, designId: string): Promise<DesignTvState> {
+    this.assertHuman(context, false);
+    if (!UUID.test(designId)) throw new BadRequestException({ code: 'VALIDATION_FAILED' });
+    return this.read(context, "SELECT hon.read_school_design_tv_link($1,($2::jsonb->>'designId')::uuid) AS data", { designId }, data => verifyDesignTvState(data, designId));
+  }
+
+  /** 0779 NEW makes a new link (the old one stops), SECONDS changes the timing, OFF turns the link off. */
+  async setTv(context: MembershipLifecycleContext, value: unknown): Promise<DesignTvReceipt> {
+    this.assertHuman(context, true);
+    let input;
+    try { input = validateSetDesignTvInput(value); } catch { throw new BadRequestException({ code: 'VALIDATION_FAILED' }); }
+    return this.command(context, 'SELECT hon.set_school_design_tv_link($1,$2::jsonb,$3,$4::uuid,$5::uuid) AS data', input, data => verifyDesignTvReceipt(data, input));
+  }
+
+  /** 0779 the public TV read: no session; the token alone names the deck and the database decides. Null = no such live link. */
+  async publicTv(token: string): Promise<DesignTvShow | null> {
+    if (typeof token !== 'string' || !DESIGN_TV_TOKEN.test(token)) return null;
+    return this.publicCall('SELECT hon.resolve_design_tv($1) AS data', [token], verifyDesignTvShow);
+  }
+
+  async publicTvPhoto(token: string, photoId: string): Promise<DesignTvPhoto | null> {
+    if (typeof token !== 'string' || !DESIGN_TV_TOKEN.test(token) || typeof photoId !== 'string' || !UUID.test(photoId)) return null;
+    return this.publicCall('SELECT hon.resolve_design_tv_photo($1,$2::uuid) AS data', [token, photoId], verifyDesignTvPhoto);
+  }
+
+  private async publicCall<T>(statement: string, values: unknown[], verify: (data: unknown) => T): Promise<T | null> {
+    let data: unknown;
+    try { data = await this.database.runPublicEventCall(statement, values); }
+    catch { throw new ServiceUnavailableException({ result: 'UNAVAILABLE' }); }
+    if (data === null) return null;
+    try { return verify(data); } catch { throw new ServiceUnavailableException({ result: 'UNAVAILABLE' }); }
   }
 
   private async read<T>(context: MembershipLifecycleContext, statement: string, input: object, verify: (data: unknown) => T): Promise<T> {

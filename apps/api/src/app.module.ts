@@ -395,7 +395,7 @@ import { SchoolMessageHistoryReadGuard, SchoolMessagesController, SchoolOptedOut
 import { SchoolMessagesService } from './communication/school-messages.service.js';
 import { SchoolMessageTemplatesController, SchoolTemplateSaveGuard, SchoolTemplateStatusGuard, SchoolTemplatesReadGuard } from './communication/school-message-templates.controller.js';
 import { SchoolMessageTemplatesService } from './communication/school-message-templates.service.js';
-import { CreativeDesignPhotoGuard, CreativeDesignSaveGuard, CreativeDesignStatusGuard, CreativeDesignsController, CreativeDesignsReadGuard } from './creative-studio/creative-designs.controller.js';
+import { CreativeDesignPhotoGuard, CreativeDesignSaveGuard, CreativeDesignStatusGuard, CreativeDesignsController, CreativeDesignsReadGuard, CreativeDesignTvGuard, PublicDesignTvController } from './creative-studio/creative-designs.controller.js';
 import { CreativeDesignsService } from './creative-studio/creative-designs.service.js';
 import { DesignDraftController, DesignDraftHumanUiGuard } from './creative-studio/design-draft.controller.js';
 import { DesignDraftService } from './creative-studio/design-draft.service.js';
@@ -714,6 +714,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolMessagesController,
     SchoolMessageTemplatesController,
     CreativeDesignsController,
+    PublicDesignTvController,
     DesignDraftController,
     EmailDraftController,
     CanvaController,
@@ -1010,6 +1011,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     CreativeDesignSaveGuard,
     CreativeDesignStatusGuard,
     CreativeDesignPhotoGuard,
+    CreativeDesignTvGuard,
     DesignDraftService,
     DesignDraftHumanUiGuard,
     EmailDraftService,
