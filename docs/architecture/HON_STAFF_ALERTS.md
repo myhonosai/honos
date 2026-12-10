@@ -9,12 +9,13 @@ Owner goal (2026-12-10): a paying school must hear about a new lead or a new mes
 
 | Kind | When | Who gets it |
 |---|---|---|
-| `NEW_LEAD` | A lead is created from outside the school: website/public lead form (`PUBLIC_API`), Meta lead ads (`ZERNIO_META`), Google Ads lead forms (`GOOGLE_ADS`), walk-in kiosk (`WALK_IN_KIOSK`), parent app (`FAMILY_APP`). Leads staff add by hand, imports, demo data and leads made from a conversation are not alerted (a person did it, or a message alert already covers it). | Everyone at the school with the lead alert on who can read people there. |
+| `NEW_LEAD` | A lead is created from outside the school: website/public lead form (`PUBLIC_API`), Meta lead ads (`ZERNIO_META`), Google Ads lead forms (`GOOGLE_ADS`), walk-in kiosk (`WALK_IN_KIOSK`), parent app (`FAMILY_APP`). Leads staff add by hand, imports (even when the file's source column says Google Ads or the like), demo data and leads made from a conversation are not alerted (a person did it, or a message alert already covers it). | Everyone at the school with the lead alert on who can read people there. |
 | `NEW_MESSAGE` | A text (SMS) or website chat message comes in (inbound row in `school_conversation_messages`). Email conversations are not alerted (email stays separate, David 2026-12-03). | If the conversation is assigned: only the assignee (if they keep message alerts on). Otherwise everyone at the school with the message alert on who can read conversations there. |
 
 **Not spamming.** A message alert is queued at most once per conversation and person every 15 minutes (a back-and-forth chat is
-one email, not twenty). Each school queues at most 60 alerts per hour; past that, rows are written as SKIPPED `RATE_LIMIT`, so a
-form attack or a burst of Meta leads cannot flood the owner's inbox. Nobody gets an alert older than 2 hours (`LATE`).
+one email, not twenty). Each school queues at most 60 lead alerts and 60 message alerts per hour; past that, no more
+alerts of that kind are queued that hour (the lead or message itself is always saved), so a form attack or a burst of Meta leads
+cannot flood the owner's inbox, and a burst of texts never crowds out lead alerts. Nobody gets an alert older than 2 hours (`LATE`).
 
 **Who is on by default.** A school OWNER is on for both kinds until they switch it off. Everyone else is off until they switch
 it on. Each person sets only their own two switches, on the Texts page ("Alert me") and the Leads page; turning one on needs the

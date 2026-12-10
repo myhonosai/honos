@@ -8,10 +8,12 @@ BEGIN;
 --    (messages) at the exact school with paid access live; turning one off never does.
 -- 2. hon.staff_alert_emails: one row per alert and recipient. AFTER INSERT triggers queue them:
 --    * a lead from outside the school (website form PUBLIC_API, ZERNIO_META, GOOGLE_ADS, WALK_IN_KIOSK, FAMILY_APP); staff-made
---      leads, imports, demo data and leads made from a conversation are never alerted;
+--      leads, imports (attribution 'migration', even with one of those sources typed in the file), demo data and leads made
+--      from a conversation are never alerted;
 --    * an INBOUND text or website chat message (email conversations are not alerted). An assigned conversation alerts only
 --      its assignee; otherwise everyone with the switch on. One message alert per conversation and person per 15 minutes.
---    At most 60 rows per school per hour are queued. A queue problem never blocks the lead or the message (a warning only).
+--    At most 60 rows per kind per school per hour are queued, so a burst of texts never crowds out lead alerts. A queue
+--    problem never blocks the lead or the message (a warning only).
 -- 3. claim_staff_alert_emails / record_staff_alert_email_result: communication worker only (infra 013), like 0769. The claim
 --    re-checks the switch, access, paid access, the assignee, whether the message was already read, the row's age (2 hours)
 --    and the sign-in address (never stored). The API sends nothing unless HON_STAFF_ALERT_EMAIL_APPROVED=true.
@@ -198,12 +200,12 @@ CREATE TRIGGER no_truncate BEFORE TRUNCATE ON hon.staff_alert_emails FOR EACH ST
 
 -- Queue one alert per recipient. NEW_MESSAGE on an assigned conversation goes to the assignee only; otherwise to every staff
 -- member of the school (at most 50) who can see that kind and has it on. One message alert per conversation and person per
--- 15 minutes; at most 60 rows per school per hour. Returns how many rows it wrote.
+-- 15 minutes; at most 60 rows of this kind per school per hour. Returns how many rows it wrote.
 CREATE FUNCTION hon.staff_alert_queue(p_org uuid,p_school uuid,p_kind text,p_lead uuid,p_conversation uuid,p_message uuid,p_assignee uuid) RETURNS integer
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 DECLARE room integer; written integer;
 BEGIN
-  room:=60-(SELECT count(*) FROM hon.staff_alert_emails e WHERE e.school_id=p_school AND e.created_at>now()-interval '1 hour')::integer;
+  room:=60-(SELECT count(*) FROM hon.staff_alert_emails e WHERE e.school_id=p_school AND e.kind=p_kind AND e.created_at>now()-interval '1 hour')::integer;
   IF room<=0 THEN RETURN 0; END IF;
   INSERT INTO hon.staff_alert_emails(organization_id,school_id,recipient_principal_id,kind,lead_id,conversation_id,message_id,status)
   SELECT p_org,p_school,c.pid,p_kind,p_lead,p_conversation,p_message,'QUEUED'
@@ -220,7 +222,7 @@ BEGIN
   RETURN written;
 END $$;
 
--- AFTER INSERT on crm_leads, only for the outside sources (WHEN clause on the trigger).
+-- AFTER INSERT on crm_leads, only for the outside sources and never for an imported row (WHEN clause on the trigger).
 CREATE FUNCTION hon.staff_alert_on_lead() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 BEGIN
   BEGIN
@@ -230,7 +232,7 @@ BEGIN
   RETURN NULL;
 END $$;
 CREATE TRIGGER staff_alert AFTER INSERT ON hon.crm_leads FOR EACH ROW
-  WHEN (NEW.source_code IN ('PUBLIC_API','ZERNIO_META','GOOGLE_ADS','WALK_IN_KIOSK','FAMILY_APP'))
+  WHEN (NEW.source_code IN ('PUBLIC_API','ZERNIO_META','GOOGLE_ADS','WALK_IN_KIOSK','FAMILY_APP') AND NOT (NEW.attribution ? 'migration'))
   EXECUTE FUNCTION hon.staff_alert_on_lead();
 
 -- AFTER INSERT on school_conversation_messages, INBOUND only; texts and website chats, not email.

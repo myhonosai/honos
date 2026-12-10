@@ -9461,7 +9461,7 @@ BEGIN
     ('hon.staff_alert_on_lead()','2a5adf8396db1ed1baa1e84f5e7b1c97','v',true,'search_path=pg_catalog, hon',false,false),
     ('hon.staff_alert_on_message()','b545f9f0894d18daee16a2b018fb6a34','v',true,'search_path=pg_catalog, hon',false,false),
     ('hon.staff_alert_permission(text)','f56aef7eeb8b2a5fa71c73ba678c7d05','i',false,'search_path=pg_catalog',false,false),
-    ('hon.staff_alert_queue(uuid,uuid,text,uuid,uuid,uuid,uuid)','1b40ea1d9dc528d76e9ba223e1a72e25','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_queue(uuid,uuid,text,uuid,uuid,uuid,uuid)','5d50b294015ae73c4d4017f7a8f2a920','v',true,'search_path=pg_catalog, hon',false,false),
     ('hon.staff_alert_source_label(text)','7c83aa917638f5ce5f33741a05b7ac0e','i',false,'search_path=pg_catalog',false,false),
     ('hon.staff_alert_view(uuid)','91196e6ef79fb277530f12c1630ced9d','s',true,'search_path=pg_catalog, hon',false,false),
     ('hon.staff_alert_wants(uuid,uuid,uuid,text)','5b258c7c6b66eae7ef15684472999e69','s',true,'search_path=pg_catalog, hon',false,false)) x(f,t,c,d,s,r,w) LOOP

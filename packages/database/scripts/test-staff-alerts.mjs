@@ -4,7 +4,7 @@
 // member who can read people and has the switch on (an OWNER is on by default, others off), while staff-made, imported,
 // demo and conversation leads queue nothing; an inbound text or website chat message queues NEW_MESSAGE rows (email and
 // outbound messages never do), only for the assignee of an assigned conversation, at most once per conversation and person
-// in 15 minutes; at most 60 rows per school per hour; a broken queue never blocks the insert; the claim re-checks the
+// in 15 minutes; at most 60 rows per kind per school per hour; a broken queue never blocks the insert; the claim re-checks the
 // switch (OFF), access (NO_ACCESS), the assignee (REASSIGNED), unread (ALREADY_SEEN), the record (GONE), age (LATE) and the
 // address (NO_EMAIL) and builds the subject and text; only the live lease settles (SENT, retries then FAILED, UNKNOWN); the
 // own-switch command is closed, idempotent, audited and refuses turning on without the permission; other schools see
@@ -165,6 +165,10 @@ try {
     const l = await lead('A', source);
     eq((await rows('AND e.lead_id=$2', [l.id])).length, 0, `${source ?? 'staff-made'} lead queues nothing`);
   }
+  const imported = randomUUID(), importedPerson = await person('A', 'Imported', 'Row');
+  await admin.query(`INSERT INTO hon.crm_leads(id,organization_id,school_id,primary_person_id,pipeline_id,pipeline_stage_id,source_code,attribution)
+    VALUES($1,$2,$3,$4,$5,$6,'GOOGLE_ADS',$7)`, [imported, orgs.A, sch.A, importedPerson, pipeline, stage, { migration: { batchId: randomUUID(), rowIndex: 1 } }]);
+  eq((await rows('AND e.lead_id=$2', [imported])).length, 0, 'an imported row queues nothing, even with an outside source typed in the file');
   const bLead = await lead('B', 'PUBLIC_API');
   eq(await whoFor('AND e.lead_id=$2', [bLead.id]), ['ownerB'], 'the other school alerts only its own owner');
   eq((await rows("AND e.kind='NEW_LEAD'")).every((r) => r.status === 'QUEUED' && r.conversation_id === null && r.message_id === null), true, 'lead rows are queued with a lead only');
@@ -259,7 +263,9 @@ try {
   // ---------- 6. limits and resilience ----------
   const before = (await one(admin, 'SELECT count(*)::int n FROM hon.staff_alert_emails WHERE school_id=$1', [sch.B])).n;
   for (let i = 0; i < 70; i += 1) await lead('B', 'PUBLIC_API', `Burst${i}`, 'Lead');
-  eq((await one(admin, 'SELECT count(*)::int n FROM hon.staff_alert_emails WHERE school_id=$1', [sch.B])).n, 60, `at most 60 per school per hour (had ${before})`);
+  eq((await one(admin, "SELECT count(*)::int n FROM hon.staff_alert_emails WHERE school_id=$1 AND kind='NEW_LEAD'", [sch.B])).n, 60, `at most 60 lead alerts per school per hour (had ${before})`);
+  const afterBurst = await inbound('B', await conversation('B', 'SMS'), 'Still reaching you?');
+  eq((await rows('AND e.message_id=$2', [afterBurst])).length, 1, 'a burst of lead alerts never crowds out message alerts (a budget per kind)');
   eq((await one(admin, 'SELECT count(*)::int n FROM hon.crm_leads WHERE school_id=$1', [sch.B])).n, 71, 'every lead past the limit is still created');
   await admin.query("SAVEPOINT broken; ALTER TABLE hon.staff_alert_emails ADD CONSTRAINT fixture_broken CHECK (kind='NONE') NOT VALID");
   const survived = await lead('A', 'PUBLIC_API', 'Still', 'Here');
