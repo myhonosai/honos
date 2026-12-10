@@ -16,7 +16,9 @@ import { parseOperationalSchoolSelectors } from '../operational-navigation';
 import { loadInterfaceThemePreference, saveInterfaceThemePreference } from '../interface-theme-preference';
 import { SchoolEntryController, type EntrySnapshot } from '../school-entry/controller';
 import { schoolEntryApi } from '../school-entry/http';
-import { SCHOOL_SHELL_NAV, schoolShellHref } from './catalog';
+import { schoolShellChosenHref, schoolShellHref, SCHOOL_SHELL_NAV } from './catalog';
+import { claimOrganizationAutoOpen, ORGANIZATION_CRM_PATH, singleOrganization } from '../school-entry/organizations';
+import { organizationCrmApi } from '../organization-crm/http';
 import { concealShellPrivateNow, onShellPrivacyEvent } from './privacy';
 import { HON_SCREENSAVER_SHOWN_EVENT, ScreensaverController } from './screensaver';
 import { SchoolShellFrame, type ShellViewState } from './frame';
@@ -327,9 +329,37 @@ function MountedSchoolShell({ sessionSubject, children }: { sessionSubject: stri
       setSchoolName(choice.schoolName);
       // A new school starts every page fresh: pages drop old-school memory on a full load.
       window.dispatchEvent(new Event(HON_SCHOOL_CONTEXT_CHANGED_EVENT));
-      window.location.assign(schoolShellHref(SCHOOL_SHELL_NAV[0]!.routes[0]!, after.selection));
+      window.location.assign(schoolShellChosenHref(window.location.pathname, after.selection));
     });
   }, [entry]);
+
+  // Organization CRM from the chooser (owner 2026-12-09): choose one of the group's locations, then open the group's pages.
+  const openOrganization = useCallback((schoolId: string) => {
+    const current = entry.snapshot();
+    if (!current.choices.some(candidate => candidate.schoolId === schoolId)) return;
+    void entry.choose(schoolId, current.revision).then(() => {
+      const after = entry.snapshot();
+      if (after.phase !== 'READY' || after.selection?.schoolId !== schoolId) return;
+      window.dispatchEvent(new Event(HON_SCHOOL_CONTEXT_CHANGED_EVENT));
+      window.location.assign(schoolShellHref({ href: ORGANIZATION_CRM_PATH, titleKey: 'orgCrm', scoped: true }, after.selection));
+    });
+  }, [entry]);
+  // A group owner who lands on the School CRM home with no school chosen goes straight to Organization CRM, once per tab
+  // (shared with the sign-in page), and only after the group read proves the group owner.
+  const autoTried = useRef(false);
+  useEffect(() => {
+    if (snapshot.phase !== 'CHOICE' || autoTried.current || path !== SCHOOL_SHELL_NAV[0]!.routes[0]!.href) return;
+    const org = singleOrganization(snapshot.choices);
+    if (!org) return;
+    autoTried.current = true;
+    let storage: Storage | null = null; try { storage = window.sessionStorage; } catch { storage = null; }
+    if (!claimOrganizationAutoOpen(storage, sessionSubject)) return;
+    const revision = snapshot.revision, abort = new AbortController();
+    const owned = () => !abort.signal.aborted && entry.snapshot().revision === revision && entry.snapshot().phase === 'CHOICE';
+    organizationCrmApi.read({ organizationId: org.organizationId, schoolId: org.schoolId }, AbortSignal.any([abort.signal, AbortSignal.timeout(10000)]), owned)
+      .then(() => { if (owned()) openOrganization(org.schoolId); }, () => undefined);
+    return () => abort.abort();
+  }, [snapshot.phase, snapshot.revision, path]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const shared = useMemo<SchoolShellState>(() => ({ phase: snapshot.phase, selection: snapshot.phase === 'READY' ? snapshot.selection : null,
     schoolName: snapshot.phase === 'READY' ? schoolName : null, mode, artStyle: artChoice ?? defaultArtStyle(mode), onArtStyle: chooseArtStyle, onMode: saveMode }),
@@ -341,7 +371,7 @@ function MountedSchoolShell({ sessionSubject, children }: { sessionSubject: stri
       <HqVisitBanner language={preferences.language} schoolId={snapshot.phase === 'READY' ? snapshot.selection?.schoolId ?? null : null} /></>}
     phone={selection ? <SchoolPhone key={`${selection.organizationId}/${selection.schoolId}`} scope={selection} language={preferences.language} /> : undefined}
     search={<GlobalSearch language={preferences.language} selection={snapshot.phase === 'READY' ? snapshot.selection : null} onOpening={closeMenu} />}
-    tourStep={tourStep} onTour={tour} asleep={asleep} onWake={wake} demoLoaded={demoLoaded} demoLoadedAt={demoLoadedAt} lockedPages={planLocks} planName={planFeatures?.planName ?? null} onMode={chooseMode} onMenu={openMenu} onSwitch={() => void entry.load()} onChoose={choose} onRestore={() => void entry.load()}>
+    tourStep={tourStep} onTour={tour} asleep={asleep} onWake={wake} demoLoaded={demoLoaded} demoLoadedAt={demoLoadedAt} lockedPages={planLocks} planName={planFeatures?.planName ?? null} onMode={chooseMode} onMenu={openMenu} onSwitch={() => void entry.load()} onChoose={choose} onOrganization={openOrganization} onRestore={() => void entry.load()}>
     <SchoolShellProvider value={shared}>{children}</SchoolShellProvider>
   </SchoolShellFrame>;
 }

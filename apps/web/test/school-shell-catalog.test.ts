@@ -2,7 +2,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { ORGANIZATION_SHELL_NAV, ORGANIZATION_SHELL_SECTIONS, SCHOOL_SHELL_NAV, SCHOOL_SHELL_SECTIONS, SCHOOL_SHELL_UNLISTED_ROUTES, schoolShellActiveItem, shellNavSet, schoolShellHref, schoolShellListed, schoolShellSectionItems } from '../src/components/school-shell/catalog';
+import { ORGANIZATION_SHELL_NAV, ORGANIZATION_SHELL_SECTIONS, SCHOOL_SHELL_NAV, SCHOOL_SHELL_SECTIONS, SCHOOL_SHELL_UNLISTED_ROUTES, schoolShellActiveItem, schoolShellChosenHref, shellNavSet, schoolShellHref, schoolShellListed, schoolShellSectionItems } from '../src/components/school-shell/catalog';
 import { shellText, SHELL_LANGUAGES } from '../src/components/school-shell/copy';
 
 const APP = join(__dirname, '../src/app');
@@ -131,5 +131,12 @@ describe('school shell navigation catalog', () => {
     expect(schoolShellActiveItem('/staff/schedule/timetable')?.key).toBe('classes');
     expect(schoolShellActiveItem('/staff/search/a/b/c/d')?.key).toBe('students');
     expect(schoolShellActiveItem('/staff/unknown')).toBeNull();
+  });
+
+  it('stays on the same menu page when a school is chosen, and goes home from pages outside the menu (owner 2026-12-09)', () => {
+    const A = '11111111-1111-4111-8111-111111111111', B = '22222222-2222-4222-8222-222222222222', sel = { organizationId: A, schoolId: B };
+    expect(schoolShellChosenHref('/staff/settings/demo-data', sel)).toBe(`/staff/settings/demo-data?organizationId=${A}&schoolId=${B}`);
+    expect(schoolShellChosenHref('/staff/dashboard', sel)).toBe(`/staff/dashboard?organizationId=${A}&schoolId=${B}`);
+    expect(schoolShellChosenHref('/staff/tools/some-tool', sel)).toBe(`/staff/dashboard?organizationId=${A}&schoolId=${B}`);
   });
 });
