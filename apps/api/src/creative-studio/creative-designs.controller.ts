@@ -1,7 +1,7 @@
 import { Allow } from 'class-validator';
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, Headers, HttpCode, HttpStatus, Injectable, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, Headers, HttpCode, HttpStatus, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { CREATIVE_DESIGN_PHOTO_COMMAND, CREATIVE_DESIGN_SAVE_COMMAND, CREATIVE_DESIGN_STATUS_COMMAND, CREATIVE_DESIGNS_READ_COMMAND } from '@hon/contracts';
+import { CREATIVE_DESIGN_PHOTO_COMMAND, CREATIVE_DESIGN_SAVE_COMMAND, CREATIVE_DESIGN_STATUS_COMMAND, CREATIVE_DESIGNS_READ_COMMAND, DESIGN_TV_COMMAND } from '@hon/contracts';
 import { HonIdentityGuard } from '../foundation/hon-identity.guard.js';
 import type { HonRequest } from '../foundation/hon-identity.service.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
@@ -26,6 +26,10 @@ export class CreativeDesignStatusGuard extends MembershipActivationHumanUiGuard 
 export class CreativeDesignPhotoGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = CREATIVE_DESIGN_PHOTO_COMMAND;
 }
+@Injectable()
+export class CreativeDesignTvGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = DESIGN_TV_COMMAND;
+}
 
 /** Every field is closed-validated by the shared contract validator in the service. */
 export class SaveCreativeDesignDto {
@@ -38,6 +42,10 @@ export class SaveCreativeDesignDto {
 export class SetCreativeDesignStatusDto {
   @Allow() expectedVersion?: unknown;
   @Allow() status?: unknown;
+}
+export class SetDesignTvDto {
+  @Allow() action?: unknown;
+  @Allow() secondsPerSlide?: unknown;
 }
 export class AddCreativeDesignPhotoDto {
   @Allow() mediaType?: unknown;
@@ -125,6 +133,28 @@ export class CreativeDesignsController {
     return { data: result.design, meta: { requestId: context.requestId, correlationId: context.correlationId, replayed: result.replayed } };
   }
 
+  /** 0779 the deck's lobby TV link. */
+  @Get(':designId/tv')
+  @UseGuards(CreativeDesignsReadGuard)
+  @Header('Cache-Control', 'private, no-store')
+  async tv(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Param('designId', new ParseUUIDPipe()) designId: string, @Headers('idempotency-key') key: string | undefined, @Req() request: HonRequest) {
+    const context = await this.readContext(request, organizationId, schoolId, key);
+    return { data: await this.designs.tv(context, designId.toLowerCase()), meta: { requestId: context.requestId } };
+  }
+
+  @Post(':designId/tv')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(CreativeDesignTvGuard)
+  @Header('Cache-Control', 'private, no-store')
+  async setTv(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Param('designId', new ParseUUIDPipe()) designId: string, @Headers('idempotency-key') key: string | undefined,
+    @Body() body: SetDesignTvDto, @Req() request: HonRequest) {
+    const context = await this.context(request, organizationId, schoolId, this.key(request, key), 'creative.design.manage');
+    const result = await this.designs.setTv(context, { ...definedFields(body), designId: designId.toLowerCase() });
+    return { data: result.state, meta: { requestId: context.requestId, correlationId: context.correlationId, replayed: result.replayed } };
+  }
+
   private async readContext(request: HonRequest, organizationId: string, schoolId: string, key: string | undefined): Promise<MembershipLifecycleContext> {
     if (key !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
     if (Object.keys(request.query ?? {}).length) throw new BadRequestException({ code: 'VALIDATION_FAILED' });
@@ -147,5 +177,34 @@ export class CreativeDesignsController {
     }
     const requestId = randomUUID();
     return { ...scope, principalType: 'HUMAN_USER', requestId, correlationId: requestId, idempotencyKey, source: 'HUMAN_UI', externalSubject: identity.externalSubject };
+  }
+}
+
+/**
+ * 0779 the public lobby TV read (the web serves it as /tv/<token>): no session, cookie or tenant id is read. The token alone
+ * names the deck and the database decides (live link, ACTIVE deck, ACTIVE school and organization, plan in effect). Never
+ * cached, so a turned-off link goes dark at the TV's next read.
+ */
+@Controller('public/design-tv')
+export class PublicDesignTvController {
+  constructor(private readonly designs: CreativeDesignsService) {}
+
+  @Get(':token')
+  @Header('Cache-Control', 'no-store')
+  @Header('Referrer-Policy', 'no-referrer')
+  async show(@Param('token') token: string) {
+    const show = await this.designs.publicTv(token);
+    if (!show) throw new NotFoundException({ result: 'INVALID' });
+    return { data: show };
+  }
+
+  /** One photo placed in the deck. */
+  @Get(':token/photos/:photoId')
+  @Header('Cache-Control', 'no-store')
+  @Header('Referrer-Policy', 'no-referrer')
+  async photo(@Param('token') token: string, @Param('photoId') photoId: string) {
+    const photo = await this.designs.publicTvPhoto(token, String(photoId ?? '').toLowerCase());
+    if (!photo) throw new NotFoundException({ result: 'INVALID' });
+    return { data: photo };
   }
 }

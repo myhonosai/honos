@@ -540,6 +540,7 @@ const expectedRlsTables = [
   'hq_prospects',
   'hon_demo_requests',
   'school_hon_cancel_requests',
+  'school_design_tv_links',
   'hq_prospect_consents',
   'hq_prospect_pipeline',
   'hq_prospect_stages',

@@ -234,3 +234,25 @@ Spec: `/mnt/project-files/slide-show/SPEC.md`.
   size a deck template gives only its title slide.
 - Nothing sends, publishes, charges or calls an outside service. Deploy: apply 0778 before hon-api, then hon-web (old
   hon-web/hon-api refuse a SLIDES_16_9 design in a list; none exist until the new web makes one).
+
+## 0779 Lobby TV link (slide show S2)
+Owner decision (David, marketing plan): after decks, a lobby TV mode. Spec: `/mnt/project-files/slide-show/SPEC.md` (S2).
+- **Show on a TV** box (`tv.tsx`, `tv-http.ts`, en/ko/es) in a school's slide show editor (not HQ, not other sizes). It makes
+  one unguessable, revocable, read-only link per deck: `/tv/<token>` (43 characters, 32 random bytes, the 0628 token maker).
+  Seconds per slide 5-60. **NEW** makes a new link and the old one stops at once, **SECONDS** changes the timing only,
+  **OFF** turns it off. The box says anyone with the link can see the slides, so no student private details.
+- Database (`0779_design_tv_links.sql`): `hon.school_design_tv_links` (forced RLS, no grants, at most one live link per deck,
+  never deleted; only the seconds of a live link and one revoke may change). `read_school_design_tv_link` needs
+  creative.design.read; `set_school_design_tv_link` needs creative.design.manage, has its own idempotency, locks the deck row,
+  writes ids-only audit (`creative_design.tv_new|seconds|off`) and an inert outbox event. Only an ACTIVE SLIDES_16_9 deck
+  gets a new link (`DESIGN_TV_NOT_A_DECK`).
+- Public read (no session, `public/design-tv/:token` and `:token/photos/:photoId`, via `runPublicEventCall`):
+  `hon.resolve_design_tv` answers `{schoolName, name, version, secondsPerSlide, document}` only while the link is live, the
+  deck is ACTIVE and still a slide show, the school and organization are ACTIVE and the plan is in effect; otherwise null
+  (404). `hon.resolve_design_tv_photo` serves only photos placed in the deck. Strict transport (`design-tv-transport.ts`):
+  GET only, exact paths, no query or body, no-store, no-referrer, per-client 'media' window and a process cap.
+- TV page (`tv-show.tsx`, `app/tv/[token]`): full screen, black letterbox, cursor hidden, loops the slides, reads again every
+  two minutes (edits show up, a turned-off link goes dark), keeps the last slides through a short network failure, asks to
+  keep the screen awake, a click goes full screen. No cookie is sent; the page is noindex and no-referrer.
+- Nothing sends, publishes, charges or calls an outside service. Tests: `test-design-tv-links.mjs` (DB, 7 groups),
+  `apps/api/test/design-tv.test.cjs`, `apps/web/test/design-tv.test.tsx`. Deploy: apply 0779, then hon-api, then hon-web.

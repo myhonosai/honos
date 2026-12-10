@@ -1246,6 +1246,7 @@ export * from './parent-attendance-streaks.js';
 export * from './journey-recommendations.js';
 export * from './person-membership-start.js';
 export * from './creative-designs.js';
+export * from './design-tv.js';
 export * from './staff-school-choice.js';
 export * from './person-profile-details.js';
 export * from './contact-work.js';

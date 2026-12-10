@@ -7029,3 +7029,23 @@ DO $$ DECLARE r text; f regprocedure; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_school_hon_cancel(text), hon.request_school_hon_cancel(text,jsonb,text,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0779 lobby TV links: no table privilege; the runtime reads and sets a deck's link (creative design permissions checked inside)
+-- and runs the two public TV reads; the guard, JSON helper and live-link lookup stay private.
+DO $$ DECLARE r text; f regprocedure; BEGIN
+  IF to_regclass('hon.school_design_tv_links') IS NULL THEN RAISE EXCEPTION 'Apply migration 0779 first'; END IF;
+  ALTER TABLE hon.school_design_tv_links ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.school_design_tv_links FORCE ROW LEVEL SECURITY;
+  REVOKE ALL ON TABLE hon.school_design_tv_links FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.school_design_tv_links FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_school_design_tv_link()','hon.school_design_tv_link_json(hon.school_design_tv_links)',
+    'hon.read_school_design_tv_link(text,uuid)','hon.set_school_design_tv_link(text,jsonb,text,uuid,uuid)','hon.design_tv_live_link(text)',
+    'hon.resolve_design_tv(text)','hon.resolve_design_tv_photo(text,uuid)']::regprocedure[] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_design_tv_link(text,uuid), hon.set_school_design_tv_link(text,jsonb,text,uuid,uuid),
+      hon.resolve_design_tv(text), hon.resolve_design_tv_photo(text,uuid) TO hon_runtime;
+  END IF;
+END $$;

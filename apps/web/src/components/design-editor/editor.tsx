@@ -23,6 +23,8 @@ import { buildDesignPptx } from './pptx';
 import { CanvaPanel } from './canva';
 import { Presenter } from './present';
 import type { CanvaApi } from './canva-http';
+import { TvPanel } from './tv';
+import type { DesignTvApi } from './tv-http';
 import { FONT_NAMES, designText, sizeMeasure, sizeName, type DesignKey } from './copy';
 import s from './design-editor.module.css';
 
@@ -33,6 +35,8 @@ export type EditorApi = Readonly<{
   photo: (scope: DesignsScope, photoId: string, signal?: AbortSignal) => Promise<CreativeDesignPhoto>;
   /** C1b Open in Canva (schools only): without it the Canva box is not shown. */
   canva?: CanvaApi;
+  /** 0779 Show on a TV (schools only, slide shows only): without it the TV box is not shown. */
+  tv?: DesignTvApi;
 }>;
 
 type Drag = { mode: 'move' | 'resize'; handle: Handle | null; id: string; start: CreativeDesignElement; x: number; y: number; before: History['present']; pointer: number };
@@ -465,6 +469,7 @@ export function DesignEditor({ scope, design: initial, language, api, onBack, on
       </div>
       {api.canva && design.status === 'ACTIVE' ? <CanvaPanel api={api.canva} scope={scope} designId={design.designId} version={design.version}
         saved={saveState.kind === 'SAVED'} name={name} language={language} build={buildCanvaFile} /> : null}
+      {api.tv && deck ? <TvPanel api={api.tv} scope={scope} designId={design.designId} active={design.status === 'ACTIVE'} language={language} /> : null}
       {notice ? <p className={s.notice} data-tone={notice.tone === 'warn' ? 'warn' : undefined} role={notice.tone === 'warn' ? 'alert' : 'status'}>{t(notice.key)}</p> : null}
       {deck ? (
         <div className={s.slideStrip} role="group" aria-label={t('slides')} data-slide-strip>

@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "0ae7fa40e4ade82a07b849c8c0f8a6909e186a8494c1291c7084abca67bb70df",
+  "chainSha256": "529e991c5b01e9238594561b28f5e70fae4cb1b50949aa1a0d58c4a68a242cb1",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1373,6 +1373,10 @@
     {
       "file": "0778_creative_design_slides.sql",
       "sha256": "574ef62263d5799b0c8931f963d624d87f55e1228a818d9fabf7253a8d082273"
+    },
+    {
+      "file": "0779_design_tv_links.sql",
+      "sha256": "2bf69c416956b93580aed2e7252bd7257eb664f1c72b050708f3b22bf8c4a3c6"
     }
   ]
 }

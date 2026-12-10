@@ -9414,3 +9414,33 @@ DO $$ DECLARE f text; d boolean; r boolean; BEGIN
     RAISE EXCEPTION 'Unexpected HON cancel request overload'; END IF;
 END $$;
 -- End cancel or pause HON OS exact verification.
+-- Lobby TV links exact verification (0779): one forced-RLS, policy-free, grant-free table guarded against deletes and
+-- changes beyond the seconds and one revoke; the runtime runs the read, the set and the two public TV reads only.
+DO $$ DECLARE f text; d boolean; r boolean; BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid='hon.school_design_tv_links'::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid='hon.school_design_tv_links'::regclass)
+    OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid='hon.school_design_tv_links'::regclass AND a.grantee<>c.relowner) THEN
+    RAISE EXCEPTION 'Unsafe design TV link table posture'; END IF;
+  IF (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.school_design_tv_links'::regclass AND tgname IN ('immutable','no_truncate')
+      AND tgfoid='hon.guard_school_design_tv_link()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>2 THEN
+    RAISE EXCEPTION 'Design TV link triggers missing'; END IF;
+  FOR f,d,r IN SELECT * FROM (VALUES
+    ('hon.guard_school_design_tv_link()',false,false),
+    ('hon.school_design_tv_link_json(hon.school_design_tv_links)',false,false),
+    ('hon.read_school_design_tv_link(text,uuid)',true,true),
+    ('hon.set_school_design_tv_link(text,jsonb,text,uuid,uuid)',true,true),
+    ('hon.design_tv_live_link(text)',true,false),
+    ('hon.resolve_design_tv(text)',true,true),
+    ('hon.resolve_design_tv_photo(text,uuid)',true,true)) x(f,d,r) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef=d
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (NOT d OR owner.rolsuper OR owner.rolbypassrls))
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee<>p.proowner
+        AND (a.is_grantable OR a.privilege_type<>'EXECUTE' OR a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime'))) THEN
+      RAISE EXCEPTION 'Design TV link function posture drift: %',f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('guard_school_design_tv_link','school_design_tv_link_json',
+      'read_school_design_tv_link','set_school_design_tv_link','design_tv_live_link','resolve_design_tv','resolve_design_tv_photo'))<>7 THEN
+    RAISE EXCEPTION 'Unexpected design TV link overload'; END IF;
+END $$;
+-- End lobby TV links exact verification.
