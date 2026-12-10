@@ -1,6 +1,4 @@
-import React from 'react';
-import { requireVerifiedWebSession } from '../../../server/require-web-session';
-import { HqContactSettings } from '../../../components/hq-contact/hq-contact';
+import { redirect } from 'next/navigation';
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'HON OS | Texts from HON', robots: { index: false, follow: false }, referrer: 'no-referrer' };
-export default async function TextsFromHonPage(): Promise<React.ReactElement> { await requireVerifiedWebSession(); return <HqContactSettings/>; }
+/** Old address. Texts from HON lives inside the School CRM menu now. */
+export default function TextsFromHonPage(): never { redirect('/staff/settings/texts-from-hon'); }
