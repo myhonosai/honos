@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildSite } from '../scripts/build.mjs';
-import { cfBeaconToken, googleVerification, PRIVACY_OFF, PRIVACY_ON, CF_SCRIPT_HOST, CF_REPORT_HOST } from '../scripts/analytics.mjs';
+import { cfBeaconToken, googleVerification, PRIVACY_OFF, PRIVACY_ON, PROVIDER_ON, CF_SCRIPT_HOST, CF_REPORT_HOST } from '../scripts/analytics.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TOKEN = '0123456789abcdef0123456789abcdef';
@@ -37,7 +37,7 @@ test('with no token, no page loads anything from Cloudflare or carries a Search 
   }
   const privacy = readFileSync(join(off, 'privacy/index.html'), 'utf8');
   assert.ok(privacy.includes(PRIVACY_OFF));
-  assert.ok(!privacy.includes('Cloudflare Web Analytics'));
+  assert.ok(!privacy.includes('Cloudflare'), 'no Cloudflare mention anywhere in the policy');
 });
 
 test('with a token, every page (home in 3 languages, blog, legal) loads the beacon once, after the content', () => {
@@ -58,6 +58,7 @@ test('with a token, the privacy policy names Cloudflare Web Analytics instead of
   const privacy = readFileSync(join(on, 'privacy/index.html'), 'utf8');
   assert.ok(privacy.includes(PRIVACY_ON));
   assert.ok(!privacy.includes(PRIVACY_OFF));
+  assert.equal(privacy.split(PROVIDER_ON).length, 2, 'Cloudflare listed once among service providers');
   assert.match(PRIVACY_ON, /sets no cookies/);
 });
 

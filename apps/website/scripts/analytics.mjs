@@ -47,8 +47,12 @@ export function addAnalytics(html, { cf, google }) {
 export const PRIVACY_OFF = 'This website sets no cookies, runs no analytics or advertising trackers and has no forms.';
 export const PRIVACY_ON = 'This website sets no cookies, runs no advertising trackers and has no forms. To count visits it uses Cloudflare Web Analytics, which sets no cookies and does not build a profile of you: it records the page visited, the referring site, browser and device type, country and how fast the page loaded.';
 
-/** Swaps the privacy policy's visitor sentence when the beacon is on. Throws if the sentence moved. */
+export const PROVIDER_AFTER = '<li><strong>Hosting and database</strong>: Render (application hosting) and Supabase (database and sign-in), in the United States.</li>';
+export const PROVIDER_ON = '<li><strong>Website visitor counting</strong>: Cloudflare Web Analytics, for visits to this website only.</li>';
+
+/** Swaps the privacy policy's visitor sentence, and names Cloudflare among the service providers, when the beacon is on. Throws if either anchor moved. */
 export function privacyWording(html, { cf }) {
   if (!html.includes(PRIVACY_OFF)) throw new Error('privacy policy "Website visitors" sentence changed: update scripts/analytics.mjs');
-  return cf ? html.replace(PRIVACY_OFF, PRIVACY_ON) : html;
+  if (!html.includes(PROVIDER_AFTER)) throw new Error('privacy policy "Hosting and database" provider line changed: update scripts/analytics.mjs');
+  return cf ? html.replace(PRIVACY_OFF, PRIVACY_ON).replace(PROVIDER_AFTER, PROVIDER_AFTER + PROVIDER_ON) : html;
 }
