@@ -16,7 +16,7 @@ import { parseOperationalSchoolSelectors } from '../operational-navigation';
 import { loadInterfaceThemePreference, saveInterfaceThemePreference } from '../interface-theme-preference';
 import { SchoolEntryController, type EntrySnapshot } from '../school-entry/controller';
 import { schoolEntryApi } from '../school-entry/http';
-import { schoolShellChosenHref, schoolShellHref, SCHOOL_SHELL_NAV } from './catalog';
+import { isOrganizationShellPath, schoolShellChosenHref, schoolShellHref, SCHOOL_SHELL_NAV } from './catalog';
 import { claimOrganizationAutoOpen, ORGANIZATION_CRM_PATH, singleOrganization } from '../school-entry/organizations';
 import { organizationCrmApi } from '../organization-crm/http';
 import { concealShellPrivateNow, onShellPrivacyEvent } from './privacy';
@@ -41,6 +41,15 @@ export function readStoredArtStyle(): HonArtStyle | null {
 function storeArtStyle(style: HonArtStyle): void { try { window.localStorage.setItem(HON_ART_STYLE_STORAGE_KEY, style); } catch { /* device storage unavailable */ } }
 
 /** The URL prefill is a candidate only: just the two closed keys, then server-verified by the controller. */
+/** The last verified school in this tab (owner 2026-12-10): a candidate only, verified again like a link prefill, so moving
+ *  between pages never drops a multi-location owner back to "Choose which school". Ids only; cleared when it fails. */
+export const SHELL_SCHOOL_STORAGE_KEY = 'hon.shell.school';
+export function readRememberedSchool(storage: Pick<Storage, 'getItem'> | null): { organizationId: string; schoolId: string } | null {
+  try { const raw = storage?.getItem(SHELL_SCHOOL_STORAGE_KEY); if (!raw) return null; const v = JSON.parse(raw) as Record<string, unknown>;
+    return shellPreferredSchool(`?${new URLSearchParams({ organizationId: String(v.organizationId ?? ''), schoolId: String(v.schoolId ?? '') })}`); } catch { return null; }
+}
+const tabStorage = (): Storage | null => { try { return window.sessionStorage; } catch { return null; } };
+
 export function shellPreferredSchool(search: string): { organizationId: string; schoolId: string } | null {
   const params = new URLSearchParams(search);
   const parsed = parseOperationalSchoolSelectors({ organizationId: params.get('organizationId') ?? undefined, schoolId: params.get('schoolId') ?? undefined });
@@ -127,13 +136,24 @@ function MountedSchoolShell({ sessionSubject, children }: { sessionSubject: stri
       setSchoolName(null); entry.conceal(event.type === HON_SESSION_INVALIDATED_EVENT ? 'SESSION' : 'CONCEALED');
     };
     const stop = onShellPrivacyEvent(conceal);
-    const preferred = shellPreferredSchool(window.location.search);
-    void (preferred ? entry.loadPreferred(preferred) : entry.load());
+    const linked = shellPreferredSchool(window.location.search), remembered = linked ? null : readRememberedSchool(tabStorage());
+    const preferred = linked ?? remembered;
+    void (preferred ? entry.loadPreferred(preferred) : entry.load()).then(() => {
+      // A remembered school that no longer verifies is forgotten, and the person chooses as usual.
+      if (remembered && entry.snapshot().phase !== 'READY' && entry.snapshot().phase !== 'SESSION' && entry.snapshot().phase !== 'IDENTITY') {
+        try { tabStorage()?.removeItem(SHELL_SCHOOL_STORAGE_KEY); } catch { /* storage unavailable */ }
+        void entry.load();
+      }
+    });
     return () => { unsubscribe(); entry.dispose(); stop(); };
   }, [entry]);
 
   // Verified personal view preference for the selected school; presentation only.
   const selection = snapshot.phase === 'READY' ? snapshot.selection : null;
+  useEffect(() => {
+    if (!selection) return;
+    try { tabStorage()?.setItem(SHELL_SCHOOL_STORAGE_KEY, JSON.stringify({ organizationId: selection.organizationId, schoolId: selection.schoolId })); } catch { /* storage unavailable */ }
+  }, [selection?.organizationId, selection?.schoolId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     appearance.select(selection);
     if (!selection) return;
@@ -346,6 +366,16 @@ function MountedSchoolShell({ sessionSubject, children }: { sessionSubject: stri
   }, [entry]);
   // A group owner who lands on the School CRM home with no school chosen goes straight to Organization CRM, once per tab
   // (shared with the sign-in page), and only after the group read proves the group owner.
+  // On an Organization CRM page with no location chosen, the group's own location is the only sensible choice: take it in
+  // place (verified like any choice; the page then re-proves the group owner), rather than asking which school.
+  const orgChosen = useRef(false);
+  useEffect(() => {
+    if (snapshot.phase !== 'CHOICE' || orgChosen.current || !isOrganizationShellPath(path)) return;
+    const org = singleOrganization(snapshot.choices);
+    if (!org) return;
+    orgChosen.current = true;
+    void entry.choose(org.schoolId, snapshot.revision);
+  }, [snapshot.phase, snapshot.revision, path]); // eslint-disable-line react-hooks/exhaustive-deps
   const autoTried = useRef(false);
   useEffect(() => {
     if (snapshot.phase !== 'CHOICE' || autoTried.current || path !== SCHOOL_SHELL_NAV[0]!.routes[0]!.href) return;
@@ -367,7 +397,7 @@ function MountedSchoolShell({ sessionSubject, children }: { sessionSubject: stri
 
   return <SchoolShellFrame path={path} language={preferences.language} phase={snapshot.phase} selection={snapshot.selection} schoolName={schoolName}
     choices={snapshot.choices} mode={mode} viewState={viewState} menuOpen={menuOpen} utility={<LocaleUtility inShell />}
-    switcher={<><SchoolSwitcher language={preferences.language} current={{ kind: 'school', schoolId: snapshot.phase === 'READY' ? snapshot.selection?.schoolId ?? '' : '', schoolName: snapshot.phase === 'READY' ? schoolName : null }} schools={schoolChoices} />
+    switcher={<><SchoolSwitcher language={preferences.language} current={isOrganizationShellPath(path) ? { kind: 'organization', schoolId: snapshot.phase === 'READY' ? snapshot.selection?.schoolId ?? '' : '' } : { kind: 'school', schoolId: snapshot.phase === 'READY' ? snapshot.selection?.schoolId ?? '' : '', schoolName: snapshot.phase === 'READY' ? schoolName : null }} schools={schoolChoices} />
       <HqVisitBanner language={preferences.language} schoolId={snapshot.phase === 'READY' ? snapshot.selection?.schoolId ?? null : null} /></>}
     phone={selection ? <SchoolPhone key={`${selection.organizationId}/${selection.schoolId}`} scope={selection} language={preferences.language} /> : undefined}
     search={<GlobalSearch language={preferences.language} selection={snapshot.phase === 'READY' ? snapshot.selection : null} onOpening={closeMenu} />}

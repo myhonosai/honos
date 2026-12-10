@@ -125,7 +125,7 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
   const header = <><h1 className={styles.title ?? undefined}>{area ? t(AREA_TITLE[area]) : t('title')}</h1></>;
   if (read.state !== 'READY') {
     const key: OrganizationCrmKey = read.state === 'LOADING' ? 'loading' : read.state === 'DENIED' ? 'denied' : read.state === 'NO_SCHOOL' ? 'noSchool' : 'unavailable';
-    return <section data-testid="organization-crm">{header}<div className={styles.notice} role={read.state === 'LOADING' ? 'status' : 'alert'} data-testid="organization-crm-state">
+    return <section className={styles.page} data-testid="organization-crm">{header}<div className={styles.notice} role={read.state === 'LOADING' ? 'status' : 'alert'} data-testid="organization-crm-state">
       <p>{t(key)}</p>{read.state === 'UNAVAILABLE' ? <div><button type="button" className={styles.secondary} onClick={p.onRetry}>{t('retry')}</button></div> : null}</div></section>;
   }
   const crm = read.crm;
@@ -258,7 +258,7 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
   const liveAiSettings = aiSettingsItems.some((i) => i.status === 'ACTIVE'), leadFormItems = crm.items.filter((i) => i.kind === 'LEAD_FORM');
   const goalItems = crm.items.filter((i) => i.kind === 'MONTHLY_GOALS');
   const socialItems = crm.items.filter((i) => i.kind === 'SOCIAL_POST'), designItems = crm.items.filter((i): i is OrganizationCrmDesignItem => i.kind === 'CREATIVE_DESIGN');
-  return <section data-testid="organization-crm">
+  return <section className={styles.page} data-testid="organization-crm">
     {header}
     {show('dashboard') ? <p className={styles.intro}>{t('intro', { org: crm.organizationName })}</p> : null}
     {show('dashboard') ? <p className={styles.meta}><a href="/staff/settings/ai-assistants" data-testid="organization-assistants-link">{t('assistantsLink')}</a></p> : null}
@@ -409,7 +409,8 @@ export function OrganizationCrmPage({ api = organizationCrmApi, reportsHref = '/
   useEffect(() => onShellPrivacyEvent(() => { concealShellPrivateNow(); privacy.current++; setRead({ state: 'LOADING' }); setMessage(null); },
     [HON_SESSION_INVALIDATED_EVENT, HON_SCHOOL_CONTEXT_CHANGED_EVENT]), []);
   useEffect(() => {
-    if (shell.phase !== 'READY') { setRead({ state: 'LOADING' }); return; }
+    // CHOICE (no location chosen yet) is not loading: say so, the shell chooser is right above.
+    if (shell.phase !== 'READY') { setRead({ state: shell.phase === 'CHOICE' ? 'NO_SCHOOL' : 'LOADING' }); return; }
     if (!orgId || !schoolId) { setRead({ state: 'NO_SCHOOL' }); return; }
     const shown = privacy.current, abort = new AbortController();
     const owned = () => mounted.current && shown === privacy.current && !abort.signal.aborted;

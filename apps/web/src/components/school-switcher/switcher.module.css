@@ -5,8 +5,11 @@
 .current { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .caret { color: #83dadd; }
 .panel { position: absolute; left: 0; right: 0; z-index: 60; display: grid; gap: 2px; max-height: min(420px, 70vh); overflow-y: auto; margin-top: 6px; padding: 6px; border: 1px solid #2c4d69; border-radius: 10px; background: #0a1728; box-shadow: 0 12px 28px #000a; }
+.panel a, .panel button { display: grid; width: 100%; border: 0; background: transparent; text-align: left; font: inherit; cursor: pointer; }
+.panel button:disabled { cursor: progress; opacity: .7; }
 .panel a { display: grid; gap: 2px; padding: 9px 10px; border-radius: 8px; color: #edf6ff; text-decoration: none; }
-.panel a:hover, .panel a:focus-visible { background: #15243b; }
+.panel button { gap: 2px; padding: 9px 10px; border-radius: 8px; color: #edf6ff; }
+.panel a:hover, .panel a:focus-visible, .panel button:hover, .panel button:focus-visible { background: #15243b; }
 .panel a[aria-current="true"] { background: #0c2a3c; box-shadow: inset 3px 0 #55e9ff; }
 .panel strong { font-size: 13px; }
 .panel small { color: #9fb6c9; font-size: 11px; }

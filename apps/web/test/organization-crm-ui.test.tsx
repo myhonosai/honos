@@ -164,10 +164,16 @@ describe('Getting to Organization CRM', () => {
   it('the switcher offers Organization CRM only when this school\'s organization has two or more locations', () => {
     const many = renderToStaticMarkup(<SchoolSwitcherView language="en" current={{ kind: 'school', schoolId: down, schoolName: 'Downtown' }} isHq={false}
       schools={[choice(down), choice(west, org, 'Westside')] as never}/>);
-    expect(many).toContain('href="/staff/organization"');
+    // The link carries the location it opens through, so the group's pages never wait for a school choice (owner 2026-12-10).
+    expect(many).toContain(`href="/staff/organization?organizationId=${org}&amp;schoolId=${down}"`);
+    const inside = renderToStaticMarkup(<SchoolSwitcherView language="en" current={{ kind: 'organization', schoolId: down }} isHq={false}
+      schools={[choice(down), choice(west, org, 'Westside')] as never}/>);
+    expect(inside).toMatch(/data-switch-to="organization-crm" aria-current="true"/);
+    expect(inside).toContain('Go inside a location');
+    expect(inside).not.toMatch(/data-switch-to="[0-9a-f-]{36}" aria-current="true"/);
     const separate = renderToStaticMarkup(<SchoolSwitcherView language="en" current={{ kind: 'school', schoolId: down, schoolName: 'Downtown' }} isHq={false}
       schools={[choice(down), choice(west, id(9), 'Other')] as never}/>);
-    expect(separate).not.toContain('href="/staff/organization"');
+    expect(separate).not.toContain('data-switch-to="organization-crm"');
   });
 
   it('the page is in the school shell and the route manifest, and keeps nothing on the device', () => {
