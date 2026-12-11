@@ -195,3 +195,9 @@ button.headPhoto:hover, button.headPhoto:focus-visible { border-color: var(--hon
 .headPhoto[data-empty='true'] { border-style: dashed; }
 .headPhoto small { position: absolute; bottom: 4px; left: 0; right: 0; font-size: 9px; font-weight: 700; line-height: 1; color: var(--hon-accent, #8de3d8); }
 .headPhoto[data-empty='true'] > span { transform: translateY(-4px); }
+/* Belt on the contact card (Edit profile > Program and rank). */
+.beltEditor { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--hon-line, #24405a); border-radius: 12px; background: rgb(255 255 255 / 3%); }
+.beltEditor h3 { margin: 0; font-size: 15px; }
+.beltRow { display: grid; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.beltRow legend, .beltRow > label { font-weight: 800; font-size: 13px; }
+.beltRow select { min-height: 40px; min-width: 0; max-width: 100%; }

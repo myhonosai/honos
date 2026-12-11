@@ -10,6 +10,7 @@ import { PersonRecordError, peopleApi, sameEmail, type PeopleApi } from './http'
 import { attemptOutcome, type ListState, type RecordState, type SaveOutcome } from './model';
 import { PeopleView, type BirthDraft, type ContactDraft } from './view';
 import { AddContact, watchContactHold } from './add-contact';
+import { BeltEditor } from './belt-editor';
 import { DuplicateContact, watchDuplicateHold, type DuplicateDone } from './duplicate-contact';
 import type { DuplicateCapsule } from './duplicate-contact-http';
 import type { ContactAdded, ContactCapsule } from './add-contact-http';
@@ -359,6 +360,8 @@ export function People({ api = peopleApi, consents = consentApi, contacts = cont
   const onConsentRecorded = useCallback((channel: 'EMAIL' | 'SMS', status: 'OPTED_IN' | 'OPTED_OUT') => {
     setRecord(prior => prior.state === 'READY' ? { state: 'READY', record: { ...prior.record, consents: { ...prior.record.consents, [channel]: status } } } : prior);
   }, []);
+  // A belt change re-reads the card quietly, so the overview and "Program and rank" show the new belt.
+  const onBeltChanged = useCallback(() => { if (!mounted.current) return; quietCard.current = true; setCardRefresh(n => n + 1); setListRefresh(n => n + 1); }, []);
   // The photo beside the contact's name; pressing it opens Edit profile, where the photo is changed.
   const headPhotoSlot = useCallback((c: SchoolContactCard, onOpen: (() => void) | undefined, editing: boolean) => selection ? <ContactHeadPhoto
     key={`head-photo:${lower(selection.schoolId)}:${c.person.personId}`} language={preferences.language} schoolId={selection.schoolId} personId={c.person.personId}
@@ -369,13 +372,15 @@ export function People({ api = peopleApi, consents = consentApi, contacts = cont
     <PersonPhoto key={`photo:${lower(selection.schoolId)}:${r.personId}`} language={preferences.language} schoolId={selection.schoolId} record={r} canEdit={r.canEdit} api={photos}/>
     {/* 0656: gender, guardian, notes and more phones and emails; program and rank come from the card read (0622 sets ranks up). */}
     <PersonProfileDetails key={`details:${lower(selection.schoolId)}:${r.personId}`} language={preferences.language} schoolId={selection.schoolId} record={r} canEdit={r.canEdit} api={details}
-      standing={card.state === 'READY' && lower(card.card.person.personId) === lower(r.personId) ? { programName: card.card.overview.programName, ranks: card.card.overview.ranks } : null}/>
+      standing={card.state === 'READY' && lower(card.card.person.personId) === lower(r.personId) ? { programName: card.card.overview.programName, ranks: card.card.overview.ranks } : null}
+      belt={<BeltEditor key={`belt:${lower(selection.schoolId)}:${r.personId}`} language={preferences.language} scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }}
+        personId={r.personId} onChanged={onBeltChanged}/>}/>
     <PersonConsents key={`${lower(selection.schoolId)}:${r.personId}`} language={preferences.language}
       scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} record={r} canEdit={r.canEdit} onRecorded={onConsentRecorded} api={consents}/>
     {/* 0424: this person's texts, emails and messages (opened on request; needs the conversations permission). */}
     <ContactMessageHistory key={`history:${lower(selection.schoolId)}:${r.personId}`} scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} personId={r.personId}/>
   </> : null,
-  [selection?.organizationId, selection?.schoolId, preferences.language, onConsentRecorded, consents, photos, details, card]); // eslint-disable-line react-hooks/exhaustive-deps
+  [selection?.organizationId, selection?.schoolId, preferences.language, onConsentRecorded, consents, photos, details, card, onBeltChanged]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Tags (0416): the table's tags column and select-many actions, and the card's Tags fold. A tag change re-reads the list
   // (a tag filter may now match differently) and the open card's tags read for itself.
