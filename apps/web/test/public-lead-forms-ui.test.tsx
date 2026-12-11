@@ -31,7 +31,7 @@ vi.mock('react', async importOriginal => {
   };
 });
 const shell = vi.hoisted(() => ({ school: null as null | { organizationId: string; schoolId: string }, stages: null as any, campaigns: null as any }));
-vi.mock('../src/components/school-shell/page-school', () => ({ useShellSchool: () => shell.school, useShellSchoolInto: () => shell.school, ManualSchoolFields: ({ children }: { children?: unknown }) => children }));
+vi.mock('../src/components/school-shell/page-school', () => ({ useShellAutoLoad: () => undefined, useShellSchool: () => shell.school, useShellSchoolInto: () => shell.school, ManualSchoolFields: ({ children }: { children?: unknown }) => children }));
 vi.mock('../src/components/leads/add-lead-http', async importOriginal => ({ ...(await importOriginal<object>()), addLeadApi: { pipelines: () => shell.stages ? Promise.resolve(shell.stages) : Promise.reject(new Error('down')), setUpStarter: () => Promise.reject(new Error('unused')) } }));
 vi.mock('../src/components/campaign-workbench', () => ({ campaignRequest: () => shell.campaigns ? Promise.resolve(shell.campaigns) : Promise.reject(new Error('denied')) }));
 const id = '11111111-1111-4111-8111-111111111111', other = '22222222-2222-4222-8222-222222222222', publicId = 'a'.repeat(48), base = '/api/v1/marketing/forms';
