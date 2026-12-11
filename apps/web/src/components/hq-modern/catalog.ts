@@ -72,6 +72,7 @@ export const HQ_SETTINGS = [
   { path: '/hq/founder-setup', title: 'Setup guide', icon: 'flag' },
   { path: '/hq/ai-providers', title: 'AI Providers', icon: 'settings' },
   { path: '/hq/integrations/zernio', title: 'Zernio connection', icon: 'settings' },
+  { path: '/hq/settings/language-region', title: 'Language & Region', icon: 'settings' },
 ] as const;
 /** Top-level HQ entries. A grouped entry's path is a route inside that group; grouped children keep their existing URLs. */
 export const HQ_NAV = [

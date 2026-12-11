@@ -29,7 +29,7 @@ describe('HQ navigation groups', () => {
     expect(HQ_REVENUE.map((item) => item.path)).toEqual(['/hq/pricing-offers', '/hq/marketing/promotions', '/hq/revenue', '/hq/revenue/business-numbers', '/hq/revenue/sales-tax', '/hq/revenue/invoices', '/hq/revenue/trials', '/hq/revenue/founder-billing', '/hq/creative-credits', '/hq/revenue/sign-up-limits']);
     expect(HQ_AI.map((item) => item.path)).toEqual(['/hq/executives', '/hq/ai-costs', '/hq/creative-limits', '/hq/conversation-ai', '/hq/ai-safety']);
     expect(HQ_INBOX.map((item) => item.path)).toEqual(['/hq/approvals', '/hq/support', '/hq/communications', '/hq/communications/calls', '/hq/communications/blasts', '/hq/communications/trial-emails', '/hq/communications/numbers']);
-    expect(HQ_SETTINGS.map((item) => item.path)).toEqual(['/hq/founder-setup', '/hq/ai-providers', '/hq/integrations/zernio']);
+    expect(HQ_SETTINGS.map((item) => item.path)).toEqual(['/hq/founder-setup', '/hq/ai-providers', '/hq/integrations/zernio', '/hq/settings/language-region']);
     const links = hqNavLinks().map((item) => item.path);
     expect(new Set(links).size).toBe(links.length);
     for (const path of links) expect(existsSync(`src/app${path}/page.tsx`)).toBe(true);

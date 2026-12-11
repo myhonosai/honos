@@ -977,6 +977,18 @@
       "title": "HON OS | Texts from HON"
     },
     {
+      "path": "/hq/settings/language-region",
+      "title": "HON HQ | Language & Region"
+    },
+    {
+      "path": "/staff/settings/texts-from-hon",
+      "title": "HON OS | Texts from HON"
+    },
+    {
+      "path": "/staff/settings/language-region",
+      "title": "HON OS | Language & Region"
+    },
+    {
       "path": "/staff/billing/membership-plans",
       "title": "HON OS | School membership plans"
     },
