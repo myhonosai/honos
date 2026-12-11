@@ -19,6 +19,8 @@ export type MembershipChangesViewProps = Readonly<{
   language: string; waiting: boolean; concealed: boolean; hasSchool: boolean;
   policy: PolicyState; list: ChangeListState; filter: ChangeFilter; selected: string | null; selectedLabel: string | null; history: HistoryState;
   form: ChangeAction | null; outcome: ChangeOutcome; locked: boolean; canRetry: boolean;
+  /** Plan code to published plan name (QA 2026-12-10); a code missing here is shown as is. */
+  planNames?: ReadonlyMap<string, string> | undefined;
   /** On a contact card: only the one membership the card names, without the page heading, the pause-rules editor or the picker. */
   embedded?: boolean | undefined;
   onRefresh?: (() => void) | undefined; onFilter?: ((filter: ChangeFilter) => void) | undefined; onSelect?: ((membershipId: string | null, label: string | null) => void) | undefined;
@@ -164,9 +166,9 @@ export function MembershipChangesView(p: MembershipChangesViewProps): React.Reac
           : ready && ready.items.length === 0 ? <p className={styles.meta}>{t('listNone')}</p>
           : ready ? <>
             <label className={styles.field}>{t('membershipLabel')}
-              <select value={chosen ? chosen.membershipId : ''} disabled={p.locked} onChange={(e) => { const m = ready.items.find((x) => x.membershipId === e.target.value); p.onSelect?.(m ? m.membershipId : null, m ? `${nameOf(m, t)} — ${m.planCode}` : null); }} data-testid="membership-select">
+              <select value={chosen ? chosen.membershipId : ''} disabled={p.locked} onChange={(e) => { const m = ready.items.find((x) => x.membershipId === e.target.value); p.onSelect?.(m ? m.membershipId : null, m ? `${nameOf(m, t)} — ${p.planNames?.get(m.planCode) ?? m.planCode}` : null); }} data-testid="membership-select">
                 <option value="">{t('choose')}</option>
-                {ready.items.map((m) => <option key={m.membershipId} value={m.membershipId}>{`${nameOf(m, t)} — ${m.planCode}`}</option>)}
+                {ready.items.map((m) => <option key={m.membershipId} value={m.membershipId}>{`${nameOf(m, t)} — ${p.planNames?.get(m.planCode) ?? m.planCode}`}</option>)}
               </select></label>
             {ready.nextCursor ? <button type="button" className={styles.secondary} onClick={p.onMore} disabled={p.locked || ready.more === 'LOADING'}>{t('more')}</button> : null}
             {ready.more === 'FAILED' ? <p className={styles.meta} role="status">{t('listUnavailable')}</p> : null}

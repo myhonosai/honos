@@ -39,7 +39,7 @@ function EventLine({ e, t, locale }: { e: HqSupportEvent; t: (k: SupportKey, v?:
   ].filter((x): x is string => x !== null);
   return <li className={styles.card} data-support-event={e.seq}>
     <div className={styles.cardHead}><h3 style={{ margin: 0, fontSize: 15 }}>{`${e.actor.displayName} · ${t(`event${e.kind}` as SupportKey)}`}</h3>
-      <span className={styles.meta}>{`${formatTime(locale, e.occurredAt)} UTC`}</span></div>
+      <span className={styles.meta}>{`${formatTime(locale, e.occurredAt)}`}</span></div>
     {changes.length > 0 && <p className={styles.meta}>{changes.join(' · ')}</p>}
     {e.note !== null && <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{e.note}</p>}
   </li>;
@@ -79,8 +79,8 @@ export function HqSupportCaseView(props: SupportCaseViewProps): React.ReactEleme
         {c.fromSchool && <span className={styles.status} data-tone="ready" data-from-school="">{t('fromSchool')}</span>}
         {c.needsReply && <span className={styles.status} data-tone="waiting" data-needs-reply="">{t('needsReply')}</span>}</div>
       <Facts rows={[[t('organization'), c.organizationDisplayName], [t('school'), c.schoolDisplayName ?? t('wholeOrganization')], [t('category'), t(c.category)],
-        [t('assignee'), c.assignee?.displayName ?? t('unassigned')], [t('openedBy'), c.openedBy.displayName], [t('opened'), `${formatTime(formattingLocale, c.openedAt)} UTC`],
-        [t('updated'), `${formatTime(formattingLocale, c.updatedAt)} UTC`], [t('closed'), c.closedAt ? `${formatTime(formattingLocale, c.closedAt)} UTC` : '—']]}/>
+        [t('assignee'), c.assignee?.displayName ?? t('unassigned')], [t('openedBy'), c.openedBy.displayName], [t('opened'), `${formatTime(formattingLocale, c.openedAt)}`],
+        [t('updated'), `${formatTime(formattingLocale, c.updatedAt)}`], [t('closed'), c.closedAt ? `${formatTime(formattingLocale, c.closedAt)}` : '—']]}/>
       {c.schoolId && <div className={styles.actions}><a className={styles.secondary} data-hq-message-owners=""
         href={`/hq/communications?${new URLSearchParams({ organizationId: c.organizationId, schoolId: c.schoolId, supportCaseId: c.caseId })}`}>{t('messageOwners')}</a></div>}
     </article>

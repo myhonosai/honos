@@ -28,7 +28,7 @@ export class DocumentService {
   create(c: DocumentCommandContext, input: CreateDocumentTemplateInput): Promise<DocumentMutationResult<DocumentTemplateRecord>> {
     human(c); object(input,['title','content','audience','familyId']); text(input.title,200); text(input.content,100000,true);
     if (c.audienceMode !== 'STAFF') throw new ForbiddenException({ code: 'PERMISSION_DENIED' });
-    if (input.audience === 'PARENT') uuid(input.familyId); else if (input.audience !== 'STAFF' || 'familyId' in input) invalid();
+    if (input.audience === 'PARENT') uuid(input.familyId); else if (input.audience !== 'STAFF' || (input as { familyId?: unknown }).familyId !== undefined) invalid();
     return this.mutate(c,'document.template.create',null,input);
   }
   version(c: DocumentCommandContext, id: string, input: CreateDocumentVersionInput): Promise<DocumentMutationResult<DocumentTemplateRecord>> {
@@ -42,7 +42,8 @@ export class DocumentService {
   acknowledge(c: DocumentCommandContext, publicationId: string, input: AcknowledgeDocumentInput): Promise<DocumentMutationResult<DocumentAcknowledgementEvidence>> {
     human(c); uuid(publicationId); object(input,['contentHash','choice','attestationText']);
     if (typeof input.contentHash !== 'string' || !/^[a-f0-9]{64}$/.test(input.contentHash) || input.choice !== 'ACKNOWLEDGE') invalid();
-    if ('attestationText' in input) text(input.attestationText,500);
+    // The validation pipe builds a DTO instance whose undeclared optional fields exist as undefined: undefined means absent.
+    if (input.attestationText !== undefined) text(input.attestationText,500);
     return this.mutate(c,'document.acknowledge',publicationId,input);
   }
   async read(c: DocumentCommandContext, kind: 'TEMPLATE' | 'VERSION' | 'PUBLICATION' | 'LIST' | 'EVIDENCE', id: string | null, limit = 50): Promise<DocumentTemplateRecord | DocumentVersionRecord | DocumentPublicationRecord | DocumentPublicationRecord[] | DocumentAcknowledgementEvidence> {

@@ -17,7 +17,7 @@ function problem(status: number): string {
   if (status === 401) return 'Your sign-in has ended. Sign in again.';
   if (status === 403) return "You don't have permission for this at this school.";
   if (status === 404) return "We couldn't find that document.";
-  if (status === 409) return 'This document changed since you opened it. Refresh and try again.';
+  if (status === 409) return 'You already confirmed this version, or it changed since you opened it. Refresh to see the latest.';
   return "We couldn't confirm that. Try again.";
 }
 
@@ -75,4 +75,13 @@ export async function loadFamilies(scope: DocumentScope): Promise<FamilyChoice[]
     if (!r || typeof r.id !== 'string' || !UUID.test(r.id) || !text(r.displayName, 200) || !r.displayName.trim()) throw new DocumentError('UNAVAILABLE');
     return r.status === 'ACTIVE' ? [{ id: r.id, displayName: r.displayName }] : [];
   }).sort((a, b) => a.displayName.localeCompare(b.displayName));
+}
+
+/** Documents the school published for the signed-in parent's family. The school id only picks which school; the API
+ * resolves the family and audience from the parent's own sign-in. */
+export async function loadParentPublications(schoolId: string): Promise<DocumentPublicationRecord[]> {
+  if (!UUID.test(schoolId)) throw new DocumentError("We couldn't load the documents. Try again.");
+  const { data } = await documentRequest(`/api/v1/parent/schools/${schoolId.toLowerCase()}/documents/publications`);
+  if (!Array.isArray(data) || data.length > 100) throw new DocumentError("We couldn't load the documents. Try again.");
+  return data.map(publication);
 }

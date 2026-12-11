@@ -102,6 +102,12 @@ it('shows rows, school dates, counts, a partial note and links; dates are school
   expect(render({ timeZone: 'Pacific/Kiritimati', list: ready([member(1, { createdAt: '2026-11-28T05:00:00.000Z' })]) })).toContain('Nov 27, 2026');
 });
 
+it('shows the published plan name for a plan code and keeps the code for an unknown plan (QA 2026-12-10)', () => {
+  const list = { state: 'READY' as const, filter: null, items: [member(1), member(2, { planCode: 'RETIRED-PLAN' })], nextCursor: null, schoolTimezone: 'UTC', localToday: '2026-12-10', more: 'IDLE' as const, restarted: false };
+  const html = render({ list, planNames: new Map([['ADULT-MONTHLY', 'Adult Monthly']]) });
+  expect(html).toContain('>Adult Monthly</td>'); expect(html).not.toContain('>ADULT-MONTHLY</td>'); expect(html).toContain('>RETIRED-PLAN</td>');
+});
+
 it('the filter tabs mark the current filter; a page for another filter is never shown; list states are honest', () => {
   const html = render({ filter: 'DRAFT', list: ready([draft(1)], { filter: 'DRAFT' }) });
   expect(html).toMatch(/aria-pressed="true"[^>]*>Not started yet</); expect(html).not.toContain('membership-counts');

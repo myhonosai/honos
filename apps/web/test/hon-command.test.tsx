@@ -240,8 +240,8 @@ describe('HON workspace presentation', () => {
       const html = view(snapshot, 'team', null, variant);
       expect(html).toContain(`data-variant="${variant}"`);
       for (const agent of HON_COMMAND_ROSTER) { expect(html).toContain(`>${agent.name}<`); expect(html).toContain(agent.title.replace('&', '&amp;')); }
-      // Only the separate provisional Teaching AI is planned; Maya (0259/0284), Claire, Alex, Jordan and Lena answer read-only.
-      expect(html.match(/Planned · not yet available/g)).toHaveLength(1);
+      // Nobody shows as planned: Kai writes teaching drafts (QA 2026-12-10); Maya (0259/0284), Claire, Alex, Jordan and Lena answer read-only.
+      expect(html).not.toContain('Planned · not yet available'); expect(html.match(/Teaching drafts · you review/g)).toHaveLength(1);
       expect(html.match(/Answers questions · read only/g)).toHaveLength(5);
       // No answering or drafting employee is announced to screen readers as planned.
       for (const agent of HON_COMMAND_ROSTER.filter((item) => item.availability !== 'PLANNED')) expect(html).not.toContain(`${agent.name}, ${agent.title.replace('&', '&amp;')}. Planned`);
@@ -251,10 +251,10 @@ describe('HON workspace presentation', () => {
     }
   });
 
-  it('shows Kai only as a separate, provisional, planned Teaching AI with existing human tools', async () => {
+  it('shows Kai as a separate Teaching AI that writes drafts you review, with existing human tools', async () => {
     const html = view((await loaded()).snapshot, 'team');
     expect(html).toContain('Separate instructional AI · not part of the management team');
-    expect(html).toContain('Kai <small>(provisional name)</small>');
+    expect(html).toContain('<h3 id="hon-teaching-ai">Kai</h3>'); expect(html).not.toContain('provisional name');
     expect(html).toContain('Teaching &amp; Curriculum AI');
     expect(html).toContain('never mark student proficiency');
     expect(html).toContain('src="/ai/kai.webp"');
@@ -423,7 +423,7 @@ describe('HON integration boundaries', () => {
     const dashboard = readFileSync('src/components/staff-dashboard.tsx', 'utf8');
     expect(dashboard).toContain('const privateVisible = Boolean(snapshot && selection && !privacyShield.current);');
     expect(dashboard).toContain('ref={privateTeam} hidden={!privateVisible} inert={!privateVisible}');
-    expect(dashboard).toContain('{privateVisible && selection && <HonTeamBand scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} variant={interfaceTheme} />}');
+    expect(dashboard).toContain('{privateVisible && selection && !shellSchool && <HonTeamBand scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} variant={interfaceTheme} />}');
   });
 
   it('declares a session-gated no-index workspace route whose query never selects a school', () => {
