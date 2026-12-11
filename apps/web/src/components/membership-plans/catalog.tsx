@@ -24,11 +24,18 @@ export function SchoolMembershipCatalog(): React.ReactElement {
   const active = useRef(false), epoch = useRef(0), abort = useRef<AbortController | null>(null), feedback = useRef<HTMLParagraphElement | null>(null);
   function clear(): void { epoch.current++; abort.current?.abort(); active.current = false; setBusy(false); setScope(null); setFromOrg(new Map()); setChoices([]); setChoice(''); setCatalog(null); setSetups({}); setEditing(null); setReceipt(null); setPending(null); setMessage(''); setError(''); }
   function denied(): void { clear(); setError('Your session or plan-management access is unavailable. Sign in again or choose an authorized school.'); }
+  // QA 2026-12-10: the plans open by themselves (no "Load my school plans" click). Leaving the window still clears them;
+  // coming back loads them again from the server.
+  const left = useRef(false);
   useEffect(() => {
-    const leave = (): void => clear(), hidden = (): void => { if (document.visibilityState === 'hidden') leave(); };
+    const leave = (): void => { left.current = true; clear(); }, hidden = (): void => { if (document.visibilityState === 'hidden') leave(); };
+    const back = (): void => { if (left.current && document.visibilityState !== 'hidden') { left.current = false; void load(true); } };
     window.addEventListener('pagehide', leave); window.addEventListener('blur', leave); document.addEventListener('visibilitychange', hidden);
-    return () => { epoch.current++; abort.current?.abort(); window.removeEventListener('pagehide', leave); window.removeEventListener('blur', leave); document.removeEventListener('visibilitychange', hidden); };
-  }, []);
+    window.addEventListener('focus', back); document.addEventListener('visibilitychange', back);
+    void load(true);
+    return () => { epoch.current++; abort.current?.abort(); window.removeEventListener('pagehide', leave); window.removeEventListener('blur', leave); document.removeEventListener('visibilitychange', hidden);
+      window.removeEventListener('focus', back); document.removeEventListener('visibilitychange', back); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (message || error) feedback.current?.focus(); }, [message, error]);
   async function load(resolveSchool: boolean): Promise<void> {
     if (active.current || pending || editing) return;
@@ -102,7 +109,7 @@ export function SchoolMembershipCatalog(): React.ReactElement {
     <nav aria-label="Membership navigation"><a href="/staff/crm/leads">CRM leads and enrollment</a><a href="/staff/launch">School setup</a><a href="/staff/command-center">School Command Center</a><a href="/staff/billing/membership-changes">Pause and cancel rules</a></nav>
     <header><p className={styles.kicker}>SCHOOL MEMBERSHIPS</p><h1>Membership plans</h1><p>Each plan is one membership type with the ways families can pay for it.</p></header>
     <aside className={styles.intro}><strong>Plans and payment options</strong><p>Add a plan, then add its payment options: monthly, a set number of payments, paid in full, with or without a down payment. Each student’s memberships are on their contact card. Changing a plan saves a new version; people already on it keep theirs. Nothing here charges anyone.</p></aside>
-    <section className={styles.panel} aria-labelledby="catalog-school"><h2 id="catalog-school">{scope ? selectedName ?? 'Current authorized school' : 'Choose your school'}</h2>
+    <section className={styles.panel} aria-labelledby="catalog-school"><h2 id="catalog-school">{scope ? selectedName ?? 'Your school' : busy ? 'Loading your plans…' : 'Choose your school'}</h2>
       {!scope && !choices.length && <p>Load plans using your signed-in school access. Publishing and revisions require plan-management permission.</p>}
       {choices.length > 0 && !scope && <label>School location<select aria-label="School location" disabled={busy} value={choice} onChange={e => setChoice(e.target.value)}><option value="">Choose a school</option>{choices.map(c => <option key={c.schoolId} value={c.schoolId}>{c.schoolName} · {c.organizationName}</option>)}</select></label>}
       <div className={styles.actions}><button type="button" disabled={busy || pending !== null || editing !== null || choices.length > 0 && !scope && !choice} onClick={() => void load(!scope && !choices.length)}>{scope ? 'Reload catalog' : choices.length ? 'Load selected school plans' : 'Load my school plans'}</button>

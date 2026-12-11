@@ -70,3 +70,15 @@ test('document commands are not Action Engine proposals/tools at any tier',()=>{
  const {ACTION_CATALOG,DOCUMENT_COMMAND_REGISTRY}=require('@hon/config');const {authorizeAction}=require('@hon/domain');
  for(const command of DOCUMENT_COMMAND_REGISTRY){assert.equal(ACTION_CATALOG.some(a=>a.code===command.code),false);assert.equal(command.source,'HUMAN_UI');assert.equal(command.principalType,'HUMAN_USER');assert.throws(()=>authorizeAction({actionCode:command.code,tier:'COMPLETE',grantedPermissions:new Set([command.requiredPermission]),authoritySources:{platform:'AUTO'}}),/ACTION_NOT_REGISTERED/);}
 });
+test('optional fields the validation pipe leaves undefined are treated as absent (staff-only document, acknowledgement without a note)',async()=>{
+ const pipe=new ValidationPipe({transform:true,whitelist:true,forbidNonWhitelisted:true});
+ const calls=[];const svc=new DocumentService({withTenantTransaction:async(_c,work)=>work({query:async(sql,params)=>{calls.push(params);return {rows:[{data:{record:{id:randomUUID()},replayed:false}}]};}})});
+ const staffDoc=await pipe.transform(body,{type:'body',metatype:CreateDocumentTemplateDto});
+ await svc.create(context(),staffDoc);
+ assert.deepEqual(JSON.parse(calls.at(-1)[4]),body);
+ const ack=await pipe.transform({choice:'ACKNOWLEDGE',contentHash:'a'.repeat(64)},{type:'body',metatype:AcknowledgeDocumentDto});
+ await svc.acknowledge({...context(),audienceMode:'PARENT'},randomUUID(),ack);
+ assert.deepEqual(JSON.parse(calls.at(-1)[4]),{choice:'ACKNOWLEDGE',contentHash:'a'.repeat(64)});
+ assert.throws(()=>svc.acknowledge(context(),randomUUID(),{choice:'ACKNOWLEDGE',contentHash:'a'.repeat(64),attestationText:''}),status(400));
+ assert.throws(()=>svc.create(context(),{...body,familyId:null}),status(400));
+});

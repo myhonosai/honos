@@ -179,3 +179,44 @@ it('has every phrase in all three languages and registers the pages', () => {
   for (const path of ['/hq/support', '/hq/support/:caseId']) expect(manifest.routes.filter(r => r.path === path)).toHaveLength(1);
   expect(readFileSync('src/app/hq/support/page.tsx', 'utf8')).not.toContain('HqPlannedPage');
 });
+
+it('gives every case card a clear way in, and an answer-first one when the school waits', () => {
+  const raw = listRaw({ cases: [kase({ caseId: id(5), fromSchool: true, needsReply: true, lastSchoolMessageAt: T }), kase()] });
+  const view = validateHqSupportCaseList(raw);
+  const html = renderToStaticMarkup(<HqSupportListView {...listProps({ state: { state: 'READY', view, cases: view.cases, loadingMore: false, moreFailed: false } })}/>);
+  expect(html).toContain(`href="/hq/support/${id(1)}" data-support-open=""`);
+  expect(html).toContain(`>${supportText('en', 'openCaseCard')}</a>`);
+  expect(html).toContain(`href="/hq/support/${id(5)}" data-support-open=""`);
+  expect(html).toContain(`>${supportText('en', 'openAndReply')}</a>`);
+});
+
+it('shows support times in the viewer\'s own time zone, not UTC', () => {
+  const list = renderToStaticMarkup(<HqSupportListView {...listProps()}/>);
+  const one = renderToStaticMarkup(<HqSupportCaseView {...caseProps()}/>);
+  for (const html of [list, one]) expect(html).not.toContain('UTC');
+  for (const lang of ['en', 'ko', 'es']) expect(supportText(lang, 'asOf', { time: 'x' })).not.toContain('UTC');
+});
+
+it('opens the case when the card itself is clicked, but leaves links and buttons alone', () => {
+  const assign = vi.fn();
+  vi.stubGlobal('window', Object.assign(new EventTarget(), { location: { assign } }));
+  const tree = HqSupportListView(listProps()) as React.ReactElement;
+  const find = (node: unknown): React.ReactElement | null => {
+    if (!node || typeof node !== 'object') return null;
+    if (Array.isArray(node)) { for (const n of node) { const f = find(n); if (f) return f; } return null; }
+    const el = node as React.ReactElement<Record<string, unknown>>;
+    if (el.props?.['data-support-case'] === id(1)) return el;
+    return find(el.props?.children);
+  };
+  const card = find(tree) as React.ReactElement<{ onClick: (e: { target: { closest: (s: string) => unknown } }) => void }>;
+  expect(card).not.toBeNull();
+  card.props.onClick({ target: { closest: () => ({}) } });
+  expect(assign).not.toHaveBeenCalled();
+  card.props.onClick({ target: { closest: () => null } });
+  expect(assign).toHaveBeenCalledWith(`/hq/support/${id(1)}`);
+});
+
+it('never labels a viewer-local time as UTC anywhere the shared support formatter is used', () => {
+  for (const file of ['hq-support/list-view.tsx', 'hq-support/case-view.tsx', 'hq-communications/view.tsx'])
+    expect(readFileSync(new URL(`../src/components/${file}`, import.meta.url), 'utf8'), file).not.toMatch(/formatTime\([^)]*\)\} UTC/);
+});

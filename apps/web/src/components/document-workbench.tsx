@@ -4,7 +4,8 @@ import type { DocumentPublicationRecord, DocumentTemplateRecord } from '@hon/con
 import styles from './document-workbench.module.css';
 import { ManualSchoolFields, useShellSchoolInto } from './school-shell/page-school';
 import { IdFields } from './school-pickers/pickers';
-import { documentBase, documentRequest, isDocumentId, loadFamilies, loadPublications, loadTemplate, template, type FamilyChoice } from './documents/document-http';
+import { documentBase, documentRequest, isDocumentId, loadFamilies, loadParentPublications, loadPublications, loadTemplate, template, type FamilyChoice } from './documents/document-http';
+import { loadParentFamilyChoices } from './parent-family-picker-http';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const request=documentRequest;
 function retryKey(last:React.RefObject<{fingerprint:string;key:string}|null>,url:string,body:object):string {
@@ -77,14 +78,23 @@ export function DocumentWorkbench():React.ReactElement {
   </main>;
 }
 type Publication={id:string;title:string;content:string;contentHash:string;versionNumber:number;current:boolean};
-/** Staff pass the shell school and the published list, so a document is picked by title; parents keep their own reads. */
+/**
+ * Staff pass the shell school and the published list, so a document is picked by title. Parents get their own family's
+ * current school and the documents it shared with them, also picked by title: nobody types record IDs.
+ */
 export function DocumentAcknowledgementDesk({parent=false,embedded=false,publications,scope}:{parent?:boolean;embedded?:boolean;publications?:readonly DocumentPublicationRecord[]|undefined;scope?:{organizationId:string;schoolId:string}|null}):React.ReactElement {
   const [ownOrg,setOrg]=useState(''),[ownSchool,setSchool]=useState(''),[id,setId]=useState(''),[doc,setDoc]=useState<Publication|null>(null);
   const [base,setBase]=useState(''),[checked,setChecked]=useState(false),[attestation,setAttestation]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[receipt,setReceipt]=useState('');
+  const [parentDocs,setParentDocs]=useState<DocumentPublicationRecord[]|null>(null),[parentState,setParentState]=useState<'LOADING'|'READY'|'CHOOSE_FAMILY'|'UNAVAILABLE'>('LOADING');
   const last=useRef<{fingerprint:string;key:string}|null>(null);
   const staffScope=!parent&&scope?scope:null;
   const org=staffScope?.organizationId??ownOrg,school=staffScope?.schoolId??ownSchool;
-  const choices=!parent&&publications?publications.filter(p=>p.current):null;
+  const choices=parent?(parentDocs?.filter(p=>p.current)??null):publications?publications.filter(p=>p.current):null;
+  useEffect(()=>{if(!parent)return;const abort=new AbortController();void(async()=>{
+    try{const families=await loadParentFamilyChoices(abort.signal);const current=families.choices.find(c=>c.current)??(families.choices.length===1?families.choices[0]:undefined);
+      if(abort.signal.aborted)return;if(!current){setParentState('CHOOSE_FAMILY');return;}
+      const docs=await loadParentPublications(current.schoolId);if(abort.signal.aborted)return;setSchool(current.schoolId);setParentDocs(docs);setParentState('READY');
+    }catch{if(!abort.signal.aborted)setParentState('UNAVAILABLE');}})();return()=>abort.abort();},[parent]);
   function reset(){setDoc(null);setChecked(false);setReceipt('');setError('');}
   async function load(e:FormEvent<HTMLFormElement>){e.preventDefault();reset();if(!UUID.test(school)||!UUID.test(id)||(!parent&&!UUID.test(org))){setError(choices?'Choose a document first.':'Enter valid known school and publication UUIDs.');return;}
     const b=parent?`/api/v1/parent/schools/${school}/documents`:`/api/v1/organizations/${org}/schools/${school}/documents`;setBusy(true);
@@ -92,16 +102,18 @@ export function DocumentAcknowledgementDesk({parent=false,embedded=false,publica
   async function acknowledge(e:FormEvent<HTMLFormElement>){e.preventDefault();if(!doc||!checked||busy)return;setBusy(true);setError('');
     const url=`${base}/publications/${doc.id}/acknowledgements`,body={contentHash:doc.contentHash,choice:'ACKNOWLEDGE',...(attestation?{attestationText:attestation}:{})};
     try{const r=await request(url,body,retryKey(last,url,body));const at=(r.data as {acknowledgedAt?:unknown})?.acknowledgedAt;setReceipt(`${r.meta?.replayed?'You already acknowledged this version':'Acknowledged'}${typeof at==='string'&&Number.isFinite(Date.parse(at))?` on ${day(at)}`:''}. Your receipt is saved.`);}catch(e){setError(failed(e));}finally{setBusy(false);}}
-  const contents=<><header><p>Documents</p><h1>{parent?'Your published documents.':'Acknowledge a document'}</h1><p>{parent?'Read the currently published content, then make an explicit choice. This is internal immutable evidence, not legal signature verification.':'Read a published document, then confirm you have read it.'}</p></header>
-    {parent&&<aside>School access and family audience are resolved from your verified human session. No family, person or signer identifiers are accepted. Only your own receipt is returned.</aside>}
-    <form onSubmit={load}><fieldset disabled={busy}><legend>{parent?'Read authorized publication':'Choose a document'}</legend>
+  const parentStatus=parent&&parentState!=='READY'?<p role={parentState==='UNAVAILABLE'?'alert':'status'} className={parentState==='UNAVAILABLE'?styles.error:undefined}>{parentState==='LOADING'?'Loading your documents…':parentState==='CHOOSE_FAMILY'?<>Choose which family to show first on <a href="/parent">Family home</a>, then come back here.</>:"We couldn't load your documents right now. Refresh to try again."}</p>:null;
+  const contents=<><header><p>Documents</p><h1>{parent?'Documents from your school':'Acknowledge a document'}</h1><p>{parent?'Read a document, then tick the box to confirm you have read it.':'Read a published document, then confirm you have read it.'}</p></header>
+    {parentStatus}
+    {parent&&parentState==='READY'&&choices?.length===0&&<p role="status">Your school hasn't shared any documents with you yet.</p>}
+    {(!parent||(parentState==='READY'&&(choices?.length??0)>0))&&<form onSubmit={load}><fieldset disabled={busy}><legend>Choose a document</legend>
       {!parent&&!staffScope&&<ManualSchoolFields current={school}><label>Organization UUID<input required value={org} onChange={e=>{setOrg(e.target.value);reset();}}/></label></ManualSchoolFields>}
-      {!staffScope&&<ManualSchoolFields current={school}><label>School UUID<input required value={school} onChange={e=>{setSchool(e.target.value);reset();}}/></label></ManualSchoolFields>}
-      {choices&&<label>Document<select value={choices.some(p=>p.id===id)?id:''} onChange={e=>{setId(e.target.value);reset();}}><option value="">Choose a document</option>{choices.map(p=><option key={p.id} value={p.id}>{p.title} · version {p.versionNumber}</option>)}</select></label>}
-      {parent?<label>Publication UUID<input required value={id} onChange={e=>{setId(e.target.value);reset();}}/></label>:<IdFields manual={!choices}><label>Publication record ID<input required={!choices} value={id} onChange={e=>{setId(e.target.value);reset();}}/></label></IdFields>}
-      <button type="submit">{busy?'Loading…':parent?'Read current publication':'Read document'}</button></fieldset></form>
-    {doc&&<section className={styles.document}><h2>{doc.title}</h2><p>Version {doc.versionNumber}</p><pre>{doc.content}</pre><form onSubmit={acknowledge}><fieldset disabled={busy}><legend>{parent?'Your explicit acknowledgement':'Confirm you have read it'}</legend><label className={styles.check}><input type="checkbox" required checked={checked} onChange={e=>setChecked(e.target.checked)}/>I acknowledge that I have read this published version.</label><label>Optional note (500 characters maximum)<textarea maxLength={500} rows={3} value={attestation} onChange={e=>setAttestation(e.target.value)}/></label><button type="submit" disabled={!checked||busy}>{busy?'Saving…':'Acknowledge'}</button></fieldset></form></section>}
+      {!parent&&!staffScope&&<ManualSchoolFields current={school}><label>School UUID<input required value={school} onChange={e=>{setSchool(e.target.value);reset();}}/></label></ManualSchoolFields>}
+      {choices&&<label>Document<select value={choices.some(p=>p.id===id)?id:''} onChange={e=>{setId(e.target.value);reset();}}><option value="">Choose a document</option>{choices.map(p=><option key={p.id} value={p.id}>{parent?`${p.title} · shared ${day(p.publishedAt)}`:`${p.title} · version ${p.versionNumber}`}</option>)}</select></label>}
+      {!parent&&<IdFields manual={!choices}><label>Publication record ID<input required={!choices} value={id} onChange={e=>{setId(e.target.value);reset();}}/></label></IdFields>}
+      <button type="submit">{busy?'Loading…':'Read document'}</button></fieldset></form>}
+    {doc&&<section className={styles.document}><h2>{doc.title}</h2><p>Version {doc.versionNumber}</p><pre>{doc.content}</pre><form onSubmit={acknowledge}><fieldset disabled={busy}><legend>Confirm you have read it</legend><label className={styles.check}><input type="checkbox" required checked={checked} onChange={e=>setChecked(e.target.checked)}/>I acknowledge that I have read this published version.</label><label>Optional note (500 characters maximum)<textarea maxLength={500} rows={3} value={attestation} onChange={e=>setAttestation(e.target.value)}/></label><button type="submit" disabled={!checked||busy}>{busy?'Saving…':'Acknowledge'}</button></fieldset></form></section>}
     {error&&<p role="alert" className={styles.error}>{error}</p>}{receipt&&<p role="status" className={styles.result}>{receipt}</p>}
   </>;
-  return embedded?<section>{contents}</section>:<main className={styles.page}><nav><a href={parent?'/parent':'/staff/dashboard'}>Return to HON</a></nav>{contents}</main>;
+  return embedded?<section>{contents}</section>:<main className={styles.page}><nav><a href={parent?'/parent':'/staff/dashboard'}>{parent?'← Family home':'Return to HON'}</a></nav>{contents}</main>;
 }
