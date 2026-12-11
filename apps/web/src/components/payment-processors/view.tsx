@@ -24,6 +24,9 @@ const STATE_LABEL: Record<SchoolPayConnectionState, string> = {
   DISCONNECTED: 'Disconnected',
   ABANDONED: 'Setup was not finished',
 };
+/** 0783: a connection keeps the mode it was made in; a live one moves real money. */
+const stateLabel = (c: { state: SchoolPayConnectionState; mode: 'TEST' | 'LIVE' }) =>
+  c.state === 'CONNECTED_ACTIVE' && c.mode === 'LIVE' ? 'Ready to take real payments' : STATE_LABEL[c.state];
 const CAPABILITY_LABEL: Record<SchoolPayCapabilityKey, string> = {
   oneTimeCard: 'One-time card payments', storedCard: 'Saved cards', offSessionRecurring: 'Autopay', bankDebit: 'US bank account payments', refunds: 'Refunds',
 };
@@ -56,7 +59,7 @@ function Connection({ p, connection, name, canManage }: { p: PaymentProcessorsVi
   const disconnecting = p.form?.kind === 'disconnect' && p.form.connectionId === connection.connectionId;
   const connected = connection.state === 'CONNECTED_ACTIVE' || connection.state === 'CONNECTED_RESTRICTED' || connection.state === 'REAUTHORIZATION_REQUIRED';
   return <div data-testid="processor-connection">
-    <p data-testid="processor-state">{STATE_LABEL[connection.state]}{connection.isDefault ? ' · default for this school' : ''} · {accountTail(connection.accountRef)}</p>
+    <p data-testid="processor-state">{stateLabel(connection)}{connection.isDefault ? ' · default for this school' : ''} · {accountTail(connection.accountRef)}</p>
     {connection.statusObservedAt ? <p className={styles.meta}>Status from {name} on {instant(p.language, connection.statusObservedAt)}.</p> : null}
     {connection.state === 'CONNECTED_ACTIVE'
       ? <p className={styles.meta}>Can do: {SCHOOL_PAY_CAPABILITY_KEYS.filter((k) => connection.capabilities[k]).map((k) => CAPABILITY_LABEL[k]).join(', ') || 'nothing yet'}.</p>
@@ -106,7 +109,7 @@ function Providers({ p }: { p: PaymentProcessorsViewProps }) {
         {list.read.connections.some((c) => !OPEN(c)) ? <>
           <h3>Earlier connections</h3>
           <ul className={styles.list}>{list.read.connections.filter((c) => !OPEN(c)).map((c) => <li key={c.connectionId} className={styles.meta}>
-            {list.read.providers.find((x) => x.providerCode === c.providerCode)?.displayName ?? c.providerCode}: {STATE_LABEL[c.state]}
+            {list.read.providers.find((x) => x.providerCode === c.providerCode)?.displayName ?? c.providerCode}: {stateLabel(c)}
             {c.endedAt ? ` on ${instant(p.language, c.endedAt)}` : ''}{c.endReason ? ` (${c.endReason})` : ''}
           </li>)}</ul>
         </> : null}
@@ -137,7 +140,9 @@ export function PaymentProcessorsView(p: PaymentProcessorsViewProps): React.Reac
     <header className={styles.head}><div>
       <h1 id="payment-processors-title">Payment processors</h1>
       <p className={styles.intro}>Connect your school&apos;s own Stripe or Square account so families can pay tuition by card. Payments go straight to your school&apos;s account, and HON takes no fee on any payment your school collects.</p>
-      <p className={styles.meta} data-testid="processors-test-mode">Test mode only: no real cards are charged and no real money moves.</p>
+      {p.list.state === 'READY' && p.list.read.connections.some((c) => c.mode === 'LIVE' && c.endedAt === null)
+        ? <p className={styles.meta} data-testid="processors-live-mode">Live: real cards are charged and the money goes to your school&apos;s Stripe account.</p>
+        : <p className={styles.meta} data-testid="processors-test-mode">Test mode only: no real cards are charged and no real money moves.</p>}
     </div></header>
     {p.concealed ? <p className={styles.notice} role="status">Hidden while this tab was in the background. Return to the page to show it again.</p>
       : p.waiting ? <p className={styles.notice} role="status">Checking your school…</p>

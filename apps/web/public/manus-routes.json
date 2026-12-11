@@ -961,6 +961,10 @@
       "title": "HON HQ | Founder Billing"
     },
     {
+      "path": "/hq/revenue/payments",
+      "title": "HON HQ | Payments"
+    },
+    {
       "path": "/staff/subscription",
       "title": "HON OS | School subscription"
     },

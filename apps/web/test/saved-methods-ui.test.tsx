@@ -151,7 +151,7 @@ const props = (over: Partial<SavedMethodsViewProps> = {}): SavedMethodsViewProps
 
 it('shows saved methods and only the actions the staff permission allows; the consent names the school', () => {
   const page = renderToStaticMarkup(<SavedMethodsView {...props()}/>);
-  expect(page).toContain('Visa ending 4242 · expires 12/2034'); expect(page).toContain('HON takes no fee'); expect(page).toContain('Test mode only');
+  expect(page).toContain('Visa ending 4242 · expires 12/2034'); expect(page).toContain('HON takes no fee'); expect(page).toContain('follows your school');
   expect(page).toContain('Make default'); expect(page).toContain('Add a card or bank account');
   const readOnly = renderToStaticMarkup(<SavedMethodsView {...props({ payer: { state: 'READY', read: payerRaw({ canManage: false }) as never } })}/>);
   for (const action of ['Make default', 'Add a card or bank account', '>Remove<']) expect(readOnly).not.toContain(action);

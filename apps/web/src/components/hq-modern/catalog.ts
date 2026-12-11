@@ -49,6 +49,7 @@ export const HQ_REVENUE = [
   { path: '/hq/revenue/invoices', title: 'Invoices', icon: 'database' },
   { path: '/hq/revenue/trials', title: 'Free Trials', icon: 'flag' },
   { path: '/hq/revenue/founder-billing', title: 'Founder Billing', icon: 'flag' },
+  { path: '/hq/revenue/payments', title: 'Payments', icon: 'settings' },
   { path: '/hq/creative-credits', title: 'Creative Credits', icon: 'chart' },
   { path: '/hq/revenue/sign-up-limits', title: 'Sign-up Limits', icon: 'settings' },
 ] as const;

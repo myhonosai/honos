@@ -40,7 +40,7 @@ it('reads processors as a plain same-origin GET with no key and no x-hon header,
   expect(init).toMatchObject({ method: 'GET', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer' });
   expect(Object.keys(init.headers as object).some((k) => /^x-hon|idempotency/i.test(k))).toBe(false);
   for (const bad of [processorsRaw({ platformFee: 'PERCENT' }), processorsRaw({ providers: [{ ...providers[0], liveAllowed: true }] }),
-    processorsRaw({ connections: [connection({ mode: 'LIVE' })] }), processorsRaw({ extra: 1 })]) {
+    processorsRaw({ connections: [connection({ providerCode: 'SQUARE', mode: 'LIVE' })] }), processorsRaw({ connections: [connection({ mode: 'SANDBOX' })] }), processorsRaw({ extra: 1 })]) {
     stub(json({ data: bad, meta }));
     expect((await fails(processorsApi.processors(scope, signal(), () => true))).kind).toBe('UNKNOWN');
   }
@@ -175,6 +175,9 @@ it('shows each provider, its connection and only the actions its state and the s
   const ended = connection({ state: 'DISCONNECTED', capabilities: NONE, endedAt: '2026-11-11T12:00:00.000Z', endReason: 'Switching', version: 4 });
   const history = renderToStaticMarkup(<PaymentProcessorsView {...props({ list: { state: 'READY', read: processorsRaw({ connections: [ended] }) as never } })}/>);
   expect(history).toContain('Earlier connections'); expect(history).toContain('Switching'); expect(history).toContain('Connect Stripe');
+  // 0783: a live connection says so plainly, and the page says real money moves.
+  const live = renderToStaticMarkup(<PaymentProcessorsView {...props({ list: { state: 'READY', read: processorsRaw({ connections: [connection({ mode: 'LIVE' })] }) as never } })}/>);
+  expect(live).toContain('Ready to take real payments'); expect(live).toContain('real cards are charged'); expect(live).not.toContain('Test mode only');
 });
 
 it('offers Finish connecting only for a pending connection the return names, and shows outcomes plainly', () => {

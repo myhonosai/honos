@@ -497,6 +497,14 @@ export function validateSaasLivePaymentProgramReceipt(value: unknown): SaasLiveP
   if (typeof r.replayed !== 'boolean') drift();
   return r as unknown as SaasLivePaymentProgramReceipt;
 }
+/** HQ read: the program plus what this API process runs (OFF = not set up, TEST = sandbox keys, LIVE = live keys). */
+export interface SaasLivePaymentProgramView { program: SaasLivePaymentProgram; apiMode: 'OFF' | 'TEST' | 'LIVE'; tuitionApiMode: 'OFF' | 'TEST' | 'LIVE' }
+export function validateSaasLivePaymentProgramView(value: unknown): SaasLivePaymentProgramView {
+  const r = record(value, drift); keys(r, ['program','apiMode','tuitionApiMode'], drift);
+  const modes = ['OFF','TEST','LIVE'];
+  if (!modes.includes(r.apiMode as string) || !modes.includes(r.tuitionApiMode as string)) drift();
+  return { program: validateSaasLivePaymentProgram(r.program), apiMode: r.apiMode as SaasLivePaymentProgramView['apiMode'], tuitionApiMode: r.tuitionApiMode as SaasLivePaymentProgramView['tuitionApiMode'] };
+}
 export function validateSaasSchoolCheckoutMode(value: unknown): SaasSchoolCheckoutMode {
   const r = record(value, drift); keys(r, ['schoolId','mode','asOf'], drift);
   if (!uuid(r.schoolId) || !(r.mode === 'OFF' || r.mode === 'TEST' || r.mode === 'LIVE') || !timestamp(r.asOf)) drift();
