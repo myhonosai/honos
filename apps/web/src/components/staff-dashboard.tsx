@@ -24,6 +24,10 @@ export type StaffDashboardInitialScope = { organizationId?: string | undefined; 
 function utc(value: string): string {
   return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(value));
 }
+/** A date in the viewer's own time zone, for the in-shell report window. */
+function day(value: string): string {
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(value));
+}
 function Metric({ label, value, detail }: { label: string; value: number; detail?: string }): React.ReactElement {
   return <div className={styles.metric}><dt>{label}</dt><dd>{value.toLocaleString('en-US')}</dd>{detail && <small>{detail}</small>}</div>;
 }
@@ -42,7 +46,7 @@ export function attendanceScopeHref(organizationId: string, schoolId: string): s
   return `/staff/attendance?${new URLSearchParams({ organizationId, schoolId }).toString()}`;
 }
 function NoAggregate({ workflow, children }: { workflow: string; children: React.ReactNode }): React.ReactElement {
-  return <article className={styles.unavailable}><span>NOT COUNTED HERE</span><p>{children}</p><WorkflowLink href={workflow}>Open the managed workflow</WorkflowLink></article>;
+  return <article className={styles.unavailable}><span>ON ITS OWN PAGE</span><p>{children}</p><WorkflowLink href={workflow}>Open</WorkflowLink></article>;
 }
 type OwnerSavedReceipt = NonNullable<OwnerLaunchProjection['registration']> | NonNullable<OwnerLaunchProjection['guardianChildRegistration']>;
 export type VerifiedSavedStudent = { receipt: OwnerSavedReceipt; savedStudent: OwnerLaunchSavedStudentConfirmation };
@@ -127,43 +131,41 @@ function OperationsCards({ snapshot }: { snapshot: OperationalSnapshot }): React
   const invoices = snapshot.invoices.inRangeByStatus;
   const noRangedActivity = Object.values(classes).every((value) => value === 0) && Object.values(attendance).every((value) => value === 0) && Object.values(invoices).every((value) => value === 0);
   return <>
-    {noRangedActivity && <section className={styles.empty} aria-label="No range activity"><strong>No class, attendance, or invoice activity is recorded in this reporting window.</strong><p>Current leads and memberships remain separately displayed; zero is a verified count, not a sample state.</p></section>}
-    <section className={styles.cards} aria-label="Verified operational summary">
+    {noRangedActivity && <section className={styles.empty} aria-label="No range activity"><strong>No classes, attendance or invoices in these dates yet.</strong><p>Your leads and memberships below are today&apos;s numbers.</p></section>}
+    <section className={styles.cards} aria-label="Operations summary">
       <article className={styles.card}>
-        <header><p>OPERATIONS REPORT</p><h2>Attendance &amp; classes</h2></header>
-        <p className={styles.cardIntro}>Class sessions and attendance outcomes for sessions beginning in the verified window.</p>
+        <header><p>IN THESE DATES</p><h2>Attendance &amp; classes</h2></header>
+        <p className={styles.cardIntro}>Classes held and how students checked in.</p>
         <dl className={styles.metrics}><Metric label="Scheduled" value={classes.scheduled} /><Metric label="Completed" value={classes.completed} /><Metric label="Cancelled" value={classes.cancelled} /><Metric label="Present" value={attendance.PRESENT} /><Metric label="Late" value={attendance.LATE} /><Metric label="Unexcused absence" value={attendance.UNEXCUSED_ABSENCE} /><Metric label="Excused absence" value={attendance.EXCUSED_ABSENCE} /><Metric label="Makeup" value={attendance.MAKEUP} /></dl>
-        <WorkflowLink href="/staff/search">Find an exact class or student in staff search</WorkflowLink>
-        <WorkflowLink href="/staff/schedule/sessions/create">Create a class session</WorkflowLink>
-        <WorkflowLink href={attendanceScopeHref(snapshot.organizationId, snapshot.schoolId)}>Open attendance workbench (verify scope)</WorkflowLink>
+        <WorkflowLink href="/staff/schedule">Open the class schedule</WorkflowLink>
+        <WorkflowLink href={attendanceScopeHref(snapshot.organizationId, snapshot.schoolId)}>Open attendance</WorkflowLink>
       </article>
       <article className={styles.card}>
-        <header><p>CRM STATUS</p><h2>Leads &amp; trials</h2></header>
-        <p className={styles.cardIntro}>Lead statuses are current school counts, not conversion history.</p>
+        <header><p>TODAY</p><h2>Leads &amp; trials</h2></header>
+        <p className={styles.cardIntro}>Where your leads stand right now.</p>
         <dl className={styles.metrics}><Metric label="Open leads" value={leads.OPEN} /><Metric label="Won" value={leads.WON} /><Metric label="Lost" value={leads.LOST} /><Metric label="Archived" value={leads.ARCHIVED} /></dl>
-        <div className={styles.noData}><strong>Trial count unavailable</strong><p>The operations report has no approved trial aggregate. This dashboard does not query appointment records or infer trial totals.</p></div>
-        <WorkflowLink href="/staff/search">Find an exact lead in staff search</WorkflowLink>
-        <WorkflowLink href={crmScopeHref('/staff/crm/leads', snapshot.organizationId, snapshot.schoolId)}>Open bounded CRM leads (verify scope)</WorkflowLink>
-        <WorkflowLink href={crmScopeHref('/staff/crm/trials', snapshot.organizationId, snapshot.schoolId)}>Open bounded trial appointments (verify scope)</WorkflowLink>
+        <div className={styles.noData}><strong>Trials</strong><p>Trial bookings are listed on the Trials page.</p></div>
+        <WorkflowLink href={crmScopeHref('/staff/crm/leads', snapshot.organizationId, snapshot.schoolId)}>Open leads</WorkflowLink>
+        <WorkflowLink href={crmScopeHref('/staff/crm/trials', snapshot.organizationId, snapshot.schoolId)}>Open trial bookings</WorkflowLink>
       </article>
       <article className={styles.card}>
-        <header><p>MEMBERSHIP VIEW</p><h2>Membership &amp; plan</h2></header>
-        <p className={styles.cardIntro}>Current membership states and invoice statuses created during the reporting window. Counts are not revenue or collection totals.</p>
-        <dl className={styles.metrics}><Metric label="Student profiles" value={snapshot.studentProfiles.total} detail="Current-school aggregate" /><Metric label="Active memberships" value={memberships.ACTIVE} /><Metric label="Frozen" value={memberships.FROZEN} /><Metric label="Cancellation pending" value={memberships.CANCELLATION_PENDING} /><Metric label="Expired" value={memberships.EXPIRED} /><Metric label="Issued invoices" value={invoices.ISSUED} /><Metric label="Paid invoices" value={invoices.PAID} /><Metric label="Uncollectible invoices" value={invoices.UNCOLLECTIBLE} /></dl>
-        <div className={styles.noData}><strong>Revenue-plan summary unavailable</strong><p>Saved plans are intentionally scoped to the dedicated human planning workflow; no target, amount, payment schedule, or payment method is shown here.</p></div>
-        <WorkflowLink href="/staff/planning/revenue">Open human revenue planning</WorkflowLink>
-        <WorkflowLink href="/staff/billing/renewals">Open membership renewal reviews</WorkflowLink>
-        <WorkflowLink href="/staff/billing/memberships">Activate an already-known membership only (verify authority)</WorkflowLink>
+        <header><p>MEMBERS</p><h2>Membership &amp; plan</h2></header>
+        <p className={styles.cardIntro}>Memberships today, and invoices sent in these dates. These are counts, not dollars.</p>
+        <dl className={styles.metrics}><Metric label="Students" value={snapshot.studentProfiles.total} /><Metric label="Active memberships" value={memberships.ACTIVE} /><Metric label="Frozen" value={memberships.FROZEN} /><Metric label="Cancellation pending" value={memberships.CANCELLATION_PENDING} /><Metric label="Expired" value={memberships.EXPIRED} /><Metric label="Issued invoices" value={invoices.ISSUED} /><Metric label="Paid invoices" value={invoices.PAID} /><Metric label="Uncollectible invoices" value={invoices.UNCOLLECTIBLE} /></dl>
+        <div className={styles.noData}><strong>Revenue goals</strong><p>Your revenue goals and plans are on the Revenue planning page.</p></div>
+        <WorkflowLink href="/staff/planning/revenue">Open revenue planning</WorkflowLink>
+        <WorkflowLink href="/staff/billing/renewals">Open renewals</WorkflowLink>
+        <WorkflowLink href="/staff/memberships">Open memberships</WorkflowLink>
       </article>
     </section>
     <section className={styles.queueSection} aria-labelledby="queue-title">
-      <div><p className={styles.eyebrow}>HUMAN WORKFLOWS</p><h2 id="queue-title">Queue visibility without record enumeration</h2><p>These managed queues have safe, bounded list endpoints. They do not provide dashboard-wide aggregate counts, so this dashboard does not fetch rows, notes, IDs, or evidence just to make a number.</p></div>
+      <div><p className={styles.eyebrow}>MORE TO CHECK</p><h2 id="queue-title">Your other lists</h2><p>These lists each have their own page.</p></div>
       <div className={styles.queueGrid}>
-        <NoAggregate workflow="/staff/launch">Owner launch is a bounded conventional setup flow; this dashboard does not infer school readiness or student counts from private records.</NoAggregate>
-        <NoAggregate workflow="/staff/crm/follow-ups">Follow-up counts are unavailable from the approved operations report.</NoAggregate>
-        <NoAggregate workflow="/staff/billing/renewals">Renewal-review counts are unavailable from the approved operations report.</NoAggregate>
-        <NoAggregate workflow="/staff/action-center/approvals">Approval counts are unavailable from the approved operations report.</NoAggregate>
-        <NoAggregate workflow="/staff/work">Human work-item counts are unavailable from the approved operations report.</NoAggregate>
+        <NoAggregate workflow="/staff/launch">Finish setting up your school.</NoAggregate>
+        <NoAggregate workflow="/staff/crm/follow-ups">Follow-ups to make.</NoAggregate>
+        <NoAggregate workflow="/staff/billing/renewals">Memberships up for renewal.</NoAggregate>
+        <NoAggregate workflow="/staff/action-center/approvals">Items waiting for your approval.</NoAggregate>
+        <NoAggregate workflow="/staff/work">Tasks for your team.</NoAggregate>
       </div>
     </section>
   </>;
@@ -439,19 +441,20 @@ export function StaffDashboard({ initialScope = {} }: { initialScope?: StaffDash
   const canNavigate = () => !privacyShield.current && !sessionEnded.current && !preferenceBusy.current && generation.current === navigationRevision;
   const privateVisible = Boolean(snapshot && selection && !privacyShield.current);
   return <main className={`${styles.page} ${themeClass}`} data-interface-theme={interfaceTheme}>
-    <nav aria-label={entryText(preferences.language, 'nav')}><a href="/staff/entry">{entryText(preferences.language, 'backToEntry')}</a><a href="/auth/login">{entryText(preferences.language, 'signIn')}</a></nav>
+    {!shellSchool && <nav aria-label={entryText(preferences.language, 'nav')}><a href="/staff/entry">{entryText(preferences.language, 'backToEntry')}</a><a href="/auth/login">{entryText(preferences.language, 'signIn')}</a></nav>}
     <div key={`navigation-${navigationRevision}`} ref={privateNavigation} hidden={!privateVisible} inert={!privateVisible}>
-      {privateVisible && selection && <>
+      {privateVisible && selection && !shellSchool && <>
         <SchoolOperationsNavigation scope={selection} current="dashboard" blocked={loading || interfaceThemeState === 'SAVING'} canNavigate={canNavigate} />
         <nav aria-label="Staff navigation" onClick={event => { if (!canNavigate()) event.preventDefault(); }}><a href="/staff/hon?return=%2Fstaff%2Fdashboard">HON AI team</a><a href="/staff/dashboard">School dashboard</a><a href="/staff/command-center">School Command Center</a><a href="/staff/search">Staff search</a><a href={crmLeadsHref}>CRM leads</a><a href={trialAppointmentsHref}>Trial appointments</a><a href={classPassHref}>ClassPass &amp; Walk-In</a><a href={attendanceHref}>Attendance workbench</a><a href="/staff/crm/follow-ups">Follow-ups</a><a href="/staff/billing/renewals">Renewal reviews</a><a href="/staff/work">Human work</a></nav>
       </>}
     </div>
-    <header className={styles.header}><p className={styles.eyebrow}>STAFF / CONVENTIONAL OPERATIONS</p><h1>School operations dashboard</h1><p>One verified school at a time. Read-only operational counts, with no contact data, notes, payment methods, private evidence, automated execution, or external activity.</p></header>
+    {shellSchool ? <header className={styles.header}><h1>Operations report</h1><p>Classes, attendance, leads and memberships at a glance.</p></header>
+      : <header className={styles.header}><p className={styles.eyebrow}>STAFF / CONVENTIONAL OPERATIONS</p><h1>School operations dashboard</h1><p>One verified school at a time. Read-only operational counts, with no contact data, notes, payment methods, private evidence, automated execution, or external activity.</p></header>}
     <div key={`team-${navigationRevision}`} ref={privateTeam} hidden={!privateVisible} inert={!privateVisible}>
-      {privateVisible && selection && <HonTeamBand scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} variant={interfaceTheme} />}
+      {privateVisible && selection && !shellSchool && <HonTeamBand scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} variant={interfaceTheme} />}
     </div>
     {!shellSchool && <aside className={styles.notice}><strong>Read-only operational view.</strong><p>The server derives the signed-in human and verifies reporting access for the selected school. IDs below select a school; they never grant access. Where an approved aggregate is absent, this dashboard says so rather than deriving one from private records.</p></aside>}
-    <section key={scopeDomEpoch.current} ref={privateScope} className={styles.scopeSection} aria-labelledby="scope-heading" data-testid="dashboard-scope">
+    <section key={`scope-${scopeDomEpoch.current}`} ref={privateScope} className={styles.scopeSection} aria-labelledby="scope-heading" data-testid="dashboard-scope">
       <div><h2 id="scope-heading">{shellSchool ? 'Your school' : 'Current verified school'}</h2>{!shellSchool && <p>A single eligible current school loads automatically without entering IDs. For multiple eligible schools, choose one explicitly. Manual fallback: enter already-known staff-context IDs. Loading validates the exact organization, school, active human session, and <code>reporting.view</code> authority through the existing school operations report.</p>}</div>
       {!shellSchool && schoolChoices.length > 0 && <>
         {!manualEntry && <form onSubmit={submitSchoolChoice} aria-busy={loading}>
@@ -473,13 +476,13 @@ export function StaffDashboard({ initialScope = {} }: { initialScope?: StaffDash
       {!selection && !loading && !error && <p className={styles.scopeState} role="status">{scopeMessage}</p>}
       {loading && <p className={styles.scopeState} role="status">{shellSchool ? 'Loading your school dashboard…' : 'Checking current school access and loading the aggregate-only operations report…'}</p>}
       {error && <p className={styles.error} role="alert">{error}</p>}
-      {selection && <div className={styles.verified} role="status"><strong>{shellSchool ? 'Your school' : 'Verified current school'}</strong>{verifiedSchoolName ? <span>{verifiedSchoolName.schoolName} — {verifiedSchoolName.organizationName}</span> : shellSchool ? null : <><span>Organization <code>{selection.organizationId}</code></span><span>School <code>{selection.schoolId}</code></span></>}<span>Window: {utc(selection.from)} – {utc(selection.to)} UTC</span><span>Generated: {utc(selection.generatedAt)} UTC</span></div>}
+      {selection && <div className={styles.verified} role="status"><strong>{shellSchool ? 'Report dates' : 'Verified current school'}</strong>{verifiedSchoolName ? <span>{verifiedSchoolName.schoolName} — {verifiedSchoolName.organizationName}</span> : shellSchool ? null : <><span>Organization <code>{selection.organizationId}</code></span><span>School <code>{selection.schoolId}</code></span></>}{shellSchool ? <span>{day(selection.from)} – {day(selection.to)}</span> : <><span>Window: {utc(selection.from)} – {utc(selection.to)} UTC</span><span>Generated: {utc(selection.generatedAt)} UTC</span></>}</div>}
     </section>
-    <div key={navigationRevision} ref={privateArea} hidden={!privateVisible} inert={!privateVisible} data-testid="dashboard-private">
+    <div key={`private-${navigationRevision}`} ref={privateArea} hidden={!privateVisible} inert={!privateVisible} data-testid="dashboard-private">
       {privateVisible && snapshot && selection && <>
-        <PlatformViewSelector interfaceTheme={interfaceTheme} interfaceThemeState={interfaceThemeState} interfaceThemeMessage={interfaceThemeMessage} onChange={(theme) => void chooseInterfaceTheme(theme)} />
+        {!shellSchool && <PlatformViewSelector interfaceTheme={interfaceTheme} interfaceThemeState={interfaceThemeState} interfaceThemeMessage={interfaceThemeMessage} onChange={(theme) => void chooseInterfaceTheme(theme)} />}
         <OperationsCards snapshot={snapshot} />
-        {ownerWorkflowProgress && <OwnerWorkflowProgressCard progress={ownerWorkflowProgress} />}
+        {ownerWorkflowProgress && !shellSchool && <OwnerWorkflowProgressCard progress={ownerWorkflowProgress} />}
       </>}
     </div>
   </main>;

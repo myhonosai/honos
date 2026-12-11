@@ -119,6 +119,21 @@ describe('Dashboard inside the school shell', () => {
     expect(copy).not.toContain('IDs below select a school'); expect(copy).not.toContain('Manual fallback'); expect(copy).not.toContain(schoolId);
     expect(copy).toContain('Your school');
   });
+
+  it('reads as a plain operations report: no developer header, chooser link, view picker or launch receipts, and unique child keys', async () => {
+    hooks.shell = { organizationId, schoolId };
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async path => path === reportPath() ? response({ operationalSnapshot: report() }) : { ok: false, status: 403 } as Response);
+    render(); await vi.waitFor(() => expect(fetch.mock.calls.some(([path]) => path === reportPath())).toBe(true));
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    const tree = render(), copy = text(tree);
+    expect(copy).toContain('Operations report');
+    for (const gone of ['CONVENTIONAL OPERATIONS', 'Choose or recheck school', 'Platform View', 'Saved-workflow progress', 'UTC', 'verify scope', 'record enumeration']) expect(copy).not.toContain(gone);
+    const keys = React.Children.toArray(tree.props.children as React.ReactNode).map(child => (child as React.ReactElement).key).filter(Boolean);
+    // Each keyed child names its own slot: the scope epoch and the data revision are separate counters that can
+    // hold the same number, and equal bare-number keys left a stale "enter IDs" card on screen.
+    expect(keys.filter(key => /^\.\$\d+$/.test(String(key)))).toEqual([]);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
 });
 
 describe('Verified dashboard operational navigation', () => {
@@ -237,7 +252,7 @@ describe('Staff Dashboard verified Platform View selector', () => {
       credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer',
     }]);
     const copy = text(render());
-    for (const unchangedFactOrLink of ['Attendance & classes', 'Leads & trials', 'Membership & plan', 'Student profiles', 'Find an exact class or student in staff search', 'Open human revenue planning', 'Open membership renewal reviews']) expect(copy).toContain(unchangedFactOrLink);
+    for (const unchangedFactOrLink of ['Attendance & classes', 'Leads & trials', 'Membership & plan', 'Students', 'Open the class schedule', 'Open revenue planning', 'Open renewals']) expect(copy).toContain(unchangedFactOrLink);
     expect(copy).toContain('change touch targets and density only');
     expect(fetch.mock.calls.filter(([path]) => path === reportPath())).toHaveLength(1);
   });
@@ -351,7 +366,7 @@ describe('Staff Dashboard exact-one automatic current reporting school', () => {
     await vi.waitFor(() => expect(elements(render()).some((element) => element.props.role === 'alert')).toBe(true));
     const tree = render();
     expect(text(tree)).not.toContain('Platform View');
-    expect(text(tree)).not.toContain('Student profiles');
+    expect(text(tree)).not.toContain('Attendance & classes');
     expect(tree.props['data-interface-theme']).toBe('modern');
     expect(fetch.mock.calls.map(([path]) => path)).toEqual([resolverPath, reportPath()]);
   });
@@ -363,7 +378,7 @@ describe('Staff Dashboard exact-one automatic current reporting school', () => {
     await vi.waitFor(() => expect(elements(render()).some((element) => element.props.role === 'alert')).toBe(true));
     expect(fetch.mock.calls.map(([path]) => path)).toEqual([resolverPath]);
     expect(text(render())).not.toContain('Platform View');
-    expect(text(render())).not.toContain('Student profiles');
+    expect(text(render())).not.toContain('Attendance & classes');
   });
 
   it('allows independently authorized manual entry after nonresolution', async () => {
@@ -440,7 +455,7 @@ describe('Staff Dashboard explicit ordinary multi-school chooser', () => {
     expect(text(tree)).not.toContain('Organization UUID');
     expect(text(tree)).not.toContain('School UUID');
     expect(text(tree)).not.toContain('Platform View');
-    expect(text(tree)).not.toContain('Student profiles');
+    expect(text(tree)).not.toContain('Attendance & classes');
     expect(elements(tree).find((element) => element.type === 'button' && text(element) === 'Load verified dashboard')?.props.disabled).toBe(true);
     chooseSchool(nextSchoolId);
     expect(fetch.mock.calls.map(([path]) => path)).toEqual([resolverPath, selectorPath]);
@@ -491,12 +506,12 @@ describe('Staff Dashboard explicit ordinary multi-school chooser', () => {
     await waitForChoices(); chooseSchool(schoolId); await submit();
     await vi.waitFor(() => expect(render().props['data-interface-theme']).toBe('big-button'));
     chooseSchool(nextSchoolId);
-    expect(text(render())).not.toContain('Platform View'); expect(text(render())).not.toContain('Student profiles');
+    expect(text(render())).not.toContain('Platform View'); expect(text(render())).not.toContain('Attendance & classes');
     expect(render().props['data-interface-theme']).toBe('modern');
     expect(fetch.mock.calls.filter(([path]) => path === reportPath(nextSchoolId))).toHaveLength(0);
     await submit();
     expect(elements(render()).some((element) => element.props.role === 'alert')).toBe(true);
-    expect(text(render())).not.toContain('Platform View'); expect(text(render())).not.toContain('Student profiles');
+    expect(text(render())).not.toContain('Platform View'); expect(text(render())).not.toContain('Attendance & classes');
     expect(schoolSelect().props.value).toBe(''); expect(render().props['data-interface-theme']).toBe('modern');
     expect(fetch.mock.calls.filter(([path]) => String(path).includes('/interface-theme')).map(([path]) => path)).toEqual([themePath()]);
   });
@@ -511,7 +526,7 @@ describe('Staff Dashboard explicit ordinary multi-school chooser', () => {
     render({ organizationId, schoolId });
     await vi.waitFor(() => expect(elements(render()).some((element) => element.props.role === 'alert')).toBe(true));
     expect(elements(render()).some((element) => element.type === 'select')).toBe(false);
-    expect(text(render())).not.toContain('Student profiles'); expect(text(render())).not.toContain('Platform View');
+    expect(text(render())).not.toContain('Attendance & classes'); expect(text(render())).not.toContain('Platform View');
     expect(fetch.mock.calls.map(([path]) => path)).toEqual([resolverPath, selectorPath]);
     expect(input(0).props.value).toBe(organizationId);
   });
@@ -534,7 +549,7 @@ describe('Staff Dashboard explicit ordinary multi-school chooser', () => {
     fillVerifiedScope(); await submit();
     expect(fetch.mock.calls.filter(([path]) => path === reportPath())).toHaveLength(3);
     clickButton('Choose from authorized schools');
-    expect(schoolSelect().props.value).toBe(''); expect(text(render())).not.toContain('Student profiles');
+    expect(schoolSelect().props.value).toBe(''); expect(text(render())).not.toContain('Attendance & classes');
     expect(render().props['data-interface-theme']).toBe('modern');
   });
 
@@ -554,7 +569,7 @@ describe('Staff Dashboard explicit ordinary multi-school chooser', () => {
     const pending = submit();
     await vi.waitFor(() => expect(finishReport).toBeDefined());
     chooseSchool(nextSchoolId); finishReport(response({ operationalSnapshot: report() })); await pending;
-    expect(text(render())).not.toContain('Student profiles'); expect(text(render())).not.toContain('Platform View');
+    expect(text(render())).not.toContain('Attendance & classes'); expect(text(render())).not.toContain('Platform View');
     await submit();
     await vi.waitFor(() => { render(); expect(finishPreference).toBeDefined(); });
     chooseSchool(schoolId);
@@ -595,7 +610,7 @@ describe('Staff Dashboard selector lifetime without school persistence', () => {
     hooks.cells = []; hooks.cursor = 0;
     await waitForChoices();
     expect(schoolSelect().props.value).toBe('');
-    expect(text(render())).not.toContain('Student profiles'); expect(text(render())).not.toContain('Platform View');
+    expect(text(render())).not.toContain('Attendance & classes'); expect(text(render())).not.toContain('Platform View');
     expect(fetch.mock.calls.filter(([path]) => path === resolverPath)).toHaveLength(2);
     expect(fetch.mock.calls.filter(([path]) => path === selectorPath)).toHaveLength(2);
     expect(fetch.mock.calls.filter(([path]) => path === reportPath())).toHaveLength(1);
