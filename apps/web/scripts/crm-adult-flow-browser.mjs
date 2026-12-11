@@ -320,7 +320,8 @@ try {
       reset(); const {context,page} = await open(viewport);
       try {
         await page.goto(`${origin}/staff/billing/membership-plans`); assert.equal(commands.length,0);
-        await page.getByRole('button',{name:'Load my school plans',exact:true}).focus(); await page.keyboard.press('Enter');
+        // The plans open by themselves (QA 2026-12-10); the reload button is still reachable by keyboard.
+        await page.getByRole('button',{name:'Reload catalog',exact:true}).waitFor();
         await page.getByRole('heading',{name:'Adult Monthly',exact:true}).waitFor(); await visual(page,`${size}-membership-catalog`);
         await page.getByRole('button',{name:'New plan',exact:true}).click();
         await page.getByLabel('Plan name',{exact:true}).fill('Adult Weekly'); await page.getByLabel('Program',{exact:true}).selectOption(program.programId);

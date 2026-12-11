@@ -45,6 +45,19 @@ export function legacyFillTag(color: string): LegacyFill | null {
   return null;
 }
 
+/**
+ * Background image: a gradient whose stops all read as the same light fill is tagged like that colour (QA 2026-12-10:
+ * a light gradient box kept its paint while its text turned light). Mixed, dark or picture backgrounds stay as written.
+ */
+export function legacyGradientFillTag(image: string): LegacyFill | null {
+  if (!/gradient\(/.test(image) || /url\(/.test(image)) return null;
+  const stops = (image.match(/rgba?\([^)]*\)/g) ?? []).map(parse);
+  if (stops.length === 0 || stops.some(stop => !stop || legacyFillTag(`rgba(${stop.r}, ${stop.g}, ${stop.b}, ${stop.a})`) === null)) return null;
+  const mean = (key: keyof Rgba) => stops.reduce((sum, stop) => sum + stop![key], 0) / stops.length;
+  const tag = legacyFillTag(`rgba(${mean('r')}, ${mean('g')}, ${mean('b')}, ${mean('a')})`);
+  return tag === 'accent' ? null : tag;
+}
+
 /** Border: light hairlines become the token border; deliberate coloured edges stay. */
 export function legacyLineTag(color: string, width: string): 'line' | null {
   const c = parse(color);
@@ -72,7 +85,7 @@ export function shellRecolorLegacy(main: Element, limit = 6000, seen: WeakMap<El
     TAGS.forEach(name => element.removeAttribute(name));
     const style = getComputedStyle(element);
     // A page that paints its own light body sits on the shell background instead of becoming one big card.
-    const fill = legacyFillTag(style.backgroundColor);
+    const fill = legacyFillTag(style.backgroundColor) ?? legacyGradientFillTag(style.backgroundImage ?? '');
     const values = [legacyInkTag(style.color), fill === 'panel' && element.parentElement === main ? 'page' : fill, legacyLineTag(style.borderTopColor, style.borderTopWidth)];
     TAGS.forEach((name, index) => { const value = values[index]; if (value) element.setAttribute(name, value); });
     seen.set(element, signature);
