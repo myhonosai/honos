@@ -28,6 +28,13 @@
 .primary, .danger { min-height: var(--hon-target, 44px); padding: 8px 18px; border: 0; border-radius: 10px; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
 .primary { background: linear-gradient(135deg, #8de3d8, #5fb8f0); color: #04202a; }
 .danger { background: #ffb3c6; color: #3a0d1a; }
+/* The HQ shell styles every button and link (`.shell button { background: transparent }`, `.shell a { color: inherit }`).
+   Doubled classes win over those, so primary actions stay filled and readable whether they are buttons or links. */
+.primary.primary { border: 0; background: linear-gradient(135deg, #8de3d8, #5fb8f0); color: #04202a; text-decoration: none; }
+.danger.danger { border: 0; background: #ffb3c6; color: #3a0d1a; text-decoration: none; }
+.secondary.secondary { border: 1px solid var(--hon-line, #24405a); background: var(--hon-raised, #13263a); color: #cfeff0; text-decoration: none; }
+.primary.primary:disabled, .secondary.secondary:disabled, .danger.danger:disabled { opacity: .55; }
+.form input[type="checkbox"], .form input[type="radio"] { width: 20px; min-width: 20px; height: 20px; min-height: 20px; margin: 0 8px 0 0; vertical-align: middle; accent-color: #5fb8f0; }
 .secondary { min-height: var(--hon-target, 44px); padding: 8px 14px; border: 1px solid var(--hon-line, #24405a); border-radius: 10px; background: var(--hon-raised, #13263a); color: #cfeff0; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .primary:disabled, .secondary:disabled, .danger:disabled { opacity: .55; cursor: not-allowed; }
 .form { display: grid; gap: 8px; padding: 12px; border: 1px dashed #35506d; border-radius: 12px; }

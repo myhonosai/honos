@@ -5,6 +5,7 @@ import { useLocale } from '../localization/provider';
 import { SupportError, supportApi, supportCaseId, type SupportApi } from './http';
 import { useConcealment, useSupportCommand, type SupportOutcome } from './model';
 import { HqSupportCaseView, changeInputFrom, type ChangeDraft, type SupportCaseState } from './case-view';
+import { refreshSupportAlertsAfterCommand } from './alerts';
 
 /**
  * One HQ support case (B-HQ-2): facts, history, add a note, change status, priority or assignee. Every command carries
@@ -26,6 +27,7 @@ export function HqSupportCase({ caseId, api = supportApi }: { caseId: string; ap
   const after = useCallback((outcome: SupportOutcome) => {
     if (outcome?.kind === 'DONE') setFormKey(n => n + 1);
     setRefresh(n => n + 1);
+    refreshSupportAlertsAfterCommand(outcome);
   }, []);
   const command = useSupportCommand(privacy, after);
   dropRef.current = command.drop;
