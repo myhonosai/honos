@@ -3,8 +3,22 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlannedAbsenceReviewDecision, PlannedAbsenceReviewQueue, PlannedAbsenceReviewQueueItem } from '@hon/contracts';
 import { createReviewAttempt, decidePlannedAbsence, loadPlannedAbsenceReviewQueue, PlannedAbsenceReviewAccessError, type ReviewAttempt } from './planned-absence-review-http';
 import styles from './attendance-workbench.module.css';
+import { useShellAutoLoad, useShellSchool } from './school-shell/page-school';
+import { pickerApi } from './school-pickers/http';
+
+/** A request's days in the viewer's calendar: "Sun, Oct 18" or "Sun, Oct 18 – Tue, Oct 20". */
+export function absenceDays(startsAt: string, endsAt: string, locale = 'en-US'): string {
+  const day = (value: number) => new Intl.DateTimeFormat(locale, { weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(value));
+  const first = day(Date.parse(startsAt)), last = day(Date.parse(endsAt) - 1);
+  return first === last ? first : `${first} – ${last}`;
+}
 
 export function PlannedAbsenceReviewWorkbench(): React.ReactElement {
+  // Inside the school shell the queue opens by itself and shows student names; outside it stays the manual workbench.
+  const shellSchool = useShellSchool();
+  const inShell = useRef(false); inShell.current = shellSchool !== null;
+  const left = useRef(false);
+  const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
   const [queue, setQueue] = useState<PlannedAbsenceReviewQueue | null>(null), [selected, setSelected] = useState<PlannedAbsenceReviewQueueItem | null>(null);
   const [decision, setDecision] = useState<PlannedAbsenceReviewDecision>('APPROVED'), [note, setNote] = useState('');
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState(''), [uncertain, setUncertain] = useState(false);
@@ -14,11 +28,25 @@ export function PlannedAbsenceReviewWorkbench(): React.ReactElement {
     setQueue(null); setSelected(null); retry.current = null; setUncertain(false); setBusy(false); setNotice(''); setError('');
   }, []);
   useEffect(() => {
-    const hide = () => { clear(); setNote(''); setDecision('APPROVED'); setError('Review content and retry were cleared. Load explicitly to reverify current human school access.'); };
+    const hide = () => { clear(); setNote(''); setDecision('APPROVED'); left.current = true; setError(inShell.current ? '' : 'Review content and retry were cleared. Load explicitly to reverify current human school access.'); };
     const visibility = () => { if (document.visibilityState === 'hidden') hide(); };
     document.addEventListener('visibilitychange', visibility); window.addEventListener('blur', hide); window.addEventListener('pagehide', hide); window.addEventListener('hon:session-changed', hide);
     return () => { ++generation.current; controller.current?.abort(); retry.current = null; document.removeEventListener('visibilitychange', visibility); window.removeEventListener('blur', hide); window.removeEventListener('pagehide', hide); window.removeEventListener('hon:session-changed', hide); };
   }, [clear]);
+  useShellAutoLoad(shellSchool?.organizationId ?? '', shellSchool?.schoolId ?? '', () => {
+    void load();
+    const abort = new AbortController();
+    pickerApi.students(shellSchool!, 'attendance', '', abort.signal)
+      .then(rows => setNames(new Map(rows.map(row => [row.studentProfileId.toLowerCase(), `${row.givenName} ${row.familyName}`.trim()]))), () => undefined);
+  });
+  // Coming back to the tab reloads the queue in the shell (leaving it cleared everything).
+  useEffect(() => {
+    if (!shellSchool) return;
+    const back = () => { if (left.current && document.visibilityState !== 'hidden') { left.current = false; void load(); } };
+    window.addEventListener('focus', back); document.addEventListener('visibilitychange', back);
+    return () => { window.removeEventListener('focus', back); document.removeEventListener('visibilitychange', back); };
+  }, [shellSchool?.schoolId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const nameOf = (item: PlannedAbsenceReviewQueueItem) => names.get(item.studentProfileId.toLowerCase()) ?? 'A student';
   async function load(): Promise<void> {
     if (running.current) return;
     clear(); const token = generation.current, abort = new AbortController(); controller.current = abort; running.current = true; setBusy(true);
@@ -26,17 +54,19 @@ export function PlannedAbsenceReviewWorkbench(): React.ReactElement {
     catch (failure) { if (generation.current === token) { clear(); setNote(''); setError(failure instanceof Error ? failure.message : 'No verified queue.'); } }
     finally { if (generation.current === token) { running.current = false; controller.current = null; setBusy(false); } }
   }
-  async function send(exactRetry = false): Promise<void> {
+  async function send(exactRetry = false, chosen: PlannedAbsenceReviewDecision = decision): Promise<void> {
     if (running.current || !queue || !selected || !note.trim()) return;
     const token = generation.current;
+    const who = inShell.current ? nameOf(selected) : '';
     try {
-      if (!exactRetry) retry.current = createReviewAttempt(queue, selected, { decision, reviewNote: note, expectedVersion: selected.version }, crypto.randomUUID());
+      if (!exactRetry) retry.current = createReviewAttempt(queue, selected, { decision: chosen, reviewNote: note, expectedVersion: selected.version }, crypto.randomUUID());
       const attempt = retry.current;
       if (!attempt) return;
       const abort = new AbortController(); controller.current = abort; running.current = true; setBusy(true); setError(''); setNotice('');
       const receipt = await decidePlannedAbsence(attempt, abort.signal);
       if (generation.current !== token) return;
       clear(); setNote('');
+      if (inShell.current) { void load(); setNotice(`${receipt.status === 'APPROVED' ? 'Approved' : 'Declined'} ${who === 'A student' ? 'the request' : `${who}’s request`}.`); return; }
       setNotice(`Request ${receipt.id}: ${receipt.status}, version ${receipt.version}, recorded ${receipt.reviewedAt}. Decision record only. Reload the queue explicitly for another request.`);
     } catch (failure) {
       if (generation.current !== token) return;
@@ -45,6 +75,30 @@ export function PlannedAbsenceReviewWorkbench(): React.ReactElement {
       setError(failure instanceof Error ? failure.message : 'No verified decision.');
     } finally { if (generation.current === token) { running.current = false; controller.current = null; setBusy(false); } }
   }
+  if (shellSchool) return <main className={styles.page}>
+    <header><h1>Planned absences</h1><p>Families tell you ahead of time when a student will miss class. Approve or decline each request, oldest first.</p></header>
+    <aside className={styles.warning} data-plain-note=""><strong>Approving or declining records your decision. It does not change attendance, bookings or makeups.</strong></aside>
+    {error && <p role="alert" className={styles.error}>{error}</p>}{notice && <p role="status" className={styles.notice}>{notice}</p>}
+    {busy && !queue && <p role="status">Loading requests…</p>}
+    {queue && <section aria-label="Requests waiting">
+      <h2>Waiting for you ({queue.items.length})</h2>
+      {queue.items.length === 0 ? <p className={styles.empty}>No absence requests are waiting. New ones from families show up here.</p>
+        : <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gap: 12 }}>{queue.items.map(item => <li key={item.id} className={styles.request}>
+          <p><strong>{nameOf(item)}</strong> · {absenceDays(item.startsAt, item.endsAt)}</p>
+          <p>{item.reason ? <>Reason: {item.reason}</> : 'No reason given.'} <small>Sent {new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(new Date(item.submittedAt))}</small></p>
+          {selected?.id === item.id ? <div>
+            <label>Note for your records (families don’t see it)<textarea disabled={busy} autoComplete="off" maxLength={1000} value={note} onChange={event => { retry.current = null; setUncertain(false); setNote(event.target.value); }} /></label>
+            <div className={styles.actions}>
+              <button type="button" disabled={busy || uncertain || !note.trim()} onClick={() => { setDecision('APPROVED'); void send(false, 'APPROVED'); }}>Approve</button>
+              <button type="button" disabled={busy || uncertain || !note.trim()} onClick={() => { setDecision('DECLINED'); void send(false, 'DECLINED'); }}>Decline</button>
+              <button type="button" disabled={busy} onClick={() => { setSelected(null); setNote(''); retry.current = null; setUncertain(false); }}>Cancel</button>
+            </div>
+            {!note.trim() && <p><small>Add a short note to approve or decline.</small></p>}
+            {uncertain && retry.current && <p role="alert">We couldn’t confirm that was saved. <button type="button" disabled={busy} onClick={() => void send(true)}>Try again</button></p>}
+          </div> : <button type="button" disabled={busy || uncertain} onClick={() => { setSelected(item); setNote(''); retry.current = null; setUncertain(false); }}>Review</button>}
+        </li>)}</ul>}
+    </section>}
+  </main>;
   return <main className={styles.page}>
     <nav aria-label="Staff navigation"><a href="/staff/attendance">Attendance workbench</a><a href="/staff/dashboard">School dashboard</a><a href="/auth/login">Sign in</a></nav>
     <header><p>Attendance</p><h1>Planned absences</h1><p>Approve or decline absence requests that families have sent, oldest first.</p></header>

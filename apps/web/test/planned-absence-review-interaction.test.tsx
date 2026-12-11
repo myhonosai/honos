@@ -12,6 +12,7 @@ vi.mock('react',async importOriginal=>{
   useEffect(effect:()=>void,deps:any[]){const i=harness.cursor++;if(!harness.slots[i]||!same(harness.slots[i].deps,deps)){harness.slots[i]={deps};harness.effects.push(effect);}},
  };return{...actual,...hooks,default:{...actual,...hooks}};
 });
+vi.mock('../src/components/school-shell/page-school', () => ({ useShellSchool: () => null, useShellAutoLoad: () => undefined }));
 import { PlannedAbsenceReviewWorkbench } from '../src/components/planned-absence-review-workbench';
 const id='11111111-1111-4111-8111-111111111111',schoolId='22222222-2222-4222-8222-222222222222',studentProfileId='33333333-3333-4333-8333-333333333333';
 const item={id,studentProfileId,startsAt:'2026-10-18T09:00:00.000Z',endsAt:'2026-10-18T11:00:00.000Z',reason:'PRIVATE_SUBMITTED_REASON',version:1,submittedAt:'2026-10-17T00:00:00.000Z'},queue={organizationId:id,schoolId,items:[item]},receipt={id,status:'APPROVED',version:2,reviewedAt:'2026-10-17T01:00:00.000Z'};
