@@ -25,7 +25,7 @@ export function familyCommand(kind: FamilyCommandKind, input: unknown, key: stri
   const path = kind === 'accept' ? '/api/v1/account/family-access-invitations/accept' : `/api/v1/school/family-access-invitations${kind === 'invite' ? '' : '/' + kind}`;
   return Object.freeze({ kind, path, body: JSON.stringify(normalized), key: accountUuid(key) });
 }
-const codes = new Set(['ACCOUNT_INPUT_INVALID', 'ACCOUNT_FORBIDDEN', 'VERIFIED_EMAIL_REQUIRED', 'ACCOUNT_UNAVAILABLE', 'ACCOUNT_REVIEW_REQUIRED', 'ACCOUNT_CONFLICT', 'ACCOUNT_RATE_LIMITED', 'ACCOUNT_BUSY', 'HUMAN_UI_REQUIRED', 'HUMAN_UI_ORIGIN_NOT_CONFIGURED']);
+const codes = new Set(['ACCOUNT_INPUT_INVALID', 'ACCOUNT_FORBIDDEN', 'VERIFIED_EMAIL_REQUIRED', 'ACCOUNT_UNAVAILABLE', 'ACCOUNT_REVIEW_REQUIRED', 'ACCOUNT_CONFLICT', 'ACCOUNT_RATE_LIMITED', 'ACCOUNT_BUSY', 'DEMO_FAMILY_NOT_INVITABLE', 'HUMAN_UI_REQUIRED', 'HUMAN_UI_ORIGIN_NOT_CONFIGURED']);
 async function json(path: string, signal: AbortSignal, command?: FamilyCommand, echo = true, reportCurrent = () => true): Promise<unknown> {
   signal.throwIfAborted();
   const response = await fetch(path, { method: command ? 'POST' : 'GET', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal,

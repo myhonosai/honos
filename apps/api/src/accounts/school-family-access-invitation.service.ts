@@ -33,6 +33,8 @@ export class SchoolFamilyAccessInvitationService {
     try { return await this.database.callSchoolFamilyAccount(operation,args); }
     catch (e) {
       const code=(e as {code?:string}).code;
+      // 0459: demo families refuse invitations (a made-up family must never gain a real parent); say so plainly.
+      if(code==='42501'&&(e as {message?:string}).message==='DEMO_CONTACT_NOT_CONTACTABLE') throw new HttpException({code:'DEMO_FAMILY_NOT_INVITABLE',outcome:'NOT_SUBMITTED'},409);
       if(code==='42501') throw new ForbiddenException({code:'ACCOUNT_FORBIDDEN'});
       if(code==='P0002') throw new HttpException({code:'ACCOUNT_UNAVAILABLE'},404);
       if(code==='23514') throw new HttpException({code:'ACCOUNT_REVIEW_REQUIRED'},409);
