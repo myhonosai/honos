@@ -8,8 +8,13 @@ import styles from './embed.module.css';
 export type ChatFrameState = 'closed' | 'open' | 'off';
 const FACE_RECHECK = 60_000;
 
-/** The next face to show: a definite 'unavailable' or 'invalid' hides the bubble; an unchanged answer keeps the same object (no re-render). */
-export function keepFace(prev: ChatWidgetFace | null, next: ChatWidgetFace): ChatWidgetFace {
+/**
+ * The next face to show: only a verified 'unavailable' or 'invalid' from HON hides the bubble. No answer (null: a network
+ * blip) keeps what is shown, so a visitor mid-chat never loses the panel or their draft; an unchanged answer keeps the
+ * same object (no re-render). With no face yet and no answer, the frame stays hidden.
+ */
+export function keepFace(prev: ChatWidgetFace | null, next: ChatWidgetFace | null): ChatWidgetFace | null {
+  if (next === null) return prev;
   return prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
 }
 

@@ -52,18 +52,21 @@ export const startSiteChat = (slug: string, input: WebsiteChatStartInput & { web
 export const sendSiteChat = (slug: string, token: string, input: WebsiteChatSendInput) => sendPlaceChat({ site: slug }, token, input);
 export const readSiteChat = (slug: string, token: string) => readPlaceChat({ site: slug }, token);
 
-/** 0781: what a bubble shows (school name, heading, greeting) or 'unavailable' when it is off, unknown or the school is not live. */
-export async function readChatWidgetFace(key: string, signal?: AbortSignal): Promise<ChatWidgetFace> {
+/**
+ * 0781: what a bubble shows (school name, heading, greeting), or 'unavailable' when HON answers that it is off, unknown or
+ * the school is not live. null means no verified answer (network or transport trouble): callers keep what they show.
+ */
+export async function readChatWidgetFace(key: string, signal?: AbortSignal): Promise<ChatWidgetFace | null> {
   if (!chatWidgetKeyOk(key)) return { result: 'invalid' };
   try {
     const response = await fetch(`/api/v1/public/chat-widget/${key}/face`, { credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', ...(signal ? { signal } : {}) });
-    if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(response.headers.get('content-type') ?? '')) { await response.body?.cancel(); return { result: 'unavailable' }; }
+    if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(response.headers.get('content-type') ?? '')) { await response.body?.cancel(); return null; }
     const text = await response.text();
-    if (text.length > 8192) return { result: 'unavailable' };
+    if (text.length > 8192) return null;
     const out = verifyChatWidgetFace(JSON.parse(text));
     const expected = { ok: 200, invalid: 400, unavailable: 404 }[out.result];
-    return response.status === expected ? out : { result: 'unavailable' };
-  } catch { return { result: 'unavailable' }; }
+    return response.status === expected ? out : null;
+  } catch { return null; }
 }
 
 /** The visitor's token for one site, kept in this browser only. Storage can be missing or blocked: then the chat lasts for the page. */

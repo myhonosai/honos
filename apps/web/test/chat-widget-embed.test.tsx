@@ -89,6 +89,8 @@ describe('the bubble page inside the frame', () => {
     expect(keepFace(on, { ...on })).toBe(on);
     expect(keepFace(on, { result: 'unavailable' })).toEqual({ result: 'unavailable' });
     expect(keepFace(null, on)).toBe(on);
+    expect(keepFace(on, null)).toBe(on);
+    expect(keepFace(null, null)).toBeNull();
   });
   it('shows nothing until HON says the bubble is on', () => {
     expect(renderToStaticMarkup(<EmbeddedChat chatKey={KEY} />)).toBe('');
@@ -108,19 +110,23 @@ describe('the bubble page inside the frame', () => {
     expect(await readPlaceChat({ widget: 'x' }, T)).toEqual({ result: 'invalid' });
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
-  it('the face is read without cookies and checked; anything unexpected is unavailable', async () => {
+  it('the face is read without cookies and checked; only a verified 404 says unavailable, anything else is no answer', async () => {
     const fetchMock = vi.fn(async () => reply(200, { result: 'ok', schoolName: 'Tiger Dojo', heading: 'Q?', greeting: 'Hi' }));
     vi.stubGlobal('fetch', fetchMock);
     expect(await readChatWidgetFace(KEY)).toEqual({ result: 'ok', schoolName: 'Tiger Dojo', heading: 'Q?', greeting: 'Hi' });
     expect(fetchMock.mock.calls[0]).toEqual([`/api/v1/public/chat-widget/${KEY}/face`, expect.objectContaining({ credentials: 'omit', redirect: 'error' })]);
-    fetchMock.mockImplementationOnce(async () => reply(200, { result: 'ok', schoolName: 'Tiger Dojo', heading: 'Q?', greeting: 'Hi', extra: 1 }));
-    expect(await readChatWidgetFace(KEY)).toEqual({ result: 'unavailable' });
     fetchMock.mockImplementationOnce(async () => reply(404, { result: 'unavailable' }));
     expect(await readChatWidgetFace(KEY)).toEqual({ result: 'unavailable' });
+    fetchMock.mockImplementationOnce(async () => reply(200, { result: 'ok', schoolName: 'Tiger Dojo', heading: 'Q?', greeting: 'Hi', extra: 1 }));
+    expect(await readChatWidgetFace(KEY)).toBeNull();
     fetchMock.mockImplementationOnce(async () => reply(200, { result: 'unavailable' }));
-    expect(await readChatWidgetFace(KEY)).toEqual({ result: 'unavailable' });
+    expect(await readChatWidgetFace(KEY)).toBeNull();
+    fetchMock.mockImplementationOnce(async () => reply(502, { result: 'ok' }, 'text/html'));
+    expect(await readChatWidgetFace(KEY)).toBeNull();
+    fetchMock.mockImplementationOnce(async () => { throw new TypeError('offline'); });
+    expect(await readChatWidgetFace(KEY)).toBeNull();
     expect(await readChatWidgetFace('nope')).toEqual({ result: 'invalid' });
-    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock).toHaveBeenCalledTimes(6);
   });
 });
 
