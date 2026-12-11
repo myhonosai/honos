@@ -24,9 +24,9 @@ export type StaffDashboardInitialScope = { organizationId?: string | undefined; 
 function utc(value: string): string {
   return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(value));
 }
-/** A date in the viewer's own time zone, for the in-shell report window. */
-function day(value: string): string {
-  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(value));
+/** A report day as the server counts it (UTC). `end` is exclusive, so the last counted day is one millisecond earlier. */
+export function reportDay(value: string, end = false): string {
+  return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(Date.parse(value) - (end ? 1 : 0)));
 }
 function Metric({ label, value, detail }: { label: string; value: number; detail?: string }): React.ReactElement {
   return <div className={styles.metric}><dt>{label}</dt><dd>{value.toLocaleString('en-US')}</dd>{detail && <small>{detail}</small>}</div>;
@@ -476,7 +476,7 @@ export function StaffDashboard({ initialScope = {} }: { initialScope?: StaffDash
       {!selection && !loading && !error && <p className={styles.scopeState} role="status">{scopeMessage}</p>}
       {loading && <p className={styles.scopeState} role="status">{shellSchool ? 'Loading your school dashboard…' : 'Checking current school access and loading the aggregate-only operations report…'}</p>}
       {error && <p className={styles.error} role="alert">{error}</p>}
-      {selection && <div className={styles.verified} role="status"><strong>{shellSchool ? 'Report dates' : 'Verified current school'}</strong>{verifiedSchoolName ? <span>{verifiedSchoolName.schoolName} — {verifiedSchoolName.organizationName}</span> : shellSchool ? null : <><span>Organization <code>{selection.organizationId}</code></span><span>School <code>{selection.schoolId}</code></span></>}{shellSchool ? <span>{day(selection.from)} – {day(selection.to)}</span> : <><span>Window: {utc(selection.from)} – {utc(selection.to)} UTC</span><span>Generated: {utc(selection.generatedAt)} UTC</span></>}</div>}
+      {selection && <div className={styles.verified} role="status"><strong>{shellSchool ? 'Report dates' : 'Verified current school'}</strong>{verifiedSchoolName ? <span>{verifiedSchoolName.schoolName} — {verifiedSchoolName.organizationName}</span> : shellSchool ? null : <><span>Organization <code>{selection.organizationId}</code></span><span>School <code>{selection.schoolId}</code></span></>}{shellSchool ? <span>{reportDay(selection.from)} – {reportDay(selection.to, true)}</span> : <><span>Window: {utc(selection.from)} – {utc(selection.to)} UTC</span><span>Generated: {utc(selection.generatedAt)} UTC</span></>}</div>}
     </section>
     <div key={`private-${navigationRevision}`} ref={privateArea} hidden={!privateVisible} inert={!privateVisible} data-testid="dashboard-private">
       {privateVisible && snapshot && selection && <>

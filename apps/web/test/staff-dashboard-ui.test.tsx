@@ -170,3 +170,12 @@ describe('staff operations dashboard', () => {
     expect(manifest.routes.filter((item: { path: string }) => item.path === '/staff/operations')).toHaveLength(1);
   });
 });
+
+describe('in-shell report dates', () => {
+  it('names the counted days in UTC with the exclusive end shown as the last counted day', async () => {
+    const { reportDay } = await import('../src/components/staff-dashboard');
+    expect(reportDay('2026-11-11T00:00:00.000Z')).toBe('Nov 11, 2026');
+    expect(reportDay('2026-12-11T00:00:00.000Z', true)).toBe('Dec 10, 2026');
+    expect(reportDay('2026-12-11T00:55:00.000Z', true)).toBe('Dec 11, 2026');
+  });
+});
