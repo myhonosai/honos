@@ -200,4 +200,5 @@ button.headPhoto:hover, button.headPhoto:focus-visible { border-color: var(--hon
 .beltEditor h3 { margin: 0; font-size: 15px; }
 .beltRow { display: grid; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .beltRow legend, .beltRow > label { font-weight: 800; font-size: 13px; }
-.beltRow select { min-height: 40px; min-width: 0; max-width: 100%; }
+.beltRow select { min-height: 40px; min-width: 0; max-width: 100%; padding: 6px 10px; border: 1px solid #3b5269; border-radius: 10px; background: #0a1625; color: #eef6fc; font: inherit; color-scheme: dark; }
+.beltRow select:focus-visible { outline: 3px solid var(--hon-accent, #8de3d8); outline-offset: 2px; }
