@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { TrainAi, itemInput, settingsInput } from '../src/components/conversation-ai/train-ai';
-import { HqConversationAiProgram } from '../src/components/conversation-ai/hq-program';
+import { HqConversationAiProgram, programReason } from '../src/components/conversation-ai/hq-program';
 import { trainAiCopy } from '../src/components/conversation-ai/copy';
 import {
   TRAIN_AI_REFUSALS, TrainAiRefusal, TrainAiUnknown, loadKnowledge, loadProgram, loadTrainAi, loadTrainingFile, mediaTypeFor, saveSettings, saveTrainingItem,
@@ -160,5 +160,18 @@ describe('train AI screen', () => {
       const source = readFileSync(resolve('src/components/conversation-ai', file), 'utf8');
       expect(source).not.toMatch(/localStorage|sessionStorage|dangerouslySetInnerHTML|innerHTML|twilio|openrouter|openai|anthropic|apiKey/i);
     }
+  });
+  // David 2026-12-11: HQ's own program switch should not need a reason.
+  it('lets HQ change the program with no note, sending a plain history line instead', () => {
+    const fallback = trainAiCopy('en').hqDefaultReason('Live');
+    expect(fallback).toBe('Changed to Live in HQ.');
+    expect(programReason('', fallback)).toBe(fallback);
+    expect(programReason('   ', fallback)).toBe(fallback);
+    expect(programReason('ok', fallback)).toBe('Changed to Live in HQ. ok');
+    expect(programReason('  Ready for the staff test \n', fallback)).toBe('Ready for the staff test');
+    for (const language of ['en', 'ko', 'es'] as const) expect(trainAiCopy(language).hqDefaultReason('X').length).toBeGreaterThanOrEqual(10);
+    expect(trainAiCopy('en').hqReason).toBe('Note (optional)');
+    const source = readFileSync('src/components/conversation-ai/hq-program.tsx', 'utf8');
+    expect(source).not.toMatch(/disabled=\{busy \|\| !reasonOk \|\| next === program\.status\}[^]*reasonMin/);
   });
 });

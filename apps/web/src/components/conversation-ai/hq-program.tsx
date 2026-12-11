@@ -11,6 +11,13 @@ import s from '../hq-access/hq-access.module.css';
  * HQ: the one Conversation AI program switch (OFF, TEST_MODE, LIVE). The database decides who may read it (HQ readers)
  * and who may change it (a human HQ owner), and keeps every change with its reason. It starts OFF; LIVE is an owner decision.
  */
+/** What goes in the history: the typed note (spaces and control characters tidied), led by the default line when short. */
+export function programReason(typed: string, fallback: string): string {
+  const note = typed.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!note) return fallback;
+  return note.length >= CONVERSATION_AI_LIMITS.reasonMin ? note : `${fallback} ${note}`;
+}
+
 export function HqConversationAiProgram(): React.ReactElement {
   const { preferences, date } = useLocale();
   const copy = trainAiCopy(preferences.language);
@@ -33,11 +40,14 @@ export function HqConversationAiProgram(): React.ReactElement {
   }, [copy]);
   useEffect(() => { mounted.current = true; void refresh(); return () => { mounted.current = false; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps -- load once
 
-  const reasonOk = reason.trim() === reason && reason.length >= CONVERSATION_AI_LIMITS.reasonMin && reason.length <= CONVERSATION_AI_LIMITS.reasonMax && !/[\u0000-\u001f\u007f]/.test(reason);
+  // The note is optional (David, 2026-12-11: HQ's own switch needs no reason). The database keeps a 10 to 500 character
+  // reason in the history, so an empty or short note is sent with a plain "Changed to … in HQ." line.
+  const sentReason = programReason(reason, copy.hqDefaultReason(copy.program[next]));
+  const reasonOk = sentReason.length <= CONVERSATION_AI_LIMITS.reasonMax;
   async function change(event: React.FormEvent) {
     event.preventDefault();
     if (!program || !reasonOk || next === program.status) return;
-    const input = { status: next, expectedVersion: program.version, reason };
+    const input = { status: next, expectedVersion: program.version, reason: sentReason };
     attempt.current = commandAttempt(JSON.stringify(input), attempt.current, () => crypto.randomUUID());
     setBusy(true); setError(''); setNotice('');
     try {
