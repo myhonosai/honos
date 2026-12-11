@@ -10,7 +10,7 @@ import {
 
 /** Where each step's real work happens. Every href is an existing staff page that re-verifies the school itself. */
 export const STEP_HREF: Readonly<Partial<Record<OnboardingStepKey, string>>> = {
-  PROGRAM: '/staff/launch', CLASS_SCHEDULE: '/staff/schedule/sessions/create', MEMBERSHIP_PLAN: '/staff/billing/membership-plans', FIRST_LEAD: '/staff/crm/leads', FIRST_FOLLOW_UP: '/staff/crm/leads',
+  PROGRAM: '/staff/launch', CLASS_SCHEDULE: '/staff/schedule?add=class', MEMBERSHIP_PLAN: '/staff/billing/membership-plans', FIRST_LEAD: '/staff/crm/leads', FIRST_FOLLOW_UP: '/staff/crm/leads',
   TRIAL_BOOKED: '/staff/crm/trials', FIRST_STUDENT: '/staff/launch', STAFF: '/staff/team/invitations', IMPORT: '/staff/migration/students',
 };
 

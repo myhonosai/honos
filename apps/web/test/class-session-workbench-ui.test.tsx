@@ -78,7 +78,9 @@ describe('bounded direct-human class-session creation UI', () => {
   });
   it('adds no persistence, auto-I/O, query/directory/calendar/instructor/booking/attendance/roster/capacity guarantee or downstream executor', () => {
     const ui = readFileSync('src/components/class-session-workbench.tsx', 'utf8'); const http = readFileSync('src/components/class-session-workbench-http.ts', 'utf8');
-    expect(ui + http).not.toMatch(/localStorage|sessionStorage|indexedDB|setInterval|setTimeout|invokeLLM|executeAction|sendMessage|providerClient|searchParams|window\.location|dangerouslySetInnerHTML|\/people|\/roster|\/search|\/calendar|\/instructors|\/bookings|\/billing|\/classpass|method: 'GET'/);
+    // The one allowed navigation: inside the school shell the page hands over to the calendar's add form.
+    expect(ui.split('window.location.replace(SHELL_ADD_CLASS_HREF)').length).toBe(2);
+    expect(ui.replace('window.location.replace(SHELL_ADD_CLASS_HREF)', '') + http).not.toMatch(/localStorage|sessionStorage|indexedDB|setInterval|setTimeout|invokeLLM|executeAction|sendMessage|providerClient|searchParams|window\.location|dangerouslySetInnerHTML|\/people|\/roster|\/search|\/calendar|\/instructors|\/bookings|\/billing|\/classpass|method: 'GET'/);
     expect(ui).not.toMatch(/fetch\(/); expect(http.match(/fetch\(/g)).toHaveLength(1); expect(ui.match(/crypto\.randomUUID\(\)/g)).toHaveLength(1); expect(http).not.toMatch(/crypto\.randomUUID/); expect(ui).toContain('retained.current !== command');
   });
 });
