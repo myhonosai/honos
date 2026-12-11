@@ -58,6 +58,18 @@ test('insufficient categories block the overall score with exact sample-gate rea
   assert.deepEqual(result.overall.reasons, [{ category: 'ATTENDANCE_ENGAGEMENT', reasons: ['MIN_COMPLETED_SESSIONS', 'MIN_RECORDED_ATTENDANCE_OBSERVATIONS'] }]);
 });
 
+test('QA 2026-12-10: reasons read back from PostgreSQL jsonb (keys reordered: reasons before category) are accepted', async () => {
+  const source = raw();
+  source.categories.attendanceEngagement = { status: 'INSUFFICIENT_DATA', ...window(28), evidence: { completedSessions: 2, recordedAttendanceObservations: 3, engagedAttendanceObservations: 2 }, reasons: ['MIN_COMPLETED_SESSIONS', 'MIN_RECORDED_ATTENDANCE_OBSERVATIONS'] };
+  source.overall = { status: 'INSUFFICIENT_DATA', reasons: [{ reasons: ['MIN_COMPLETED_SESSIONS', 'MIN_RECORDED_ATTENDANCE_OBSERVATIONS'], category: 'ATTENDANCE_ENGAGEMENT' }] };
+  const result = await new HealthScoreService({ readSchoolHealthScore: async () => source }).read('verified', organizationId, schoolId);
+  assert.deepEqual(result.overall.reasons, [{ category: 'ATTENDANCE_ENGAGEMENT', reasons: ['MIN_COMPLETED_SESSIONS', 'MIN_RECORDED_ATTENDANCE_OBSERVATIONS'] }]);
+  source.overall = { status: 'INSUFFICIENT_DATA', reasons: [{ reasons: ['MIN_COMPLETED_SESSIONS', 'MIN_RECORDED_ATTENDANCE_OBSERVATIONS'], category: 'ATTENDANCE_ENGAGEMENT', extra: 1 }] };
+  await assert.rejects(new HealthScoreService({ readSchoolHealthScore: async () => source }).read('verified', organizationId, schoolId));
+  source.overall = { status: 'INSUFFICIENT_DATA', reasons: [{ reasons: ['MIN_RECORDED_ATTENDANCE_OBSERVATIONS'], category: 'ATTENDANCE_ENGAGEMENT' }] };
+  await assert.rejects(new HealthScoreService({ readSchoolHealthScore: async () => source }).read('verified', organizationId, schoolId));
+});
+
 test('strict output rejects PII/unknown fields, formula/window/reason/score manipulation, unavailable status, and mismatched scope', async () => {
   const cases = [
     value => { value.rawPii = 'PRIVATE_EMAIL'; },

@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { scope } from './account-status-fixtures';
 
 // The shell has verified a school: each page offers a pick list and keeps record-ID inputs only as a fallback.
-vi.mock('../src/components/school-shell/page-school', () => ({ useShellSchool: () => scope, useShellSchoolInto: () => scope, ManualSchoolFields: ({ children }: { children?: unknown }) => children }));
+vi.mock('../src/components/school-shell/page-school', () => ({ useShellAutoLoad: () => undefined, useShellSchool: () => scope, useShellSchoolInto: () => scope, ManualSchoolFields: ({ children }: { children?: unknown }) => children }));
 const { CurriculumProgressWorkbench } = await import('../src/components/curriculum-progress-workbench');
 const { PromotionReadinessWorkbench } = await import('../src/components/promotion-readiness-workbench');
 const { TestingCandidateRegistrationWorkbench } = await import('../src/components/testing-candidate-registration-workbench');

@@ -2,7 +2,7 @@ import React, { type ReactElement } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({ values: [] as any[], cursor: 0, effects: [] as (() => void)[], events: {} as Record<string, () => void>, visibility: 'visible',
   shell: null as null | { organizationId: string; schoolId: string } }));
-vi.mock('../src/components/school-shell/page-school', () => ({ useShellSchool: () => h.shell }));
+vi.mock('../src/components/school-shell/page-school', () => ({ useShellAutoLoad: () => undefined, useShellSchool: () => h.shell }));
 vi.mock('react', async () => { const actual = await vi.importActual<typeof import('react')>('react'); return { ...actual,
   useState: (initial: any) => { const i = h.cursor++; if (!(i in h.values)) h.values[i] = typeof initial === 'function' ? initial() : initial; return [h.values[i], (v: any) => { h.values[i] = typeof v === 'function' ? v(h.values[i]) : v; }]; },
   useRef: (initial: any) => { const i = h.cursor++; if (!(i in h.values)) h.values[i] = { current: initial }; return h.values[i]; },

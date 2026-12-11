@@ -16,7 +16,7 @@ vi.mock('../src/components/school-pickers/http', async () => {
   const actual = await vi.importActual<typeof import('../src/components/school-pickers/http')>('../src/components/school-pickers/http');
   return { ...actual, pickerApi: { ...actual.pickerApi, staff: api.staff } };
 });
-vi.mock('../src/components/school-shell/page-school', () => ({ useShellSchool: () => api.scope }));
+vi.mock('../src/components/school-shell/page-school', () => ({ useShellAutoLoad: () => undefined, useShellSchool: () => api.scope }));
 import { STAFF_CARD_LINKS, StaffDirectory } from '../src/components/staff-directory/staff-directory';
 import { PickerError } from '../src/components/school-pickers/http';
 
