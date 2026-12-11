@@ -15,7 +15,7 @@ import styles from './plans.module.css';
 export function SchoolMembershipCatalog(): React.ReactElement {
   const { money } = useLocale();
   const [scope, setScope] = useState<PlanScope | null>(null), [choices, setChoices] = useState<StaffReportingSchoolChoice[]>([]), [choice, setChoice] = useState('');
-  const [catalog, setCatalog] = useState<MembershipPlanCatalog | null>(null), [setups, setSetups] = useState<Record<string, MembershipPlanSetup>>({}), [editing, setEditing] = useState<{ plan: MembershipPlanListing | null } | null>(null);
+  const [catalog, setCatalog] = useState<MembershipPlanCatalog | null>(null), [setups, setSetups] = useState<Record<string, MembershipPlanSetup>>({}), [editing, setEditing] = useState<{ plan: MembershipPlanListing | null; copy?: MembershipPlanListing } | null>(null);
   const [receipt, setReceipt] = useState<MembershipPlanVersionSummary | null>(null), [pending, setPending] = useState<PlanRequest | null>(null);
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [error, setError] = useState('');
   // 0747: plans this location got from its organization (Organization CRM). Without an answer every plan shows as the school's own;
@@ -24,11 +24,18 @@ export function SchoolMembershipCatalog(): React.ReactElement {
   const active = useRef(false), epoch = useRef(0), abort = useRef<AbortController | null>(null), feedback = useRef<HTMLParagraphElement | null>(null);
   function clear(): void { epoch.current++; abort.current?.abort(); active.current = false; setBusy(false); setScope(null); setFromOrg(new Map()); setChoices([]); setChoice(''); setCatalog(null); setSetups({}); setEditing(null); setReceipt(null); setPending(null); setMessage(''); setError(''); }
   function denied(): void { clear(); setError('Your session or plan-management access is unavailable. Sign in again or choose an authorized school.'); }
+  // QA 2026-12-10: the plans open by themselves (no "Load my school plans" click). Leaving the window still clears them;
+  // coming back loads them again from the server.
+  const left = useRef(false);
   useEffect(() => {
-    const leave = (): void => clear(), hidden = (): void => { if (document.visibilityState === 'hidden') leave(); };
+    const leave = (): void => { left.current = true; clear(); }, hidden = (): void => { if (document.visibilityState === 'hidden') leave(); };
+    const back = (): void => { if (left.current && document.visibilityState !== 'hidden') { left.current = false; void load(true); } };
     window.addEventListener('pagehide', leave); window.addEventListener('blur', leave); document.addEventListener('visibilitychange', hidden);
-    return () => { epoch.current++; abort.current?.abort(); window.removeEventListener('pagehide', leave); window.removeEventListener('blur', leave); document.removeEventListener('visibilitychange', hidden); };
-  }, []);
+    window.addEventListener('focus', back); document.addEventListener('visibilitychange', back);
+    void load(true);
+    return () => { epoch.current++; abort.current?.abort(); window.removeEventListener('pagehide', leave); window.removeEventListener('blur', leave); document.removeEventListener('visibilitychange', hidden);
+      window.removeEventListener('focus', back); document.removeEventListener('visibilitychange', back); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (message || error) feedback.current?.focus(); }, [message, error]);
   async function load(resolveSchool: boolean): Promise<void> {
     if (active.current || pending || editing) return;
@@ -102,7 +109,7 @@ export function SchoolMembershipCatalog(): React.ReactElement {
     <nav aria-label="Membership navigation"><a href="/staff/crm/leads">CRM leads and enrollment</a><a href="/staff/launch">School setup</a><a href="/staff/command-center">School Command Center</a><a href="/staff/billing/membership-changes">Pause and cancel rules</a></nav>
     <header><p className={styles.kicker}>SCHOOL MEMBERSHIPS</p><h1>Membership plans</h1><p>Each plan is one membership type with the ways families can pay for it.</p></header>
     <aside className={styles.intro}><strong>Plans and payment options</strong><p>Add a plan, then add its payment options: monthly, a set number of payments, paid in full, with or without a down payment. Each student’s memberships are on their contact card. Changing a plan saves a new version; people already on it keep theirs. Nothing here charges anyone.</p></aside>
-    <section className={styles.panel} aria-labelledby="catalog-school"><h2 id="catalog-school">{scope ? selectedName ?? 'Current authorized school' : 'Choose your school'}</h2>
+    <section className={styles.panel} aria-labelledby="catalog-school"><h2 id="catalog-school">{scope ? selectedName ?? 'Your school' : busy ? 'Loading your plans…' : 'Choose your school'}</h2>
       {!scope && !choices.length && <p>Load plans using your signed-in school access. Publishing and revisions require plan-management permission.</p>}
       {choices.length > 0 && !scope && <label>School location<select aria-label="School location" disabled={busy} value={choice} onChange={e => setChoice(e.target.value)}><option value="">Choose a school</option>{choices.map(c => <option key={c.schoolId} value={c.schoolId}>{c.schoolName} · {c.organizationName}</option>)}</select></label>}
       <div className={styles.actions}><button type="button" disabled={busy || pending !== null || editing !== null || choices.length > 0 && !scope && !choice} onClick={() => void load(!scope && !choices.length)}>{scope ? 'Reload catalog' : choices.length ? 'Load selected school plans' : 'Load my school plans'}</button>
@@ -113,7 +120,7 @@ export function SchoolMembershipCatalog(): React.ReactElement {
     {pending && <section className={styles.review} aria-label="Unverified plan action"><p>An action may already have completed. This saved retry uses exactly the original terms and request key.</p><div className={styles.actions}>
       <button type="button" disabled={busy} onClick={() => void publish(pending)}>Retry exact plan request</button>
       <button type="button" disabled={busy} onClick={() => { setPending(null); setCatalog(null); setEditing(null); setError(''); setMessage('Local retry discarded. This does not undo any recorded action. Reload the catalog before starting again.'); }}>Discard local retry</button></div></section>}
-    {editing && scope && catalog && <MembershipPlanEditor key={`${scope.schoolId}:${editing.plan?.planId ?? 'new'}:${editing.plan?.version ?? 0}`} scope={scope} selected={editing.plan} setup={editing.plan ? setups[editing.plan.planId] ?? null : null} programs={catalog.programs} disabled={busy || pending !== null} onPublish={request => void publish(request)} onCancel={() => { setEditing(null); setError(''); }} />}
+    {editing && scope && catalog && <MembershipPlanEditor key={`${scope.schoolId}:${editing.plan?.planId ?? (editing.copy ? `copy-${editing.copy.planId}` : 'new')}:${editing.plan?.version ?? 0}`} scope={scope} selected={editing.plan} copyOf={editing.copy ?? null} setup={editing.plan ? setups[editing.plan.planId] ?? null : editing.copy ? setups[editing.copy.planId] ?? null : null} programs={catalog.programs} disabled={busy || pending !== null} onPublish={request => void publish(request)} onCancel={() => { setEditing(null); setError(''); }} />}
     {receipt && <section className={styles.panel} aria-labelledby="plan-receipt"><h2 id="plan-receipt">Recorded publication: {receipt.displayName}</h2><p>Historical publication receipt. Reload the catalog for the current version.</p><MembershipPlanTerms plan={receipt}/></section>}
     {catalog && <section aria-labelledby="catalog-plans"><h2 id="catalog-plans">Plans</h2>{!catalog.plans.length ? <p>No plans yet. Add the first plan for this school.</p> : <div className={styles.grid}>{catalog.plans.map(plan => {
       const setup = setups[plan.planId], org = fromOrg.get(plan.planId), locked = org?.mode === 'LOCKED';
@@ -129,6 +136,7 @@ export function SchoolMembershipCatalog(): React.ReactElement {
         {!!setup?.features.length && <ul className={styles.features}>{setup.features.map(f => <li key={f}>{f}</li>)}</ul>}
         {plan.description && <p>{plan.description}</p>}
         {!locked && <button type="button" disabled={busy || pending !== null || editing !== null} onClick={() => { setEditing({ plan }); setReceipt(null); setMessage(''); setError(''); }}>Edit {plan.displayName}</button>}
+        <button type="button" disabled={busy || pending !== null || editing !== null} aria-label={`Duplicate ${plan.displayName}`} onClick={() => { setEditing({ plan: null, copy: plan }); setReceipt(null); setMessage(''); setError(''); }}>Duplicate</button>
       </article>; })}</div>}</section>}
   </main>;
 }

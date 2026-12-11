@@ -1,4 +1,5 @@
 import { SCHOOL_MEMBERSHIP_EFFECTIVE_STATUSES, SCHOOL_MEMBERSHIP_LIST_STATES, type SchoolMembershipListItem, type SchoolMembershipListState } from '@hon/contracts';
+import { readPlanCatalog } from '../membership-plans/http';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
 /**
@@ -73,8 +74,17 @@ export function verifyMembershipListPage(value: unknown, filter: MembershipListF
 const codeOf = (v: unknown) => v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { code?: unknown }).code === 'string' ? (v as { code: string }).code : null;
 export interface MembershipListApi {
   page(scope: MembershipListScope, filter: MembershipListFilter, cursor: string | null, signal: AbortSignal, owned: Owned): Promise<MembershipListPage>;
+  /** Plan code to plan name from the school's published catalog, so the list shows "Kids Karate Monthly", not KIDS_KARATE (QA 2026-12-10). */
+  planNames?(scope: MembershipListScope, signal: AbortSignal): Promise<ReadonlyMap<string, string>>;
+}
+
+/** Published plan names by plan code. A plan missing from the catalog (retired) keeps showing its code. */
+export async function readPlanNames(scope: MembershipListScope, signal: AbortSignal): Promise<ReadonlyMap<string, string>> {
+  const catalog = await readPlanCatalog(scope, signal);
+  return new Map(catalog.plans.map((plan) => [plan.planCode, plan.displayName]));
 }
 export const membershipListApi: MembershipListApi = {
+  planNames: readPlanNames,
   async page(scope, filter, cursor, signal, owned) {
     if (!uuid(scope.organizationId) || !uuid(scope.schoolId) || (cursor !== null && (cursor.length < 1 || cursor.length > CURSOR_MAX))) throw new MembershipListError('UNAVAILABLE');
     const query = new URLSearchParams({ limit: String(MEMBERSHIP_PAGE), ...(filter === null ? {} : { state: filter }), ...(cursor === null ? {} : { cursor }) });

@@ -43,7 +43,7 @@ export const SCHOOL_SHELL_NAV: readonly SchoolShellItem[] = [
   { key: 'hon', titleKey: 'navHon', section: 'dashboard', routes: [r('/staff/hon', 'routeHon')] },
   // Each specialist's workspace opens from that specialist's card on the AI Team page.
   { key: 'aiTeam', titleKey: 'navAiTeam', section: 'ai', routes: [r('/staff/ai-team', 'routeAiTeam'), r('/staff/action-center/approvals', 'routeApprovals'), r('/staff/ai-work', 'routeAiWork'),
-    r('/staff/voice', 'routeVoice'), h('/staff/leads/assistant', 'routeLeadAssistant'), h('/staff/marketing/assistant', 'routeMarketingAssistant'),
+    h('/staff/voice', 'routeVoice'), h('/staff/leads/assistant', 'routeLeadAssistant'), h('/staff/marketing/assistant', 'routeMarketingAssistant'),
     h('/staff/teaching-assistant', 'routeKai'), h('/staff/teaching-assistant/journal', 'routeKaiJournal'), h('/staff/retention/at-risk', 'routeMayaAtRisk'),
     h('/staff/ai-team/alex', 'routeAlex'), h('/staff/ai-team/jordan', 'routeJordan'), h('/staff/ai-team/claire', 'routeClaire'), h('/staff/ai-team/lena', 'routeLena')] },
   // Conversation AI answers the school's texts in Texts > Conversations (0364); its training and settings stay here.
@@ -78,7 +78,7 @@ export const SCHOOL_SHELL_NAV: readonly SchoolShellItem[] = [
   // Shopify (0405): the school's own store, read-only mirror plus connect, sync and disconnect.
   { key: 'shopify', titleKey: 'navShopify', section: 'finance', routes: [r('/staff/billing/shopify', 'routeShopify')] },
   { key: 'invoices', titleKey: 'navInvoices', section: 'finance', routes: [r('/staff/billing/invoices', 'routeInvoices'), r('/staff/billing/receivables', 'routeReceivables')] },
-  { key: 'website', titleKey: 'navWebsite', section: 'marketing', routes: [r('/staff/marketing/website', 'routeWebsite'), r('/staff/marketing/forms', 'routeForms'), r('/staff/marketing/intake', 'routeIntake')] },
+  { key: 'website', titleKey: 'navWebsite', section: 'marketing', routes: [r('/staff/marketing/website', 'routeWebsite'), r('/staff/marketing/forms', 'routeForms'), h('/staff/marketing/intake', 'routeIntake')] },
   { key: 'marketing', titleKey: 'navMarketing', section: 'marketing', routes: [r('/staff/marketing', 'routeMarketingHome'), r('/staff/marketing/campaigns', 'routeCampaigns'), r('/staff/marketing/referrals', 'routeReferrals'), r('/staff/marketing/blasts', 'routeBlasts'), r('/staff/marketing/media', 'routeMedia'), r('/staff/champions-club', 'routeChampions')] },
   // Owner ask (2026-11-17): Meta Ads and Google Ads are connected and set up from Marketing, with Marcus drafting each ad.
   { key: 'ads', titleKey: 'navAds', section: 'marketing', routes: [r('/staff/marketing/ads', 'routeAds')] },
@@ -101,7 +101,7 @@ export const SCHOOL_SHELL_NAV: readonly SchoolShellItem[] = [
   { key: 'community', titleKey: 'navCommunity', section: 'community', routes: [r('/community', 'routeCommunity'), r('/community/marketplace', 'routeMarketplace')] },
   { key: 'settings', titleKey: 'navSettings', routes: [r('/staff/settings', 'routeSettingsSummary'), r('/staff/settings/location', 'routeLocation'), r('/staff/settings/face-check-in', 'routeFaceCheckIn'), r('/staff/settings/membership-agreement', 'routeMembershipAgreement'), r('/staff/settings/branding', 'routeBranding'),
     r('/staff/settings/booking-types', 'routeBookingTypes'), r('/staff/settings/texting-number', 'routeTextingNumber'), r('/staff/settings/demo-data', 'routeDemoData'), r('/staff/settings/ai-assistants', 'routeAiAssistants'), r('/staff/billing/payment-processors', 'routePaymentProcessors'),
-    r('/staff/billing/saved-payment-methods', 'routeSavedMethods'), r('/staff/billing/autopay', 'routeAutopay'), r('/settings/language-region', 'routeLanguage'), r('/settings/texts-from-hon', 'routeTextsFromHon'),
+    r('/staff/billing/saved-payment-methods', 'routeSavedMethods'), r('/staff/billing/autopay', 'routeAutopay'), r('/staff/settings/language-region', 'routeLanguage'), r('/staff/settings/texts-from-hon', 'routeTextsFromHon'),
     r('/staff/account-status', 'routeAccount'), r('/staff/owners', 'routeOwners'), r('/staff/subscription', 'routeSubscription'), r('/staff/tool-maker', 'routeToolMaker'), r('/staff/help', 'routeHelp')] },
 ];
 
@@ -114,20 +114,21 @@ export const ORGANIZATION_SHELL_SECTIONS: readonly Readonly<{ key: OrganizationS
   { key: 'orgOverview', titleKey: 'sectionOrgOverview' }, { key: 'orgPeople', titleKey: 'sectionOrgPeople' },
   { key: 'orgSetup', titleKey: 'sectionOrgSetup' }, { key: 'orgGrowth', titleKey: 'sectionOrgGrowth' },
 ];
+// Every Organization CRM link carries the group's location (owner 2026-12-10: pages sat on Loading after each menu click).
 export const ORGANIZATION_SHELL_NAV: readonly SchoolShellItem[] = [
-  { key: 'home', titleKey: 'navOrgDashboard', section: 'orgOverview', routes: [r(ORGANIZATION_SHELL_PATH, 'routeOrgDashboard')] },
-  { key: 'classes', titleKey: 'navOrgCalendar', section: 'orgOverview', routes: [r('/staff/organization/calendar', 'routeOrgCalendar')] },
-  { key: 'locations', titleKey: 'navOrgLocations', section: 'orgOverview', routes: [r('/staff/organization/locations', 'routeOrgLocations')] },
-  { key: 'analytics', titleKey: 'navAnalytics', section: 'orgOverview', routes: [r('/staff/organization/reports', 'routeOrgReports')] },
-  { key: 'students', titleKey: 'navOrgPeople', section: 'orgPeople', routes: [r('/staff/organization/people', 'routeOrgPeople')] },
-  { key: 'crm', titleKey: 'navOrgLeads', section: 'orgPeople', routes: [r('/staff/organization/leads', 'routeOrgLeads')] },
-  { key: 'staff', titleKey: 'navStaff', section: 'orgPeople', routes: [r('/staff/organization/staff', 'routeOrgStaff')] },
-  { key: 'programs', titleKey: 'navOrgPrograms', section: 'orgSetup', routes: [r('/staff/organization/programs', 'routeOrgPrograms')] },
-  { key: 'policies', titleKey: 'navOrgPolicies', section: 'orgSetup', routes: [r('/staff/organization/policies', 'routeOrgPolicies')] },
-  { key: 'marketing', titleKey: 'navMarketing', section: 'orgGrowth', routes: [r('/staff/organization/marketing', 'routeOrgMarketing')] },
-  { key: 'aiTeam', titleKey: 'navAiTeam', section: 'orgGrowth', routes: [r('/staff/organization/ai-team', 'routeOrgAiTeam')] },
+  { key: 'home', titleKey: 'navOrgDashboard', section: 'orgOverview', routes: [r(ORGANIZATION_SHELL_PATH, 'routeOrgDashboard', true)] },
+  { key: 'classes', titleKey: 'navOrgCalendar', section: 'orgOverview', routes: [r('/staff/organization/calendar', 'routeOrgCalendar', true)] },
+  { key: 'locations', titleKey: 'navOrgLocations', section: 'orgOverview', routes: [r('/staff/organization/locations', 'routeOrgLocations', true)] },
+  { key: 'analytics', titleKey: 'navAnalytics', section: 'orgOverview', routes: [r('/staff/organization/reports', 'routeOrgReports', true)] },
+  { key: 'students', titleKey: 'navOrgPeople', section: 'orgPeople', routes: [r('/staff/organization/people', 'routeOrgPeople', true)] },
+  { key: 'crm', titleKey: 'navOrgLeads', section: 'orgPeople', routes: [r('/staff/organization/leads', 'routeOrgLeads', true)] },
+  { key: 'staff', titleKey: 'navStaff', section: 'orgPeople', routes: [r('/staff/organization/staff', 'routeOrgStaff', true)] },
+  { key: 'programs', titleKey: 'navOrgPrograms', section: 'orgSetup', routes: [r('/staff/organization/programs', 'routeOrgPrograms', true)] },
+  { key: 'policies', titleKey: 'navOrgPolicies', section: 'orgSetup', routes: [r('/staff/organization/policies', 'routeOrgPolicies', true)] },
+  { key: 'marketing', titleKey: 'navMarketing', section: 'orgGrowth', routes: [r('/staff/organization/marketing', 'routeOrgMarketing', true)] },
+  { key: 'aiTeam', titleKey: 'navAiTeam', section: 'orgGrowth', routes: [r('/staff/organization/ai-team', 'routeOrgAiTeam', true)] },
   // Owner 2026-12-09: each location's settings (demo data first) with the location picked on the page, at the bottom like School CRM's.
-  { key: 'settings', titleKey: 'navSettings', routes: [r('/staff/organization/settings', 'routeOrgSettings')] },
+  { key: 'settings', titleKey: 'navSettings', routes: [r('/staff/organization/settings', 'routeOrgSettings', true)] },
 ];
 export const ORGANIZATION_SHELL_MOBILE: readonly SchoolShellIcon[] = ['home', 'locations', 'students', 'crm'];
 export const ORGANIZATION_SHELL_EVERYDAY: readonly SchoolShellIcon[] = ['home', 'locations', 'analytics', 'students', 'crm', 'programs'];

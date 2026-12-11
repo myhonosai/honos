@@ -12,7 +12,7 @@ export type MembershipListState = { state: 'LOADING' | 'DENIED' | 'UNAVAILABLE' 
     more: 'IDLE' | 'LOADING' | 'FAILED'; restarted: boolean };
 export type MembershipListViewProps = Readonly<{
   language: string; timeZone: string; waiting: boolean; concealed: boolean; scope: MembershipListScope | null; filter: MembershipListFilter; list: MembershipListState;
-  onFilter?: ((filter: MembershipListFilter) => void) | undefined; onRefresh?: (() => void) | undefined; onMore?: (() => void) | undefined;
+  planNames?: ReadonlyMap<string, string> | undefined; onFilter?: ((filter: MembershipListFilter) => void) | undefined; onRefresh?: (() => void) | undefined; onMore?: (() => void) | undefined;
 }>;
 // School-local calendar dates are shown as dates, never shifted by the viewer's time zone; instants are shown on the school's day.
 const day = (language: string, value: string) => new Date(`${value}T00:00:00Z`).toLocaleDateString(language, { dateStyle: 'medium', timeZone: 'UTC' });
@@ -37,7 +37,7 @@ function PersonLink({ person, t }: { person: { personId: string; givenName: stri
 
 /** Pure view. Every row comes from the school's membership read; nothing shows before the shell verifies the school. */
 export function MembershipListView(props: MembershipListViewProps): React.ReactElement {
-  const { language, waiting, concealed, scope, filter, list, onFilter, onRefresh, onMore } = props;
+  const { language, waiting, concealed, scope, filter, list, planNames, onFilter, onRefresh, onMore } = props;
   const t: T = (key, vars) => membershipListText(language, key, vars);
   const notice = waiting ? t('waiting') : concealed ? t('concealed') : !scope ? t('noSchool') : null;
   const ready = list.state === 'READY' && list.filter === filter ? list : null;
@@ -73,7 +73,7 @@ export function MembershipListView(props: MembershipListViewProps): React.ReactE
               <thead><tr><th scope="col">{t('member')}</th><th scope="col">{t('plan')}</th><th scope="col">{t('status')}</th><th scope="col">{t('dates')}</th><th scope="col">{t('created')}</th></tr></thead>
               <tbody>{ready.items.map((m) => <tr key={m.membershipId}>
                 <th scope="row">{m.participant ? <PersonLink person={m.participant} t={t}/> : t('notVisible')}</th>
-                <td data-label={t('plan')}>{m.planCode}</td>
+                <td data-label={t('plan')}>{planNames?.get(m.planCode) ?? m.planCode}</td>
                 <td data-label={t('status')}><span className={styles.chip} data-status={m.effectiveStatus}>{t(m.effectiveStatus)}</span></td>
                 <td data-label={t('dates')}><Dates m={m} language={language} timeZone={ready.schoolTimezone} t={t}/></td>
                 <td data-label={t('created')}>{instantDay(language, ready.schoolTimezone, m.createdAt)}</td>

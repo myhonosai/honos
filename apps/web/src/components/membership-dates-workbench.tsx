@@ -21,7 +21,7 @@ import styles from './membership-dates-workbench.module.css';
 import type { SchoolMembershipListItem } from '@hon/contracts';
 import { useShellSchool } from './school-shell/page-school';
 import { IdFields } from './school-pickers/pickers';
-import { membershipListApi, MembershipListError } from './membership-list/http';
+import { membershipListApi, MembershipListError, readPlanNames } from './membership-list/http';
 
 type Dates = { startDate: string; endDate: string | null };
 type View = 'membership' | 'queue' | 'summary';
@@ -51,7 +51,8 @@ export function MembershipDatesWorkbench({ sessionSubject, initialMembership, in
   // Inside the school shell the signed-in school is used and the member is chosen by name; the server still authorizes every read and command.
   const signedInSchool = useShellSchool(), shellSchool = initialMembership ? null : signedInSchool;
   const [members, setMembers] = useState<readonly SchoolMembershipListItem[] | 'LOADING' | 'DENIED' | 'UNAVAILABLE'>('LOADING'), [memberSearch, setMemberSearch] = useState(''), [moreMembers, setMoreMembers] = useState(false);
-  const memberLabel = (m: SchoolMembershipListItem) => `${m.participant ? `${m.participant.givenName} ${m.participant.familyName}` : t('No name on file')} · ${m.planCode}`;
+  const [planNames, setPlanNames] = useState<ReadonlyMap<string, string>>(new Map());
+  const memberLabel = (m: SchoolMembershipListItem) => `${m.participant ? `${m.participant.givenName} ${m.participant.familyName}` : t('No name on file')} · ${planNames.get(m.planCode) ?? m.planCode}`;
   sensitive.current = !!(scope.organizationId || scope.schoolId || scope.membershipId || history || preview || queue || report || saved || pending || reading);
   const school = () => ({ organizationId: scope.organizationId, schoolId: scope.schoolId });
   function resetReview(): void { setSummary(null); setConfirmed(false); setAcknowledged([]); setReason(''); setReasonCode(''); setAdjustment(''); }
@@ -76,6 +77,8 @@ export function MembershipDatesWorkbench({ sessionSubject, initialMembership, in
     const controller = new AbortController(); setMembers('LOADING'); setMoreMembers(false);
     membershipListApi.page(shellSchool, null, null, controller.signal, () => !controller.signal.aborted).then(page => { if (!controller.signal.aborted) { setMembers(page.items); setMoreMembers(page.nextCursor !== null); } })
       .catch(e => { if (!controller.signal.aborted) setMembers(e instanceof MembershipListError && e.kind === 'DENIED' ? 'DENIED' : 'UNAVAILABLE'); });
+    // Plan names (QA 2026-12-10); without them the picker shows plan codes.
+    setPlanNames(new Map()); readPlanNames(shellSchool, controller.signal).then(names => { if (!controller.signal.aborted) setPlanNames(names); }, () => {});
     return () => controller.abort();
   }, [shellSchool?.organizationId, shellSchool?.schoolId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (initialMembership) entryHeading.current?.focus(); }, []);

@@ -60,7 +60,7 @@ it.each([['ACCOUNT_BUSY',503],['ACCOUNT_RATE_LIMITED',429]] as const)('explicit 
 });
 it('maps concrete review/expiry/verified-email errors without exposing arbitrary server details',async()=>{
  const f=vi.spyOn(globalThis,'fetch'),cmd=familyCommand('invite',input,id(9));
- for(const [status,code,kind]of [[409,'ACCOUNT_REVIEW_REQUIRED','REJECTED'],[404,'ACCOUNT_UNAVAILABLE','REJECTED'],[403,'VERIFIED_EMAIL_REQUIRED','DENIED']]as const){f.mockResolvedValue(reply({code,detail:'PRIVATE SERVER DETAIL'},status));await expect(familyAccessApi.send(cmd)).rejects.toMatchObject({kind,code});}
+ for(const [status,code,kind]of [[409,'ACCOUNT_REVIEW_REQUIRED','REJECTED'],[409,'DEMO_FAMILY_NOT_INVITABLE','REJECTED'],[404,'ACCOUNT_UNAVAILABLE','REJECTED'],[403,'VERIFIED_EMAIL_REQUIRED','DENIED']]as const){f.mockResolvedValue(reply({code,detail:'PRIVATE SERVER DETAIL'},status));await expect(familyAccessApi.send(cmd)).rejects.toMatchObject({kind,code});}
  f.mockResolvedValue(new Response('PRIVATE SERVER DETAIL',{status:403}));await expect(familyAccessApi.send(cmd)).rejects.toMatchObject({kind:'DENIED',message:'ACCOUNT_UNAVAILABLE'});
 });
 it('does not confuse network failure or invalid success payload with successful creation',async()=>{

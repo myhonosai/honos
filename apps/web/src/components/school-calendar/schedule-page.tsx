@@ -1,5 +1,5 @@
 'use client';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useLocale } from '../localization/provider';
 import { ClassSeriesPage } from '../class-series/class-series';
 import { SchoolEventsPage } from '../school-events/school-events';
@@ -19,16 +19,18 @@ export function scheduleTabHref(tab: CalendarTab): string { return tab === 'cale
  * the weekly timetable, sale days and events, and calendar settings (block-out dates and share links) are tabs of it; each tab is the existing page, with its own reads and checks.
  * The timetable and events pages carry their own main landmark; only the calendar tab adds one.
  */
-export function SchoolSchedulePage({ initialTab = 'calendar', initialView = 'week' }: { initialTab?: CalendarTab; initialView?: CalendarView }): React.ReactElement {
+export function SchoolSchedulePage({ initialTab = 'calendar', initialView = 'week', initialAdd = false }: { initialTab?: CalendarTab; initialView?: CalendarView; initialAdd?: boolean }): React.ReactElement {
   const { preferences } = useLocale();
   const t = (key: CalendarKey) => calendarText(preferences.language, key);
   const [tab, setTab] = useState<CalendarTab>(initialTab);
-  const [addSignal, setAddSignal] = useState(0);
+  const [addSignal, setAddSignal] = useState(initialAdd ? 1 : 0);
   const choose = useCallback((next: CalendarTab) => {
     setTab(next);
     // Keeps the tab in the address so a refresh or a shared link opens it; history may be unavailable, which is harmless.
     try { window.history.replaceState(window.history.state, '', scheduleTabHref(next)); } catch { /* not available */ }
   }, []);
+  // A link that asked for the add form opens it once; a refresh then shows the plain calendar.
+  useEffect(() => { if (initialAdd) try { window.history.replaceState(window.history.state, '', scheduleTabHref('calendar')); } catch { /* not available */ } }, [initialAdd]);
   return <div className={styles.page} data-hon-native="">
     <header className={styles.head}>
       <div><h1 id="schedule-title">{t('title')}</h1><p className={styles.intro}>{t('intro')}</p></div>

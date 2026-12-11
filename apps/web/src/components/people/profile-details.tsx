@@ -104,7 +104,7 @@ const OUTCOME: Record<NonNullable<DetailsOutcome>['kind'], Key> = { SENDING: 'se
 
 export type DetailsCardProps = Readonly<{
   language: string; canEdit: boolean; read: DetailsRead; draft: DetailsDraft | null; primary: Readonly<{ email: string | null; phoneE164: string | null }>;
-  standing: Standing | null; outcome: DetailsOutcome; locked: boolean; canRetry: boolean;
+  standing: Standing | null; belt?: React.ReactNode; outcome: DetailsOutcome; locked: boolean; canRetry: boolean;
   onDraft?: ((next: DetailsDraft) => void) | undefined; onSave?: (() => void) | undefined; onReload?: (() => void) | undefined;
   onTryAgain?: (() => void) | undefined; onStop?: (() => void) | undefined;
 }>;
@@ -126,6 +126,7 @@ export function DetailsCard(p: DetailsCardProps): React.ReactElement {
           <span className={styles.swatch} style={r.color ? { background: r.color } : undefined} aria-hidden="true"/>{r.curriculum}: {r.rank}{i < p.standing!.ranks.length - 1 ? ', ' : ''}</span>) : t('noRank')}
         {' · '}<a href="/staff/curriculum/ranks">{t('ranksLink')}</a></dd></div>
     </dl> : null}
+    {p.belt ?? null}
     {p.read.state === 'LOADING' ? <p className={styles.meta} role="status">{t('loading')}</p> : null}
     {p.read.state === 'DENIED' ? <p className={styles.meta} role="status">{t('denied')}</p> : null}
     {p.read.state === 'MISSING' ? <p className={styles.meta} role="status">{t('missing')}</p> : null}
@@ -202,8 +203,10 @@ type Lock = 'NONE' | 'SENDING' | 'KEPT';
  * school or person drops any kept request. Every answer is followed by a fresh read; an unknown outcome keeps the exact
  * request (same key, same body) so Try again can never save different details.
  */
-export function PersonProfileDetails({ language, schoolId, record, canEdit, standing = null, api = detailsApi }: {
+export function PersonProfileDetails({ language, schoolId, record, canEdit, standing = null, belt = null, api = detailsApi }: {
   language: string; schoolId: string; record: PersonRecord; canEdit: boolean; standing?: Standing | null; api?: DetailsApi;
+  /** The belt editor under "Program and rank" (David, 2026-12-11); it does its own reads and commands. */
+  belt?: React.ReactNode;
 }): React.ReactElement {
   const [read, setRead] = useState<DetailsRead>({ state: 'LOADING' });
   const [draft, setDraft] = useState<DetailsDraft | null>(null);
@@ -267,7 +270,7 @@ export function PersonProfileDetails({ language, schoolId, record, canEdit, stan
     void send();
   }, [lock, draft, read, schoolId, record, send]);
 
-  return <DetailsCard language={language} canEdit={canEdit} read={read} draft={draft} primary={primary} standing={standing} outcome={outcome}
+  return <DetailsCard language={language} canEdit={canEdit} read={read} draft={draft} primary={primary} standing={standing} belt={belt} outcome={outcome}
     locked={lock !== 'NONE'} canRetry={lock === 'KEPT'} onDraft={next => { if (lock === 'NONE') { setDraft(next); if (outcome?.kind !== 'SENDING') setOutcome(null); } }}
     onSave={onSave} onReload={() => setRefresh(n => n + 1)} onTryAgain={() => { void send(); }}
     onStop={() => { if (lock !== 'KEPT' || sending.current) return; pending.current = null; setLock('NONE'); setOutcome(null); }}/>;

@@ -82,9 +82,9 @@ export function SettingsSummaryView({ language, preferences, sources }: { langua
       <Card id="plan" title={t('plan')} href="/staff/subscription" panel={sources.plan} lines={planLines} t={t} />
       <Card id="branding" title={t('branding')} href="/staff/settings/branding" panel={sources.branding} lines={brandLines} t={t} />
       <Card id="owners" title={t('owners')} href="/staff/owners" panel={sources.owners} lines={ownerLines} t={t} />
-      <Card id="language" title={t('language')} href="/settings/language-region"
+      <Card id="language" title={t('language')} href="/staff/settings/language-region"
         lines={[{ text: languageName }, { text: `${t('timeZone')}: ${preferences.timeZone}` }, ...(preferences.region === 'auto' ? [{ text: t('regionAuto') }] : [{ text: preferences.region }])]} t={t} />
-      <Card id="texts" title={t('texts')} href="/settings/texts-from-hon" panel={sources.texts} lines={textLines} t={t} />
+      <Card id="texts" title={t('texts')} href="/staff/settings/texts-from-hon" panel={sources.texts} lines={textLines} t={t} />
       <Card id="usage" title={t('usage')} href="/staff/account-status" lines={[{ text: t('usageLine') }]} t={t} action="open" />
       <Card id="automation" title={t('automation')} href="/staff/automations" lines={[{ text: t('automationLine') }]} t={t} action="open" />
       <Card id="help" title={t('help')} href="/staff/help" lines={[{ text: t('helpLine') }]} t={t} action="open" />

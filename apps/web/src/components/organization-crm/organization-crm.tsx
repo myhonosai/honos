@@ -409,7 +409,8 @@ export function OrganizationCrmPage({ api = organizationCrmApi, reportsHref = '/
   useEffect(() => onShellPrivacyEvent(() => { concealShellPrivateNow(); privacy.current++; setRead({ state: 'LOADING' }); setMessage(null); },
     [HON_SESSION_INVALIDATED_EVENT, HON_SCHOOL_CONTEXT_CHANGED_EVENT]), []);
   useEffect(() => {
-    if (shell.phase !== 'READY') { setRead({ state: 'LOADING' }); return; }
+    // CHOICE (no location chosen yet) is not loading: say so, the shell chooser is right above.
+    if (shell.phase !== 'READY') { setRead({ state: shell.phase === 'CHOICE' ? 'NO_SCHOOL' : 'LOADING' }); return; }
     if (!orgId || !schoolId) { setRead({ state: 'NO_SCHOOL' }); return; }
     const shown = privacy.current, abort = new AbortController();
     const owned = () => mounted.current && shown === privacy.current && !abort.signal.aborted;

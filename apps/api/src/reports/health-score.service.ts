@@ -139,7 +139,10 @@ function overall(value: unknown, categories: SchoolHealthScoreCategories) {
   const allAvailable = Object.values(categories).every((category) => category.status === 'AVAILABLE');
   const expectedReasons = CATEGORY_ORDER.flatMap(([categoryId, key]) => categories[key].status === 'INSUFFICIENT_DATA' ? [{ category: categoryId, reasons: categories[key].reasons }] : []);
   const source = row(value, allAvailable ? ['status', 'reasons', 'score'] : ['status', 'reasons']);
-  if (!Array.isArray(source.reasons) || JSON.stringify(source.reasons) !== JSON.stringify(expectedReasons)) invalid();
+  if (!Array.isArray(source.reasons)) invalid();
+  // PostgreSQL jsonb stores object keys in its own order (reasons before category), so compare field by field.
+  const readReasons = source.reasons.map((item) => { const reason = row(item, ['category', 'reasons']); return { category: reason.category, reasons: reason.reasons }; });
+  if (JSON.stringify(readReasons) !== JSON.stringify(expectedReasons)) invalid();
   if (allAvailable) {
     if (source.status !== 'AVAILABLE') invalid();
     const attendance = categories.attendanceEngagement;

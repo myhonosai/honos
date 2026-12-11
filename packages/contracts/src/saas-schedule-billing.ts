@@ -185,6 +185,22 @@ export function validateSaasScheduleBindingReceipt(value: unknown): SaasSchedule
   return { binding: validateSaasScheduleBinding(r.binding), replayed: r.replayed as boolean };
 }
 
+/** B0 P3: the start receipt of a hosted-checkout provider (Stripe). Only Stripe's own checkout page may be returned; the
+ * binding stays PENDING until Stripe's signed event binds it, and access still waits for verified payment evidence. */
+export const SAAS_SCHEDULE_CHECKOUT_URL = /^https:\/\/checkout\.stripe\.com\/[A-Za-z0-9/_#%=?&.~-]{1,1900}$/;
+export interface SaasScheduleCheckout { outcome: 'OPENED' | 'ALREADY_PAID'; checkoutUrl: string | null }
+export interface SaasScheduleStartReceipt extends SaasScheduleBindingReceipt { checkout: SaasScheduleCheckout | null }
+export function validateSaasScheduleStartReceipt(value: unknown): SaasScheduleStartReceipt {
+  const r = record(value, drift);
+  const { checkout, ...rest } = r;
+  const receipt = validateSaasScheduleBindingReceipt(rest);
+  if (checkout === undefined) return { ...receipt, checkout: null };
+  const c = record(checkout, drift); keys(c, ['outcome','checkoutUrl'], drift);
+  if (receipt.binding.status !== 'PENDING_PROVIDER_BINDING' || receipt.binding.provider !== 'STRIPE'
+    || !(c.outcome === 'OPENED' ? typeof c.checkoutUrl === 'string' && SAAS_SCHEDULE_CHECKOUT_URL.test(c.checkoutUrl) : c.outcome === 'ALREADY_PAID' && c.checkoutUrl === null)) drift();
+  return { ...receipt, checkout: { outcome: c.outcome as SaasScheduleCheckout['outcome'], checkoutUrl: c.checkoutUrl as string | null } };
+}
+
 export function validateSaasScheduleEvidenceReceipt(value: unknown): SaasScheduleEvidenceReceipt {
   const r = record(value, drift);
   const receiptKeys = ['providerEventId','bindingId','outcome','reason','billingStatus','qualifyingPaidPeriodCount','access','checkoutAvailable','billingEnabled'];

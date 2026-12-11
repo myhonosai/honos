@@ -60,6 +60,11 @@ export async function readSupportAlertsNow(): Promise<void> {
 function onVisible() { if (typeof document !== 'undefined' && document.visibilityState === 'visible') void readSupportAlertsNow(); }
 function onSessionEnd() { store.generation++; store.stopped = true; store.inFlight = false; if (store.timer) clearInterval(store.timer); store.timer = null; publish(null); }
 
+/** After HQ saves a reply or a change, read the count again at once so the menu badge does not wait for the next minute. */
+export function refreshSupportAlertsAfterCommand(outcome: { kind: string } | null): void {
+  if (outcome?.kind === 'DONE' && store.listeners.size > 0) void readSupportAlertsNow();
+}
+
 export function subscribeSupportAlerts(listener: Listener): () => void {
   store.listeners.add(listener);
   if (store.listeners.size === 1) {

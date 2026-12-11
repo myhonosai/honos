@@ -164,9 +164,10 @@ function TeachingAiCard({ variant }: { variant: HonInterfaceTheme }): React.Reac
     <AgentPortrait key={portrait} agent={{ name: ai.name, color: ai.color, portrait }} size="lg" />
     <div>
       <p className={styles.kicker}>Separate instructional AI · not part of the management team</p>
-      <h3 id="hon-teaching-ai">{ai.name} <small>(provisional name)</small></h3>
+      <h3 id="hon-teaching-ai">{ai.name}</h3>
       <p className={styles.role}>{ai.title}</p>
-      <span className={styles.badge} data-tone="planned">Planned · not yet available</span>
+      {/* QA 2026-12-10: Kai writes teaching drafts today (Teaching drafts page), so it is no longer shown as planned. */}
+      <span className={styles.badge} data-tone="ready">Teaching drafts · you review</span>
       <p>{ai.purpose}</p>
       <p className={styles.note}>{ai.boundary}</p>
       <h4>Existing teaching tools you run yourself</h4>
@@ -278,7 +279,7 @@ function TabPanel({ tab, snapshot, variant, selectedAgentId, onSelectAgent }: Pi
     const agent = honAgent(selectedAgentId);
     if (agent) return <AgentDetail agent={agent} snapshot={snapshot} onBack={() => onSelectAgent?.(null)} />;
     return <>
-      <p className={styles.lede}>Seven specialists coordinated by HON. Chad and Marcus can prepare governed drafts today; the others are planned and show no activity until a real contract exists.</p>
+      <p className={styles.lede}>Seven specialists coordinated by HON. Chad and Marcus prepare drafts you approve; the others answer questions from your school's records.</p>
       <TeamGrid snapshot={snapshot} variant={variant} onSelectAgent={(id) => onSelectAgent?.(id)} />
       <TeachingAiCard variant={variant} />
     </>;
