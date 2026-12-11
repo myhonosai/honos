@@ -51,6 +51,7 @@ const ERRORS: Record<string, (code: string) => HttpException> = {
   SCHOOL_PAY_ONBOARDING_STATE_MISMATCH: code => new ForbiddenException({ code, detail: 'This return link is not the latest one for this connection. Start the connection again.' }),
   SCHOOL_PAY_CONNECTION_NOT_FOUND: code => new NotFoundException({ code, detail: 'The payment connection is not available in this school.' }),
   SCHOOL_PAY_PROVIDER_UNAVAILABLE: code => new UnprocessableEntityException({ code, detail: 'This payment provider is not available.' }),
+  SCHOOL_PAY_MODE_MISMATCH: code => new ServiceUnavailableException({ code, detail: 'HON payments are switching between test and live. Nothing changed; try again later.' }),
   SCHOOL_PAY_CONNECTION_EXISTS: code => new ConflictException({ code, detail: 'This school already has an open connection to this provider.' }),
   SCHOOL_PAY_CONNECTION_STATE: code => new ConflictException({ code, detail: 'The connection is not in a state that allows this.' }),
   SCHOOL_PAY_ALREADY_DEFAULT: code => new ConflictException({ code, detail: 'This connection is already the default.' }),
@@ -107,9 +108,11 @@ export class SchoolPaymentService {
   async start(context: MembershipLifecycleContext, value: unknown): Promise<{ receipt: SchoolPayConnectionReceipt; replayed: boolean }> {
     this.assertHumanContext(context, 'SCHOOL_PAY_MANAGE_FORBIDDEN', true);
     const input = this.validated(() => validateStartSchoolPayConnectionInput(value));
-    if (this.adapter(input.providerCode).readiness() !== 'READY') return translate(new SchoolPaymentProviderError('PRE_SEND', 'NOT_CONFIGURED'), 'SCHOOL_PAY_MANAGE_FORBIDDEN');
+    const adapter = this.adapter(input.providerCode);
+    if (adapter.readiness() !== 'READY') return translate(new SchoolPaymentProviderError('PRE_SEND', 'NOT_CONFIGURED'), 'SCHOOL_PAY_MANAGE_FORBIDDEN');
+    // 0783: the database opens the connection only if this API runs in the HQ owner's current tuition mode.
     return this.write(context, 'SELECT hon.start_school_payment_connection($1,$2::jsonb,$3,$4::uuid,$5::uuid) AS data',
-      [context.externalSubject, JSON.stringify(input), context.idempotencyKey, context.requestId, context.correlationId],
+      [context.externalSubject, JSON.stringify({ ...input, mode: adapter.mode }), context.idempotencyKey, context.requestId, context.correlationId],
       data => verifySchoolPayConnectionReceipt(data, { providerCode: input.providerCode, states: ['PENDING_ONBOARDING'] }));
   }
 
@@ -119,7 +122,7 @@ export class SchoolPaymentService {
     this.assertId(connectionId);
     const input = this.validated(() => validateSchoolPayVersionInput(value));
     const connection = await this.openConnection(context, connectionId, ['PENDING_ONBOARDING']);
-    const adapter = this.adapter(connection.providerCode);
+    const adapter = this.adapter(connection.providerCode, connection.mode);
     const state = randomBytes(32).toString('base64url');
     let link: { onboardingUrl: string; accountRef: string | null };
     try { link = await adapter.beginOnboarding({ connectionId: connection.connectionId, accountRef: connection.accountRef, state, returnUrl }); }
@@ -139,7 +142,7 @@ export class SchoolPaymentService {
     this.assertId(connectionId);
     const input = this.validated(() => validateFinishSchoolPayOnboardingInput(value));
     const connection = await this.openConnection(context, connectionId, ['PENDING_ONBOARDING']);
-    const adapter = this.adapter(connection.providerCode);
+    const adapter = this.adapter(connection.providerCode, connection.mode);
     const vault = this.vaultFor(adapter);
     // A one-time provider code is spent only after the database confirms this return's state (0320 V4).
     if (vault) await this.checkOnboardingState(context, connectionId, input.expectedVersion, input.state);
@@ -168,7 +171,7 @@ export class SchoolPaymentService {
     this.assertId(connectionId);
     const input = this.validated(() => validateSchoolPayVersionInput(value));
     const connection = await this.openConnection(context, connectionId, CONNECTED);
-    const adapter = this.adapter(connection.providerCode);
+    const adapter = this.adapter(connection.providerCode, connection.mode);
     const vault = this.vaultFor(adapter);
     const accountRef = connection.accountRef!;
     const binding = { connectionId: connection.connectionId, providerCode: connection.providerCode, accountRef };
@@ -230,7 +233,7 @@ export class SchoolPaymentService {
       // A provider revoke ends HON's access to the whole account, so it is skipped while another connection still uses it.
       try {
         if (!(await this.accountOpenElsewhere(context, connectionId))) {
-          await this.adapter(connection.providerCode).disconnect({ accountRef: connection.accountRef }); providerRevoked = true;
+          await this.adapter(connection.providerCode, connection.mode).disconnect({ accountRef: connection.accountRef }); providerRevoked = true;
         }
       } catch { providerRevoked = false; }
     }
@@ -288,9 +291,12 @@ export class SchoolPaymentService {
     return { ...observation, capabilities: narrowSchoolPayCapabilities(adapter.manifest, observation.capabilities) };
   }
 
-  private adapter(code: string): SchoolPaymentAdapter {
+  private adapter(code: string, mode?: 'TEST' | 'LIVE'): SchoolPaymentAdapter {
     const adapter = this.adapters.get(code as SchoolPayProviderCode);
     if (!adapter || adapter.providerCode !== code) throw new ServiceUnavailableException({ code: 'SCHOOL_PAY_PROVIDER_NOT_CONFIGURED', detail: 'This payment provider is not set up in this environment.' });
+    // 0783: a test connection is never sent to live Stripe, or the reverse; nothing is sent.
+    if (mode !== undefined && adapter.mode !== mode)
+      throw new ServiceUnavailableException({ code: 'SCHOOL_PAY_MODE_MISMATCH', detail: 'This payment connection was made in another payment mode. Disconnect it and connect again.' });
     return adapter;
   }
 

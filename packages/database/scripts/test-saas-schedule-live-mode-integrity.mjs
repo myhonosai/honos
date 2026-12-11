@@ -76,7 +76,7 @@ async function cleanup(){
     await admin.query("UPDATE hon.saas_payment_program SET status='DISABLED',provider=NULL,live_mode=false,test_tax_reference=NULL,authorization_reference=NULL,version=1,changed_by_principal_id=NULL,changed_at=clock_timestamp() WHERE program_id=1");
     await admin.query('ALTER TABLE hon.saas_payment_program ENABLE TRIGGER USER');
     await admin.query('ALTER TABLE hon.saas_live_payment_program DISABLE TRIGGER USER');
-    await admin.query("UPDATE hon.saas_live_payment_program SET status='OFF',authorization_reference=NULL,version=1,changed_by_principal_id=NULL,changed_at=clock_timestamp() WHERE program_id=1");
+    await admin.query("UPDATE hon.saas_live_payment_program SET status='OFF',tuition_status='OFF',authorization_reference=NULL,version=1,changed_by_principal_id=NULL,changed_at=clock_timestamp() WHERE program_id=1");
     await admin.query('ALTER TABLE hon.saas_live_payment_program ENABLE TRIGGER USER');
     await admin.query('COMMIT');
   } catch(e){await admin.query('ROLLBACK');throw e;}
@@ -300,6 +300,30 @@ try {
   assert.deepEqual(await row("SELECT status,mutations_enabled FROM hon.saas_access_program"),{status:'INACTIVE',mutations_enabled:false});
   assert.equal((await row("SELECT live_mode FROM hon.saas_payment_program")).live_mode,false);
   passed('the tables tie every event to its binding\'s provider and mode, refuse LIVE on the fake provider, and a live binding with events cannot be relabelled; paid-access program still INACTIVE; the old test checkout program still never live');
+
+  // ---------- 0783: the tuition setting on the same program ----------
+  const tuitionApi=new SaasScheduleBillingService(billing,liveStub,new Map([['STRIPE_CONNECT',{mode:'LIVE',readiness:()=>'READY'}]]));
+  const testTuitionApi=new SaasScheduleBillingService(billing,liveStub,new Map([['STRIPE_CONNECT',{mode:'TEST',readiness:()=>'READY'}]]));
+  const tuitionBody=async(action,over={})=>({action,expectedVersion:(await liveProgram()).version,authorizationReference:'ST OWNER OK',
+    confirmation:action==='TURN_ON_LIVE_TUITION'?c.SAAS_LIVE_TUITION_ON_CONFIRMATION:c.SAAS_LIVE_TUITION_OFF_CONFIRMATION,...over});
+  assert.equal((await row('SELECT tuition_status t FROM hon.saas_live_payment_program')).t,'OFF');
+  await sqlDeny(restricted.query('SELECT hon.school_pay_program_mode()'),'42501');
+  // Only a live HQ owner, the exact phrase, the current version, and an API that runs live tuition.
+  await deny(async()=>tuitionApi.setLiveProgram(operator.subject,await tuitionBody('TURN_ON_LIVE_TUITION'),K()),403);
+  await deny(async()=>tuitionApi.setLiveProgram(hq.subject,await tuitionBody('TURN_ON_LIVE_TUITION',{confirmation:c.SAAS_LIVE_PAYMENTS_ON_CONFIRMATION}),K()),400);
+  await deny(async()=>tuitionApi.setLiveProgram(hq.subject,await tuitionBody('TURN_ON_LIVE_TUITION',{expectedVersion:99}),K()),409);
+  await deny(async()=>tuitionApi.setLiveProgram(hq.subject,await tuitionBody('TURN_OFF_TUITION'),K()),409);
+  for(const api of [liveSchedules,testTuitionApi])
+    await deny(async()=>api.setLiveProgram(hq.subject,await tuitionBody('TURN_ON_LIVE_TUITION'),K()),503,'SAAS_LIVE_TUITION_NOT_CONFIGURED');
+  const plansBefore=(await liveProgram()).status;
+  const tOn=await tuitionApi.setLiveProgram(hq.subject,await tuitionBody('TURN_ON_LIVE_TUITION'),K());
+  assert.deepEqual([tOn.program.tuitionStatus,tOn.program.status],['LIVE',plansBefore]);
+  assert.equal((await row('SELECT hon.school_pay_program_mode() m')).m,'LIVE');
+  assert.equal((await tuitionApi.readLiveProgram(hq.subject)).tuitionApiMode,'LIVE');
+  const tOff=await tuitionApi.setLiveProgram(hq.subject,await tuitionBody('TURN_OFF_TUITION'),K());
+  assert.deepEqual([tOff.program.tuitionStatus,tOff.program.status],['OFF',plansBefore]);
+  assert.equal((await row('SELECT hon.school_pay_program_mode() m')).m,'TEST');
+  passed('live tuition is a separate setting on the same program: only a live HQ owner turns it on with TAKE_REAL_TUITION_LIVE, the current version and an API that runs live tuition; plans are untouched; turning it off returns tuition to TEST');
   console.log(`PASS: HON OS schedule LIVE mode behind the HQ owner switch (0782) ${groups} scenario groups; in-process stub only; no Stripe network, charge, refund sent, checkout or deployment.`);
 } finally {
   await Promise.allSettled([admin.query('ROLLBACK'),restricted.query('ROLLBACK')]);

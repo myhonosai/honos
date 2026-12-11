@@ -208,7 +208,7 @@ test('0782: a binding is served only by an adapter of its own mode; webhooks of 
 });
 
 test('0782: HQ can turn live on only when this API runs live; the school sees OFF unless the database and API agree',async()=>{
-  const program=(status='OFF')=>({status,provider:'STRIPE',authorizationReference:status==='LIVE'?'OWNER OK':null,version:1,changedAt:'2031-01-01T00:00:00.000Z',cardDataStored:false,paidAccessProgram:'INACTIVE',openLiveBindings:0});
+  const program=(status='OFF')=>({status,tuitionStatus:'OFF',liveTuitionConnections:0,provider:'STRIPE',authorizationReference:status==='LIVE'?'OWNER OK':null,version:1,changedAt:'2031-01-01T00:00:00.000Z',cardDataStored:false,paidAccessProgram:'INACTIVE',openLiveBindings:0});
   const sent=[];let dbMode='LIVE';
   const billing={async call(op,args,validate){sent.push(op);
     if(op==='readLivePaymentProgram')return validate(program());
@@ -218,10 +218,17 @@ test('0782: HQ can turn live on only when this API runs live; the school sees OF
   const on={action:'TURN_ON_LIVE',expectedVersion:1,authorizationReference:'OWNER OK',confirmation:c.SAAS_LIVE_PAYMENTS_ON_CONFIRMATION};
   const testApi=new SaasScheduleBillingService(billing,adapter(sim({}))),liveApi=new SaasScheduleBillingService(billing,liveAdapter(sim({})));
   const offApi=new SaasScheduleBillingService(billing,{identity:'UNCONFIGURED',mode:'TEST'});
-  assert.deepEqual((await testApi.readLiveProgram('hq')).apiMode,'TEST');
+  assert.deepEqual((await testApi.readLiveProgram('hq')).apiMode,'TEST');assert.equal((await testApi.readLiveProgram('hq')).tuitionApiMode,'OFF');
   await assert.rejects(()=>testApi.setLiveProgram('hq',on,K()),e=>e.getResponse().code==='SAAS_LIVE_PAYMENTS_NOT_CONFIGURED');
   assert.equal(sent.includes('setLivePaymentProgram'),false);
   assert.equal((await liveApi.setLiveProgram('hq',on,K())).program.status,'LIVE');
+  // 0783: live tuition needs this API's live tuition adapter too.
+  const tuitionOn={action:'TURN_ON_LIVE_TUITION',expectedVersion:1,authorizationReference:'OWNER OK',confirmation:c.SAAS_LIVE_TUITION_ON_CONFIRMATION};
+  await assert.rejects(()=>liveApi.setLiveProgram('hq',tuitionOn,K()),e=>e.getResponse().code==='SAAS_LIVE_TUITION_NOT_CONFIGURED');
+  const tuitionLive=new SaasScheduleBillingService(billing,adapter(sim({})),new Map([['STRIPE_CONNECT',{mode:'LIVE',readiness:()=>'READY'}]]));
+  assert.equal((await tuitionLive.readLiveProgram('hq')).tuitionApiMode,'LIVE');
+  assert.equal((await tuitionLive.setLiveProgram('hq',tuitionOn,K())).program.status,'LIVE');
+  await assert.rejects(()=>tuitionLive.setLiveProgram('hq',{...tuitionOn,confirmation:c.SAAS_LIVE_PAYMENTS_ON_CONFIRMATION},K()),e=>e.getStatus()===400);
   // The wrong confirmation phrase, or an off action with the on phrase, is refused before the database.
   for(const bad of [{...on,confirmation:'yes'},{...on,action:'TURN_OFF'},{...on,extra:1}])await assert.rejects(()=>liveApi.setLiveProgram('hq',bad,K()),e=>e.getStatus()===400);
   const school=K();

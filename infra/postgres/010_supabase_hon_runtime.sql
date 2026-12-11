@@ -7069,3 +7069,10 @@ DO $$ DECLARE r text; f regprocedure; BEGIN
       hon.read_saas_school_checkout_mode(text,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0783 live tuition mode: the tuition-mode helper stays private; the functions 0783 replaced keep their grants.
+DO $$ DECLARE r text; BEGIN
+  IF to_regprocedure('hon.school_pay_program_mode()') IS NULL THEN RAISE EXCEPTION 'Apply migration 0783 first'; END IF;
+  REVOKE ALL ON FUNCTION hon.school_pay_program_mode() FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION hon.school_pay_program_mode() FROM %I',r); END LOOP;
+END $$;

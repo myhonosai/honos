@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Optional, ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
 import type { SaasScheduleBinding } from '@hon/contracts';
 import { randomUUID } from 'node:crypto';
 import { saasUuid, validateSaasScheduleAccessRetryInput, validateSaasScheduleAccessRetryReceipt, validateSaasScheduleBindingInput,
@@ -10,6 +10,7 @@ import { saasUuid, validateSaasScheduleAccessRetryInput, validateSaasScheduleAcc
 import { SaasBillingService } from '../saas-billing/saas-billing.service.js';
 import { SUBSCRIPTION_SCHEDULE_PROVIDER, type ProviderScheduleRequirements, type ProviderSubscriptionScheduleAdapter } from '../payments/subscription-schedule-provider.js';
 import { WebhookVerificationError } from '../payments/payment-provider.js';
+import { SCHOOL_PAYMENT_ADAPTERS } from '../school-payments/school-payment-adapter.js';
 import { chargeEvidence, invoiceEvidence, lifetimeEvidenceFromCheckout, routeStripeScheduleEvent, ScheduleEvidenceRefused,
   scheduleEvidenceDigest } from '../payments/stripe-schedule-evidence.js';
 
@@ -37,7 +38,9 @@ function providerRequirements(r: SaasScheduleRequirements): ProviderScheduleRequ
 @Injectable()
 export class SaasScheduleBillingService {
   constructor(private readonly billing: SaasBillingService,
-    @Inject(SUBSCRIPTION_SCHEDULE_PROVIDER) private readonly provider: ProviderSubscriptionScheduleAdapter) {}
+    @Inject(SUBSCRIPTION_SCHEDULE_PROVIDER) private readonly provider: ProviderSubscriptionScheduleAdapter,
+    /** 0783: the tuition adapters, only to tell whether this API runs live tuition. */
+    @Optional() @Inject(SCHOOL_PAYMENT_ADAPTERS) private readonly tuition: Map<string, { readonly mode: 'TEST' | 'LIVE'; readiness(): string }> | null = null) {}
 
   /**
    * 0782: a binding is served only by an adapter of its own mode, so a test key can never act on a live plan, or a live
@@ -76,7 +79,7 @@ export class SaasScheduleBillingService {
   /** 0782, HQ (owner or billing operator): the live payment program, plus whether this API itself runs in live mode. */
   async readLiveProgram(subject: string) {
     const program = await this.billing.call('readLivePaymentProgram',[subject],validateSaasLivePaymentProgram);
-    return { program, apiMode: this.apiMode() };
+    return { program, apiMode: this.apiMode(), tuitionApiMode: this.tuitionApiMode() };
   }
   /**
    * 0782, live human HQ owner only (database-enforced): turn real payments on (confirmation TAKE_REAL_PAYMENTS_LIVE) or stop
@@ -87,12 +90,18 @@ export class SaasScheduleBillingService {
     const [input,k] = parse(() => [validateSaasLivePaymentProgramInput(body), saasUuid(key)] as const);
     if (input.action === 'TURN_ON_LIVE' && this.apiMode() !== 'LIVE')
       throw new ServiceUnavailableException({ code: 'SAAS_LIVE_PAYMENTS_NOT_CONFIGURED', detail: 'The server is not set up for live payments yet; nothing changed.' });
+    if (input.action === 'TURN_ON_LIVE_TUITION' && this.tuitionApiMode() !== 'LIVE')
+      throw new ServiceUnavailableException({ code: 'SAAS_LIVE_TUITION_NOT_CONFIGURED', detail: 'The server is not set up for live tuition yet; nothing changed.' });
     return this.billing.call('setLivePaymentProgram',[subject,JSON.stringify(input),k,randomUUID(),randomUUID()],validateSaasLivePaymentProgramReceipt);
   }
   /** 0782, school purchaser: what a new subscription would open. OFF unless the database program and this API agree. */
   async readCheckoutMode(subject: string, school: unknown) {
     const r = await this.billing.call('readSchoolCheckoutMode',[subject,parse(() => saasUuid(school))],validateSaasSchoolCheckoutMode);
     return r.mode === this.apiMode() ? r : { ...r, mode: 'OFF' as const };
+  }
+  private tuitionApiMode(): 'OFF' | 'TEST' | 'LIVE' {
+    const stripe = this.tuition?.get('STRIPE_CONNECT');
+    return !stripe || stripe.readiness() !== 'READY' ? 'OFF' : stripe.mode;
   }
   private apiMode(): 'OFF' | 'TEST' | 'LIVE' {
     // The default unconfigured provider (no Stripe adapter set up) can never take a payment.

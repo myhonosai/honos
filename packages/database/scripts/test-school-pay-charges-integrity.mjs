@@ -13,6 +13,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { setTuitionSwitch } from './school-pay-tuition-switch-fixture.mjs';
 import { CRM_CLOSE_OWNER_ROLE, CRM_CLOSE_RUNTIME_ROLE, crmCloseProofTargets, verifyCrmCloseProofConnection } from './crm-close-proof-target.mjs';
 
 await import('./test-crm-close-proof-target.mjs');
@@ -273,6 +274,13 @@ try {
   await refused(() => readCharges(NONE, a.payer), 403, 'SCHOOL_PAY_READ_FORBIDDEN', 'charges read refused without permission');
   await refused(() => readCharges(OWN, a.payer, { headers: { 'Idempotency-Key': 'x' } }), 409, 'IDEMPOTENCY_KEY_NOT_ACCEPTED', 'charges read with a key');
   for (const actor of [READER, NONE]) await refused(() => charge(actor, a.cycle.cycleId, 20000), 403, 'SCHOOL_PAY_AUTOPAY_FORBIDDEN', `charge refused for ${actor.subject.split('-').pop()}`);
+  // 0783 emergency stop: while the HQ owner's tuition setting is LIVE, a TEST connection charges nothing (and the reverse
+  // holds for a live connection once tuition is turned off again).
+  { const before = stripe.charges.size;
+    await setTuitionSwitch(sql, 'LIVE', OWN.principal);
+    try { await refused(() => charge(OWN, a.cycle.cycleId, 20000), 422, 'SCHOOL_PAY_AUTOPAY_METHOD_UNUSABLE', 'a test connection is not charged while tuition is live'); }
+    finally { await setTuitionSwitch(sql, 'OFF'); }
+    ok(stripe.charges.size === before && (await sql('SELECT count(*)::int n FROM hon.school_pay_charge_attempts WHERE cycle_id=$1', [a.cycle.cycleId])).rows[0].n === 0, 'nothing sent and no attempt recorded'); }
   await refused(() => charge(OWN, a.cycle.cycleId, 19999), 422, 'SCHOOL_PAY_CHARGE_AMOUNT_MISMATCH', 'a total that is not the cycle total');
   await refused(() => charge(OWN, a.cycle.cycleId, 20000, 'EUR'), 422, 'SCHOOL_PAY_CHARGE_AMOUNT_MISMATCH', 'another currency');
   for (const body of [{ totalMinor: 0, currency: 'USD' }, { totalMinor: 20000, currency: 'usd' }, { totalMinor: 200.5, currency: 'USD' }, { totalMinor: 20000 }]) {
@@ -451,6 +459,7 @@ try {
 
   console.log(`PASS: school autopay charges (0337): ${checks} checks.`);
 } finally {
+  await setTuitionSwitch(sql, 'OFF').catch(() => {});
   if (app) await app.close();
   await cleanup().catch((error) => console.error('cleanup failed', error));
   await runtime.end();

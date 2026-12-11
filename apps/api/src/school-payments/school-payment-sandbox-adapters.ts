@@ -121,25 +121,35 @@ const STRIPE_CANCEL_AFTER_MS = 10 * 60 * 1000;
 
 const STRIPE_MANIFEST: SchoolPayCapabilities = Object.freeze({ bankDebit: true, offSessionRecurring: true, oneTimeCard: true, refunds: true, storedCard: true });
 
-/** Stripe Connect, test mode: accounts with the full Stripe Dashboard, Stripe-hosted onboarding, direct charges later. */
+/**
+ * Stripe Connect: accounts with the full Stripe Dashboard, Stripe-hosted onboarding, direct charges. 0783: one fixed mode per
+ * instance. TEST takes only test keys and refuses live objects; LIVE (real tuition, only through the API's live tuition
+ * switch) takes only live keys and refuses test objects. A connection is served only by an adapter of its own mode.
+ */
 export class StripeConnectTestAdapter implements SchoolPaymentAdapter {
   readonly providerCode = 'STRIPE_CONNECT' as const;
   readonly manifest = STRIPE_MANIFEST;
   readonly credentialKind = 'NONE' as const;
 
-  constructor(private readonly secretKey: string, private readonly http: SchoolPayHttp = defaultSchoolPayHttp) {
-    if (!/^(sk|rk)_test_[A-Za-z0-9]{10,200}$/.test(secretKey)) throw new SchoolPaymentProviderError('PRE_SEND', 'LIVE_MODE_REFUSED');
+  constructor(private readonly secretKey: string, private readonly http: SchoolPayHttp = defaultSchoolPayHttp, readonly mode: 'TEST' | 'LIVE' = 'TEST') {
+    if (mode !== 'TEST' && mode !== 'LIVE') throw new SchoolPaymentProviderError('PRE_SEND', 'NOT_CONFIGURED');
+    if (!(mode === 'LIVE' ? /^(sk|rk)_live_[A-Za-z0-9]{10,200}$/ : /^(sk|rk)_test_[A-Za-z0-9]{10,200}$/).test(secretKey))
+      throw new SchoolPaymentProviderError('PRE_SEND', mode === 'LIVE' ? 'NOT_CONFIGURED' : 'LIVE_MODE_REFUSED');
   }
   readiness(): 'READY' { return 'READY'; }
 
   private async call(method: 'GET' | 'POST', path: string, form?: Record<string, string>, idempotencyKey?: string, connectedAccount?: string): Promise<SchoolPayHttpResponse> {
-    return send(this.http, {
+    const response = await send(this.http, {
       method, url: `${STRIPE_API}${path}`,
       headers: { Authorization: `Bearer ${this.secretKey}`, 'Stripe-Version': '2025-03-31.basil', Accept: 'application/json',
         ...(form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}), ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
         ...(connectedAccount ? { 'Stripe-Account': accountRef(connectedAccount) } : {}) },
       ...(form ? { body: new URLSearchParams(form).toString() } : {}),
     });
+    // 0783: an object of the other mode never counts (Stripe marks every object with livemode).
+    const body = response.body && typeof response.body === 'object' && !Array.isArray(response.body) ? response.body as Record<string, unknown> : null;
+    if (body && typeof body.livemode === 'boolean' && body.livemode !== (this.mode === 'LIVE')) throw new SchoolPaymentProviderError('FAILED', 'LIVE_MODE_REFUSED');
+    return response;
   }
 
   async beginOnboarding({ connectionId, accountRef: existing, state, returnUrl }: { connectionId: string; accountRef: string | null; state: string; returnUrl: string }) {
@@ -373,6 +383,7 @@ const SQUARE_MANIFEST: SchoolPayCapabilities = Object.freeze({ bankDebit: false,
 /** Square, sandbox only: OAuth code flow into the school's own seller account; tokens go to the vault. */
 export class SquareSandboxAdapter implements SchoolPaymentAdapter {
   readonly providerCode = 'SQUARE' as const;
+  readonly mode = 'TEST' as const;
   readonly manifest = SQUARE_MANIFEST;
   readonly credentialKind = 'OAUTH_TOKENS' as const;
 

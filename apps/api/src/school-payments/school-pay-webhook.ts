@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { raw, type NextFunction, type Request, type Response } from 'express';
+import { schoolPayLiveApproved } from './school-payment-adapter.js';
 
 /** B-TUI-2 piece 5b (0758): the one school-payment provider webhook path (Stripe Connect, test mode only). */
 export const SCHOOL_PAY_STRIPE_WEBHOOK_PATH = '/v1/school-pay-webhooks/stripe';
@@ -33,7 +34,8 @@ export function schoolPayWebhookTransport() {
 /** The tuition Connect endpoint's signing secret (HON_TUITION_STRIPE_WEBHOOK_SECRET), never HON's SaaS webhook secret. */
 export const SCHOOL_PAY_STRIPE_WEBHOOK_SECRET = Symbol('SCHOOL_PAY_STRIPE_WEBHOOK_SECRET');
 export function schoolPayStripeWebhookSecretFromEnvironment(env: NodeJS.ProcessEnv = process.env): string | null {
-  const secret = env.HON_TUITION_STRIPE_WEBHOOK_SECRET;
+  // 0783: live tuition uses its own live Connect endpoint secret.
+  const secret = schoolPayLiveApproved(env) ? env.HON_TUITION_STRIPE_LIVE_WEBHOOK_SECRET : env.HON_TUITION_STRIPE_WEBHOOK_SECRET;
   if (!secret || !SECRET.test(secret) || (env.STRIPE_WEBHOOK_SECRET !== undefined && secret === env.STRIPE_WEBHOOK_SECRET)) return null;
   return secret;
 }

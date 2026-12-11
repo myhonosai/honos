@@ -19,7 +19,7 @@ export interface SchoolPayObservation {
 }
 export interface SchoolPayProvider { providerCode: string; displayName: string; testSupported: boolean; liveAllowed: false }
 export interface SchoolPayConnection {
-  connectionId: string; providerCode: string; mode: 'TEST'; state: SchoolPayConnectionState; accountRef: string | null;
+  connectionId: string; providerCode: string; mode: 'TEST' | 'LIVE'; state: SchoolPayConnectionState; accountRef: string | null;
   chargesEnabled: boolean; payoutsEnabled: boolean; requirementsDue: boolean; capabilities: SchoolPayCapabilities; isDefault: boolean;
   onboardingPending: boolean; version: number; statusObservedAt: string | null; startedAt: string; endedAt: string | null; endReason: string | null;
 }
@@ -113,13 +113,15 @@ export function verifySchoolPayConnection(value: unknown, connectionId?: string)
   const row = record(value, ['connectionId', 'providerCode', 'mode', 'state', 'accountRef', 'chargesEnabled', 'payoutsEnabled', 'requirementsDue',
     'capabilities', 'isDefault', 'onboardingPending', 'version', 'statusObservedAt', 'startedAt', 'endedAt', 'endReason']);
   const connection: SchoolPayConnection = {
-    connectionId: uuid(row.connectionId), providerCode: matching(row.providerCode, PROVIDER_CODE), mode: oneOf(row.mode, ['TEST'] as const),
+    connectionId: uuid(row.connectionId), providerCode: matching(row.providerCode, PROVIDER_CODE), mode: oneOf(row.mode, ['TEST', 'LIVE'] as const),
     state: oneOf(row.state, SCHOOL_PAY_CONNECTION_STATES), accountRef: nullable(row.accountRef, v => matching(v, ACCOUNT_REF)),
     chargesEnabled: bool(row.chargesEnabled), payoutsEnabled: bool(row.payoutsEnabled), requirementsDue: bool(row.requirementsDue),
     capabilities: verifySchoolPayCapabilities(row.capabilities), isDefault: bool(row.isDefault), onboardingPending: bool(row.onboardingPending),
     version: count(row.version, 1), statusObservedAt: nullable(row.statusObservedAt, instant), startedAt: instant(row.startedAt),
     endedAt: nullable(row.endedAt, instant), endReason: nullable(row.endReason, v => text(v)),
   };
+  // 0783: LIVE (real tuition) only on Stripe Connect.
+  if (connection.mode === 'LIVE' && connection.providerCode !== 'STRIPE_CONNECT') invalid();
   const ended = ENDED.includes(connection.state);
   const usable = connection.state === 'CONNECTED_ACTIVE';
   if (ended !== (connection.endedAt !== null) || ended !== (connection.endReason !== null)
