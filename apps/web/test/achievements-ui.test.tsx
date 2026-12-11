@@ -28,7 +28,8 @@ describe('human student achievements UI', () => {
       expect(fetchSpy).not.toHaveBeenCalled();
       for (const text of ['Make a list of awards your school gives', 'School UUID', 'Student record ID']) expect(staff).toContain(text);
       for (const text of ['Known school', 'selectors are not authorization', 'human principal', 'UUID (optional']) expect(staff).not.toContain(text);
-      for (const text of ['Your child’s human-recorded achievements', 'No social feed or sibling records.', 'Private staff reasons and revision history are never shared here.', 'Current authorized child']) expect(parent).toContain(text);
+      for (const text of ['Your child’s achievements', 'Awards your school chose to share with your family.', 'Loading your family…']) expect(parent).toContain(text);
+      for (const text of ['UUID', 'record ID', '<input']) expect(parent).not.toContain(text);
       expect(staff).not.toContain('Careful practice');
       expect(parent).not.toContain('Private staff observation');
       expect(staff).not.toMatch(/type="(?:email|file)"/);
