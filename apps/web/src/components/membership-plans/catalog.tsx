@@ -15,7 +15,7 @@ import styles from './plans.module.css';
 export function SchoolMembershipCatalog(): React.ReactElement {
   const { money } = useLocale();
   const [scope, setScope] = useState<PlanScope | null>(null), [choices, setChoices] = useState<StaffReportingSchoolChoice[]>([]), [choice, setChoice] = useState('');
-  const [catalog, setCatalog] = useState<MembershipPlanCatalog | null>(null), [setups, setSetups] = useState<Record<string, MembershipPlanSetup>>({}), [editing, setEditing] = useState<{ plan: MembershipPlanListing | null } | null>(null);
+  const [catalog, setCatalog] = useState<MembershipPlanCatalog | null>(null), [setups, setSetups] = useState<Record<string, MembershipPlanSetup>>({}), [editing, setEditing] = useState<{ plan: MembershipPlanListing | null; copy?: MembershipPlanListing } | null>(null);
   const [receipt, setReceipt] = useState<MembershipPlanVersionSummary | null>(null), [pending, setPending] = useState<PlanRequest | null>(null);
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [error, setError] = useState('');
   // 0747: plans this location got from its organization (Organization CRM). Without an answer every plan shows as the school's own;
@@ -113,7 +113,7 @@ export function SchoolMembershipCatalog(): React.ReactElement {
     {pending && <section className={styles.review} aria-label="Unverified plan action"><p>An action may already have completed. This saved retry uses exactly the original terms and request key.</p><div className={styles.actions}>
       <button type="button" disabled={busy} onClick={() => void publish(pending)}>Retry exact plan request</button>
       <button type="button" disabled={busy} onClick={() => { setPending(null); setCatalog(null); setEditing(null); setError(''); setMessage('Local retry discarded. This does not undo any recorded action. Reload the catalog before starting again.'); }}>Discard local retry</button></div></section>}
-    {editing && scope && catalog && <MembershipPlanEditor key={`${scope.schoolId}:${editing.plan?.planId ?? 'new'}:${editing.plan?.version ?? 0}`} scope={scope} selected={editing.plan} setup={editing.plan ? setups[editing.plan.planId] ?? null : null} programs={catalog.programs} disabled={busy || pending !== null} onPublish={request => void publish(request)} onCancel={() => { setEditing(null); setError(''); }} />}
+    {editing && scope && catalog && <MembershipPlanEditor key={`${scope.schoolId}:${editing.plan?.planId ?? (editing.copy ? `copy-${editing.copy.planId}` : 'new')}:${editing.plan?.version ?? 0}`} scope={scope} selected={editing.plan} copyOf={editing.copy ?? null} setup={editing.plan ? setups[editing.plan.planId] ?? null : editing.copy ? setups[editing.copy.planId] ?? null : null} programs={catalog.programs} disabled={busy || pending !== null} onPublish={request => void publish(request)} onCancel={() => { setEditing(null); setError(''); }} />}
     {receipt && <section className={styles.panel} aria-labelledby="plan-receipt"><h2 id="plan-receipt">Recorded publication: {receipt.displayName}</h2><p>Historical publication receipt. Reload the catalog for the current version.</p><MembershipPlanTerms plan={receipt}/></section>}
     {catalog && <section aria-labelledby="catalog-plans"><h2 id="catalog-plans">Plans</h2>{!catalog.plans.length ? <p>No plans yet. Add the first plan for this school.</p> : <div className={styles.grid}>{catalog.plans.map(plan => {
       const setup = setups[plan.planId], org = fromOrg.get(plan.planId), locked = org?.mode === 'LOCKED';
@@ -129,6 +129,7 @@ export function SchoolMembershipCatalog(): React.ReactElement {
         {!!setup?.features.length && <ul className={styles.features}>{setup.features.map(f => <li key={f}>{f}</li>)}</ul>}
         {plan.description && <p>{plan.description}</p>}
         {!locked && <button type="button" disabled={busy || pending !== null || editing !== null} onClick={() => { setEditing({ plan }); setReceipt(null); setMessage(''); setError(''); }}>Edit {plan.displayName}</button>}
+        <button type="button" disabled={busy || pending !== null || editing !== null} aria-label={`Duplicate ${plan.displayName}`} onClick={() => { setEditing({ plan: null, copy: plan }); setReceipt(null); setMessage(''); setError(''); }}>Duplicate</button>
       </article>; })}</div>}</section>}
   </main>;
 }

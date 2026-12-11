@@ -164,3 +164,21 @@ it('forgets picker state on unmount and propagates session loss without exposing
   let done!: (r: Response) => void; const f = vi.spyOn(globalThis,'fetch').mockImplementationOnce(() => new Promise(yes => { done = yes; })); picker(); click('Load available membership plans'); unmount(); done(response({plans:[listing]})); await settle(); expect(text(render())).not.toContain('Adult Monthly');
   f.mockResolvedValueOnce(response({},401)); click('Load available membership plans'); await settle(); expect(callbacks.onAccessLost).toHaveBeenCalledTimes(1); expect(callbacks.onCreated).not.toHaveBeenCalled();
 });
+// David 2026-12-11: a Duplicate button on membership plans.
+it('Duplicate opens a new plan that starts as a copy: same terms and payment options, "copy" in its name and a new plan code', async () => {
+  const { planCopyName } = await import('../src/components/membership-plans/editor');
+  expect(planCopyName('Adult Monthly')).toBe('Adult Monthly copy'); expect(planCopyName('x'.repeat(120)).length).toBeLessThanOrEqual(120);
+  const f = vi.spyOn(globalThis, 'fetch'); await catalogReady(f);
+  expect(elements(render()).find(e => e.type === 'button' && e.props['aria-label'] === 'Duplicate Adult Monthly')).toBeTruthy();
+  elements(render()).find(e => e.type === 'button' && e.props['aria-label'] === 'Duplicate Adult Monthly')!.props.onClick(); render();
+  const editor = elements(render()).find(e => e.type === MembershipPlanEditor)!;
+  expect(editor.props.selected).toBeNull(); expect(editor.props.copyOf.planId).toBe(plan.planId); expect(editor.props.setup.planId).toBe(plan.planId);
+  hooks.values.length = 0; hooks.cursor = 0;
+  view = () => MembershipPlanEditor({ scope, selected: null, copyOf: listing, setup: setupOf(listing), programs: [], disabled: false, onPublish: vi.fn(), onCancel() {} });
+  const t = render();
+  expect(text(t)).toContain('Copy of Adult Monthly');
+  const code = elements(t).find(e => e.type === 'input' && e.props.pattern === '[A-Z0-9][A-Z0-9_-]{0,39}')!;
+  expect(code.props.value).toBe('ADULT-MONTHLY-COPY'); expect(code.props.readOnly).toBe(false);
+  expect(elements(t).some(e => e.type === 'input' && e.props.value === 'Adult Monthly copy')).toBe(true);
+  expect(elements(t).some(e => e.type === 'input' && e.props.value === '149.00')).toBe(true);
+});

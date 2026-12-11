@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CalendarSettings, ManagedProgram } from '@hon/contracts';
 import { CalendarSettingsView } from '../src/components/school-calendar/settings';
-import { ProgramsView, emptyProgramDraft, movedProgramOrder, programDraftOf, programInput, type ProgramsViewProps } from '../src/components/school-calendar/programs-manager';
+import { ProgramsView, duplicateProgram, programCopyName, emptyProgramDraft, movedProgramOrder, programDraftOf, programInput, type ProgramsViewProps } from '../src/components/school-calendar/programs-manager';
 import { ProgramError, programErrorKind, programsApi } from '../src/components/school-calendar/programs-http';
 import { SETTINGS_LANGUAGES, settingsText } from '../src/components/school-calendar/settings-copy';
 import { id } from './account-status-fixtures';
@@ -144,5 +144,31 @@ describe('Calendar settings → Programs: add, edit, archive and restore in the 
     const keys = Object.keys(SETTINGS_LANGUAGES.en).filter((k) => k.startsWith('prog') || k === 'errEXISTS');
     expect(keys.length).toBeGreaterThan(20);
     for (const lang of Object.values(SETTINGS_LANGUAGES)) for (const k of keys) expect((lang as Record<string, string>)[k]).toBeTruthy();
+  });
+
+  // David 2026-12-11: Duplicate on programs.
+  it('names a copy so it never clashes and stays within the name limit', () => {
+    expect(programCopyName('Kids Karate', ['Kids Karate', 'Adult Karate'])).toBe('Kids Karate copy');
+    expect(programCopyName('Kids Karate', ['kids karate copy'])).toBe('Kids Karate copy 2');
+    expect(programCopyName('x'.repeat(140), []).length).toBeLessThanOrEqual(140);
+  });
+  it('shows Duplicate on each active program when the page can copy', () => {
+    expect(view({ onDuplicate: vi.fn() })).toContain('aria-label="Duplicate: Kids Karate"');
+    expect(view()).not.toContain('>Duplicate<');
+  });
+  it('duplicates: adds the copy, then gives it the description and ages using the version read back', async () => {
+    const made = id(799), calls: string[] = [];
+    const fake = {
+      create: vi.fn(async (_s: unknown, name: string, k: string) => { calls.push(`create ${name} ${k}`); return { programId: made, name }; }),
+      list: vi.fn(async () => ({ programs: [...programs, program({ programId: made, name: 'Kids Karate copy', description: null, minimumAgeMonths: null, maximumAgeMonths: null, version: 1 })] })),
+      update: vi.fn(async (_s: unknown, pid: string, input: { expectedVersion: number; description: string | null; minimumAgeMonths: number | null }, k: string) => {
+        calls.push(`update ${pid === made ? 'copy' : pid} v${input.expectedVersion} ${input.description} ${input.minimumAgeMonths} ${k}`); return program({ programId: made, name: 'Kids Karate copy' }); }),
+    };
+    const g = program();
+    const r = await duplicateProgram(fake as never, scope, g, programs.map((p) => p.name), key, signal(), () => true, () => 'second');
+    expect(r.name).toBe('Kids Karate copy');
+    expect(calls).toEqual([`create Kids Karate copy ${key}`, `update copy v1 ${g.description} ${g.minimumAgeMonths} second`]);
+    const bare = await duplicateProgram(fake as never, scope, program({ description: null, minimumAgeMonths: null, maximumAgeMonths: null }), [], key, signal(), () => true);
+    expect(bare.programId).toBe(made); expect(fake.update).toHaveBeenCalledTimes(1);
   });
 });
