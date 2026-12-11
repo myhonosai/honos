@@ -153,6 +153,7 @@ it('shows the school rules, the chosen membership and only the actions its state
   expect(active).toContain('Up to 60 days per pause, and 90 paused days in any 365 days.');
   expect(active).toContain('$15.00 (recorded only, never charged)');
   expect(active).toContain('Sam Lee — ADULT-MONTHLY');
+  expect(html({ planNames: new Map([['ADULT-MONTHLY', 'Adult Monthly']]) })).toContain('Sam Lee — Adult Monthly'); // QA 2026-12-10: plan name, not code
   expect(active).toContain('Pause membership'); expect(active).toContain('Cancel membership'); expect(active).not.toContain('Resume now'); expect(active).not.toContain('Record a refund');
   expect(active).toContain('Nothing here charges, refunds or moves money.');
   const off = html({ policy: { state: 'READY', read: { policy: null, localToday: '2026-11-09' } } });
