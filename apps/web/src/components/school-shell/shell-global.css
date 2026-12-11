@@ -66,6 +66,11 @@ body:has([data-hon-ui='school']) [data-hon-launcher] { display: none; }
 [data-hon-ui='school'] #hon-main[data-canvas='legacy-light'] :is(button, a)[data-hon-fill='panel']:hover:not(:disabled) { background: var(--hon-surface-2) !important; }
 [data-hon-ui='school'] #hon-main[data-canvas='legacy-light'] ::placeholder { color: var(--hon-text-subtle); }
 [data-hon-ui='school'] #hon-main[data-canvas='legacy-light'] :is(input[type='checkbox'], input[type='radio']) { accent-color: var(--hon-accent); }
+/* QA 2026-12-10: older page styles give every input width:100% and a 44px height, which stretched tick boxes across
+   the form (Attendance "Choose the class by the time"). Tick boxes and radio buttons keep their own size. */
+[data-hon-ui='school'] #hon-main[data-canvas='legacy-light'] :is(input[type='checkbox'], input[type='radio']) {
+  width: 18px !important; min-width: 18px; height: 18px !important; min-height: 0 !important; padding: 0 !important; margin: 0 8px 0 0; flex: none; vertical-align: middle;
+}
 
 /* One title size, no spaced-out area label above it (the menu and tabs already say where you are). */
 [data-hon-ui='school'] #hon-main[data-canvas='legacy-light'] h1 {
