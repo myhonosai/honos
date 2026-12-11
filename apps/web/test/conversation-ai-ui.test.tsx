@@ -133,7 +133,10 @@ describe('train AI screen', () => {
     const html = renderToStaticMarkup(<SchoolShellProvider value={{ ...NO_SCHOOL_SHELL, phase: 'READY', selection: scope, schoolName: 'Sunrise' }}><TrainAi /></SchoolShellProvider>);
     expect(html).toContain('<h1>Conversation AI</h1>'); expect(html).toContain('aria-live="polite"');
     expect(html).not.toContain(A); expect(html).not.toContain(B);
-    expect(renderToStaticMarkup(<HqConversationAiProgram />)).toContain('<h1>Conversation AI program</h1>');
+    const hq = renderToStaticMarkup(<HqConversationAiProgram />);
+    expect(hq).toContain('<h1 id="hq-cai-title">Conversation AI program</h1>');
+    // QA 2026-12-10: the HQ page uses the HQ stylesheet, not a school light page style (pale text on white in HQ).
+    expect(readFileSync('src/components/conversation-ai/hq-program.tsx', 'utf8')).toContain("import s from '../hq-access/hq-access.module.css';");
   });
   it('has every string and refusal in English, Korean and Spanish', () => {
     const en = trainAiCopy('en');

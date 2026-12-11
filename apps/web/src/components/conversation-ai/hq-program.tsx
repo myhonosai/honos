@@ -4,7 +4,8 @@ import { CONVERSATION_AI_LIMITS, CONVERSATION_AI_PROGRAM_STATUSES, type Conversa
 import { useLocale } from '../localization/provider';
 import { trainAiCopy } from './copy';
 import { TrainAiAccessError, TrainAiRefusal, commandAttempt, loadProgram, setProgram } from './http';
-import s from '../testing-registration.module.css';
+// HQ look (QA 2026-12-10): this page used a school light stylesheet and showed pale text on white inside dark HQ.
+import s from '../hq-access/hq-access.module.css';
 
 /**
  * HQ: the one Conversation AI program switch (OFF, TEST_MODE, LIVE). The database decides who may read it (HQ readers)
@@ -52,34 +53,33 @@ export function HqConversationAiProgram(): React.ReactElement {
     } finally { if (mounted.current) setBusy(false); }
   }
 
-  return <main className={s.page}><div className={s.shell}>
-    <header className={s.header}><h1>{copy.hqTitle}</h1><p>{copy.hqIntro}</p></header>
+  return <section className={s.access} aria-labelledby="hq-cai-title">
+    <header className={s.head}><div><h1 id="hq-cai-title">{copy.hqTitle}</h1><p className={s.intro}>{copy.hqIntro}</p></div></header>
     <div aria-live="polite">{busy && !program && <p role="status">{copy.loading}</p>}
-      {error && <div className={s.error} role="alert"><strong>{copy.hqTitle}</strong><p>{error}</p></div>}
+      {error && <div className={s.notice} data-tone="error" role="alert"><strong>{copy.hqTitle}</strong><p>{error}</p></div>}
       {notice && <p className={s.notice} role="status">{notice}</p>}</div>
     {program && <>
-      <section className={s.card} aria-labelledby="hq-cai-now"><h2 id="hq-cai-now">{copy.hqStatus}</h2>
-        <p><strong>{copy.program[program.status]}</strong></p>
-        <p className={s.subtle}>{copy.hqSchools(program.schoolsEnabled)} · {date(program.updatedAt)}{program.updatedBy ? ` · ${program.updatedBy}` : ''}</p>
-        <p className={s.actions}><button type="button" disabled={busy} onClick={() => void refresh()}>{copy.refresh}</button></p>
+      <section className={s.card} aria-labelledby="hq-cai-now"><div className={s.cardHead}><h2 id="hq-cai-now">{copy.hqStatus}</h2><span className={s.status} data-tone={program.status === 'LIVE' ? 'ready' : program.status === 'OFF' ? 'blocked' : 'waiting'}>{copy.program[program.status]}</span></div>
+        <p className={s.meta}>{copy.hqSchools(program.schoolsEnabled)} · {date(program.updatedAt)}{program.updatedBy ? ` · ${program.updatedBy}` : ''}</p>
+        <div className={s.actions}><button type="button" className={s.secondary} disabled={busy} onClick={() => void refresh()}>{copy.refresh}</button></div>
       </section>
       <section className={s.card} aria-labelledby="hq-cai-change"><h2 id="hq-cai-change">{copy.hqChange}</h2>
-        <form onSubmit={e => void change(e)}>
-          <fieldset><legend>{copy.hqChange}</legend>
+        <form className={s.form} onSubmit={e => void change(e)}>
+          <fieldset className={s.fields}><legend className={s.hidden}>{copy.hqChange}</legend>
             {CONVERSATION_AI_PROGRAM_STATUSES.filter(x => x !== program.status).map(x => <label key={x}>
               <input type="radio" name="hq-cai-status" value={x} checked={next === x} disabled={busy} onChange={() => setNext(x)} /> {copy.program[x]}</label>)}</fieldset>
-          {next === 'LIVE' && <p className={s.error} role="note">{copy.hqLiveWarning}</p>}
+          {next === 'LIVE' && <p className={s.notice} role="note">{copy.hqLiveWarning}</p>}
           <label htmlFor="hq-cai-reason">{copy.hqReason}</label>
           <textarea id="hq-cai-reason" rows={3} value={reason} maxLength={CONVERSATION_AI_LIMITS.reasonMax} disabled={busy} aria-describedby="hq-cai-reason-hint" onChange={e => setReason(e.target.value)} />
-          <p id="hq-cai-reason-hint" className={s.subtle}>{copy.hqReasonHint}</p>
-          <p className={s.actions}><button type="submit" disabled={busy || !reasonOk || next === program.status}>{copy.hqSave}</button></p>
+          <p id="hq-cai-reason-hint" className={s.meta}>{copy.hqReasonHint}</p>
+          <div className={s.actions}><button type="submit" className={s.primary} disabled={busy || !reasonOk || next === program.status}>{copy.hqSave}</button></div>
         </form>
       </section>
       <section className={s.card} aria-labelledby="hq-cai-history"><h2 id="hq-cai-history">{copy.hqHistory}</h2>
-        {program.recentChanges.length === 0 ? <p className={s.empty}>{copy.hqNoHistory}</p> : <ol className={s.list}>{program.recentChanges.map(c => <li key={c.version}>
-          <p><strong>{copy.program[c.from]} → {copy.program[c.to]}</strong> <span className={s.subtle}>· {date(c.changedAt)}{c.changedBy ? ` · ${c.changedBy}` : ''}</span></p>
+        {program.recentChanges.length === 0 ? <p className={s.meta}>{copy.hqNoHistory}</p> : <ol className={s.list}>{program.recentChanges.map(c => <li key={c.version}>
+          <p><strong>{copy.program[c.from]} → {copy.program[c.to]}</strong> <span className={s.meta}>· {date(c.changedAt)}{c.changedBy ? ` · ${c.changedBy}` : ''}</span></p>
           <p>{c.reason}</p></li>)}</ol>}
       </section>
     </>}
-  </div></main>;
+  </section>;
 }
