@@ -12,5 +12,6 @@ type CalendarPageProps = { searchParams: Promise<Record<string, unknown>> };
 export default async function SchoolCalendarRoute({ searchParams }: CalendarPageProps) {
   await requireVerifiedWebSession();
   const query = await searchParams;
-  return <SchoolSchedulePage initialTab={parseCalendarTab(query.tab)} initialView={parseCalendarView(query.view)}/>;
+  // `add=class` opens the calendar's add-a-class form once (the onboarding "Add your classes" step and the old form link here).
+  return <SchoolSchedulePage initialTab={query.add === 'class' ? 'calendar' : parseCalendarTab(query.tab)} initialView={parseCalendarView(query.view)} initialAdd={query.add === 'class'}/>;
 }
