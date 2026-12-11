@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { FormEmbedCodeView, formEmbedSnippet } from '../src/components/embed/form-embed-code';
 import { embedHeight } from '../src/components/embed/embedded-lead-form';
+import { shareCalendarLinks } from '@hon/contracts';
 
 // Backlog #4 part A: a published lead form on a school's own website through one line of code.
 
@@ -86,15 +87,25 @@ describe('embedded form and the staff code box', () => {
     expect(html).toContain('Copied.');
     expect(renderToStaticMarkup(<FormEmbedCodeView origin="https://app.myhonos.com" publicId="bad" copied={null} onCopy={() => {}}/>)).toBe('');
   });
-  it('only /embed/* may be framed by other sites; everything else only by HON', async () => {
+  it('only /embed/* and the class calendar embed (/calendars/*) may be framed by other sites; everything else only by HON', async () => {
     const { nextConfig, EMBED_FRAME_HEADERS, SAME_ORIGIN_FRAME_HEADERS, NOT_EMBED_SOURCE } = await import('../next.config');
     const rules = await nextConfig.headers!();
     expect(rules[0]).toEqual({ source: NOT_EMBED_SOURCE, headers: SAME_ORIGIN_FRAME_HEADERS });
     expect(rules[1]).toEqual({ source: '/embed/:path*', headers: EMBED_FRAME_HEADERS });
+    expect(rules[2]).toEqual({ source: '/calendars/:path*', headers: EMBED_FRAME_HEADERS });
+    // Exactly these may be framed by other sites; pinned so a new page is never frameable by accident.
+    expect(rules.filter(r => r.headers === EMBED_FRAME_HEADERS).map(r => r.source)).toEqual(['/embed/:path*', '/calendars/:path*']);
     const notEmbed = new RegExp(`^${NOT_EMBED_SOURCE}$`);
-    for (const path of ['/staff/texts', '/forms/abc', '/', '/embedded', '/sites/x']) expect(notEmbed.test(path)).toBe(true);
-    expect(notEmbed.test('/embed/form/abc')).toBe(false);
+    for (const path of ['/staff/texts', '/forms/abc', '/', '/embedded', '/calendarsx', '/sites/x', '/book/t/abc', '/staff/calendar']) expect(notEmbed.test(path)).toBe(true);
+    for (const path of ['/embed/form/abc', '/embed/chat/abc', '/calendars/abc']) expect(notEmbed.test(path)).toBe(false);
     expect(SAME_ORIGIN_FRAME_HEADERS).toContainEqual({ key: 'X-Frame-Options', value: 'SAMEORIGIN' });
+  });
+  it('the class calendar embed code Calendar settings hands out points at a frameable path', async () => {
+    const { NOT_EMBED_SOURCE } = await import('../next.config');
+    const { embed } = shareCalendarLinks('https://app.myhonos.com', 'a'.repeat(48));
+    const src = /src="https:\/\/app\.myhonos\.com([^"]+)"/.exec(embed)?.[1] ?? '';
+    expect(src.startsWith('/calendars/')).toBe(true);
+    expect(new RegExp(`^${NOT_EMBED_SOURCE}$`).test(src)).toBe(false);
   });
   it('the embed page is in the route manifest', () => {
     const manifest = JSON.parse(readFileSync('public/manus-routes.json', 'utf8')) as { routes: { path: string }[] };

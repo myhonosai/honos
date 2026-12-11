@@ -296,6 +296,7 @@ it('0769 consent and secret form: task choice off by default, phishing warning, 
   expect(await nextConfig.headers!()).toEqual([
     { source: NOT_EMBED_SOURCE, headers: SAME_ORIGIN_FRAME_HEADERS },
     { source: '/embed/:path*', headers: EMBED_FRAME_HEADERS },
+    { source: '/calendars/:path*', headers: EMBED_FRAME_HEADERS },
     { source: '/staff/settings/ai-assistants/connect', headers: ASSISTANT_CONSENT_FRAME_HEADERS },
     { source: '/oauth/authorize', headers: ASSISTANT_CONSENT_FRAME_HEADERS }]);
 });

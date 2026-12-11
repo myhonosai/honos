@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { chatEmbedSnippet } from '../src/components/chat-widget/chat-widget-settings';
 import { chatWidgetCopy } from '../src/components/chat-widget/copy';
 import { ChatWidgetError, loadChatWidget, saveChatWidget } from '../src/components/chat-widget/http';
-import { EmbeddedChat, reportChatState } from '../src/components/embed/embedded-chat';
+import { EmbeddedChat, keepFace, reportChatState } from '../src/components/embed/embedded-chat';
 import { SiteChat } from '../src/components/school-site/site-chat';
 import { readChatWidgetFace, readPlaceChat, sendPlaceChat, startPlaceChat } from '../src/components/school-site/site-chat-client';
 
@@ -83,6 +83,12 @@ describe('the bubble page inside the frame', () => {
     reportChatState('open', { postMessage: post });
     expect(post).toHaveBeenCalledWith({ type: 'hon-chat-size', state: 'open' }, '*');
     expect(() => reportChatState('off', null)).not.toThrow();
+  });
+  it('a re-read that says the bubble is off replaces the shown face; the same answer keeps it', () => {
+    const on = { result: 'ok' as const, schoolName: 'Tiger Dojo', heading: 'Q?', greeting: 'Hi' };
+    expect(keepFace(on, { ...on })).toBe(on);
+    expect(keepFace(on, { result: 'unavailable' })).toEqual({ result: 'unavailable' });
+    expect(keepFace(null, on)).toBe(on);
   });
   it('shows nothing until HON says the bubble is on', () => {
     expect(renderToStaticMarkup(<EmbeddedChat chatKey={KEY} />)).toBe('');

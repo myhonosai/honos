@@ -6,6 +6,12 @@ import { readChatWidgetFace } from '../school-site/site-chat-client';
 import styles from './embed.module.css';
 
 export type ChatFrameState = 'closed' | 'open' | 'off';
+const FACE_RECHECK = 60_000;
+
+/** The next face to show: a definite 'unavailable' or 'invalid' hides the bubble; an unchanged answer keeps the same object (no re-render). */
+export function keepFace(prev: ChatWidgetFace | null, next: ChatWidgetFace): ChatWidgetFace {
+  return prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
+}
 
 /** Tells embed.js on the outside page how big the corner frame should be. Only a state word is sent, never chat text. */
 export function reportChatState(state: ChatFrameState, target: Pick<Window, 'postMessage'> | null = typeof window !== 'undefined' && window.parent !== window ? window.parent : null): void {
@@ -20,8 +26,11 @@ export function EmbeddedChat({ chatKey }: { chatKey: string }): React.ReactEleme
   const [face, setFace] = useState<ChatWidgetFace | null>(null);
   useEffect(() => {
     const abort = new AbortController();
-    void readChatWidgetFace(chatKey, abort.signal).then(out => { if (!abort.signal.aborted) setFace(out); });
-    return () => abort.abort();
+    const check = () => { void readChatWidgetFace(chatKey, abort.signal).then(out => { if (!abort.signal.aborted) setFace(prev => keepFace(prev, out)); }); };
+    check();
+    // A bubble the school turns off (or a school that stops being live) disappears within a minute, while the page is visible.
+    const timer = window.setInterval(() => { if (document.visibilityState !== 'hidden') check(); }, FACE_RECHECK);
+    return () => { abort.abort(); window.clearInterval(timer); };
   }, [chatKey]);
   useEffect(() => { if (face && face.result !== 'ok') reportChatState('off'); }, [face]);
   const onOpenChange = useCallback((open: boolean) => reportChatState(open ? 'open' : 'closed'), []);

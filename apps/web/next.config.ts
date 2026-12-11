@@ -8,22 +8,24 @@ export const ASSISTANT_CONSENT_FRAME_HEADERS = [
 ];
 
 /**
- * Backlog #4: only /embed/* (a lead form framed on a school's own website by embed.js) may be framed by other sites.
- * Every other page may be framed only by HON itself, so no outside page can overlay the staff app (clickjacking).
+ * Backlog #4: only the pages made to sit on a school's own website may be framed by other sites: /embed/* (a lead form or
+ * the chat bubble, placed by embed.js) and /calendars/* (the class calendar, whose "Copy embed code" in Calendar settings
+ * hands out an iframe). Every other page may be framed only by HON itself, so no outside page can overlay the staff app.
  */
+export const FRAMEABLE_SOURCES = ['/embed/:path*', '/calendars/:path*'] as const;
 export const EMBED_FRAME_HEADERS = [{ key: 'Content-Security-Policy', value: 'frame-ancestors *' }];
 export const SAME_ORIGIN_FRAME_HEADERS = [
   { key: 'Content-Security-Policy', value: "frame-ancestors 'self'" },
   { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
 ];
-export const NOT_EMBED_SOURCE = '/((?!embed/).*)';
+export const NOT_EMBED_SOURCE = '/((?!embed/|calendars/).*)';
 
 export const nextConfig: NextConfig = {
   transpilePackages: ['@hon/design-system'],
   async headers() {
     return [
       { source: NOT_EMBED_SOURCE, headers: SAME_ORIGIN_FRAME_HEADERS },
-      { source: '/embed/:path*', headers: EMBED_FRAME_HEADERS },
+      ...FRAMEABLE_SOURCES.map(source => ({ source, headers: EMBED_FRAME_HEADERS })),
       { source: '/staff/settings/ai-assistants/connect', headers: ASSISTANT_CONSENT_FRAME_HEADERS },
       { source: '/oauth/authorize', headers: ASSISTANT_CONSENT_FRAME_HEADERS },
     ];
