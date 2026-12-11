@@ -207,7 +207,6 @@ export class OrganizationCrmController {
   }
 }
 
-/** School CRM (0755): students moved into or out of this location, with the history that moved with them (people.read). */
 /** 0785 Organization CRM as its own layer: the organizations this person runs as a live group owner (sign-in landing, picker). */
 @Injectable() export class MyOrganizationsHumanUiGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = MY_ORGANIZATIONS_READ_COMMAND;
@@ -231,6 +230,7 @@ export class MyOrganizationsController {
   }
 }
 
+/** School CRM (0755): students moved into or out of this location, with the history that moved with them (people.read). */
 @Controller('organizations/:organizationId/schools/:schoolId/student-transfers')
 @UseGuards(HonIdentityGuard)
 export class SchoolStudentTransfersController {
