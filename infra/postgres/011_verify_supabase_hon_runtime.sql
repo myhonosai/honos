@@ -9444,3 +9444,20 @@ DO $$ DECLARE f text; d boolean; r boolean; BEGIN
     RAISE EXCEPTION 'Unexpected design TV link overload'; END IF;
 END $$;
 -- End lobby TV links exact verification.
+-- Organization CRM scope exact verification (0785): two pre-tenant runtime entry points pinned by body.
+DO $$ DECLARE f text; m text; BEGIN
+  FOR f,m IN SELECT * FROM (VALUES
+    ('hon.resolve_organization_crm_scope(text,uuid,text)','e7d763920b394d95cff83e9b43c54d52'),
+    ('hon.read_my_organizations(text)','ce8071df9935b6be3cbd51ac563de703')) x(f,m) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure
+        AND md5(p.prosrc)=m AND p.provolatile='s' AND p.prosecdef
+        AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
+      OR NOT has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure
+        AND a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE')) THEN
+      RAISE EXCEPTION 'Organization CRM scope function body/posture drift: %',f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('resolve_organization_crm_scope','read_my_organizations'))<>2 THEN
+    RAISE EXCEPTION 'Unexpected Organization CRM scope overload'; END IF;
+END $$;
+-- End Organization CRM scope exact verification.
