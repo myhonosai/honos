@@ -4,20 +4,29 @@ import React, { useRef, useState } from 'react';
 import { issueTestingCertificate, loadTestingCertificate, TestingCertificateAccessError, type TestingCertificateView } from './testing-certificate-http';
 import s from './testing-registration.module.css';
 import { ManualSchoolFields, useShellSchoolInto } from './school-shell/page-school';
+import { BeltTestCandidatePicker, pickerStack, type PickedCandidate } from './belt-tests/candidate-picker';
 
 const uuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+/** Inside the school shell the record-level messages are put in plain words. */
+export function plainCertificateError(message: string): string {
+  if (message.startsWith('Your session has ended') || message.startsWith('Choose a belt test')) return message;
+  if (message.startsWith('Current direct human staff certificate permission')) return 'You don’t have permission to record certificates at this school.';
+  if (message.startsWith('That known candidate is not eligible')) return 'This student can’t get a certificate yet. They need a Passed result and a Promoted decision on the Belt tests page.';
+  if (message.startsWith('The candidate, promotion, certificate')) return 'Something changed since you opened this. Choose the student again.';
+  return 'We couldn’t confirm that. Try again.';
+}
 function issued(value: string) { return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)); }
 
 export function TestingCertificateWorkbench(): React.ReactElement {
   const [schoolId, setSchoolId] = useState(''); const [testingCandidateId, setTestingCandidateId] = useState(''); const [title, setTitle] = useState('');
-  useShellSchoolInto(school => { setSchoolId(school.schoolId); });
+  const shell = useShellSchoolInto(school => { setSchoolId(school.schoolId); }); const [picked, setPicked] = useState<PickedCandidate | null>(null);
   const [view, setView] = useState<TestingCertificateView | null>(null); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [notice, setNotice] = useState('');
   const retry = useRef<{ schoolId: string; testingCandidateId: string; candidateVersion: number; title: string; key: string } | null>(null);
   function clear() { setView(null); retry.current = null; }
   function changed() { clear(); setError(''); setNotice(''); }
-  async function load() {
-    if (busy) return; changed(); if (!uuid(schoolId) || !uuid(testingCandidateId)) { setError('Enter a known school UUID and known testing candidate UUID. Selectors never grant authority.'); return; }
-    setBusy(true); try { setView(await loadTestingCertificate(schoolId, testingCandidateId)); }
+  async function load(candidate = testingCandidateId, school = schoolId) {
+    if (busy) return; changed(); if (!uuid(school) || !uuid(candidate)) { setError(shell ? 'Choose a belt test and a student first.' : 'Enter a known school UUID and known testing candidate UUID. Selectors never grant authority.'); return; }
+    setBusy(true); try { setView(await loadTestingCertificate(school, candidate)); }
     catch (reason) { clear(); setError(reason instanceof Error ? reason.message : 'The certificate record is unavailable.'); }
     finally { setBusy(false); }
   }
@@ -37,6 +46,14 @@ export function TestingCertificateWorkbench(): React.ReactElement {
     } finally { setBusy(false); }
   }
   const canRetry = Boolean(retry.current && view && view.status === 'ELIGIBLE_TO_ISSUE' && retry.current.schoolId === schoolId && retry.current.testingCandidateId === testingCandidateId && retry.current.candidateVersion === view.candidateVersion && retry.current.title === title);
+  function pick(next: PickedCandidate | null) { setPicked(next); setTestingCandidateId(next?.candidateId ?? ''); changed(); if (next && shell) void load(next.candidateId, shell.schoolId); }
+  if (shell) return <main className={`${s.page} ${s.staff}`}><div className={s.shell}>
+    <header className={s.header}><p>Belt tests</p><h1>Certificate records</h1><p>Record a certificate for a student who passed their belt test and was promoted. To print certificates for a whole test day, use <Link href="/staff/testing/certificates">Certificates</Link>.</p></header>
+    <section className={s.card}><h2>Choose a student</h2><BeltTestCandidatePicker onPick={pick} /></section>
+    <div aria-live="polite">{error && <p className={s.error} role="alert">{plainCertificateError(error)}</p>}{notice && <p className={s.notice} role="status">Certificate recorded.</p>}</div>
+    {busy && !view && <p role="status">Loading…</p>}
+    {view && <section className={s.card}><h2>{picked?.studentName ?? 'Certificate'}</h2>{view.certificate ? <article><h3>{view.certificate.title}</h3><p>{view.certificate.targetRankName} · recorded {issued(view.certificate.issuedAt)}</p></article> : <><p>Ready to record. This saves a certificate in the student’s record; it doesn’t send or print anything.</p><div className={pickerStack}><label>Certificate title<input maxLength={120} value={title} onChange={event => { setTitle(event.target.value); retry.current = null; setError(''); setNotice(''); }} placeholder="Belt promotion certificate" /></label></div><div className={s.actions}><button type="button" disabled={busy || title.trim().length === 0 || title.trim() !== title} onClick={() => void issue()}>{busy ? 'Saving…' : 'Record certificate'}</button></div>{canRetry && <button type="button" disabled={busy} onClick={() => void issue(true)}>Try again</button>}</>}</section>}
+  </div></main>;
   return <main className={`${s.page} ${s.staff}`}><div className={s.shell}>
     <nav className={s.nav}><Link href="/staff/dashboard" className={s.wordmark}>HON <span>Testing certificates</span></Link><Link href="/staff/testing/registrations" prefetch={false}>Testing registration reviews</Link><Link href="/staff/testing/certificates/print" prefetch={false}>Print belt certificates for a test day</Link></nav>
     <header className={s.header}><p>HUMAN STAFF · INTERNAL RECORD</p><h1>School-issued testing certificate</h1><p>Issue one immutable internal school certificate only for a known testing candidate whose current human result is PASSED and whose human promotion decision is PROMOTED.</p></header>
