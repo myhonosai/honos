@@ -4128,7 +4128,7 @@ DO $$ DECLARE f record; safe boolean; t text; worker_oid oid:=(SELECT oid FROM p
 ('hon.conversation_time(timestamp with time zone)',false,false,false,'search_path=pg_catalog','e4a86c6f3c7e0d57791518a05be7b1552ebb4b274f34c42dc0e8b86bf6a93d46'),
 ('hon.conversation_row_json(hon.school_conversations)',true,false,false,'search_path=pg_catalog, hon','ac4347b3ee48e5bc5ba6bd38923170e6a973cc670c3b5c764e9b8a0ed1245288'),
 ('hon.conversation_message_json(hon.school_conversation_messages)',true,false,false,'search_path=pg_catalog, hon','569b27fe19dd449cc4ae47767cbec234911323ebdf35c7b7c7e4b92be48d1ec6'),
-('hon.conversation_contact_json(hon.school_conversations)',true,false,false,'search_path=pg_catalog, hon','7208a15f6a0cc84059fe07eb03d0b78f958b07776350954edf4196069cf238ce'),
+('hon.conversation_contact_json(hon.school_conversations)',true,false,false,'search_path=pg_catalog, hon','600021de13771ab15b577bc9505d2a43065ba188a5c8dd12f260afcecb644f64'),
 ('hon.conversation_command_begin(uuid,text,text)',true,false,false,'search_path=pg_catalog, hon','ab1a5d9b6f613a0882b3d242846da5cbaa3f5c5487410b76e0969d02494762d6'),
 ('hon.conversation_command_finish(uuid,text,hon.school_conversations,text,jsonb,jsonb,text,jsonb,uuid,uuid)',true,false,false,'search_path=pg_catalog, hon','282f93a23aee60b82021287a1e749c262feb4be4b64f62e20dd7b73657cb1060'),
 ('hon.conversation_lock(uuid,integer)',true,false,false,'search_path=pg_catalog, hon','5ce2e4cbe2ea3b846812129706723a12869189503758c7f3753238d61cdc9f91'),
@@ -4137,7 +4137,7 @@ DO $$ DECLARE f record; safe boolean; t text; worker_oid oid:=(SELECT oid FROM p
 ('hon.record_inbound_conversation_text(text,text,text,integer,text,timestamp with time zone)',true,false,true,'search_path=pg_catalog, hon','921f318c14478446e461d6bad2471004f2db30ba878f8bdd8358ec41b4e7765b'),
 ('hon.read_school_conversations(text,jsonb)',true,true,false,'search_path=pg_catalog, hon','d493be27bcfd5509b0bcd083f2a44878c02ccd69820cfefe777ea61c70002bb3'),
 ('hon.read_school_conversation(text,uuid,uuid)',true,true,false,'search_path=pg_catalog, hon','19d0090964fc107f4f20aa7d7ac80bf3b7635c4d8be1d839b25ec6a193875501'),
-('hon.reply_school_conversation(text,jsonb,text,uuid,uuid)',true,true,false,'search_path=pg_catalog, hon','8c0747d9a7670a93fefb3d570e9e2080ee439ee0767d00b2df1b1d72710afe9f'),
+('hon.reply_school_conversation(text,jsonb,text,uuid,uuid)',true,true,false,'search_path=pg_catalog, hon','b1a36a894d4b40fc87ff75023fd390d6569a9d3a56195a6af329b9366184af88'),
 ('hon.update_school_conversation(text,jsonb,text,uuid,uuid)',true,true,false,'search_path=pg_catalog, hon','f197b90014fd5eb9037473da92ca7eae2b651107b0133b05612030e4e3d28117'),
 ('hon.mark_school_conversation_read(text,jsonb,uuid,uuid)',true,true,false,'search_path=pg_catalog, hon','404969e8ff05628486e02f3115ed22a562a5e605c8b9e021af5067be97f32d44'),
 ('hon.link_school_conversation(text,jsonb,text,uuid,uuid)',true,true,false,'search_path=pg_catalog, hon','0118b5cc31a599a80cb9e08fa49489089cb5d0ab2b5dec0b2152e6559e730603'),
@@ -9491,3 +9491,41 @@ BEGIN
     RAISE EXCEPTION 'Staff alert triggers missing'; END IF;
 END $$;
 -- End staff alerts exact verification.
+
+-- School chat bubble exact verification (0781): private helpers and guard, one private forced-RLS table, four public runtime
+-- entry points and two staff settings functions; the two 0733 staff functions it replaces are pinned in the 0364 section.
+DO $$ DECLARE f record; safe boolean; BEGIN
+  IF to_regclass('hon.school_chat_widgets') IS NULL THEN RETURN; END IF;
+  FOR f IN SELECT * FROM (VALUES
+('hon.guard_school_chat_widget()',false,false,'search_path=pg_catalog, hon','4245001fa7855565769b64eb0aefd7f6a0e7a0030cab7bb1ba83fe33695f8ba3'),
+('hon.read_chat_widget_chat(text,bytea)',true,true,'search_path=pg_catalog, hon','66d1587a5dbb1e2831d3a6fb5a187ad9d5674e7a32a6e7c81ce27111b3d6ae83'),
+('hon.read_chat_widget_face(text)',true,true,'search_path=pg_catalog, hon','767c32de84ae8f908f39c0a6334082daecc14f3a3e4d2a0bcd856157a7127b1d'),
+('hon.read_school_chat_widget(text)',true,true,'search_path=pg_catalog, hon','ed1484520d668a73016acee3bc34b20236018d2b75006bfe8529b99e5d6d05ae'),
+('hon.school_chat_session_live(hon.school_web_chat_sessions)',true,false,'search_path=pg_catalog, hon','e57e4e73703afc74b9340e0a2f2f9df2597dabe37e695b8780715e875e8f3fb7'),
+('hon.school_chat_widget_key_ok(text)',false,false,'search_path=pg_catalog','333d3ca876b1dcd07905118bf1b4b60e79c9e8f72125e1db0c0c8e862ffddc6d'),
+('hon.school_chat_widget_live(uuid)',true,false,'search_path=pg_catalog, hon','cc01a26d6adc9db62acb32ef5c48b1c9307fab7fee5f158a435cfb470055a10b'),
+('hon.school_chat_widget_session_for(uuid,bytea)',true,false,'search_path=pg_catalog, hon','27dc9bcb24ede21627b78bfc7922c2e7f06a2d0b535d156dc7a3c2bf8648e637'),
+('hon.school_chat_widget_settings_view(uuid)',true,false,'search_path=pg_catalog, hon','e46ab551925b530313572fbf2fb167c4cea80f00379975bf31f1cd3e45768d1a'),
+('hon.send_chat_widget_chat(text,bytea,jsonb)',true,true,'search_path=pg_catalog, hon','abce294e7ac43adac022ae2ae60ae5a7fc467f34bba20274dd1bac811f1fedc4'),
+('hon.set_school_chat_widget(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','b10336788e77fe637dfcd52919418a426e1c08049d66f1f3d6d9252a58bbfcb9'),
+('hon.start_chat_widget_chat(text,jsonb,bytea)',true,true,'search_path=pg_catalog, hon','83fbc33b78fedf38c86cd41a40b253e76b11e32330670f84b54d8d1bcce98e88')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
+    SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
+      AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
+      AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.is_grantable OR a.privilege_type<>'EXECUTE'
+          OR NOT (a.grantee=(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') AND f.runtime_allowed)))
+    INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure;
+    IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe school chat bubble function: %',f.signature; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid='hon.school_chat_widgets'::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid='hon.school_chat_widgets'::regclass)
+    OR has_table_privilege('hon_runtime','hon.school_chat_widgets','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege('hon_runtime','hon.school_chat_widgets','SELECT,INSERT,UPDATE,REFERENCES')
+    OR (SELECT count(*) FROM pg_trigger t WHERE t.tgrelid='hon.school_chat_widgets'::regclass AND NOT t.tgisinternal AND t.tgenabled='O')<>2
+    OR NOT EXISTS(SELECT 1 FROM pg_constraint c WHERE c.conrelid='hon.school_web_chat_sessions'::regclass AND c.conname='school_web_chat_sessions_one_place') THEN
+    RAISE EXCEPTION 'Unsafe school chat bubble table';
+  END IF;
+END $$;
+-- End school chat bubble exact verification.

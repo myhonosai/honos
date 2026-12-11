@@ -277,6 +277,14 @@
       "title": "Book a time"
     },
     {
+      "path": "/embed/form/:publicId",
+      "title": "Enquiry form"
+    },
+    {
+      "path": "/embed/chat/:key",
+      "title": "Chat with us"
+    },
+    {
       "path": "/tv/:token",
       "title": "Lobby TV"
     },

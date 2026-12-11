@@ -10,6 +10,8 @@ import { useLocale } from '../localization/provider';
 import { conversationsCopy, type ConversationsCopy } from './copy';
 import { ContactMessageHistory } from '../contact-history/contact-history';
 import { StaffAlertSwitches } from '../staff-alerts/staff-alert-switches';
+import { ChatWidgetSettingsPanel } from '../chat-widget/chat-widget-settings';
+import { chatWidgetCopy } from '../chat-widget/copy';
 import {
   ConversationsAccessError, ConversationsRefusal, commandAttempt, linkConversation, loadConversation, loadConversations, markConversationRead, replyConversation,
   updateConversation, type ConversationsScope,
@@ -396,5 +398,9 @@ export function StaffConversations(): React.ReactElement {
         </details>}
       </aside>}
     </div>}
+    {list && selection && <details className={s.panel} data-chat-widget-settings="">
+      <summary>{chatWidgetCopy(preferences.language).title}</summary>
+      <ChatWidgetSettingsPanel key={scopeKey} scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} />
+    </details>}
   </main>;
 }
