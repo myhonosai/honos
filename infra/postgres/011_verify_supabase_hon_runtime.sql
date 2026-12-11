@@ -6612,13 +6612,22 @@ BEGIN
     RAISE EXCEPTION 'Unsafe rank setup helper'; END IF;
   FOR f,t,c,d IN SELECT * FROM (VALUES
     ('hon.read_staff_rank_setup(text)','458e2a2bec63e58d7493089816ca3179','v',true),
-    ('hon.mutate_rank_setup(text,text,uuid,uuid,jsonb,text,uuid,uuid)','4f13ac880d02767a01aba321a5ba6e2b','v',true),
-    ('hon.rank_setup_program(uuid,uuid,uuid)','67367f8ce9dd8da25e1cdbb6d5fbd858','s',false),
+    ('hon.mutate_rank_setup(text,text,uuid,uuid,jsonb,text,uuid,uuid)','ee846a97d2cc2bd305cda76b56d45391','v',true),
+    ('hon.rank_setup_program(uuid,uuid,uuid)','dfe631faac43d2d4a1e38d6c79b2ed97','s',false),
     ('hon.rank_setup_rules(jsonb,integer,integer)','aa0bd917b5ef77822d4515b6e8f6cb40','i',false)) x LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c AND p.prosecdef=d
         AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon']) THEN
       RAISE EXCEPTION 'Rank setup function body/posture drift: %',f; END IF;
   END LOOP;
+END $$;
+-- Belt stripes (0782): bounded columns and a private pair check.
+DO $$ BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='hon.curriculum_ranks'::regclass AND conname='curriculum_ranks_stripe_count_range' AND convalidated
+      AND pg_get_constraintdef(oid)='CHECK (((stripe_count >= 0) AND (stripe_count <= 4)))')
+    OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='hon.curriculum_ranks'::regclass AND conname='curriculum_ranks_stripe_color_hex' AND convalidated)
+    OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='hon.curriculum_ranks'::regclass AND attname='stripe_count' AND attnotnull AND NOT attisdropped)
+    OR to_regprocedure('hon.rank_setup_stripes_ok(jsonb)') IS NULL OR has_function_privilege('hon_runtime','hon.rank_setup_stripes_ok(jsonb)','EXECUTE') THEN
+    RAISE EXCEPTION 'Belt stripes posture drift'; END IF;
 END $$;
 -- End rank setup exact verification.
 
@@ -8844,7 +8853,7 @@ DO $$ DECLARE f record; tb text; BEGIN
     ('hon.organization_crm_sync_rank_chart(uuid,uuid,jsonb,boolean)','6fa3af18d8f208900b8a6b54588548f8','v',true,false),
     ('hon.organization_crm_deliver_rank_chart(uuid,uuid,uuid,uuid,uuid,boolean)','4e9d77f212aadcd753403fc4e12f25dc','v',true,false),
     ('hon.guard_organization_crm_curriculum()','585bc254ea6a9b2cde078df1d1480bb3','v',true,false),
-    ('hon.guard_organization_crm_rank()','f3082455c8325a9927c7f55ff8f02435','v',true,false),
+    ('hon.guard_organization_crm_rank()','724f292704b5a2a4f223c0b21d2ecca2','v',true,false),
     ('hon.read_school_organization_rank_charts(text)','10fbec3525783e88aea8a536d8132590','s',true,true),
     ('hon.take_organization_rank_chart_update(text,uuid,uuid,uuid)','74a39a73f7989b1989f76e18e770cfa3','v',true,true)) x(f,t,c,d,r) LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.f::regprocedure AND md5(p.prosrc)=f.t

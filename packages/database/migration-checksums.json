@@ -518,6 +518,7 @@
     "0778_creative_design_slides.sql": "574ef62263d5799b0c8931f963d624d87f55e1228a818d9fabf7253a8d082273",
     "0779_design_tv_links.sql": "2bf69c416956b93580aed2e7252bd7257eb664f1c72b050708f3b22bf8c4a3c6",
     "0780_staff_alerts.sql": "9da18c4ab15cfa0c2dcaa7a6a4fdd9a5f2ff18d7c36c3985754dfcde3ac81577",
-    "0781_school_chat_widget.sql": "75cc459975d4cc485d8c0b174b6116fa9584941f293b4ed52764433a5f27746b"
+    "0781_school_chat_widget.sql": "75cc459975d4cc485d8c0b174b6116fa9584941f293b4ed52764433a5f27746b",
+    "0782_belt_stripes.sql": "990f781d08b30c7e9ae6f28ce9a9983fe91977953819dbb8d1bc84c081f82850"
   }
 }
