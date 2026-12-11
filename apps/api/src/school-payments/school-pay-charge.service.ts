@@ -135,8 +135,13 @@ export class SchoolPayChargeService {
     const expect = { amountMinor: attempt.amountMinor, currency: attempt.currency };
     // A provider with no test credentials here cannot have been called by this request: nothing was sent.
     if (fresh && !this.ready(provider.providerCode)) return { outcome: 'FAILED', chargeRef: null, failureClass: 'NOT_SENT', ...expect };
-    const adapter = this.adapter(provider.providerCode);
     const unknown: SchoolPayChargeObservation = { outcome: 'UNKNOWN', chargeRef: null, failureClass: null, ...expect };
+    // 0783: a connection of the other mode (e.g. live attempts still open after the API went back to test keys) is never
+    // asked or charged by this adapter: a fresh charge is not sent; an open one stays open until an API of its mode runs.
+    if (provider.mode !== undefined && this.ready(provider.providerCode) && this.adapters.get(provider.providerCode)!.mode !== provider.mode) {
+      return fresh ? { outcome: 'FAILED', chargeRef: null, failureClass: 'NOT_SENT', ...expect } : unknown;
+    }
+    const adapter = this.adapter(provider.providerCode);
     if (!fresh) {
       let found: SchoolPayChargeObservation | null;
       try {

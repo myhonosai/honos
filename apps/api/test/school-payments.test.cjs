@@ -302,6 +302,29 @@ test('0337 attempt verifier: states, failure classes, one live attempt per cycle
   assert.throws(() => contracts.verifySchoolPayChargeContext({ ...context, provider: { ...context.provider, providerCode: 'SQUARE' } }), undefined, 'another provider');
 });
 
+// 0783 (review P3): an open attempt on a connection of the other mode is never looked up or charged by this API.
+test('0783 runner reconcile skips a connection of the other mode', async () => {
+  const { SchoolPayChargeService } = await import(path.join(__dirname, '../dist/school-payments/school-pay-charge.service.js'));
+  const at = (patch = {}) => ({ attemptId: '11111111-1111-4111-8111-111111111111', cycleId: '22222222-2222-4222-8222-222222222222', billingAccountId: PAYER,
+    planId: '33333333-3333-4333-8333-333333333333', methodId: '44444444-4444-4444-8444-444444444445', providerCode: 'STRIPE_CONNECT', amountMinor: 20000, currency: 'USD',
+    state: 'SUCCEEDED', failureClass: null, platformFee: 'NONE', version: 2, createdAt: '2026-11-13T07:00:00.000Z', updatedAt: '2026-11-13T07:00:01.000Z',
+    finishedAt: '2026-11-13T07:00:01.000Z', ...patch });
+  let calls = 0;
+  const adapter = { providerCode: 'STRIPE_CONNECT', mode: 'TEST', readiness: () => 'READY',
+    findCharge: async () => { calls++; throw Object.assign(new Error('x'), { outcome: 'FAILED' }); },
+    chargeOffSession: async () => { calls++; throw new Error('x'); } };
+  const svc = new SchoolPayChargeService({}, new Map([['STRIPE_CONNECT', adapter]]));
+  const provider = { providerCode: 'STRIPE_CONNECT', accountRef: 'acct_1', customerRef: 'cus_1', methodRef: 'pm_1', methodKind: 'CARD', connectionState: 'CONNECTED_ACTIVE', mode: 'LIVE' };
+  const open = await svc.observe({ attempt: at({ state: 'UNKNOWN', version: 2, finishedAt: null }), provider }, false);
+  assert.equal(open.outcome, 'UNKNOWN', 'a live attempt stays open under test keys');
+  const fresh = await svc.observe({ attempt: at({ state: 'PENDING', version: 1, finishedAt: null }), provider }, true);
+  assert.deepEqual([fresh.outcome, fresh.failureClass], ['FAILED', 'NOT_SENT']);
+  assert.equal(calls, 0, 'the processor was never called');
+  const ctx = { attempt: at(), provider };
+  assert.equal(contracts.verifySchoolPayChargeContext(ctx).provider.mode, 'LIVE');
+  assert.throws(() => contracts.verifySchoolPayChargeContext({ ...ctx, provider: { ...provider, mode: 'SANDBOX' } }), undefined, 'unknown mode');
+});
+
 test('0337 API: three routes under human-UI guards; references never reach the browser; no fee', () => {
   const controller = fs.readFileSync(path.join(__dirname, '../src/school-payments/school-pay-charge.controller.ts'), 'utf8');
   for (const route of [/@Get\('payers\/:billingAccountId\/autopay\/charges'\)/, /@Post\('autopay\/cycles\/:cycleId\/charge'\)/, /@Post\('autopay\/charges\/:attemptId\/reconcile'\)/]) assert.match(controller, route);

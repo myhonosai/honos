@@ -26,6 +26,8 @@ export interface SchoolPayPayerCharges { billingAccountId: string; canManage: bo
 /** API-internal: the provider references for one attempt. Never sent to a browser. */
 export interface SchoolPayChargeProviderRefs {
   providerCode: SchoolPayProviderCode; accountRef: string; customerRef: string; methodRef: string; methodKind: SchoolPayMethodKind; connectionState: string;
+  /** 0783: the connection's mode (runner context only). An adapter of the other mode never answers for it. */
+  mode?: 'TEST' | 'LIVE';
 }
 export interface SchoolPayChargeContext { attempt: SchoolPayChargeAttempt; provider: SchoolPayChargeProviderRefs }
 /** What the processor said about one charge (adapter output, checked before it is recorded). */
@@ -119,12 +121,13 @@ export function verifySchoolPayPayerCharges(value: unknown, billingAccountId?: s
 export function verifySchoolPayChargeContext(value: unknown, attemptId?: string): SchoolPayChargeContext {
   const row = record(value, ['attempt', 'provider']);
   const attempt = verifySchoolPayChargeAttempt(row.attempt, attemptId === undefined ? {} : { attemptId });
-  const p = record(row.provider, ['providerCode', 'accountRef', 'customerRef', 'methodRef', 'methodKind', 'connectionState']);
+  const p = record(row.provider, ['providerCode', 'accountRef', 'customerRef', 'methodRef', 'methodKind', 'connectionState'], ['mode']);
   const provider: SchoolPayChargeProviderRefs = {
     providerCode: oneOf(p.providerCode, SCHOOL_PAY_PROVIDER_CODES), accountRef: matching(p.accountRef, ACCOUNT_REF), customerRef: matching(p.customerRef, PROVIDER_REF),
     methodRef: matching(p.methodRef, PROVIDER_REF), methodKind: oneOf(p.methodKind, SCHOOL_PAY_METHOD_KINDS),
     connectionState: oneOf(p.connectionState, ['PENDING_ONBOARDING', 'CONNECTED_RESTRICTED', 'CONNECTED_ACTIVE', 'REAUTHORIZATION_REQUIRED', 'DISCONNECTED', 'ABANDONED'] as const),
   };
+  if ('mode' in p) provider.mode = oneOf(p.mode, ['TEST', 'LIVE'] as const);
   if (provider.providerCode !== attempt.providerCode) invalid();
   return { attempt, provider };
 }

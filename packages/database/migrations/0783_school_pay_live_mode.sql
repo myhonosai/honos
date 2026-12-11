@@ -219,7 +219,7 @@ CREATE OR REPLACE FUNCTION hon.school_pay_runner_context(a hon.school_pay_charge
  SET search_path TO 'pg_catalog', 'hon'
 AS $function$
   SELECT jsonb_build_object('attempt',hon.school_pay_charge_json(a),'provider',jsonb_build_object('providerCode',c.provider_code,'accountRef',c.provider_account_ref,
-      'customerRef',k.provider_customer_ref,'methodRef',m.provider_method_ref,'methodKind',m.kind,'connectionState',c.state))
+      'customerRef',k.provider_customer_ref,'methodRef',m.provider_method_ref,'methodKind',m.kind,'connectionState',c.state,'mode',c.mode))
   FROM hon.school_pay_methods m JOIN hon.school_pay_customers k ON k.id=m.customer_id JOIN hon.school_pay_connections c ON c.id=a.connection_id
   WHERE m.id=a.method_id
 $function$;
