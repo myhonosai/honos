@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { legacyFillTag, legacyInkTag, legacyLineTag, shellForgetLegacy, shellRecolorLegacy } from '../src/components/school-shell/legacy-recolor';
+import { legacyFillTag, legacyGradientFillTag, legacyInkTag, legacyLineTag, shellForgetLegacy, shellRecolorLegacy } from '../src/components/school-shell/legacy-recolor';
 
 // Consistent look C1 (owner 2026-11-19, "lot that is miss match in aesthetics"): older pages written for a light body
 // are recoloured onto the dark tokens instead of sitting on a light card inside the dark shell.
@@ -27,6 +27,18 @@ describe('legacy page colours map onto the dark tokens', () => {
     expect(legacyFillTag('rgb(36, 90, 196)')).toBe('accent'); // #245ac4 primary button
     expect(legacyFillTag('rgb(8, 17, 42)')).toBeNull(); // already dark
     expect(legacyFillTag('rgba(255, 255, 255, 0.02)')).toBeNull(); // practically transparent
+  });
+
+  // QA 2026-12-10: Membership plans' intro box (light gradient, no background colour) kept its light paint while its
+  // dark text was recoloured light, so the words vanished. Light gradients are tagged like light colours.
+  it('treats a gradient by its stops: all light becomes a panel or tint, anything mixed or dark is left alone', () => {
+    expect(legacyGradientFillTag('linear-gradient(135deg, rgb(244, 246, 250), rgb(255, 255, 255))')).toBe('panel');
+    expect(legacyGradientFillTag('linear-gradient(135deg, rgb(231, 244, 250), rgb(243, 246, 252))')).toBe('info'); // Membership plans intro
+    expect(legacyGradientFillTag('linear-gradient(rgb(238, 244, 253) 0%, rgb(238, 244, 253) 100%)')).toBe('info');
+    expect(legacyGradientFillTag('linear-gradient(135deg, rgb(255, 255, 255), rgb(8, 17, 42))')).toBeNull();
+    expect(legacyGradientFillTag('linear-gradient(135deg, rgb(8, 17, 42), rgb(12, 30, 60))')).toBeNull();
+    expect(legacyGradientFillTag('url("/hero.png")')).toBeNull();
+    expect(legacyGradientFillTag('none')).toBeNull();
   });
 
   it('softens light borders only', () => {
@@ -63,6 +75,15 @@ describe('shellRecolorLegacy', () => {
     expect(Object.fromEntries(card.attrs)).toEqual({ 'data-hon-ink': 'text', 'data-hon-fill': 'panel', 'data-hon-line': 'line' });
     expect(light.attrs.size).toBe(0);
     expect(icon.attrs.size).toBe(0);
+  });
+
+  it('tags a light gradient box without a background colour as a light surface', () => {
+    const intro = el('aside', { color: 'rgb(23, 34, 56)', backgroundColor: 'rgba(0, 0, 0, 0)', backgroundImage: 'linear-gradient(135deg, rgb(231, 244, 250), rgb(243, 246, 252))', borderTopColor: 'rgb(194, 220, 233)', borderTopWidth: '1px' });
+    const main = { querySelectorAll: () => [asElement(intro)] } as unknown as Element;
+    vi.stubGlobal('getComputedStyle', (e: { _f: Fake }) => e._f.style);
+    shellRecolorLegacy(main, 6000, new WeakMap());
+    vi.unstubAllGlobals();
+    expect(intro.attrs.get('data-hon-fill')).toBe('info');
   });
 
   it('stops after the element limit', () => {
@@ -107,6 +128,12 @@ describe('the light card is gone', () => {
     expect(adapter).toContain("[data-hon-line='line']");
     const declarations = adapter.replace(/\/\*[\s\S]*?\*\//g, '').match(/(color|background|border-color)\s*:[^;}]*/g) ?? [];
     for (const d of declarations) expect(d, d).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|\bwhite\b/i);
+  });
+
+  it('keeps tick boxes and radio buttons their own size on older pages (QA 2026-12-10 stretched Attendance tick box)', () => {
+    const rule = globalCss.slice(globalCss.lastIndexOf("legacy-light'] :is(input[type='checkbox'], input[type='radio']) {"));
+    expect(rule.slice(0, rule.indexOf('}'))).toMatch(/width: 18px !important;[^}]*height: 18px !important;[^}]*min-height: 0 !important/);
+    expect(readFileSync('src/components/attendance-check-in/check-in.tsx', 'utf8')).toContain('<label className={styles.check}><input type="checkbox" checked={auto}');
   });
 
   it('uses one title size and drops the spaced area label above it', () => {

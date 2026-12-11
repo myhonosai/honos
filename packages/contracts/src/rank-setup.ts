@@ -9,7 +9,7 @@ export type RankRequirementKind = (typeof RANK_REQUIREMENT_KINDS)[number];
 export const RANK_SETUP_LIMITS = { programs: 100, ranks: 60, requirements: 100, students: 1000, name: 120, classes: 2000, days: 3650, stripes: 4 } as const;
 
 export interface RankSetupRequirement { id: string; code: string; kind: RankRequirementKind; label: string; description: string; required: boolean; version: number }
-/** stripes 0 to 4 (0784); stripeColor null means the screen picks a color that shows on the belt. */
+/** stripes 0 to 4 (0782); stripeColor null means the screen picks a color that shows on the belt. */
 export interface RankSetupRank { id: string; name: string; color: string | null; stripes: number; stripeColor: string | null; order: number; version: number; classes: number; days: number; students: number; requirements: RankSetupRequirement[] }
 export interface RankSetupProgram { id: string; name: string; version: number; ranks: RankSetupRank[] }
 export interface RankSetupStudent { enrollmentId: string; programId: string; studentProfileId: string; givenName: string; familyName: string; currentRankId: string | null; version: number }
@@ -19,7 +19,7 @@ export interface StaffRankSetup { programs: RankSetupProgram[]; students: RankSe
 export interface RankSetupProgramInput { name: string }
 export interface RankSetupProgramRenameInput { expectedVersion: number; name: string }
 /** classes and days are what a student needs at this belt before the next one; 0 means no rule. */
-/** stripes and stripeColor go together or not at all (0784); left out, a new belt has none and an edited belt keeps its own. */
+/** stripes and stripeColor go together or not at all (0782); left out, a new belt has none and an edited belt keeps its own. */
 export interface RankSetupRankInput { name: string; color: string | null; classes: number; days: number; stripes?: number; stripeColor?: string | null }
 export interface RankSetupQuickInput { name: string; ranks: RankSetupRankInput[] }
 export interface RankSetupRankRemoveInput { expectedVersion: number }

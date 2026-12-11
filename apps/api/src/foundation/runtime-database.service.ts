@@ -784,6 +784,19 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
   async readSchoolWebChat(slug: string, tokenHash: Buffer): Promise<unknown> {
     return this.schoolWebChat('SELECT hon.read_school_web_chat($1,$2::bytea) data', [slug, tokenHash]);
   }
+  /** 0781 the chat bubble on a school's own website, by its public code: the same chat calls, plus what it shows first. */
+  async readChatWidgetFace(key: string): Promise<unknown> {
+    return this.schoolWebChat('SELECT hon.read_chat_widget_face($1) data', [key]);
+  }
+  async startChatWidgetChat(key: string, input: object, tokenHash: Buffer): Promise<unknown> {
+    return this.schoolWebChat('SELECT hon.start_chat_widget_chat($1,$2::jsonb,$3::bytea) data', [key, JSON.stringify(input), tokenHash]);
+  }
+  async sendChatWidgetChat(key: string, tokenHash: Buffer, input: object): Promise<unknown> {
+    return this.schoolWebChat('SELECT hon.send_chat_widget_chat($1,$2::bytea,$3::jsonb) data', [key, tokenHash, JSON.stringify(input)]);
+  }
+  async readChatWidgetChat(key: string, tokenHash: Buffer): Promise<unknown> {
+    return this.schoolWebChat('SELECT hon.read_chat_widget_chat($1,$2::bytea) data', [key, tokenHash]);
+  }
   /** 0499: what one membership agreement signing link shows, or null. One fixed call, no tenant settings. */
   async readMembershipAgreementLink(token: string): Promise<unknown> {
     await this.assertRuntimePosture();
@@ -1265,7 +1278,9 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
   ): Promise<unknown> {
     return this.withTenantTransaction(context, async client => {
       await client.query("SELECT set_config('app.hon_source',$1,true),set_config('app.hon_action_request_id','',true),set_config('app.hon_delegated_by_principal_id','',true)", [context.source]);
-      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET TRANSACTION READ ONLY");
+      // Not READ ONLY: hon.read_testing_scorecard takes FOR SHARE locks on the organization and school (0103
+      // lock_testing_scorecard_actor), which PostgreSQL refuses in a read-only transaction, so every read returned 503.
+      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'");
       const result = await client.query<{ data: unknown }>(
         'SELECT hon.read_testing_scorecard($1,$2::uuid,$3::uuid) AS data', [context.externalSubject, testingCandidateId, testingEventId],
       );

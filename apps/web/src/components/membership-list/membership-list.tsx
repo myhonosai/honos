@@ -27,6 +27,7 @@ export function MembershipList({ api = membershipListApi }: { api?: MembershipLi
   const [filter, setFilter] = useState<MembershipListFilter>(null);
   const [list, setList] = useState<MembershipListState>({ state: 'LOADING' });
   const [refresh, setRefresh] = useState(0);
+  const [planNames, setPlanNames] = useState<ReadonlyMap<string, string>>(new Map());
   const generation = useRef(0), privacy = useRef(0), mounted = useRef(false), lastSchool = useRef<string | null>(null);
   const moreAbort = useRef<AbortController | null>(null);
   const retire = () => { generation.current++; moreAbort.current?.abort(); moreAbort.current = null; };
@@ -60,6 +61,15 @@ export function MembershipList({ api = membershipListApi }: { api?: MembershipLi
   restart.current = (forFilter) => { firstPage(forFilter, true); };
 
   useEffect(() => firstPage(filter, false), [filter, refresh, firstPage]);
+
+  // Plan names are a nicety: if the catalog cannot be read the list still shows each plan's code.
+  useEffect(() => {
+    setPlanNames(new Map());
+    if (!scope || !api.planNames) return;
+    const abort = new AbortController(), shown = privacy.current;
+    api.planNames(scope, abort.signal).then((names) => { if (mounted.current && shown === privacy.current && !abort.signal.aborted) setPlanNames(names); }, () => {});
+    return () => { abort.abort(); };
+  }, [api, selection?.organizationId, selection?.schoolId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onMore = useCallback(() => {
     if (list.state !== 'READY' || !list.nextCursor || list.more === 'LOADING' || !scope) return;
@@ -95,6 +105,6 @@ export function MembershipList({ api = membershipListApi }: { api?: MembershipLi
   // Keyed by the shell phase: a concealed node is replaced, never un-hidden in place.
   return <div key={shell.phase} data-shell-private="">
     <MembershipListView language={preferences.language} timeZone={preferences.timeZone} waiting={shell.phase === 'IDLE' || shell.phase === 'LOADING'} concealed={shell.phase === 'CONCEALED'}
-      scope={scope} filter={filter} list={list} onFilter={onFilter} onRefresh={onRefresh} onMore={onMore}/>
+      scope={scope} filter={filter} list={list} planNames={planNames} onFilter={onFilter} onRefresh={onRefresh} onMore={onMore}/>
   </div>;
 }

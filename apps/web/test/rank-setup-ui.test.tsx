@@ -342,7 +342,7 @@ describe('duplicate a belt', () => {
   });
 });
 
-// David 2026-12-11: "also need way to put stripes" (0784).
+// David 2026-12-11: "also need way to put stripes" (0782).
 describe('belt stripes', () => {
   it('draws up to four stripes on the swatch, in a color that shows when left automatic', async () => {
     const { BeltSwatch, stripeShown } = await import('../src/components/rank-setup/rank-setup');

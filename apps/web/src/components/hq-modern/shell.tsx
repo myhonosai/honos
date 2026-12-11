@@ -122,7 +122,7 @@ export function HqModernShell({ children }: { children: ReactNode }): React.Reac
         const links = [...(group.overview ? [group.overview] : []), ...group.children];
         return <details className={styles.growthNav} key={`${group.key}:${hqGroupContains(group, path)}`} open={hqGroupContains(group, path)} data-hq-nav-group={group.key}>
           <summary><HqIcon name={group.icon}/><span>{text(group.title)}</span>{group.key === 'inbox' && access.kind === 'ready' ? <HqSupportBadge language={preferences?.language ?? 'en'}/> : null}</summary>
-          {links.map((child) => <Link key={child.path} href={child.path} onClick={() => setMenu(false)} aria-current={hqNavMatch(path) === child.path ? 'page' : undefined}>{child === group.overview ? null : <HqIcon name={child.icon} size={17}/>}{text(child.title)}</Link>)}
+          {links.map((child) => <Link key={child.path} href={child.path} onClick={() => setMenu(false)} aria-current={hqNavMatch(path) === child.path ? 'page' : undefined}>{child === group.overview ? null : <HqIcon name={child.icon} size={17}/>}{text(child.title)}{child.path === '/hq/support' && access.kind === 'ready' ? <HqSupportBadge language={preferences?.language ?? 'en'}/> : null}</Link>)}
         </details>;
       })}
     </nav>
@@ -167,7 +167,7 @@ export function HqModernShell({ children }: { children: ReactNode }): React.Reac
     <nav className={styles.mobileNav} aria-label={t("Mobile HQ navigation")}>
       <Link href="/hq" aria-current={path === '/hq' ? 'page' : undefined}><HqIcon name="home"/><span>{t("Home")}</span></Link>
       <button type="button" disabled={access.kind !== 'ready'} aria-label={assistant ? t("Minimize HON assistant") : t("Expand HON assistant")} aria-expanded={assistant} onClick={assistant ? closeAssistant : openAssistant}><HqIcon name="mic"/><span>{t("HON")}</span></button>
-      <Link href="/hq/approvals"><HqIcon name="attention"/><span>{t("Attention")}</span></Link>
+      <Link href="/hq/support"><HqIcon name="attention"/><span>{t("Attention")}</span></Link>
       <Link href="/hq/growth"><HqIcon name="growth"/><span>{t("Growth")}</span></Link>
       <button type="button" aria-label={t("More HQ navigation")} aria-expanded={menu} onClick={() => setMenu(true)}><HqIcon name="more"/><span>{t("More")}</span></button>
     </nav>

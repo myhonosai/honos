@@ -7,7 +7,7 @@ import styles from '../hq-access/hq-access.module.css';
 export const statusTone = (s: HqSupportStatus) => s === 'OPEN' ? 'waiting' : s === 'WAITING_ON_SCHOOL' ? 'waiting' : 'ready';
 export const priorityTone = (p: HqSupportPriority) => p === 'URGENT' ? 'blocked' : p === 'HIGH' ? 'waiting' : 'ready';
 export const formatTime = (locale: string, iso: string) =>
-  new Intl.DateTimeFormat(locale, { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+  new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 
 export function Facts({ rows }: { rows: readonly [string, React.ReactNode][] }): React.ReactElement {
   return <dl className={styles.facts}>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;

@@ -1628,7 +1628,8 @@ await check('no unsupported capability presented as operational', async () => {
   assert.equal(await dialog.getByRole('button', { name: 'Send' }).isDisabled(), true);
   const text = await dialog.innerText();
   for (const forbidden of ['Working now', 'Thinking', 'Online', 'Completed today', 'Alex is ready']) assert.ok(!text.includes(forbidden), forbidden);
-  assert.equal(await dialog.getByText('Planned · not yet available').count(), 6, 'five planned management employees plus the separate provisional Teaching AI');
+  assert.equal(await dialog.getByText('Planned · not yet available').count(), 0, 'every AI team member is available; none is shown as planned');
+  assert.equal(await dialog.getByText('Teaching drafts · you review').count(), 1, 'Kai shows that staff review its teaching drafts');
   assert.equal(await dialog.getByText('Drafts · approval required').count(), 2);
   await ctx.close();
 });

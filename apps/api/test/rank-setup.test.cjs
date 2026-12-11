@@ -14,7 +14,7 @@ test('closed command inputs per operation', () => {
   for (const [op, input] of [['PROGRAM_CREATE', { name: 'Kids Taekwondo' }], ['PROGRAM_RENAME', { expectedVersion: 1, name: 'Little Dragons' }],
     ['RANK_ADD', { name: 'White', color: '#ffffff', classes: 0, days: 0 }], ['RANK_ADD', { name: 'Green', color: null, classes: 2000, days: 3650 }],
     ['RANK_UPDATE', { expectedVersion: 2, name: 'Orange', color: '#F97316', classes: 48, days: 90 }], ['RANK_REMOVE', { expectedVersion: 3 }],
-    // 0784 stripes: an optional pair, 0 to 4 stripes, a #RRGGBB color or null for the automatic one.
+    // 0782 stripes: an optional pair, 0 to 4 stripes, a #RRGGBB color or null for the automatic one.
     ['RANK_ADD', { name: 'Black', color: '#111111', classes: 0, days: 0, stripes: 4, stripeColor: '#DC2626' }],
     ['RANK_UPDATE', { expectedVersion: 2, name: 'Orange', color: null, classes: 0, days: 0, stripes: 0, stripeColor: null }],
     ['PROGRAM_SETUP', { name: 'Kids', ranks: [{ name: 'White', color: '#FFFFFF', classes: 0, days: 0, stripes: 2, stripeColor: null }, { name: 'Yellow', color: null, classes: 0, days: 0 }] }],

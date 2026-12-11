@@ -116,6 +116,16 @@ export function MembershipChanges({ api = membershipChangesApi, listApi = member
     return () => { abort.abort(); };
   }, [listApi, orgId, schoolId, filter, refresh, isFixed]);
 
+  // Plan names are a nicety: if the catalog cannot be read the picker still shows each plan's code.
+  const [planNames, setPlanNames] = useState<ReadonlyMap<string, string>>(new Map());
+  useEffect(() => {
+    setPlanNames(new Map());
+    if (!orgId || !schoolId || !listApi.planNames) return;
+    const abort = new AbortController();
+    listApi.planNames({ organizationId: orgId, schoolId }, abort.signal).then((names) => { if (mounted.current && !abort.signal.aborted) setPlanNames(names); }, () => {});
+    return () => { abort.abort(); };
+  }, [listApi, orgId, schoolId]);
+
   const selectedId = selected?.id ?? null;
   useEffect(() => {
     const current = ++gen.current.history, shown = privacy.current;
@@ -212,7 +222,7 @@ export function MembershipChanges({ api = membershipChangesApi, listApi = member
   return <div key={shell.phase} data-shell-private="">
     <MembershipChangesView language={preferences.language} waiting={shell.phase === 'IDLE' || shell.phase === 'LOADING'} concealed={shell.phase === 'CONCEALED'}
       embedded={isFixed} hasSchool={!!schoolId} policy={policy} list={list} filter={filter} selected={selectedId} selectedLabel={selected?.label ?? null} history={history}
-      form={form} outcome={outcome} locked={lock !== 'NONE'} canRetry={lock === 'KEPT'}
+      form={form} outcome={outcome} locked={lock !== 'NONE'} canRetry={lock === 'KEPT'} planNames={planNames}
       onRefresh={onRefresh} onFilter={onFilter} onSelect={onSelect} onMore={onMore} onOpen={onOpen} onClose={onClose} onSubmit={onSubmit} onTryAgain={onTryAgain}/>
   </div>;
 }

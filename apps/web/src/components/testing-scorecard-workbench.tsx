@@ -5,26 +5,35 @@ import { loadTestingScorecard, recordTestingScorecardEvaluation, TestingScorecar
 import { testingScorecardInitialIds } from './testing-scorecard-handoff';
 import s from './testing-registration.module.css';
 import { ManualSchoolFields, useShellSchoolInto } from './school-shell/page-school';
+import { BeltTestCandidatePicker, pickerStack, type PickedCandidate } from './belt-tests/candidate-picker';
 
 const uuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 const criterion = (value: string) => /^[A-Z][A-Z0-9_.-]{0,63}$/.test(value);
 function dateTime(value: string) { return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)); }
+/** Inside the school shell the record-level messages are put in plain words. */
+export function plainScorecardError(message: string): string {
+  if (message.startsWith('Your session has ended') || message.startsWith('Choose a belt test')) return message;
+  if (message.startsWith('Current direct human staff scorecard permission')) return 'You don’t have permission to keep scorecards at this school.';
+  if (message.startsWith('That known candidate and testing event')) return 'This student isn’t testing in that belt test any more. Choose again.';
+  if (message.startsWith('The candidate, event, scorecard')) return 'Something changed since you opened this, or you already noted that skill. Choose the student again to see the latest.';
+  return 'We couldn’t confirm that. Try again.';
+}
 function label(value: TestingScorecardAssessment) { return value === 'OBSERVED' ? 'Observed' : value === 'NOT_OBSERVED' ? 'Not observed' : 'Needs follow-up'; }
 
 type Retry = { schoolId: string; testingCandidateId: string; testingEventId: string; criterionCode: string; assessment: TestingScorecardAssessment; candidateVersion: number; eventVersion: number; scorecardVersion: number; key: string };
 
 export function TestingScorecardWorkbench({ initialKnownIds }: { initialKnownIds?: unknown } = {}): React.ReactElement {
   const [schoolId, setSchoolId] = useState(() => testingScorecardInitialIds(initialKnownIds).schoolId); const [testingCandidateId, setTestingCandidateId] = useState(() => testingScorecardInitialIds(initialKnownIds).testingCandidateId); const [testingEventId, setTestingEventId] = useState(() => testingScorecardInitialIds(initialKnownIds).testingEventId);
-  useShellSchoolInto(school => { setSchoolId(school.schoolId); });
+  const shell = useShellSchoolInto(school => { setSchoolId(school.schoolId); }); const [picked, setPicked] = useState<PickedCandidate | null>(null);
   const [criterionCode, setCriterionCode] = useState(''); const [assessment, setAssessment] = useState<TestingScorecardAssessment>('OBSERVED');
   const [view, setView] = useState<TestingScorecardView | null>(null); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [notice, setNotice] = useState('');
   const retry = useRef<Retry | null>(null);
   function clear() { setView(null); retry.current = null; }
   function changed() { clear(); setError(''); setNotice(''); }
-  async function load() {
+  async function load(candidate = testingCandidateId, event = testingEventId, school = schoolId) {
     if (busy) return; changed();
-    if (!uuid(schoolId) || !uuid(testingCandidateId) || !uuid(testingEventId)) { setError('Enter known school, testing candidate, and testing event UUIDs. Selectors never grant authority.'); return; }
-    setBusy(true); try { setView(await loadTestingScorecard(schoolId, testingCandidateId, testingEventId)); }
+    if (!uuid(school) || !uuid(candidate) || !uuid(event)) { setError(shell ? 'Choose a belt test and a student first.' : 'Enter known school, testing candidate, and testing event UUIDs. Selectors never grant authority.'); return; }
+    setBusy(true); try { setView(await loadTestingScorecard(school, candidate, event)); }
     catch (reason) { clear(); setError(reason instanceof Error ? reason.message : 'The scorecard is unavailable.'); }
     finally { setBusy(false); }
   }
@@ -45,6 +54,15 @@ export function TestingScorecardWorkbench({ initialKnownIds }: { initialKnownIds
   }
   const canRecord = Boolean(view && criterion(criterionCode) && !busy);
   const canRetry = Boolean(retry.current && view && retry.current.schoolId === schoolId && retry.current.testingCandidateId === testingCandidateId && retry.current.testingEventId === testingEventId && retry.current.criterionCode === criterionCode && retry.current.assessment === assessment && retry.current.candidateVersion === view.candidateVersion && retry.current.eventVersion === view.testingEventVersion && retry.current.scorecardVersion === view.scorecardVersion);
+  function pick(next: PickedCandidate | null) { setPicked(next); setTestingCandidateId(next?.candidateId ?? ''); setTestingEventId(next?.testId ?? ''); changed(); if (next && shell) void load(next.candidateId, next.testId, shell.schoolId); }
+  if (shell) return <main className={`${s.page} ${s.staff}`}><div className={s.shell}>
+    <header className={s.header}><p>Belt tests</p><h1>Scorecards</h1><p>Write down what an examiner saw for each skill during a belt test. These are notes for your records; they don’t grade or promote anyone.</p></header>
+    <section className={s.card}><h2>Choose a student</h2><BeltTestCandidatePicker onPick={pick} />{!picked && !view && uuid(testingCandidateId) && uuid(testingEventId) && <div className={s.actions}><button type="button" disabled={busy} onClick={() => void load()}>Open the student you came from</button></div>}</section>
+    <div aria-live="polite">{error && <p className={s.error} role="alert">{plainScorecardError(error)}</p>}{notice && <p className={s.notice} role="status">Note saved.</p>}</div>
+    {busy && !view && <p role="status">Loading…</p>}
+    {view && <><section className={s.card}><h2>{picked ? `${picked.studentName} · ${picked.testName}` : 'Scorecard'}</h2><h3>Add a note</h3><div className={pickerStack}><label>Skill (capital letters, like FRONT_KICK)<input value={criterionCode} onChange={event => { setCriterionCode(event.target.value.toUpperCase().replace(/ /g, '_')); retry.current = null; setError(''); setNotice(''); }} autoComplete="off" placeholder="FRONT_KICK" /></label><label>What you saw<select value={assessment} onChange={event => { setAssessment(event.target.value as TestingScorecardAssessment); retry.current = null; setError(''); setNotice(''); }}><option value="OBSERVED">Observed</option><option value="NOT_OBSERVED">Not observed</option><option value="NEEDS_FOLLOW_UP">Needs follow-up</option></select></label></div><div className={s.actions}><button type="button" disabled={!canRecord} onClick={() => void record()}>{busy ? 'Saving…' : 'Save note'}</button></div><p className={s.subtle}>Each examiner adds their own notes. A saved note can’t be changed.</p>{canRetry && <button type="button" disabled={busy} onClick={() => void record(true)}>Try again</button>}</section>
+    <section className={s.card}><h2>Notes so far</h2>{view.evaluations.length === 0 ? <p className={s.empty}>No notes yet for this student in this belt test.</p> : <ul className={s.list}>{view.evaluations.map(item => <li key={item.id}><div><strong>{item.criterionCode.replace(/_/g, ' ')}</strong><span className={s.badge}>{label(item.assessment)}</span></div><p className={s.subtle}>{dateTime(item.recordedAt)}{item.recordedByYou ? ' · by you' : ' · by another examiner'}</p></li>)}</ul>}{view.evaluationsLimited && <p className={s.subtle}>Showing the first 100 notes.</p>}</section></>}
+  </div></main>;
   return <main className={`${s.page} ${s.staff}`}><div className={s.shell}>
     <nav className={s.nav}><Link href="/staff/dashboard" className={s.wordmark}>HON <span>Testing scorecards</span></Link><Link href="/staff/testing/registrations" prefetch={false}>Testing registration reviews</Link><Link href="/staff/testing/certificates" prefetch={false}>Testing certificates</Link></nav>
     <header className={s.header}><p>HUMAN STAFF · INTERNAL OBSERVATION</p><h1>Independent testing scorecard</h1><p>Record one bounded criterion evaluation for a known testing candidate and that candidate’s known testing event. Each qualified examiner’s observation remains independently attributable in protected internal evidence.</p></header>

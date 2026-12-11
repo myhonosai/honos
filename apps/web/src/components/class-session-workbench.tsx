@@ -13,6 +13,9 @@ const EMPTY_IDS: ClassSessionKnownIds = { organizationId: '', schoolId: '', prog
 const EMPTY_DRAFT: ClassSessionDraft = { name: '', roomName: '', startsAt: '', endsAt: '', capacity: '', bookingPolicy: '' };
 const ID_LABELS: Record<keyof ClassSessionKnownIds, string> = { organizationId: 'Organization UUID', schoolId: 'School UUID', programId: 'Program UUID' };
 
+/** Where the school shell adds a class: the calendar's add form, opened once. */
+export const SHELL_ADD_CLASS_HREF = '/staff/schedule?add=class';
+
 /** A deliberately idle, direct-human wrapper around the existing canonical session command. */
 export function ClassSessionWorkbench(): React.ReactElement {
   const [ids, setIds] = useState<ClassSessionKnownIds>(EMPTY_IDS);
@@ -30,6 +33,8 @@ export function ClassSessionWorkbench(): React.ReactElement {
   const mounted = useRef(true);
   const epoch = useRef(0);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; epoch.current++; retained.current = null; }; }, []);
+  // Inside the school shell, classes are added on the calendar (program picker, school-time date and time).
+  useEffect(() => { if (shellSchool) window.location.replace(SHELL_ADD_CLASS_HREF); }, [shellSchool]);
 
   let valid = false;
   try { validateClassSessionDraft(ids, draft); valid = true; } catch { /* only local syntax is checked */ }
@@ -71,6 +76,7 @@ export function ClassSessionWorkbench(): React.ReactElement {
     void send(command);
   }
 
+  if (shellSchool) return <main className={styles.page}><p role="status">Opening the calendar to add a class… <a href={SHELL_ADD_CLASS_HREF}>Open the calendar</a></p></main>;
   return <main className={styles.page}>
     <nav aria-label="Staff navigation"><a href="/staff/dashboard">Staff dashboard</a><a href="/staff/command-center">Command Center</a></nav>
     <header><p>Schedule</p><h1>Add a class session</h1>

@@ -1,9 +1,9 @@
 import {
   SAAS_COMMANDS, SAAS_GENERATION_CONFIRMATION, SAAS_PRICE_DISCLOSURE_VERSION, SAAS_PRICE_RECORD_CONFIRMATION, SAAS_PRICE_SCHEDULE_CONFIRMATION,
   SAAS_SCHEDULE_BINDING_CONFIRMATION, saasUuid, validateSaasPriceAcceptancePreview, validateSaasPriceAcceptanceReceipt,
-  validateSaasPriceScheduleReceipt, validateSaasScheduleBindingReceipt, validateSaasSchoolPriceSchedules,
-  validateSaasSubscriptionGenerationReceipt, type SaasPriceAcceptancePreview, type SaasPriceSchedule, type SaasScheduleBinding,
-  type SaasSchoolPriceSchedules,
+  validateSaasPriceScheduleReceipt, validateSaasScheduleBindingView, validateSaasScheduleStartReceipt, validateSaasSchoolPriceSchedules,
+  validateSaasSubscriptionGenerationReceipt, type SaasPriceAcceptancePreview, type SaasPriceSchedule,
+  type SaasSchoolPriceSchedules, type SaasScheduleBindingView, type SaasScheduleStartReceipt,
 } from '@hon/contracts';
 
 /**
@@ -76,15 +76,23 @@ export type SubscribeKeys = Readonly<{ accept: string; generation: string; bindi
  * Accept the exact previewed terms, record the subscription intent and start the schedule binding. Each step keeps its own
  * key, so a retry after an unknown outcome replays the same command instead of creating a second one.
  */
-export async function subscribe(schoolId: string, preview: SaasPriceAcceptancePreview, keys: SubscribeKeys): Promise<SaasScheduleBinding> {
+export async function subscribe(schoolId: string, preview: SaasPriceAcceptancePreview, keys: SubscribeKeys): Promise<SaasScheduleStartReceipt> {
   const school = saasUuid(schoolId);
   const accepted = checked(validateSaasPriceAcceptanceReceipt, await exchange(`/api/v1/schools/${school}/hon-os-price-acceptances`, { marker: SAAS_COMMANDS.acceptPriceSchedule, key: keys.accept,
     body: { scheduleId: preview.schedule.scheduleId, scheduleDigest: preview.schedule.scheduleDigest, acceptanceDigest: preview.acceptanceDigest, confirmation: SAAS_PRICE_SCHEDULE_CONFIRMATION } }), true).acceptance;
   if (accepted.schoolId.toLowerCase() !== school.toLowerCase()) throw new UpgradeError('UNKNOWN', 0, true);
   const generation = checked(validateSaasSubscriptionGenerationReceipt, await exchange(`/api/v1/schools/${school}/hon-os-subscription-generations`, { marker: SAAS_COMMANDS.recordSubscriptionGeneration, key: keys.generation,
     body: { acceptanceId: accepted.acceptanceId, acceptanceDigest: accepted.acceptanceDigest, confirmation: SAAS_GENERATION_CONFIRMATION } }), true).generation;
-  const binding = checked(validateSaasScheduleBindingReceipt, await exchange(`/api/v1/schools/${school}/hon-os-subscription-schedule-bindings`, { marker: SAAS_COMMANDS.startScheduleBinding, key: keys.binding,
-    body: { generationId: generation.generationId, generationDigest: generation.generationDigest, confirmation: SAAS_SCHEDULE_BINDING_CONFIRMATION } }), true).binding;
-  if (binding.schoolId.toLowerCase() !== school.toLowerCase()) throw new UpgradeError('UNKNOWN', 0, true);
-  return binding;
+  const started = checked(validateSaasScheduleStartReceipt, await exchange(`/api/v1/schools/${school}/hon-os-subscription-schedule-bindings`, { marker: SAAS_COMMANDS.startScheduleBinding, key: keys.binding,
+    body: { generationId: generation.generationId, generationDigest: generation.generationDigest, confirmation: SAAS_SCHEDULE_BINDING_CONFIRMATION } }), true);
+  if (started.binding.schoolId.toLowerCase() !== school.toLowerCase()) throw new UpgradeError('UNKNOWN', 0, true);
+  return started;
+}
+
+/** B0 P3: the school's own binding after returning from Stripe (school-scoped read; never proof of access by itself). */
+export async function readScheduleBinding(schoolId: string, bindingId: string): Promise<SaasScheduleBindingView> {
+  const school = saasUuid(schoolId), binding = saasUuid(bindingId);
+  const v = checked(validateSaasScheduleBindingView, await exchange(`/api/v1/schools/${school}/hon-os-subscription-schedule-bindings/${binding}`));
+  if (v.schoolId.toLowerCase() !== school.toLowerCase() || v.bindingId.toLowerCase() !== binding.toLowerCase()) throw new UpgradeError('INVALID_RESPONSE');
+  return v;
 }

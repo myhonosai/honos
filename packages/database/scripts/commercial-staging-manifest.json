@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "3141d4dcce212f4e73e0a467befd584803b8c37593747b5fc57c41b8cafb37fd",
+  "chainSha256": "09c1b6af1c3a9c79fd631db5c5a70b77767dbd29a3ae34dde1bed835f7ef8348",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1379,8 +1379,16 @@
       "sha256": "2bf69c416956b93580aed2e7252bd7257eb664f1c72b050708f3b22bf8c4a3c6"
     },
     {
-      "file": "0784_belt_stripes.sql",
-      "sha256": "01ec8fe56b6d777baeac3e69f89291cd3908447b203a006fb482c4a3fb3e3e63"
+      "file": "0780_staff_alerts.sql",
+      "sha256": "9da18c4ab15cfa0c2dcaa7a6a4fdd9a5f2ff18d7c36c3985754dfcde3ac81577"
+    },
+    {
+      "file": "0781_school_chat_widget.sql",
+      "sha256": "75cc459975d4cc485d8c0b174b6116fa9584941f293b4ed52764433a5f27746b"
+    },
+    {
+      "file": "0782_belt_stripes.sql",
+      "sha256": "990f781d08b30c7e9ae6f28ce9a9983fe91977953819dbb8d1bc84c081f82850"
     }
   ]
 }

@@ -1,5 +1,5 @@
 BEGIN;
--- 0784 Belt stripes (coordinator-allocated 2026-12-11, merges after 0783). Owner ask (David, 2026-12-11): "also need way to put
+-- 0782 Belt stripes (coordinator-allocated 2026-12-11, first as 0784, moved ahead of live payments; merges after 0781). Owner ask (David, 2026-12-11): "also need way to put
 -- stripes" on a belt in Rank setup, next to its color, and a Duplicate button for a belt (Duplicate is web only: it adds the copy
 -- with RANK_ADD, moves it under the original with RANK_MOVE and copies requirements with the 0070 commands).
 --   S1  hon.curriculum_ranks gains stripe_count (0 to 4, default 0) and stripe_color (#RRGGBB upper case, or NULL = the screen
@@ -14,7 +14,7 @@ DO $$ BEGIN
  IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=current_user AND (rolsuper OR rolbypassrls)
   AND rolname NOT IN ('hon_runtime','anon','authenticated','service_role')) THEN RAISE EXCEPTION 'Trusted migration owner required'; END IF;
  IF to_regprocedure('hon.mutate_rank_setup(text,text,uuid,uuid,jsonb,text,uuid,uuid)') IS NULL OR to_regprocedure('hon.guard_organization_crm_rank()') IS NULL
-  THEN RAISE EXCEPTION '0784 requires 0622 and 0749'; END IF;
+  THEN RAISE EXCEPTION '0782 requires 0622 and 0749'; END IF;
 END $$;
 
 -- S1
@@ -61,7 +61,7 @@ BEGIN
  allowed:=CASE p_operation WHEN 'PROGRAM_CREATE' THEN ARRAY['name'] WHEN 'PROGRAM_SETUP' THEN ARRAY['name','ranks'] WHEN 'PROGRAM_RENAME' THEN ARRAY['expectedVersion','name']
   WHEN 'RANK_ADD' THEN ARRAY['classes','color','days','name'] WHEN 'RANK_UPDATE' THEN ARRAY['classes','color','days','expectedVersion','name']
   WHEN 'RANK_REMOVE' THEN ARRAY['expectedVersion'] ELSE ARRAY['direction','expectedVersion'] END;
- -- 0784: a belt's stripes come as a pair, stripes (0 to 4) and stripeColor (#RRGGBB, or null for the automatic color), or
+ -- 0782: a belt's stripes come as a pair, stripes (0 to 4) and stripeColor (#RRGGBB, or null for the automatic color), or
  -- not at all: an older client that leaves them out adds a belt with no stripes and keeps a belt's stripes on update.
  keys:=(SELECT array_agg(x ORDER BY x) FROM jsonb_object_keys(p_input) x WHERE x NOT IN('stripeColor','stripes'));
  IF keys IS DISTINCT FROM allowed OR (p_input ? 'stripes')<>(p_input ? 'stripeColor') OR (p_input ? 'stripes' AND p_operation NOT IN('RANK_ADD','RANK_UPDATE')) THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='22023'; END IF;

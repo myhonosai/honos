@@ -136,8 +136,8 @@ it('says plainly what happened, and offers Try again only when the outcome is un
 it('has the same keys in every language, a settings nav entry and a manifest route', () => {
   for (const language of ['ko', 'es']) expect(hqContactText(language, 'title')).not.toBe(hqContactText('en', 'title'));
   const settings = SCHOOL_SHELL_NAV.find((g) => g.key === 'settings');
-  expect(settings?.routes.some((r) => r.href === '/settings/texts-from-hon')).toBe(true);
+  expect(settings?.routes.some((r) => r.href === '/staff/settings/texts-from-hon')).toBe(true);
   const manifest = JSON.parse(readFileSync(new URL('../public/manus-routes.json', import.meta.url), 'utf8')) as { routes?: { path: string }[] } | { path: string }[];
   const routes = Array.isArray(manifest) ? manifest : manifest.routes ?? [];
-  expect(routes.some((r) => r.path === '/settings/texts-from-hon')).toBe(true);
+  expect(routes.some((r) => r.path === '/staff/settings/texts-from-hon')).toBe(true);
 });

@@ -277,6 +277,14 @@
       "title": "Book a time"
     },
     {
+      "path": "/embed/form/:publicId",
+      "title": "Enquiry form"
+    },
+    {
+      "path": "/embed/chat/:key",
+      "title": "Chat with us"
+    },
+    {
       "path": "/tv/:token",
       "title": "Lobby TV"
     },
@@ -975,6 +983,18 @@
     {
       "path": "/settings/texts-from-hon",
       "title": "HON OS | Texts from HON"
+    },
+    {
+      "path": "/hq/settings/language-region",
+      "title": "HON HQ | Language & Region"
+    },
+    {
+      "path": "/staff/settings/texts-from-hon",
+      "title": "HON OS | Texts from HON"
+    },
+    {
+      "path": "/staff/settings/language-region",
+      "title": "HON OS | Language & Region"
     },
     {
       "path": "/staff/billing/membership-plans",

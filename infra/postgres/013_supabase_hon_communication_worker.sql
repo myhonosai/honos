@@ -346,4 +346,14 @@ BEGIN
 END;
 $$;
 
+-- 0780 staff alerts: the worker claims due alert emails and records each send (when applied).
+DO $$
+BEGIN
+  IF to_regprocedure('hon.claim_staff_alert_emails(integer,integer)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION hon.claim_staff_alert_emails(integer, integer),
+      hon.record_staff_alert_email_result(uuid, uuid, text, text) TO hon_communication_worker;
+  END IF;
+END;
+$$;
+
 COMMIT;

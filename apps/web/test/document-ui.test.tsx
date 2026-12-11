@@ -52,9 +52,10 @@ describe('document reads', () => {
 });
 
 describe('parent documents', () => {
-  it('parent surface requires a read before an acknowledgement and never accepts family/person/signer input', () => {
+  it('parent surface asks for no IDs and requires a read before an acknowledgement', () => {
     const html = renderToStaticMarkup(<DocumentAcknowledgementDesk parent />);
-    expect(html).toContain('Publication UUID'); expect(html).toContain('School UUID'); expect(html).toContain('Only your own receipt');
+    expect(html).toContain('Documents from your school'); expect(html).toContain('Loading your documents…');
+    expect(html).not.toContain('UUID'); expect(html).not.toContain('record ID'); expect(html).not.toContain('<input');
     expect(html).not.toContain('Organization UUID'); expect(html).not.toContain('family UUID'); expect(html).not.toContain('person UUID'); expect(html).not.toContain('signer UUID');
     expect(html).not.toContain('Acknowledge</button>'); expect(html).not.toContain('<canvas'); expect(html).not.toContain('<img');
   });

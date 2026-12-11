@@ -130,7 +130,7 @@ export function SchoolShellFrame(props: SchoolShellFrameProps): React.ReactEleme
     {mode === 'modern' && <button type="button" className={styles.navMore} data-nav-more="" aria-expanded={menuOpen} onClick={() => onMenu(true)}>
       <ShellIcon name="more" /><span>{t('more')}</span></button>}
     <footer className={styles.railFoot}>
-      <a href="/settings/language-region">{t('account')}</a>
+      <a href="/staff/settings/language-region">{t('account')}</a>
       <a href="/hq">{t('hq')}</a>
       <SignOutButton label={t('signOut')} className={styles.signOut} />
     </footer>

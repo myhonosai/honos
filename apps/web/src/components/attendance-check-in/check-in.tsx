@@ -152,13 +152,14 @@ export function CheckInPanel({ scope, api = rosterApi }: { scope: RosterScope; a
     {classes.state === 'DENIED' && <p role="status">Your access does not include this school’s classes.</p>}
     {classes.state === 'UNAVAILABLE' && <p role="status">Today’s classes could not be loaded. Reload the page to try again.</p>}
     {classes.state === 'READY' && (classes.items.length === 0 ? <p role="status">No classes are scheduled today. Add classes in the schedule first.</p> : <>
-      <div className={styles.scopeGrid}>
+      {/* One column: the Class label sits on its select (QA 2026-12-10 had them split across two columns). */}
+      <div style={{ display: 'grid', gap: 10, margin: '18px 0' }}>
         <label htmlFor={ids.session}>Class</label>
         <select id={ids.session} value={sessionId} disabled={busy} onChange={(e) => { setAuto(false); setSessionId(e.target.value); setMessage(null); }}>
           <option value="">Choose a class</option>
           {classes.items.map((s) => <option key={s.sessionId} value={s.sessionId}>{classTime(s, classes.timeZone)}</option>)}
         </select>
-        <label><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />Choose the class by the time</label>
+        <label className={styles.check}><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />Choose the class by the time</label>
       </div>
       {sessionId && <>
         <StudentPicker scope={scope} purpose="attendance" value={student?.studentProfileId ?? ''} disabled={busy} onPick={(s) => { setStudent(s); setMessage(null); }} />

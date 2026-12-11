@@ -3,7 +3,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { schoolEntryApi } from '../school-entry/http';
 import { loadHqSchoolDirectory } from '../hq-school-directory-http';
-import { enterSchoolAsHq } from '../hq-school-visit/http';
+import { HqSchoolVisitError, enterSchoolAsHq } from '../hq-school-visit/http';
+import { hqSchoolVisitText } from '../hq-school-visit/copy';
 import type { StaffReportingSchoolChoice } from '../staff-reporting-schools-http';
 import { SCHOOL_SHELL_NAV, schoolShellHref } from '../school-shell/catalog';
 import styles from './switcher.module.css';
@@ -42,7 +43,7 @@ export type HqSwitcherSchool = Readonly<{ schoolId: string; schoolName: string; 
 export function SchoolSwitcherView({ language, current, isHq, schools, query = '', onQuery = () => {}, onOpen, hqSchools = null, entering = null, enterFailed = false, onEnter }: {
   language: string; current: SwitcherCurrent; isHq: boolean; schools: readonly StaffReportingSchoolChoice[]; query?: string; onQuery?: (q: string) => void; onOpen?: () => void;
   /** Owner 2026-12-10 ("act just like GHL"): the HQ list right in the dropdown; one click goes inside (logged HQ visit). null = not loaded. */
-  hqSchools?: readonly HqSwitcherSchool[] | null; entering?: string | null; enterFailed?: boolean; onEnter?: (schoolId: string) => void;
+  hqSchools?: readonly HqSwitcherSchool[] | null; entering?: string | null; enterFailed?: boolean | string; onEnter?: (schoolId: string) => void;
 }): React.ReactElement | null {
   const c = text(language);
   const menu = useRef<HTMLDetailsElement>(null);
@@ -74,9 +75,9 @@ export function SchoolSwitcherView({ language, current, isHq, schools, query = '
       {shown.map(s => <a key={s.schoolId} role="menuitem" href={schoolHomeHref(s)} data-switch-to={s.schoolId}
         aria-current={current.kind === 'school' && current.schoolId === s.schoolId ? 'true' : undefined}>{/* in the group, no location is current */}<strong>{s.schoolName}</strong><small>{s.organizationName}</small></a>)}
       {shown.length === 0 && !hqShown?.length && <p className={styles.none}>{c.none}</p>}
-      {isHq && hqShown && hqShown.length > 0 && <>
-        <p className={styles.none} data-switch-heading="hq-list"><strong>{c.hqList}</strong></p>
-        {enterFailed && <p className={styles.none} role="alert">{c.enterFailed}</p>}
+      {isHq && hqShown && <>
+        {hqShown.length > 0 && <p className={styles.none} data-switch-heading="hq-list"><strong>{c.hqList}</strong></p>}
+        {enterFailed && <p className={styles.none} role="alert">{typeof enterFailed === 'string' ? enterFailed : c.enterFailed}</p>}
         {hqShown.map(s => <button key={s.schoolId} type="button" role="menuitem" data-switch-to={`hq:${s.schoolId}`} disabled={entering !== null}
           aria-busy={entering === s.schoolId || undefined} onClick={() => onEnter?.(s.schoolId)}>
           <strong>{s.schoolName}</strong><small>{entering === s.schoolId ? c.entering : s.organizationName}</small></button>)}
@@ -114,7 +115,7 @@ export function SchoolSwitcher({ language, current, inHq = false, schools: known
   const [wanted, setWanted] = useState(false);
   const [hqSchools, setHqSchools] = useState<readonly HqSwitcherSchool[] | null>(null);
   const [entering, setEntering] = useState<string | null>(null);
-  const [enterFailed, setEnterFailed] = useState(false);
+  const [enterFailed, setEnterFailed] = useState<string | false>(false);
   const retry = useRef<{ schoolId: string; key: string } | null>(null);
   useEffect(() => { if (inHq) rememberHqHint(true); else setIsHq(readHqHint()); }, [inHq]);
   useEffect(() => {
@@ -134,7 +135,12 @@ export function SchoolSwitcher({ language, current, inHq = false, schools: known
     const key = retry.current?.schoolId === schoolId ? retry.current.key : crypto.randomUUID();
     retry.current = { schoolId, key }; setEntering(schoolId); setEnterFailed(false);
     enterSchoolAsHq(schoolId, key).then(receipt => { rememberHqHint(true); retry.current = null; window.location.assign(schoolHomeHref(receipt)); },
-      () => { setEntering(null); setEnterFailed(true); });
+      (failure) => {
+        // Only an unknown outcome keeps the key (a retry can never open two visits); anything else starts fresh. Same wording as the HQ schools list.
+        const reason = failure instanceof HqSchoolVisitError ? failure.reason : 'unavailable';
+        if (reason !== 'unknown') retry.current = null;
+        setEntering(null); setEnterFailed(hqSchoolVisitText(language, reason === 'signedOut' ? 'failSignedOut' : reason === 'forbidden' ? 'failForbidden' : reason === 'unknown' ? 'failUnknown' : 'failUnavailable'));
+      });
   };
   return <SchoolSwitcherView language={language} current={current} isHq={isHq} schools={known ?? loaded} query={query} onQuery={setQuery}
     onOpen={() => setWanted(true)} hqSchools={isHq ? hqSchools : null} entering={entering} enterFailed={enterFailed} onEnter={onEnter} />;

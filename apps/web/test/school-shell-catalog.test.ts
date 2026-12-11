@@ -80,9 +80,19 @@ describe('school shell navigation catalog', () => {
     expect(schoolShellHref(scoped, { organizationId: A, schoolId: `${B}&role=owner` })).toBe(scoped.href);
   });
 
+  // David 2026-12-11 "Hide them all": old developer pages stay reachable by URL and still light up their menu group, off the lists.
+  it('keeps the old Voice, ClassPass and Lead intake monitor pages off the menus', () => {
+    const listed = SCHOOL_SHELL_NAV.flatMap(item => schoolShellListed(item).map(route => route.href));
+    for (const href of ['/staff/voice', '/staff/classpass', '/staff/marketing/intake']) {
+      expect(listed).not.toContain(href);
+      expect(schoolShellActiveItem(href)).toBeTruthy();
+    }
+    expect(schoolShellListed(SCHOOL_SHELL_NAV.find(item => item.key === 'website')!).map(route => route.href)).toEqual(['/staff/marketing/website', '/staff/marketing/forms']);
+  });
+
   it('opens AI Team on the whole team, with each specialist\'s workspace reached from its card, and keeps the human-only Teaching studio under Ranks', () => {
     const ai = SCHOOL_SHELL_NAV.find(item => item.key === 'aiTeam')!;
-    expect(schoolShellListed(ai).map(route => route.href)).toEqual(['/staff/ai-team', '/staff/action-center/approvals', '/staff/ai-work', '/staff/voice']);
+    expect(schoolShellListed(ai).map(route => route.href)).toEqual(['/staff/ai-team', '/staff/action-center/approvals', '/staff/ai-work']);
     for (const href of ['/staff/leads/assistant', '/staff/marketing/assistant', '/staff/teaching-assistant', '/staff/retention/at-risk']) expect(schoolShellActiveItem(href)?.key).toBe('aiTeam');
     expect(schoolShellActiveItem('/staff/teaching-studio')?.key).toBe('ranks');
   });
