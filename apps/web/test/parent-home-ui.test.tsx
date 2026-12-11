@@ -23,9 +23,10 @@ describe('bounded Parent Home composition', () => {
     const html = renderToStaticMarkup(<ParentHomeCards journey={ready} testing={ready} billing={ready} plannedAbsences={ready} curriculumLibrary={ready} />);
     for (const href of ['/parent/journey#schedule', '/parent/journey', '/parent/documents', '/parent/testing', '/parent/curriculum-library', '/parent/billing', '/parent/planned-absences']) expect(html).toContain(`href="${href}"`);
     expect(html).toContain('Planned Absences');
-    expect(html).toContain('bounded recorded absence-request status');
+    expect(html).toContain('Tell the school ahead of time');
     expect(html).toContain('Curriculum References');
-    expect(html).toContain('does not preview, fetch, or analyze it');
+    expect(html).toContain('Links open on the site they come from.');
+    expect(html).not.toMatch(/VERIFIED READS|redacted|observations|bounded|family-safe|guarded/i);
     expect(html).not.toContain('Messages');
     expect(html).not.toMatch(/familyId|schoolId|studentProfileId/i);
   });
