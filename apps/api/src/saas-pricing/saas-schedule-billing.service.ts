@@ -39,11 +39,11 @@ function providerRequirements(r: SaasScheduleRequirements): ProviderScheduleRequ
 export class SaasScheduleBillingService {
   constructor(private readonly billing: SaasBillingService,
     @Inject(SUBSCRIPTION_SCHEDULE_PROVIDER) private readonly provider: ProviderSubscriptionScheduleAdapter,
-    /** 0783: the tuition adapters, only to tell whether this API runs live tuition. */
+    /** 0784: the tuition adapters, only to tell whether this API runs live tuition. */
     @Optional() @Inject(SCHOOL_PAYMENT_ADAPTERS) private readonly tuition: Map<string, { readonly mode: 'TEST' | 'LIVE'; readiness(): string }> | null = null) {}
 
   /**
-   * 0782: a binding is served only by an adapter of its own mode, so a test key can never act on a live plan, or a live
+   * 0783: a binding is served only by an adapter of its own mode, so a test key can never act on a live plan, or a live
    * key on a test plan. Checked before any provider call; the database checks the same on everything recorded.
    */
   private ownMode(binding: SaasScheduleBinding): void {
@@ -76,13 +76,13 @@ export class SaasScheduleBillingService {
     return this.billing.call('recordScheduleBindingObservation', [intent.binding.bindingId,JSON.stringify(observation),randomUUID(),randomUUID()], validateSaasScheduleBindingReceipt);
   }
 
-  /** 0782, HQ (owner or billing operator): the live payment program, plus whether this API itself runs in live mode. */
+  /** 0783, HQ (owner or billing operator): the live payment program, plus whether this API itself runs in live mode. */
   async readLiveProgram(subject: string) {
     const program = await this.billing.call('readLivePaymentProgram',[subject],validateSaasLivePaymentProgram);
     return { program, apiMode: this.apiMode(), tuitionApiMode: this.tuitionApiMode() };
   }
   /**
-   * 0782, live human HQ owner only (database-enforced): turn real payments on (confirmation TAKE_REAL_PAYMENTS_LIVE) or stop
+   * 0783, live human HQ owner only (database-enforced): turn real payments on (confirmation TAKE_REAL_PAYMENTS_LIVE) or stop
    * new live sign-ups. Turning on is refused here unless this API already runs the live adapter, so a school is never sent
    * to a test payment page while HQ shows live, or the reverse.
    */
@@ -94,7 +94,7 @@ export class SaasScheduleBillingService {
       throw new ServiceUnavailableException({ code: 'SAAS_LIVE_TUITION_NOT_CONFIGURED', detail: 'The server is not set up for live tuition yet; nothing changed.' });
     return this.billing.call('setLivePaymentProgram',[subject,JSON.stringify(input),k,randomUUID(),randomUUID()],validateSaasLivePaymentProgramReceipt);
   }
-  /** 0782, school purchaser: what a new subscription would open. OFF unless the database program and this API agree. */
+  /** 0783, school purchaser: what a new subscription would open. OFF unless the database program and this API agree. */
   async readCheckoutMode(subject: string, school: unknown) {
     const r = await this.billing.call('readSchoolCheckoutMode',[subject,parse(() => saasUuid(school))],validateSaasSchoolCheckoutMode);
     return r.mode === this.apiMode() ? r : { ...r, mode: 'OFF' as const };
@@ -321,7 +321,7 @@ export class SaasScheduleBillingService {
       bindingId = found.bindingId; related = found.relatedReference;
     } else bindingId = route.bindingId;
     let { binding } = await this.billing.call('readScheduleBindingForProvider', [bindingId], validateSaasScheduleBindingReceipt);
-    // 0782: an event signed with one mode's secret never acts on a binding of the other mode.
+    // 0783: an event signed with one mode's secret never acts on a binding of the other mode.
     if (binding.mode !== this.provider.mode) throw new BadRequestException({ code: 'INVALID_WEBHOOK', reason: 'MODE_MISMATCH' });
     try {
       if (route.kind === 'CHECKOUT_COMPLETED') {

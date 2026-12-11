@@ -5,7 +5,7 @@ import { validateSaasSubscriptionGeneration, type SaasSubscriptionGeneration } f
 export const SUBSCRIPTION_SCHEDULE_PROVIDER = Symbol('SUBSCRIPTION_SCHEDULE_PROVIDER');
 export interface ProviderSubscriptionScheduleAdapter {
   readonly identity: string;
-  /** 0782: LIVE only for the live Stripe adapter; a binding is served only by an adapter of its own mode. */
+  /** 0783: LIVE only for the live Stripe adapter; a binding is served only by an adapter of its own mode. */
   readonly mode: ProviderScheduleMode;
   inspectSchedule(requirements: ProviderScheduleRequirements): Promise<ProviderScheduleObservation>;
   /** A test-only binding key must be reused after an unknown outcome; never collect or calendar-advance. */

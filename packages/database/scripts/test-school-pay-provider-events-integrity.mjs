@@ -423,7 +423,7 @@ try {
   await hook(stripeEvent({ account, attemptId: lost.attemptId }), 'APPLIED', 'succeeded event for the unknown charge');
   ok((await attemptRow(lost.attemptId)).state === 'SUCCEEDED' && (await invoicesOf(d.cycle.cycleId)).every((i) => i.status === 'PAID' && i.records === 1), 'settled and paid');
 
-  // 5c. 0783 (review P2): a charge already in flight keeps settling in its own mode whatever the HQ tuition setting says now.
+  // 5c. 0784 (review P2): a charge already in flight keeps settling in its own mode whatever the HQ tuition setting says now.
   { const x = await prepared('Ellis', stripeConn.connectionId, { amounts: [6000] });
     nextOutcome({ lostAnswer: true });
     const open = (await success(() => charge(OWN, x.cycle.cycleId, 6000), 'charge before the setting changes')).data.attempt;

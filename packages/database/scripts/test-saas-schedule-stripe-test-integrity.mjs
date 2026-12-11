@@ -261,7 +261,7 @@ try {
   const pC=(await row('SELECT id FROM hon.saas_schedule_paid_periods WHERE binding_id=$1 LIMIT 1',[bC.bindingId])).id;void pC;
   for(const [b,ref] of [[bC,'fake_invoice_x'],[bC,sid('pi',K())],[bA,sid('in',K())],[bH,sid('in',K())]])
     await sqlDeny(admin.query("INSERT INTO hon.saas_schedule_paid_periods(binding_id,provider_invoice_reference,provider_event_id,covered_starts_at,covered_ends_at,amount_minor,currency,recorded_at) VALUES($1,$2,$3,'2001-01-01','2001-02-01',100,'USD',clock_timestamp())",[b.bindingId,ref,evt()]),'23514');
-  // Before 0782 a LIVE event failed the mode CHECK; from 0782 it must match its (TEST) binding's provider and mode.
+  // Before 0783 a LIVE event failed the mode CHECK; from 0783 it must match its (TEST) binding's provider and mode.
   const liveModeCode=(await row("SELECT to_regclass('hon.saas_live_payment_program') IS NOT NULL l")).l?'23503':'23514';
   await sqlDeny(admin.query("INSERT INTO hon.saas_schedule_provider_events(provider,provider_mode,provider_event_id,payload_digest,binding_id,event_type,normalized,outcome,outcome_reason,request_key,provider_occurred_at,received_at) VALUES('STRIPE','LIVE',$1,repeat('a',64),$2,'invoice.paid','{}','NEEDS_REVIEW','RECONCILIATION_REQUIRED',gen_random_uuid(),clock_timestamp(),clock_timestamp())",[evt(),bC.bindingId]),
     liveModeCode);

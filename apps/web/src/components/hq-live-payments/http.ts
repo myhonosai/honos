@@ -6,7 +6,7 @@ import {
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
 /**
- * HQ Payments (0782 plans, 0783 tuition): the HQ owner's live payment switches, which start OFF. Reads send only Accept;
+ * HQ Payments (0783 plans, 0784 tuition): the HQ owner's live payment switches, which start OFF. Reads send only Accept;
  * the database decides who may read and who may switch (a live HQ owner only), and the API refuses to turn a switch on
  * unless this server already runs with live Stripe keys. Nothing here charges, refunds or talks to Stripe.
  */

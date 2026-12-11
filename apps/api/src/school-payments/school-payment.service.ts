@@ -110,7 +110,7 @@ export class SchoolPaymentService {
     const input = this.validated(() => validateStartSchoolPayConnectionInput(value));
     const adapter = this.adapter(input.providerCode);
     if (adapter.readiness() !== 'READY') return translate(new SchoolPaymentProviderError('PRE_SEND', 'NOT_CONFIGURED'), 'SCHOOL_PAY_MANAGE_FORBIDDEN');
-    // 0783: the database opens the connection only if this API runs in the HQ owner's current tuition mode.
+    // 0784: the database opens the connection only if this API runs in the HQ owner's current tuition mode.
     return this.write(context, 'SELECT hon.start_school_payment_connection($1,$2::jsonb,$3,$4::uuid,$5::uuid) AS data',
       [context.externalSubject, JSON.stringify({ ...input, mode: adapter.mode }), context.idempotencyKey, context.requestId, context.correlationId],
       data => verifySchoolPayConnectionReceipt(data, { providerCode: input.providerCode, states: ['PENDING_ONBOARDING'] }));
@@ -294,7 +294,7 @@ export class SchoolPaymentService {
   private adapter(code: string, mode?: 'TEST' | 'LIVE'): SchoolPaymentAdapter {
     const adapter = this.adapters.get(code as SchoolPayProviderCode);
     if (!adapter || adapter.providerCode !== code) throw new ServiceUnavailableException({ code: 'SCHOOL_PAY_PROVIDER_NOT_CONFIGURED', detail: 'This payment provider is not set up in this environment.' });
-    // 0783: a test connection is never sent to live Stripe, or the reverse; nothing is sent.
+    // 0784: a test connection is never sent to live Stripe, or the reverse; nothing is sent.
     if (mode !== undefined && adapter.mode !== mode)
       throw new ServiceUnavailableException({ code: 'SCHOOL_PAY_MODE_MISMATCH', detail: 'This payment connection was made in another payment mode. Disconnect it and connect again.' });
     return adapter;

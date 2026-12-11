@@ -24,7 +24,7 @@ const STATE_LABEL: Record<SchoolPayConnectionState, string> = {
   DISCONNECTED: 'Disconnected',
   ABANDONED: 'Setup was not finished',
 };
-/** 0783: a connection keeps the mode it was made in; a live one moves real money. */
+/** 0784: a connection keeps the mode it was made in; a live one moves real money. */
 const stateLabel = (c: { state: SchoolPayConnectionState; mode: 'TEST' | 'LIVE' }) =>
   c.state === 'CONNECTED_ACTIVE' && c.mode === 'LIVE' ? 'Ready to take real payments' : STATE_LABEL[c.state];
 const CAPABILITY_LABEL: Record<SchoolPayCapabilityKey, string> = {

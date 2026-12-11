@@ -147,13 +147,13 @@ test('B0 P2 start: a hosted-checkout provider returns the page and leaves the bi
   }finally{if(old===undefined)delete process.env.HON_PUBLIC_ORIGIN;else process.env.HON_PUBLIC_ORIGIN=old;}
 });
 
-// ---------- 0782 (B1): the same adapter in LIVE mode, behind an off switch ----------
+// ---------- 0783 (B1): the same adapter in LIVE mode, behind an off switch ----------
 // Built at run time: a fixture, never a real key (and not a key-shaped literal in the source).
 const LKEY=['sk','live','fixtureKeyForTestsOnly0123456789'].join('_');
 const liveAdapter=s=>new StripeScheduleLiveAdapter({secretKey:LKEY,webhookSecret:SECRET,transport:s.transport,now:()=>NOW*1000});
 const liveBinding=(...a)=>({...binding(...a),mode:'LIVE'});
 
-test('0782: live is off unless the live flag and both live keys are set; test and live never run together',()=>{
+test('0783: live is off unless the live flag and both live keys are set; test and live never run together',()=>{
   const test={HON_SAAS_SCHEDULE_STRIPE_TEST:'1',STRIPE_TEST_SECRET_KEY:KEY,STRIPE_TEST_WEBHOOK_SECRET:SECRET};
   const live={HON_SAAS_LIVE_PAYMENTS_APPROVED:'true',STRIPE_LIVE_SECRET_KEY:LKEY,STRIPE_LIVE_WEBHOOK_SECRET:SECRET};
   // Live keys alone, or the flag set to false, change nothing.
@@ -169,7 +169,7 @@ test('0782: live is off unless the live flag and both live keys are set; test an
   assert.throws(()=>new StripeScheduleTestAdapter({secretKey:LKEY,webhookSecret:SECRET}),e=>e.reason==='LIVE_MODE_REFUSED');
 });
 
-test('0782: a live adapter takes only live sessions, objects and events, and reports the STRIPE_LIVE identity',async()=>{
+test('0783: a live adapter takes only live sessions, objects and events, and reports the STRIPE_LIVE identity',async()=>{
   const b=liveBinding(),sub={id:'sub_S1',customer:'cus_A1',schedule:'sub_sched_C1',livemode:true,metadata:{honBindingId:b.bindingId}};
   let liveObjects=true;
   const s=sim({'POST /v1/checkout/sessions':({body})=>({id:'cs_live_A1',object:'checkout.session',livemode:liveObjects,status:'open',url:'https://checkout.stripe.com/c/pay/cs_live_A1',client_reference_id:body.get('client_reference_id'),metadata:{honBindingId:body.get('metadata[honBindingId]')}}),
@@ -187,7 +187,7 @@ test('0782: a live adapter takes only live sessions, objects and events, and rep
   liveObjects=true;await assert.rejects(()=>adapter(s).openCheckout(open),e=>e.reason==='LIVE_MODE_REFUSED');
 });
 
-test('0782: a binding is served only by an adapter of its own mode; webhooks of the other mode are refused',async()=>{
+test('0783: a binding is served only by an adapter of its own mode; webhooks of the other mode are refused',async()=>{
   // Live adapter, live binding: the signed live invoice is applied with mode LIVE.
   const b=liveBinding('MONTHLY','BOUND_TEST_ONLY'),calls=[],svc=service(b,liveAdapter(sim({})),calls);
   const inv=event('invoice.paid',{id:'in_I1',object:'invoice',customer:'cus_A1',subscription:'sub_S1',currency:'usd',amount_paid:24900,billing_reason:'subscription_create',subscription_details:{metadata:{honBindingId:b.bindingId}},lines:{data:[{period:{start:NOW-10,end:NOW-10+31*86400}}]}},{livemode:true});
@@ -207,7 +207,7 @@ test('0782: a binding is served only by an adapter of its own mode; webhooks of 
   assert.equal(opened.length,0);
 });
 
-test('0782: HQ can turn live on only when this API runs live; the school sees OFF unless the database and API agree',async()=>{
+test('0783: HQ can turn live on only when this API runs live; the school sees OFF unless the database and API agree',async()=>{
   const program=(status='OFF')=>({status,tuitionStatus:'OFF',liveTuitionConnections:0,provider:'STRIPE',authorizationReference:status==='LIVE'?'OWNER OK':null,version:1,changedAt:'2031-01-01T00:00:00.000Z',cardDataStored:false,paidAccessProgram:'INACTIVE',openLiveBindings:0});
   const sent=[];let dbMode='LIVE';
   const billing={async call(op,args,validate){sent.push(op);
@@ -222,7 +222,7 @@ test('0782: HQ can turn live on only when this API runs live; the school sees OF
   await assert.rejects(()=>testApi.setLiveProgram('hq',on,K()),e=>e.getResponse().code==='SAAS_LIVE_PAYMENTS_NOT_CONFIGURED');
   assert.equal(sent.includes('setLivePaymentProgram'),false);
   assert.equal((await liveApi.setLiveProgram('hq',on,K())).program.status,'LIVE');
-  // 0783: live tuition needs this API's live tuition adapter too.
+  // 0784: live tuition needs this API's live tuition adapter too.
   const tuitionOn={action:'TURN_ON_LIVE_TUITION',expectedVersion:1,authorizationReference:'OWNER OK',confirmation:c.SAAS_LIVE_TUITION_ON_CONFIRMATION};
   await assert.rejects(()=>liveApi.setLiveProgram('hq',tuitionOn,K()),e=>e.getResponse().code==='SAAS_LIVE_TUITION_NOT_CONFIGURED');
   const tuitionLive=new SaasScheduleBillingService(billing,adapter(sim({})),new Map([['STRIPE_CONNECT',{mode:'LIVE',readiness:()=>'READY'}]]));

@@ -1,6 +1,6 @@
 BEGIN;
 
--- 0782 (B1): a LIVE mode for the HON OS schedule path (0230/0717), behind an HQ-owner switch that starts OFF.
+-- 0783 (B1): a LIVE mode for the HON OS schedule path (0230/0717), behind an HQ-owner switch that starts OFF.
 --   * New hon.saas_live_payment_program (one row, OFF). Only hon.set_saas_live_payment_program changes it: a live human
 --     HON_HQ_OWNER, the exact confirmation TAKE_REAL_PAYMENTS_LIVE, the expected version and an authorization reference;
 --     audited through saas_record. The runtime has no table privilege. Turning it on also needs the API's own live switch
@@ -106,7 +106,7 @@ CREATE OR REPLACE FUNCTION hon.saas_schedule_payment_program()
 AS $function$
 DECLARE p hon.saas_payment_program%ROWTYPE;
 BEGIN
-  -- 0782: the live program (HQ owner switch) takes precedence; otherwise the 0158 test program must be in TEST_MODE.
+  -- 0783: the live program (HQ owner switch) takes precedence; otherwise the 0158 test program must be in TEST_MODE.
   IF hon.saas_live_program_on() THEN RETURN; END IF;
   SELECT * INTO p FROM hon.saas_payment_program WHERE program_id=1;
   IF p.program_id IS NULL OR p.status <> 'TEST_MODE' OR coalesce(p.provider,'') NOT IN ('STRIPE_SIMULATED','STRIPE') OR p.live_mode OR p.test_tax_reference IS NULL OR p.authorization_reference IS NULL THEN
@@ -256,7 +256,7 @@ BEGIN
   IF fb.id IS NULL THEN RAISE EXCEPTION 'SAAS_LIFETIME_SWITCH_NOT_AVAILABLE' USING ERRCODE='23514', DETAIL='NO_ACTIVE_PLAN'; END IF;
   IF fb.version<>(p->>'expectedFromVersion')::integer THEN RAISE EXCEPTION 'SAAS_VERSION_CONFLICT' USING ERRCODE='40001'; END IF;
   -- 0717: the old plan must be on the provider the switch is opened on (its schedule is stopped by that same provider).
-  -- 0782: and in the same mode (a live switch never stops a test plan, and the reverse).
+  -- 0783: and in the same mode (a live switch never stops a test plan, and the reverse).
   IF fb.provider IS DISTINCT FROM hon.saas_schedule_program_provider() OR fb.provider_mode IS DISTINCT FROM hon.saas_schedule_program_mode() THEN
     RAISE EXCEPTION 'SAAS_LIFETIME_SWITCH_NOT_AVAILABLE' USING ERRCODE='23514', DETAIL='PROVIDER_CHANGED'; END IF;
   IF EXISTS(SELECT 1 FROM hon.saas_schedule_bindings WHERE generation_id=g.id) THEN RAISE EXCEPTION 'SAAS_SCHEDULE_BINDING_EXISTS' USING ERRCODE='40001'; END IF;

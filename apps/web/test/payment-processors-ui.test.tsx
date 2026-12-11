@@ -175,7 +175,7 @@ it('shows each provider, its connection and only the actions its state and the s
   const ended = connection({ state: 'DISCONNECTED', capabilities: NONE, endedAt: '2026-11-11T12:00:00.000Z', endReason: 'Switching', version: 4 });
   const history = renderToStaticMarkup(<PaymentProcessorsView {...props({ list: { state: 'READY', read: processorsRaw({ connections: [ended] }) as never } })}/>);
   expect(history).toContain('Earlier connections'); expect(history).toContain('Switching'); expect(history).toContain('Connect Stripe');
-  // 0783: a live connection says so plainly, and the page says real money moves.
+  // 0784: a live connection says so plainly, and the page says real money moves.
   const live = renderToStaticMarkup(<PaymentProcessorsView {...props({ list: { state: 'READY', read: processorsRaw({ connections: [connection({ mode: 'LIVE' })] }) as never } })}/>);
   expect(live).toContain('Ready to take real payments'); expect(live).toContain('real cards are charged'); expect(live).not.toContain('Test mode only');
 });

@@ -28,7 +28,7 @@ import { SquareSandboxAdapter, StripeConnectTestAdapter } from './school-payment
  */
 export interface SchoolPaymentAdapter {
   readonly providerCode: SchoolPayProviderCode;
-  /** 0783: TEST (sandbox) or LIVE (real tuition). A connection is served only by an adapter of its own mode. */
+  /** 0784: TEST (sandbox) or LIVE (real tuition). A connection is served only by an adapter of its own mode. */
   readonly mode: 'TEST' | 'LIVE';
   /** What the adapter can do at all; the provider's own status narrows it per connection. */
   readonly manifest: SchoolPayCapabilities;
@@ -369,7 +369,7 @@ export class SimulatedSquareAdapter extends SimulatedSchoolPaymentAdapter {
  * HON's SaaS Stripe key is never read here.
  */
 export class SchoolPayConfigurationError extends Error {}
-/** 0783: live tuition is on for this API only with HON_SCHOOL_PAY_LIVE_APPROVED=true (set at deploy with the owner's OK). */
+/** 0784: live tuition is on for this API only with HON_SCHOOL_PAY_LIVE_APPROVED=true (set at deploy with the owner's OK). */
 export function schoolPayLiveApproved(env: NodeJS.ProcessEnv = process.env): boolean {
   const flag = env.HON_SCHOOL_PAY_LIVE_APPROVED?.trim();
   if (flag !== undefined && flag !== '' && flag !== 'true' && flag !== 'false') throw new SchoolPayConfigurationError('HON_SCHOOL_PAY_LIVE_APPROVED must be true or false.');

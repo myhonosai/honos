@@ -1,6 +1,6 @@
-// 0783 proofs only: sets the HQ owner's live tuition setting directly as the disposable fixture's table owner, with the
+// 0784 proofs only: sets the HQ owner's live tuition setting directly as the disposable fixture's table owner, with the
 // row's guard trigger paused inside one transaction. The owner command itself (a live HQ owner, the exact confirmation,
-// the version and an authorization) is proved in the 0782/0783 schedule live-mode proof. Nothing here talks to Stripe.
+// the version and an authorization) is proved in the 0783/0784 schedule live-mode proof. Nothing here talks to Stripe.
 export async function setTuitionSwitch(sql, status, principal = null) {
   await sql('BEGIN');
   try {

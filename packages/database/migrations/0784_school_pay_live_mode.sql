@@ -1,7 +1,7 @@
 BEGIN;
 
--- 0783 (B1 tuition): LIVE mode for school tuition on Stripe Connect (0258/0337/0529/0758-0761), behind the same HQ-owner
--- live payment program as HON OS plans (0782), with its own setting that starts OFF.
+-- 0784 (B1 tuition): LIVE mode for school tuition on Stripe Connect (0258/0337/0529/0758-0761), behind the same HQ-owner
+-- live payment program as HON OS plans (0783), with its own setting that starts OFF.
 --   * hon.saas_live_payment_program gets tuition_status (OFF). Only hon.set_saas_live_payment_program changes it, by a live
 --     human HON_HQ_OWNER with the exact confirmation TAKE_REAL_TUITION_LIVE (on) or STOP_LIVE_TUITION (off), the expected
 --     version and an authorization reference; audited like the plans switch. Plans and tuition are switched separately.
@@ -19,7 +19,7 @@ DO $$ BEGIN
     AND rolname NOT IN ('hon_runtime','anon','authenticated','service_role')) THEN
     RAISE EXCEPTION 'HON live tuition requires a trusted migration owner';
   END IF;
-  IF to_regclass('hon.saas_live_payment_program') IS NULL THEN RAISE EXCEPTION 'Apply migration 0782 first'; END IF;
+  IF to_regclass('hon.saas_live_payment_program') IS NULL THEN RAISE EXCEPTION 'Apply migration 0783 first'; END IF;
   IF to_regprocedure('hon.record_school_pay_provider_event(jsonb)') IS NULL OR to_regprocedure('hon.begin_school_pay_runner_charge(uuid,text,uuid)') IS NULL THEN
     RAISE EXCEPTION 'Apply migrations 0758-0761 first'; END IF;
 END $$;
@@ -68,7 +68,7 @@ CREATE OR REPLACE FUNCTION hon.start_school_payment_connection(subject text, p j
 AS $function$
 DECLARE org uuid:=hon.current_organization_id(); school uuid:=hon.current_school_id(); actor uuid; fp text; replay jsonb; c hon.school_pay_connections%ROWTYPE; m text;
 BEGIN
-  -- 0783: the API sends the mode it runs in ("mode"); an older API that does not is still served in the switch's mode.
+  -- 0784: the API sends the mode it runs in ("mode"); an older API that does not is still served in the switch's mode.
   IF NOT hon.school_pay_args_ok(subject,NULL,p,key,request,correlation,ARRAY['providerCode'],ARRAY['providerCode','mode'])
     OR jsonb_typeof(p->'providerCode') IS DISTINCT FROM 'string' OR p->>'providerCode' !~ '^[A-Z][A-Z0-9_]{1,39}$'
     OR (p ? 'mode' AND (jsonb_typeof(p->'mode') IS DISTINCT FROM 'string' OR p->>'mode' NOT IN ('TEST','LIVE'))) THEN
@@ -77,7 +77,7 @@ BEGIN
   replay:=hon.school_pay_command_begin(subject,key,fp);
   actor:=hon.require_school_pay_actor(subject,'school_pay.connection.manage');
   IF replay IS NOT NULL THEN RETURN jsonb_build_object('receipt',replay,'replayed',true); END IF;
-  -- 0783: a new connection opens in the mode of the HQ owner's tuition switch (LIVE only on a provider allowed live).
+  -- 0784: a new connection opens in the mode of the HQ owner's tuition switch (LIVE only on a provider allowed live).
   m:=hon.school_pay_program_mode();
   -- An API in the other mode never opens a connection it could not onboard (a test server while tuition is live, or the reverse).
   IF p ? 'mode' AND p->>'mode'<>m THEN RAISE EXCEPTION 'SCHOOL_PAY_MODE_MISMATCH' USING ERRCODE='22023'; END IF;
@@ -279,7 +279,7 @@ BEGIN
   ELSIF NOT p ? 'attemptId' THEN outcome:='IGNORED'; reason:='NO_ATTEMPT';
   ELSE
     a:=hon.school_pay_provider_attempt('STRIPE_CONNECT',p->>'accountRef',(p->>'attemptId')::uuid);
-    -- 0783 (review P2): an event settles an attempt only on a connection of the event's own mode, whatever the switch says
+    -- 0784 (review P2): an event settles an attempt only on a connection of the event's own mode, whatever the switch says
     -- now, so charges already in flight (bank debits, refunds, disputes) keep settling after tuition is turned off.
     IF a.id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM hon.school_pay_connections c WHERE c.id=a.connection_id
       AND c.mode=CASE WHEN (p->'livemode')::text='true' THEN 'LIVE' ELSE 'TEST' END) THEN a:=NULL; END IF;

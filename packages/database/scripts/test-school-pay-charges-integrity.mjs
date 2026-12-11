@@ -274,7 +274,7 @@ try {
   await refused(() => readCharges(NONE, a.payer), 403, 'SCHOOL_PAY_READ_FORBIDDEN', 'charges read refused without permission');
   await refused(() => readCharges(OWN, a.payer, { headers: { 'Idempotency-Key': 'x' } }), 409, 'IDEMPOTENCY_KEY_NOT_ACCEPTED', 'charges read with a key');
   for (const actor of [READER, NONE]) await refused(() => charge(actor, a.cycle.cycleId, 20000), 403, 'SCHOOL_PAY_AUTOPAY_FORBIDDEN', `charge refused for ${actor.subject.split('-').pop()}`);
-  // 0783 emergency stop: while the HQ owner's tuition setting is LIVE, a TEST connection charges nothing (and the reverse
+  // 0784 emergency stop: while the HQ owner's tuition setting is LIVE, a TEST connection charges nothing (and the reverse
   // holds for a live connection once tuition is turned off again).
   { const before = stripe.charges.size;
     await setTuitionSwitch(sql, 'LIVE', OWN.principal);

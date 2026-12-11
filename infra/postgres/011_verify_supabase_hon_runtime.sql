@@ -3175,7 +3175,7 @@ DO $$ DECLARE f record; safe boolean; t text; expected record; BEGIN
 ('hon.school_pay_args_ok(text,uuid,jsonb,text,uuid,uuid,text[],text[])',false,false,'search_path=pg_catalog, hon','de2fd29c891b6550fa38d055fc046a198d1c9e90be6b7347b199a385e57c5a9d'),
 ('hon.school_pay_lock_connection(uuid,integer)',true,false,'search_path=pg_catalog, hon','a2a7b57ba3db0605bac9e56315c2c300e91d90e848c5dc04176191f5a6df2e8b'),
 ('hon.read_school_payment_processors(text)',true,true,'search_path=pg_catalog, hon','570a2dcb17443ca85f921c9cd7bfc84fef59ab9ecbc4a46e0146272d0241947f'),
-('hon.start_school_payment_connection(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','0cae206f974aba9befe86c3454bdd8235e5a2eb1fc767d5f837eb93b7a12d5b1'),
+('hon.start_school_payment_connection(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','f670c993cd2da7fd4fc5c28969e55bd5aac10e1870375d92accc4a4142f7d8f4'),
 ('hon.set_school_payment_onboarding_link(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','5b51f613baddd3aa63ccf87e0313148504fa95cc8734571c6a5facba00ead5d4'),
 ('hon.school_pay_account_free(hon.school_pay_connections,text)',true,false,'search_path=pg_catalog, hon','f627e5dad741d24228353041e0ed631389c20812877999e35d02db8fc6f2c903'),
 ('hon.record_school_payment_status(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','036f9097a1a7abc30565f89227c1fb012a4c5ce3f4ddc1b0a9dcc03a8c84aebf'),
@@ -3388,7 +3388,7 @@ DO $$ DECLARE f record; safe boolean; expected record; BEGIN
 ('hon.school_pay_provider_event_json(hon.school_pay_provider_events)',true,false,'search_path=pg_catalog, hon','929f10d8bd8a1e64e9182a33cdad62dbcf8c82f3b4352a71e655b1e3c211645a'),
 ('hon.school_pay_provider_attempt(text,text,uuid)',true,false,'search_path=pg_catalog, hon','c63eb134f1de6ce2bdc1281810be6358ee82e6daed1f1c4aa0b6ffeab8d89982'),
 ('hon.read_school_pay_provider_charge(jsonb)',true,true,'search_path=pg_catalog, hon','4b534aa8ff486d8d1083780823998d25633ad2830e6d9de3f6d7afe4fe48102f'),
-('hon.record_school_pay_provider_event(jsonb)',true,true,'search_path=pg_catalog, hon','ba8d99ea27d8cbe0fefc8a162aafdb9e9509348d1935623ab7316f4bfcdbaca0')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
+('hon.record_school_pay_provider_event(jsonb)',true,true,'search_path=pg_catalog, hon','32f682c598b84a520696eb7f9077ff92b889afa7802418ec7abf6b8d9865a646')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
       AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
       AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
@@ -9444,7 +9444,7 @@ DO $$ DECLARE f text; d boolean; r boolean; BEGIN
     RAISE EXCEPTION 'Unexpected design TV link overload'; END IF;
 END $$;
 -- End lobby TV links exact verification.
--- Live payment program exact verification (0782 plans, 0783 tuition): one forced-RLS, policy-free, grant-free row guarded
+-- Live payment program exact verification (0783 plans, 0784 tuition): one forced-RLS, policy-free, grant-free row guarded
 -- against deletes, truncation and any change but one setting per version; the runtime runs the HQ-owner switch, the HQ read
 -- and the school checkout-mode read only; the mode helpers and the guard stay private.
 DO $$ DECLARE f text; d boolean; r boolean; BEGIN

@@ -14,7 +14,7 @@ export class SaasScheduleBindingSchoolController {
   start(@Req() r: HonRequest,@Param('schoolId') school: string,@Body() body: unknown,@Headers('idempotency-key') key: string | undefined) {
     return this.schedules.start(subject(r),school,body,key).then(data => ({data}));
   }
-  /** 0782: OFF, TEST or LIVE for a new subscription here; declared before ':bindingId' so the literal path wins. */
+  /** 0783: OFF, TEST or LIVE for a new subscription here; declared before ':bindingId' so the literal path wins. */
   @Get('checkout-mode') @UseGuards(SaasReadGuard)
   checkoutMode(@Req() r: HonRequest,@Param('schoolId') school: string) {
     return this.schedules.readCheckoutMode(subject(r),school).then(data => ({data}));
@@ -56,7 +56,7 @@ export class SaasScheduleBindingHqController {
   }
 }
 
-/** 0782: the HQ owner's switch for real payments on HON OS plans (starts OFF). Reads: owner or billing operator. */
+/** 0783: the HQ owner's switch for real payments on HON OS plans (starts OFF). Reads: owner or billing operator. */
 @Controller('hq/saas/live-payments') @UseGuards(HonIdentityGuard)
 export class SaasLivePaymentsHqController {
   constructor(private readonly schedules: SaasScheduleBillingService) {}

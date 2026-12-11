@@ -6,7 +6,7 @@ import type { ProviderBalanceCreditObservation, ProviderBalanceCreditRequest, Pr
   ProviderSubscriptionScheduleAdapter } from './subscription-schedule-provider.js';
 
 /**
- * B0 P2: HON OS subscriptions on Stripe. 0782 (B1): one class, one fixed mode per instance. A TEST adapter takes only test
+ * B0 P2: HON OS subscriptions on Stripe. 0783 (B1): one class, one fixed mode per instance. A TEST adapter takes only test
  * keys and refuses every live object and live event; a LIVE adapter takes only live keys and refuses every test object and
  * test event. A binding is served only by an adapter of its own mode (the service and the database both check).
  *  - openCheckout: a Stripe-hosted Checkout page (card details never reach HON), one per binding (idempotency = binding key).
@@ -31,7 +31,7 @@ const must = (value: string | null, pattern: RegExp): string => {
 
 export interface StripeScheduleTestConfig {
   secretKey: string; webhookSecret: string;
-  /** 0782: LIVE takes real money; selected only by the API's live switch with live keys. Default TEST. */
+  /** 0783: LIVE takes real money; selected only by the API's live switch with live keys. Default TEST. */
   mode?: 'TEST' | 'LIVE';
   /** Deterministic simulator in tests; real fetch otherwise. */
   transport?: typeof fetch; now?: () => number;
@@ -249,7 +249,7 @@ export class StripeScheduleTestAdapter implements ProviderSubscriptionScheduleAd
   }
 }
 
-/** 0782: the same adapter in LIVE mode (real money). Construct only through scheduleProviderFromEnvironment. */
+/** 0783: the same adapter in LIVE mode (real money). Construct only through scheduleProviderFromEnvironment. */
 export class StripeScheduleLiveAdapter extends StripeScheduleTestAdapter {
   constructor(config: Omit<StripeScheduleTestConfig, 'mode'>) { super({ ...config, mode: 'LIVE' }); }
 }
@@ -259,7 +259,7 @@ export class SchedulePaymentsConfigurationError extends Error {}
 
 /**
  * Default: unconfigured (no provider). TEST when HON_SAAS_SCHEDULE_STRIPE_TEST=1 with both Stripe TEST credentials.
- * 0782 LIVE only when HON_SAAS_LIVE_PAYMENTS_APPROVED=true (set at deploy with the owner's OK) with both live credentials
+ * 0783 LIVE only when HON_SAAS_LIVE_PAYMENTS_APPROVED=true (set at deploy with the owner's OK) with both live credentials
  * (STRIPE_LIVE_SECRET_KEY, STRIPE_LIVE_WEBHOOK_SECRET). The API refuses to start with the live switch on next to the test
  * switch, or without both live credentials, so it can never silently run test while the owner thinks it is live, or the
  * reverse. New live sign-ups still also need the HQ owner's live payment program (database) to be on.

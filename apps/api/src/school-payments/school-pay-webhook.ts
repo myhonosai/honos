@@ -34,7 +34,7 @@ export function schoolPayWebhookTransport() {
 /** The tuition Connect endpoint's signing secret (HON_TUITION_STRIPE_WEBHOOK_SECRET), never HON's SaaS webhook secret. */
 export const SCHOOL_PAY_STRIPE_WEBHOOK_SECRET = Symbol('SCHOOL_PAY_STRIPE_WEBHOOK_SECRET');
 export function schoolPayStripeWebhookSecretFromEnvironment(env: NodeJS.ProcessEnv = process.env): string | null {
-  // 0783: live tuition uses its own live Connect endpoint secret.
+  // 0784: live tuition uses its own live Connect endpoint secret.
   const secret = schoolPayLiveApproved(env) ? env.HON_TUITION_STRIPE_LIVE_WEBHOOK_SECRET : env.HON_TUITION_STRIPE_WEBHOOK_SECRET;
   if (!secret || !SECRET.test(secret) || (env.STRIPE_WEBHOOK_SECRET !== undefined && secret === env.STRIPE_WEBHOOK_SECRET)) return null;
   return secret;

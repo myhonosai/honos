@@ -30,7 +30,7 @@ test('0258 inputs are closed', () => {
 
 test('0258 connection verifier enforces the state rules', () => {
   assert.equal(contracts.verifySchoolPayConnection(connection()).state, 'CONNECTED_ACTIVE');
-  // 0783: a live connection is valid on Stripe Connect only.
+  // 0784: a live connection is valid on Stripe Connect only.
   assert.equal(contracts.verifySchoolPayConnection(connection({ mode: 'LIVE' })).mode, 'LIVE');
   const none = { ...contracts.NO_SCHOOL_PAY_CAPABILITIES };
   for (const bad of [
@@ -302,8 +302,8 @@ test('0337 attempt verifier: states, failure classes, one live attempt per cycle
   assert.throws(() => contracts.verifySchoolPayChargeContext({ ...context, provider: { ...context.provider, providerCode: 'SQUARE' } }), undefined, 'another provider');
 });
 
-// 0783 (review P3): an open attempt on a connection of the other mode is never looked up or charged by this API.
-test('0783 runner reconcile skips a connection of the other mode', async () => {
+// 0784 (review P3): an open attempt on a connection of the other mode is never looked up or charged by this API.
+test('0784 runner reconcile skips a connection of the other mode', async () => {
   const { SchoolPayChargeService } = await import(path.join(__dirname, '../dist/school-payments/school-pay-charge.service.js'));
   const at = (patch = {}) => ({ attemptId: '11111111-1111-4111-8111-111111111111', cycleId: '22222222-2222-4222-8222-222222222222', billingAccountId: PAYER,
     planId: '33333333-3333-4333-8333-333333333333', methodId: '44444444-4444-4444-8444-444444444445', providerCode: 'STRIPE_CONNECT', amountMinor: 20000, currency: 'USD',
@@ -498,7 +498,7 @@ test('0761 API: two routes under human-UI guards; resolving records a decision a
   assert.doesNotMatch(service, /\/v1\/refunds|refunds\.create|start_school_pay_charge|SCHOOL_PAYMENT_ADAPTER|application_fee/);
 });
 
-test('0783: live tuition only with the live flag and the live key; never beside test keys, Square sandbox or simulators', async () => {
+test('0784: live tuition only with the live flag and the live key; never beside test keys, Square sandbox or simulators', async () => {
   const { schoolPaymentAdaptersFromEnvironment, SchoolPayConfigurationError } = await load();
   const { StripeConnectTestAdapter } = await import(path.join(__dirname, '../dist/school-payments/school-payment-sandbox-adapters.js'));
   const LIVE = 'sk_live_' + 'a'.repeat(24), TEST = 'sk_test_' + 'a'.repeat(24);

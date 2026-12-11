@@ -7049,10 +7049,10 @@ DO $$ DECLARE r text; f regprocedure; BEGIN
       hon.resolve_design_tv(text), hon.resolve_design_tv_photo(text,uuid) TO hon_runtime;
   END IF;
 END $$;
--- 0782 live payment program for HON OS plans (starts OFF): no table privilege; the runtime may only run the HQ-owner switch,
+-- 0783 live payment program for HON OS plans (starts OFF): no table privilege; the runtime may only run the HQ-owner switch,
 -- the HQ read and the school checkout-mode read; the mode/identity helpers and the guard stay private.
 DO $$ DECLARE r text; f regprocedure; BEGIN
-  IF to_regclass('hon.saas_live_payment_program') IS NULL THEN RAISE EXCEPTION 'Apply migration 0782 first'; END IF;
+  IF to_regclass('hon.saas_live_payment_program') IS NULL THEN RAISE EXCEPTION 'Apply migration 0783 first'; END IF;
   ALTER TABLE hon.saas_live_payment_program ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.saas_live_payment_program FORCE ROW LEVEL SECURITY;
   REVOKE ALL ON TABLE hon.saas_live_payment_program FROM PUBLIC;
   FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
@@ -7069,9 +7069,9 @@ DO $$ DECLARE r text; f regprocedure; BEGIN
       hon.read_saas_school_checkout_mode(text,uuid) TO hon_runtime;
   END IF;
 END $$;
--- 0783 live tuition mode: the tuition-mode helper stays private; the functions 0783 replaced keep their grants.
+-- 0784 live tuition mode: the tuition-mode helper stays private; the functions 0784 replaced keep their grants.
 DO $$ DECLARE r text; BEGIN
-  IF to_regprocedure('hon.school_pay_program_mode()') IS NULL THEN RAISE EXCEPTION 'Apply migration 0783 first'; END IF;
+  IF to_regprocedure('hon.school_pay_program_mode()') IS NULL THEN RAISE EXCEPTION 'Apply migration 0784 first'; END IF;
   REVOKE ALL ON FUNCTION hon.school_pay_program_mode() FROM PUBLIC;
   FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION hon.school_pay_program_mode() FROM %I',r); END LOOP;

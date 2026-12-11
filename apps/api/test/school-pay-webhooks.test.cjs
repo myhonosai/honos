@@ -174,7 +174,7 @@ test('0758 API: one unguarded webhook route, own transport before the JSON parse
   assert.match(database, /SELECT hon\.read_school_pay_provider_charge\(\$1::jsonb\) AS data/); assert.match(database, /SELECT hon\.record_school_pay_provider_event\(\$1::jsonb\) AS data/);
 });
 
-test('0783: live tuition takes only live events; test tuition only test events', async () => {
+test('0784: live tuition takes only live events; test tuition only test events', async () => {
   const live = harness({ mode: 'LIVE' });
   assert.equal((await deliver(live, event({ livemode: true }))).event.outcome, 'APPLIED');
   assert.equal(live.calls.record[0].livemode, true);

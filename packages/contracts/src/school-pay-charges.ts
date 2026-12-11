@@ -26,7 +26,7 @@ export interface SchoolPayPayerCharges { billingAccountId: string; canManage: bo
 /** API-internal: the provider references for one attempt. Never sent to a browser. */
 export interface SchoolPayChargeProviderRefs {
   providerCode: SchoolPayProviderCode; accountRef: string; customerRef: string; methodRef: string; methodKind: SchoolPayMethodKind; connectionState: string;
-  /** 0783: the connection's mode (runner context only). An adapter of the other mode never answers for it. */
+  /** 0784: the connection's mode (runner context only). An adapter of the other mode never answers for it. */
   mode?: 'TEST' | 'LIVE';
 }
 export interface SchoolPayChargeContext { attempt: SchoolPayChargeAttempt; provider: SchoolPayChargeProviderRefs }

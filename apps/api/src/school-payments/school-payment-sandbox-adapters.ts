@@ -122,7 +122,7 @@ const STRIPE_CANCEL_AFTER_MS = 10 * 60 * 1000;
 const STRIPE_MANIFEST: SchoolPayCapabilities = Object.freeze({ bankDebit: true, offSessionRecurring: true, oneTimeCard: true, refunds: true, storedCard: true });
 
 /**
- * Stripe Connect: accounts with the full Stripe Dashboard, Stripe-hosted onboarding, direct charges. 0783: one fixed mode per
+ * Stripe Connect: accounts with the full Stripe Dashboard, Stripe-hosted onboarding, direct charges. 0784: one fixed mode per
  * instance. TEST takes only test keys and refuses live objects; LIVE (real tuition, only through the API's live tuition
  * switch) takes only live keys and refuses test objects. A connection is served only by an adapter of its own mode.
  */
@@ -146,7 +146,7 @@ export class StripeConnectTestAdapter implements SchoolPaymentAdapter {
         ...(connectedAccount ? { 'Stripe-Account': accountRef(connectedAccount) } : {}) },
       ...(form ? { body: new URLSearchParams(form).toString() } : {}),
     });
-    // 0783: an object of the other mode never counts (Stripe marks every object with livemode).
+    // 0784: an object of the other mode never counts (Stripe marks every object with livemode).
     const body = response.body && typeof response.body === 'object' && !Array.isArray(response.body) ? response.body as Record<string, unknown> : null;
     if (body && typeof body.livemode === 'boolean' && body.livemode !== (this.mode === 'LIVE')) throw new SchoolPaymentProviderError('FAILED', 'LIVE_MODE_REFUSED');
     return response;

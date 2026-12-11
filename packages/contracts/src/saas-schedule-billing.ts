@@ -61,7 +61,7 @@ export interface SaasScheduleBinding {
   schoolId: string;
   requirements: SaasScheduleRequirements;
   provider: SaasScheduleProvider;
-  /** 0782: LIVE only on STRIPE, opened while the HQ owner's live payment program is on. A binding keeps its mode. */
+  /** 0783: LIVE only on STRIPE, opened while the HQ owner's live payment program is on. A binding keeps its mode. */
   mode: SaasScheduleMode;
   status: SaasScheduleBindingStatus;
   statusReason: SaasScheduleBindingReason;
@@ -447,11 +447,11 @@ export function validateSaasHqLifetimeSwitchList(value: unknown): SaasHqLifetime
   return { switches, refundSent: false };
 }
 
-// ---------- 0782: the HQ owner's live payment program for HON OS plans (starts OFF) ----------
+// ---------- 0783: the HQ owner's live payment program for HON OS plans (starts OFF) ----------
 /** Typed by the HQ owner to take real money; turning it off stops new live sign-ups only (live plans already paid keep running). */
 export const SAAS_LIVE_PAYMENTS_ON_CONFIRMATION = 'TAKE_REAL_PAYMENTS_LIVE' as const;
 export const SAAS_LIVE_PAYMENTS_OFF_CONFIRMATION = 'STOP_NEW_LIVE_SIGNUPS' as const;
-/** 0783: tuition (schools' own Stripe accounts) is switched separately. Off stops every live tuition charge until it is on again. */
+/** 0784: tuition (schools' own Stripe accounts) is switched separately. Off stops every live tuition charge until it is on again. */
 export const SAAS_LIVE_TUITION_ON_CONFIRMATION = 'TAKE_REAL_TUITION_LIVE' as const;
 export const SAAS_LIVE_TUITION_OFF_CONFIRMATION = 'STOP_LIVE_TUITION' as const;
 const LIVE_CONFIRMATIONS: Readonly<Record<string, string>> = Object.freeze({ TURN_ON_LIVE: SAAS_LIVE_PAYMENTS_ON_CONFIRMATION,

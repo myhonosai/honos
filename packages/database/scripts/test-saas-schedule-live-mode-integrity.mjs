@@ -6,7 +6,7 @@ import { pricingOffers, scheduleInput, acceptanceInput } from './price-acceptanc
 import { generationInput } from './subscription-generation-fixture.mjs';
 import { verifySaasBillingSecurity } from './saas-billing-security.mjs';
 
-// 0782 (B1): LIVE mode on the HON OS schedule path behind the HQ owner's live payment program, which starts OFF. Fixed
+// 0783 (B1): LIVE mode on the HON OS schedule path behind the HQ owner's live payment program, which starts OFF. Fixed
 // disposable local fixture only: synthetic organizations, an in-process stub that answers with Stripe-shaped references, no
 // network, no Stripe call, no charge, no refund sent, no checkout and no deployment. "LIVE" here is a label in a throwaway
 // database; nothing is ever sent to Stripe.
@@ -35,7 +35,7 @@ const hq={id:K(),user:K(),subject:'st-'+K()},operator={id:K(),user:K(),subject:'
 const orgs=[];const principals=()=>[hq.id,operator.id,...orgs.map(o=>o.principal)];
 const tables=['saas_lifetime_switches','saas_schedule_credit_uses','saas_schedule_welcome_credits','saas_lifetime_sales','saas_founder_allocations','saas_paid_review_resolutions','saas_access_transitions','saas_access_states','saas_schedule_reconciliations','saas_schedule_paid_periods','saas_schedule_provider_events','saas_schedule_bindings','saas_subscription_generations','saas_price_acceptances','saas_price_schedules'];
 const championsTables=['champions_outbox','champions_audit','champions_contest_history','champions_contest_winners','champions_contest_results','champions_contest_pauses','champions_contest_schools','champions_contest_prizes','champions_contests','champions_leaderboard_holds','champions_leaderboard_preferences','champions_reward_history','champions_reward_entries','champions_reward_policies','champions_attribution_history','champions_attributions','champions_requests','champions_referral_codes','champions_policies'];
-const row=async(q,p)=>(await admin.query(q,p)).rows[0];let groups=0;const passed=s=>console.log('PASS 0782 '+(++groups)+': '+s);
+const row=async(q,p)=>(await admin.query(q,p)).rows[0];let groups=0;const passed=s=>console.log('PASS 0783 '+(++groups)+': '+s);
 const deny=(work,status,code)=>assert.rejects(Promise.resolve().then(work),e=>{assert.equal(e.getStatus?.(),status,e.stack);if(code)assert.equal(e.getResponse().code,code);return true;});
 const sqlDeny=(work,code)=>assert.rejects(work,e=>{assert.equal(e.code,code,e.stack);return true;});
 const digest=async v=>(await row('SELECT hon.saas_hon_os_digest($1::jsonb) d',[v])).d;
@@ -309,7 +309,7 @@ try {
   assert.equal((await row("SELECT live_mode FROM hon.saas_payment_program")).live_mode,false);
   passed('the tables tie every event to its binding\'s provider and mode, refuse LIVE on the fake provider, and a live binding with events cannot be relabelled; paid-access program still INACTIVE; the old test checkout program still never live');
 
-  // ---------- 0783: the tuition setting on the same program ----------
+  // ---------- 0784: the tuition setting on the same program ----------
   const tuitionApi=new SaasScheduleBillingService(billing,liveStub,new Map([['STRIPE_CONNECT',{mode:'LIVE',readiness:()=>'READY'}]]));
   const testTuitionApi=new SaasScheduleBillingService(billing,liveStub,new Map([['STRIPE_CONNECT',{mode:'TEST',readiness:()=>'READY'}]]));
   const tuitionBody=async(action,over={})=>({action,expectedVersion:(await liveProgram()).version,authorizationReference:'ST OWNER OK',
@@ -332,7 +332,7 @@ try {
   assert.deepEqual([tOff.program.tuitionStatus,tOff.program.status],['OFF',plansBefore]);
   assert.equal((await row('SELECT hon.school_pay_program_mode() m')).m,'TEST');
   passed('live tuition is a separate setting on the same program: only a live HQ owner turns it on with TAKE_REAL_TUITION_LIVE, the current version and an API that runs live tuition; plans are untouched; turning it off returns tuition to TEST');
-  console.log(`PASS: HON OS schedule LIVE mode behind the HQ owner switch (0782) ${groups} scenario groups; in-process stub only; no Stripe network, charge, refund sent, checkout or deployment.`);
+  console.log(`PASS: HON OS schedule LIVE mode behind the HQ owner switch (0783) ${groups} scenario groups; in-process stub only; no Stripe network, charge, refund sent, checkout or deployment.`);
 } finally {
   await Promise.allSettled([admin.query('ROLLBACK'),restricted.query('ROLLBACK')]);
   try {

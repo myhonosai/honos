@@ -416,7 +416,7 @@ try {
   ok((await sql('SELECT (SELECT count(*) FROM hon.payment_attempts WHERE organization_id=ANY($1::uuid[])) + (SELECT count(*) FROM hon.invoices WHERE organization_id=ANY($1::uuid[])) n',
     [[ids.organization, ids.otherOrganization]])).rows[0].n === '0', 'no payment attempt or invoice was created');
 
-  // 15. 0783: the HQ owner's tuition setting (OFF here) decides the mode of NEW connections, LIVE only on Stripe Connect.
+  // 15. 0784: the HQ owner's tuition setting (OFF here) decides the mode of NEW connections, LIVE only on Stripe Connect.
   const mode = async () => (await sql('SELECT hon.school_pay_program_mode() m')).rows[0].m;
   ok((await sql('SELECT tuition_status FROM hon.saas_live_payment_program WHERE program_id=1')).rows[0].tuition_status === 'OFF' && await mode() === 'TEST', 'tuition starts OFF; connections open in TEST');
   await assert.rejects(runtime.query('SELECT hon.school_pay_program_mode()'), /permission denied/); checks += 1;
