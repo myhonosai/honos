@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const hooks = vi.hoisted(() => ({ cells: [] as unknown[], cursor: 0, shell: null as null | { organizationId: string; schoolId: string } }));
 vi.mock('../src/components/localization/provider', () => ({ useLocale: () => ({ preferences: { language: 'en' } }) }));
-vi.mock('../src/components/school-shell/page-school', () => ({ useShellSchool: () => hooks.shell, useShellSchoolInto: () => hooks.shell, ManualSchoolFields: ({ children }: { children?: unknown }) => children }));
+vi.mock('../src/components/school-shell/page-school', () => ({ useShellAutoLoad: () => undefined, useShellSchool: () => hooks.shell, useShellSchoolInto: () => hooks.shell, ManualSchoolFields: ({ children }: { children?: unknown }) => children }));
 
 vi.mock('react', async () => {
   const actual = await vi.importActual<typeof import('react')>('react');

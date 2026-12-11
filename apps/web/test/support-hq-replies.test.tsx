@@ -5,7 +5,7 @@ import { validateHqSupportCaseDetail, type SupportRequest, type SupportRequestLi
 import { SupportError, supportApi } from '../src/components/hq-support/http';
 import { HqSupportCaseView, type SupportCaseViewProps } from '../src/components/hq-support/case-view';
 import { supportText } from '../src/components/hq-support/copy';
-import { HqSupportAlertBar, HqSupportBadge, notifyIfNew, readSupportAlertsNow, resetSupportAlertsForTest, subscribeSupportAlerts } from '../src/components/hq-support/alerts';
+import { HqSupportAlertBar, HqSupportBadge, notifyIfNew, readSupportAlertsNow, refreshSupportAlertsAfterCommand, resetSupportAlertsForTest, subscribeSupportAlerts } from '../src/components/hq-support/alerts';
 import { HON_SESSION_INVALIDATED_EVENT } from '../src/components/session-invalidation';
 import { EMPTY_DRAFT, SupportView, type SupportViewProps } from '../src/components/school-support/view';
 import { supportText as schoolText } from '../src/components/school-support/copy';
@@ -149,4 +149,25 @@ it('shows the school HQ\'s answer as HON support and says when HON support waits
   const quiet = renderToStaticMarkup(<SupportView {...base({ list: { state: 'READY', list: list([request({ status: 'OPEN', awaitingSchool: false,
     messages: [{ seq: 1, note: 'Where is billing?', at: T, author: 'Synthetic Owner', from: 'SCHOOL' }] })]) } })}/>);
   expect(quiet).not.toContain('data-awaiting');
+});
+
+it('reads the count again right after HQ saves a reply, so the menu badge clears without waiting a minute', async () => {
+  const read = vi.fn().mockResolvedValueOnce(alerts(alert(4))).mockResolvedValueOnce({ needsReply: 0, latest: [], asOf: T2 });
+  resetSupportAlertsForTest({ alerts: read } as never);
+  const stop = subscribeSupportAlerts(() => {});
+  await settle();
+  expect(renderToStaticMarkup(<HqSupportBadge/>)).toContain('data-hq-support-badge="1"');
+  refreshSupportAlertsAfterCommand({ kind: 'REFUSED' });
+  await settle();
+  expect(read).toHaveBeenCalledTimes(1);
+  refreshSupportAlertsAfterCommand({ kind: 'DONE' });
+  await settle();
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(renderToStaticMarkup(<HqSupportBadge/>)).toBe('');
+  stop();
+});
+
+it('puts the waiting count on the Support item itself, not only on Messages & Support', async () => {
+  const shell = (await import('node:fs')).readFileSync(new URL('../src/components/hq-modern/shell.tsx', import.meta.url), 'utf8');
+  expect(shell).toMatch(/child\.path === '\/hq\/support' && access\.kind === 'ready' \? <HqSupportBadge/);
 });
