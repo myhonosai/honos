@@ -700,8 +700,20 @@ describe('Organization CRM move a student (0755)', () => {
     expect(html).toContain('Move Mia Lopez to Westside');
     expect(html).toContain('Keep the membership where it is (billed by Downtown until staff end or change it there)');
     expect(html).toContain('Start a new membership at Westside (end the old one at Downtown yourself)');
-    expect(html).not.toMatch(/<option value="[^"]*">Downtown<\/option><\/select><\/label><\/div>/);
+    const toSelect = html.slice(html.indexOf('>To<'), html.indexOf('</select>', html.indexOf('>To<')));
+    expect(toSelect).toContain('Westside'); expect(toSelect).not.toContain('>Downtown<');
     expect(view({ initialForm: { ...EMPTY_TRANSFER_FORM, fromSchoolId: down }, students: { state: 'READY', search: { schoolId: down, students: [] } } })).toContain('No active students match.');
+  });
+
+  it('reads cleanly before anything is chosen: no "…" gaps, styled fields, and an off Move button (QA O2)', () => {
+    const html = view({ initialForm: EMPTY_TRANSFER_FORM });
+    expect(html).not.toMatch(/ … | …\)|>… /);
+    expect(html).toContain('Keep the membership at the current location');
+    expect(html).toContain('Start a new membership at the new location');
+    expect(html).toMatch(/<button type="button" class="[^"]*" disabled="">Move student<\/button>/);
+    expect((html.match(/<label class="_field_[^"]*"/g) ?? []).length).toBeGreaterThanOrEqual(3);
+    for (const lang of ['ko', 'es']) for (const k of ['transferKeepAny', 'transferStartNewAny', 'transferGoEmpty', 'transferChoose'] as const)
+      expect(organizationCrmText(lang, k)).not.toBe(organizationCrmText('en', k));
   });
 
   it('sends the search without a key, the move with its own key and command, and reads both lists', async () => {

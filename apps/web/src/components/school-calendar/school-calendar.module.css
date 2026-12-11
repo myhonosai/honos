@@ -54,6 +54,9 @@
 .primary { border: 0; background: linear-gradient(135deg, #8de3d8, #5fb8f0); color: var(--hon-accent-ink, #04202a); }
 .secondary { border: 1px solid var(--hon-line, #24405a); background: var(--hon-raised, #13263a); color: #cfeff0; }
 .secondary:disabled { opacity: .55; cursor: not-allowed; }
+/* A main action that cannot run yet reads as off, not as ready. */
+.primary:disabled { background: var(--hon-raised, #13263a); color: var(--hon-muted, #9fb4c8); border: 1px solid var(--hon-line, #24405a); opacity: .7; cursor: not-allowed; }
+.tabRow { display: flex; flex-wrap: wrap; gap: 8px; }
 .tab:focus-visible, .item:focus-visible, .primary:focus-visible, .secondary:focus-visible, .dateButton:focus-visible, .more:focus-visible { outline: 3px solid var(--hon-accent, #8de3d8); outline-offset: 2px; }
 @media (max-width: 820px) { .weekView { grid-template-columns: minmax(0, 1fr); } .page { padding: 14px; } .cell { min-height: 64px; } .month .item .name { display: none; } }
 @media (max-width: 480px) { .facts { grid-template-columns: minmax(0, 1fr); } }
@@ -143,6 +146,7 @@
 .field input:focus-visible, .field select:focus-visible { outline: 3px solid var(--hon-accent, #8de3d8); outline-offset: 1px; }
 /* Tick boxes and radio choices inside a field (location lists, Locked / Starting point): their own size, beside their words. */
 .field input:is([type="checkbox"], [type="radio"]) { width: 18px; height: 18px; min-height: 0; margin: 0 8px 0 0; padding: 0; border: 0; vertical-align: -3px; accent-color: var(--hon-accent, #8de3d8); }
+fieldset.field label { display: flex; align-items: center; color: #eef6fc; font-size: 14px; font-weight: 400; }
 fieldset.field { margin: 0; padding: 10px 12px; border: 1px solid var(--hon-line, #24405a); border-radius: 10px; }
 fieldset.field > label { display: block; padding: 4px 0; color: #dbe7f2; font-size: 14px; font-weight: 600; }
 .kinds, .weekdays { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }

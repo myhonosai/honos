@@ -40,9 +40,9 @@ export function OrganizationPeopleView({ t, organizationId, read, text, tab, lan
   return <div className={styles.settingsSection} data-testid="organization-people">
     <h2>{t('peopleTitle')}</h2>
     <p className={styles.intro}>{t('peopleIntro')}</p>
-    <label className={styles.meta}>{t('peopleSearch')}
+    <label className={styles.field}>{t('peopleSearch')}
       <input type="search" value={text} maxLength={80} autoComplete="off" onChange={(e) => onText?.(e.currentTarget.value)} data-testid="organization-people-search"/></label>
-    <div role="tablist" aria-label={t('peopleTitle')}>
+    <div role="tablist" aria-label={t('peopleTitle')} className={styles.tabRow}>
       {(['PEOPLE', 'LEADS'] as const).map((x) => <button key={x} type="button" role="tab" aria-selected={tab === x} className={tab === x ? styles.primary : styles.secondary}
         onClick={() => onTab?.(x)}>{t(x === 'PEOPLE' ? 'peopleTabPeople' : 'peopleTabLeads')}</button>)}
     </div>
