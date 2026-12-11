@@ -267,12 +267,18 @@ export class OrganizationCrmService {
   }
 }
 
-/** Build the context from the verified session: the school in the route must be the one the person is authorized at. */
-export async function organizationCrmContext(database: RuntimeDatabaseService, externalSubject: string | undefined, organizationId: string,
-  schoolId: string, idempotencyKey: string, permission = 'program.manage'): Promise<OrganizationCrmContext> {
+/**
+ * Build the context from the verified session. With a school in the route, it must be the one the person is authorized at. Without
+ * one (Organization CRM as its own layer, 0785), the database picks the group owner's own location in that organization.
+ */
+export async function organizationCrmContext(database: Pick<RuntimeDatabaseService, 'resolveAuthorizedScope' | 'resolveOrganizationCrmScope'>,
+  externalSubject: string | undefined, organizationId: string, schoolId: string | undefined, idempotencyKey: string,
+  permission = 'program.manage'): Promise<OrganizationCrmContext> {
   if (!externalSubject) throw new ForbiddenException('HON identity context is missing.');
-  const scope = await database.resolveAuthorizedScope(externalSubject, schoolId, permission);
-  if (!scope || scope.organizationId.toLowerCase() !== organizationId.toLowerCase() || scope.schoolId.toLowerCase() !== schoolId.toLowerCase()) {
+  const scope = schoolId === undefined ? await database.resolveOrganizationCrmScope(externalSubject, organizationId, permission)
+    : await database.resolveAuthorizedScope(externalSubject, schoolId, permission);
+  if (!scope || scope.organizationId.toLowerCase() !== organizationId.toLowerCase()
+    || (schoolId !== undefined && scope.schoolId.toLowerCase() !== schoolId.toLowerCase())) {
     throw new ForbiddenException({ code: 'ORGANIZATION_CRM_FORBIDDEN' });
   }
   const requestId = randomUUID();

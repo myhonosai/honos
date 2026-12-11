@@ -717,6 +717,22 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
     return result.rows[0];
   }
 
+  /** 0785: a live group owner's scope in one organization, at the oldest active location where their own grants carry the permission. */
+  async resolveOrganizationCrmScope(externalSubject: string, organizationId: string, permissionCode: string): Promise<ResolvedPrincipalScope | undefined> {
+    await this.assertRuntimePosture();
+    const result = await this.getPool().query<ResolvedPrincipalScope>(
+      'SELECT principal_id AS "principalId", organization_id AS "organizationId", school_id AS "schoolId" FROM hon.resolve_organization_crm_scope($1, $2::uuid, $3)',
+      [externalSubject, organizationId, permissionCode],
+    );
+    return result.rows[0];
+  }
+
+  /** 0785: the organizations this person runs as a live group owner, with their active locations (empty for anyone else). */
+  async readMyOrganizations(externalSubject: string): Promise<unknown> {
+    await this.assertRuntimePosture();
+    return (await this.getPool().query<{ data: unknown }>('SELECT hon.read_my_organizations($1) AS data', [externalSubject])).rows[0]?.data;
+  }
+
   async readA2pPreparationScope(context: ResolvedPrincipalScope & {externalSubject:string;principalType:'HUMAN_USER';requestId:string}): Promise<(ResolvedPrincipalScope & {schoolName:string;canConfirmOwnerFacts:boolean}) | null> {
     return this.withTenantReadOnlyTransaction(context, async client => {
       await client.query("SET LOCAL statement_timeout='3s'; SET LOCAL lock_timeout='1s'; SET LOCAL log_parameter_max_length_on_error=0");
