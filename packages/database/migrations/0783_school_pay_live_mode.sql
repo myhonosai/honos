@@ -224,6 +224,26 @@ AS $function$
   WHERE m.id=a.method_id
 $function$;
 
+-- Review P3 (#854): the staff read (begin + "check again") also carries the connection mode, so an API of the other mode
+-- never asks the processor about it (see SchoolPayChargeService.observe).
+CREATE OR REPLACE FUNCTION hon.read_school_pay_charge_attempt(subject text,selected uuid) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
+DECLARE org uuid:=hon.current_organization_id(); school uuid:=hon.current_school_id(); actor uuid; result jsonb; a hon.school_pay_charge_attempts%ROWTYPE;
+BEGIN
+  IF selected IS NULL THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='22023'; END IF;
+  actor:=hon.require_school_pay_autopay_actor(subject,'school_pay.autopay.manage');
+  SELECT * INTO a FROM hon.school_pay_charge_attempts x WHERE x.id=selected AND x.organization_id=org AND x.school_id=school;
+  IF NOT FOUND THEN RAISE EXCEPTION 'SCHOOL_PAY_CHARGE_NOT_FOUND' USING ERRCODE='P0002'; END IF;
+  SELECT jsonb_build_object('attempt',hon.school_pay_charge_json(a),'provider',jsonb_build_object('providerCode',c.provider_code,'accountRef',c.provider_account_ref,
+      'customerRef',k.provider_customer_ref,'methodRef',m.provider_method_ref,'methodKind',m.kind,'connectionState',c.state,'mode',c.mode))
+    INTO result
+    FROM hon.school_pay_methods m JOIN hon.school_pay_customers k ON k.id=m.customer_id JOIN hon.school_pay_connections c ON c.id=a.connection_id
+    WHERE m.id=a.method_id;
+  IF result IS NULL OR result->'provider'->>'accountRef' IS NULL THEN RAISE EXCEPTION 'SCHOOL_PAY_CHARGE_NOT_FOUND' USING ERRCODE='P0002'; END IF;
+  IF hon.require_school_pay_autopay_actor(subject,'school_pay.autopay.manage') IS DISTINCT FROM actor THEN RAISE EXCEPTION 'SCHOOL_PAY_AUTOPAY_FORBIDDEN' USING ERRCODE='42501'; END IF;
+  RETURN result;
+END $$;
+
 CREATE OR REPLACE FUNCTION hon.record_school_pay_provider_event(p jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
