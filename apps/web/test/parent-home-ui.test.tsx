@@ -23,6 +23,8 @@ describe('bounded Parent Home composition', () => {
     const html = renderToStaticMarkup(<ParentHomeCards journey={ready} testing={ready} billing={ready} plannedAbsences={ready} curriculumLibrary={ready} />);
     for (const href of ['/parent/journey#schedule', '/parent/journey', '/parent/documents', '/parent/testing', '/parent/curriculum-library', '/parent/billing', '/parent/planned-absences']) expect(html).toContain(`href="${href}"`);
     expect(html).toContain('Planned Absences');
+    expect(html).toContain('for the next 30 days'); expect(html).toContain('Times show in your own time zone.'); expect(html).not.toContain('THIS WEEK');
+    expect(html).toContain('View-only family members can look but not book.');
     expect(html).toContain('Tell the school ahead of time');
     expect(html).toContain('Curriculum References');
     expect(html).toContain('Links open on the site they come from.');

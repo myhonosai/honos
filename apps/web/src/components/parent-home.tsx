@@ -51,8 +51,8 @@ function DomainCard({ title, eyebrow, description, href, note, state }: { title:
 export function ParentHomeCards({ journey, testing, billing, plannedAbsences, curriculumLibrary }: { journey: ParentHomeReadState; testing: ParentHomeReadState; billing: ParentHomeReadState; plannedAbsences: ParentHomeReadState; curriculumLibrary: ParentHomeReadState }) {
   return <div className={s.cards}>
     {journey.kind === 'ready' && <>
-      <HomeCard title="Schedule" eyebrow="THIS WEEK" description="See your child’s upcoming classes and bookings." href="/parent/journey#schedule" note="Times are in your school’s time zone." />
-      <HomeCard title="Book a class" eyebrow="CLASSES" description="Book your child into open classes for the next two weeks, or cancel a booking you made." href="/parent/classes" note="Only classes your child is enrolled in and that take bookings are shown." />
+      <HomeCard title="Schedule" eyebrow="COMING UP" description="See your child’s classes and bookings for the next 30 days." href="/parent/journey#schedule" note="Times show in your own time zone." />
+      <HomeCard title="Book a class" eyebrow="CLASSES" description="Book your child into open classes for the next two weeks, or cancel a booking you made." href="/parent/classes" note="Only classes your child is enrolled in and that take bookings are shown. View-only family members can look but not book." />
       <HomeCard title="Events & bookings" eyebrow="EVENTS" description="Book a time at a school event or a family booking such as a belt test, or cancel one you made." href="/parent/bookings" note="Bookings use your family name and sign-in email." />
       <HomeCard title="Student Journey" eyebrow="PROGRESS" description="See what your child is learning, their belt and what the school has shared." href="/parent/journey" note="Your school decides what is shared here." />
       <HomeCard title="Face check-in consent" eyebrow="OPTIONAL" description="Read your school's face check-in consent form, sign it for your child, or withdraw." href="/parent/face-check-in" note="Nothing happens unless you sign. Your child can always check in with a card or by name instead." />
