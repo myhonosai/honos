@@ -48,7 +48,9 @@ export type CardSlots = Readonly<{ membershipSlot?: MembershipSlot | undefined; 
   notesSlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined;
   workTasksSlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined;
   workSummarySlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined }>;
-export function ContactCard({ language, card, initialTab = 'overview', tab: shownTab, onTab, onEditProfile, onOpenPerson, ...slots }: { language: string; card: CardState; initialTab?: CardTab;
+export function ContactCard({ language, card, initialTab = 'overview', tab: shownTab, onTab, onEditProfile, onOpenPerson, headPhoto, ...slots }: { language: string; card: CardState; initialTab?: CardTab;
+  /** The contact's photo beside the name (David, 2026-12-11: "where is section for picture?"). */
+  headPhoto?: React.ReactNode;
   /** When given, the page owns the tab (it is kept in the address); otherwise the card keeps it. */
   tab?: CardTab | undefined; onTab?: ((tab: CardTab) => void) | undefined;
   /** Opens the Edit profile pop-up; absent while the person's record cannot be edited or read yet. */
@@ -69,6 +71,7 @@ export function ContactCard({ language, card, initialTab = 'overview', tab: show
   return <article className={styles.card} aria-label={`${c.person.givenName} ${c.person.familyName}`} data-testid="contact-card">
     <header className={styles.personHead}>
       <span className={styles.headTools}>
+        {headPhoto}
         <h2>{c.person.givenName} {c.person.familyName}</h2>
         {onEditProfile ? <button type="button" className={styles.editProfile} data-testid="contact-edit-profile" aria-haspopup="dialog" onClick={onEditProfile}>
           <span aria-hidden="true">✎</span>{t('editProfile')}</button> : null}

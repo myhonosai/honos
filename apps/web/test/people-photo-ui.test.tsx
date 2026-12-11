@@ -2,7 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PhotoError, keepPhotoForRetry, photoApi, photoErrorFor, photoSize } from '../src/components/people/photo-http';
-import { PhotoCard, initialsOf, photoText, type PhotoCardProps } from '../src/components/people/photo';
+import { ContactHeadPhoto, PhotoCard, initialsOf, photoText, type PhotoCardProps } from '../src/components/people/photo';
 import { HON_SESSION_INVALIDATED_EVENT } from '../src/components/session-invalidation';
 import { id } from './account-status-fixtures';
 
@@ -99,4 +99,14 @@ it('copy exists in English, Korean and Spanish; initials take the first letters'
   for (const lang of ['en', 'ko', 'es']) expect(photoText(lang, 'removeAsk', { name: 'Mina' })).toContain('Mina');
   expect(photoText('ko', 'title')).toBe('사진'); expect(photoText('es-MX', 'title')).toBe('Foto');
   expect(initialsOf('mina', 'park')).toBe('MP'); expect(initialsOf('민아', '박')).toBe('민박');
+});
+
+// David 2026-12-11 "where is section for picture?": the photo sits beside the contact's name and opens Edit profile.
+it('shows the photo spot beside the name: initials and "+ Photo" with no photo, a button that opens Edit profile', () => {
+  const read = vi.fn(async () => ({ personId: person, photo: null }));
+  const html = renderToStaticMarkup(<ContactHeadPhoto language="en" schoolId={school} personId={person} name="Victor Alvarez" initials="VA" onOpen={() => {}} api={{ read } as never}/>);
+  expect(html).toContain('aria-label="Add a photo of Victor Alvarez"'); expect(html).toContain('>VA<'); expect(html).toContain('+ Photo'); expect(html).toContain('<button');
+  const viewOnly = renderToStaticMarkup(<ContactHeadPhoto language="en" schoolId={school} personId={person} name="Victor Alvarez" initials="VA" api={{ read } as never}/>);
+  expect(viewOnly).not.toContain('<button'); expect(viewOnly).toContain('>VA<');
+  for (const language of ['en', 'ko', 'es']) for (const k of ['headAdd', 'headChange', 'headAddShort'] as const) expect(photoText(language, k, { name: 'A' })).toBeTruthy();
 });

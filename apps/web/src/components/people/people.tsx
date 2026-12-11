@@ -44,7 +44,7 @@ function showCardInAddress(target: { personId: string; tab: CardTab } | null): v
     if (next !== `${location.pathname}${location.search}`) history.replaceState(history.state, '', next);
   } catch { /* the address is a convenience; the page works without it */ }
 }
-import { PersonPhoto } from './photo';
+import { ContactHeadPhoto, PersonPhoto, initialsOf } from './photo';
 import { PersonProfileDetails } from './profile-details';
 import { detailsApi, type DetailsApi } from './profile-details-http';
 import { AgreementLinkPanel } from '../agreement-link/send-panel';
@@ -357,6 +357,11 @@ export function People({ api = peopleApi, consents = consentApi, contacts = cont
   const onConsentRecorded = useCallback((channel: 'EMAIL' | 'SMS', status: 'OPTED_IN' | 'OPTED_OUT') => {
     setRecord(prior => prior.state === 'READY' ? { state: 'READY', record: { ...prior.record, consents: { ...prior.record.consents, [channel]: status } } } : prior);
   }, []);
+  // The photo beside the contact's name; pressing it opens Edit profile, where the photo is changed.
+  const headPhotoSlot = useCallback((c: SchoolContactCard, onOpen: (() => void) | undefined, editing: boolean) => selection ? <ContactHeadPhoto
+    key={`head-photo:${lower(selection.schoolId)}:${c.person.personId}`} language={preferences.language} schoolId={selection.schoolId} personId={c.person.personId}
+    name={`${c.person.givenName} ${c.person.familyName}`} initials={initialsOf(c.person.givenName, c.person.familyName)} onOpen={onOpen} editing={editing} api={photos}/> : null,
+  [selection?.schoolId, preferences.language, photos]); // eslint-disable-line react-hooks/exhaustive-deps
   // The contact photo (0390) and contact consent each have their own reads and commands, mounted per person.
   const consentSlot = useCallback((r: PersonRecord) => selection ? <>
     <PersonPhoto key={`photo:${lower(selection.schoolId)}:${r.personId}`} language={preferences.language} schoolId={selection.schoolId} record={r} canEdit={r.canEdit} api={photos}/>
@@ -402,6 +407,6 @@ export function People({ api = peopleApi, consents = consentApi, contacts = cont
     <PeopleView language={preferences.language} waiting={shell.phase === 'IDLE' || shell.phase === 'LOADING'} concealed={shell.phase === 'CONCEALED'}
       hasSchool={selection !== null} list={list} record={record} selectedId={selectedId} outcome={outcome} locked={lock !== 'NONE'} canRetry={lock === 'KEPT'}
       filters={filters} options={options} card={card} cardTab={cardTab} membershipSlot={membershipSlot} membershipTools={membershipTools} agreementSlot={agreementSlot}
-      cardMode={cardMode} onCardMode={onCardMode} onClose={onClose} onCardTab={onCardTab} familySlot={familySlot} messagesSlot={messagesSlot} tags={tagScope} onTagsChanged={onTagsChanged} tagsSlot={tagsSlot} notesSlot={notesSlot} workTasksSlot={workTasksSlot} workSummarySlot={workSummarySlot} actionsSlot={actionsSlot} actionNotice={actionNotice} onFilters={onFilters} onMore={onMore} onOpen={onOpen} onReload={onReload} onSaveContact={onSaveContact} onSaveBirth={onSaveBirth} onTryAgain={onTryAgain} onDiscard={onDiscard} consentSlot={consentSlot} addSlot={addSlot}/>
+      cardMode={cardMode} onCardMode={onCardMode} onClose={onClose} headPhotoSlot={headPhotoSlot} onCardTab={onCardTab} familySlot={familySlot} messagesSlot={messagesSlot} tags={tagScope} onTagsChanged={onTagsChanged} tagsSlot={tagsSlot} notesSlot={notesSlot} workTasksSlot={workTasksSlot} workSummarySlot={workSummarySlot} actionsSlot={actionsSlot} actionNotice={actionNotice} onFilters={onFilters} onMore={onMore} onOpen={onOpen} onReload={onReload} onSaveContact={onSaveContact} onSaveBirth={onSaveBirth} onTryAgain={onTryAgain} onDiscard={onDiscard} consentSlot={consentSlot} addSlot={addSlot}/>
   </div>;
 }

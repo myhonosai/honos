@@ -34,7 +34,9 @@ export type PeopleViewProps = Readonly<{
   tags?: ContactTags | undefined; onTagsChanged?: (() => void) | undefined; tagsSlot?: CardSlots['tagsSlot'];
   notesSlot?: CardSlots['notesSlot']; workTasksSlot?: CardSlots['workTasksSlot']; workSummarySlot?: CardSlots['workSummarySlot'];
   /** C3 (0523): delete, restore and merge for the open contact (its own reads and commands), and what the last one did. */
-  actionsSlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined; actionNotice?: string | null | undefined;
+  actionsSlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined;
+  /** The photo beside the name; onOpen opens Edit profile, where the photo is changed. */
+  headPhotoSlot?: ((card: SchoolContactCard, onOpen: (() => void) | undefined, editing: boolean) => React.ReactNode) | undefined; actionNotice?: string | null | undefined;
   /** Add contact (owner, 2026-11-27): the button and its form, shown only once the school is verified. */
   addSlot?: React.ReactNode;
   onFilters?: ((filters: ContactFilters) => void) | undefined; onMore?: (() => void) | undefined; onOpen?: ((personId: string) => void) | undefined; onReload?: (() => void) | undefined;
@@ -155,7 +157,8 @@ function ContactPanel(props: PeopleViewProps & { t: T }): React.ReactElement {
     <ContactCardTabs language={language} card={card} initialTab={props.cardTab ?? 'overview'} tab={props.onCardTab ? props.cardTab : undefined} onTab={props.onCardTab}
       membershipSlot={props.membershipSlot} membershipTools={props.membershipTools} agreementSlot={props.agreementSlot} familySlot={props.familySlot} messagesSlot={props.messagesSlot} tagsSlot={props.tagsSlot}
       notesSlot={props.notesSlot} workTasksSlot={props.workTasksSlot} workSummarySlot={props.workSummarySlot}
-      onEditProfile={canOpenProfile ? () => setProfileOpen(true) : undefined} onOpenPerson={props.onOpen}/>
+      onEditProfile={canOpenProfile ? () => setProfileOpen(true) : undefined} onOpenPerson={props.onOpen}
+      headPhoto={cardReady && props.headPhotoSlot ? props.headPhotoSlot(card.card, canOpenProfile ? () => setProfileOpen(true) : undefined, profileOpen) : undefined}/>
     {cardReady && props.actionsSlot ? props.actionsSlot(card.card) : null}
     {props.record.state === 'NONE' || (!cardReady && !cardLoading) ? <div data-testid="person-details">{recordPanel}</div> : null}
     {profileOpen && cardReady ? <ProfileDialog t={t} onClose={() => setProfileOpen(false)}><div data-testid="person-details">{recordPanel}</div></ProfileDialog> : null}
