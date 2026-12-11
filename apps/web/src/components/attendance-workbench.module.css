@@ -40,3 +40,5 @@
 .page a.primaryLink:focus-visible, .primaryLink:focus-visible { outline: 3px solid #f0b44c; outline-offset: 3px; }
 .advanced { margin-top: 24px; }
 .advanced > summary { cursor: pointer; font-weight: 700; padding: 12px 0; }
+.request { border: 1px solid #d5ddea; border-radius: 12px; padding: 14px 18px; background: #ffffff; }
+.request p { margin: 4px 0; }
