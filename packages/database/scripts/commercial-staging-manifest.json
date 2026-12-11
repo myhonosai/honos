@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "529e991c5b01e9238594561b28f5e70fae4cb1b50949aa1a0d58c4a68a242cb1",
+  "chainSha256": "6504e816668ed57e8c0dffa305f5b0c5c81eea96c9b46515b1abe726c8afc308",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1377,6 +1377,10 @@
     {
       "file": "0779_design_tv_links.sql",
       "sha256": "2bf69c416956b93580aed2e7252bd7257eb664f1c72b050708f3b22bf8c4a3c6"
+    },
+    {
+      "file": "0780_staff_alerts.sql",
+      "sha256": "9da18c4ab15cfa0c2dcaa7a6a4fdd9a5f2ff18d7c36c3985754dfcde3ac81577"
     }
   ]
 }

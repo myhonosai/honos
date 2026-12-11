@@ -26,7 +26,7 @@ export const STAGE_DRAG_TYPE = 'application/x-hon-stage';
 export type PipelineViewProps = Readonly<{
   language: string; waiting: boolean; concealed: boolean; scope: BoardScope | null;
   board: BoardState; status: CrmBoardStatus; filters: Filters; view: BoardView; selectedId: string | null; trials: TrialState;
-  notice: Notice; movingId: string | null; close: CloseState; edit: EditState; adding: boolean; addLead?: React.ReactNode; setup?: SetupState; templates?: TemplateState;
+  notice: Notice; movingId: string | null; close: CloseState; edit: EditState; adding: boolean; addLead?: React.ReactNode; alerts?: React.ReactNode; setup?: SetupState; templates?: TemplateState;
   onStatus?: (status: CrmBoardStatus) => void; onFilters?: (filters: Filters) => void; onView?: (view: BoardView) => void;
   onPipeline?: (pipelineId: string) => void; onOpen?: (leadId: string | null) => void; onMove?: (leadId: string, stageId: string) => void;
   onAskClose?: (leadId: string, status: 'WON' | 'LOST') => void; onCloseNote?: (note: string) => void; onConfirmClose?: () => void; onCancelClose?: () => void;
@@ -59,6 +59,7 @@ export function PipelineView(props: PipelineViewProps): React.ReactElement {
       {notice === null ? <button type="button" className={styles.secondary} onClick={onRefresh} disabled={board.state === 'LOADING'}>{t('refresh')}</button> : null}
     </header>
     {notice ? <p className={styles.notice} role="status">{notice}</p> : null}
+    {notice === null && scope && props.alerts ? props.alerts : null}
     {notice === null && scope ? <Body {...props} scope={scope} t={t}/> : null}
   </section>;
 }
