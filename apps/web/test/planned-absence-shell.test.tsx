@@ -33,12 +33,14 @@ describe('planned absences inside the school shell',()=>{
  it('opens the waiting requests by itself with student names and plain dates, and approves with a note in two clicks',async()=>{
   const fetcher=vi.spyOn(globalThis,'fetch').mockImplementation(async(path:any,init?:any)=>{
    const url=String(path);
-   if(url.includes('/students'))return envelope({items:[{studentProfileId,givenName:'Ava',familyName:'Lee'}]});
+   if(url.includes('/search/results/STUDENT/'))return url.endsWith(studentProfileId)?envelope({result:{kind:'STUDENT',entityId:studentProfileId,title:'Ava Lee',subtitle:'Student · ACTIVE'}}):new Response('{}',{status:403});
    if(init?.method==='POST')return envelope(receipt,true);
    return envelope(queue);
   });
   render();harness.effects.splice(0).forEach(fn=>fn());await flush();
+  render();harness.effects.splice(0).forEach(fn=>fn());await flush();
   let html=renderToStaticMarkup(render());
+  expect(html).toContain('Ava Lee');
   expect(html).toContain('Waiting for you (1)');expect(html).toContain('Family trip');
   for(const gone of [studentProfileId,'UTC','version','human','Load current submitted requests'])expect(html).not.toContain(gone);
   expect(html).toContain(absenceDays(item.startsAt,item.endsAt));
@@ -49,9 +51,23 @@ describe('planned absences inside the school shell',()=>{
   const post=fetcher.mock.calls.find(([,init])=>(init as any)?.method==='POST')!;
   expect(JSON.parse((post[1] as any).body)).toEqual({decision:'APPROVED',reviewNote:'Have a good trip',expectedVersion:1});
   html=renderToStaticMarkup(render());
-  expect(html).toMatch(/Approved (Ava Lee’s request|the request)\./);
+  expect(html).toContain('Approved Ava Lee’s request.');
   // The list reloads after the decision, so the answered request leaves it.
-  expect(fetcher.mock.calls.filter(([path,init])=>(init as any)?.method!=='POST'&&!String(path).includes('/students')).length).toBe(2);
+  expect(fetcher.mock.calls.filter(([path,init])=>(init as any)?.method!=='POST'&&!String(path).includes('/search/')).length).toBe(2);
+ });
+ it('asks only for the queued students, and links the record when a name cannot be read (any school size)',async()=>{
+  const other='44444444-4444-4444-8444-444444444444';
+  const fetcher=vi.spyOn(globalThis,'fetch').mockImplementation(async(path:any)=>{
+   const url=String(path);
+   if(url.includes('/search/results/STUDENT/'))return new Response('{}',{status:403});
+   return envelope({...queue,items:[{...item,studentProfileId:other}]});
+  });
+  render();harness.effects.splice(0).forEach(fn=>fn());await flush();
+  render();harness.effects.splice(0).forEach(fn=>fn());await flush();
+  const html=renderToStaticMarkup(render());
+  const lookups=fetcher.mock.calls.map(([path])=>String(path)).filter(url=>url.includes('/search/'));
+  expect(lookups).toEqual([`/api/v1/organizations/${id}/schools/${schoolId}/search/results/STUDENT/${other}`]);
+  expect(html).toContain(`href="/staff/search/${id}/${schoolId}/STUDENT/${other}"`);expect(html).toContain('Open student record');expect(html).not.toContain('A student');
  });
  it('names a single day once and a range as first to last day',()=>{
   expect(absenceDays('2026-10-18T16:00:00.000Z','2026-10-18T18:00:00.000Z')).not.toContain('–');

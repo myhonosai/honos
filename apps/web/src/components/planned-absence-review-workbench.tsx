@@ -4,7 +4,20 @@ import type { PlannedAbsenceReviewDecision, PlannedAbsenceReviewQueue, PlannedAb
 import { createReviewAttempt, decidePlannedAbsence, loadPlannedAbsenceReviewQueue, PlannedAbsenceReviewAccessError, type ReviewAttempt } from './planned-absence-review-http';
 import styles from './attendance-workbench.module.css';
 import { useShellAutoLoad, useShellSchool } from './school-shell/page-school';
-import { pickerApi } from './school-pickers/http';
+import { searchApiPath } from './staff-search-http';
+
+const STUDENT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** One queued student's name, through the staff search record read (re-checked by the server). Null when it can't be read. */
+export async function readStudentName(scope: { organizationId: string; schoolId: string }, studentProfileId: string, signal: AbortSignal): Promise<string | null> {
+  if (!STUDENT_ID.test(studentProfileId)) return null;
+  const id = studentProfileId.toLowerCase();
+  try {
+    const response = await fetch(`${searchApiPath(scope.organizationId, scope.schoolId)}/results/STUDENT/${id}`, { cache: 'no-store', credentials: 'same-origin', signal });
+    if (!response.ok) return null;
+    const result = ((await response.json()) as { data?: { result?: { kind?: unknown; entityId?: unknown; title?: unknown } } })?.data?.result;
+    return result?.kind === 'STUDENT' && result.entityId === id && typeof result.title === 'string' && result.title.trim() && result.title.length <= 200 ? result.title.trim() : null;
+  } catch { return null; }
+}
 
 /** A request's days in the viewer's calendar: "Sun, Oct 18" or "Sun, Oct 18 – Tue, Oct 20". */
 export function absenceDays(startsAt: string, endsAt: string, locale = 'en-US'): string {
@@ -18,7 +31,8 @@ export function PlannedAbsenceReviewWorkbench(): React.ReactElement {
   const shellSchool = useShellSchool();
   const inShell = useRef(false); inShell.current = shellSchool !== null;
   const left = useRef(false);
-  const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
+  const [names, setNames] = useState<ReadonlyMap<string, string | null>>(new Map());
+  const namesAbort = useRef<AbortController | null>(null);
   const [queue, setQueue] = useState<PlannedAbsenceReviewQueue | null>(null), [selected, setSelected] = useState<PlannedAbsenceReviewQueueItem | null>(null);
   const [decision, setDecision] = useState<PlannedAbsenceReviewDecision>('APPROVED'), [note, setNote] = useState('');
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState(''), [uncertain, setUncertain] = useState(false);
@@ -28,17 +42,22 @@ export function PlannedAbsenceReviewWorkbench(): React.ReactElement {
     setQueue(null); setSelected(null); retry.current = null; setUncertain(false); setBusy(false); setNotice(''); setError('');
   }, []);
   useEffect(() => {
-    const hide = () => { clear(); setNote(''); setDecision('APPROVED'); left.current = true; setError(inShell.current ? '' : 'Review content and retry were cleared. Load explicitly to reverify current human school access.'); };
+    const hide = () => { clear(); setNote(''); setDecision('APPROVED'); left.current = true; namesAbort.current?.abort(); namesAbort.current = null; setNames(new Map()); setError(inShell.current ? '' : 'Review content and retry were cleared. Load explicitly to reverify current human school access.'); };
     const visibility = () => { if (document.visibilityState === 'hidden') hide(); };
     document.addEventListener('visibilitychange', visibility); window.addEventListener('blur', hide); window.addEventListener('pagehide', hide); window.addEventListener('hon:session-changed', hide);
-    return () => { ++generation.current; controller.current?.abort(); retry.current = null; document.removeEventListener('visibilitychange', visibility); window.removeEventListener('blur', hide); window.removeEventListener('pagehide', hide); window.removeEventListener('hon:session-changed', hide); };
+    return () => { ++generation.current; controller.current?.abort(); namesAbort.current?.abort(); retry.current = null; document.removeEventListener('visibilitychange', visibility); window.removeEventListener('blur', hide); window.removeEventListener('pagehide', hide); window.removeEventListener('hon:session-changed', hide); };
   }, [clear]);
-  useShellAutoLoad(shellSchool?.organizationId ?? '', shellSchool?.schoolId ?? '', () => {
-    void load();
-    const abort = new AbortController();
-    pickerApi.students(shellSchool!, 'attendance', '', abort.signal)
-      .then(rows => setNames(new Map(rows.map(row => [row.studentProfileId.toLowerCase(), `${row.givenName} ${row.familyName}`.trim()]))), () => undefined);
-  });
+  useShellAutoLoad(shellSchool?.organizationId ?? '', shellSchool?.schoolId ?? '', () => { void load(); });
+  // Names for exactly the students in the queue (the queue itself carries only their record ids).
+  useEffect(() => {
+    if (!shellSchool || !queue) return;
+    const wanted = [...new Set(queue.items.map(item => item.studentProfileId.toLowerCase()))].filter(id => !names.has(id));
+    if (wanted.length === 0) return;
+    namesAbort.current?.abort(); const abort = new AbortController(); namesAbort.current = abort;
+    void Promise.all(wanted.map(async id => [id, await readStudentName(shellSchool, id, abort.signal)] as const)).then(found => {
+      if (!abort.signal.aborted) setNames(current => new Map([...current, ...found]));
+    });
+  }, [queue, shellSchool?.schoolId]); // eslint-disable-line react-hooks/exhaustive-deps
   // Coming back to the tab reloads the queue in the shell (leaving it cleared everything).
   useEffect(() => {
     if (!shellSchool) return;
@@ -46,7 +65,8 @@ export function PlannedAbsenceReviewWorkbench(): React.ReactElement {
     window.addEventListener('focus', back); document.addEventListener('visibilitychange', back);
     return () => { window.removeEventListener('focus', back); document.removeEventListener('visibilitychange', back); };
   }, [shellSchool?.schoolId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const nameOf = (item: PlannedAbsenceReviewQueueItem) => names.get(item.studentProfileId.toLowerCase()) ?? 'A student';
+  const nameOf = (item: PlannedAbsenceReviewQueueItem) => names.get(item.studentProfileId.toLowerCase()) ?? null;
+  const recordHref = (item: PlannedAbsenceReviewQueueItem) => shellSchool ? `/staff/search/${shellSchool.organizationId}/${shellSchool.schoolId}/STUDENT/${item.studentProfileId.toLowerCase()}` : '';
   async function load(): Promise<void> {
     if (running.current) return;
     clear(); const token = generation.current, abort = new AbortController(); controller.current = abort; running.current = true; setBusy(true);
@@ -57,7 +77,7 @@ export function PlannedAbsenceReviewWorkbench(): React.ReactElement {
   async function send(exactRetry = false, chosen: PlannedAbsenceReviewDecision = decision): Promise<void> {
     if (running.current || !queue || !selected || !note.trim()) return;
     const token = generation.current;
-    const who = inShell.current ? nameOf(selected) : '';
+    const who = inShell.current ? nameOf(selected) : null;
     try {
       if (!exactRetry) retry.current = createReviewAttempt(queue, selected, { decision: chosen, reviewNote: note, expectedVersion: selected.version }, crypto.randomUUID());
       const attempt = retry.current;
@@ -66,7 +86,7 @@ export function PlannedAbsenceReviewWorkbench(): React.ReactElement {
       const receipt = await decidePlannedAbsence(attempt, abort.signal);
       if (generation.current !== token) return;
       clear(); setNote('');
-      if (inShell.current) { void load(); setNotice(`${receipt.status === 'APPROVED' ? 'Approved' : 'Declined'} ${who === 'A student' ? 'the request' : `${who}’s request`}.`); return; }
+      if (inShell.current) { void load(); setNotice(`${receipt.status === 'APPROVED' ? 'Approved' : 'Declined'} ${who ? `${who}’s request` : 'the request'}.`); return; }
       setNotice(`Request ${receipt.id}: ${receipt.status}, version ${receipt.version}, recorded ${receipt.reviewedAt}. Decision record only. Reload the queue explicitly for another request.`);
     } catch (failure) {
       if (generation.current !== token) return;
@@ -84,7 +104,7 @@ export function PlannedAbsenceReviewWorkbench(): React.ReactElement {
       <h2>Waiting for you ({queue.items.length})</h2>
       {queue.items.length === 0 ? <p className={styles.empty}>No absence requests are waiting. New ones from families show up here.</p>
         : <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gap: 12 }}>{queue.items.map(item => <li key={item.id} className={styles.request}>
-          <p><strong>{nameOf(item)}</strong> · {absenceDays(item.startsAt, item.endsAt)}</p>
+          <p><strong>{names.has(item.studentProfileId.toLowerCase()) ? nameOf(item) ?? <a href={recordHref(item)}>Open student record</a> : 'Finding name…'}</strong> · {absenceDays(item.startsAt, item.endsAt)}</p>
           <p>{item.reason ? <>Reason: {item.reason}</> : 'No reason given.'} <small>Sent {new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(new Date(item.submittedAt))}</small></p>
           {selected?.id === item.id ? <div>
             <label>Note for your records (families don’t see it)<textarea disabled={busy} autoComplete="off" maxLength={1000} value={note} onChange={event => { retry.current = null; setUncertain(false); setNote(event.target.value); }} /></label>
