@@ -21,6 +21,23 @@ export function useShellSchoolInto(apply: (school: OperationalSchoolScope) => vo
 }
 
 /**
+ * Opens a page's read by itself once its own school fields hold the shell's verified school (QA 2026-12-10: owners met
+ * an empty page with a "Load ..." button). Runs once per school; the page's read still goes through its own API, which
+ * authorizes the exact school on the server. Without a shell school (outside the shell) nothing loads automatically.
+ */
+export function useShellAutoLoad(organizationId: string, schoolId: string, load: () => void): void {
+  const school = useShellSchool();
+  const done = useRef('');
+  useEffect(() => {
+    if (!school || !organizationId || !schoolId) return;
+    if (organizationId.toLowerCase() !== school.organizationId.toLowerCase() || schoolId.toLowerCase() !== school.schoolId.toLowerCase()) return;
+    const key = `${organizationId}:${schoolId}`.toLowerCase();
+    if (done.current === key) return;
+    done.current = key; load();
+  }, [school?.organizationId, school?.schoolId, organizationId, schoolId]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/**
  * Renders the manual organization/school ID fields only when the shell has no verified school (for example outside the
  * shell). Pass the page's own school value as `current`: a page that cleared it after an access change (its fields are
  * hidden) then offers a reload, which verifies the school again, instead of a dead end.

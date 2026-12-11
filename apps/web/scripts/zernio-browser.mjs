@@ -146,7 +146,7 @@ try{
     const {page,context,s}=await open();try{
       s.hold=true;await page.getByRole('button',{name:translate('en','zernio.refresh'),exact:true}).click();
       await page.waitForFunction(()=>document.querySelector('[data-zernio-workbench]')?.getAttribute('data-zernio-busy')==='true');
-      await page.locator('a[href="/settings/language-region"]').first().click();await page.waitForURL('**/settings/language-region');
+      await page.locator('a[href="/hq/settings/language-region"]').first().click();await page.waitForURL('**/hq/settings/language-region');
       s.hold=false;s.held.splice(0).forEach(release=>release());assert.equal(await page.locator('[data-zernio-workbench]').count(),0);
       const before=s.reads;await page.goto(origin+'/hq/integrations/zernio');await page.getByText(translate('en','zernio.PRESENT'),{exact:true}).waitFor();await idle(page);assert.equal(s.reads,before+1);assert.equal(s.verifies,0);
     }finally{s.held.splice(0).forEach(release=>release());await context.close();}

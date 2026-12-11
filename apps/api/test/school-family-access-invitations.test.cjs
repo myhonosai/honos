@@ -43,6 +43,9 @@ test('family human guard requires its own command header and denies forged conte
 test('family database denials map to closed codes and redact SQL; busy is recoverable; end uses its own SQL operation',async()=>{
  for(const [code,status]of [['42501',403],['P0002',404],['23505',409],['23514',409],['55P03',503],['22023',400],['XX000',503]]){let calls=0;const service=new SchoolFamilyAccessInvitationService({callSchoolFamilyAccount:async()=>{calls++;throw Object.assign(new Error('SECRET SQL'),{code});}});
  await assert.rejects(()=>service.command({honIdentity:{externalSubject:'manager'}},'revoke',{schoolId:ids.schoolId,invitationId:ids.invitationId},randomUUID()),e=>e.status===status&&!JSON.stringify(e).includes('SECRET'));assert.equal(calls,1);}
+ // A demo family refuses invitations in the database (0459); the owner sees why instead of "not authorized".
+ {const service=new SchoolFamilyAccessInvitationService({callSchoolFamilyAccount:async()=>{throw Object.assign(new Error('DEMO_CONTACT_NOT_CONTACTABLE'),{code:'42501'});}});
+  await assert.rejects(()=>service.command({honIdentity:{externalSubject:'manager'}},'revoke',{schoolId:ids.schoolId,invitationId:ids.invitationId},randomUUID()),e=>e.status===409&&e.getResponse().code==='DEMO_FAMILY_NOT_INVITABLE'&&e.getResponse().outcome==='NOT_SUBMITTED');}
  const ops=[];const svc=new SchoolFamilyAccessInvitationService({callSchoolFamilyAccount:async(op)=>{ops.push(op);return invitation;}});
  await svc.command({honIdentity:{externalSubject:'manager'}},'end',{schoolId:ids.schoolId,invitationId:ids.invitationId,confirmation:c.FAMILY_ACCESS_END_CONFIRMATION},randomUUID());
  await assert.rejects(()=>svc.command({honIdentity:{externalSubject:'manager'}},'end',{schoolId:ids.schoolId,invitationId:ids.invitationId},randomUUID()),e=>e.status===400);

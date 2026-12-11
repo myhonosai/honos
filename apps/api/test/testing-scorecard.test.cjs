@@ -65,3 +65,13 @@ test('scorecard API source has no raw controller SQL, outcome mutation, parent s
   assert.match(source, /readTestingScorecard/); assert.match(source, /recordTestingScorecardEvaluation/);
   assert.doesNotMatch(source, /studentProfileId|familyId|evaluatorPrincipalId|rankId|certificateId|parent/i);
 });
+
+test('the scorecard read runs in a transaction that allows the FOR SHARE locks the database function takes', () => {
+  const { readFileSync } = require('node:fs');
+  const adapter = readFileSync('src/foundation/runtime-database.service.ts', 'utf8');
+  const read = adapter.split('  async readTestingScorecard(')[1].split('\n  }\n')[0];
+  const migration = readFileSync('../../packages/database/migrations/0103_human_testing_scorecards.sql', 'utf8');
+  const lock = migration.split('CREATE FUNCTION hon.lock_testing_scorecard_actor(')[1].split('$$;')[0];
+  assert.match(lock, /FOR SHARE/); assert.match(migration, /lock_testing_scorecard_actor\(p_external_subject, 'testing\.scorecard\.read', false\)/);
+  assert.match(read, /SELECT hon\.read_testing_scorecard/); assert.doesNotMatch(read, /SET TRANSACTION READ ONLY|BEGIN READ ONLY|withTenantReadOnlyTransaction/); assert.match(read, /lock_timeout='3s'/);
+});

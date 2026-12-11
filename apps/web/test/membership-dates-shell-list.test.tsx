@@ -1,7 +1,7 @@
 import React, { type ReactElement } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({ values: [] as any[], cursor: 0, effects: [] as (() => void)[], next: null as string | null }));
-vi.mock('../src/components/school-shell/page-school', () => ({ useShellSchool: () => ({ organizationId: '00000000-0000-4000-8000-000000000001', schoolId: '00000000-0000-4000-8000-000000000002' }) }));
+vi.mock('../src/components/school-shell/page-school', () => ({ useShellAutoLoad: () => undefined, useShellSchool: () => ({ organizationId: '00000000-0000-4000-8000-000000000001', schoolId: '00000000-0000-4000-8000-000000000002' }) }));
 vi.mock('../src/components/localization/provider', () => ({ useLocale: () => ({ preferences: { language: 'en' }, date: (v: unknown) => String(v), number: (v: unknown) => String(v) }) }));
 vi.mock('../src/components/membership-list/http', async importOriginal => ({ ...(await importOriginal<object>()),
   membershipListApi: { page: async () => ({ items: [], nextCursor: h.next, schoolTimezone: 'UTC', localToday: '2026-11-17' }) } }));

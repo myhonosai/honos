@@ -18,7 +18,12 @@ export function singleOrganization(choices: readonly { schoolId: string; organiz
 export const ORGANIZATION_AUTO_OPEN_KEY = 'hon.entry.organization-auto-opened';
 export function claimOrganizationAutoOpen(storage: Pick<Storage, 'getItem' | 'setItem'> | null | undefined, subject: string): boolean {
   if (!subject) return false;
-  let h = 5381; for (let i = 0; i < subject.length; i++) h = ((h * 33) ^ subject.charCodeAt(i)) >>> 0; // not the raw sign-in id
-  const mark = h.toString(36);
+  const mark = subjectMark(subject); // not the raw sign-in id
   try { if (!storage || storage.getItem(ORGANIZATION_AUTO_OPEN_KEY) === mark) return false; storage.setItem(ORGANIZATION_AUTO_OPEN_KEY, mark); return true; } catch { return false; }
+}
+
+/** A short hash of the sign-in subject, so per-tab marks belong to one person without storing their sign-in id. */
+export function subjectMark(subject: string): string {
+  let h = 5381; for (let i = 0; i < subject.length; i++) h = ((h * 33) ^ subject.charCodeAt(i)) >>> 0;
+  return h.toString(36);
 }

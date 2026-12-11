@@ -27,7 +27,7 @@ describe('settings summary', () => {
     expect(card(html, 'plan')).toContain('Complete'); expect(card(html, 'plan')).toContain('Active'); expect(card(html, 'plan')).toContain('href="/staff/subscription"');
     expect(card(html, 'branding')).toContain('Logo added'); expect(card(html, 'branding')).toContain('Accent color: #2f7bff'); expect(card(html, 'branding')).toContain('Call us any time');
     expect(card(html, 'owners')).toContain('2 owner(s)'); expect(card(html, 'owners')).toContain('You are the primary owner');
-    expect(card(html, 'language')).toContain('English'); expect(card(html, 'language')).toContain('Time zone: UTC'); expect(card(html, 'language')).toContain('href="/settings/language-region"');
+    expect(card(html, 'language')).toContain('English'); expect(card(html, 'language')).toContain('Time zone: UTC'); expect(card(html, 'language')).toContain('href="/staff/settings/language-region"');
     expect(card(html, 'texts')).toContain('Texts on to +15555550100');
     for (const id of ['usage', 'automation', 'help']) expect(card(html, id)).toContain('>Open<');
     expect(card(html, 'tour')).toContain('href="/staff/settings?tour=1"'); expect(card(html, 'tour')).toContain('>Start<');

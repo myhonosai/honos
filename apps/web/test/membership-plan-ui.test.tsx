@@ -46,9 +46,9 @@ async function catalogReady(f: MockInstance<typeof fetch>): Promise<void> {
   f.mockResolvedValueOnce(new Response(JSON.stringify({ data: { state: 'RESOLVED', ...scope } }), { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' } }));
   f.mockResolvedValueOnce(response({ plans: [listing], programs: [] })).mockResolvedValueOnce(response({ setups: [setupOf(listing)] }))
     .mockResolvedValueOnce(response(orgPlans));
-  view = () => SchoolMembershipCatalog(); render(); expect(f).not.toHaveBeenCalled(); click('Load my school plans'); await settle();
+  view = () => SchoolMembershipCatalog(); render(); await settle();
 }
-it('requires an explicit catalog load, uses authorized scope and clears private terms on permission loss', async () => {
+it('loads the plans on open (QA 2026-12-10), uses authorized scope and clears private terms on permission loss', async () => {
   const f = vi.spyOn(globalThis, 'fetch'); await catalogReady(f);
   expect(f.mock.calls[0]![0]).toBe('/api/v1/staff/current-reporting-school'); expect(String(f.mock.calls[1]![0])).toContain(scope.schoolId);
   expect(text(render())).toContain('Adult Monthly'); f.mockResolvedValueOnce(response({ code: 'private-canary' }, 403)); click('Reload catalog'); await settle();
@@ -58,7 +58,7 @@ it('requires a verified multi-school choice instead of guessing identifiers', as
   const f = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify({ data: { state: 'MANUAL_ENTRY_REQUIRED' } }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' } }))
     .mockResolvedValueOnce(new Response(JSON.stringify({ data: { state: 'SELECTION_REQUIRED', schools: [{ ...scope, organizationName: 'Organization', schoolName: 'First' }, { organizationId: id(1), schoolId: id(22), organizationName: 'Organization', schoolName: 'Second' }] } }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' } }))
     .mockResolvedValueOnce(response({ plans: [], programs: [] })).mockResolvedValueOnce(response({ setups: [] }));
-  view = () => SchoolMembershipCatalog(); click('Load my school plans'); await settle(); expect(f).toHaveBeenCalledTimes(2);
+  view = () => SchoolMembershipCatalog(); render(); await settle(); expect(f).toHaveBeenCalledTimes(2);
   expect(button(render(),'Load selected school plans').props.disabled).toBe(true); fill('School location', id(22)); click('Load selected school plans'); await settle();
   expect(String(f.mock.calls[2]![0])).toContain(id(22)); expect(text(render())).toContain('Second'); expect(text(render())).toContain('no published membership plans');
 });
@@ -79,6 +79,10 @@ it('invalidates a stale catalog review and ignores late responses after leaving 
   expect(text(render())).toContain('Reload and review'); expect(elements(render()).some(e => e.type === MembershipPlanEditor)).toBe(false);
   let done!: (r: Response) => void; f.mockImplementationOnce(() => new Promise(yes => { done = yes; })); click('Reload catalog'); window.dispatchEvent(new Event('blur'));
   done(response({ plans: [listing], programs: [] })); await settle(); expect(text(render())).not.toContain('Adult Monthly'); expect(text(render())).toContain('Choose your school');
+  // Coming back to the window reads the plans again from the server.
+  f.mockResolvedValueOnce(new Response(JSON.stringify({ data: { state: 'RESOLVED', ...scope } }), { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' } }))
+    .mockResolvedValueOnce(response({ plans: [listing], programs: [] })).mockResolvedValueOnce(response({ setups: [setupOf(listing)] })).mockResolvedValueOnce(response(orgPlans));
+  window.dispatchEvent(new Event('focus')); await settle(); expect(text(render())).toContain('Adult Monthly');
 });
 it('0747: a plan from the organization says so; a Locked one has no Edit, a Starting point one with a newer version can take it', async () => {
   orgPlans = { plans: [{ planId: listing.planId, itemId: id(40), mode: 'LOCKED', deliveredVersion: 1, latestVersion: 1, localChanged: false, newerVersion: false }] };
@@ -163,4 +167,22 @@ it.each([['MEMBERSHIP_PLAN_VERSION_STALE',409],['MEMBERSHIP_PLAN_UNAVAILABLE',40
 it('forgets picker state on unmount and propagates session loss without exposing a receipt', async () => {
   let done!: (r: Response) => void; const f = vi.spyOn(globalThis,'fetch').mockImplementationOnce(() => new Promise(yes => { done = yes; })); picker(); click('Load available membership plans'); unmount(); done(response({plans:[listing]})); await settle(); expect(text(render())).not.toContain('Adult Monthly');
   f.mockResolvedValueOnce(response({},401)); click('Load available membership plans'); await settle(); expect(callbacks.onAccessLost).toHaveBeenCalledTimes(1); expect(callbacks.onCreated).not.toHaveBeenCalled();
+});
+// David 2026-12-11: a Duplicate button on membership plans.
+it('Duplicate opens a new plan that starts as a copy: same terms and payment options, "copy" in its name and a new plan code', async () => {
+  const { planCopyName } = await import('../src/components/membership-plans/editor');
+  expect(planCopyName('Adult Monthly')).toBe('Adult Monthly copy'); expect(planCopyName('x'.repeat(120)).length).toBeLessThanOrEqual(120);
+  const f = vi.spyOn(globalThis, 'fetch'); await catalogReady(f);
+  expect(elements(render()).find(e => e.type === 'button' && e.props['aria-label'] === 'Duplicate Adult Monthly')).toBeTruthy();
+  elements(render()).find(e => e.type === 'button' && e.props['aria-label'] === 'Duplicate Adult Monthly')!.props.onClick(); render();
+  const editor = elements(render()).find(e => e.type === MembershipPlanEditor)!;
+  expect(editor.props.selected).toBeNull(); expect(editor.props.copyOf.planId).toBe(plan.planId); expect(editor.props.setup.planId).toBe(plan.planId);
+  hooks.values.length = 0; hooks.cursor = 0;
+  view = () => MembershipPlanEditor({ scope, selected: null, copyOf: listing, setup: setupOf(listing), programs: [], disabled: false, onPublish: vi.fn(), onCancel() {} });
+  const t = render();
+  expect(text(t)).toContain('Copy of Adult Monthly');
+  const code = elements(t).find(e => e.type === 'input' && e.props.pattern === '[A-Z0-9][A-Z0-9_-]{0,39}')!;
+  expect(code.props.value).toBe('ADULT-MONTHLY-COPY'); expect(code.props.readOnly).toBe(false);
+  expect(elements(t).some(e => e.type === 'input' && e.props.value === 'Adult Monthly copy')).toBe(true);
+  expect(elements(t).some(e => e.type === 'input' && e.props.value === '149.00')).toBe(true);
 });

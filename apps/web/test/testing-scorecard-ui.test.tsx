@@ -12,7 +12,8 @@ const scorecardId = '44444444-4444-4444-8444-444444444444';
 const evaluationId = '55555555-5555-4555-8555-555555555555';
 const evaluation = { id: evaluationId, criterionCode: 'TECHNIQUE.BALANCE', assessment: 'OBSERVED', recordedAt: '2026-10-15T20:00:00.000Z', version: 1, recordedByYou: true } as const;
 const empty = { testingCandidateId: candidateId, testingEventId: eventId, candidateVersion: 3, testingEventVersion: 2, scorecardId: null, scorecardVersion: 0, evaluations: [], evaluationsLimited: false } as const;
-const receipt = { scorecardId, scorecardVersion: 1, evaluation } as const;
+// The exact receipt shape the API controller sends: data.scorecard = { ...receipt, replayed }.
+const receipt = { scorecardId, scorecardVersion: 1, evaluation, replayed: false } as const;
 const response = (data: unknown) => Response.json({ data, meta: { requestId: evaluationId, correlationId: evaluationId } });
 
 describe('human testing scorecard UI', () => {
@@ -22,7 +23,7 @@ describe('human testing scorecard UI', () => {
       await expect(loadTestingScorecard(schoolId, candidateId, eventId)).resolves.toEqual(empty);
       expect(fetcher).toHaveBeenLastCalledWith(`/api/v1/staff/testing/scorecards?schoolId=${schoolId}&testingCandidateId=${candidateId}&testingEventId=${eventId}`, expect.objectContaining({ method: 'GET', credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer' }));
       fetcher.mockResolvedValue(response({ scorecard: receipt }));
-      await expect(recordTestingScorecardEvaluation(schoolId, { testingCandidateId: candidateId, testingEventId: eventId, criterionCode: 'TECHNIQUE.BALANCE', assessment: 'OBSERVED', expectedCandidateVersion: 3, expectedTestingEventVersion: 2, expectedScorecardVersion: 0 }, 'record-key')).resolves.toEqual(receipt);
+      await expect(recordTestingScorecardEvaluation(schoolId, { testingCandidateId: candidateId, testingEventId: eventId, criterionCode: 'TECHNIQUE.BALANCE', assessment: 'OBSERVED', expectedCandidateVersion: 3, expectedTestingEventVersion: 2, expectedScorecardVersion: 0 }, 'record-key')).resolves.toEqual({ scorecardId, scorecardVersion: 1, evaluation });
       expect(fetcher).toHaveBeenLastCalledWith('/api/v1/staff/testing/scorecards', expect.objectContaining({ method: 'POST', credentials: 'same-origin', headers: expect.objectContaining({ 'X-HON-Human-Command': 'testing-scorecard', 'Idempotency-Key': 'record-key' }) }));
     } finally { fetcher.mockRestore(); }
   });

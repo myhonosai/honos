@@ -107,7 +107,8 @@ export function HqSupportListView(props: SupportListViewProps): React.ReactEleme
     {props.formOpen ? <OpenForm {...props}/> : <div className={styles.actions}>
       <button type="button" className={styles.primary} disabled={props.locked} onClick={() => props.onForm(true)}>{t('openCase')}</button></div>}
     {state.cases.length === 0 ? <p className={styles.notice}>{t('none')}</p> : <ul className={styles.list} aria-label={t('title')}>
-      {state.cases.map(c => <li key={c.caseId} className={styles.card} data-support-case={c.caseId}>
+      {state.cases.map(c => <li key={c.caseId} className={styles.card} data-support-case={c.caseId} style={{ cursor: 'pointer' }}
+        onClick={event => { if ((event.target as Element).closest('a, button, input, select, textarea')) return; window.location.assign(`/hq/support/${c.caseId}`); }}>
         <div className={styles.cardHead}><h2><a href={`/hq/support/${c.caseId}`}>{c.subject}</a></h2>
           <span className={styles.status} data-tone={priorityTone(c.priority)}>{t(c.priority)}</span>
           <span className={styles.status} data-tone={statusTone(c.status)}>{t(c.status)}</span>
@@ -115,8 +116,9 @@ export function HqSupportListView(props: SupportListViewProps): React.ReactEleme
           {c.needsReply && <span className={styles.status} data-tone="waiting" data-needs-reply="">{t('needsReply')}</span>}</div>
         <Facts rows={[[t('organization'), c.organizationDisplayName], [t('school'), c.schoolDisplayName ?? t('wholeOrganization')],
           [t('category'), t(c.category)], [t('assignee'), c.assignee?.displayName ?? t('unassigned')],
-          [t('opened'), `${formatTime(formattingLocale, c.openedAt)} UTC`], [t('updated'), `${formatTime(formattingLocale, c.updatedAt)} UTC`],
+          [t('opened'), `${formatTime(formattingLocale, c.openedAt)}`], [t('updated'), `${formatTime(formattingLocale, c.updatedAt)}`],
           [t('notes'), String(c.noteCount)], [t('openedBy'), c.openedBy.displayName]]}/>
+        <div className={styles.actions}><a className={c.needsReply ? styles.primary : styles.secondary} href={`/hq/support/${c.caseId}`} data-support-open="">{t(c.needsReply ? 'openAndReply' : 'openCaseCard')}</a></div>
       </li>)}
     </ul>}
     {state.moreFailed && <p className={styles.meta} role="alert">{t('moreFailed')}</p>}

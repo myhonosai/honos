@@ -1,0 +1,4 @@
+/* Stacked label-over-field rows for the belt test / student picker and the short forms next to it. */
+.stack { display: grid; gap: 14px; max-width: 560px; margin-top: 8px; }
+.stack label { display: grid; gap: 6px; font-weight: 600; }
+.stack select, .stack input { width: 100%; min-height: 40px; padding: 8px 10px; border-radius: 10px; font: inherit; font-weight: 400; }

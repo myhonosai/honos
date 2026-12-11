@@ -26,8 +26,9 @@ function view(value: unknown, candidateId: string, eventId: string): TestingScor
   return { testingCandidateId: row.testingCandidateId, testingEventId: row.testingEventId, candidateVersion: row.candidateVersion, testingEventVersion: row.testingEventVersion, scorecardId: row.scorecardId as string | null, scorecardVersion: row.scorecardVersion, evaluations: row.evaluations.map(evaluation), evaluationsLimited: row.evaluationsLimited };
 }
 function receipt(value: unknown): TestingScorecardReceipt {
-  if (!value || typeof value !== 'object' || Array.isArray(value) || !keys(value, ['scorecardId', 'scorecardVersion', 'evaluation'])) invalid();
-  const row = value as Record<string, unknown>; if (!uuid(row.scorecardId) || !positive(row.scorecardVersion)) invalid();
+  // The API sends the receipt with its replay flag (testing-scorecard.controller.ts: data.scorecard = { ...receipt, replayed }).
+  if (!value || typeof value !== 'object' || Array.isArray(value) || !keys(value, ['scorecardId', 'scorecardVersion', 'evaluation', 'replayed'])) invalid();
+  const row = value as Record<string, unknown>; if (!uuid(row.scorecardId) || !positive(row.scorecardVersion) || typeof row.replayed !== 'boolean') invalid();
   return { scorecardId: row.scorecardId, scorecardVersion: row.scorecardVersion, evaluation: evaluation(row.evaluation) };
 }
 async function request(path: string, body?: unknown, idempotencyKey?: string): Promise<unknown> {

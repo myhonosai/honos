@@ -239,7 +239,7 @@ export const HON_TEACHING_AI = {
   /** Default (realistic) portrait; see HON_TEACHING_AI_PORTRAITS for the per-mode styles. */
   portrait: '/ai/kai.webp',
   color: '#4f8dff',
-  purpose: 'Planned instructional assistant for school owners and individually authorized instructors, with its own access separate from the management team.',
+  purpose: 'Teaching assistant for school owners and instructors you choose: drafts lesson and class plans for you to review, with its own access separate from the management team.',
   boundary: 'Kai will never mark student proficiency, promotions, testing results or curriculum completion. Those stay instructor decisions recorded in the existing workflows.',
   tools: [
     { label: 'Teaching Studio', href: '/staff/teaching-studio' },

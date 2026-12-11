@@ -29,7 +29,7 @@ describe('HQ navigation groups', () => {
     expect(HQ_REVENUE.map((item) => item.path)).toEqual(['/hq/pricing-offers', '/hq/marketing/promotions', '/hq/revenue', '/hq/revenue/business-numbers', '/hq/revenue/sales-tax', '/hq/revenue/invoices', '/hq/revenue/trials', '/hq/revenue/founder-billing', '/hq/creative-credits', '/hq/revenue/sign-up-limits']);
     expect(HQ_AI.map((item) => item.path)).toEqual(['/hq/executives', '/hq/ai-costs', '/hq/creative-limits', '/hq/conversation-ai', '/hq/ai-safety']);
     expect(HQ_INBOX.map((item) => item.path)).toEqual(['/hq/support', '/hq/communications', '/hq/communications/calls', '/hq/communications/blasts', '/hq/communications/trial-emails', '/hq/communications/numbers']);
-    expect(HQ_SETTINGS.map((item) => item.path)).toEqual(['/hq/ai-providers', '/hq/integrations/zernio']);
+    expect(HQ_SETTINGS.map((item) => item.path)).toEqual(['/hq/ai-providers', '/hq/integrations/zernio', '/hq/settings/language-region']);
     // David 2026-12-11 "Hide them all": the unbuilt Approvals placeholder and the old Setup guide stay at their URLs, off the menus.
     expect(hqNavLinks().map((item) => item.path)).not.toEqual(expect.arrayContaining(['/hq/approvals']));
     expect(hqNavLinks().map((item) => item.path)).not.toEqual(expect.arrayContaining(['/hq/founder-setup']));
