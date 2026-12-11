@@ -7,6 +7,7 @@ import { HqSchoolVisitError, enterSchoolAsHq } from '../hq-school-visit/http';
 import { hqSchoolVisitText } from '../hq-school-visit/copy';
 import type { StaffReportingSchoolChoice } from '../staff-reporting-schools-http';
 import { SCHOOL_SHELL_NAV, schoolShellHref } from '../school-shell/catalog';
+import { ORGANIZATION_CRM_PATH, organizationHref } from '../school-entry/organizations';
 import styles from './switcher.module.css';
 
 /**
@@ -62,15 +63,15 @@ export function SchoolSwitcherView({ language, current, isHq, schools, query = '
   const inOrganization = current.kind === 'organization';
   const currentLabel = current.kind === 'hq' ? c.hq : current.kind === 'organization' ? via?.organizationName ?? c.org
     : current.schoolName ?? via?.schoolName ?? c.label;
-  // The group's pages always carry the location they are opened through, so they never wait for a school choice.
-  const organizationHref = via ? schoolShellHref({ href: '/staff/organization', titleKey: 'orgCrm', scoped: true }, via) : '/staff/organization';
+  // Organization CRM is its own layer (/org): the link names the group, never a location.
+  const orgHref = via ? organizationHref(via.organizationId) : ORGANIZATION_CRM_PATH;
   return <details ref={menu} className={styles.switcher} data-account-switcher="" onToggle={e => { if ((e.currentTarget as HTMLDetailsElement).open) onOpen?.(); }}>
     <summary aria-label={`${c.label}: ${currentLabel}`}><span className={styles.current}>{currentLabel}</span><span aria-hidden="true" className={styles.caret}>▾</span></summary>
     <div className={styles.panel} role="menu" aria-label={c.label}>
       {(schools.length > 6 || (hqSchools?.length ?? 0) > 6) && <input type="search" className={styles.search} aria-label={c.search} placeholder={c.search} value={query} onChange={e => onQuery(e.target.value)} />}
       {isHq && <a role="menuitem" href="/hq" data-switch-to="hq" aria-current={current.kind === 'hq' ? 'true' : undefined}><strong>{c.hq}</strong><small>{c.hqSub}</small></a>}
       {isHq && hqSchools === null && <a role="menuitem" href="/hq/schools" data-switch-to="hq-schools"><strong>{c.goInside}</strong><small>{c.goInsideSub}</small></a>}
-      {showOrganization && <a role="menuitem" href={organizationHref} data-switch-to="organization-crm" aria-current={inOrganization ? 'true' : undefined}><strong>{c.org}</strong><small>{via?.organizationName ?? c.orgSub}</small></a>}
+      {showOrganization && <a role="menuitem" href={orgHref} data-switch-to="organization-crm" aria-current={inOrganization ? 'true' : undefined}><strong>{c.org}</strong><small>{via?.organizationName ?? c.orgSub}</small></a>}
       {inOrganization && <p className={styles.none} data-switch-heading="inside"><strong>{c.inside}</strong><br/>{c.insideSub}</p>}
       {shown.map(s => <a key={s.schoolId} role="menuitem" href={schoolHomeHref(s)} data-switch-to={s.schoolId}
         aria-current={current.kind === 'school' && current.schoolId === s.schoolId ? 'true' : undefined}>{/* in the group, no location is current */}<strong>{s.schoolName}</strong><small>{s.organizationName}</small></a>)}

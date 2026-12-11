@@ -50,7 +50,9 @@ it('remembers the verified school per tab as a candidate only, and ignores anyth
   expect(readRememberedSchool(null, me)).toBeNull();
 });
 
-it('every Organization CRM menu link carries the group location it was opened through', () => {
-  for (const item of ORGANIZATION_SHELL_NAV) for (const route of item.routes)
-    expect(schoolShellHref(route, { organizationId: A, schoolId: B }), route.href).toBe(`${route.href}?organizationId=${A}&schoolId=${B}`);
+it('Organization CRM menu links stay in the /org layer and never name a location (its shell keeps the group)', () => {
+  for (const item of ORGANIZATION_SHELL_NAV) for (const route of item.routes) {
+    expect(route.href.startsWith('/org'), route.href).toBe(true);
+    expect(schoolShellHref(route, { organizationId: A, schoolId: B }), route.href).toBe(route.href);
+  }
 });

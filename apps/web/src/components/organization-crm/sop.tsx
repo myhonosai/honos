@@ -4,7 +4,7 @@ import {
   SOP_BODY_MAX, SOP_CATEGORY_MAX, SOP_TITLE_MAX, validateSopContent, type OrganizationCrm, type OrganizationCrmCommand, type OrganizationCrmSopItem,
   type OrganizationSopProgress, type SopContent,
 } from '@hon/contracts';
-import { organizationSopApi, type OrganizationCrmScope, type OrganizationSopApi } from './http';
+import { organizationSopApi, type OrganizationGroupScope, type OrganizationSopApi } from './http';
 import type { OrganizationCrmKey } from './copy';
 import styles from '../school-calendar/school-calendar.module.css';
 
@@ -81,7 +81,7 @@ export function OrganizationSopProgressView({ t, read, onRetry }: { t: T; read: 
 
 /** Loads the group's acknowledgement view once the group read proved a live group owner; reloads when the library changes. */
 export function OrganizationSopProgressSection({ t, scope, privacy, version, api = organizationSopApi }: {
-  t: T; scope: OrganizationCrmScope; privacy: number; version: number; api?: OrganizationSopApi;
+  t: T; scope: OrganizationGroupScope; privacy: number; version: number; api?: OrganizationSopApi;
 }): React.ReactElement {
   const [read, setRead] = useState<SopProgressRead>({ state: 'LOADING' });
   const [refresh, setRefresh] = useState(0);
