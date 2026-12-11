@@ -7049,3 +7049,15 @@ DO $$ DECLARE r text; f regprocedure; BEGIN
       hon.resolve_design_tv(text), hon.resolve_design_tv_photo(text,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0785 Organization CRM as its own layer: the group owner's organization scope and "my organizations", both run before any
+-- tenant context like hon.resolve_authorized_scope; the runtime runs both and nothing else is granted.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.resolve_organization_crm_scope(text,uuid,text)') IS NULL OR to_regprocedure('hon.read_my_organizations(text)') IS NULL
+    THEN RAISE EXCEPTION 'Apply migration 0785 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.resolve_organization_crm_scope(text,uuid,text)','hon.read_my_organizations(text)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END LOOP;
+    IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO hon_runtime', f); END IF;
+  END LOOP;
+END $$;
