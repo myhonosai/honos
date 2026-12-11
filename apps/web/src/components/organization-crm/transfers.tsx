@@ -62,29 +62,32 @@ export function OrganizationTransfersView({ t, locations, read, students, busy, 
     <p className={styles.intro}>{t('transfersIntro')}</p>
     {message ? <div role={message.error ? 'alert' : 'status'}><p className={styles.meta}>{message.text}</p>
       {message.lines?.length ? <ul>{message.lines.map((line, i) => <li key={i} className={styles.meta}>{line}</li>)}</ul> : null}</div> : null}
-    <div data-testid="organization-transfer-form">
-      <label>{t('transferFrom')} <select value={form.fromSchoolId} disabled={busy}
-        onChange={(e) => { setForm({ ...form, fromSchoolId: e.target.value, studentProfileId: '' }); if (e.target.value) onSearch?.(e.target.value, form.text); }}>
-        <option value="">—</option>{locations.map((l) => <option key={l.schoolId} value={l.schoolId}>{l.name}</option>)}</select></label>
-      {' '}<label>{t('transferSearch')} <input value={form.text} maxLength={80} disabled={busy || !form.fromSchoolId} onChange={(e) => setForm({ ...form, text: e.target.value })}/></label>
-      {' '}<button type="button" className={styles.secondary} disabled={busy || !form.fromSchoolId} onClick={() => onSearch?.(form.fromSchoolId, form.text.trim())}>{t('transferFind')}</button>
-      {form.fromSchoolId ? (students.state === 'LOADING' ? <p className={styles.meta}>…</p>
-        : students.state === 'UNAVAILABLE' ? <p className={styles.notice} role="alert">{t('transferErrOTHER')}</p>
-        : students.state === 'READY' && !found.length ? <p className={styles.meta}>{t('transferNoStudents')}</p>
-        : found.length ? <div><label>{t('transferPick')} <select value={form.studentProfileId} disabled={busy} onChange={(e) => setForm({ ...form, studentProfileId: e.target.value })}>
-          <option value="">—</option>{found.map((s) => <option key={s.studentProfileId} value={s.studentProfileId}>{s.name}</option>)}</select></label></div> : null) : null}
-      <div><label>{t('transferTo')} <select value={form.toSchoolId} disabled={busy} onChange={(e) => setForm({ ...form, toSchoolId: e.target.value })}>
-        <option value="">—</option>{locations.filter((l) => l.schoolId !== form.fromSchoolId).map((l) => <option key={l.schoolId} value={l.schoolId}>{l.name}</option>)}</select></label></div>
-      <fieldset disabled={busy}><legend>{t('transferMembership')}</legend>
+    <div data-testid="organization-transfer-form" className={styles.settingsSection}>
+      <div className={styles.fields}>
+        <label className={styles.field}>{t('transferFrom')}<select value={form.fromSchoolId} disabled={busy}
+          onChange={(e) => { setForm({ ...form, fromSchoolId: e.target.value, studentProfileId: '' }); if (e.target.value) onSearch?.(e.target.value, form.text); }}>
+          <option value="">{t('transferChoose')}</option>{locations.map((l) => <option key={l.schoolId} value={l.schoolId}>{l.name}</option>)}</select></label>
+        <label className={styles.field}>{t('transferTo')}<select value={form.toSchoolId} disabled={busy} onChange={(e) => setForm({ ...form, toSchoolId: e.target.value })}>
+          <option value="">{t('transferChoose')}</option>{locations.filter((l) => l.schoolId !== form.fromSchoolId).map((l) => <option key={l.schoolId} value={l.schoolId}>{l.name}</option>)}</select></label>
+        <label className={styles.field}>{t('transferSearch')}<input value={form.text} maxLength={80} disabled={busy || !form.fromSchoolId} onChange={(e) => setForm({ ...form, text: e.target.value })}
+          onKeyDown={(e) => { if (e.key === 'Enter' && form.fromSchoolId) onSearch?.(form.fromSchoolId, form.text.trim()); }}/></label>
+        <div className={styles.field}><span aria-hidden="true">&nbsp;</span><button type="button" className={styles.secondary} disabled={busy || !form.fromSchoolId} onClick={() => onSearch?.(form.fromSchoolId, form.text.trim())}>{t('transferFind')}</button></div>
+        {form.fromSchoolId ? (students.state === 'LOADING' ? <p className={styles.meta}>…</p>
+          : students.state === 'UNAVAILABLE' ? <p className={styles.notice} role="alert">{t('transferErrOTHER')}</p>
+          : students.state === 'READY' && !found.length ? <p className={styles.meta}>{t('transferNoStudents')}</p>
+          : found.length ? <label className={styles.field} data-wide="true">{t('transferPick')}<select value={form.studentProfileId} disabled={busy} onChange={(e) => setForm({ ...form, studentProfileId: e.target.value })}>
+            <option value="">{t('transferChoose')}</option>{found.map((s) => <option key={s.studentProfileId} value={s.studentProfileId}>{s.name}</option>)}</select></label> : null) : null}
+      </div>
+      <fieldset disabled={busy} className={styles.field}><legend>{t('transferMembership')}</legend>
         <label><input type="radio" name="transfer-membership" value="KEEP" checked={form.membership === 'KEEP'} onChange={() => setForm({ ...form, membership: 'KEEP' })}/>
-          {' '}{t('transferKeep', { from: from || '…' })}</label>
-        <br/><label><input type="radio" name="transfer-membership" value="START_NEW" checked={form.membership === 'START_NEW'} onChange={() => setForm({ ...form, membership: 'START_NEW' })}/>
-          {' '}{t('transferStartNew', { to: to || '…', from: from || '…' })}</label>
+          {from ? t('transferKeep', { from }) : t('transferKeepAny')}</label>
+        <label><input type="radio" name="transfer-membership" value="START_NEW" checked={form.membership === 'START_NEW'} onChange={() => setForm({ ...form, membership: 'START_NEW' })}/>
+          {to && from ? t('transferStartNew', { to, from }) : t('transferStartNewAny')}</label>
       </fieldset>
       <p className={styles.meta}>{t('transferBillingNote')}</p>
-      <button type="button" className={styles.primary} disabled={busy || !input || !picked}
+      <div><button type="button" className={styles.primary} disabled={busy || !input || !picked}
         onClick={() => { if (input && picked) void onMove?.(input, picked.name).then((ok) => { if (ok) setForm(EMPTY_TRANSFER_FORM); }); }}>
-        {t('transferGo', { name: picked?.name ?? '…', to: to || '…' })}</button>
+        {picked && to ? t('transferGo', { name: picked.name, to }) : t('transferGoEmpty')}</button></div>
     </div>
     <h3>{t('transferHistory')}</h3>
     {read.state === 'LOADING' ? <p className={styles.meta}>…</p>
