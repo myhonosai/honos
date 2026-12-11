@@ -291,7 +291,11 @@ it('0769 consent and secret form: task choice off by default, phishing warning, 
   expect(secretBox).toContain('name="allowTasks"'); expect(secretBox).not.toContain('checked');
   const { ASSISTANT_CONSENT_FRAME_HEADERS, nextConfig } = await import('../next.config');
   expect(ASSISTANT_CONSENT_FRAME_HEADERS).toEqual([{ key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }, { key: 'X-Frame-Options', value: 'DENY' }]);
+  const { EMBED_FRAME_HEADERS, SAME_ORIGIN_FRAME_HEADERS, NOT_EMBED_SOURCE } = await import('../next.config');
+  // Backlog #4: the consent rules come last, so they win over the general same-origin rule on those two paths.
   expect(await nextConfig.headers!()).toEqual([
+    { source: NOT_EMBED_SOURCE, headers: SAME_ORIGIN_FRAME_HEADERS },
+    { source: '/embed/:path*', headers: EMBED_FRAME_HEADERS },
     { source: '/staff/settings/ai-assistants/connect', headers: ASSISTANT_CONSENT_FRAME_HEADERS },
     { source: '/oauth/authorize', headers: ASSISTANT_CONSENT_FRAME_HEADERS }]);
 });

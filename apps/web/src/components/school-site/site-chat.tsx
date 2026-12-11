@@ -1,7 +1,7 @@
 'use client';
-import React, { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { validateWebsiteChatStart, WEBSITE_CHAT_LIMITS, type WebsiteChatMessage, type WebsiteChatResult } from '@hon/contracts';
-import { chatTokenStore, readSiteChat, sendSiteChat, startSiteChat } from './site-chat-client';
+import { chatTokenStore, readPlaceChat, sendPlaceChat, startPlaceChat, type ChatPlace } from './site-chat-client';
 import styles from './site-chat.module.css';
 
 /**
@@ -14,7 +14,10 @@ const OPEN_POLL = 5000, CLOSED_POLL = 60000, QUIET = 30 * 60 * 1000;
 const EMPTY = { name: '', email: '', mobile: '', message: '', website: '' };
 const time = (at: string) => { try { return new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); } catch { return ''; } };
 
-export function SiteChat({ slug, schoolName, heading, greeting }: { slug: string; schoolName: string; heading: string; greeting: string }) {
+type Where = { slug: string; widget?: undefined } | { widget: string; slug?: undefined };
+/** `slug` for a HON website; `widget` (0781) for the bubble on a school's own website, inside a frame (onOpenChange tells the frame). */
+export function SiteChat({ slug, widget, schoolName, heading, greeting, onOpenChange }: Where & { schoolName: string; heading: string; greeting: string; onOpenChange?: (open: boolean) => void }) {
+  const place = useMemo<ChatPlace>(() => (widget !== undefined ? { widget } : { site: slug as string }), [slug, widget]);
   const [open, setOpen] = useState(false), [token, setToken] = useState<string | null>(null), [messages, setMessages] = useState<WebsiteChatMessage[]>([]);
   const [form, setForm] = useState(EMPTY), [draft, setDraft] = useState(''), [busy, setBusy] = useState(false), [status, setStatus] = useState('');
   const [unread, setUnread] = useState(0);
@@ -28,28 +31,29 @@ export function SiteChat({ slug, schoolName, heading, greeting }: { slug: string
       if (panelOpen) { seen.current = school; setUnread(0); } else setUnread(Math.max(0, school - seen.current));
       return true;
     }
-    if (out.result === 'gone') { chatTokenStore.clear(slug); setToken(null); setMessages([]); setStatus('This chat has ended. Start a new one any time.'); }
+    if (out.result === 'gone') { chatTokenStore.clear(place); setToken(null); setMessages([]); setStatus('This chat has ended. Start a new one any time.'); }
     else if (out.result === 'unavailable') setStatus('Chat is not available right now. Please try again later.');
     else if (out.result === 'rate-limited') setStatus('Too many messages at once. Please wait a moment and try again.');
     return false;
-  }, [slug]);
+  }, [place]);
 
   // A chat from an earlier visit on this browser carries on.
   useEffect(() => {
-    const saved = chatTokenStore.get(slug);
+    const saved = chatTokenStore.get(place);
     if (!saved) return;
     setToken(saved);
-    void readSiteChat(slug, saved).then(out => { if (out.result === 'ok') { seen.current = out.chat.messages.filter(m => m.from === 'SCHOOL').length; setMessages(out.chat.messages); } else apply(out, false); });
-  }, [slug, apply]);
+    void readPlaceChat(place, saved).then(out => { if (out.result === 'ok') { seen.current = out.chat.messages.filter(m => m.from === 'SCHOOL').length; setMessages(out.chat.messages); } else apply(out, false); });
+  }, [place, apply]);
 
   useEffect(() => {
     if (!token) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'hidden' || Date.now() - active.current > QUIET) return;
-      void readSiteChat(slug, token).then(out => apply(out, open));
+      void readPlaceChat(place, token).then(out => apply(out, open));
     }, open ? OPEN_POLL : CLOSED_POLL);
     return () => window.clearInterval(timer);
-  }, [token, open, slug, apply]);
+  }, [token, open, place, apply]);
+  useEffect(() => { onOpenChange?.(open); }, [open, onOpenChange]);
 
   const toggle = () => { active.current = Date.now(); setOpen(o => { if (!o) { setUnread(0); seen.current = messages.filter(m => m.from === 'SCHOOL').length; } return !o; }); };
   useEffect(() => {
@@ -69,9 +73,9 @@ export function SiteChat({ slug, schoolName, heading, greeting }: { slug: string
     catch { setStatus('Please add your first name, an email or a mobile number (like +15551234567), and a message.'); return; }
     pending.current = { text: form.message, id: body.clientMessageId };
     setBusy(true); setStatus('');
-    const out = await startSiteChat(slug, { ...body, website: form.website });
+    const out = await startPlaceChat(place, { ...body, website: form.website });
     setBusy(false);
-    if (out.result === 'started') { chatTokenStore.set(slug, out.token); setToken(out.token); pending.current = null; setForm(EMPTY); apply(out, true); return; }
+    if (out.result === 'started') { chatTokenStore.set(place, out.token); setToken(out.token); pending.current = null; setForm(EMPTY); apply(out, true); return; }
     if (out.result === 'invalid') setStatus('Please check your details and try again.');
     else apply(out, true);
   }
@@ -79,12 +83,12 @@ export function SiteChat({ slug, schoolName, heading, greeting }: { slug: string
     event.preventDefault(); if (busy || !token || !draft.trim()) return;
     if (pending.current?.text !== draft) pending.current = { text: draft, id: crypto.randomUUID() };
     setBusy(true); setStatus('');
-    const out = await sendSiteChat(slug, token, { message: draft, clientMessageId: pending.current.id });
+    const out = await sendPlaceChat(place, token, { message: draft, clientMessageId: pending.current.id });
     setBusy(false);
     if (apply(out, true)) { setDraft(''); pending.current = null; }
     else if (out.result === 'invalid') setStatus(`Messages can be up to ${WEBSITE_CHAT_LIMITS.messageMax} characters.`);
   }
-  const restart = () => { chatTokenStore.clear(slug); setToken(null); setMessages([]); setStatus(''); pending.current = null; };
+  const restart = () => { chatTokenStore.clear(place); setToken(null); setMessages([]); setStatus(''); pending.current = null; };
 
   return <div className={styles.chat} data-site-chat="true">
     {open && <section id={panelId} className={styles.panel} role="dialog" aria-label={title}>

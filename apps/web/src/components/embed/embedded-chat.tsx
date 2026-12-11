@@ -1,0 +1,33 @@
+'use client';
+import React, { useCallback, useEffect, useState } from 'react';
+import type { ChatWidgetFace } from '@hon/contracts';
+import { SiteChat } from '../school-site/site-chat';
+import { readChatWidgetFace } from '../school-site/site-chat-client';
+import styles from './embed.module.css';
+
+export type ChatFrameState = 'closed' | 'open' | 'off';
+
+/** Tells embed.js on the outside page how big the corner frame should be. Only a state word is sent, never chat text. */
+export function reportChatState(state: ChatFrameState, target: Pick<Window, 'postMessage'> | null = typeof window !== 'undefined' && window.parent !== window ? window.parent : null): void {
+  try { target?.postMessage({ type: 'hon-chat-size', state }, '*'); } catch { /* not in a frame */ }
+}
+
+/**
+ * 0781: the bubble for one code. Asks HON what the bubble shows; while the bubble is off, unknown or the school is not
+ * live, nothing is shown and the corner frame stays hidden.
+ */
+export function EmbeddedChat({ chatKey }: { chatKey: string }): React.ReactElement | null {
+  const [face, setFace] = useState<ChatWidgetFace | null>(null);
+  useEffect(() => {
+    const abort = new AbortController();
+    void readChatWidgetFace(chatKey, abort.signal).then(out => { if (!abort.signal.aborted) setFace(out); });
+    return () => abort.abort();
+  }, [chatKey]);
+  useEffect(() => { if (face && face.result !== 'ok') reportChatState('off'); }, [face]);
+  const onOpenChange = useCallback((open: boolean) => reportChatState(open ? 'open' : 'closed'), []);
+  if (!face || face.result !== 'ok') return null;
+  return <div className={styles.chatFrame} data-embed-chat="">
+    <style>{'html,body{background:transparent!important}'}</style>
+    <SiteChat widget={chatKey} schoolName={face.schoolName} heading={face.heading} greeting={face.greeting} onOpenChange={onOpenChange} />
+  </div>;
+}

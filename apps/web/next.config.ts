@@ -7,10 +7,23 @@ export const ASSISTANT_CONSENT_FRAME_HEADERS = [
   { key: 'X-Frame-Options', value: 'DENY' },
 ];
 
+/**
+ * Backlog #4: only /embed/* (a lead form framed on a school's own website by embed.js) may be framed by other sites.
+ * Every other page may be framed only by HON itself, so no outside page can overlay the staff app (clickjacking).
+ */
+export const EMBED_FRAME_HEADERS = [{ key: 'Content-Security-Policy', value: 'frame-ancestors *' }];
+export const SAME_ORIGIN_FRAME_HEADERS = [
+  { key: 'Content-Security-Policy', value: "frame-ancestors 'self'" },
+  { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+];
+export const NOT_EMBED_SOURCE = '/((?!embed/).*)';
+
 export const nextConfig: NextConfig = {
   transpilePackages: ['@hon/design-system'],
   async headers() {
     return [
+      { source: NOT_EMBED_SOURCE, headers: SAME_ORIGIN_FRAME_HEADERS },
+      { source: '/embed/:path*', headers: EMBED_FRAME_HEADERS },
       { source: '/staff/settings/ai-assistants/connect', headers: ASSISTANT_CONSENT_FRAME_HEADERS },
       { source: '/oauth/authorize', headers: ASSISTANT_CONSENT_FRAME_HEADERS },
     ];

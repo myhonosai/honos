@@ -158,7 +158,8 @@ import { BillingImportService } from './migration/billing-import.service.js';
 import { HistoryImportController } from './migration/history-import.controller.js';
 import { HistoryImportService } from './migration/history-import.service.js';
 import { PublishedSchoolWebsiteController, SchoolWebsiteController } from './website/school-website.controller.js';
-import { PublicSiteChatController, PublicSiteChatService } from './website/public-site-chat.js';
+import { PublicChatWidgetController, PublicSiteChatController, PublicSiteChatService } from './website/public-site-chat.js';
+import { ChatWidgetHumanUiGuard, ChatWidgetSettingsController, ChatWidgetSettingsService } from './website/chat-widget-settings.controller.js';
 import { SchoolWebsiteService } from './website/school-website.service.js';
 import { SchoolWebsiteAiController } from './website/website-ai.controller.js';
 import { WebsiteAiService } from './website/website-ai.service.js';
@@ -812,7 +813,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     ChadLeadPlanController,
     MayaCheckInController,
     PublishedSchoolWebsiteController,
-    PublicSiteChatController,
+    PublicSiteChatController, PublicChatWidgetController, ChatWidgetSettingsController,
     SchoolOnboardingController,
     SchoolSupportController,
     CustomToolController,
@@ -1191,7 +1192,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     BillingImportService,
     HistoryImportService,
     SchoolWebsiteService,
-    PublicSiteChatService,
+    PublicSiteChatService, ChatWidgetSettingsService, ChatWidgetHumanUiGuard,
     WebsiteAiService,
     { provide: WEBSITE_PROVIDER_RUNTIME, useFactory: () => new OpenRouterWebsiteRuntime() },
     MerchAiService,
