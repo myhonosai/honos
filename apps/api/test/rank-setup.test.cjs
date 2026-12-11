@@ -7,18 +7,25 @@ const { isValidRankSetupInput, verifyStaffRankSetup, verifyRankSetupProgram } = 
 
 const c = () => ({ organizationId: randomUUID(), schoolId: randomUUID(), principalId: randomUUID(), requestId: randomUUID(), correlationId: randomUUID(),
   externalSubject: 'synthetic-human', principalType: 'HUMAN_USER', source: 'HUMAN_UI', idempotencyKey: randomUUID() });
-const rank = (patch = {}) => ({ id: randomUUID(), name: 'White', color: '#FFFFFF', order: 1, version: 1, classes: 0, days: 0, students: 0, requirements: [], ...patch });
+const rank = (patch = {}) => ({ id: randomUUID(), name: 'White', color: '#FFFFFF', stripes: 0, stripeColor: null, order: 1, version: 1, classes: 0, days: 0, students: 0, requirements: [], ...patch });
 const program = (patch = {}) => ({ id: randomUUID(), name: 'Kids Taekwondo', version: 1, ranks: [rank(), rank({ name: 'Yellow', color: null, order: 2 })], ...patch });
 
 test('closed command inputs per operation', () => {
   for (const [op, input] of [['PROGRAM_CREATE', { name: 'Kids Taekwondo' }], ['PROGRAM_RENAME', { expectedVersion: 1, name: 'Little Dragons' }],
     ['RANK_ADD', { name: 'White', color: '#ffffff', classes: 0, days: 0 }], ['RANK_ADD', { name: 'Green', color: null, classes: 2000, days: 3650 }],
     ['RANK_UPDATE', { expectedVersion: 2, name: 'Orange', color: '#F97316', classes: 48, days: 90 }], ['RANK_REMOVE', { expectedVersion: 3 }],
+    // 0784 stripes: an optional pair, 0 to 4 stripes, a #RRGGBB color or null for the automatic one.
+    ['RANK_ADD', { name: 'Black', color: '#111111', classes: 0, days: 0, stripes: 4, stripeColor: '#DC2626' }],
+    ['RANK_UPDATE', { expectedVersion: 2, name: 'Orange', color: null, classes: 0, days: 0, stripes: 0, stripeColor: null }],
+    ['PROGRAM_SETUP', { name: 'Kids', ranks: [{ name: 'White', color: '#FFFFFF', classes: 0, days: 0, stripes: 2, stripeColor: null }, { name: 'Yellow', color: null, classes: 0, days: 0 }] }],
     ['PROGRAM_SETUP', { name: 'Adult BJJ', ranks: [{ name: 'White', color: '#FFFFFF', classes: 40, days: 120 }, { name: 'Blue', color: null, classes: 0, days: 0 }] }],
     ['PROGRAM_SETUP', { name: 'Big', ranks: Array.from({ length: 60 }, (_, i) => ({ name: `Belt ${i}`, color: null, classes: 0, days: 0 })) }],
     ['RANK_MOVE', { expectedVersion: 1, direction: 'UP' }], ['RANK_MOVE', { expectedVersion: 1, direction: 'DOWN' }]]) assert.ok(isValidRankSetupInput(op, input), `${op} ${JSON.stringify(input)}`);
   for (const [op, input] of [['PROGRAM_CREATE', { name: '' }], ['PROGRAM_CREATE', { name: ' padded' }], ['PROGRAM_CREATE', { name: 'a<b' }], ['PROGRAM_CREATE', { name: 'x'.repeat(121) }],
     ['PROGRAM_CREATE', { name: 'A', modelCode: 'LINEAR' }], ['PROGRAM_RENAME', { name: 'A' }], ['PROGRAM_RENAME', { expectedVersion: 0, name: 'A' }],
+    ['RANK_ADD', { name: 'White', color: null, classes: 0, days: 0, stripes: 5, stripeColor: null }], ['RANK_ADD', { name: 'White', color: null, classes: 0, days: 0, stripes: 1 }],
+    ['RANK_ADD', { name: 'White', color: null, classes: 0, days: 0, stripeColor: '#000000' }], ['RANK_ADD', { name: 'White', color: null, classes: 0, days: 0, stripes: 1, stripeColor: 'red' }],
+    ['RANK_ADD', { name: 'White', color: null, classes: 0, days: 0, stripes: 1.5, stripeColor: null }], ['RANK_ADD', { name: 'White', color: null, classes: 0, days: 0, stripes: -1, stripeColor: null }],
     ['RANK_ADD', { name: 'White' }], ['RANK_ADD', { name: 'White', color: 'white', classes: 0, days: 0 }], ['RANK_ADD', { name: 'White', color: '#fff', classes: 0, days: 0 }],
     ['RANK_ADD', { name: 'White', color: null }], ['RANK_ADD', { name: 'White', color: null, classes: 2001, days: 0 }], ['RANK_ADD', { name: 'White', color: null, classes: 0, days: 3651 }],
     ['RANK_ADD', { name: 'White', color: null, classes: 1.5, days: 0 }], ['RANK_ADD', { name: 'White', color: null, classes: -1, days: 0 }], ['RANK_ADD', { name: 'White', color: null, classes: '4', days: 0 }],
@@ -77,7 +84,8 @@ test('read verifier: closed shape, ordered belts, safe colors, students tied to 
   assert.equal(view.programs[0].ranks.length, 2);
   assert.equal(verifyStaffRankSetup({ programs: [], students: null }).students, null);
   for (const bad of [{ programs: [p] }, { programs: [p], students: null, extra: 1 }, { programs: [program({ ranks: [rank({ order: 2 }), rank({ order: 1 })] })], students: null },
-    { programs: [program({ ranks: [rank({ color: 'red' })] })], students: null }, { programs: [program({ name: '<script>' })], students: null },
+    { programs: [program({ ranks: [rank({ color: 'red' })] })], students: null }, { programs: [program({ ranks: [rank({ stripes: 5 })] })], students: null }, { programs: [program({ ranks: [rank({ stripeColor: 'red' })] })], students: null },
+    { programs: [program({ ranks: [(({ stripes, ...r }) => r)(rank())] })], students: null }, { programs: [program({ name: '<script>' })], students: null },
     { programs: [p], students: [{ enrollmentId: randomUUID(), programId: randomUUID(), studentProfileId: randomUUID(), givenName: 'Ana', familyName: 'S', currentRankId: null, version: 1 }] },
     { programs: [program({ ranks: [rank({ requirements: [{ id: randomUUID(), code: 'kick', kind: 'TECHNIQUE', label: 'Kick', description: '', required: true, version: 1 }] })] })], students: null }]) {
     assert.throws(() => verifyStaffRankSetup(bad), /could not be verified/, JSON.stringify(bad).slice(0, 120));

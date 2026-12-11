@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "529e991c5b01e9238594561b28f5e70fae4cb1b50949aa1a0d58c4a68a242cb1",
+  "chainSha256": "3141d4dcce212f4e73e0a467befd584803b8c37593747b5fc57c41b8cafb37fd",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1377,6 +1377,10 @@
     {
       "file": "0779_design_tv_links.sql",
       "sha256": "2bf69c416956b93580aed2e7252bd7257eb664f1c72b050708f3b22bf8c4a3c6"
+    },
+    {
+      "file": "0784_belt_stripes.sql",
+      "sha256": "01ec8fe56b6d777baeac3e69f89291cd3908447b203a006fb482c4a3fb3e3e63"
     }
   ]
 }
