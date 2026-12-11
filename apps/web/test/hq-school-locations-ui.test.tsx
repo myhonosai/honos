@@ -75,6 +75,9 @@ it('renders the start button, the form, refusals and the verified outcome with n
   expect(two).toContain('This organization has 2 locations'); expect(two).toContain(`href="/hq/schools/${NEW}"`); expect(two).toContain('Synthetic Main · this page');
   const open = renderToStaticMarkup(<LocationsCardView {...base} step={{ step: 'FORM' }} problem="SLUG_TAKEN"/>);
   expect(open).toContain('name="schoolSlug"'); expect(open).toContain('value="synthetic-west"'); expect(open).toContain(locationsText('en', 'slugTaken'));
+  // David 2026-12-11 "explain web name?": a plain label, what it is for, and what will be saved.
+  expect(open).toContain('Short name'); expect(open).not.toContain('Web name'); expect(open).toContain('families never see it');
+  expect(open).toContain('Saved as: synthetic-west');
   const sending = renderToStaticMarkup(<LocationsCardView {...base} step={{ step: 'SENDING' }}/>);
   expect(sending).toContain('Adding…'); expect(sending).toContain('disabled=""');
   const done = renderToStaticMarkup(<LocationsCardView {...base} step={{ step: 'DONE', receipt: { ...receipt(), locationCount: 3 } }}/>);
