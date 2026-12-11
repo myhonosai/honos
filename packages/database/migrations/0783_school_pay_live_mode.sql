@@ -8,9 +8,10 @@ BEGIN;
 --   * A new school payment connection opens in the switch's mode: LIVE only on STRIPE_CONNECT (Square stays sandbox and
 --     cannot be started while tuition is live). A connection keeps its mode for good (0258 guard). The provider registry
 --     is unchanged, so the screens already deployed keep reading it.
---   * Charges (staff and the unattended runner), one-time payments and provider events act only on connections in the
---     switch's CURRENT mode, and a webhook's livemode must match it. Turning tuition off is therefore an emergency stop:
---     no live tuition is charged, and live connections wait until it is on again. Test connections do nothing while live.
+--   * NEW charges (staff and the unattended runner) and one-time payments start only on connections in the switch's CURRENT
+--     mode. Turning tuition off is therefore an emergency stop for new money: no new live tuition charge starts, and live
+--     connections wait until it is on again; test connections start nothing while live. Charges already started keep
+--     settling: a provider event and a runner reconcile match an attempt on a connection of the event's own mode.
 --   * The API needs its own live tuition switch and live Stripe key (set at deploy with the owner's OK); without it,
 --     turning tuition on is refused. HON still takes no fee.
 DO $$ BEGIN
@@ -208,7 +209,7 @@ CREATE OR REPLACE FUNCTION hon.school_pay_provider_attempt(provider text, accoun
 AS $function$
   SELECT a.* FROM hon.school_pay_charge_attempts a JOIN hon.school_pay_connections c ON c.id=a.connection_id
     AND c.organization_id=a.organization_id AND c.school_id=a.school_id
-  WHERE a.id=selected AND a.provider_code=provider AND c.provider_code=provider AND c.mode=hon.school_pay_program_mode() AND c.provider_account_ref=account
+  WHERE a.id=selected AND a.provider_code=provider AND c.provider_code=provider AND c.provider_account_ref=account
 $function$;
 
 CREATE OR REPLACE FUNCTION hon.school_pay_runner_context(a hon.school_pay_charge_attempts)
@@ -220,7 +221,7 @@ AS $function$
   SELECT jsonb_build_object('attempt',hon.school_pay_charge_json(a),'provider',jsonb_build_object('providerCode',c.provider_code,'accountRef',c.provider_account_ref,
       'customerRef',k.provider_customer_ref,'methodRef',m.provider_method_ref,'methodKind',m.kind,'connectionState',c.state))
   FROM hon.school_pay_methods m JOIN hon.school_pay_customers k ON k.id=m.customer_id JOIN hon.school_pay_connections c ON c.id=a.connection_id
-  WHERE m.id=a.method_id AND c.mode=hon.school_pay_program_mode()
+  WHERE m.id=a.method_id
 $function$;
 
 CREATE OR REPLACE FUNCTION hon.record_school_pay_provider_event(p jsonb)
@@ -236,7 +237,7 @@ BEGIN
   SELECT array_agg(k ORDER BY k) INTO keys FROM jsonb_object_keys(p) k;
   IF NOT (keys <@ ARRAY['accountRef','attemptId','digest','eventId','eventType','livemode','observation','providerCode','supported']
       AND keys @> ARRAY['accountRef','digest','eventId','eventType','livemode','providerCode','supported'])
-    OR p->>'providerCode' IS DISTINCT FROM 'STRIPE_CONNECT' OR p->'livemode' IS DISTINCT FROM to_jsonb(hon.school_pay_program_mode()='LIVE')
+    OR p->>'providerCode' IS DISTINCT FROM 'STRIPE_CONNECT' OR jsonb_typeof(p->'livemode') IS DISTINCT FROM 'boolean'
     OR jsonb_typeof(p->'supported')<>'boolean'
     OR jsonb_typeof(p->'eventId')<>'string' OR event_id !~ '^evt_[A-Za-z0-9]{1,100}$'
     OR jsonb_typeof(p->'eventType')<>'string' OR p->>'eventType' !~ '^[a-z][a-z_.]{2,79}$'
@@ -258,6 +259,10 @@ BEGIN
   ELSIF NOT p ? 'attemptId' THEN outcome:='IGNORED'; reason:='NO_ATTEMPT';
   ELSE
     a:=hon.school_pay_provider_attempt('STRIPE_CONNECT',p->>'accountRef',(p->>'attemptId')::uuid);
+    -- 0783 (review P2): an event settles an attempt only on a connection of the event's own mode, whatever the switch says
+    -- now, so charges already in flight (bank debits, refunds, disputes) keep settling after tuition is turned off.
+    IF a.id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM hon.school_pay_connections c WHERE c.id=a.connection_id
+      AND c.mode=CASE WHEN (p->'livemode')::text='true' THEN 'LIVE' ELSE 'TEST' END) THEN a:=NULL; END IF;
     IF a.id IS NULL THEN outcome:='IGNORED'; reason:='UNMATCHED_ATTEMPT';
     ELSE
       -- The staff path's lock order: the payer, then the attempt.

@@ -100,6 +100,7 @@ export const saasBillingFunctions = [
  ['hon.saas_live_program_on()',false,false],
  ['hon.saas_schedule_program_mode()',false,false],
  ['hon.saas_schedule_provider_identity(text,text)',false,false],
+ ['hon.saas_schedule_binding_program(text)',false,false],
  ['hon.saas_live_payment_program_json()',false,false],
  ['hon.set_saas_live_payment_program(text,jsonb,uuid,uuid,uuid)',true,true],
  ['hon.read_saas_live_payment_program(text)',true,true],

@@ -113,6 +113,16 @@ BEGIN
     RAISE EXCEPTION 'SAAS_SCHEDULE_PROVIDER_UNAVAILABLE' USING ERRCODE='23514'; END IF;
 END $function$;
 
+-- Review P1: the program decides only where NEW bindings open. An existing binding settles in its own mode: a LIVE binding
+-- keeps taking its renewals, refunds, disputes and reconciliation after the owner turns live OFF (whatever the 0158 test
+-- program says); a TEST binding still needs the 0158 test program, as before.
+CREATE FUNCTION hon.saas_schedule_binding_program(binding_mode text) RETURNS void
+LANGUAGE plpgsql STABLE SET search_path = pg_catalog, hon AS $$
+BEGIN
+  IF binding_mode = 'LIVE' THEN RETURN; END IF;
+  PERFORM hon.saas_schedule_payment_program();
+END $$;
+
 CREATE OR REPLACE FUNCTION hon.saas_schedule_binding_json(b hon.saas_schedule_bindings)
  RETURNS jsonb
  LANGUAGE sql
@@ -284,7 +294,7 @@ BEGIN
     OR p->>'identity' NOT IN ('DETERMINISTIC_FAKE','STRIPE_TEST','STRIPE_LIVE') OR p->>'mode' NOT IN ('TEST','LIVE') OR p->>'outcome' NOT IN ('NOT_FOUND','TERMS_MISMATCH')
     OR p->>'bindingId' IS DISTINCT FROM p_binding::text OR coalesce(p->>'requirementsDigest','') !~ '^[0-9a-f]{64}$'
   THEN RAISE EXCEPTION 'INVALID_SAAS_INPUT' USING ERRCODE='22023'; END IF;
-  PERFORM hon.saas_refuse_context(); PERFORM hon.saas_schedule_payment_program();
+  PERFORM hon.saas_refuse_context(); PERFORM hon.saas_schedule_binding_program(p->>'mode');
   SELECT organization_id INTO org FROM hon.saas_schedule_bindings WHERE id=p_binding;
   IF org IS NULL THEN RAISE EXCEPTION 'SAAS_UNAVAILABLE' USING ERRCODE='P0002'; END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('saas.organization:'||org::text,0));
@@ -312,7 +322,7 @@ BEGIN
     OR p->>'identity' NOT IN ('DETERMINISTIC_FAKE','STRIPE_TEST','STRIPE_LIVE') OR p->>'mode' NOT IN ('TEST','LIVE') OR p->>'outcome'<>'CANCELLED_NOTHING_COLLECTED'
     OR p->>'bindingId' IS DISTINCT FROM p_binding::text
   THEN RAISE EXCEPTION 'INVALID_SAAS_INPUT' USING ERRCODE='22023'; END IF;
-  PERFORM hon.saas_refuse_context(); PERFORM hon.saas_schedule_payment_program();
+  PERFORM hon.saas_refuse_context(); PERFORM hon.saas_schedule_binding_program(p->>'mode');
   SELECT organization_id INTO org FROM hon.saas_schedule_bindings WHERE id=p_binding;
   IF org IS NULL THEN RAISE EXCEPTION 'SAAS_UNAVAILABLE' USING ERRCODE='P0002'; END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('saas.organization:'||org::text,0));
@@ -350,7 +360,7 @@ BEGIN
   replay:=hon.saas_claim_request(actor.principal_id,p_key,'saas.schedule_binding.cancel',
     hon.saas_fingerprint(ARRAY['saas.schedule_binding.cancel',p_school::text,p_binding::text,p::text]),p_request,p_correlation);
   IF replay IS NOT NULL THEN PERFORM hon.require_saas_school_purchaser(p_subject,p_school); RETURN replay; END IF;
-  PERFORM hon.saas_schedule_payment_program();
+  PERFORM hon.saas_schedule_binding_program(p->>'mode');
   PERFORM pg_advisory_xact_lock(hashtextextended('saas.organization:'||actor.organization_id::text,0));
   SELECT * INTO actor FROM hon.require_saas_school_purchaser(p_subject,p_school);
   SELECT * INTO b FROM hon.saas_schedule_bindings WHERE id=p_binding AND organization_id=actor.organization_id AND school_id=p_school FOR UPDATE;
@@ -387,7 +397,7 @@ BEGIN
     OR p->>'bindingId' IS DISTINCT FROM p_binding::text OR p->>'requirementsDigest' !~ '^[0-9a-f]{64}$'
     OR jsonb_typeof(p->'automaticCalendarTransition')<>'boolean' OR jsonb_typeof(p->'automaticCollectionEnabled')<>'boolean'
   THEN RAISE EXCEPTION 'INVALID_SAAS_INPUT' USING ERRCODE='22023'; END IF;
-  PERFORM hon.saas_refuse_context(); PERFORM hon.saas_schedule_payment_program();
+  PERFORM hon.saas_refuse_context(); PERFORM hon.saas_schedule_binding_program(p->>'mode');
   SELECT organization_id INTO org FROM hon.saas_schedule_bindings WHERE id=p_binding;
   IF org IS NULL THEN RAISE EXCEPTION 'SAAS_UNAVAILABLE' USING ERRCODE='P0002'; END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('saas.organization:'||org::text,0));
@@ -451,7 +461,7 @@ BEGIN
     IF e.payload_digest<>p_digest THEN RAISE EXCEPTION 'SAAS_SCHEDULE_EVENT_CONFLICT' USING ERRCODE='23505'; END IF;
     RETURN e.normalized->'receipt';
   END IF;
-  PERFORM hon.saas_refuse_context(); PERFORM hon.saas_schedule_payment_program();
+  PERFORM hon.saas_refuse_context(); PERFORM hon.saas_schedule_binding_program(p->>'mode');
   -- The binding is found by the provider's own references; the payload's bindingId must agree but never selects it.
   SELECT id,organization_id INTO bid,org FROM hon.saas_schedule_bindings
     WHERE provider_account_reference=p->>'accountReference' AND provider_subscription_reference=p->>'subscriptionReference'
@@ -686,7 +696,7 @@ END $$;
 -- ---------- ACLs ----------
 DO $$ DECLARE r text; f text; BEGIN
   FOREACH f IN ARRAY ARRAY['hon.saas_live_program_on()','hon.saas_schedule_program_mode()','hon.saas_schedule_provider_identity(text,text)',
-    'hon.saas_live_payment_program_json()','hon.guard_saas_live_payment_program()','hon.set_saas_live_payment_program(text,jsonb,uuid,uuid,uuid)',
+    'hon.saas_schedule_binding_program(text)','hon.saas_live_payment_program_json()','hon.guard_saas_live_payment_program()','hon.set_saas_live_payment_program(text,jsonb,uuid,uuid,uuid)',
     'hon.read_saas_live_payment_program(text)','hon.read_saas_school_checkout_mode(text,uuid)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
     FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;

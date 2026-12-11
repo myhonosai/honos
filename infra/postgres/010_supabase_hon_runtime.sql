@@ -7058,7 +7058,7 @@ DO $$ DECLARE r text; f regprocedure; BEGIN
   FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
     EXECUTE format('REVOKE ALL ON TABLE hon.saas_live_payment_program FROM %I',r); END LOOP;
   FOREACH f IN ARRAY ARRAY['hon.guard_saas_live_payment_program()','hon.saas_live_program_on()','hon.saas_schedule_program_mode()',
-    'hon.saas_schedule_provider_identity(text,text)','hon.saas_live_payment_program_json()','hon.set_saas_live_payment_program(text,jsonb,uuid,uuid,uuid)',
+    'hon.saas_schedule_provider_identity(text,text)','hon.saas_schedule_binding_program(text)','hon.saas_live_payment_program_json()','hon.set_saas_live_payment_program(text,jsonb,uuid,uuid,uuid)',
     'hon.read_saas_live_payment_program(text)','hon.read_saas_school_checkout_mode(text,uuid)']::regprocedure[] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
     FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP

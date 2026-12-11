@@ -273,6 +273,14 @@ try {
   const rC2=await withProgram(()=>ingest(stripePaid(bC,1)));assert.equal(rC2.outcome,'APPLIED',JSON.stringify(rC2));
   assert.equal((await withProgram(()=>ingest(stripePaid(bD)))).outcome,'APPLIED');
   await deny(()=>ingest({...stripePaid(bD,1),mode:'LIVE'}),400,'INVALID_SAAS_INPUT');
+  // Review P1: production keeps the old 0158 test program DISABLED. With live OFF and that program disabled, a live plan still
+  // takes its renewal (it settles in its own mode); only test bindings need the test program.
+  { const v=(await row('SELECT version FROM hon.saas_payment_program WHERE program_id=1')).version;
+    await payments.setPaymentProgram(hq.subject,{action:'DISABLE',expectedVersion:v,provider:null,testTaxReference:null,authorizationReference:'ST TEST AUTHORIZATION'},K());
+    assert.equal((await row('SELECT status FROM hon.saas_payment_program WHERE program_id=1')).status,'DISABLED');
+    const renewed=await withProgram(()=>ingest(stripePaid(bC,2)));assert.equal(renewed.outcome,'APPLIED',JSON.stringify(renewed));
+    await assert.rejects(withProgram(()=>ingest(stripePaid(bD,1))),e=>{assert.equal(e.getResponse?.().code,'SAAS_SCHEDULE_PROVIDER_UNAVAILABLE',e.stack);return true;});
+    await setProvider('STRIPE'); }
   // A lifetime switch never crosses modes: from the live plan while new sign-ups are TEST, it is refused.
   const q=await stripeSchedules.lifetimeSwitchQuote(E.subject,E.school);assert.equal(q.eligible,true,JSON.stringify(q));
   const g=await generate(E,lt),offer=q.offers[0];
@@ -284,7 +292,7 @@ try {
   const sw=await liveSchedules.startLifetimeSwitch(E.subject,E.school,switchBody,K());
   assert.deepEqual([sw.binding.provider,sw.binding.mode],['STRIPE','LIVE']);
   await turnLive('TURN_OFF');
-  passed('turning live off stops new live sign-ups only: new bindings open in TEST again, a paid live plan keeps taking its live renewals, a live event never lands on a test binding, and a lifetime switch never crosses modes');
+  passed('turning live off stops new live sign-ups only: new bindings open in TEST again, a paid live plan keeps taking its live renewals (even with the old test program disabled, as in production), a live event never lands on a test binding, and a lifetime switch never crosses modes');
 
   // ---------- tables ----------
   for(const [q,p,code] of [

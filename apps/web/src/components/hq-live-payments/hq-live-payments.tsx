@@ -102,7 +102,7 @@ export function LivePaymentsScreen({ read, onRefresh, renderSwitch }: ScreenProp
       <dl className={styles.grid}><div><dt>Live school connections</dt><dd>{p.liveTuitionConnections}</dd></div></dl>
       {renderSwitch?.(tuitionLive
         ? { action: 'TURN_OFF_TUITION', version: p.version, danger: true, blocked: null, title: 'Stop all live tuition', button: 'Stop all live tuition',
-          explain: 'Emergency stop. No live tuition is charged until this is turned on again, including autopay. Schools stay connected.' }
+          explain: 'Emergency stop. No new live tuition charge starts until this is turned on again, autopay included. Payments already in progress still finish, and schools stay connected.' }
         : { action: 'TURN_ON_LIVE_TUITION', version: p.version, danger: true, blocked: tuitionApiMode === 'LIVE' ? null : SERVER[tuitionApiMode], title: 'Take real tuition', button: 'Take real tuition',
           explain: 'Schools connect their own Stripe account again in live mode, then families pay real money to the school. HON takes no fee. Test connections stop charging.' })}
     </section>

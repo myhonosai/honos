@@ -3386,9 +3386,9 @@ DO $$ DECLARE f record; safe boolean; expected record; BEGIN
   IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'School payment provider events must be private with FORCE RLS'; END IF;
   FOR f IN SELECT * FROM (VALUES
 ('hon.school_pay_provider_event_json(hon.school_pay_provider_events)',true,false,'search_path=pg_catalog, hon','929f10d8bd8a1e64e9182a33cdad62dbcf8c82f3b4352a71e655b1e3c211645a'),
-('hon.school_pay_provider_attempt(text,text,uuid)',true,false,'search_path=pg_catalog, hon','43a3f8e4193a94da9170af5db44ee18f4e0edaf4d4278b384b81e8981f724239'),
+('hon.school_pay_provider_attempt(text,text,uuid)',true,false,'search_path=pg_catalog, hon','c63eb134f1de6ce2bdc1281810be6358ee82e6daed1f1c4aa0b6ffeab8d89982'),
 ('hon.read_school_pay_provider_charge(jsonb)',true,true,'search_path=pg_catalog, hon','4b534aa8ff486d8d1083780823998d25633ad2830e6d9de3f6d7afe4fe48102f'),
-('hon.record_school_pay_provider_event(jsonb)',true,true,'search_path=pg_catalog, hon','76b4fab490ddf50180e290482a5305ac659ed9a6a0a162e777f5c49cacfcd3de')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
+('hon.record_school_pay_provider_event(jsonb)',true,true,'search_path=pg_catalog, hon','ba8d99ea27d8cbe0fefc8a162aafdb9e9509348d1935623ab7316f4bfcdbaca0')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
       AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
       AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
@@ -3450,7 +3450,7 @@ DO $$ DECLARE f record; safe boolean; BEGIN
 ('hon.read_school_pay_runner_schools(jsonb)',true,true,'search_path=pg_catalog, hon','097a7cec03e24170f0fb544be80b573dd18bca460da07b67aaff5963262fd57e'),
 ('hon.read_school_pay_runner_work()',true,true,'search_path=pg_catalog, hon','112dbd8fa90f7a2e3916d3843fb7ceb4ee3f1db872f8e31bd33cf3124c24c43c'),
 ('hon.prepare_school_pay_runner_cycle(uuid,uuid)',true,true,'search_path=pg_catalog, hon','69e26cf0a45631810089ae656426c3975c95eedf5b2c7ffddb603acc4f6cc29e'),
-('hon.school_pay_runner_context(hon.school_pay_charge_attempts)',true,false,'search_path=pg_catalog, hon','af926fe8f5ad66cdd9281a9e271a17e25fe1dd99ed4340ef860c856ebb618a57'),
+('hon.school_pay_runner_context(hon.school_pay_charge_attempts)',true,false,'search_path=pg_catalog, hon','bfb59bfcf522bd19a795b15848bf7f7ae7a22042b3f1b2a11899de1731d599dc'),
 ('hon.begin_school_pay_runner_charge(uuid,text,uuid)',true,true,'search_path=pg_catalog, hon','20ceef4baa8603a4b020a58de17bc8656004aa87aca2ff53f88e37d3f6fd03e5'),
 ('hon.read_school_pay_runner_attempt(uuid)',true,true,'search_path=pg_catalog, hon','21b2d01a84dadd7bbdde2301c93e37766a4e368d248fd606d805dda40b8c7855'),
 ('hon.finish_school_pay_runner_charge(uuid,jsonb,uuid)',true,true,'search_path=pg_catalog, hon','70482b221e2d49571a8f904b886c48f745aeea8c23877e12149b4024d3cd3468')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
@@ -9444,3 +9444,42 @@ DO $$ DECLARE f text; d boolean; r boolean; BEGIN
     RAISE EXCEPTION 'Unexpected design TV link overload'; END IF;
 END $$;
 -- End lobby TV links exact verification.
+-- Live payment program exact verification (0782 plans, 0783 tuition): one forced-RLS, policy-free, grant-free row guarded
+-- against deletes, truncation and any change but one setting per version; the runtime runs the HQ-owner switch, the HQ read
+-- and the school checkout-mode read only; the mode helpers and the guard stay private.
+DO $$ DECLARE f text; d boolean; r boolean; BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid='hon.saas_live_payment_program'::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid='hon.saas_live_payment_program'::regclass)
+    OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid='hon.saas_live_payment_program'::regclass AND a.grantee<>c.relowner)
+    OR EXISTS(SELECT 1 FROM pg_attribute x CROSS JOIN LATERAL aclexplode(x.attacl) a WHERE x.attrelid='hon.saas_live_payment_program'::regclass) THEN
+    RAISE EXCEPTION 'Unsafe live payment program table posture'; END IF;
+  IF (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.saas_live_payment_program'::regclass AND tgname IN ('saas_guarded','saas_no_truncate')
+      AND tgfoid='hon.guard_saas_live_payment_program()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>2 THEN
+    RAISE EXCEPTION 'Live payment program triggers missing'; END IF;
+  FOR f,d,r IN SELECT * FROM (VALUES
+    ('hon.guard_saas_live_payment_program()',false,false),
+    ('hon.saas_live_program_on()',false,false),
+    ('hon.saas_schedule_program_mode()',false,false),
+    ('hon.saas_schedule_provider_identity(text,text)',false,false),
+    ('hon.saas_schedule_binding_program(text)',false,false),
+    ('hon.saas_live_payment_program_json()',false,false),
+    ('hon.school_pay_program_mode()',false,false),
+    ('hon.set_saas_live_payment_program(text,jsonb,uuid,uuid,uuid)',true,true),
+    ('hon.read_saas_live_payment_program(text)',true,true),
+    ('hon.read_saas_school_checkout_mode(text,uuid)',true,true)) x(f,d,r) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef=d
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (NOT d OR owner.rolsuper OR owner.rolbypassrls))
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee<>p.proowner
+        AND (a.is_grantable OR a.privilege_type<>'EXECUTE' OR a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime'))) THEN
+      RAISE EXCEPTION 'Live payment program function posture drift: %',f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('guard_saas_live_payment_program','saas_live_program_on',
+      'saas_schedule_program_mode','saas_schedule_binding_program','saas_live_payment_program_json','school_pay_program_mode',
+      'set_saas_live_payment_program','read_saas_live_payment_program','read_saas_school_checkout_mode'))<>9 THEN
+    RAISE EXCEPTION 'Unexpected live payment program overload'; END IF;
+  IF EXISTS(SELECT 1 FROM hon.saas_live_payment_program WHERE program_id<>1)
+    OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='hon.saas_live_payment_program'::regclass AND conname='saas_live_payment_program_tuition_authorized' AND convalidated) THEN
+    RAISE EXCEPTION 'Live payment program row drift'; END IF;
+END $$;
+-- End live payment program exact verification.
