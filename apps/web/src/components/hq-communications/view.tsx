@@ -137,9 +137,9 @@ export type CommsListViewProps = Readonly<{ language: string; formattingLocale: 
 function MessageFacts({ t, m, formattingLocale }: { t: T; m: HqMessage; formattingLocale: string }): React.ReactElement {
   const s = m.deliverySummary;
   return <Facts rows={[[t('organization'), m.organizationDisplayName], [t('school'), m.schoolDisplayName], [t('purpose'), t(m.purpose)], [t('channel'), t(m.channel)],
-    [t('recipients'), String(m.recipientCount)], [t('createdBy'), m.createdBy.displayName], [t('created'), `${formatTime(formattingLocale, m.createdAt)} UTC`],
-    ...(m.queuedAt ? [[t('queued'), `${formatTime(formattingLocale, m.queuedAt)} UTC`] as [string, string]] : []),
-    ...(m.cancelledAt ? [[t('cancelled'), `${formatTime(formattingLocale, m.cancelledAt)} UTC`] as [string, string]] : []),
+    [t('recipients'), String(m.recipientCount)], [t('createdBy'), m.createdBy.displayName], [t('created'), `${formatTime(formattingLocale, m.createdAt)}`],
+    ...(m.queuedAt ? [[t('queued'), `${formatTime(formattingLocale, m.queuedAt)}`] as [string, string]] : []),
+    ...(m.cancelledAt ? [[t('cancelled'), `${formatTime(formattingLocale, m.cancelledAt)}`] as [string, string]] : []),
     ...(m.status !== 'DRAFT' ? [[t('delivery'), t('deliverySummary', { accepted: String(s.accepted), delivered: String(s.delivered), pending: String(s.pending),
       suppressed: String(s.suppressed), failed: String(s.failed), unknown: String(s.unknown) })] as [string, string]] : [])]}/>;
 }
@@ -232,7 +232,7 @@ export function HqMessageView(props: CommsMessageViewProps): React.ReactElement 
         <tbody>{deliveries.map(d => <tr key={d.deliveryId} data-comms-delivery={d.status}>
           <td>{d.recipient.displayName}</td>
           <td>{t(commsCodeKey('d_', d.status))}{d.holdReason ? ` · ${t(commsCodeKey('h_', d.holdReason))}` : ''}{d.failureCode ? ` · ${t(commsCodeKey('f_', d.failureCode))}` : ''}</td>
-          <td>{d.attempt}</td><td>{d.sentAs ?? '—'}{d.segments ? ` · ${d.segments}` : ''}</td><td>{`${formatTime(formattingLocale, d.updatedAt)} UTC`}</td>
+          <td>{d.attempt}</td><td>{d.sentAs ?? '—'}{d.segments ? ` · ${d.segments}` : ''}</td><td>{`${formatTime(formattingLocale, d.updatedAt)}`}</td>
         </tr>)}</tbody></table></div>}
     <p className={styles.meta}>{t('asOf', { time: formatTime(formattingLocale, state.view.asOf) })}</p>
   </section>;
