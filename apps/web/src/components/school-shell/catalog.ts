@@ -106,29 +106,29 @@ export const SCHOOL_SHELL_NAV: readonly SchoolShellItem[] = [
 ];
 
 /**
- * Organization CRM (owner, 2026-12-09: "full CRM for organization"): its own menu for every /staff/organization page, so a
+ * Organization CRM (owner, 2026-12-09: "full CRM for organization"): its own menu for every /org page, so a
  * group owner works across all locations in one place instead of inside one school. Same closed rules as the school menu.
  */
-export const ORGANIZATION_SHELL_PATH = '/staff/organization';
+export const ORGANIZATION_SHELL_PATH = '/org';
 export const ORGANIZATION_SHELL_SECTIONS: readonly Readonly<{ key: OrganizationShellSection; titleKey: ShellKey }>[] = [
   { key: 'orgOverview', titleKey: 'sectionOrgOverview' }, { key: 'orgPeople', titleKey: 'sectionOrgPeople' },
   { key: 'orgSetup', titleKey: 'sectionOrgSetup' }, { key: 'orgGrowth', titleKey: 'sectionOrgGrowth' },
 ];
-// Every Organization CRM link carries the group's location (owner 2026-12-10: pages sat on Loading after each menu click).
+// Organization CRM is its own layer at /org (owner 2026-12-10, "like hq to school"): its shell keeps the group, so links carry no location.
 export const ORGANIZATION_SHELL_NAV: readonly SchoolShellItem[] = [
-  { key: 'home', titleKey: 'navOrgDashboard', section: 'orgOverview', routes: [r(ORGANIZATION_SHELL_PATH, 'routeOrgDashboard', true)] },
-  { key: 'classes', titleKey: 'navOrgCalendar', section: 'orgOverview', routes: [r('/staff/organization/calendar', 'routeOrgCalendar', true)] },
-  { key: 'locations', titleKey: 'navOrgLocations', section: 'orgOverview', routes: [r('/staff/organization/locations', 'routeOrgLocations', true)] },
-  { key: 'analytics', titleKey: 'navAnalytics', section: 'orgOverview', routes: [r('/staff/organization/reports', 'routeOrgReports', true)] },
-  { key: 'students', titleKey: 'navOrgPeople', section: 'orgPeople', routes: [r('/staff/organization/people', 'routeOrgPeople', true)] },
-  { key: 'crm', titleKey: 'navOrgLeads', section: 'orgPeople', routes: [r('/staff/organization/leads', 'routeOrgLeads', true)] },
-  { key: 'staff', titleKey: 'navStaff', section: 'orgPeople', routes: [r('/staff/organization/staff', 'routeOrgStaff', true)] },
-  { key: 'programs', titleKey: 'navOrgPrograms', section: 'orgSetup', routes: [r('/staff/organization/programs', 'routeOrgPrograms', true)] },
-  { key: 'policies', titleKey: 'navOrgPolicies', section: 'orgSetup', routes: [r('/staff/organization/policies', 'routeOrgPolicies', true)] },
-  { key: 'marketing', titleKey: 'navMarketing', section: 'orgGrowth', routes: [r('/staff/organization/marketing', 'routeOrgMarketing', true)] },
-  { key: 'aiTeam', titleKey: 'navAiTeam', section: 'orgGrowth', routes: [r('/staff/organization/ai-team', 'routeOrgAiTeam', true)] },
+  { key: 'home', titleKey: 'navOrgDashboard', section: 'orgOverview', routes: [r(ORGANIZATION_SHELL_PATH, 'routeOrgDashboard')] },
+  { key: 'classes', titleKey: 'navOrgCalendar', section: 'orgOverview', routes: [r('/org/calendar', 'routeOrgCalendar')] },
+  { key: 'locations', titleKey: 'navOrgLocations', section: 'orgOverview', routes: [r('/org/locations', 'routeOrgLocations')] },
+  { key: 'analytics', titleKey: 'navAnalytics', section: 'orgOverview', routes: [r('/org/reports', 'routeOrgReports')] },
+  { key: 'students', titleKey: 'navOrgPeople', section: 'orgPeople', routes: [r('/org/people', 'routeOrgPeople')] },
+  { key: 'crm', titleKey: 'navOrgLeads', section: 'orgPeople', routes: [r('/org/leads', 'routeOrgLeads')] },
+  { key: 'staff', titleKey: 'navStaff', section: 'orgPeople', routes: [r('/org/staff', 'routeOrgStaff')] },
+  { key: 'programs', titleKey: 'navOrgPrograms', section: 'orgSetup', routes: [r('/org/programs', 'routeOrgPrograms')] },
+  { key: 'policies', titleKey: 'navOrgPolicies', section: 'orgSetup', routes: [r('/org/policies', 'routeOrgPolicies')] },
+  { key: 'marketing', titleKey: 'navMarketing', section: 'orgGrowth', routes: [r('/org/marketing', 'routeOrgMarketing')] },
+  { key: 'aiTeam', titleKey: 'navAiTeam', section: 'orgGrowth', routes: [r('/org/ai-team', 'routeOrgAiTeam')] },
   // Owner 2026-12-09: each location's settings (demo data first) with the location picked on the page, at the bottom like School CRM's.
-  { key: 'settings', titleKey: 'navSettings', routes: [r('/staff/organization/settings', 'routeOrgSettings', true)] },
+  { key: 'settings', titleKey: 'navSettings', routes: [r('/org/settings', 'routeOrgSettings')] },
 ];
 export const ORGANIZATION_SHELL_MOBILE: readonly SchoolShellIcon[] = ['home', 'locations', 'students', 'crm'];
 export const ORGANIZATION_SHELL_EVERYDAY: readonly SchoolShellIcon[] = ['home', 'locations', 'analytics', 'students', 'crm', 'programs'];
@@ -163,6 +163,9 @@ export const SCHOOL_SHELL_UNLISTED_ROUTES: readonly string[] = [
   '/staff/marketing/social/return',
   // The page Shopify returns to after the owner approves a store connection (0405); reached only from Shopify.
   '/staff/billing/shopify/return',
+  // Organization CRM moved to its own layer at /org (owner 2026-12-10); the old addresses redirect there keeping the group.
+  ...['', '/calendar', '/locations', '/reports', '/people', '/leads', '/staff', '/programs', '/policies', '/marketing', '/ai-team', '/settings']
+    .map(area => `/staff/organization${area}`),
 ];
 
 /** Mobile bottom bar: four primary destinations plus "More". */

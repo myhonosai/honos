@@ -1,9 +1,12 @@
-import type { Metadata } from 'next';
-import { SchoolReportsPage } from '../../../../components/school-reports/school-reports';
+import { redirect } from 'next/navigation';
 import { requireVerifiedWebSession } from '../../../../server/require-web-session';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: 'HON | Organization CRM | Reports', referrer: 'no-referrer', robots: { index: false, follow: false } };
 
-/** Organization CRM > Reports: every location side by side (0332); the server shows only locations where this person may see reports. */
-export default async function OrganizationReportsRoute() { await requireVerifiedWebSession(); return <SchoolReportsPage initialScope="ALL" initialView="MONTHLY" />; }
+/** Organization CRM moved to its own layer at /org/reports (owner 2026-12-10); old links keep their group. */
+export default async function OrganizationCrmMovedRoute({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }): Promise<never> {
+  await requireVerifiedWebSession();
+  const id = (await searchParams).organizationId;
+  const organizationId = typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) ? id.toLowerCase() : null;
+  redirect(organizationId ? `/org/reports?organizationId=${organizationId}` : '/org/reports');
+}

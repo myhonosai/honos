@@ -637,6 +637,54 @@
       "title": "HON | Campaign revenue"
     },
     {
+      "path": "/org",
+      "title": "HON | Organization CRM"
+    },
+    {
+      "path": "/org/calendar",
+      "title": "HON | Organization CRM | Calendar"
+    },
+    {
+      "path": "/org/locations",
+      "title": "HON | Organization CRM | Locations"
+    },
+    {
+      "path": "/org/people",
+      "title": "HON | Organization CRM | Students"
+    },
+    {
+      "path": "/org/leads",
+      "title": "HON | Organization CRM | Leads"
+    },
+    {
+      "path": "/org/settings",
+      "title": "HON | Organization CRM | Settings"
+    },
+    {
+      "path": "/org/staff",
+      "title": "HON | Organization CRM | Staff and regions"
+    },
+    {
+      "path": "/org/programs",
+      "title": "HON | Organization CRM | Programs and memberships"
+    },
+    {
+      "path": "/org/policies",
+      "title": "HON | Organization CRM | Agreement and SOPs"
+    },
+    {
+      "path": "/org/marketing",
+      "title": "HON | Organization CRM | Marketing"
+    },
+    {
+      "path": "/org/ai-team",
+      "title": "HON | Organization CRM | AI team"
+    },
+    {
+      "path": "/org/reports",
+      "title": "HON | Organization CRM | Reports"
+    },
+    {
       "path": "/staff/organization",
       "title": "HON | Organization CRM"
     },

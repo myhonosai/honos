@@ -1,7 +1,7 @@
 'use client';
 import React, { useEffect, useRef, useState } from 'react';
 import type { OrganizationCalendar, OrganizationCalendarLocation, OrganizationCalendarSession } from '@hon/contracts';
-import { OrganizationCrmError, organizationCalendarApi, type OrganizationCalendarApi, type OrganizationCrmScope } from './http';
+import { OrganizationCrmError, organizationCalendarApi, type OrganizationCalendarApi, type OrganizationGroupScope } from './http';
 import type { OrganizationCrmKey } from './copy';
 import styles from '../school-calendar/school-calendar.module.css';
 import table from '../school-reports/school-reports.module.css';
@@ -88,7 +88,7 @@ export function OrganizationCalendarView({ t, organizationId, read, from, langua
 
 /** Reads one Monday-to-Sunday week; only the newest answer is shown. */
 export function OrganizationCalendarSection({ t, scope, privacy, language, initialFrom, api = organizationCalendarApi }: {
-  t: T; scope: OrganizationCrmScope; privacy: number; language: string; initialFrom?: string; api?: OrganizationCalendarApi;
+  t: T; scope: OrganizationGroupScope; privacy: number; language: string; initialFrom?: string; api?: OrganizationCalendarApi;
 }): React.ReactElement {
   const [from, setFrom] = useState(() => initialFrom ?? mondayOf(deviceToday()));
   const [read, setRead] = useState<CalendarRead>({ state: 'LOADING' }), [retry, setRetry] = useState(0);

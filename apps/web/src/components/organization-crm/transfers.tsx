@@ -1,7 +1,7 @@
 'use client';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { OrganizationCrmLocation, OrganizationStudentSearch, OrganizationStudentTransfer, OrganizationStudentTransferInput, OrganizationTransferMembership } from '@hon/contracts';
-import { OrganizationCrmError, organizationTransfersApi, type OrganizationCrmScope, type OrganizationTransfersApi } from './http';
+import { OrganizationCrmError, organizationTransfersApi, type OrganizationGroupScope, type OrganizationTransfersApi } from './http';
 import type { OrganizationCrmKey } from './copy';
 import styles from '../school-calendar/school-calendar.module.css';
 
@@ -100,7 +100,7 @@ const signalFor = (abort: AbortController) => AbortSignal.any([abort.signal, Abo
 
 /** Loads the group's moves and runs searches and moves for the view; the server re-proves the group owner on every call. */
 export function OrganizationTransfersSection({ t, scope, locations, privacy, api = organizationTransfersApi }: {
-  t: T; scope: OrganizationCrmScope; locations: readonly OrganizationCrmLocation[]; privacy: number; api?: OrganizationTransfersApi;
+  t: T; scope: OrganizationGroupScope; locations: readonly OrganizationCrmLocation[]; privacy: number; api?: OrganizationTransfersApi;
 }): React.ReactElement {
   const [read, setRead] = useState<TransfersRead>({ state: 'LOADING' });
   const [students, setStudents] = useState<StudentsRead>({ state: 'IDLE' });

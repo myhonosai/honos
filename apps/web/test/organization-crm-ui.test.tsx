@@ -165,7 +165,7 @@ describe('Getting to Organization CRM', () => {
     const many = renderToStaticMarkup(<SchoolSwitcherView language="en" current={{ kind: 'school', schoolId: down, schoolName: 'Downtown' }} isHq={false}
       schools={[choice(down), choice(west, org, 'Westside')] as never}/>);
     // The link carries the location it opens through, so the group's pages never wait for a school choice (owner 2026-12-10).
-    expect(many).toContain(`href="/staff/organization?organizationId=${org}&amp;schoolId=${down}"`);
+    expect(many).toContain(`href="/org?organizationId=${org}"`);
     const inside = renderToStaticMarkup(<SchoolSwitcherView language="en" current={{ kind: 'organization', schoolId: down }} isHq={false}
       schools={[choice(down), choice(west, org, 'Westside')] as never}/>);
     expect(inside).toMatch(/data-switch-to="organization-crm" aria-current="true"/);
@@ -177,8 +177,8 @@ describe('Getting to Organization CRM', () => {
   });
 
   it('the page is in the school shell and the route manifest, and keeps nothing on the device', () => {
-    expect(schoolShellActiveRoute('/staff/organization')).toBeTruthy();
-    expect(JSON.stringify(SCHOOL_SHELL_NAV)).not.toContain('/staff/organization');
+    expect(schoolShellActiveRoute('/org')).toBeTruthy();
+    expect(JSON.stringify(SCHOOL_SHELL_NAV)).not.toContain('"/org');
     const manifest = JSON.parse(readFileSync('public/manus-routes.json', 'utf8'));
     for (const route of ORGANIZATION_SHELL_NAV.flatMap((i) => i.routes))
       expect(manifest.routes.filter((r: { path: string }) => r.path === route.href), route.href).toHaveLength(1);
@@ -796,7 +796,7 @@ describe('Organization CRM as its own CRM (owner 2026-12-09)', () => {
     const todos = organizationTodos(t, crm([waiting, item({ itemId: id(51), status: 'STOPPED' })]), sops);
     expect(todos.map((x) => x.text)).toEqual([
       'Downtown has not taken the newest "Little Dragons" yet', 'Westside changed "Little Dragons" on its own', '2 staff at Northside have not read "Opening checklist"']);
-    expect(todos.map((x) => x.href)).toEqual(['/staff/organization/programs', '/staff/organization/programs', '/staff/organization/policies']);
+    expect(todos.map((x) => x.href)).toEqual(['/org/programs', '/org/programs', '/org/policies']);
     expect(organizationTodos(t, crm([item({ deliveries: [] })]), null)).toEqual([]);
     expect(Object.values(KIND_AREA).every((a) => typeof a === 'string')).toBe(true);
   });
