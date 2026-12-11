@@ -1,7 +1,8 @@
-import { BadRequestException, Body, ConflictException, Controller, Get, Header, Headers, HttpCode, HttpStatus, Injectable, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, ForbiddenException, ServiceUnavailableException, Controller, Get, Header, Headers, HttpCode, HttpStatus, Injectable, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
 import { SCHOOL_SOP_ACKNOWLEDGE_COMMAND, SCHOOL_SOP_COMMAND, SCHOOL_SOP_READ_COMMAND, validateSchoolSopAcknowledgement, validateSchoolSopCommand, ORGANIZATION_AGREEMENT_TAKE_UPDATE_COMMAND, ORGANIZATION_CRM_COMMAND, ORGANIZATION_CRM_STAFF_COMMAND, validateOrganizationCrmStaffCommand, ORGANIZATION_RANK_CHART_TAKE_UPDATE_COMMAND, ORGANIZATION_TEMPLATE_TAKE_UPDATE_COMMAND, ORGANIZATION_DESIGN_TAKE_UPDATE_COMMAND, ORGANIZATION_AI_TAKE_UPDATE_COMMAND, ORGANIZATION_PLAN_TAKE_UPDATE_COMMAND, ORGANIZATION_PROGRAM_TAKE_UPDATE_COMMAND, validateOrganizationCrmCommand,
   ORGANIZATION_CRM_TRANSFER_COMMAND, ORGANIZATION_CRM_STUDENT_SEARCH_COMMAND, SCHOOL_STUDENT_TRANSFERS_READ_COMMAND, validateOrganizationStudentTransfer, validateOrganizationStudentSearch,
-  ORGANIZATION_CRM_PEOPLE_SEARCH_COMMAND, validateOrganizationPeopleSearch, ORGANIZATION_CRM_CALENDAR_COMMAND, validateOrganizationCalendar } from '@hon/contracts';
+  ORGANIZATION_CRM_PEOPLE_SEARCH_COMMAND, validateOrganizationPeopleSearch, ORGANIZATION_CRM_CALENDAR_COMMAND, validateOrganizationCalendar,
+  MY_ORGANIZATIONS_READ_COMMAND, verifyMyOrganizations } from '@hon/contracts';
 import { HonIdentityGuard } from '../foundation/hon-identity.guard.js';
 import type { HonRequest } from '../foundation/hon-identity.service.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
@@ -77,14 +78,15 @@ function noSelectors(request: HonRequest): void {
  * Organization CRM (0746), opened from any location of the organization: the group's locations and its library. Only a live
  * group owner (0745) is answered; the database re-proves it on every call.
  */
-@Controller('organizations/:organizationId/schools/:schoolId/organization-crm')
+// Organization CRM as its own layer (0785): the same group routes also answer without a location; the server picks the group owner's own.
+@Controller(['organizations/:organizationId/schools/:schoolId/organization-crm', 'organizations/:organizationId/organization-crm'])
 @UseGuards(HonIdentityGuard)
 export class OrganizationCrmController {
   constructor(private readonly database: RuntimeDatabaseService, private readonly crm: OrganizationCrmService) {}
 
   @Get() @UseGuards(OrganizationCrmReadHumanUiGuard)
   @Header('Cache-Control', 'private, no-store') @Header('Referrer-Policy', 'no-referrer')
-  async read(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+  async read(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe({ optional: true })) schoolId: string | undefined,
     @Headers('idempotency-key') key: string | undefined, @Req() request: HonRequest) {
     if (key !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
     noSelectors(request);
@@ -94,7 +96,7 @@ export class OrganizationCrmController {
 
   @Post('items') @HttpCode(HttpStatus.OK) @UseGuards(OrganizationCrmCommandHumanUiGuard)
   @Header('Cache-Control', 'private, no-store')
-  async command(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+  async command(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe({ optional: true })) schoolId: string | undefined,
     @Headers('idempotency-key') key: string, @Body() body: unknown, @Req() request: HonRequest) {
     noSelectors(request);
     const idempotencyKey = requireKey(key);
@@ -108,7 +110,7 @@ export class OrganizationCrmController {
   /** Group staff (0750): every location's staff, roles each location offers, and regions with their regional managers. */
   @Get('staff') @UseGuards(OrganizationCrmReadHumanUiGuard)
   @Header('Cache-Control', 'private, no-store') @Header('Referrer-Policy', 'no-referrer')
-  async staff(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+  async staff(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe({ optional: true })) schoolId: string | undefined,
     @Headers('idempotency-key') key: string | undefined, @Req() request: HonRequest) {
     if (key !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
     noSelectors(request);
@@ -118,7 +120,7 @@ export class OrganizationCrmController {
 
   @Post('staff') @HttpCode(HttpStatus.OK) @UseGuards(OrganizationCrmStaffHumanUiGuard)
   @Header('Cache-Control', 'private, no-store')
-  async staffCommand(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+  async staffCommand(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe({ optional: true })) schoolId: string | undefined,
     @Headers('idempotency-key') key: string, @Body() body: unknown, @Req() request: HonRequest) {
     noSelectors(request);
     const idempotencyKey = requireKey(key);
@@ -132,7 +134,7 @@ export class OrganizationCrmController {
   /** Group SOPs (0751): for each group SOP, each location's staff count, acknowledgements of the current version and who has not. */
   @Get('sops') @UseGuards(OrganizationCrmReadHumanUiGuard)
   @Header('Cache-Control', 'private, no-store') @Header('Referrer-Policy', 'no-referrer')
-  async sopProgress(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+  async sopProgress(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe({ optional: true })) schoolId: string | undefined,
     @Headers('idempotency-key') key: string | undefined, @Req() request: HonRequest) {
     if (key !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
     noSelectors(request);
@@ -143,7 +145,7 @@ export class OrganizationCrmController {
   /** 0755: the group's last 100 student transfers. */
   @Get('transfers') @UseGuards(OrganizationCrmReadHumanUiGuard)
   @Header('Cache-Control', 'private, no-store') @Header('Referrer-Policy', 'no-referrer')
-  async transfers(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+  async transfers(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe({ optional: true })) schoolId: string | undefined,
     @Headers('idempotency-key') key: string | undefined, @Req() request: HonRequest) {
     if (key !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
     noSelectors(request);
@@ -154,7 +156,7 @@ export class OrganizationCrmController {
   /** 0755: up to 50 active students at one location of the group, by name (a read sent as its own command, never replayable). */
   @Post('transfers/students') @HttpCode(HttpStatus.OK) @UseGuards(OrganizationCrmStudentSearchHumanUiGuard)
   @Header('Cache-Control', 'private, no-store') @Header('Referrer-Policy', 'no-referrer')
-  async searchStudents(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+  async searchStudents(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe({ optional: true })) schoolId: string | undefined,
     @Headers('idempotency-key') key: string | undefined, @Body() body: unknown, @Req() request: HonRequest) {
     if (key !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
     noSelectors(request);
@@ -167,7 +169,7 @@ export class OrganizationCrmController {
   /** 0772: people and open leads at every active location of the group, by name, email or phone (a read sent as its own command, never replayable). */
   @Post('people/search') @HttpCode(HttpStatus.OK) @UseGuards(OrganizationCrmPeopleSearchHumanUiGuard)
   @Header('Cache-Control', 'private, no-store') @Header('Referrer-Policy', 'no-referrer')
-  async searchPeople(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+  async searchPeople(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe({ optional: true })) schoolId: string | undefined,
     @Headers('idempotency-key') key: string | undefined, @Body() body: unknown, @Req() request: HonRequest) {
     if (key !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
     noSelectors(request);
@@ -180,7 +182,7 @@ export class OrganizationCrmController {
   /** 0773: every active location's sessions for up to 14 days, each in its own time zone (a read sent as its own command, never replayable). */
   @Post('calendar') @HttpCode(HttpStatus.OK) @UseGuards(OrganizationCrmCalendarHumanUiGuard)
   @Header('Cache-Control', 'private, no-store') @Header('Referrer-Policy', 'no-referrer')
-  async calendar(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+  async calendar(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe({ optional: true })) schoolId: string | undefined,
     @Headers('idempotency-key') key: string | undefined, @Body() body: unknown, @Req() request: HonRequest) {
     if (key !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
     noSelectors(request);
@@ -193,7 +195,7 @@ export class OrganizationCrmController {
   /** 0755: move a student to another location of the group. Nothing in billing changes. */
   @Post('transfers') @HttpCode(HttpStatus.OK) @UseGuards(OrganizationCrmTransferHumanUiGuard)
   @Header('Cache-Control', 'private, no-store')
-  async transfer(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+  async transfer(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe({ optional: true })) schoolId: string | undefined,
     @Headers('idempotency-key') key: string, @Body() body: unknown, @Req() request: HonRequest) {
     noSelectors(request);
     const idempotencyKey = requireKey(key);
@@ -206,6 +208,29 @@ export class OrganizationCrmController {
 }
 
 /** School CRM (0755): students moved into or out of this location, with the history that moved with them (people.read). */
+/** 0785 Organization CRM as its own layer: the organizations this person runs as a live group owner (sign-in landing, picker). */
+@Injectable() export class MyOrganizationsHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = MY_ORGANIZATIONS_READ_COMMAND;
+}
+@Controller('staff/my-organizations')
+@UseGuards(HonIdentityGuard)
+export class MyOrganizationsController {
+  constructor(private readonly database: RuntimeDatabaseService) {}
+
+  @Get() @UseGuards(MyOrganizationsHumanUiGuard)
+  @Header('Cache-Control', 'private, no-store') @Header('Referrer-Policy', 'no-referrer')
+  async read(@Headers('idempotency-key') key: string | undefined, @Req() request: HonRequest) {
+    if (key !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
+    noSelectors(request);
+    const subject = request.honIdentity?.externalSubject;
+    if (!subject) throw new ForbiddenException('HON identity context is missing.');
+    let data;
+    try { data = verifyMyOrganizations(await this.database.readMyOrganizations(subject)); }
+    catch { throw new ServiceUnavailableException({ code: 'MY_ORGANIZATIONS_UNAVAILABLE' }); }
+    return { data };
+  }
+}
+
 @Controller('organizations/:organizationId/schools/:schoolId/student-transfers')
 @UseGuards(HonIdentityGuard)
 export class SchoolStudentTransfersController {
