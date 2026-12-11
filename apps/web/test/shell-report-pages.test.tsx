@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -20,4 +21,9 @@ it.each([
   expect(html).toContain(intro);
   for (const gone of ['Organization UUID', 'aria-label="Staff navigation"', 'Action Engine', 'Platform View', 'Sign in</a>']) expect(html, gone).not.toContain(gone);
   expect(html).toMatch(/<section hidden="" /);
+});
+
+it('shows a loading line outside the hidden school section while the page loads in the shell (#835 review P3)', () => {
+  for (const file of ['school-health-score.tsx', 'school-command-center.tsx'])
+    expect(readFileSync(`src/components/${file}`, 'utf8')).toContain('{inShell && loading && <p className={styles.scopeState} role="status">Loading your numbers…</p>}<section hidden={inShell && !error}');
 });
