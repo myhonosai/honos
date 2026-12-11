@@ -10,6 +10,8 @@ import { PersonRecordError, peopleApi, sameEmail, type PeopleApi } from './http'
 import { attemptOutcome, type ListState, type RecordState, type SaveOutcome } from './model';
 import { PeopleView, type BirthDraft, type ContactDraft } from './view';
 import { AddContact, watchContactHold } from './add-contact';
+import { DuplicateContact, watchDuplicateHold, type DuplicateDone } from './duplicate-contact';
+import type { DuplicateCapsule } from './duplicate-contact-http';
 import type { ContactAdded, ContactCapsule } from './add-contact-http';
 import { PersonConsents } from './consents';
 import { consentApi, type ConsentApi } from './consent-http';
@@ -402,11 +404,23 @@ export function People({ api = peopleApi, consents = consentApi, contacts = cont
   const addSlot = selection && shell.phase === 'READY'
     ? <AddContact key={`add:${lower(selection.schoolId)}`} scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} language={preferences.language} onAdded={onContactAdded} hold={addHold}/> : null;
 
+  // Duplicate (David, 2026-12-11): the copy's card opens with a notice, on the Family tab when it joined a family.
+  const duplicateHold = useRef<DuplicateCapsule | null>(null);
+  useEffect(() => watchDuplicateHold(duplicateHold), []);
+  const onDuplicated = useCallback((done: DuplicateDone) => {
+    if (!mounted.current) return; setListRefresh(n => n + 1); onOpen(done.added.personId); setActionNotice(done.notice);
+    if (done.added.familyId) { setCardTab('family'); showCardInAddress({ personId: done.added.personId, tab: 'family' }); }
+  }, [onOpen]);
+  const duplicateSlot = useCallback((c: SchoolContactCard, close: () => void) => selection ? <DuplicateContact key={`dup:${lower(selection.schoolId)}:${c.person.personId}`}
+    language={preferences.language} scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} card={c} hold={duplicateHold}
+    onCancel={close} onDone={done => { close(); onDuplicated(done); }}/> : null,
+  [selection?.organizationId, selection?.schoolId, preferences.language, onDuplicated]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Keyed by the shell phase: a concealed node is replaced, never un-hidden in place.
   return <div key={shell.phase} data-shell-private="">
     <PeopleView language={preferences.language} waiting={shell.phase === 'IDLE' || shell.phase === 'LOADING'} concealed={shell.phase === 'CONCEALED'}
       hasSchool={selection !== null} list={list} record={record} selectedId={selectedId} outcome={outcome} locked={lock !== 'NONE'} canRetry={lock === 'KEPT'}
       filters={filters} options={options} card={card} cardTab={cardTab} membershipSlot={membershipSlot} membershipTools={membershipTools} agreementSlot={agreementSlot}
-      cardMode={cardMode} onCardMode={onCardMode} onClose={onClose} headPhotoSlot={headPhotoSlot} onCardTab={onCardTab} familySlot={familySlot} messagesSlot={messagesSlot} tags={tagScope} onTagsChanged={onTagsChanged} tagsSlot={tagsSlot} notesSlot={notesSlot} workTasksSlot={workTasksSlot} workSummarySlot={workSummarySlot} actionsSlot={actionsSlot} actionNotice={actionNotice} onFilters={onFilters} onMore={onMore} onOpen={onOpen} onReload={onReload} onSaveContact={onSaveContact} onSaveBirth={onSaveBirth} onTryAgain={onTryAgain} onDiscard={onDiscard} consentSlot={consentSlot} addSlot={addSlot}/>
+      cardMode={cardMode} onCardMode={onCardMode} onClose={onClose} headPhotoSlot={headPhotoSlot} onCardTab={onCardTab} familySlot={familySlot} messagesSlot={messagesSlot} tags={tagScope} onTagsChanged={onTagsChanged} tagsSlot={tagsSlot} notesSlot={notesSlot} workTasksSlot={workTasksSlot} workSummarySlot={workSummarySlot} actionsSlot={actionsSlot} actionNotice={actionNotice} onFilters={onFilters} onMore={onMore} onOpen={onOpen} onReload={onReload} onSaveContact={onSaveContact} onSaveBirth={onSaveBirth} onTryAgain={onTryAgain} onDiscard={onDiscard} consentSlot={consentSlot} addSlot={addSlot} duplicateSlot={duplicateSlot}/>
   </div>;
 }

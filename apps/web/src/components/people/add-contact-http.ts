@@ -16,7 +16,7 @@ export type ContactForm = Readonly<{
   childGivenName: string; childFamilyName: string; adultStudent: boolean; consent: boolean;
 }>;
 export type ContactProblem = 'nameMissing' | 'parentNameMissing' | 'childNameMissing' | 'emailInvalid' | 'phoneInvalid';
-type PersonBody = Readonly<{ givenName: string; familyName: string; email?: string; phoneE164?: string; consentChannels?: readonly [] }>;
+export type PersonBody = Readonly<{ givenName: string; familyName: string; email?: string; phoneE164?: string; consentChannels?: readonly [] }>;
 /** `adult` is the parent or guardian (optional with a child) or the one adult; `label` names the main contact (the student when there is one). */
 export type ContactPlan = Readonly<{
   adult: PersonBody | null; child: PersonBody | null; familyName: string | null; adultRole: 'GUARDIAN' | 'STUDENT' | null; label: string;
@@ -70,7 +70,7 @@ export function prepareContact(scope: ContactScope, plan: ContactPlan, form: Con
   return Object.freeze({ organizationId: scope.organizationId.toLowerCase(), schoolId: scope.schoolId.toLowerCase(), plan, keys: Object.freeze(keys), form: Object.freeze({ ...form }) });
 }
 
-async function command(path: string, body: unknown, key: string, step: ContactStep, owned: () => boolean): Promise<string> {
+export async function command(path: string, body: unknown, key: string, step: ContactStep, owned: () => boolean): Promise<string> {
   let response: Response;
   try {
     response = await fetch(path, { method: 'POST', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',

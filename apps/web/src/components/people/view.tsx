@@ -9,6 +9,7 @@ import type { CardMode } from './card-panel';
 import { panelText, type PanelKey } from './panel-copy';
 import type { ContactFilters } from './contacts-http';
 import { localToday, type CommandKind, type ListState, type RecordState, type SaveOutcome } from './model';
+import { duplicateContactText } from './duplicate-contact-copy';
 import styles from './people.module.css';
 
 type T = (key: PeopleKey, vars?: Record<string, string>) => string;
@@ -44,6 +45,8 @@ export type PeopleViewProps = Readonly<{
   onTryAgain?: (() => void) | undefined; onDiscard?: (() => void) | undefined;
   /** The contact consent card for the open person (its own reads and commands); without it the saved summary is shown. */
   consentSlot?: ((record: PersonRecord) => React.ReactNode) | undefined;
+  /** The Duplicate form for the open contact (David, 2026-12-11), shown in a pop-up from the button beside the name. */
+  duplicateSlot?: ((card: SchoolContactCard, close: () => void) => React.ReactNode) | undefined;
 }>;
 
 const FIELD: Record<string, PeopleKey> = { givenName: 'givenNameField', familyName: 'familyNameField', email: 'emailField', phoneE164: 'phoneE164Field' };
@@ -98,13 +101,16 @@ export function PeopleView(props: PeopleViewProps): React.ReactElement {
 }
 
 /** A modal pop-up over the People page. Escape, the close button or a click outside closes it; focus returns to Edit profile. */
-function ProfileDialog({ t, onClose, children }: { t: T; onClose: () => void; children: React.ReactNode }): React.ReactElement {
+function ProfileDialog({ t, onClose, children, heading, intro, testId = 'contact-profile-dialog' }: { t: T; onClose: () => void; children: React.ReactNode;
+  /** Another pop-up on the card (Duplicate) reuses this one with its own heading and intro. */
+  heading?: string; intro?: string; testId?: string }): React.ReactElement {
   const title = useId(), close = useRef<HTMLButtonElement>(null), box = useRef<HTMLDivElement>(null), latest = useRef(onClose);
   latest.current = onClose;
   // Runs once per opening: a re-render while staff type never moves focus. Tab and Shift+Tab stay inside the pop-up.
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    close.current?.focus();
+    // A field marked data-autofocus (Duplicate's first name) is where typing starts; otherwise the close button.
+    (box.current?.querySelector<HTMLElement>('[data-autofocus]') ?? close.current)?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { latest.current(); return; }
       if (e.key !== 'Tab' || !box.current) return;
@@ -119,9 +125,9 @@ function ProfileDialog({ t, onClose, children }: { t: T; onClose: () => void; ch
     return () => { document.removeEventListener('keydown', onKey); opener?.focus(); };
   }, []);
   return <div className={styles.backdrop} onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-    <div ref={box} className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby={title} data-testid="contact-profile-dialog">
+    <div ref={box} className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby={title} data-testid={testId}>
       <header className={styles.dialogHead}>
-        <div><h2 id={title}>{t('profileTitle')}</h2><p className={styles.meta}>{t('profileIntro')}</p></div>
+        <div><h2 id={title}>{heading ?? t('profileTitle')}</h2><p className={styles.meta}>{intro ?? t('profileIntro')}</p></div>
         <button ref={close} type="button" className={styles.dialogClose} aria-label={t('profileClose')} onClick={onClose}>×</button>
       </header>
       {children}
@@ -140,6 +146,7 @@ function ContactPanel(props: PeopleViewProps & { t: T }): React.ReactElement {
   const mode = props.cardMode ?? 'SIDE';
   const panel = useRef<HTMLElement | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [duplicateOpen, setDuplicateOpen] = useState(false);
   // Opening a card moves focus into it, so keyboard and screen-reader users land on the person they chose.
   useEffect(() => { panel.current?.focus({ preventScroll: true }); }, []);
   const card = props.card ?? { state: 'NONE' as const };
@@ -147,7 +154,7 @@ function ContactPanel(props: PeopleViewProps & { t: T }): React.ReactElement {
   const canOpenProfile = cardReady && props.record.state !== 'NONE';
   const recordPanel = <RecordPanel {...props} t={t} onReload={onReload}/>;
   return <aside ref={panel} className={styles.panel} data-testid="contact-panel" aria-label={p('panelLabel')} tabIndex={-1}
-    onKeyDown={event => { if (event.key === 'Escape' && !profileOpen && props.onClose && !EDITING.has((event.target as HTMLElement).tagName)) { event.stopPropagation(); props.onClose(); } }}>
+    onKeyDown={event => { if (event.key === 'Escape' && !profileOpen && !duplicateOpen && props.onClose && !EDITING.has((event.target as HTMLElement).tagName)) { event.stopPropagation(); props.onClose(); } }}>
     <div className={styles.panelBar}>
       <button type="button" className={`${styles.secondary} ${styles.modeToggle}`} data-testid="card-mode" aria-pressed={mode === 'FULL'}
         onClick={() => props.onCardMode?.(mode === 'SIDE' ? 'FULL' : 'SIDE')}>{p(mode === 'SIDE' ? 'fullScreen' : 'keepSide')}</button>
@@ -158,9 +165,13 @@ function ContactPanel(props: PeopleViewProps & { t: T }): React.ReactElement {
       membershipSlot={props.membershipSlot} membershipTools={props.membershipTools} agreementSlot={props.agreementSlot} familySlot={props.familySlot} messagesSlot={props.messagesSlot} tagsSlot={props.tagsSlot}
       notesSlot={props.notesSlot} workTasksSlot={props.workTasksSlot} workSummarySlot={props.workSummarySlot}
       onEditProfile={canOpenProfile ? () => setProfileOpen(true) : undefined} onOpenPerson={props.onOpen}
+      onDuplicate={cardReady && props.duplicateSlot ? () => setDuplicateOpen(true) : undefined}
       headPhoto={cardReady && props.headPhotoSlot ? props.headPhotoSlot(card.card, canOpenProfile ? () => setProfileOpen(true) : undefined, profileOpen) : undefined}/>
     {cardReady && props.actionsSlot ? props.actionsSlot(card.card) : null}
     {props.record.state === 'NONE' || (!cardReady && !cardLoading) ? <div data-testid="person-details">{recordPanel}</div> : null}
+    {duplicateOpen && cardReady && props.duplicateSlot ? <ProfileDialog t={t} testId="contact-duplicate-dialog" onClose={() => setDuplicateOpen(false)}
+      heading={duplicateContactText(language, 'title', { name: `${card.card.person.givenName} ${card.card.person.familyName}` })} intro={duplicateContactText(language, 'intro')}>
+      {props.duplicateSlot(card.card, () => setDuplicateOpen(false))}</ProfileDialog> : null}
     {profileOpen && cardReady ? <ProfileDialog t={t} onClose={() => setProfileOpen(false)}><div data-testid="person-details">{recordPanel}</div></ProfileDialog> : null}
   </aside>;
 }

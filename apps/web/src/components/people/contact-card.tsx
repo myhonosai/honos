@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import type { SchoolContactCard } from '@hon/contracts';
 import { cardText, codeLabel, type CardKey } from './contact-card-copy';
 import { contactsText } from './contacts-copy';
+import { duplicateContactText } from './duplicate-contact-copy';
 import { endBadge } from './contacts-list';
 import { Fold } from './fold';
 import { cardPlanName, rowPlanLabel } from './plan-label';
@@ -48,7 +49,9 @@ export type CardSlots = Readonly<{ membershipSlot?: MembershipSlot | undefined; 
   notesSlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined;
   workTasksSlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined;
   workSummarySlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined }>;
-export function ContactCard({ language, card, initialTab = 'overview', tab: shownTab, onTab, onEditProfile, onOpenPerson, headPhoto, ...slots }: { language: string; card: CardState; initialTab?: CardTab;
+export function ContactCard({ language, card, initialTab = 'overview', tab: shownTab, onTab, onEditProfile, onDuplicate, onOpenPerson, headPhoto, ...slots }: { language: string; card: CardState; initialTab?: CardTab;
+  /** Opens the Duplicate pop-up (David, 2026-12-11: mostly a sibling or family member; labelled "Duplicate"). */
+  onDuplicate?: (() => void) | undefined;
   /** The contact's photo beside the name (David, 2026-12-11: "where is section for picture?"). */
   headPhoto?: React.ReactNode;
   /** When given, the page owns the tab (it is kept in the address); otherwise the card keeps it. */
@@ -75,6 +78,9 @@ export function ContactCard({ language, card, initialTab = 'overview', tab: show
         <h2>{c.person.givenName} {c.person.familyName}</h2>
         {onEditProfile ? <button type="button" className={styles.editProfile} data-testid="contact-edit-profile" aria-haspopup="dialog" onClick={onEditProfile}>
           <span aria-hidden="true">✎</span>{t('editProfile')}</button> : null}
+        {onDuplicate ? <button type="button" className={styles.editProfile} data-testid="contact-duplicate" aria-haspopup="dialog"
+          aria-label={duplicateContactText(language, 'buttonLabel', { name: `${c.person.givenName} ${c.person.familyName}` })} onClick={onDuplicate}>
+          <span aria-hidden="true">⧉</span>{duplicateContactText(language, 'button')}</button> : null}
       </span>
       <span className={styles.segment} data-segment={c.overview.segment}>{contactsText(language, `row${c.overview.segment}`)}</span>
       {students.length ? <p className={`${styles.meta} ${styles.guardianOf}`} data-testid="contact-guardian-of">{t('guardianOf')}{' '}
