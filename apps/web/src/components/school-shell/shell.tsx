@@ -17,7 +17,7 @@ import { loadInterfaceThemePreference, saveInterfaceThemePreference } from '../i
 import { SchoolEntryController, type EntrySnapshot } from '../school-entry/controller';
 import { schoolEntryApi } from '../school-entry/http';
 import { isOrganizationShellPath, schoolShellChosenHref, schoolShellHref, SCHOOL_SHELL_NAV } from './catalog';
-import { claimOrganizationAutoOpen, ORGANIZATION_CRM_PATH, singleOrganization } from '../school-entry/organizations';
+import { claimOrganizationAutoOpen, ORGANIZATION_CRM_PATH, singleOrganization, subjectMark } from '../school-entry/organizations';
 import { organizationCrmApi } from '../organization-crm/http';
 import { concealShellPrivateNow, onShellPrivacyEvent } from './privacy';
 import { HON_SCREENSAVER_SHOWN_EVENT, ScreensaverController } from './screensaver';
@@ -44,8 +44,10 @@ function storeArtStyle(style: HonArtStyle): void { try { window.localStorage.set
 /** The last verified school in this tab (owner 2026-12-10): a candidate only, verified again like a link prefill, so moving
  *  between pages never drops a multi-location owner back to "Choose which school". Ids only; cleared when it fails. */
 export const SHELL_SCHOOL_STORAGE_KEY = 'hon.shell.school';
-export function readRememberedSchool(storage: Pick<Storage, 'getItem'> | null): { organizationId: string; schoolId: string } | null {
-  try { const raw = storage?.getItem(SHELL_SCHOOL_STORAGE_KEY); if (!raw) return null; const v = JSON.parse(raw) as Record<string, unknown>;
+export function readRememberedSchool(storage: Pick<Storage, 'getItem'> | null, subject: string): { organizationId: string; schoolId: string } | null {
+  try { const raw = storage?.getItem(SHELL_SCHOOL_STORAGE_KEY); if (!raw || !subject) return null; const v = JSON.parse(raw) as Record<string, unknown>;
+    // Another person's school in this tab (signed out and in as someone else) is not a candidate at all.
+    if (v.who !== subjectMark(subject)) return null;
     return shellPreferredSchool(`?${new URLSearchParams({ organizationId: String(v.organizationId ?? ''), schoolId: String(v.schoolId ?? '') })}`); } catch { return null; }
 }
 const tabStorage = (): Storage | null => { try { return window.sessionStorage; } catch { return null; } };
@@ -136,11 +138,11 @@ function MountedSchoolShell({ sessionSubject, children }: { sessionSubject: stri
       setSchoolName(null); entry.conceal(event.type === HON_SESSION_INVALIDATED_EVENT ? 'SESSION' : 'CONCEALED');
     };
     const stop = onShellPrivacyEvent(conceal);
-    const linked = shellPreferredSchool(window.location.search), remembered = linked ? null : readRememberedSchool(tabStorage());
+    const linked = shellPreferredSchool(window.location.search), remembered = linked ? null : readRememberedSchool(tabStorage(), sessionSubject);
     const preferred = linked ?? remembered;
     void (preferred ? entry.loadPreferred(preferred) : entry.load()).then(() => {
       // A remembered school that no longer verifies is forgotten, and the person chooses as usual.
-      if (remembered && entry.snapshot().phase !== 'READY' && entry.snapshot().phase !== 'SESSION' && entry.snapshot().phase !== 'IDENTITY') {
+      if (remembered && !['READY', 'SESSION', 'IDENTITY', 'CONCEALED'].includes(entry.snapshot().phase)) {
         try { tabStorage()?.removeItem(SHELL_SCHOOL_STORAGE_KEY); } catch { /* storage unavailable */ }
         void entry.load();
       }
@@ -152,7 +154,7 @@ function MountedSchoolShell({ sessionSubject, children }: { sessionSubject: stri
   const selection = snapshot.phase === 'READY' ? snapshot.selection : null;
   useEffect(() => {
     if (!selection) return;
-    try { tabStorage()?.setItem(SHELL_SCHOOL_STORAGE_KEY, JSON.stringify({ organizationId: selection.organizationId, schoolId: selection.schoolId })); } catch { /* storage unavailable */ }
+    try { tabStorage()?.setItem(SHELL_SCHOOL_STORAGE_KEY, JSON.stringify({ organizationId: selection.organizationId, schoolId: selection.schoolId, who: subjectMark(sessionSubject) })); } catch { /* storage unavailable */ }
   }, [selection?.organizationId, selection?.schoolId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     appearance.select(selection);
