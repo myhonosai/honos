@@ -4,6 +4,7 @@ import type { CrmBoardStatus, CrmPipelineTemplateCode, LeadListItem } from '@hon
 import { CrmLeadCloseRejectedError, prepareCrmLeadClose, submitCrmLeadClose, type PreparedCrmLeadClose } from '../crm-lead-close-http';
 import { useLocale } from '../localization/provider';
 import { useSchoolShell } from '../school-shell/context';
+import { StaffAlertSwitches } from '../staff-alerts/staff-alert-switches';
 import { concealShellPrivateNow, onShellPrivacyEvent } from '../school-shell/privacy';
 import { HON_SCHOOL_CONTEXT_CHANGED_EVENT, HON_SESSION_INVALIDATED_EVENT } from '../session-invalidation';
 import { AddLead, createLeadCreateCustody, type LeadCreateCustody } from '../leads/add-lead';
@@ -250,6 +251,7 @@ export function LeadPipeline({ api = boardApi, leads = leadsApi, addLeadApi, clo
     <PipelineView language={language} waiting={shell.phase === 'IDLE' || shell.phase === 'LOADING'} concealed={shell.phase === 'CONCEALED'} scope={scope}
       board={board} status={status} filters={filters} view={status === 'OPEN' ? view : 'LIST'} selectedId={selectedId} trials={trials}
       notice={notice} movingId={movingId} close={close} edit={edit} adding={adding} setup={setup} templates={templates} onTemplates={onTemplates} onTemplate={onTemplate}
+      alerts={scope ? <StaffAlertSwitches key={scope.schoolId.toLowerCase()} scope={scope}/> : null}
       addLead={scope ? <AddLead key={`${scope.schoolId.toLowerCase()}:${setupRuns}`} scope={scope} language={language} onAdded={onAdded} custody={addCustody} {...(addLeadApi ? { api: addLeadApi } : {})}/> : null}
       onStatus={onStatus} onFilters={setFilters} onView={setView} onPipeline={onPipeline} onOpen={onOpen} onMove={onMove}
       onAskClose={onAskClose} onCloseNote={(note) => setClose((now) => now ? { ...now, note } : now)} onConfirmClose={onConfirmClose} onCancelClose={onCancelClose}

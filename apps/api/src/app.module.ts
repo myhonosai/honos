@@ -84,6 +84,7 @@ import { TeachingAssistantService } from './teaching-assistant/teaching-assistan
 import { CLAIRE_PROVIDER_RUNTIME, OpenRouterClaireRuntime } from './ai/claire-provider-runtime.js';
 import { AiTeamReadinessController, AiTeamReadinessService } from './ai-team/ai-team-readiness.controller.js';
 import { HonConversationController, HonConversationHumanUiGuard, HonConversationService } from './hon-conversation/hon-conversation.controller.js';
+import { StaffAlertsController, StaffAlertsHumanUiGuard, StaffAlertsService } from './staff-alerts/staff-alerts.controller.js';
 import { MarketplaceController } from './marketplace/marketplace.controller.js';
 import { MarketplaceService } from './marketplace/marketplace.service.js';
 import { MarketplaceHumanUiGuard } from './marketplace/marketplace.dto.js';
@@ -157,7 +158,8 @@ import { BillingImportService } from './migration/billing-import.service.js';
 import { HistoryImportController } from './migration/history-import.controller.js';
 import { HistoryImportService } from './migration/history-import.service.js';
 import { PublishedSchoolWebsiteController, SchoolWebsiteController } from './website/school-website.controller.js';
-import { PublicSiteChatController, PublicSiteChatService } from './website/public-site-chat.js';
+import { PublicChatWidgetController, PublicSiteChatController, PublicSiteChatService } from './website/public-site-chat.js';
+import { ChatWidgetHumanUiGuard, ChatWidgetSettingsController, ChatWidgetSettingsService } from './website/chat-widget-settings.controller.js';
 import { SchoolWebsiteService } from './website/school-website.service.js';
 import { SchoolWebsiteAiController } from './website/website-ai.controller.js';
 import { WebsiteAiService } from './website/website-ai.service.js';
@@ -524,6 +526,7 @@ import { SchoolMissedCallHqController, SchoolMissedCallsController, SchoolTextSe
 import { MissedCallTextBackDispatcher } from './communication/delivery/missed-call-text-back.js';
 import { SchoolBriefingDispatcher } from './communication/delivery/school-briefing-dispatcher.js';
 import { ContactTaskEmailDispatcher } from './communication/delivery/contact-task-dispatcher.js';
+import { StaffAlertEmailDispatcher } from './communication/delivery/staff-alert-dispatcher.js';
 import { AssistantActivityPurge } from './communication/delivery/assistant-activity-purge.js';
 import { SchoolNumberController, SchoolNumberOrderHqController } from './communication/delivery/school-number.controller.js';
 import {
@@ -810,7 +813,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     ChadLeadPlanController,
     MayaCheckInController,
     PublishedSchoolWebsiteController,
-    PublicSiteChatController,
+    PublicSiteChatController, PublicChatWidgetController, ChatWidgetSettingsController,
     SchoolOnboardingController,
     SchoolSupportController,
     CustomToolController,
@@ -876,7 +879,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     A2pPreparationController,
     HqEntitlementController,
     ChampionsSchoolController, ChampionsHqController,
-    SaasSubscriptionGenerationHqController, HqHonController, SaasSubscriptionGenerationSchoolController, SaasScheduleBindingHqController, SaasLivePaymentsHqController, SaasScheduleBindingSchoolController, SaasPaidReviewHqController, SaasFounderPoolHqController, SaasFounderAvailabilitySchoolController, SaasPriceScheduleHqController, SaasPriceAcceptanceSchoolController, SaasTrialsHqController, SaasBillingHqController, SaasOffersHqController, SaasOffersSchoolController, SchoolPlanFeaturesController, SchoolPriceSchedulesController, SaasCreditsSchoolController, SaasCreativeWalletHqController, SaasCreativeWalletSchoolController, CreativeStudioController, CreativeStudioAvatarPhotosController, CreativeStudioAvatarsController, CreativeStudioAvatarVideosController, CreativeLimitsHqController, CreativeMediaController, SaasPlanSchoolController, SaasHonOsCheckoutSchoolController, SaasPaymentsHqController, PaymentWebhookController, CommunicationWebhookController, SchoolTextSenderHqController, SchoolNumberController, SchoolNumberOrderHqController, SchoolNumberTransferController, SchoolNumberTransferHqController, SchoolA2pController, SchoolA2pHqController, SchoolMissedCallHqController, SchoolMissedCallsController, ZernioLeadFormHqController, SaasSchoolBillingController, SaasAccessReadinessHqController, SaasOrganizationAccessHqController, SaasAccessRetryHqController, SaasAccessExceptionsHqController, SaasAccessExceptionCommandsHqController, SaasExceptionPolicyHqController, SaasAccessOverviewHqController, HqSchoolDetailController, HqBusinessNumbersController, HqCaSalesTaxController, HqSupportController, HqMarketingController, HqAdConnectionsController, HqPlanPromotionsController, SchoolPlanPromotionsController, HqSchoolPlansController, HqCreativeController, HqCreativeDesignsController, AiSpendPauseHqController, AiSchoolCostLimitHqController, AiSchoolCostAlertHqController, AiExceptionAllowanceHqController, CreativeFreeSchoolHqController, AiUnknownResolutionHqController, AiSchoolUsageHqController, AiTeamReadinessController, HonConversationController, MyLanguagePreferenceController, SchoolLanguageDefaultController, HqCommunicationsController, HqBlastsController, HqTrialEmailsController, HqContactController, HqProspectsController, PublicHonDemoController,
+    SaasSubscriptionGenerationHqController, HqHonController, SaasSubscriptionGenerationSchoolController, SaasScheduleBindingHqController, SaasLivePaymentsHqController, SaasScheduleBindingSchoolController, SaasPaidReviewHqController, SaasFounderPoolHqController, SaasFounderAvailabilitySchoolController, SaasPriceScheduleHqController, SaasPriceAcceptanceSchoolController, SaasTrialsHqController, SaasBillingHqController, SaasOffersHqController, SaasOffersSchoolController, SchoolPlanFeaturesController, SchoolPriceSchedulesController, SaasCreditsSchoolController, SaasCreativeWalletHqController, SaasCreativeWalletSchoolController, CreativeStudioController, CreativeStudioAvatarPhotosController, CreativeStudioAvatarsController, CreativeStudioAvatarVideosController, CreativeLimitsHqController, CreativeMediaController, SaasPlanSchoolController, SaasHonOsCheckoutSchoolController, SaasPaymentsHqController, PaymentWebhookController, CommunicationWebhookController, SchoolTextSenderHqController, SchoolNumberController, SchoolNumberOrderHqController, SchoolNumberTransferController, SchoolNumberTransferHqController, SchoolA2pController, SchoolA2pHqController, SchoolMissedCallHqController, SchoolMissedCallsController, ZernioLeadFormHqController, SaasSchoolBillingController, SaasAccessReadinessHqController, SaasOrganizationAccessHqController, SaasAccessRetryHqController, SaasAccessExceptionsHqController, SaasAccessExceptionCommandsHqController, SaasExceptionPolicyHqController, SaasAccessOverviewHqController, HqSchoolDetailController, HqBusinessNumbersController, HqCaSalesTaxController, HqSupportController, HqMarketingController, HqAdConnectionsController, HqPlanPromotionsController, SchoolPlanPromotionsController, HqSchoolPlansController, HqCreativeController, HqCreativeDesignsController, AiSpendPauseHqController, AiSchoolCostLimitHqController, AiSchoolCostAlertHqController, AiExceptionAllowanceHqController, CreativeFreeSchoolHqController, AiUnknownResolutionHqController, AiSchoolUsageHqController, AiTeamReadinessController, HonConversationController, StaffAlertsController, MyLanguagePreferenceController, SchoolLanguageDefaultController, HqCommunicationsController, HqBlastsController, HqTrialEmailsController, HqContactController, HqProspectsController, PublicHonDemoController,
     ActionReviewController, ActionApprovalWorkbenchController,
   ],
   providers: [BookableStudentsService, SchoolPickersService, HonOsSignupService, HonOsSignupHumanGuard, HonOsTrialService, HonOsTrialHumanGuard, HonOsAdmissionService, HonOsAdmissionHumanGuard, HonOsProgramsHumanGuard, SchoolOwnerInvitationService, SchoolOwnershipService, SchoolAccountHumanGuard, SchoolStaffInvitationService, SchoolStaffAccountHumanGuard, SchoolFamilyAccessInvitationService, SchoolFamilyAccountHumanGuard, SchoolPersonRecordService, SchoolPersonRecordHumanGuard, SchoolPersonPhotoService, SchoolPersonPhotoHumanGuard, SchoolPosService, SchoolPosHumanGuard, AttendanceCardsService, AttendanceCardsHumanGuard, AttendanceScanHumanGuard, FaceCheckInService, FaceCheckInHumanGuard, FaceCheckInScanHumanGuard, FamilyFaceCheckInSignGuard, FamilyFaceCheckInWithdrawGuard, MembershipAgreementService, MembershipAgreementHumanGuard, MembershipAgreementLinkHumanGuard, FamilyMembershipAgreementSignGuard, FamilyPersonPhotoGuard,
@@ -1154,6 +1157,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     MissedCallTextBackDispatcher,
     SchoolBriefingDispatcher,
     ContactTaskEmailDispatcher,
+    StaffAlertEmailDispatcher,
     AssistantActivityPurge,
     CommunicationDispatchScheduler,
     HqMessageWorkerDatabase,
@@ -1188,7 +1192,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     BillingImportService,
     HistoryImportService,
     SchoolWebsiteService,
-    PublicSiteChatService,
+    PublicSiteChatService, ChatWidgetSettingsService, ChatWidgetHumanUiGuard,
     WebsiteAiService,
     { provide: WEBSITE_PROVIDER_RUNTIME, useFactory: () => new OpenRouterWebsiteRuntime() },
     MerchAiService,
@@ -1346,7 +1350,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     ChampionsClubService, ChampionsCommandGuard, ChampionsReadGuard,
     // Piece 4 of the HQ plan builder: a feature area the school's plan leaves out answers 403 PLAN_FEATURE_LOCKED.
     { provide: APP_INTERCEPTOR, useClass: SchoolPlanFeatureInterceptor },
-    SaasBillingService, SaasCreativeWalletService, CreativeStudioService, CreativeLimitsService, SaasCommandGuard, SaasReadGuard, SaasPaymentsService, SaasSchoolBillingService, HqSupportService, HqMarketingService, HqAdConnectionsService, HqPlanPromotionsService, HqSchoolPlansService, HqCreativeService, HqCreativeMediaService, HqCreativeDesignsService, HqHonService, AiSpendPauseService, AiSchoolCostLimitService, AiExceptionAllowanceService, CreativeFreeSchoolService, AiUnknownResolutionService, AiSchoolUsageService, AiTeamReadinessService, HonConversationService, HonReplyService, HonConversationHumanUiGuard, LanguagePreferencesService, LanguageReadGuard, LanguageCommandGuard, HqCommunicationsService, HqNumberService, HqBlastsService, HqTrialEmailsService, HqContactService, HqProspectsService, HonDemoService,
+    SaasBillingService, SaasCreativeWalletService, CreativeStudioService, CreativeLimitsService, SaasCommandGuard, SaasReadGuard, SaasPaymentsService, SaasSchoolBillingService, HqSupportService, HqMarketingService, HqAdConnectionsService, HqPlanPromotionsService, HqSchoolPlansService, HqCreativeService, HqCreativeMediaService, HqCreativeDesignsService, HqHonService, AiSpendPauseService, AiSchoolCostLimitService, AiExceptionAllowanceService, CreativeFreeSchoolService, AiUnknownResolutionService, AiSchoolUsageService, AiTeamReadinessService, HonConversationService, HonReplyService, HonConversationHumanUiGuard, StaffAlertsService, StaffAlertsHumanUiGuard, LanguagePreferencesService, LanguageReadGuard, LanguageCommandGuard, HqCommunicationsService, HqNumberService, HqBlastsService, HqTrialEmailsService, HqContactService, HqProspectsService, HonDemoService,
     // Real Stripe test mode only when both test credentials are configured; otherwise every call is refused.
     { provide: PAYMENT_PROVIDER_ADAPTER, useFactory: () => paymentProviderFromEnvironment() ?? new UnconfiguredPaymentProvider() },
     // 0230 schedule billing never selects a provider from environment. Only tests may override this deterministic boundary.

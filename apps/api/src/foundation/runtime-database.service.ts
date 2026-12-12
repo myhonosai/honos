@@ -788,6 +788,19 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
   async readSchoolWebChat(slug: string, tokenHash: Buffer): Promise<unknown> {
     return this.schoolWebChat('SELECT hon.read_school_web_chat($1,$2::bytea) data', [slug, tokenHash]);
   }
+  /** 0781 the chat bubble on a school's own website, by its public code: the same chat calls, plus what it shows first. */
+  async readChatWidgetFace(key: string): Promise<unknown> {
+    return this.schoolWebChat('SELECT hon.read_chat_widget_face($1) data', [key]);
+  }
+  async startChatWidgetChat(key: string, input: object, tokenHash: Buffer): Promise<unknown> {
+    return this.schoolWebChat('SELECT hon.start_chat_widget_chat($1,$2::jsonb,$3::bytea) data', [key, JSON.stringify(input), tokenHash]);
+  }
+  async sendChatWidgetChat(key: string, tokenHash: Buffer, input: object): Promise<unknown> {
+    return this.schoolWebChat('SELECT hon.send_chat_widget_chat($1,$2::bytea,$3::jsonb) data', [key, tokenHash, JSON.stringify(input)]);
+  }
+  async readChatWidgetChat(key: string, tokenHash: Buffer): Promise<unknown> {
+    return this.schoolWebChat('SELECT hon.read_chat_widget_chat($1,$2::bytea) data', [key, tokenHash]);
+  }
   /** 0499: what one membership agreement signing link shows, or null. One fixed call, no tenant settings. */
   async readMembershipAgreementLink(token: string): Promise<unknown> {
     await this.assertRuntimePosture();

@@ -7,7 +7,7 @@ import { saasOverviewFixture } from '../scripts/fixtures/hq-saas-review.mjs';
 
 const nav = vi.hoisted(() => ({ path: '/hq' }));
 vi.mock('next/navigation', () => ({ usePathname: () => nav.path }));
-import { HQ_AI, HQ_INBOX, HQ_NAV, HQ_NAV_GROUPS, HQ_REVENUE, HQ_SETTINGS, hqGroupContains, hqNavLinks, hqNavMatch, hqPageLabel } from '../src/components/hq-modern/catalog';
+import { HQ_AI, HQ_UNLISTED, HQ_INBOX, HQ_NAV, HQ_NAV_GROUPS, HQ_REVENUE, HQ_SETTINGS, hqGroupContains, hqNavLinks, hqNavMatch, hqPageLabel } from '../src/components/hq-modern/catalog';
 import { HqModernShell } from '../src/components/hq-modern/shell';
 import { HqCommercialStatusError, loadHqCreditProgramStatus, loadHqPaymentProgramStatus } from '../src/components/hq-modern/commercial-status-http';
 import { CommercialStatus } from '../src/components/hq-modern/commercial-status';
@@ -28,15 +28,19 @@ describe('HQ navigation groups', () => {
     expect(HQ_NAV.map((item) => item.title)).toEqual(['Home', 'Schools', 'Plans & Billing', 'Grow', 'Messages & Support', 'AI Team', 'Settings']);
     expect(HQ_REVENUE.map((item) => item.path)).toEqual(['/hq/pricing-offers', '/hq/marketing/promotions', '/hq/revenue', '/hq/revenue/business-numbers', '/hq/revenue/sales-tax', '/hq/revenue/invoices', '/hq/revenue/trials', '/hq/revenue/founder-billing', '/hq/revenue/payments', '/hq/creative-credits', '/hq/revenue/sign-up-limits']);
     expect(HQ_AI.map((item) => item.path)).toEqual(['/hq/executives', '/hq/ai-costs', '/hq/creative-limits', '/hq/conversation-ai', '/hq/ai-safety']);
-    expect(HQ_INBOX.map((item) => item.path)).toEqual(['/hq/approvals', '/hq/support', '/hq/communications', '/hq/communications/calls', '/hq/communications/blasts', '/hq/communications/trial-emails', '/hq/communications/numbers']);
-    expect(HQ_SETTINGS.map((item) => item.path)).toEqual(['/hq/founder-setup', '/hq/ai-providers', '/hq/integrations/zernio', '/hq/settings/language-region']);
+    expect(HQ_INBOX.map((item) => item.path)).toEqual(['/hq/support', '/hq/communications', '/hq/communications/calls', '/hq/communications/blasts', '/hq/communications/trial-emails', '/hq/communications/numbers']);
+    expect(HQ_SETTINGS.map((item) => item.path)).toEqual(['/hq/ai-providers', '/hq/integrations/zernio', '/hq/settings/language-region']);
+    // David 2026-12-11 "Hide them all": the unbuilt Approvals placeholder and the old Setup guide stay at their URLs, off the menus.
+    expect(hqNavLinks().map((item) => item.path)).not.toEqual(expect.arrayContaining(['/hq/approvals']));
+    expect(hqNavLinks().map((item) => item.path)).not.toEqual(expect.arrayContaining(['/hq/founder-setup']));
+    expect(hqPageLabel('/hq/approvals')).toBe('Approvals'); expect(hqPageLabel('/hq/founder-setup')).toBe('Setup guide');
     const links = hqNavLinks().map((item) => item.path);
     expect(new Set(links).size).toBe(links.length);
     for (const path of links) expect(existsSync(`src/app${path}/page.tsx`)).toBe(true);
     // Every HQ page in the app is reachable from the menu, except detail pages and the growth overview's own sub-pages.
     const pages = (readdirSync('src/app/hq', { recursive: true }) as string[]).filter((file) => file.endsWith('page.tsx') && !file.includes('['))
       .map((file) => `/hq${file === 'page.tsx' ? '' : `/${file.replace(/\/page\.tsx$/, '')}`}`);
-    for (const page of pages) expect(hqNavMatch(page), page).not.toBeNull();
+    for (const page of pages.filter((page) => !HQ_UNLISTED.some((item) => item.path === page))) expect(hqNavMatch(page), page).not.toBeNull();
     expect(Object.values(HQ_NAV_GROUPS).map((group) => group.key)).toEqual(['schools', 'billing', 'growth', 'inbox', 'ai', 'settings']);
   });
 

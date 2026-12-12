@@ -10,6 +10,9 @@ import { PersonRecordError, peopleApi, sameEmail, type PeopleApi } from './http'
 import { attemptOutcome, type ListState, type RecordState, type SaveOutcome } from './model';
 import { PeopleView, type BirthDraft, type ContactDraft } from './view';
 import { AddContact, watchContactHold } from './add-contact';
+import { BeltEditor } from './belt-editor';
+import { DuplicateContact, watchDuplicateHold, type DuplicateDone } from './duplicate-contact';
+import type { DuplicateCapsule } from './duplicate-contact-http';
 import type { ContactAdded, ContactCapsule } from './add-contact-http';
 import { PersonConsents } from './consents';
 import { consentApi, type ConsentApi } from './consent-http';
@@ -44,7 +47,7 @@ function showCardInAddress(target: { personId: string; tab: CardTab } | null): v
     if (next !== `${location.pathname}${location.search}`) history.replaceState(history.state, '', next);
   } catch { /* the address is a convenience; the page works without it */ }
 }
-import { PersonPhoto } from './photo';
+import { ContactHeadPhoto, PersonPhoto, initialsOf } from './photo';
 import { PersonProfileDetails } from './profile-details';
 import { detailsApi, type DetailsApi } from './profile-details-http';
 import { AgreementLinkPanel } from '../agreement-link/send-panel';
@@ -357,18 +360,27 @@ export function People({ api = peopleApi, consents = consentApi, contacts = cont
   const onConsentRecorded = useCallback((channel: 'EMAIL' | 'SMS', status: 'OPTED_IN' | 'OPTED_OUT') => {
     setRecord(prior => prior.state === 'READY' ? { state: 'READY', record: { ...prior.record, consents: { ...prior.record.consents, [channel]: status } } } : prior);
   }, []);
+  // A belt change re-reads the card quietly, so the overview and "Program and rank" show the new belt.
+  const onBeltChanged = useCallback(() => { if (!mounted.current) return; quietCard.current = true; setCardRefresh(n => n + 1); setListRefresh(n => n + 1); }, []);
+  // The photo beside the contact's name; pressing it opens Edit profile, where the photo is changed.
+  const headPhotoSlot = useCallback((c: SchoolContactCard, onOpen: (() => void) | undefined, editing: boolean) => selection ? <ContactHeadPhoto
+    key={`head-photo:${lower(selection.schoolId)}:${c.person.personId}`} language={preferences.language} schoolId={selection.schoolId} personId={c.person.personId}
+    name={`${c.person.givenName} ${c.person.familyName}`} initials={initialsOf(c.person.givenName, c.person.familyName)} onOpen={onOpen} editing={editing} api={photos}/> : null,
+  [selection?.schoolId, preferences.language, photos]); // eslint-disable-line react-hooks/exhaustive-deps
   // The contact photo (0390) and contact consent each have their own reads and commands, mounted per person.
   const consentSlot = useCallback((r: PersonRecord) => selection ? <>
     <PersonPhoto key={`photo:${lower(selection.schoolId)}:${r.personId}`} language={preferences.language} schoolId={selection.schoolId} record={r} canEdit={r.canEdit} api={photos}/>
     {/* 0656: gender, guardian, notes and more phones and emails; program and rank come from the card read (0622 sets ranks up). */}
     <PersonProfileDetails key={`details:${lower(selection.schoolId)}:${r.personId}`} language={preferences.language} schoolId={selection.schoolId} record={r} canEdit={r.canEdit} api={details}
-      standing={card.state === 'READY' && lower(card.card.person.personId) === lower(r.personId) ? { programName: card.card.overview.programName, ranks: card.card.overview.ranks } : null}/>
+      standing={card.state === 'READY' && lower(card.card.person.personId) === lower(r.personId) ? { programName: card.card.overview.programName, ranks: card.card.overview.ranks } : null}
+      belt={<BeltEditor key={`belt:${lower(selection.schoolId)}:${r.personId}`} language={preferences.language} scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }}
+        personId={r.personId} onChanged={onBeltChanged}/>}/>
     <PersonConsents key={`${lower(selection.schoolId)}:${r.personId}`} language={preferences.language}
       scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} record={r} canEdit={r.canEdit} onRecorded={onConsentRecorded} api={consents}/>
     {/* 0424: this person's texts, emails and messages (opened on request; needs the conversations permission). */}
     <ContactMessageHistory key={`history:${lower(selection.schoolId)}:${r.personId}`} scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} personId={r.personId}/>
   </> : null,
-  [selection?.organizationId, selection?.schoolId, preferences.language, onConsentRecorded, consents, photos, details, card]); // eslint-disable-line react-hooks/exhaustive-deps
+  [selection?.organizationId, selection?.schoolId, preferences.language, onConsentRecorded, consents, photos, details, card, onBeltChanged]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Tags (0416): the table's tags column and select-many actions, and the card's Tags fold. A tag change re-reads the list
   // (a tag filter may now match differently) and the open card's tags read for itself.
@@ -397,11 +409,23 @@ export function People({ api = peopleApi, consents = consentApi, contacts = cont
   const addSlot = selection && shell.phase === 'READY'
     ? <AddContact key={`add:${lower(selection.schoolId)}`} scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} language={preferences.language} onAdded={onContactAdded} hold={addHold}/> : null;
 
+  // Duplicate (David, 2026-12-11): the copy's card opens with a notice, on the Family tab when it joined a family.
+  const duplicateHold = useRef<DuplicateCapsule | null>(null);
+  useEffect(() => watchDuplicateHold(duplicateHold), []);
+  const onDuplicated = useCallback((done: DuplicateDone) => {
+    if (!mounted.current) return; setListRefresh(n => n + 1); onOpen(done.added.personId); setActionNotice(done.notice);
+    if (done.added.familyId) { setCardTab('family'); showCardInAddress({ personId: done.added.personId, tab: 'family' }); }
+  }, [onOpen]);
+  const duplicateSlot = useCallback((c: SchoolContactCard, close: () => void) => selection ? <DuplicateContact key={`dup:${lower(selection.schoolId)}:${c.person.personId}`}
+    language={preferences.language} scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} card={c} hold={duplicateHold}
+    onCancel={close} onDone={done => { close(); onDuplicated(done); }}/> : null,
+  [selection?.organizationId, selection?.schoolId, preferences.language, onDuplicated]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Keyed by the shell phase: a concealed node is replaced, never un-hidden in place.
   return <div key={shell.phase} data-shell-private="">
     <PeopleView language={preferences.language} waiting={shell.phase === 'IDLE' || shell.phase === 'LOADING'} concealed={shell.phase === 'CONCEALED'}
       hasSchool={selection !== null} list={list} record={record} selectedId={selectedId} outcome={outcome} locked={lock !== 'NONE'} canRetry={lock === 'KEPT'}
       filters={filters} options={options} card={card} cardTab={cardTab} membershipSlot={membershipSlot} membershipTools={membershipTools} agreementSlot={agreementSlot}
-      cardMode={cardMode} onCardMode={onCardMode} onClose={onClose} onCardTab={onCardTab} familySlot={familySlot} messagesSlot={messagesSlot} tags={tagScope} onTagsChanged={onTagsChanged} tagsSlot={tagsSlot} notesSlot={notesSlot} workTasksSlot={workTasksSlot} workSummarySlot={workSummarySlot} actionsSlot={actionsSlot} actionNotice={actionNotice} onFilters={onFilters} onMore={onMore} onOpen={onOpen} onReload={onReload} onSaveContact={onSaveContact} onSaveBirth={onSaveBirth} onTryAgain={onTryAgain} onDiscard={onDiscard} consentSlot={consentSlot} addSlot={addSlot}/>
+      cardMode={cardMode} onCardMode={onCardMode} onClose={onClose} headPhotoSlot={headPhotoSlot} onCardTab={onCardTab} familySlot={familySlot} messagesSlot={messagesSlot} tags={tagScope} onTagsChanged={onTagsChanged} tagsSlot={tagsSlot} notesSlot={notesSlot} workTasksSlot={workTasksSlot} workSummarySlot={workSummarySlot} actionsSlot={actionsSlot} actionNotice={actionNotice} onFilters={onFilters} onMore={onMore} onOpen={onOpen} onReload={onReload} onSaveContact={onSaveContact} onSaveBirth={onSaveBirth} onTryAgain={onTryAgain} onDiscard={onDiscard} consentSlot={consentSlot} addSlot={addSlot} duplicateSlot={duplicateSlot}/>
   </div>;
 }

@@ -1,6 +1,6 @@
 'use client';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import type { CalendarSettings, ManagedProgram, SchoolOrganizationProgram, UpdateProgramInput } from '@hon/contracts';
+import { PROGRAM_NAME_MAX_LENGTH, type CalendarSettings, type ManagedProgram, type SchoolOrganizationProgram, type UpdateProgramInput } from '@hon/contracts';
 import { onShellPrivacyEvent } from '../school-shell/privacy';
 import { HON_SCHOOL_CONTEXT_CHANGED_EVENT, HON_SESSION_INVALIDATED_EVENT } from '../session-invalidation';
 import type { CardScope } from './cards-http';
@@ -45,6 +45,27 @@ export function programInput(d: ProgramDraft): UpdateProgramInput | null {
   return { expectedVersion: d.version, name, description: description || null, minimumAgeMonths: min, maximumAgeMonths: max };
 }
 /** The active programs with the one at index moved one place up (-1) or down (1); null when it cannot move that way. */
+/** Duplicate (David, 2026-12-11): "<name> copy", then "<name> copy 2"…, unique among the school's programs and within the name limit. */
+export function programCopyName(name: string, taken: readonly string[]): string {
+  const used = new Set(taken.map((n) => n.toLowerCase()));
+  for (let n = 1; n < 100; n += 1) {
+    const tail = n === 1 ? ' copy' : ` copy ${n}`, candidate = `${name.slice(0, PROGRAM_NAME_MAX_LENGTH - tail.length).trimEnd()}${tail}`;
+    if (!used.has(candidate.toLowerCase())) return candidate;
+  }
+  return `${name.slice(0, PROGRAM_NAME_MAX_LENGTH - 12).trimEnd()} copy ${Date.now() % 1000}`;
+}
+
+/** Duplicate: add "<name> copy", then give it the original's description and ages (its version comes from a fresh list, never a guess). */
+export async function duplicateProgram(api: Pick<ProgramsApi, 'create' | 'list' | 'update'>, scope: CardScope, g: ManagedProgram, taken: readonly string[], key: string,
+  signal: AbortSignal, owned: () => boolean, nextKey: () => string = () => crypto.randomUUID()): Promise<{ programId: string; name: string }> {
+  const made = await api.create(scope, programCopyName(g.name, taken), key, signal, owned);
+  if (g.description === null && g.minimumAgeMonths === null && g.maximumAgeMonths === null) return made;
+  const fresh = (await api.list(scope, signal, owned)).programs.find((x) => x.programId === made.programId);
+  if (!fresh) throw new ProgramError('UNKNOWN');
+  return api.update(scope, made.programId, { expectedVersion: fresh.version, name: fresh.name, description: g.description, minimumAgeMonths: g.minimumAgeMonths,
+    maximumAgeMonths: g.maximumAgeMonths }, nextKey(), signal, owned);
+}
+
 export function movedProgramOrder(active: readonly ManagedProgram[], index: number, by: -1 | 1): ManagedProgram[] | null {
   const to = index + by;
   if (index < 0 || index >= active.length || to < 0 || to >= active.length) return null;
@@ -60,6 +81,8 @@ export type ProgramsViewProps = Readonly<{
   onAdd?: ((name: string) => Promise<boolean>) | undefined;
   onSave?: ((d: ProgramDraft) => Promise<boolean>) | undefined;
   onArchive?: ((p: ManagedProgram) => Promise<boolean>) | undefined;
+  /** Makes a new program with this one's details and "copy" in its name. */
+  onDuplicate?: ((p: ManagedProgram) => Promise<boolean>) | undefined;
   onRestore?: ((p: ManagedProgram) => Promise<boolean>) | undefined;
   /** The active programs in their new order. */
   onMove?: ((order: readonly ManagedProgram[]) => Promise<boolean>) | undefined;
@@ -139,6 +162,8 @@ export function ProgramsView(p: ProgramsViewProps): React.ReactElement {
                 aria-label={`${t('progEdit')}: ${g.name}`}>{t('progEdit')}</button>
               <button type="button" className={styles.secondary} disabled={p.busy} onClick={() => setArchiving(g)} aria-label={`${t('progArchive')}: ${g.name}`}>{t('progArchive')}</button>
             </>}
+            {p.onDuplicate ? <button type="button" className={styles.secondary} disabled={p.busy || draft !== null} onClick={() => void p.onDuplicate?.(g)}
+              aria-label={`${t('progDuplicate')}: ${g.name}`}>{t('progDuplicate')}</button> : null}
           </>}
       </div>
     </li>;
@@ -216,6 +241,8 @@ export function ProgramsManager({ language, scope, settings, onChanged, api = pr
       onAdd={(name) => run((key, signal, owned) => api.create(scope, name, key, signal, owned), (r) => t('progAdded', { name: r.name }))}
       onSave={(d) => { const input = programInput(d); if (!input || !d.programId) return Promise.resolve(false); const programId = d.programId;
         return run((key, signal, owned) => api.update(scope, programId, input, key, signal, owned), (r) => t('progSaved', { name: r.name })); }}
+      onDuplicate={(g) => run((key, signal, owned) => duplicateProgram(api, scope, g, read.state === 'READY' ? read.programs.map((x) => x.name) : [], key, signal, owned),
+        (r) => t('progCopied', { name: r.name }))}
       onArchive={(g) => run((key, signal, owned) => api.archive(scope, g.programId, g.version, key, signal, owned), (r) => t('progArchived', { name: r.name }))}
       onRestore={(g) => run((key, signal, owned) => api.restore(scope, g.programId, g.version, key, signal, owned), (r) => t('progRestored', { name: r.name }))}
       onMove={(order) => run((key, signal, owned) => api.reorder(scope, order.map((g) => ({ programId: g.programId, expectedVersion: g.version })), key, signal, owned),

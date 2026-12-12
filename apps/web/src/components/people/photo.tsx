@@ -9,7 +9,7 @@ const en = {
   title: 'Photo', intro: 'Shown on attendance cards and on the front-desk check-in screen. Only staff at this school can see it.',
   consent: 'For a child, ask a parent before taking or saving a photo.', loading: 'Reading the photo…', none: 'No photo yet.',
   denied: 'Your access does not include photos at this school.', unavailable: 'The photo could not be loaded.', reload: 'Reload',
-  missing: 'This person is not at this school.', alt: 'Photo of {name}', take: 'Take or choose a photo', replace: 'Take or choose a new photo',
+  missing: 'This person is not at this school.', alt: 'Photo of {name}', headAdd: 'Add a photo of {name}', headChange: 'Change the photo of {name}', headAddShort: 'Photo', take: 'Take or choose a photo', replace: 'Take or choose a new photo',
   preview: 'New photo, not saved yet', save: 'Save photo', cancel: 'Cancel', remove: 'Remove photo',
   removeAsk: 'Remove the photo of {name}? It is deleted and no longer shown on cards.', removeConfirm: 'Yes, remove it', back: 'Keep it',
   readOnly: 'You can see this photo, but your access does not include changing it.', unreadable: 'That file could not be read as a photo. Try a JPEG or PNG.',
@@ -24,7 +24,7 @@ const ko: Record<Key, string> = {
   title: '사진', intro: '출석 카드와 프런트 데스크 체크인 화면에 표시됩니다. 이 학교의 직원만 볼 수 있습니다.',
   consent: '어린이의 사진은 찍거나 저장하기 전에 보호자에게 먼저 허락을 받으세요.', loading: '사진을 읽는 중…', none: '아직 사진이 없습니다.',
   denied: '이 학교의 사진을 볼 권한이 없습니다.', unavailable: '사진을 불러오지 못했습니다.', reload: '다시 불러오기',
-  missing: '이 사람은 이 학교에 없습니다.', alt: '{name}의 사진', take: '사진 찍기 또는 선택', replace: '새 사진 찍기 또는 선택',
+  missing: '이 사람은 이 학교에 없습니다.', alt: '{name}의 사진', headAdd: '{name} 사진 추가', headChange: '{name} 사진 바꾸기', headAddShort: '사진', take: '사진 찍기 또는 선택', replace: '새 사진 찍기 또는 선택',
   preview: '새 사진 (아직 저장되지 않음)', save: '사진 저장', cancel: '취소', remove: '사진 삭제',
   removeAsk: '{name}의 사진을 삭제할까요? 삭제되면 카드에 더 이상 표시되지 않습니다.', removeConfirm: '네, 삭제합니다', back: '그대로 두기',
   readOnly: '이 사진을 볼 수는 있지만 변경할 권한은 없습니다.', unreadable: '이 파일을 사진으로 읽을 수 없습니다. JPEG 또는 PNG를 사용해 보세요.',
@@ -38,7 +38,7 @@ const es: Record<Key, string> = {
   title: 'Foto', intro: 'Se muestra en las tarjetas de asistencia y en la pantalla de registro de la recepción. Solo el personal de esta escuela puede verla.',
   consent: 'Para un niño, pida permiso a un padre o tutor antes de tomar o guardar una foto.', loading: 'Leyendo la foto…', none: 'Todavía no hay foto.',
   denied: 'Su acceso no incluye las fotos de esta escuela.', unavailable: 'No se pudo cargar la foto.', reload: 'Volver a cargar',
-  missing: 'Esta persona no está en esta escuela.', alt: 'Foto de {name}', take: 'Tomar o elegir una foto', replace: 'Tomar o elegir una foto nueva',
+  missing: 'Esta persona no está en esta escuela.', alt: 'Foto de {name}', headAdd: 'Agregar una foto de {name}', headChange: 'Cambiar la foto de {name}', headAddShort: 'Foto', take: 'Tomar o elegir una foto', replace: 'Tomar o elegir una foto nueva',
   preview: 'Foto nueva, aún sin guardar', save: 'Guardar foto', cancel: 'Cancelar', remove: 'Quitar foto',
   removeAsk: '¿Quitar la foto de {name}? Se elimina y ya no aparece en las tarjetas.', removeConfirm: 'Sí, quitarla', back: 'Conservarla',
   readOnly: 'Puede ver esta foto, pero su acceso no incluye cambiarla.', unreadable: 'Ese archivo no se pudo leer como foto. Pruebe con JPEG o PNG.',
@@ -198,4 +198,26 @@ export function PersonPhoto({ language, schoolId, record, canEdit, api = photoAp
     onAskRemove={() => { if (lock === 'NONE') { setConfirmRemove(true); setOutcome(null); } }} onRemove={onRemove} onKeep={() => { if (lock === 'NONE') setConfirmRemove(false); }}
     onReload={() => setRefresh(n => n + 1)} onTryAgain={() => { void send(); }}
     onStop={() => { if (lock !== 'KEPT' || sending.current) return; pending.current = null; setLock('NONE'); setDraft(null); setConfirmRemove(false); setOutcome(null); setRefresh(n => n + 1); }}/>;
+}
+
+/**
+ * The contact's photo beside the name on the contact card (David, 2026-12-11: "where is section for picture?"). It reads the
+ * same 0390 photo; pressing it opens Edit profile, where the photo is taken, chosen or removed. Initials show when there is none.
+ */
+export function ContactHeadPhoto({ language, schoolId, personId, name, initials, onOpen, editing = false, api = photoApi }: {
+  language: string; schoolId: string; personId: string; name: string; initials: string; onOpen?: (() => void) | undefined;
+  /** Read again when Edit profile closes, so a new photo shows at once. */ editing?: boolean; api?: Pick<PhotoApi, 'read'>;
+}): React.ReactElement {
+  const [photo, setPhoto] = useState<Photo | null>(null);
+  useEffect(() => {
+    let live = true; const abort = new AbortController(), signal = AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]);
+    setPhoto(null);
+    api.read({ schoolId }, personId, signal, () => live).then(r => { if (live) setPhoto(r.photo); }, () => { if (live) setPhoto(null); });
+    return () => { live = false; abort.abort(); };
+  }, [api, schoolId, personId, editing]);
+  const t = (key: Key) => photoText(language, key, { name });
+  const face = photo ? <img src={`data:${photo.mediaType};base64,${photo.data}`} alt=""/> : <span aria-hidden="true">{initials}</span>;
+  if (!onOpen) return <span className={styles.headPhoto} data-testid="contact-head-photo" role={photo ? 'img' : undefined} aria-label={photo ? t('alt') : undefined}>{face}</span>;
+  return <button type="button" className={styles.headPhoto} data-testid="contact-head-photo" data-empty={photo ? undefined : 'true'} aria-label={t(photo ? 'headChange' : 'headAdd')}
+    title={t(photo ? 'headChange' : 'headAdd')} onClick={onOpen}>{face}{photo ? null : <small aria-hidden="true">+ {t('headAddShort')}</small>}</button>;
 }

@@ -14,8 +14,8 @@ import { SCHOOL_SHELL_NAV, schoolShellActiveItem } from '../src/components/schoo
 const u = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const school = u(1), org = u(2), prog = u(10), white = u(11), yellow = u(12);
 const program = (patch: Partial<RankSetupProgram> = {}): RankSetupProgram => ({ id: prog, name: 'Kids Taekwondo', version: 2, ranks: [
-  { id: white, name: 'White belt', color: '#FFFFFF', order: 1, version: 1, classes: 48, days: 90, students: 1, requirements: [{ id: u(30), code: 'FRONT_KICK', kind: 'TECHNIQUE', label: 'Front kick', description: '', required: true, version: 1 }] },
-  { id: yellow, name: 'Yellow belt', color: null, order: 2, version: 1, classes: 0, days: 0, students: 0, requirements: [] }], ...patch });
+  { id: white, name: 'White belt', color: '#FFFFFF', stripes: 0, stripeColor: null, order: 1, version: 1, classes: 48, days: 90, students: 1, requirements: [{ id: u(30), code: 'FRONT_KICK', kind: 'TECHNIQUE', label: 'Front kick', description: '', required: true, version: 1 }] },
+  { id: yellow, name: 'Yellow belt', color: null, stripes: 0, stripeColor: null, order: 2, version: 1, classes: 0, days: 0, students: 0, requirements: [] }], ...patch });
 const view = (patch: Partial<StaffRankSetup> = {}): StaffRankSetup => ({ programs: [program()], students: [{ enrollmentId: u(40), programId: prog, studentProfileId: u(41),
   givenName: 'Ana', familyName: 'Sample', currentRankId: white, version: 3 }], ...patch });
 const actions = (): RankSetupActions => ({ createProgram: vi.fn(), renameProgram: vi.fn(), quickSetup: vi.fn(), addRank: vi.fn(), updateRank: vi.fn(), removeRank: vi.fn(), moveRank: vi.fn(), addRequirement: vi.fn(),
@@ -305,5 +305,62 @@ describe('rank setup: programs from the organization (0749)', () => {
     expect(await readOrganizationCharts(scope, api(new OrganizationCrmError('DENIED')) as never)).toEqual([]);
     expect(await readOrganizationCharts(scope, api(new OrganizationCrmError('UNKNOWN')) as never)).toBeNull();
     expect(await readOrganizationCharts(scope, { read: vi.fn(async () => ({ rankCharts: from('LOCKED') })), takeUpdate: vi.fn() } as never)).toHaveLength(1);
+  });
+});
+
+describe('duplicate a belt', () => {
+  it('names the copy so it never clashes, within 120 characters', async () => {
+    const { copyName } = await import('../src/components/rank-setup/rank-setup');
+    expect(copyName('Yellow belt', ['White belt', 'Yellow belt'])).toBe('Yellow belt copy');
+    expect(copyName('Yellow belt', ['Yellow belt', 'Yellow belt copy'])).toBe('Yellow belt copy 2');
+    expect(copyName('x'.repeat(120), []).length).toBeLessThanOrEqual(120);
+  });
+  it('adds the copy, moves it right below the original, then copies every requirement', async () => {
+    const { copyBelt } = await import('../src/components/rank-setup/rank-setup');
+    const green = u(13), copyId = u(14);
+    const base = program({ ranks: [...program().ranks, { id: green, name: 'Green belt', color: '#16A34A', stripes: 0, stripeColor: null, order: 3, version: 1, classes: 0, days: 0, students: 0, requirements: [] }] });
+    const copy = { id: copyId, name: 'White belt copy', color: '#FFFFFF', stripes: 2, stripeColor: '#DC2626', order: 4, version: 1, classes: 48, days: 90, students: 0, requirements: [] };
+    const order = (ids: string[], v: number) => ({ ...base, version: base.version + v, ranks: ids.map((id, i) => ({ ...[...base.ranks, copy].find((x) => x.id === id)!, order: i + 1, version: id === copyId ? v + 1 : 1 })) });
+    const calls: string[] = [];
+    const fake = {
+      addRank: vi.fn(async (_s: string, _p: string, belt: { name: string; color: string | null; classes: number; days: number; stripes?: number; stripeColor?: string | null }, key: string) => { calls.push(`add ${belt.name} ${belt.color} ${belt.stripes}x${belt.stripeColor} ${belt.classes}/${belt.days} ${key}`); return order([white, yellow, green, copyId], 0); }),
+      moveRank: vi.fn(async (_s: string, _p: string, rank: string, version: number, direction: string) => { calls.push(`move ${rank === copyId ? 'copy' : rank} v${version} ${direction}`);
+        return calls.filter((c) => c.startsWith('move')).length === 1 ? order([white, yellow, copyId, green], 1) : order([white, copyId, yellow, green], 2); }),
+      addRequirement: vi.fn(async (_o: string, _s: string, _p: string, rank: string, input: { code: string; label: string; required: boolean }) => { calls.push(`need ${rank === copyId ? 'copy' : rank} ${input.code} ${input.label} ${input.required}`); }),
+    };
+    const put = vi.fn(); let made = '';
+    const striped = { ...base.ranks[0]!, stripes: 2, stripeColor: '#DC2626' };
+    const id = await copyBelt({ api: fake as never, school, organization: org, program: base, rank: striped, firstKey: 'first', put, made: (x) => { made = x; }, key: () => 'k' });
+    expect(id).toBe(copyId); expect(made).toBe(copyId);
+    expect(calls).toEqual(['add White belt copy #FFFFFF 2x#DC2626 48/90 first', 'move copy v1 UP', 'move copy v2 UP', 'need copy FRONT_KICK Front kick true']);
+    expect(put).toHaveBeenCalledTimes(3);
+  });
+  it('shows Duplicate on each belt when the page can copy, and never on an organization-locked program', () => {
+    const can = { ...actions(), duplicateRank: vi.fn() };
+    expect(render(view(), { actions: can })).toContain('aria-label="Duplicate White belt"');
+    expect(render(view())).not.toContain('>Duplicate<');
+  });
+});
+
+// David 2026-12-11: "also need way to put stripes" (0782).
+describe('belt stripes', () => {
+  it('draws up to four stripes on the swatch, in a color that shows when left automatic', async () => {
+    const { BeltSwatch, stripeShown } = await import('../src/components/rank-setup/rank-setup');
+    expect(stripeShown('#FFFFFF', null)).toBe('#111111'); expect(stripeShown('#111111', null)).toBe('#FFFFFF'); expect(stripeShown('#111111', '#DC2626')).toBe('#DC2626');
+    const html = renderToStaticMarkup(<BeltSwatch color="#111111" stripes={3} stripeColor="#DC2626" />);
+    expect(html).toContain('aria-label="3 stripes"'); expect(html.match(/background:#DC2626/g)).toHaveLength(3);
+    expect(renderToStaticMarkup(<BeltSwatch color="#FFFFFF" />)).not.toContain('stripe');
+  });
+  it('shows a striped belt in the list and offers 0 to 4 stripes in the add form', () => {
+    const striped = program({ ranks: program().ranks.map((k, i) => i ? k : { ...k, stripes: 2, stripeColor: null }) });
+    const html = render(view({ programs: [striped] }));
+    expect(html).toContain('aria-label="2 stripes"');
+    expect(html).toContain('aria-label="Stripes"'); expect(html).toContain('aria-label="No stripes"'); expect(html).toContain('aria-label="4 stripes"');
+  });
+  it('sends stripes with the belt when adding and saving', async () => {
+    const calls: [string, RequestInit][] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => { calls.push([url, init]); return ok(program()); }));
+    await rankSetupApi.addRank(school, prog, { name: 'Black belt', color: '#111111', classes: 0, days: 0, stripes: 4, stripeColor: '#DC2626' }, u(520));
+    expect(JSON.parse(String(calls[0]![1].body))).toEqual({ name: 'Black belt', color: '#111111', classes: 0, days: 0, stripes: 4, stripeColor: '#DC2626' });
   });
 });

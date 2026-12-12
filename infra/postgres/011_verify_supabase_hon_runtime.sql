@@ -4128,7 +4128,7 @@ DO $$ DECLARE f record; safe boolean; t text; worker_oid oid:=(SELECT oid FROM p
 ('hon.conversation_time(timestamp with time zone)',false,false,false,'search_path=pg_catalog','e4a86c6f3c7e0d57791518a05be7b1552ebb4b274f34c42dc0e8b86bf6a93d46'),
 ('hon.conversation_row_json(hon.school_conversations)',true,false,false,'search_path=pg_catalog, hon','ac4347b3ee48e5bc5ba6bd38923170e6a973cc670c3b5c764e9b8a0ed1245288'),
 ('hon.conversation_message_json(hon.school_conversation_messages)',true,false,false,'search_path=pg_catalog, hon','569b27fe19dd449cc4ae47767cbec234911323ebdf35c7b7c7e4b92be48d1ec6'),
-('hon.conversation_contact_json(hon.school_conversations)',true,false,false,'search_path=pg_catalog, hon','7208a15f6a0cc84059fe07eb03d0b78f958b07776350954edf4196069cf238ce'),
+('hon.conversation_contact_json(hon.school_conversations)',true,false,false,'search_path=pg_catalog, hon','600021de13771ab15b577bc9505d2a43065ba188a5c8dd12f260afcecb644f64'),
 ('hon.conversation_command_begin(uuid,text,text)',true,false,false,'search_path=pg_catalog, hon','ab1a5d9b6f613a0882b3d242846da5cbaa3f5c5487410b76e0969d02494762d6'),
 ('hon.conversation_command_finish(uuid,text,hon.school_conversations,text,jsonb,jsonb,text,jsonb,uuid,uuid)',true,false,false,'search_path=pg_catalog, hon','282f93a23aee60b82021287a1e749c262feb4be4b64f62e20dd7b73657cb1060'),
 ('hon.conversation_lock(uuid,integer)',true,false,false,'search_path=pg_catalog, hon','5ce2e4cbe2ea3b846812129706723a12869189503758c7f3753238d61cdc9f91'),
@@ -4137,7 +4137,7 @@ DO $$ DECLARE f record; safe boolean; t text; worker_oid oid:=(SELECT oid FROM p
 ('hon.record_inbound_conversation_text(text,text,text,integer,text,timestamp with time zone)',true,false,true,'search_path=pg_catalog, hon','921f318c14478446e461d6bad2471004f2db30ba878f8bdd8358ec41b4e7765b'),
 ('hon.read_school_conversations(text,jsonb)',true,true,false,'search_path=pg_catalog, hon','d493be27bcfd5509b0bcd083f2a44878c02ccd69820cfefe777ea61c70002bb3'),
 ('hon.read_school_conversation(text,uuid,uuid)',true,true,false,'search_path=pg_catalog, hon','19d0090964fc107f4f20aa7d7ac80bf3b7635c4d8be1d839b25ec6a193875501'),
-('hon.reply_school_conversation(text,jsonb,text,uuid,uuid)',true,true,false,'search_path=pg_catalog, hon','8c0747d9a7670a93fefb3d570e9e2080ee439ee0767d00b2df1b1d72710afe9f'),
+('hon.reply_school_conversation(text,jsonb,text,uuid,uuid)',true,true,false,'search_path=pg_catalog, hon','b1a36a894d4b40fc87ff75023fd390d6569a9d3a56195a6af329b9366184af88'),
 ('hon.update_school_conversation(text,jsonb,text,uuid,uuid)',true,true,false,'search_path=pg_catalog, hon','f197b90014fd5eb9037473da92ca7eae2b651107b0133b05612030e4e3d28117'),
 ('hon.mark_school_conversation_read(text,jsonb,uuid,uuid)',true,true,false,'search_path=pg_catalog, hon','404969e8ff05628486e02f3115ed22a562a5e605c8b9e021af5067be97f32d44'),
 ('hon.link_school_conversation(text,jsonb,text,uuid,uuid)',true,true,false,'search_path=pg_catalog, hon','0118b5cc31a599a80cb9e08fa49489089cb5d0ab2b5dec0b2152e6559e730603'),
@@ -6612,13 +6612,22 @@ BEGIN
     RAISE EXCEPTION 'Unsafe rank setup helper'; END IF;
   FOR f,t,c,d IN SELECT * FROM (VALUES
     ('hon.read_staff_rank_setup(text)','458e2a2bec63e58d7493089816ca3179','v',true),
-    ('hon.mutate_rank_setup(text,text,uuid,uuid,jsonb,text,uuid,uuid)','4f13ac880d02767a01aba321a5ba6e2b','v',true),
-    ('hon.rank_setup_program(uuid,uuid,uuid)','67367f8ce9dd8da25e1cdbb6d5fbd858','s',false),
+    ('hon.mutate_rank_setup(text,text,uuid,uuid,jsonb,text,uuid,uuid)','ee846a97d2cc2bd305cda76b56d45391','v',true),
+    ('hon.rank_setup_program(uuid,uuid,uuid)','dfe631faac43d2d4a1e38d6c79b2ed97','s',false),
     ('hon.rank_setup_rules(jsonb,integer,integer)','aa0bd917b5ef77822d4515b6e8f6cb40','i',false)) x LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c AND p.prosecdef=d
         AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon']) THEN
       RAISE EXCEPTION 'Rank setup function body/posture drift: %',f; END IF;
   END LOOP;
+END $$;
+-- Belt stripes (0782): bounded columns and a private pair check.
+DO $$ BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='hon.curriculum_ranks'::regclass AND conname='curriculum_ranks_stripe_count_range' AND convalidated
+      AND pg_get_constraintdef(oid)='CHECK (((stripe_count >= 0) AND (stripe_count <= 4)))')
+    OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='hon.curriculum_ranks'::regclass AND conname='curriculum_ranks_stripe_color_hex' AND convalidated)
+    OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='hon.curriculum_ranks'::regclass AND attname='stripe_count' AND attnotnull AND NOT attisdropped)
+    OR to_regprocedure('hon.rank_setup_stripes_ok(jsonb)') IS NULL OR has_function_privilege('hon_runtime','hon.rank_setup_stripes_ok(jsonb)','EXECUTE') THEN
+    RAISE EXCEPTION 'Belt stripes posture drift'; END IF;
 END $$;
 -- End rank setup exact verification.
 
@@ -8844,7 +8853,7 @@ DO $$ DECLARE f record; tb text; BEGIN
     ('hon.organization_crm_sync_rank_chart(uuid,uuid,jsonb,boolean)','6fa3af18d8f208900b8a6b54588548f8','v',true,false),
     ('hon.organization_crm_deliver_rank_chart(uuid,uuid,uuid,uuid,uuid,boolean)','4e9d77f212aadcd753403fc4e12f25dc','v',true,false),
     ('hon.guard_organization_crm_curriculum()','585bc254ea6a9b2cde078df1d1480bb3','v',true,false),
-    ('hon.guard_organization_crm_rank()','f3082455c8325a9927c7f55ff8f02435','v',true,false),
+    ('hon.guard_organization_crm_rank()','724f292704b5a2a4f223c0b21d2ecca2','v',true,false),
     ('hon.read_school_organization_rank_charts(text)','10fbec3525783e88aea8a536d8132590','s',true,true),
     ('hon.take_organization_rank_chart_update(text,uuid,uuid,uuid)','74a39a73f7989b1989f76e18e770cfa3','v',true,true)) x(f,t,c,d,r) LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.f::regprocedure AND md5(p.prosrc)=f.t
@@ -9444,6 +9453,92 @@ DO $$ DECLARE f text; d boolean; r boolean; BEGIN
     RAISE EXCEPTION 'Unexpected design TV link overload'; END IF;
 END $$;
 -- End lobby TV links exact verification.
+
+-- Staff alerts exact verification (0780): the runtime reads and sets its own two alert switches; the communication worker claims and
+-- records alert emails; both tables are forced-RLS, policy-free, grant-free and guarded; the two AFTER INSERT triggers are on.
+DO $$ DECLARE f text; t text; c text; d boolean; s text; r boolean; w boolean; tb text; m text;
+BEGIN
+  IF to_regprocedure('hon.claim_staff_alert_emails(integer,integer)') IS NULL THEN RETURN; END IF;
+  FOR f,t,c,d,s,r,w IN SELECT * FROM (VALUES
+    ('hon.claim_staff_alert_emails(integer,integer)','bbca0932d037d981a0b24ffb580b3b1c','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.guard_staff_alert_email()','c35102b612219f9de482d40371eb37f5','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.guard_staff_alert_preference()','39969495ee6c4dde9ed34c0dc451de33','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.read_my_staff_alerts(text)','a5aa0f004fcf05433a2b7262be29e91d','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.record_staff_alert_email_result(uuid,uuid,text,text)','9d86b9e80fd3f7a939ce4c91e151267c','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.require_staff_alert_actor(text)','4516e18ee7ad8b20165e4c44eac258ef','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.set_my_staff_alerts(text,jsonb,text,uuid,uuid)','b07ad8be17f49b4bb26e5923940cf1d8','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.staff_alert_on_lead()','2a5adf8396db1ed1baa1e84f5e7b1c97','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_on_message()','b545f9f0894d18daee16a2b018fb6a34','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_permission(text)','f56aef7eeb8b2a5fa71c73ba678c7d05','i',false,'search_path=pg_catalog',false,false),
+    ('hon.staff_alert_queue(uuid,uuid,text,uuid,uuid,uuid,uuid)','5d50b294015ae73c4d4017f7a8f2a920','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_source_label(text)','7c83aa917638f5ce5f33741a05b7ac0e','i',false,'search_path=pg_catalog',false,false),
+    ('hon.staff_alert_view(uuid)','91196e6ef79fb277530f12c1630ced9d','s',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_wants(uuid,uuid,uuid,text)','5b258c7c6b66eae7ef15684472999e69','s',true,'search_path=pg_catalog, hon',false,false)) x(f,t,c,d,s,r,w) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c AND p.prosecdef=d
+        AND p.proconfig IS NOT DISTINCT FROM ARRAY[s])
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
+      OR (EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_communication_worker') AND has_function_privilege('hon_communication_worker',f::regprocedure,'EXECUTE')<>w)
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee=0) THEN
+      RAISE EXCEPTION 'Staff alert function body/posture drift: %',f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('guard_staff_alert_preference','staff_alert_permission','staff_alert_wants',
+      'require_staff_alert_actor','staff_alert_view','read_my_staff_alerts','set_my_staff_alerts','guard_staff_alert_email','staff_alert_queue','staff_alert_on_lead',
+      'staff_alert_on_message','staff_alert_source_label','claim_staff_alert_emails','record_staff_alert_email_result'))<>14 THEN
+    RAISE EXCEPTION 'Unexpected staff alert overload'; END IF;
+  FOR tb,f,m IN SELECT * FROM (VALUES ('hon.staff_alert_preferences','hon.guard_staff_alert_preference()','3e5843bf80ef107834bb748fbe091642'),
+      ('hon.staff_alert_emails','hon.guard_staff_alert_email()','2136bad31daf68cb6f26b688e3943592')) x(tb,f,m) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=tb::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=tb::regclass)
+      OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid=tb::regclass AND a.grantee<>c.relowner)
+      OR (SELECT count(*) FROM pg_trigger WHERE tgrelid=tb::regclass AND tgname IN ('guarded','no_truncate') AND tgfoid=f::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>2
+      OR (SELECT md5(string_agg(pg_get_constraintdef(oid), ' ' ORDER BY pg_get_constraintdef(oid) COLLATE "C")) FROM pg_constraint
+        WHERE conrelid=tb::regclass AND contype='c') IS DISTINCT FROM m THEN
+      RAISE EXCEPTION 'Unsafe staff alert table %',tb; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.crm_leads'::regclass AND tgname='staff_alert' AND tgfoid='hon.staff_alert_on_lead()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)
+    OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.school_conversation_messages'::regclass AND tgname='staff_alert' AND tgfoid='hon.staff_alert_on_message()'::regprocedure AND tgenabled='O' AND NOT tgisinternal) THEN
+    RAISE EXCEPTION 'Staff alert triggers missing'; END IF;
+END $$;
+-- End staff alerts exact verification.
+
+-- School chat bubble exact verification (0781): private helpers and guard, one private forced-RLS table, four public runtime
+-- entry points and two staff settings functions; the two 0733 staff functions it replaces are pinned in the 0364 section.
+DO $$ DECLARE f record; safe boolean; BEGIN
+  IF to_regclass('hon.school_chat_widgets') IS NULL THEN RETURN; END IF;
+  FOR f IN SELECT * FROM (VALUES
+('hon.guard_school_chat_widget()',false,false,'search_path=pg_catalog, hon','4245001fa7855565769b64eb0aefd7f6a0e7a0030cab7bb1ba83fe33695f8ba3'),
+('hon.read_chat_widget_chat(text,bytea)',true,true,'search_path=pg_catalog, hon','66d1587a5dbb1e2831d3a6fb5a187ad9d5674e7a32a6e7c81ce27111b3d6ae83'),
+('hon.read_chat_widget_face(text)',true,true,'search_path=pg_catalog, hon','767c32de84ae8f908f39c0a6334082daecc14f3a3e4d2a0bcd856157a7127b1d'),
+('hon.read_school_chat_widget(text)',true,true,'search_path=pg_catalog, hon','ed1484520d668a73016acee3bc34b20236018d2b75006bfe8529b99e5d6d05ae'),
+('hon.school_chat_session_live(hon.school_web_chat_sessions)',true,false,'search_path=pg_catalog, hon','e57e4e73703afc74b9340e0a2f2f9df2597dabe37e695b8780715e875e8f3fb7'),
+('hon.school_chat_widget_key_ok(text)',false,false,'search_path=pg_catalog','333d3ca876b1dcd07905118bf1b4b60e79c9e8f72125e1db0c0c8e862ffddc6d'),
+('hon.school_chat_widget_live(uuid)',true,false,'search_path=pg_catalog, hon','cc01a26d6adc9db62acb32ef5c48b1c9307fab7fee5f158a435cfb470055a10b'),
+('hon.school_chat_widget_session_for(uuid,bytea)',true,false,'search_path=pg_catalog, hon','27dc9bcb24ede21627b78bfc7922c2e7f06a2d0b535d156dc7a3c2bf8648e637'),
+('hon.school_chat_widget_settings_view(uuid)',true,false,'search_path=pg_catalog, hon','e46ab551925b530313572fbf2fb167c4cea80f00379975bf31f1cd3e45768d1a'),
+('hon.send_chat_widget_chat(text,bytea,jsonb)',true,true,'search_path=pg_catalog, hon','abce294e7ac43adac022ae2ae60ae5a7fc467f34bba20274dd1bac811f1fedc4'),
+('hon.set_school_chat_widget(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','b10336788e77fe637dfcd52919418a426e1c08049d66f1f3d6d9252a58bbfcb9'),
+('hon.start_chat_widget_chat(text,jsonb,bytea)',true,true,'search_path=pg_catalog, hon','83fbc33b78fedf38c86cd41a40b253e76b11e32330670f84b54d8d1bcce98e88')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
+    SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
+      AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
+      AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.is_grantable OR a.privilege_type<>'EXECUTE'
+          OR NOT (a.grantee=(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') AND f.runtime_allowed)))
+    INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure;
+    IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe school chat bubble function: %',f.signature; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid='hon.school_chat_widgets'::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid='hon.school_chat_widgets'::regclass)
+    OR has_table_privilege('hon_runtime','hon.school_chat_widgets','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege('hon_runtime','hon.school_chat_widgets','SELECT,INSERT,UPDATE,REFERENCES')
+    OR (SELECT count(*) FROM pg_trigger t WHERE t.tgrelid='hon.school_chat_widgets'::regclass AND NOT t.tgisinternal AND t.tgenabled='O')<>2
+    OR NOT EXISTS(SELECT 1 FROM pg_constraint c WHERE c.conrelid='hon.school_web_chat_sessions'::regclass AND c.conname='school_web_chat_sessions_one_place') THEN
+    RAISE EXCEPTION 'Unsafe school chat bubble table';
+  END IF;
+END $$;
+-- End school chat bubble exact verification.
+
 -- Live payment program exact verification (0783 plans, 0784 tuition): one forced-RLS, policy-free, grant-free row guarded
 -- against deletes, truncation and any change but one setting per version; the runtime runs the HQ-owner switch, the HQ read
 -- and the school checkout-mode read only; the mode helpers and the guard stay private.

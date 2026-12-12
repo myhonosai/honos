@@ -7049,6 +7049,53 @@ DO $$ DECLARE r text; f regprocedure; BEGIN
       hon.resolve_design_tv(text), hon.resolve_design_tv_photo(text,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0780 staff alerts: both tables private (no runtime or worker table privilege); the runtime runs only its own switch read and
+-- set. Claim and record are the communication worker's (013), so this block never revokes them from that worker.
+DO $$ DECLARE r text; f text; t text; BEGIN
+  IF to_regclass('hon.staff_alert_emails') IS NULL THEN RAISE EXCEPTION 'Apply migration 0780 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['hon.staff_alert_preferences','hon.staff_alert_emails'] LOOP
+    EXECUTE format('ALTER TABLE %s ENABLE ROW LEVEL SECURITY',t); EXECUTE format('ALTER TABLE %s FORCE ROW LEVEL SECURITY',t);
+    EXECUTE format('REVOKE ALL ON TABLE %s FROM PUBLIC',t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE %s FROM %I',t,r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_staff_alert_preference()','hon.staff_alert_permission(text)','hon.staff_alert_wants(uuid,uuid,uuid,text)',
+    'hon.require_staff_alert_actor(text)','hon.staff_alert_view(uuid)','hon.read_my_staff_alerts(text)','hon.set_my_staff_alerts(text,jsonb,text,uuid,uuid)',
+    'hon.guard_staff_alert_email()','hon.staff_alert_queue(uuid,uuid,text,uuid,uuid,uuid,uuid)','hon.staff_alert_on_lead()','hon.staff_alert_on_message()',
+    'hon.staff_alert_source_label(text)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.claim_staff_alert_emails(integer,integer)','hon.record_staff_alert_email_result(uuid,uuid,text,text)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_my_staff_alerts(text), hon.set_my_staff_alerts(text,jsonb,text,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;
+
+-- 0781 chat bubble on a school's own website: one private table; the runtime gets exactly four public entry points (face,
+-- start, send, read) and the two staff settings functions.
+DO $$ DECLARE r text; f text;
+  entry text[]:=ARRAY['hon.read_chat_widget_face(text)','hon.start_chat_widget_chat(text,jsonb,bytea)','hon.send_chat_widget_chat(text,bytea,jsonb)',
+    'hon.read_chat_widget_chat(text,bytea)','hon.read_school_chat_widget(text)','hon.set_school_chat_widget(text,jsonb,text,uuid,uuid)'];
+BEGIN
+  IF to_regclass('hon.school_chat_widgets') IS NULL THEN RETURN; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.guard_school_chat_widget()','hon.school_chat_widget_live(uuid)','hon.school_chat_session_live(hon.school_web_chat_sessions)',
+    'hon.school_chat_widget_session_for(uuid,bytea)','hon.school_chat_widget_key_ok(text)','hon.school_chat_widget_settings_view(uuid)']||entry LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  ALTER TABLE hon.school_chat_widgets ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.school_chat_widgets FORCE ROW LEVEL SECURITY;
+  EXECUTE 'REVOKE ALL ON TABLE hon.school_chat_widgets FROM PUBLIC';
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP EXECUTE format('REVOKE ALL ON TABLE hon.school_chat_widgets FROM %I',r); END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    FOREACH f IN ARRAY entry LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO hon_runtime',f); END LOOP;
+  END IF;
+
 -- 0783 live payment program for HON OS plans (starts OFF): no table privilege; the runtime may only run the HQ-owner switch,
 -- the HQ read and the school checkout-mode read; the mode/identity helpers and the guard stay private.
 DO $$ DECLARE r text; f regprocedure; BEGIN
