@@ -7095,6 +7095,7 @@ BEGIN
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
     FOREACH f IN ARRAY entry LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO hon_runtime',f); END LOOP;
   END IF;
+END $$;
 
 -- 0783 live payment program for HON OS plans (starts OFF): no table privilege; the runtime may only run the HQ-owner switch,
 -- the HQ read and the school checkout-mode read; the mode/identity helpers and the guard stay private.
