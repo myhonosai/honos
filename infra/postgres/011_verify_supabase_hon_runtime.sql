@@ -3175,7 +3175,7 @@ DO $$ DECLARE f record; safe boolean; t text; expected record; BEGIN
 ('hon.school_pay_args_ok(text,uuid,jsonb,text,uuid,uuid,text[],text[])',false,false,'search_path=pg_catalog, hon','de2fd29c891b6550fa38d055fc046a198d1c9e90be6b7347b199a385e57c5a9d'),
 ('hon.school_pay_lock_connection(uuid,integer)',true,false,'search_path=pg_catalog, hon','a2a7b57ba3db0605bac9e56315c2c300e91d90e848c5dc04176191f5a6df2e8b'),
 ('hon.read_school_payment_processors(text)',true,true,'search_path=pg_catalog, hon','570a2dcb17443ca85f921c9cd7bfc84fef59ab9ecbc4a46e0146272d0241947f'),
-('hon.start_school_payment_connection(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','08bc907fdba773452a52dea4977c3d6f4f46753e3fe6d1f8faacf5d4f99034e1'),
+('hon.start_school_payment_connection(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','f670c993cd2da7fd4fc5c28969e55bd5aac10e1870375d92accc4a4142f7d8f4'),
 ('hon.set_school_payment_onboarding_link(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','5b51f613baddd3aa63ccf87e0313148504fa95cc8734571c6a5facba00ead5d4'),
 ('hon.school_pay_account_free(hon.school_pay_connections,text)',true,false,'search_path=pg_catalog, hon','f627e5dad741d24228353041e0ed631389c20812877999e35d02db8fc6f2c903'),
 ('hon.record_school_payment_status(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','036f9097a1a7abc30565f89227c1fb012a4c5ce3f4ddc1b0a9dcc03a8c84aebf'),
@@ -3343,8 +3343,8 @@ DO $$ DECLARE f record; safe boolean; t text; expected record; BEGIN
 ('hon.school_pay_charge_record(uuid,hon.school_pay_charge_attempts,text,jsonb,text,uuid,uuid)',true,false,'search_path=pg_catalog, hon','40f2e7b4b62daffca89ea3f5250e3907ab8163b38738d3359d9e92f802a402b4'),
 ('hon.school_pay_lock_charge(uuid,integer)',true,false,'search_path=pg_catalog, hon','76a8a8127041c700b95b9899553c96a002ab8f8a5e2af506987ca83c9ff1b266'),
 ('hon.read_school_pay_autopay_charges(text,uuid)',true,true,'search_path=pg_catalog, hon','dbcfd342b3691421dd85a9d68cb5f9262096e7ed3500304f48e9d54d19234c0c'),
-('hon.read_school_pay_charge_attempt(text,uuid)',true,true,'search_path=pg_catalog, hon','54e5f715f65db777d5b1caef2b528793defb63efe51eaaa4e15c41e5f2297856'),
-('hon.begin_school_pay_charge(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','dcfb154ad5b2b0ecd4c26b032bf2041430b04c6ebb37734fc2348927928d1e1c'),
+('hon.read_school_pay_charge_attempt(text,uuid)',true,true,'search_path=pg_catalog, hon','9acc3558eef42e405364d3e4333bd509894da77fc2d1cc92383019d5d6967603'),
+('hon.begin_school_pay_charge(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','23f30b488fca1cb8248ce50b69b725afb36a048021a4d217e9ea9b3fb84b0538'),
 ('hon.school_pay_charge_outcome_ok(jsonb)',false,false,'search_path=pg_catalog, hon','eef349a8e5589c75110a4eb198a111f23d23c615400bc8fcaa37e7e904bf4357'),
 ('hon.school_pay_charge_settle(hon.school_pay_charge_attempts,jsonb,uuid,text,uuid,uuid)',true,false,'search_path=pg_catalog, hon','82c1ecde9a5cb1a7c9a52fb79c4af29ce00f14564138616f1a3dd7a87bd9b91f'),
 ('hon.finish_school_pay_charge(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','2d46ece141220939210c3a8908da1065f78d75f774541a6e9a01b2d632465bfc')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
@@ -3386,9 +3386,9 @@ DO $$ DECLARE f record; safe boolean; expected record; BEGIN
   IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'School payment provider events must be private with FORCE RLS'; END IF;
   FOR f IN SELECT * FROM (VALUES
 ('hon.school_pay_provider_event_json(hon.school_pay_provider_events)',true,false,'search_path=pg_catalog, hon','929f10d8bd8a1e64e9182a33cdad62dbcf8c82f3b4352a71e655b1e3c211645a'),
-('hon.school_pay_provider_attempt(text,text,uuid)',true,false,'search_path=pg_catalog, hon','4be4a13ba7bde98b74b900d0a143812305f31515b1b83776d32e1a2b1d0d8de2'),
+('hon.school_pay_provider_attempt(text,text,uuid)',true,false,'search_path=pg_catalog, hon','c63eb134f1de6ce2bdc1281810be6358ee82e6daed1f1c4aa0b6ffeab8d89982'),
 ('hon.read_school_pay_provider_charge(jsonb)',true,true,'search_path=pg_catalog, hon','4b534aa8ff486d8d1083780823998d25633ad2830e6d9de3f6d7afe4fe48102f'),
-('hon.record_school_pay_provider_event(jsonb)',true,true,'search_path=pg_catalog, hon','753d31ce078b2b5fa904c7b356f903cb0b007ae76642633844f9db14a9af9c2a')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
+('hon.record_school_pay_provider_event(jsonb)',true,true,'search_path=pg_catalog, hon','32f682c598b84a520696eb7f9077ff92b889afa7802418ec7abf6b8d9865a646')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
       AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
       AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
@@ -3450,8 +3450,8 @@ DO $$ DECLARE f record; safe boolean; BEGIN
 ('hon.read_school_pay_runner_schools(jsonb)',true,true,'search_path=pg_catalog, hon','097a7cec03e24170f0fb544be80b573dd18bca460da07b67aaff5963262fd57e'),
 ('hon.read_school_pay_runner_work()',true,true,'search_path=pg_catalog, hon','112dbd8fa90f7a2e3916d3843fb7ceb4ee3f1db872f8e31bd33cf3124c24c43c'),
 ('hon.prepare_school_pay_runner_cycle(uuid,uuid)',true,true,'search_path=pg_catalog, hon','69e26cf0a45631810089ae656426c3975c95eedf5b2c7ffddb603acc4f6cc29e'),
-('hon.school_pay_runner_context(hon.school_pay_charge_attempts)',true,false,'search_path=pg_catalog, hon','ca0dfa4f485b523fa691fbee92a0d1b7f3320848f0ca87098215772e6f2626f9'),
-('hon.begin_school_pay_runner_charge(uuid,text,uuid)',true,true,'search_path=pg_catalog, hon','0f466e4c2910eb765b5e2df34ddf1b414dbf2b42ffc97ea2ae8659606b67da73'),
+('hon.school_pay_runner_context(hon.school_pay_charge_attempts)',true,false,'search_path=pg_catalog, hon','8dd77d558f07a3e24e975c2424989d5259fec8d435a7dbea936aca86a336a5e6'),
+('hon.begin_school_pay_runner_charge(uuid,text,uuid)',true,true,'search_path=pg_catalog, hon','20ceef4baa8603a4b020a58de17bc8656004aa87aca2ff53f88e37d3f6fd03e5'),
 ('hon.read_school_pay_runner_attempt(uuid)',true,true,'search_path=pg_catalog, hon','21b2d01a84dadd7bbdde2301c93e37766a4e368d248fd606d805dda40b8c7855'),
 ('hon.finish_school_pay_runner_charge(uuid,jsonb,uuid)',true,true,'search_path=pg_catalog, hon','70482b221e2d49571a8f904b886c48f745aeea8c23877e12149b4024d3cd3468')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
@@ -4617,7 +4617,7 @@ DO $$ DECLARE f record; safe boolean; t text; expected record; BEGIN
 ('hon.guard_school_pay_once()',true,false,'search_path=pg_catalog, hon','146eda805148cf8b04b17a50e115ad8d443ee60dc7ae377dbc1be092194a9406'),
 ('hon.school_pay_once_json(hon.school_pay_once)',true,false,'search_path=pg_catalog, hon','dada49e4219c0766b8b7b7f3c8e3f7583d9c87989011ec5bd3c8ec75e0b9f1fd'),
 ('hon.school_pay_once_record(hon.school_pay_once,text,jsonb)',true,false,'search_path=pg_catalog, hon','ed1e9f9cdcd60e74a9c18fc5489017ab3c18c37f6b0b12979d3b8fd63842f2ef'),
-('hon.school_pay_once_connection(uuid,uuid)',true,false,'search_path=pg_catalog, hon','79a382f793dde948ed35350c6680c7a82008eddd8d6466d903d9e5bdbde38a05'),
+('hon.school_pay_once_connection(uuid,uuid)',true,false,'search_path=pg_catalog, hon','54f430c6bb3c2a43519db2582c287aa50642d172af289ef162fdd74b8119d02f'),
 ('hon.school_pay_once_provider(uuid,uuid)',true,false,'search_path=pg_catalog, hon','5181fd08f01fdf39baad56c02e5be4fa589b5a439128d438f94ad36ffa6bf2ad'),
 ('hon.school_pay_once_open(uuid,uuid,text,uuid,bigint,text,jsonb,jsonb,timestamp with time zone)',true,false,'search_path=pg_catalog, hon','22f2cc0d4c25f26af3a2d0f75f5f6b674cb8dbf4ad81f95609a8537f8f3ca9ac'),
 ('hon.school_pay_once_state(uuid)',true,false,'search_path=pg_catalog, hon','92232df24fcb7b1c3d16dfc0f024243ffb53a01f6bc63fe3dbc0067fc276feb7'),
@@ -9538,3 +9538,43 @@ DO $$ DECLARE f record; safe boolean; BEGIN
   END IF;
 END $$;
 -- End school chat bubble exact verification.
+
+-- Live payment program exact verification (0783 plans, 0784 tuition): one forced-RLS, policy-free, grant-free row guarded
+-- against deletes, truncation and any change but one setting per version; the runtime runs the HQ-owner switch, the HQ read
+-- and the school checkout-mode read only; the mode helpers and the guard stay private.
+DO $$ DECLARE f text; d boolean; r boolean; BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid='hon.saas_live_payment_program'::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid='hon.saas_live_payment_program'::regclass)
+    OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid='hon.saas_live_payment_program'::regclass AND a.grantee<>c.relowner)
+    OR EXISTS(SELECT 1 FROM pg_attribute x CROSS JOIN LATERAL aclexplode(x.attacl) a WHERE x.attrelid='hon.saas_live_payment_program'::regclass) THEN
+    RAISE EXCEPTION 'Unsafe live payment program table posture'; END IF;
+  IF (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.saas_live_payment_program'::regclass AND tgname IN ('saas_guarded','saas_no_truncate')
+      AND tgfoid='hon.guard_saas_live_payment_program()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>2 THEN
+    RAISE EXCEPTION 'Live payment program triggers missing'; END IF;
+  FOR f,d,r IN SELECT * FROM (VALUES
+    ('hon.guard_saas_live_payment_program()',false,false),
+    ('hon.saas_live_program_on()',false,false),
+    ('hon.saas_schedule_program_mode()',false,false),
+    ('hon.saas_schedule_provider_identity(text,text)',false,false),
+    ('hon.saas_schedule_binding_program(text)',false,false),
+    ('hon.saas_live_payment_program_json()',false,false),
+    ('hon.school_pay_program_mode()',false,false),
+    ('hon.set_saas_live_payment_program(text,jsonb,uuid,uuid,uuid)',true,true),
+    ('hon.read_saas_live_payment_program(text)',true,true),
+    ('hon.read_saas_school_checkout_mode(text,uuid)',true,true)) x(f,d,r) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef=d
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (NOT d OR owner.rolsuper OR owner.rolbypassrls))
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee<>p.proowner
+        AND (a.is_grantable OR a.privilege_type<>'EXECUTE' OR a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime'))) THEN
+      RAISE EXCEPTION 'Live payment program function posture drift: %',f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('guard_saas_live_payment_program','saas_live_program_on',
+      'saas_schedule_program_mode','saas_schedule_binding_program','saas_live_payment_program_json','school_pay_program_mode',
+      'set_saas_live_payment_program','read_saas_live_payment_program','read_saas_school_checkout_mode'))<>9 THEN
+    RAISE EXCEPTION 'Unexpected live payment program overload'; END IF;
+  IF EXISTS(SELECT 1 FROM hon.saas_live_payment_program WHERE program_id<>1)
+    OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='hon.saas_live_payment_program'::regclass AND conname='saas_live_payment_program_tuition_authorized' AND convalidated) THEN
+    RAISE EXCEPTION 'Live payment program row drift'; END IF;
+END $$;
+-- End live payment program exact verification.

@@ -13,6 +13,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { setTuitionSwitch } from './school-pay-tuition-switch-fixture.mjs';
 import { CRM_CLOSE_OWNER_ROLE, CRM_CLOSE_RUNTIME_ROLE, crmCloseProofTargets, verifyCrmCloseProofConnection } from './crm-close-proof-target.mjs';
 
 await import('./test-crm-close-proof-target.mjs');
@@ -422,6 +423,15 @@ try {
   await hook(stripeEvent({ account, attemptId: lost.attemptId }), 'APPLIED', 'succeeded event for the unknown charge');
   ok((await attemptRow(lost.attemptId)).state === 'SUCCEEDED' && (await invoicesOf(d.cycle.cycleId)).every((i) => i.status === 'PAID' && i.records === 1), 'settled and paid');
 
+  // 5c. 0784 (review P2): a charge already in flight keeps settling in its own mode whatever the HQ tuition setting says now.
+  { const x = await prepared('Ellis', stripeConn.connectionId, { amounts: [6000] });
+    nextOutcome({ lostAnswer: true });
+    const open = (await success(() => charge(OWN, x.cycle.cycleId, 6000), 'charge before the setting changes')).data.attempt;
+    await setTuitionSwitch(sql, 'LIVE', OWN.principal);
+    try { await hook(stripeEvent({ account, attemptId: open.attemptId }), 'APPLIED', 'a test event settles its test charge while tuition is live'); }
+    finally { await setTuitionSwitch(sql, 'OFF'); }
+    ok((await attemptRow(open.attemptId)).state === 'SUCCEEDED', 'the in-flight charge settled'); }
+
   // 5d. An event for an open attempt whose intent the processor's list does not show yet answers 503, so Stripe delivers
   //     it again; nothing is recorded and the attempt waits. The next delivery, once the processor has it, settles it.
   const nf = await prepared('Noor', stripeConn.connectionId, { amounts: [6500] });
@@ -487,7 +497,7 @@ try {
   for (const fn of ['read_school_pay_provider_charge(jsonb)', 'record_school_pay_provider_event(jsonb)']) ok((await sql('SELECT has_function_privilege($1,$2,\'EXECUTE\') x', [CRM_CLOSE_RUNTIME_ROLE, `hon.${fn}`])).rows[0].x === true, `runtime executes ${fn}`);
   for (const fn of ['school_pay_provider_event_json(hon.school_pay_provider_events)', 'school_pay_provider_attempt(text,text,uuid)']) ok((await sql('SELECT has_function_privilege($1,$2,\'EXECUTE\') x', [CRM_CLOSE_RUNTIME_ROLE, `hon.${fn}`])).rows[0].x === false, `runtime cannot execute ${fn}`);
   const base = { providerCode: 'STRIPE_CONNECT', eventId: eventId(), eventType: 'payment_intent.succeeded', accountRef: account, livemode: false, digest: 'a'.repeat(64), supported: true };
-  for (const [bad, label] of [[{ ...base, livemode: true }, 'live mode'], [{ ...base, providerCode: 'SQUARE' }, 'another provider'], [{ ...base, extra: 1 }, 'an unknown key'],
+  for (const [bad, label] of [[{ ...base, livemode: 'true' }, 'a live mode that is not a boolean'], [{ ...base, providerCode: 'SQUARE' }, 'another provider'], [{ ...base, extra: 1 }, 'an unknown key'],
     [{ ...base, observation: { outcome: 'SUCCEEDED', amountMinor: 1, currency: 'USD', chargeRef: 'pi_x' } }, 'an observation without an attempt'],
     [{ ...base, supported: false, attemptId: randomUUID() }, 'an unsupported event naming an attempt'],
     [{ ...base, attemptId: randomUUID(), observation: { outcome: 'SUCCEEDED', amountMinor: 1, currency: 'USD' } }, 'a success without a charge id']]) {
@@ -510,6 +520,7 @@ try {
 
   console.log(`PASS: school payment provider events (0758): ${checks} checks.`);
 } finally {
+  await setTuitionSwitch(sql, 'OFF').catch(() => {});
   if (app) await app.close();
   await cleanup().catch((error) => console.error('cleanup failed', error));
   await runtime.end();

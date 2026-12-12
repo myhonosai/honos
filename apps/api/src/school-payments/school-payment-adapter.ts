@@ -28,6 +28,8 @@ import { SquareSandboxAdapter, StripeConnectTestAdapter } from './school-payment
  */
 export interface SchoolPaymentAdapter {
   readonly providerCode: SchoolPayProviderCode;
+  /** 0784: TEST (sandbox) or LIVE (real tuition). A connection is served only by an adapter of its own mode. */
+  readonly mode: 'TEST' | 'LIVE';
   /** What the adapter can do at all; the provider's own status narrows it per connection. */
   readonly manifest: SchoolPayCapabilities;
   /** OAUTH_TOKENS: the provider gives per-school tokens that HON keeps sealed in the 0320 vault. NONE: the platform key is enough. */
@@ -104,6 +106,7 @@ export const SCHOOL_PAYMENT_ADAPTERS = Symbol('SCHOOL_PAYMENT_ADAPTERS');
 
 /** Every call refused before sending: the provider has no test credentials in this environment. */
 export class UnconfiguredSchoolPaymentAdapter implements SchoolPaymentAdapter {
+  readonly mode = 'TEST' as const;
   readonly manifest = NO_SCHOOL_PAY_CAPABILITIES;
   readonly credentialKind = 'NONE' as const;
   constructor(readonly providerCode: SchoolPayProviderCode) {}
@@ -141,6 +144,7 @@ export interface SimulatedSetupOutcome { kind: SchoolPayMethodKind; brand: Schoo
  */
 abstract class SimulatedSchoolPaymentAdapter implements SchoolPaymentAdapter {
   abstract readonly providerCode: SchoolPayProviderCode;
+  readonly mode: 'TEST' | 'LIVE' = 'TEST';
   abstract readonly manifest: SchoolPayCapabilities;
   abstract readonly credentialKind: 'NONE' | 'OAUTH_TOKENS';
   readonly statuses = new Map<string, Partial<SimulatedAccountStatus>>();
@@ -364,7 +368,26 @@ export class SimulatedSquareAdapter extends SimulatedSchoolPaymentAdapter {
  * valid (a live key is refused) and, for token providers, the vault key is set; else it stays NOT_CONFIGURED.
  * HON's SaaS Stripe key is never read here.
  */
+export class SchoolPayConfigurationError extends Error {}
+/** 0784: live tuition is on for this API only with HON_SCHOOL_PAY_LIVE_APPROVED=true (set at deploy with the owner's OK). */
+export function schoolPayLiveApproved(env: NodeJS.ProcessEnv = process.env): boolean {
+  const flag = env.HON_SCHOOL_PAY_LIVE_APPROVED?.trim();
+  if (flag !== undefined && flag !== '' && flag !== 'true' && flag !== 'false') throw new SchoolPayConfigurationError('HON_SCHOOL_PAY_LIVE_APPROVED must be true or false.');
+  return flag === 'true';
+}
 export function schoolPaymentAdaptersFromEnvironment(env: NodeJS.ProcessEnv = process.env): Map<SchoolPayProviderCode, SchoolPaymentAdapter> {
+  if (schoolPayLiveApproved(env)) {
+    // Real tuition: Stripe Connect on the live key only. Test keys, Square's sandbox and the simulators cannot run beside it.
+    if (env.HON_TUITION_STRIPE_TEST_SECRET_KEY || env.HON_TUITION_SQUARE_SANDBOX_APP_ID || env.HON_SCHOOL_PAY_SIMULATORS === '1')
+      throw new SchoolPayConfigurationError('Live tuition is on: remove the tuition test keys, Square sandbox settings and simulators.');
+    const key = env.HON_TUITION_STRIPE_LIVE_SECRET_KEY?.trim();
+    if (!key) throw new SchoolPayConfigurationError('Live tuition is on but HON_TUITION_STRIPE_LIVE_SECRET_KEY is missing.');
+    let live: SchoolPaymentAdapter;
+    try { live = new StripeConnectTestAdapter(key, undefined, 'LIVE'); }
+    catch { throw new SchoolPayConfigurationError('HON_TUITION_STRIPE_LIVE_SECRET_KEY must be a live secret or restricted key.'); }
+    return new Map<SchoolPayProviderCode, SchoolPaymentAdapter>(SCHOOL_PAY_PROVIDER_CODES.map(code =>
+      [code, code === 'STRIPE_CONNECT' ? live : new UnconfiguredSchoolPaymentAdapter(code)]));
+  }
   const simulate = env.HON_SCHOOL_PAY_SIMULATORS === '1' && env.NODE_ENV !== 'production';
   const real = (code: SchoolPayProviderCode): SchoolPaymentAdapter => {
     try {

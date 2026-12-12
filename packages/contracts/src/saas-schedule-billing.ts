@@ -61,7 +61,8 @@ export interface SaasScheduleBinding {
   schoolId: string;
   requirements: SaasScheduleRequirements;
   provider: SaasScheduleProvider;
-  mode: 'TEST';
+  /** 0783: LIVE only on STRIPE, opened while the HQ owner's live payment program is on. A binding keeps its mode. */
+  mode: SaasScheduleMode;
   status: SaasScheduleBindingStatus;
   statusReason: SaasScheduleBindingReason;
   version: number;
@@ -111,6 +112,7 @@ const fakeReference = (v: unknown): v is string => typeof v === 'string' && /^fa
 /** 0717: the schedule path runs on the deterministic fake or on Stripe TEST mode; a binding keeps the provider it was opened on. */
 export type SaasScheduleProvider = 'STRIPE_SIMULATED' | 'STRIPE';
 export const SAAS_SCHEDULE_PROVIDERS: readonly SaasScheduleProvider[] = Object.freeze(['STRIPE_SIMULATED', 'STRIPE']);
+export type SaasScheduleMode = 'TEST' | 'LIVE';
 const stripeId = (prefix: string) => (v: unknown): v is string => typeof v === 'string' && new RegExp('^' + prefix + '_[A-Za-z0-9]{1,100}$').test(v);
 const anyReference = (v: unknown): v is string => fakeReference(v) || ['cus','sub','sub_sched','pi'].some(p => stripeId(p)(v));
 /**
@@ -161,7 +163,8 @@ export function validateSaasScheduleBinding(value: unknown): SaasScheduleBinding
   const requirements = validateSaasScheduleRequirements(r.requirements);
   if (![r.bindingId,r.bindingKey,r.generationId,r.organizationId,r.schoolId].every(uuid) || !digest(r.generationDigest) || !digest(r.requirementsDigest)
     || requirements.generationId !== r.generationId || requirements.generationDigest !== r.generationDigest
-    || requirements.organizationId !== r.organizationId || requirements.schoolId !== r.schoolId || !(SAAS_SCHEDULE_PROVIDERS as readonly unknown[]).includes(r.provider) || r.mode !== 'TEST'
+    || requirements.organizationId !== r.organizationId || requirements.schoolId !== r.schoolId || !(SAAS_SCHEDULE_PROVIDERS as readonly unknown[]).includes(r.provider)
+    || !(r.mode === 'TEST' || (r.mode === 'LIVE' && r.provider === 'STRIPE'))
     || !status(r.status) || !reason(r.statusReason) || !nullable(r.providerAccountReference, anyReference)
     || !nullable(r.providerSubscriptionReference, anyReference) || !nullable(r.providerScheduleReference, anyReference)
     || !integer(r.qualifyingPaidPeriodCount, 0, 1000) || typeof r.unresolvedReconciliation !== 'boolean'
@@ -442,4 +445,68 @@ export function validateSaasHqLifetimeSwitchList(value: unknown): SaasHqLifetime
     return { ...validateSaasLifetimeSwitch(rest), organizationId, schoolId, schoolName } as SaasHqLifetimeSwitch;
   });
   return { switches, refundSent: false };
+}
+
+// ---------- 0783: the HQ owner's live payment program for HON OS plans (starts OFF) ----------
+/** Typed by the HQ owner to take real money; turning it off stops new live sign-ups only (live plans already paid keep running). */
+export const SAAS_LIVE_PAYMENTS_ON_CONFIRMATION = 'TAKE_REAL_PAYMENTS_LIVE' as const;
+export const SAAS_LIVE_PAYMENTS_OFF_CONFIRMATION = 'STOP_NEW_LIVE_SIGNUPS' as const;
+/** 0784: tuition (schools' own Stripe accounts) is switched separately. Off stops every live tuition charge until it is on again. */
+export const SAAS_LIVE_TUITION_ON_CONFIRMATION = 'TAKE_REAL_TUITION_LIVE' as const;
+export const SAAS_LIVE_TUITION_OFF_CONFIRMATION = 'STOP_LIVE_TUITION' as const;
+const LIVE_CONFIRMATIONS: Readonly<Record<string, string>> = Object.freeze({ TURN_ON_LIVE: SAAS_LIVE_PAYMENTS_ON_CONFIRMATION,
+  TURN_OFF: SAAS_LIVE_PAYMENTS_OFF_CONFIRMATION, TURN_ON_LIVE_TUITION: SAAS_LIVE_TUITION_ON_CONFIRMATION, TURN_OFF_TUITION: SAAS_LIVE_TUITION_OFF_CONFIRMATION });
+export interface SaasLivePaymentProgram {
+  status: 'OFF' | 'LIVE'; tuitionStatus: 'OFF' | 'LIVE'; provider: 'STRIPE'; authorizationReference: string | null; version: number; changedAt: string;
+  cardDataStored: false;
+  /** Access still turns on only while the separate paid-access program is ACTIVE (its own owner decision). */
+  paidAccessProgram: 'ACTIVE' | 'INACTIVE';
+  openLiveBindings: number;
+  liveTuitionConnections: number;
+}
+export interface SaasLivePaymentProgramInput {
+  action: 'TURN_ON_LIVE' | 'TURN_OFF' | 'TURN_ON_LIVE_TUITION' | 'TURN_OFF_TUITION'; expectedVersion: number; authorizationReference: string;
+  confirmation: typeof SAAS_LIVE_PAYMENTS_ON_CONFIRMATION | typeof SAAS_LIVE_PAYMENTS_OFF_CONFIRMATION
+    | typeof SAAS_LIVE_TUITION_ON_CONFIRMATION | typeof SAAS_LIVE_TUITION_OFF_CONFIRMATION;
+}
+export interface SaasLivePaymentProgramReceipt { program: SaasLivePaymentProgram; replayed: boolean }
+/** What a new subscription at this school would open: OFF (nothing), TEST (no real money) or LIVE (real money). */
+export interface SaasSchoolCheckoutMode { schoolId: string; mode: 'OFF' | 'TEST' | 'LIVE'; asOf: string }
+
+export function validateSaasLivePaymentProgramInput(value: unknown): SaasLivePaymentProgramInput {
+  const r = record(value, invalid);
+  keys(r, ['action','expectedVersion','authorizationReference','confirmation'], invalid);
+  if (!integer(r.expectedVersion, 1, 999_999_999) || !text(r.authorizationReference, 1, 200)
+    || typeof r.action !== 'string' || !Object.hasOwn(LIVE_CONFIRMATIONS, r.action) || r.confirmation !== LIVE_CONFIRMATIONS[r.action]) invalid();
+  return r as unknown as SaasLivePaymentProgramInput;
+}
+export function validateSaasLivePaymentProgram(value: unknown): SaasLivePaymentProgram {
+  const r = record(value, drift);
+  keys(r, ['status','tuitionStatus','provider','authorizationReference','version','changedAt','cardDataStored','paidAccessProgram','openLiveBindings',
+    'liveTuitionConnections'], drift);
+  if (!(r.status === 'OFF' || r.status === 'LIVE') || !(r.tuitionStatus === 'OFF' || r.tuitionStatus === 'LIVE')
+    || ((r.status === 'LIVE' || r.tuitionStatus === 'LIVE') && r.authorizationReference === null) || !integer(r.liveTuitionConnections, 0, 1_000_000_000) || r.provider !== 'STRIPE' || !nullable(r.authorizationReference, v => text(v, 1, 200))
+    || (r.status === 'LIVE' && r.authorizationReference === null) || !integer(r.version, 1, 999_999_999) || !timestamp(r.changedAt)
+    || r.cardDataStored !== false || !(r.paidAccessProgram === 'ACTIVE' || r.paidAccessProgram === 'INACTIVE')
+    || !integer(r.openLiveBindings, 0, 1_000_000_000)) drift();
+  return r as unknown as SaasLivePaymentProgram;
+}
+export function validateSaasLivePaymentProgramReceipt(value: unknown): SaasLivePaymentProgramReceipt {
+  const r = record(value, drift); keys(r, ['program','replayed'], drift);
+  validateSaasLivePaymentProgram(r.program);
+  if (typeof r.replayed !== 'boolean') drift();
+  return r as unknown as SaasLivePaymentProgramReceipt;
+}
+/** HQ read: the program plus what this API process runs (OFF = not set up, TEST = sandbox keys, LIVE = live keys). */
+export interface SaasLivePaymentProgramView { program: SaasLivePaymentProgram; apiMode: 'OFF' | 'TEST' | 'LIVE'; tuitionApiMode: 'OFF' | 'TEST' | 'LIVE' }
+export function validateSaasLivePaymentProgramView(value: unknown): SaasLivePaymentProgramView {
+  const r = record(value, drift); keys(r, ['program','apiMode','tuitionApiMode'], drift);
+  const modes = ['OFF','TEST','LIVE'];
+  if (!modes.includes(r.apiMode as string) || !modes.includes(r.tuitionApiMode as string)) drift();
+  return { program: validateSaasLivePaymentProgram(r.program), apiMode: r.apiMode as SaasLivePaymentProgramView['apiMode'], tuitionApiMode: r.tuitionApiMode as SaasLivePaymentProgramView['tuitionApiMode'] };
+}
+export function validateSaasSchoolCheckoutMode(value: unknown): SaasSchoolCheckoutMode {
+  const r = record(value, drift); keys(r, ['schoolId','mode','asOf'], drift);
+  if (!uuid(r.schoolId) || !(r.mode === 'OFF' || r.mode === 'TEST' || r.mode === 'LIVE') || !timestamp(r.asOf)) drift();
+  return r as unknown as SaasSchoolCheckoutMode;
 }

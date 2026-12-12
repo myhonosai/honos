@@ -146,7 +146,7 @@ const props = async (over: Partial<AutopayViewProps> = {}): Promise<AutopayViewP
 
 it('shows the plan, the bills with their charges, the sibling discount and plain outcomes', async () => {
   const html = renderToStaticMarkup(<AutopayView {...await props()}/>);
-  for (const text of ['Autopay', 'Test mode only', 'Sibling discount', '2nd student 10% off', 'Rivera family', 'Visa ending 4242', 'Pause autopay',
+  for (const text of ['Autopay', 'follows your school', 'Sibling discount', '2nd student 10% off', 'Rivera family', 'Visa ending 4242', 'Pause autopay',
     'Cancel autopay', '2026-12-06', '$285.00', 'sibling discount $15.00', 'Failed (card declined)', 'Try the charge again', 'HON takes no fee'])
     expect(html).toContain(text);
   const none = renderToStaticMarkup(<AutopayView {...await props({ form: { kind: 'enroll' } })} payer={{ state: 'READY', read: (await import('@hon/contracts')).verifySchoolPayPayerAutopay(payerRaw({ plan: null, cycles: [] })), charges: null }}/>);

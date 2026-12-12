@@ -1,14 +1,16 @@
-import { BadRequestException, Inject, Injectable, ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Optional, ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
 import type { SaasScheduleBinding } from '@hon/contracts';
 import { randomUUID } from 'node:crypto';
 import { saasUuid, validateSaasScheduleAccessRetryInput, validateSaasScheduleAccessRetryReceipt, validateSaasScheduleBindingInput,
   validateSaasScheduleBindingReceipt, validateSaasScheduleBindingView, validateSaasScheduleEvidenceReceipt, validateSaasSchedulePastDueList,
   validateSaasSchedulePastDueSuspension, validateSaasScheduleWelcomeCreditInput, validateSaasScheduleWelcomeCreditReceipt,
   validateSaasLifetimeSwitchQuote, validateSaasLifetimeSwitchInput, validateSaasLifetimeSwitchReceipt, validateSaasHqLifetimeSwitchList,
+  validateSaasLivePaymentProgram, validateSaasLivePaymentProgramInput, validateSaasLivePaymentProgramReceipt, validateSaasSchoolCheckoutMode,
   type SaasScheduleRequirements } from '@hon/contracts';
 import { SaasBillingService } from '../saas-billing/saas-billing.service.js';
 import { SUBSCRIPTION_SCHEDULE_PROVIDER, type ProviderScheduleRequirements, type ProviderSubscriptionScheduleAdapter } from '../payments/subscription-schedule-provider.js';
 import { WebhookVerificationError } from '../payments/payment-provider.js';
+import { SCHOOL_PAYMENT_ADAPTERS } from '../school-payments/school-payment-adapter.js';
 import { chargeEvidence, invoiceEvidence, lifetimeEvidenceFromCheckout, routeStripeScheduleEvent, ScheduleEvidenceRefused,
   scheduleEvidenceDigest } from '../payments/stripe-schedule-evidence.js';
 
@@ -36,13 +38,25 @@ function providerRequirements(r: SaasScheduleRequirements): ProviderScheduleRequ
 @Injectable()
 export class SaasScheduleBillingService {
   constructor(private readonly billing: SaasBillingService,
-    @Inject(SUBSCRIPTION_SCHEDULE_PROVIDER) private readonly provider: ProviderSubscriptionScheduleAdapter) {}
+    @Inject(SUBSCRIPTION_SCHEDULE_PROVIDER) private readonly provider: ProviderSubscriptionScheduleAdapter,
+    /** 0784: the tuition adapters, only to tell whether this API runs live tuition. */
+    @Optional() @Inject(SCHOOL_PAYMENT_ADAPTERS) private readonly tuition: Map<string, { readonly mode: 'TEST' | 'LIVE'; readiness(): string }> | null = null) {}
+
+  /**
+   * 0783: a binding is served only by an adapter of its own mode, so a test key can never act on a live plan, or a live
+   * key on a test plan. Checked before any provider call; the database checks the same on everything recorded.
+   */
+  private ownMode(binding: SaasScheduleBinding): void {
+    if (binding.mode !== this.provider.mode)
+      throw new ServiceUnavailableException({ code: 'SAAS_SCHEDULE_PROVIDER_MODE_MISMATCH', detail: 'This plan was opened in another payment mode; nothing was sent to the provider.' });
+  }
 
   async start(subject: string, school: unknown, body: unknown, key: unknown) {
     const [s,input,k] = parse(() => [saasUuid(school), validateSaasScheduleBindingInput(body), saasUuid(key)] as const);
     const intent = await this.billing.call('startScheduleBinding', [subject,s,JSON.stringify(input),k,randomUUID(),randomUUID()], validateSaasScheduleBindingReceipt);
     // An observed binding is the durable result for every later identical command; never re-contact an adapter.
     if (intent.binding.status !== 'PENDING_PROVIDER_BINDING') return intent;
+    this.ownMode(intent.binding);
     // B0 P2: a hosted-checkout provider (Stripe test mode) binds only after the school pays on the provider's page.
     if (this.provider.openCheckout)
       return { ...intent, checkout: await this.openCheckout(intent.binding, intent.binding.requirements.lockedPriceMinor, intent.replayed) };
@@ -60,6 +74,38 @@ export class SaasScheduleBillingService {
       throw new ServiceUnavailableException({ code: 'SAAS_SCHEDULE_PROVIDER_UNAVAILABLE', detail: 'Do not assume a provider binding took effect; the original binding requires reconciliation before any further provider inspection.' });
     }
     return this.billing.call('recordScheduleBindingObservation', [intent.binding.bindingId,JSON.stringify(observation),randomUUID(),randomUUID()], validateSaasScheduleBindingReceipt);
+  }
+
+  /** 0783, HQ (owner or billing operator): the live payment program, plus whether this API itself runs in live mode. */
+  async readLiveProgram(subject: string) {
+    const program = await this.billing.call('readLivePaymentProgram',[subject],validateSaasLivePaymentProgram);
+    return { program, apiMode: this.apiMode(), tuitionApiMode: this.tuitionApiMode() };
+  }
+  /**
+   * 0783, live human HQ owner only (database-enforced): turn real payments on (confirmation TAKE_REAL_PAYMENTS_LIVE) or stop
+   * new live sign-ups. Turning on is refused here unless this API already runs the live adapter, so a school is never sent
+   * to a test payment page while HQ shows live, or the reverse.
+   */
+  async setLiveProgram(subject: string, body: unknown, key: unknown) {
+    const [input,k] = parse(() => [validateSaasLivePaymentProgramInput(body), saasUuid(key)] as const);
+    if (input.action === 'TURN_ON_LIVE' && this.apiMode() !== 'LIVE')
+      throw new ServiceUnavailableException({ code: 'SAAS_LIVE_PAYMENTS_NOT_CONFIGURED', detail: 'The server is not set up for live payments yet; nothing changed.' });
+    if (input.action === 'TURN_ON_LIVE_TUITION' && this.tuitionApiMode() !== 'LIVE')
+      throw new ServiceUnavailableException({ code: 'SAAS_LIVE_TUITION_NOT_CONFIGURED', detail: 'The server is not set up for live tuition yet; nothing changed.' });
+    return this.billing.call('setLivePaymentProgram',[subject,JSON.stringify(input),k,randomUUID(),randomUUID()],validateSaasLivePaymentProgramReceipt);
+  }
+  /** 0783, school purchaser: what a new subscription would open. OFF unless the database program and this API agree. */
+  async readCheckoutMode(subject: string, school: unknown) {
+    const r = await this.billing.call('readSchoolCheckoutMode',[subject,parse(() => saasUuid(school))],validateSaasSchoolCheckoutMode);
+    return r.mode === this.apiMode() ? r : { ...r, mode: 'OFF' as const };
+  }
+  private tuitionApiMode(): 'OFF' | 'TEST' | 'LIVE' {
+    const stripe = this.tuition?.get('STRIPE_CONNECT');
+    return !stripe || stripe.readiness() !== 'READY' ? 'OFF' : stripe.mode;
+  }
+  private apiMode(): 'OFF' | 'TEST' | 'LIVE' {
+    // The default unconfigured provider (no Stripe adapter set up) can never take a payment.
+    return this.provider.identity === 'UNCONFIGURED' || !this.provider.mode ? 'OFF' : this.provider.mode;
   }
 
   read(subject: string, school: unknown, binding: unknown) {
@@ -82,6 +128,7 @@ export class SaasScheduleBillingService {
    */
   async reconcilePending(binding: SaasScheduleBinding) {
     if (binding.status !== 'PENDING_PROVIDER_BINDING') return { binding, replayed: true };
+    this.ownMode(binding);
     const request = { bindingId:binding.bindingId, bindingKey:binding.bindingKey, requirementsDigest:binding.requirementsDigest,
       requirements:providerRequirements(binding.requirements) };
     let found;
@@ -101,6 +148,7 @@ export class SaasScheduleBillingService {
   async expireUnpaid(binding: SaasScheduleBinding) {
     if (binding.status !== 'BOUND_TEST_ONLY' || !binding.providerAccountReference || !binding.providerSubscriptionReference || !binding.providerScheduleReference)
       throw new BadRequestException({ code: 'SAAS_SCHEDULE_BINDING_NOT_EXPIRABLE' });
+    this.ownMode(binding);
     let observed;
     try {
       observed = await this.provider.cancelUnpaidSchedule({ bindingId:binding.bindingId, accountReference:binding.providerAccountReference,
@@ -137,6 +185,7 @@ export class SaasScheduleBillingService {
     if (binding.status !== 'BOUND_TEST_ONLY' || binding.qualifyingPaidPeriodCount !== 0 || !binding.providerAccountReference
       || !binding.providerSubscriptionReference || !binding.providerScheduleReference)
       throw new UnprocessableEntityException({ code: 'SAAS_SCHEDULE_BINDING_NOT_CANCELLABLE' });
+    this.ownMode(binding);
     let observed;
     try {
       observed = await this.provider.cancelUnpaidSchedule({ bindingId:binding.bindingId, accountReference:binding.providerAccountReference,
@@ -191,6 +240,7 @@ export class SaasScheduleBillingService {
     const intent = await this.billing.call('startLifetimeSwitch',[subject,s,JSON.stringify(input),k,randomUUID(),randomUUID()],validateSaasLifetimeSwitchReceipt);
     // B0 P2: with Stripe Checkout the switch credit is taken off the one-time price itself (a payment page does not use
     // the customer balance), so the school pays exactly the amount due and no balance credit is sent.
+    if (intent.binding.status === 'PENDING_PROVIDER_BINDING') this.ownMode(intent.binding);
     if (this.provider.openCheckout) {
       if (intent.binding.status !== 'PENDING_PROVIDER_BINDING') return { ...intent, providerCredited: true };
       return { ...intent, providerCredited: true, checkout: await this.openCheckout(intent.binding, intent.lifetimeSwitch.amountDueMinor, intent.replayed) };
@@ -271,6 +321,8 @@ export class SaasScheduleBillingService {
       bindingId = found.bindingId; related = found.relatedReference;
     } else bindingId = route.bindingId;
     let { binding } = await this.billing.call('readScheduleBindingForProvider', [bindingId], validateSaasScheduleBindingReceipt);
+    // 0783: an event signed with one mode's secret never acts on a binding of the other mode.
+    if (binding.mode !== this.provider.mode) throw new BadRequestException({ code: 'INVALID_WEBHOOK', reason: 'MODE_MISMATCH' });
     try {
       if (route.kind === 'CHECKOUT_COMPLETED') {
         if (binding.status === 'PENDING_PROVIDER_BINDING') {

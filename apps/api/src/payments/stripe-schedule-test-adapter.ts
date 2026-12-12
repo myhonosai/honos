@@ -6,7 +6,9 @@ import type { ProviderBalanceCreditObservation, ProviderBalanceCreditRequest, Pr
   ProviderSubscriptionScheduleAdapter } from './subscription-schedule-provider.js';
 
 /**
- * B0 P2: HON OS subscriptions on Stripe TEST MODE. Live keys, live objects and live events are refused everywhere.
+ * B0 P2: HON OS subscriptions on Stripe. 0783 (B1): one class, one fixed mode per instance. A TEST adapter takes only test
+ * keys and refuses every live object and live event; a LIVE adapter takes only live keys and refuses every test object and
+ * test event. A binding is served only by an adapter of its own mode (the service and the database both check).
  *  - openCheckout: a Stripe-hosted Checkout page (card details never reach HON), one per binding (idempotency = binding key).
  *  - bindOrFindSchedule: only from a completed, paid checkout session named by Stripe's signed event. A recurring plan gets a
  *    subscription schedule created from its subscription (one locked price, no proration); a lifetime purchase is the payment
@@ -15,7 +17,7 @@ import type { ProviderBalanceCreditObservation, ProviderBalanceCreditRequest, Pr
  */
 const API = 'https://api.stripe.com/v1';
 const RE = { cus: /^cus_[A-Za-z0-9]{1,100}$/, sub: /^sub_[A-Za-z0-9]{1,100}$/, sched: /^sub_sched_[A-Za-z0-9]{1,100}$/,
-  pi: /^pi_[A-Za-z0-9]{1,100}$/, in: /^in_[A-Za-z0-9]{1,100}$/, ch: /^ch_[A-Za-z0-9]{1,100}$/, cs: /^cs_test_[A-Za-z0-9_]{1,200}$/,
+  pi: /^pi_[A-Za-z0-9]{1,100}$/, in: /^in_[A-Za-z0-9]{1,100}$/, ch: /^ch_[A-Za-z0-9]{1,100}$/, cs: { TEST: /^cs_test_[A-Za-z0-9_]{1,200}$/, LIVE: /^cs_live_[A-Za-z0-9_]{1,200}$/ },
   uuid: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/ };
 
 type Obj = Record<string, unknown>;
@@ -29,16 +31,25 @@ const must = (value: string | null, pattern: RegExp): string => {
 
 export interface StripeScheduleTestConfig {
   secretKey: string; webhookSecret: string;
+  /** 0783: LIVE takes real money; selected only by the API's live switch with live keys. Default TEST. */
+  mode?: 'TEST' | 'LIVE';
   /** Deterministic simulator in tests; real fetch otherwise. */
   transport?: typeof fetch; now?: () => number;
 }
 
 export class StripeScheduleTestAdapter implements ProviderSubscriptionScheduleAdapter {
-  readonly identity = 'STRIPE_TEST'; readonly mode = 'TEST' as const;
+  readonly identity: 'STRIPE_TEST' | 'STRIPE_LIVE'; readonly mode: 'TEST' | 'LIVE';
   private readonly transport: typeof fetch;
   private readonly now: () => number;
+  private readonly live: boolean;
+  private readonly csPattern: RegExp;
   constructor(private readonly config: StripeScheduleTestConfig) {
-    if (!/^(sk|rk)_test_[A-Za-z0-9]{8,}$/.test(config.secretKey)) throw new PaymentProviderError('PRE_SEND', 'LIVE_MODE_REFUSED');
+    const mode = config.mode ?? 'TEST';
+    if (mode !== 'TEST' && mode !== 'LIVE') throw new PaymentProviderError('PRE_SEND', 'NOT_CONFIGURED');
+    this.mode = mode; this.live = mode === 'LIVE'; this.identity = this.live ? 'STRIPE_LIVE' : 'STRIPE_TEST'; this.csPattern = RE.cs[mode];
+    // A key of the other mode is refused before anything is sent.
+    if (!(this.live ? /^(sk|rk)_live_[A-Za-z0-9]{8,}$/ : /^(sk|rk)_test_[A-Za-z0-9]{8,}$/).test(config.secretKey))
+      throw new PaymentProviderError('PRE_SEND', this.live ? 'NOT_CONFIGURED' : 'LIVE_MODE_REFUSED');
     if (!/^whsec_[A-Za-z0-9+/=_-]{8,}$/.test(config.webhookSecret)) throw new PaymentProviderError('PRE_SEND', 'NOT_CONFIGURED');
     this.transport = config.transport ?? fetch;
     this.now = config.now ?? Date.now;
@@ -59,7 +70,8 @@ export class StripeScheduleTestAdapter implements ProviderSubscriptionScheduleAd
       if ([400, 401, 402, 403, 404, 409].includes(response.status)) { await response.body?.cancel().catch(() => {}); throw new PaymentProviderError('FAILED', 'PROVIDER_REJECTED'); }
       if (!response.ok) throw new Error('UNCERTAIN_RESPONSE');
       const body = obj(await boundedJson(response, 262144));
-      if (body.livemode === true) throw new PaymentProviderError('FAILED', 'LIVE_MODE_REFUSED');
+      // Every Stripe object carries livemode where it has one: it must be this adapter's mode.
+      if (typeof body.livemode === 'boolean' && body.livemode !== this.live) throw new PaymentProviderError('FAILED', 'LIVE_MODE_REFUSED');
       return body;
     } catch (error) {
       if (error instanceof PaymentProviderError) throw error;
@@ -92,7 +104,7 @@ export class StripeScheduleTestAdapter implements ProviderSubscriptionScheduleAd
     f.set('mode', oneTime ? 'payment' : 'subscription');
     f.set('client_reference_id', request.bindingId);
     f.set('payment_method_types[0]', 'card');
-    for (const [k, v] of [['honBindingId', request.bindingId], ['honBindingKey', request.bindingKey], ['honMode', 'test']] as const) {
+    for (const [k, v] of [['honBindingId', request.bindingId], ['honBindingKey', request.bindingKey], ['honMode', this.live ? 'live' : 'test']] as const) {
       f.set(`metadata[${k}]`, v);
       f.set(oneTime ? `payment_intent_data[metadata][${k}]` : `subscription_data[metadata][${k}]`, v);
     }
@@ -104,18 +116,18 @@ export class StripeScheduleTestAdapter implements ProviderSubscriptionScheduleAd
     if (!oneTime) f.set('line_items[0][price_data][recurring][interval]', r.billingInterval === 'ANNUAL' ? 'year' : 'month');
     f.set('success_url', request.successUrl); f.set('cancel_url', request.cancelUrl);
     const session = await this.call('POST', '/checkout/sessions', f, `hon-schedule-checkout-${request.bindingKey}`);
-    const id = must(str(session.id), RE.cs), url = str(session.url);
+    const id = must(str(session.id), this.csPattern), url = str(session.url);
     if (session.client_reference_id !== request.bindingId || obj(session.metadata).honBindingId !== request.bindingId)
       throw new PaymentProviderError('UNKNOWN', 'PROVIDER_UNKNOWN');
     if (session.status === 'complete') return { outcome: 'ALREADY_PAID', bindingId: request.bindingId, sessionReference: id, checkoutUrl: null };
-    if (session.status !== 'open' || !url || !/^https:\/\/(checkout\.stripe\.com|checkout\.simulated\.invalid)\//.test(url))
+    if (session.status !== 'open' || !url || !(this.live ? /^https:\/\/checkout\.stripe\.com\// : /^https:\/\/(checkout\.stripe\.com|checkout\.simulated\.invalid)\//).test(url))
       throw new PaymentProviderError('UNKNOWN', 'PROVIDER_UNKNOWN');
     return { outcome: 'OPENED', bindingId: request.bindingId, sessionReference: id, checkoutUrl: url };
   }
 
   private observation(request: ProviderScheduleBindingRequest, outcome: 'BOUND' | 'ALREADY_BOUND', account: string, subscription: string, schedule: string): ProviderScheduleBindingObservation {
     const recurring = request.requirements.billingInterval !== 'ONE_TIME';
-    return { identity: 'STRIPE_TEST', mode: 'TEST', outcome, bindingId: request.bindingId, bindingKey: request.bindingKey,
+    return { identity: this.identity, mode: this.mode, outcome, bindingId: request.bindingId, bindingKey: request.bindingKey,
       requirementsDigest: request.requirementsDigest, accountReference: account, subscriptionReference: subscription, scheduleReference: schedule,
       automaticCalendarTransition: recurring, automaticCollectionEnabled: recurring };
   }
@@ -137,7 +149,7 @@ export class StripeScheduleTestAdapter implements ProviderSubscriptionScheduleAd
 
   async bindOrFindSchedule(request: ProviderScheduleBindingRequest): Promise<ProviderScheduleBindingObservation> {
     const cs = request.checkoutSessionReference;
-    if (!cs || !RE.cs.test(cs)) throw new PaymentProviderError('PRE_SEND', 'INVALID_REQUEST');
+    if (!cs || !this.csPattern.test(cs)) throw new PaymentProviderError('PRE_SEND', 'INVALID_REQUEST');
     const q = new URLSearchParams(); q.append('expand[]', 'subscription');
     const s = await this.call('GET', `/checkout/sessions/${cs}`, q, null), meta = obj(s.metadata);
     const oneTime = request.requirements.billingInterval === 'ONE_TIME';
@@ -155,7 +167,7 @@ export class StripeScheduleTestAdapter implements ProviderSubscriptionScheduleAd
 
   /** Worker lookup by the original binding key. Never creates a schedule; anything not definite is UNKNOWN (records nothing). */
   async findByBindingKey(request: ProviderScheduleBindingRequest): Promise<ProviderScheduleBindingObservation | ProviderScheduleLookupMiss> {
-    const unknown: ProviderScheduleLookupMiss = { identity: 'STRIPE_TEST', mode: 'TEST', outcome: 'UNKNOWN', bindingId: request.bindingId,
+    const unknown: ProviderScheduleLookupMiss = { identity: this.identity, mode: this.mode, outcome: 'UNKNOWN', bindingId: request.bindingId,
       bindingKey: request.bindingKey, requirementsDigest: request.requirementsDigest };
     const oneTime = request.requirements.billingInterval === 'ONE_TIME';
     const found = await this.search(oneTime ? 'payment_intents' : 'subscriptions', 'honBindingKey', request.bindingKey);
@@ -174,7 +186,7 @@ export class StripeScheduleTestAdapter implements ProviderSubscriptionScheduleAd
   async inspectSchedule(): Promise<ProviderScheduleObservation> { throw new PaymentProviderError('PRE_SEND', 'NOT_CONFIGURED'); }
 
   async cancelUnpaidSchedule(request: ProviderScheduleCancelRequest): Promise<ProviderScheduleCancelObservation> {
-    const base = { identity: 'STRIPE_TEST' as const, mode: 'TEST' as const, bindingId: request.bindingId, accountReference: request.accountReference,
+    const base = { identity: this.identity, mode: this.mode, bindingId: request.bindingId, accountReference: request.accountReference,
       subscriptionReference: request.subscriptionReference, scheduleReference: request.scheduleReference };
     if (RE.pi.test(request.subscriptionReference)) {
       const pi = await this.call('GET', `/payment_intents/${request.subscriptionReference}`, null, null);
@@ -216,7 +228,7 @@ export class StripeScheduleTestAdapter implements ProviderSubscriptionScheduleAd
     try { e = obj(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(rawBody))); } catch { throw new WebhookVerificationError('MALFORMED_EVENT'); }
     if (e.object !== 'event' || !str(e.type) || !/^evt_[A-Za-z0-9_]{1,200}$/.test(str(e.id) ?? '') || typeof e.livemode !== 'boolean'
       || !Number.isSafeInteger(e.created)) throw new WebhookVerificationError('MALFORMED_EVENT');
-    if (e.livemode) throw new WebhookVerificationError('LIVE_MODE_REFUSED');
+    if (e.livemode !== this.live) throw new WebhookVerificationError('LIVE_MODE_REFUSED');
     if (!supportedEventApiVersion(e.api_version)) throw new WebhookVerificationError('UNSUPPORTED_API_VERSION');
     return e;
   }
@@ -237,9 +249,34 @@ export class StripeScheduleTestAdapter implements ProviderSubscriptionScheduleAd
   }
 }
 
-/** Selected only when HON_SAAS_SCHEDULE_STRIPE_TEST=1 and both Stripe TEST credentials are present. Default: unconfigured. */
+/** 0783: the same adapter in LIVE mode (real money). Construct only through scheduleProviderFromEnvironment. */
+export class StripeScheduleLiveAdapter extends StripeScheduleTestAdapter {
+  constructor(config: Omit<StripeScheduleTestConfig, 'mode'>) { super({ ...config, mode: 'LIVE' }); }
+}
+
+/** Thrown at startup for a configuration that mixes test and live, or turns live on without both live credentials. */
+export class SchedulePaymentsConfigurationError extends Error {}
+
+/**
+ * Default: unconfigured (no provider). TEST when HON_SAAS_SCHEDULE_STRIPE_TEST=1 with both Stripe TEST credentials.
+ * 0783 LIVE only when HON_SAAS_LIVE_PAYMENTS_APPROVED=true (set at deploy with the owner's OK) with both live credentials
+ * (STRIPE_LIVE_SECRET_KEY, STRIPE_LIVE_WEBHOOK_SECRET). The API refuses to start with the live switch on next to the test
+ * switch, or without both live credentials, so it can never silently run test while the owner thinks it is live, or the
+ * reverse. New live sign-ups still also need the HQ owner's live payment program (database) to be on.
+ */
 export function scheduleProviderFromEnvironment(env: Record<string, string | undefined> = process.env): StripeScheduleTestAdapter | null {
-  if (env.HON_SAAS_SCHEDULE_STRIPE_TEST?.trim() !== '1') return null;
+  const liveFlag = env.HON_SAAS_LIVE_PAYMENTS_APPROVED?.trim();
+  const testOn = env.HON_SAAS_SCHEDULE_STRIPE_TEST?.trim() === '1';
+  if (liveFlag !== undefined && liveFlag !== '' && liveFlag !== 'true' && liveFlag !== 'false')
+    throw new SchedulePaymentsConfigurationError('HON_SAAS_LIVE_PAYMENTS_APPROVED must be true or false.');
+  if (liveFlag === 'true') {
+    if (testOn) throw new SchedulePaymentsConfigurationError('Live payments are on: remove HON_SAAS_SCHEDULE_STRIPE_TEST (test and live cannot run together).');
+    const secretKey = env.STRIPE_LIVE_SECRET_KEY?.trim(), webhookSecret = env.STRIPE_LIVE_WEBHOOK_SECRET?.trim();
+    if (!secretKey || !webhookSecret) throw new SchedulePaymentsConfigurationError('Live payments are on but STRIPE_LIVE_SECRET_KEY or STRIPE_LIVE_WEBHOOK_SECRET is missing.');
+    try { return new StripeScheduleLiveAdapter({ secretKey, webhookSecret }); }
+    catch { throw new SchedulePaymentsConfigurationError('STRIPE_LIVE_SECRET_KEY must be a live secret or restricted key; STRIPE_LIVE_WEBHOOK_SECRET must be a webhook signing secret.'); }
+  }
+  if (!testOn) return null;
   const secretKey = env.STRIPE_TEST_SECRET_KEY?.trim(), webhookSecret = env.STRIPE_TEST_WEBHOOK_SECRET?.trim();
   if (!secretKey || !webhookSecret) return null;
   return new StripeScheduleTestAdapter({ secretKey, webhookSecret });

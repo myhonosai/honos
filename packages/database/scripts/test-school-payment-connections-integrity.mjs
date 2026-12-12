@@ -13,6 +13,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { setTuitionSwitch } from './school-pay-tuition-switch-fixture.mjs';
 import { CRM_CLOSE_OWNER_ROLE, CRM_CLOSE_RUNTIME_ROLE, crmCloseProofTargets, verifyCrmCloseProofConnection } from './crm-close-proof-target.mjs';
 
 await import('./test-crm-close-proof-target.mjs');
@@ -415,8 +416,47 @@ try {
   ok((await sql('SELECT (SELECT count(*) FROM hon.payment_attempts WHERE organization_id=ANY($1::uuid[])) + (SELECT count(*) FROM hon.invoices WHERE organization_id=ANY($1::uuid[])) n',
     [[ids.organization, ids.otherOrganization]])).rows[0].n === '0', 'no payment attempt or invoice was created');
 
+  // 15. 0784: the HQ owner's tuition setting (OFF here) decides the mode of NEW connections, LIVE only on Stripe Connect.
+  const mode = async () => (await sql('SELECT hon.school_pay_program_mode() m')).rows[0].m;
+  ok((await sql('SELECT tuition_status FROM hon.saas_live_payment_program WHERE program_id=1')).rows[0].tuition_status === 'OFF' && await mode() === 'TEST', 'tuition starts OFF; connections open in TEST');
+  await assert.rejects(runtime.query('SELECT hon.school_pay_program_mode()'), /permission denied/); checks += 1;
+  await sql('BEGIN');
+  await rejectsSql(() => sql("UPDATE hon.saas_live_payment_program SET tuition_status='LIVE', version=version+1"), /check constraint/, 'tuition LIVE without an owner and authorization');
+  await rejectsSql(() => sql("UPDATE hon.saas_live_payment_program SET tuition_status='LIVE', status='LIVE', authorization_reference='x', changed_by_principal_id=$1, version=version+1", [OWN.principal]), /SAAS_LIVE_PROGRAM_IMMUTABLE/, 'plans and tuition in one change');
+  await rejectsSql(() => sql("UPDATE hon.saas_live_payment_program SET tuition_status='LIVE', authorization_reference='x', changed_by_principal_id=$1", [OWN.principal]), /SAAS_LIVE_PROGRAM_IMMUTABLE/, 'tuition without a version bump');
+  await sql('ROLLBACK');
+  const testOpen = (await sql("SELECT count(*)::int n FROM hon.school_pay_connections WHERE organization_id=$1 AND mode='TEST'", [ids.organization])).rows[0].n;
+  await setTuitionSwitch(sql, 'LIVE', OWN.principal);
+  try {
+    ok(await mode() === 'LIVE', 'tuition LIVE: the switch mode is LIVE');
+    await refused(() => start(OWN_B, 'SQUARE'), 503, 'SCHOOL_PAY_MODE_MISMATCH', 'the sandbox Square adapter cannot start while tuition is live');
+    // Even an API that claimed a live Square adapter is refused by the database: LIVE is Stripe Connect only.
+    square.mode = 'LIVE';
+    try { await refused(() => start(OWN_B, 'SQUARE'), 422, 'SCHOOL_PAY_PROVIDER_UNAVAILABLE', 'Square cannot open LIVE'); }
+    finally { square.mode = 'TEST'; }
+    // A test-mode API never opens a live connection (nothing is stored); an API in live mode does.
+    await refused(() => start(OWN_B, 'STRIPE_CONNECT'), 503, 'SCHOOL_PAY_MODE_MISMATCH', 'a test-mode API never opens a live connection');
+    ok((await sql("SELECT count(*)::int n FROM hon.school_pay_connections WHERE organization_id=$1 AND mode='LIVE'", [ids.organization])).rows[0].n === 0, 'nothing stored by the refused start');
+    stripe.mode = 'LIVE';
+    try { ok((await success(() => start(OWN_B, 'STRIPE_CONNECT'), 'start Stripe in live mode')).data.connection.mode === 'LIVE', 'the live-mode API opens a LIVE connection'); }
+    finally { stripe.mode = 'TEST'; }
+    // With tuition back in TEST, a live-mode API is refused the same way (checked below once the setting is OFF).
+    const live = (await sql("SELECT provider_code,mode,state FROM hon.school_pay_connections WHERE organization_id=$1 AND school_id=$2 AND mode='LIVE'", [ids.organization, ids.schoolB])).rows;
+    ok(live.length === 1 && live[0].provider_code === 'STRIPE_CONNECT' && live[0].state === 'PENDING_ONBOARDING', 'the new Stripe connection opened in LIVE mode, not yet connected');
+    ok((await sql("SELECT count(*)::int n FROM hon.school_pay_connections WHERE organization_id=$1 AND mode='TEST'", [ids.organization])).rows[0].n === testOpen, 'existing TEST connections keep their mode');
+    ok(Number((await sql('SELECT hon.saas_live_payment_program_json() j')).rows[0].j.liveTuitionConnections) >= 1, 'the HQ program shows the open live tuition connection');
+    await sql('BEGIN');
+    await rejectsSql(() => sql("UPDATE hon.school_pay_connections SET mode='TEST', version=version+1 WHERE organization_id=$1 AND mode='LIVE'", [ids.organization]), /SCHOOL_PAY_CONNECTION_IMMUTABLE/, 'a live connection relabelled TEST');
+    await sql('ROLLBACK');
+  } finally { await setTuitionSwitch(sql, 'OFF'); }
+  ok(await mode() === 'TEST', 'tuition back OFF');
+  stripe.mode = 'LIVE';
+  try { await refused(() => start(OWN, 'STRIPE_CONNECT', { key: randomUUID() }), 503, 'SCHOOL_PAY_MODE_MISMATCH', 'a live-mode API never opens a test connection'); }
+  finally { stripe.mode = 'TEST'; }
+
   console.log(`PASS: school payment connections (0258): ${checks} checks.`);
 } finally {
+  await setTuitionSwitch(sql, 'OFF').catch(() => {});
   if (app) await app.close();
   await cleanup().catch((error) => console.error('cleanup failed', error));
   await runtime.end();

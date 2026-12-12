@@ -76,7 +76,8 @@ export function routeStripeScheduleEvent(event: Obj): StripeScheduleRoute {
 function base(event: Obj, binding: SaasScheduleBinding, eventType: string) {
   if (binding.provider !== 'STRIPE' || !binding.providerAccountReference || !binding.providerSubscriptionReference || !binding.providerScheduleReference)
     refuse('BINDING_NOT_BOUND');
-  return { provider: 'STRIPE', mode: 'TEST', eventId: str(event.id) ?? refuse('MALFORMED_EVENT'), eventType, bindingId: binding.bindingId,
+  // 0783: the binding's own mode; the database refuses evidence whose mode is not its binding's.
+  return { provider: 'STRIPE', mode: binding.mode, eventId: str(event.id) ?? refuse('MALFORMED_EVENT'), eventType, bindingId: binding.bindingId,
     accountReference: binding.providerAccountReference, subscriptionReference: binding.providerSubscriptionReference,
     scheduleReference: binding.providerScheduleReference, currency: 'USD', occurredAt: iso(event.created) };
 }

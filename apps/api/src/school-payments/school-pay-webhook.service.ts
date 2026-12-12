@@ -38,10 +38,12 @@ export class SchoolPayWebhookService {
     }
     let hints: SchoolPayStripeEventHints;
     try { hints = schoolPayStripeEventHints(rawBody); } catch { throw new BadRequestException({ code: 'INVALID_WEBHOOK' }); }
-    if (hints.livemode) throw new BadRequestException({ code: 'SCHOOL_PAY_LIVE_MODE_REFUSED', detail: 'Live-mode events are not accepted. Tuition collection is test mode only.' });
+    // 0784: the event's mode must be this API's tuition mode (the database checks it against the HQ owner's switch too).
+    const live = this.adapters.get('STRIPE_CONNECT')?.mode === 'LIVE';
+    if (hints.livemode !== live) throw new BadRequestException({ code: 'SCHOOL_PAY_LIVE_MODE_REFUSED', detail: live ? 'Test-mode events are not accepted by live tuition.' : 'Live-mode events are not accepted. Tuition collection is in test mode.' });
     const supported = (SCHOOL_PAY_STRIPE_CHARGE_EVENTS as readonly string[]).includes(hints.eventType);
     const payload: Record<string, unknown> = {
-      providerCode: 'STRIPE_CONNECT', eventId: hints.eventId, eventType: hints.eventType, accountRef: hints.accountRef, livemode: false,
+      providerCode: 'STRIPE_CONNECT', eventId: hints.eventId, eventType: hints.eventType, accountRef: hints.accountRef, livemode: live,
       digest: createHash('sha256').update(rawBody).digest('hex'), supported,
     };
     if (supported && hints.attemptId) {

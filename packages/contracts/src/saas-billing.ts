@@ -93,6 +93,7 @@ export const SAAS_COMMANDS = {
   applyAccountCredit: 'saas-account-credit-apply',
   resolveReferralAlert: 'saas-referral-alert-resolve',
   setPaymentProgram: 'saas-payment-program',
+  setLivePaymentProgram: 'saas-live-payment-program',
   startCheckout: 'saas-checkout-start',
   cancelCheckout: 'saas-checkout-cancel',
   sweepCheckouts: 'saas-checkout-sweep',
