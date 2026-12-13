@@ -4,6 +4,8 @@ import { GOOGLE_BUSINESS_POST_MAX_LENGTH, SOCIAL_AD_RADIUS_MILES, type GoogleAdC
 type Env = Record<string, string | undefined>;
 export const ZERNIO_SOCIAL_ADAPTER = Symbol('ZERNIO_SOCIAL_ADAPTER');
 const API = 'https://zernio.com/api/v1';
+/** ZERNIO_API_V2.md: same key, same data. */
+const API_V2 = 'https://api.zernio.com/v2';
 const KEY = /^(?:sk_|zrk_)[a-fA-F0-9]{64}$/;
 const ID = /^[0-9A-Za-z_-]{1,64}$/;
 // eslint-disable-next-line no-control-regex
@@ -194,17 +196,41 @@ function platformOf(value: unknown): SocialAccountPlatform | null {
 }
 /** Zernio's platform names (assumptions to confirm: Google Ads is `googleads` (0453), Google Business Profile `googlebusiness` (0455)). */
 const ZERNIO_PLATFORM: Record<SocialAccountPlatform, string> = { FACEBOOK: 'facebook', INSTAGRAM: 'instagram', GOOGLE_ADS: 'googleads', GOOGLE_BUSINESS: 'googlebusiness' };
+
+/**
+ * The accounts of one Zernio answer that belong to this profile (v1 and v2 share the shape that matters here).
+ * Provider order and extra fields are dropped; the first 100 only.
+ */
+function ownedAccounts(list: unknown[], profileId: string): ProviderSocialAccount[] {
+  const out: ProviderSocialAccount[] = [];
+  let owned = 0;
+  for (const item of list.slice(0, 100)) {
+    if (!item || typeof item !== 'object') continue;
+    const a = item as Record<string, unknown>;
+    const owner = typeof a.profileId === 'string' ? a.profileId : (a.profileId as { _id?: unknown } | null | undefined)?._id;
+    if (typeof owner === 'string') owned += 1;
+    // Fail closed: only an account that names exactly this profile is the school's. A missing owner could be an
+    // account another school connected at Zernio and has not recorded yet, so it is never taken.
+    const platform = platformOf(a.platform), rawId = a._id ?? a.id, name = displayName(a.displayName ?? a.name ?? a.username);
+    if (owner !== profileId || !platform || typeof rawId !== 'string' || !ID.test(rawId) || !name) continue;
+    out.push({ providerAccountId: rawId, platform, displayName: name });
+  }
+  // An answer whose accounts carry no owner at all means the shape is wrong: unknown, never "no accounts".
+  if (list.length > 0 && owned === 0) throw new SocialProviderError('UNKNOWN');
+  return out;
+}
 const TZ = /^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+){0,2}$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
+type ZernioPurpose = 'connect' | 'publish' | 'inbox' | 'ads' | 'ads-pause' | 'reviews' | 'review-reply';
 /**
- * Zernio over HTTPS. The endpoint paths and field names are the build-time assumptions listed in
- * SOCIAL_POSTING_INBOX_ADS.md §5 and must be confirmed against Zernio's docs before HON_ZERNIO_CONNECT_APPROVED is set.
+ * Zernio v1 over HTTPS. The endpoint paths and field names are the build-time assumptions listed in
+ * SOCIAL_POSTING_INBOX_ADS.md §5. ZernioV2HttpSocialAdapter below moves calls to v2 piece by piece (ZERNIO_API_V2.md).
  */
 export class ZernioHttpSocialAdapter implements ZernioSocialAdapter {
   readonly kind = 'ZERNIO' as const;
-  constructor(private readonly environment: () => Env = () => process.env,
-    private readonly send: typeof fetch = (...args) => fetch(...args)) {}
+  constructor(protected readonly environment: () => Env = () => process.env,
+    protected readonly send: typeof fetch = (...args) => fetch(...args)) {}
 
   ready(): boolean { return zernioConnectApproved(this.environment()); }
   publishReady(): boolean { return zernioPublishApproved(this.environment()); }
@@ -360,30 +386,21 @@ export class ZernioHttpSocialAdapter implements ZernioSocialAdapter {
     const answer = await this.call('GET', `/accounts?${new URLSearchParams({ profileId })}`);
     const list = Array.isArray(answer) ? answer : (answer as { accounts?: unknown })?.accounts;
     if (!Array.isArray(list)) throw new SocialProviderError('UNKNOWN');
-    const out: ProviderSocialAccount[] = [];
-    let owned = 0;
-    for (const item of list.slice(0, 100)) {
-      if (!item || typeof item !== 'object') continue;
-      const a = item as Record<string, unknown>;
-      const owner = typeof a.profileId === 'string' ? a.profileId : (a.profileId as { _id?: unknown } | null | undefined)?._id;
-      if (typeof owner === 'string') owned += 1;
-      // Fail closed: only an account that names exactly this profile is the school's. A missing owner could be an
-      // account another school connected at Zernio and has not recorded yet, so it is never taken.
-      const platform = platformOf(a.platform), rawId = a._id ?? a.id, name = displayName(a.displayName ?? a.name ?? a.username);
-      if (owner !== profileId || !platform || typeof rawId !== 'string' || !ID.test(rawId) || !name) continue;
-      out.push({ providerAccountId: rawId, platform, displayName: name });
-    }
-    // An answer whose accounts carry no owner at all means the assumed shape is wrong: unknown, never "no accounts".
-    if (list.length > 0 && owned === 0) throw new SocialProviderError('UNKNOWN');
-    return out;
+    return ownedAccounts(list, profileId);
   }
+
 
   async removeAccount(providerAccountId: string): Promise<void> {
     if (!ID.test(providerAccountId)) throw new SocialProviderError('UNKNOWN');
     await this.call('DELETE', `/accounts/${providerAccountId}`);
   }
 
-  private async call(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, purpose: 'connect' | 'publish' | 'inbox' | 'ads' | 'ads-pause' | 'reviews' | 'review-reply' = 'connect', idempotencyKey?: string): Promise<unknown> {
+  protected call(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, purpose: ZernioPurpose = 'connect', idempotencyKey?: string): Promise<unknown> {
+    return this.request(API, method, path, body, purpose, idempotencyKey);
+  }
+
+  /** One HTTPS call to `base` + `path`. Every failure is a SocialProviderError; provider bodies, headers and the key never leave. */
+  protected async request(base: string, method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, purpose: ZernioPurpose = 'connect', idempotencyKey?: string): Promise<unknown> {
     const env = this.environment(), key = env.ZERNIO_API_KEY;
     const ready = { connect: () => this.ready(), publish: () => this.publishReady(), inbox: () => this.inboxReady(), ads: () => this.adsReady(),
       'ads-pause': () => this.adsPauseReady(), reviews: () => this.reviewsReady(), 'review-reply': () => this.reviewReplyReady() }[purpose];
@@ -391,7 +408,7 @@ export class ZernioHttpSocialAdapter implements ZernioSocialAdapter {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), 8000);
     try {
-      const response = await this.send(API + path, { method, redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: abort.signal,
+      const response = await this.send(base + path, { method, redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', signal: abort.signal,
         headers: { Accept: 'application/json', Authorization: `Bearer ${key}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
           ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -421,6 +438,83 @@ export class ZernioHttpSocialAdapter implements ZernioSocialAdapter {
       if (error instanceof SocialProviderError) throw error;
       throw new SocialProviderError('UNKNOWN'); // Never pass on provider bodies, headers, the key or raw errors.
     } finally { clearTimeout(timer); }
+  }
+}
+
+/** True only when HON_ZERNIO_API_V1 is exactly 'true': the rollback that puts every Zernio call back on v1 without a deploy. */
+export function zernioUsesApiV1(env: Env): boolean {
+  return env.HON_ZERNIO_API_V1 === 'true';
+}
+
+/**
+ * ZERNIO_API_V2.md P1: profiles, Facebook / Instagram / Google Business connect, account list and removal, and publishing
+ * on https://api.zernio.com/v2. Every other call still goes to v1 until its piece moves. Same switches, same failure
+ * mapping and the same transport rules as v1.
+ */
+export class ZernioV2HttpSocialAdapter extends ZernioHttpSocialAdapter {
+  private v2(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, purpose: ZernioPurpose = 'connect', idempotencyKey?: string): Promise<unknown> {
+    return this.request(API_V2, method, path, body, purpose, idempotencyKey);
+  }
+
+  override async findOrCreateProfile(name: string): Promise<string> {
+    const listed = await this.v2('GET', `/profiles?${new URLSearchParams({ name, limit: '100' })}`) as { data?: unknown } | null;
+    const profiles = listed?.data;
+    if (!Array.isArray(profiles)) throw new SocialProviderError('UNKNOWN');
+    // The name filter is Zernio's; HON still takes only an exact match, and two of them are never guessed between.
+    const matches = profiles.filter(p => p && typeof p === 'object' && (p as Record<string, unknown>).name === name);
+    if (matches.length > 1) throw new SocialProviderError('UNKNOWN');
+    const id = (value: unknown) => {
+      const raw = value && typeof value === 'object' ? (value as Record<string, unknown>).id : undefined;
+      if (typeof raw !== 'string' || !ID.test(raw)) throw new SocialProviderError('UNKNOWN');
+      return raw;
+    };
+    if (matches[0]) return id(matches[0]);
+    // The key comes from the name, so a retry after an unknown answer finds the same create instead of making a second profile.
+    const key = 'hon-profile-' + createHash('sha256').update(name, 'utf8').digest('hex');
+    return id(await this.v2('POST', '/profiles', { name, description: 'HON OS school profile' }, 'connect', key));
+  }
+
+  override async connectUrl(input: { profileId: string; platform: SocialAccountPlatform; redirectUrl: string; state: string }): Promise<string> {
+    // Google Ads connects with a different v2 shape (ads access, ad account ids); it moves with the ads piece (P5).
+    if (input.platform === 'GOOGLE_ADS') return super.connectUrl(input);
+    // v2 has no state field: HON's single-use state rides on the return address, which Zernio keeps and adds its own values to.
+    const back = new URL(input.redirectUrl);
+    back.searchParams.set('state', input.state);
+    const answer = await this.v2('POST', '/connections', { platform: ZERNIO_PLATFORM[input.platform], profileId: input.profileId,
+      redirectUrl: back.toString(), hostedSelection: true });
+    const url = (answer as { authUrl?: unknown } | null)?.authUrl;
+    if (typeof url !== 'string' || !allowedConnectUrl(url)) throw new SocialProviderError('UNKNOWN');
+    return url;
+  }
+
+  override async listAccounts(profileId: string): Promise<ProviderSocialAccount[]> {
+    const answer = await this.v2('GET', `/accounts?${new URLSearchParams({ profileId, limit: '100' })}`) as { data?: unknown } | null;
+    if (!Array.isArray(answer?.data)) throw new SocialProviderError('UNKNOWN');
+    return ownedAccounts(answer.data, profileId);
+  }
+
+  override async removeAccount(providerAccountId: string): Promise<void> {
+    if (!ID.test(providerAccountId)) throw new SocialProviderError('UNKNOWN');
+    // v2 answers 202 with a disconnect job; like v1's 2xx it counts as removed, and the job finishes at Zernio.
+    await this.v2('DELETE', `/accounts/${providerAccountId}`, undefined, 'connect', `hon-account-remove-${providerAccountId}`);
+  }
+
+  override async publishPost(input: PublishPostInput): Promise<{ providerPostId: string }> {
+    if (!this.publishReady()) throw new SocialProviderError('NOT_ENABLED');
+    if (!ID.test(input.providerAccountId) || (input.platform !== 'FACEBOOK' && input.platform !== 'GOOGLE_BUSINESS')) throw new SocialProviderError('REJECTED');
+    let body: Record<string, unknown>;
+    if (input.platform === 'GOOGLE_BUSINESS') {
+      if ([...input.text].length > GOOGLE_BUSINESS_POST_MAX_LENGTH) throw new SocialProviderError('REJECTED');
+      body = { content: input.text, publishNow: true, platforms: [{ platform: 'googlebusiness', accountId: input.providerAccountId,
+        ...(input.linkUrl ? { platformOptions: { callToAction: { type: 'LEARN_MORE', url: input.linkUrl } } } : {}) }] };
+    } else {
+      body = { content: input.linkUrl ? `${input.text}\n\n${input.linkUrl}` : input.text, publishNow: true,
+        platforms: [{ platform: 'facebook', accountId: input.providerAccountId }] };
+    }
+    const answer = await this.v2('POST', '/posts', body, 'publish', input.idempotencyKey) as Record<string, unknown> | null;
+    const id = answer && typeof answer === 'object' ? answer.id : undefined;
+    if (typeof id !== 'string' || !POST_ID.test(id)) throw new SocialProviderError('UNKNOWN');
+    return { providerPostId: id };
   }
 }
 
@@ -549,10 +643,11 @@ export class FakeZernioSocialAdapter implements ZernioSocialAdapter {
 
 /** Chooses the real adapter when any piece is approved, else the fake when allowed, else the real adapter for pausing only when a key is set, else none. */
 export function zernioSocialAdapterFactory(env: Env = process.env): ZernioSocialAdapter {
-  if (zernioConnectApproved(env) || zernioPublishApproved(env) || zernioInboxApproved(env) || zernioAdsApproved(env) || zernioReviewReplyApproved(env)) return new ZernioHttpSocialAdapter();
+  const Real = zernioUsesApiV1(env) ? ZernioHttpSocialAdapter : ZernioV2HttpSocialAdapter;
+  if (zernioConnectApproved(env) || zernioPublishApproved(env) || zernioInboxApproved(env) || zernioAdsApproved(env) || zernioReviewReplyApproved(env)) return new Real();
   if (zernioFakeEnabled(env)) return new FakeZernioSocialAdapter();
   // A key with every switch off still lets a person pause an ad already running at Meta; nothing else is ready.
-  if (zernioAdsPauseReady(env)) return new ZernioHttpSocialAdapter(() => env);
+  if (zernioAdsPauseReady(env)) return new Real(() => env);
   return { kind: 'NONE', ready: () => false, publishReady: () => false, inboxReady: () => false, adsReady: () => false, adsPauseReady: () => false,
     reviewsReady: () => false, reviewReplyReady: () => false,
     listReviews: () => Promise.reject(new SocialProviderError('NOT_ENABLED')),
@@ -591,7 +686,7 @@ export function hqZernioConnector(adapter: ZernioSocialAdapter): HqZernioConnect
 }
 export function hqZernioAdapterFactory(env: Env = process.env): HqZernioConnector {
   const view = () => hqZernioEnvironment(env);
-  if (hqZernioConnectApproved(env)) return hqZernioConnector(new ZernioHttpSocialAdapter(view));
+  if (hqZernioConnectApproved(env)) return hqZernioConnector(zernioUsesApiV1(env) ? new ZernioHttpSocialAdapter(view) : new ZernioV2HttpSocialAdapter(view));
   if (zernioFakeEnabled(env)) return hqZernioConnector(new FakeZernioSocialAdapter(view));
   const off = () => Promise.reject(new SocialProviderError('NOT_ENABLED'));
   return { kind: 'NONE', ready: () => false, findOrCreateProfile: off, connectUrl: off, listAccounts: off, removeAccount: off };
