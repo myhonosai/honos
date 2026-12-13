@@ -23,9 +23,9 @@ route at a time. Behavior for schools must stay identical. No migration and no p
 | `listAccounts` | `GET /accounts?profileId` | `GET /accounts?profileId&status=connected&limit=100`, answer `{ data, pagination }` | P1 |
 | `removeAccount` | `DELETE /accounts/{id}` | `DELETE /accounts/{id}` (Idempotency-Key required, answers a 202 job) | P1 |
 | `publishPost` | `POST /posts` (`platformSpecificData`) | `POST /posts` (Idempotency-Key required, `platformOptions`), answer `Post` | P1 |
-| `verifyCredential` (zernio-runtime.ts) | `GET /auth/verify` | no verify route; a cheap authenticated read | P2 |
+| `verifyCredential` (zernio-runtime.ts) | `GET /auth/verify` | no v2 operation; stays on v1 (behind HON_ZERNIO_VERIFICATION_APPROVED) until Zernio adds one | stays v1 |
 | `listReviews` | `GET /inbox/reviews?accountId&cursor` | `GET /reviews?accountId&platform=googlebusiness&cursor` | P2 |
-| `replyToReview` | `POST /inbox/reviews/{id}/reply` | `POST /reviews/{accountId:reviewId}/replies { text }` | P2 |
+| `replyToReview` | `POST /inbox/reviews/{id}/reply` | find the v2 id by the stored v1 id (`name`) in `GET /reviews`, then `POST /reviews/{id}/replies { text }` | P2 |
 | `sendReply` DM | `POST /inbox/conversations/{id}/messages` | `POST /messages { conversationId, message }` (Idempotency-Key required) | P3 |
 | `sendReply` comment | `POST /inbox/comments/{id}/reply` | `POST /comments/{accountId:platformPostId:platformCommentId}/replies { text }` | P3 |
 | `setCommentHidden` | `POST /inbox/comments/{id}/hide|unhide` | `PATCH /comments/{compositeId} { hidden }` | P3 |
@@ -39,8 +39,11 @@ v2 webhook is set up (P4).
 
 - **P1 (this PR): posting and connecting on v2.** Profiles, Facebook/Instagram/Google Business connect, account list,
   account removal, publishing. These are live in production (connect + publish switches on).
-- **P2: Google reviews and the key check.** v2 review ids are `{accountId}:{reviewId}`; HON keeps recording v2 `name`
-  ("the id v1 answers") so already stored reviews are not duplicated, and replies address the v2 `id`.
+- **P2: Google reviews.** v2 review ids are `{accountId}:{reviewId}`; HON keeps recording v2 `name` ("the id v1
+  answers") so already stored reviews are not duplicated. A reply first finds the review's v2 `id` among the account's
+  newest 200 by that `name` (and account); a failed or empty lookup sends nothing and reads FAILED, so it can be tried
+  again; the POST then goes once, and an unclear answer stays UNKNOWN. Reading still rides on the connect switch, replies
+  on HON_ZERNIO_REVIEW_REPLY_APPROVED (off). The key check has no v2 operation and stays on v1.
 - **P3: inbox replies and comment hiding.** v2 comment ids are composite; needs the ids HON stores from webhooks.
 - **P4: webhooks on v2** (leads, post receipts, inbox). Needs David to add a v2 webhook in Zernio; v1 receiver kept until
   the v2 one is proven.
@@ -84,3 +87,9 @@ If any check fails: set `HON_ZERNIO_API_V1=true` on hon-api (no code deploy; Ren
 `apps/api/test/zernio-v2-adapter.test.cjs`: stub fetch only, no network. Covers base URL, methods, bodies, idempotency
 keys, answer parsing, ownership filter, failure mapping, the state on the return address, the GOOGLE_ADS connect
 staying on v1, and the factory choosing v1 with `HON_ZERNIO_API_V1=true`.
+
+## 7. P2 checks after deploy
+
+1. Press "Check for new reviews" on a school with Google reviews: the list matches before the deploy, with no
+   duplicates (confirms v2 `name` equals the stored v1 id).
+2. Only when David switches review replies on: send one reply and see it on Google.

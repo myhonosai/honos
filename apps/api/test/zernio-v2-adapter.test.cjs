@@ -183,3 +183,63 @@ test('HQ connector on v2: uses the v2 profile and account routes, and a v1 rollb
     assert.match(calls.at(-1).url, /^https:\/\/zernio\.com\/api\/v1\/accounts\?/);
   } finally { globalThis.fetch = realFetch; }
 });
+
+// P2: Google reviews on v2.
+const reviewEnv = { ZERNIO_API_KEY: KEY, HON_ZERNIO_CONNECT_APPROVED: 'true' };
+const replyEnv = { ZERNIO_API_KEY: KEY, HON_ZERNIO_REVIEW_REPLY_APPROVED: 'true' };
+const v2Review = (n, patch = {}) => ({ id: `gbp_1:r${n}`, name: `accounts/9/locations/8/reviews/r${n}`, accountId: 'gbp_1', platform: 'googlebusiness', locationId: 'locations/8',
+  rating: 5, recommendation: null, text: `Great class ${n}`, createdAt: '2026-12-01T10:00:00.000Z', updatedAt: null,
+  reviewer: { name: 'Pat', profileImage: null, isAnonymous: false }, hasReply: false, reply: null, replies: [], photos: [], syncedAt: null, ...patch });
+
+test('v2 reviews: GET /v2/reviews for one Google account by cursor, at most 4 pages; HON keeps the v1 id (v2 name)', async () => {
+  const { calls, routes, adapter } = harness(reviewEnv);
+  routes.push(reply(200, page([v2Review(1, { reply: { text: 'Thanks!', updatedAt: '2026-12-02T10:00:00.000Z' }, hasReply: true }),
+    v2Review(2, { rating: null }), v2Review(3, { accountId: 'gbp_OTHER' }), v2Review(4, { platform: 'facebook' }), v2Review(5, { reviewer: { name: null } })], 'c2')),
+    reply(200, page([v2Review(1), v2Review(6, { text: null })])));
+  assert.deepEqual(await adapter.listReviews('gbp_1'), [
+    { providerReviewId: 'accounts/9/locations/8/reviews/r1', rating: 5, reviewerName: 'Pat', body: 'Great class 1', reviewedAt: '2026-12-01T10:00:00.000Z', replyText: 'Thanks!', replyAt: '2026-12-02T10:00:00.000Z' },
+    { providerReviewId: 'accounts/9/locations/8/reviews/r5', rating: 5, reviewerName: 'Google user', body: 'Great class 5', reviewedAt: '2026-12-01T10:00:00.000Z', replyText: null, replyAt: null },
+    { providerReviewId: 'accounts/9/locations/8/reviews/r6', rating: 5, reviewerName: 'Pat', body: null, reviewedAt: '2026-12-01T10:00:00.000Z', replyText: null, replyAt: null }]);
+  assert.equal(calls[0].url, V2 + '/reviews?accountId=gbp_1&platform=googlebusiness&limit=50');
+  assert.equal(calls[1].url, V2 + '/reviews?accountId=gbp_1&platform=googlebusiness&limit=50&cursor=c2');
+  let pages = 0;
+  const endless = new ZernioV2HttpSocialAdapter(() => reviewEnv, async () => { pages += 1; return reply(200, page(Array.from({ length: 50 }, (_, i) => v2Review(pages * 100 + i)), 'c' + pages)); });
+  assert.equal((await endless.listReviews('gbp_1')).length, 200); assert.equal(pages, 4);
+  routes.push(reply(200, { reviews: [] }));
+  await assert.rejects(adapter.listReviews('gbp_1'), failure('UNKNOWN'));
+  routes.push(reply(503, {}));
+  await assert.rejects(adapter.listReviews('gbp_1'), failure('UNAVAILABLE'));
+  await assert.rejects(adapter.listReviews('bad id'), failure('REJECTED'));
+  await assert.rejects(harness(replyEnv).adapter.listReviews('gbp_1'), failure('NOT_ENABLED'));
+});
+
+test('v2 review reply: finds the v2 id by the stored v1 id, then one POST /v2/reviews/{id}/replies; a missed lookup sends nothing', async () => {
+  const { calls, routes, adapter } = harness(replyEnv);
+  const input = { providerAccountId: 'gbp_1', providerReviewId: 'accounts/9/locations/8/reviews/r2', text: 'Thank you!', idempotencyKey: 'reply-1' };
+  routes.push(reply(200, page([v2Review(1)], 'c2')), reply(200, page([v2Review(2)])), reply(200, v2Review(2, { hasReply: true })));
+  await adapter.replyToReview(input);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2].url, V2 + '/reviews/' + encodeURIComponent('gbp_1:r2') + '/replies'); assert.equal(calls[2].init.method, 'POST');
+  assert.deepEqual(JSON.parse(calls[2].init.body), { text: 'Thank you!' }); assert.equal(calls[2].init.headers['Idempotency-Key'], 'reply-1');
+  // Only the reply switch is needed: the lookup does not ride on the connect switch.
+  assert.equal(new URL(calls[0].url).searchParams.get('accountId'), 'gbp_1');
+  // Not among the newest 200, another account's review with the same name, or a bad v2 id: REJECTED, no POST.
+  routes.push(reply(200, page([v2Review(9), v2Review(2, { accountId: 'gbp_OTHER' }), v2Review(2, { id: '..' })])));
+  const before = calls.length;
+  await assert.rejects(adapter.replyToReview(input), failure('REJECTED'));
+  assert.equal(calls.length, before + 1);
+  // A lookup that fails sends nothing: REJECTED (FAILED in HON, can try again); a rate limit stays a rate limit.
+  routes.push(reply(503, {}));
+  await assert.rejects(adapter.replyToReview(input), failure('REJECTED'));
+  routes.push(reply(429, {}));
+  await assert.rejects(adapter.replyToReview(input), failure('RATE_LIMITED'));
+  // Once the POST is made, an unclear answer is UNKNOWN (never resent).
+  routes.push(reply(200, page([v2Review(2)])), reply(500, {}));
+  await assert.rejects(adapter.replyToReview(input), failure('UNKNOWN'));
+  routes.push(reply(200, page([v2Review(2)])), reply(400, { error: { code: 'invalid_field_value' } }));
+  await assert.rejects(adapter.replyToReview(input), failure('REJECTED'));
+  const n = calls.length;
+  await assert.rejects(adapter.replyToReview({ ...input, text: 'x'.repeat(4001) }), failure('REJECTED'));
+  await assert.rejects(harness(reviewEnv).adapter.replyToReview(input), failure('NOT_ENABLED'));
+  assert.equal(calls.length, n);
+});

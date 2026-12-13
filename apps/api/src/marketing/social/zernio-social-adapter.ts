@@ -120,6 +120,22 @@ export function parseZernioReview(item: unknown): ProviderGoogleReview | null {
   const replyAt = replyText === null ? null : (reviewTime(reply?.createdAt ?? reply?.updateTime) ?? reviewedAt);
   return { providerReviewId: id, rating, reviewerName, body: reviewText(r.text ?? r.comment), reviewedAt, replyText, replyAt };
 }
+/** A v2 review id, {accountId}:{reviewId}: never "." or "..", so it cannot step out of its URL path segment. */
+const V2_REVIEW_ID = /^(?!\.{1,2}$)(?!.*\.\.)[0-9A-Za-z_:./-]{1,300}$/;
+/**
+ * Reads one v2 review (ZERNIO_API_V2.md P2) into HON's shape. The id HON records is v2 `name`, the id v1 answered, so a
+ * review stored before the move keeps its identity. A review of another account, or with no rating (Facebook
+ * recommendations), is skipped like any review without an id, rating or date.
+ */
+export function parseZernioV2Review(item: unknown, providerAccountId: string): ProviderGoogleReview | null {
+  if (!item || typeof item !== 'object') return null;
+  const r = item as Record<string, unknown>;
+  if (r.accountId !== providerAccountId || (r.platform !== undefined && r.platform !== 'googlebusiness')) return null;
+  const reviewer = r.reviewer && typeof r.reviewer === 'object' ? r.reviewer as Record<string, unknown> : null;
+  const reply = r.reply && typeof r.reply === 'object' ? r.reply as Record<string, unknown> : null;
+  return parseZernioReview({ id: r.name, rating: r.rating, createdAt: r.createdAt, text: r.text,
+    reviewer: { name: reviewer?.name }, reply: reply ? { text: reply.text, createdAt: reply.updatedAt } : null });
+}
 export interface CreateBoostInput {
   providerAccountId: string; providerPostId: string; budgetCents: number; currency: string; startsOn: string; endsOn: string; timezone: string;
   location: SocialAdLocation; idempotencyKey: string;
@@ -447,8 +463,8 @@ export function zernioUsesApiV1(env: Env): boolean {
 }
 
 /**
- * ZERNIO_API_V2.md P1: profiles, Facebook / Instagram / Google Business connect, account list and removal, and publishing
- * on https://api.zernio.com/v2. Every other call still goes to v1 until its piece moves. Same switches, same failure
+ * ZERNIO_API_V2.md P1 + P2: profiles, Facebook / Instagram / Google Business connect, account list and removal,
+ * publishing and Google reviews on https://api.zernio.com/v2. Every other call still goes to v1 until its piece moves. Same switches, same failure
  * mapping and the same transport rules as v1.
  */
 export class ZernioV2HttpSocialAdapter extends ZernioHttpSocialAdapter {
@@ -502,6 +518,60 @@ export class ZernioV2HttpSocialAdapter extends ZernioHttpSocialAdapter {
     // v2 answers 202 with a disconnect job; like v1's 2xx it counts as removed, and the job finishes at Zernio. A fresh key
     // per attempt: a fixed one would replay an old 202 after a reconnect and disconnect nothing. HON attempts removal once.
     await this.v2('DELETE', `/accounts/${providerAccountId}`, undefined, 'connect', `hon-account-remove-${randomUUID()}`);
+  }
+
+  /**
+   * P2: one Google Business account's reviews from GET /v2/reviews, newest first, at most 200 (4 pages of 50). HON keeps
+   * recording v2 `name`, "the id v1 answers", so reviews already stored from v1 are matched, never duplicated.
+   */
+  override async listReviews(providerAccountId: string): Promise<ProviderGoogleReview[]> {
+    if (!this.reviewsReady()) throw new SocialProviderError('NOT_ENABLED');
+    if (!ID.test(providerAccountId)) throw new SocialProviderError('REJECTED');
+    const out: ProviderGoogleReview[] = [], seen = new Set<string>();
+    for (const item of await this.reviewPages(providerAccountId, 'reviews')) {
+      const review = parseZernioV2Review(item, providerAccountId);
+      if (review && !seen.has(review.providerReviewId)) { seen.add(review.providerReviewId); out.push(review); }
+    }
+    return out.slice(0, REVIEW_PAGES * REVIEW_PAGE_SIZE);
+  }
+
+  /**
+   * P2: v2 replies address the review by its v2 id ({accountId}:{reviewId}), while HON stores the v1 id (v2 `name`). The
+   * reply first finds that review among the account's newest 200; until the POST is made nothing is sent, so a failed or
+   * empty lookup is REJECTED (the reply reads FAILED and can be tried again). The POST then goes once.
+   */
+  override async replyToReview(input: ReplyToReviewInput): Promise<void> {
+    if (!this.reviewReplyReady()) throw new SocialProviderError('NOT_ENABLED');
+    if (!ID.test(input.providerAccountId) || !REVIEW_ID.test(input.providerReviewId) || !input.text.trim() || [...input.text].length > 4000) throw new SocialProviderError('REJECTED');
+    let target: string | undefined;
+    try {
+      for (const item of await this.reviewPages(input.providerAccountId, 'review-reply')) {
+        const r = item && typeof item === 'object' ? item as Record<string, unknown> : null;
+        if (r && r.name === input.providerReviewId && r.accountId === input.providerAccountId && typeof r.id === 'string' && V2_REVIEW_ID.test(r.id)) { target = r.id; break; }
+      }
+    } catch (error) {
+      if (error instanceof SocialProviderError && (error.failure === 'RATE_LIMITED' || error.failure === 'NOT_ENABLED')) throw error;
+      throw new SocialProviderError('REJECTED');
+    }
+    if (!target) throw new SocialProviderError('REJECTED');
+    await this.v2('POST', `/reviews/${encodeURIComponent(target)}/replies`, { text: input.text }, 'review-reply', input.idempotencyKey);
+  }
+
+  /** Up to 4 pages of 50 raw v2 reviews for one Google Business account, by cursor. An answer with no list is UNKNOWN. */
+  private async reviewPages(providerAccountId: string, purpose: 'reviews' | 'review-reply'): Promise<unknown[]> {
+    const items: unknown[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < REVIEW_PAGES; page += 1) {
+      const query = new URLSearchParams({ accountId: providerAccountId, platform: 'googlebusiness', limit: String(REVIEW_PAGE_SIZE), ...(cursor ? { cursor } : {}) });
+      const answer = await this.v2('GET', `/reviews?${query}`, undefined, purpose) as { data?: unknown; pagination?: { nextCursor?: unknown } } | null;
+      const list = answer?.data;
+      if (!Array.isArray(list)) throw new SocialProviderError('UNKNOWN');
+      items.push(...list.slice(0, REVIEW_PAGE_SIZE));
+      const next = answer?.pagination?.nextCursor;
+      if (typeof next !== 'string' || !next || next.length > 512 || next === cursor || list.length === 0) break;
+      cursor = next;
+    }
+    return items;
   }
 
   override async publishPost(input: PublishPostInput): Promise<{ providerPostId: string }> {
