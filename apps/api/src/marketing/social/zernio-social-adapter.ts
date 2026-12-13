@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { GOOGLE_BUSINESS_POST_MAX_LENGTH, SOCIAL_AD_RADIUS_MILES, type GoogleAdContent, type SocialAccountPlatform, type SocialAdLocation, type SocialPlatform, type SocialPostPlatform } from '@hon/contracts';
 
 type Env = Record<string, string | undefined>;
@@ -457,7 +457,7 @@ export class ZernioV2HttpSocialAdapter extends ZernioHttpSocialAdapter {
   }
 
   override async findOrCreateProfile(name: string): Promise<string> {
-    const listed = await this.v2('GET', `/profiles?${new URLSearchParams({ name, limit: '100' })}`) as { data?: unknown } | null;
+    const listed = await this.v2('GET', `/profiles?${new URLSearchParams({ name, limit: '100', includeOverLimit: 'true' })}`) as { data?: unknown } | null;
     const profiles = listed?.data;
     if (!Array.isArray(profiles)) throw new SocialProviderError('UNKNOWN');
     // The name filter is Zernio's; HON still takes only an exact match, and two of them are never guessed between.
@@ -488,15 +488,20 @@ export class ZernioV2HttpSocialAdapter extends ZernioHttpSocialAdapter {
   }
 
   override async listAccounts(profileId: string): Promise<ProviderSocialAccount[]> {
-    const answer = await this.v2('GET', `/accounts?${new URLSearchParams({ profileId, limit: '100' })}`) as { data?: unknown } | null;
+    // v2 lists disconnected and parked accounts too unless asked; HON records only accounts Zernio can still post with.
+    const answer = await this.v2('GET', `/accounts?${new URLSearchParams({ profileId, status: 'connected', limit: '100' })}`) as { data?: unknown } | null;
     if (!Array.isArray(answer?.data)) throw new SocialProviderError('UNKNOWN');
-    return ownedAccounts(answer.data, profileId);
+    const owned = ownedAccounts(answer.data, profileId);
+    const usable = new Set(answer.data.filter(a => a && typeof a === 'object' && (a as Record<string, unknown>).status === 'connected')
+      .map(a => (a as Record<string, unknown>).id));
+    return owned.filter(a => usable.has(a.providerAccountId));
   }
 
   override async removeAccount(providerAccountId: string): Promise<void> {
     if (!ID.test(providerAccountId)) throw new SocialProviderError('UNKNOWN');
-    // v2 answers 202 with a disconnect job; like v1's 2xx it counts as removed, and the job finishes at Zernio.
-    await this.v2('DELETE', `/accounts/${providerAccountId}`, undefined, 'connect', `hon-account-remove-${providerAccountId}`);
+    // v2 answers 202 with a disconnect job; like v1's 2xx it counts as removed, and the job finishes at Zernio. A fresh key
+    // per attempt: a fixed one would replay an old 202 after a reconnect and disconnect nothing. HON attempts removal once.
+    await this.v2('DELETE', `/accounts/${providerAccountId}`, undefined, 'connect', `hon-account-remove-${randomUUID()}`);
   }
 
   override async publishPost(input: PublishPostInput): Promise<{ providerPostId: string }> {

@@ -17,10 +17,10 @@ route at a time. Behavior for schools must stay identical. No migration and no p
 
 | HON method (file) | v1 call | v2 call | Piece |
 |---|---|---|---|
-| `findOrCreateProfile` (zernio-social-adapter.ts) | `GET /profiles`, `POST /profiles` | `GET /profiles?name=&limit=100`, `POST /profiles` (Idempotency-Key required) | P1 |
+| `findOrCreateProfile` (zernio-social-adapter.ts) | `GET /profiles`, `POST /profiles` | `GET /profiles?name=&limit=100&includeOverLimit=true`, `POST /profiles` (Idempotency-Key required) | P1 |
 | `connectUrl` FACEBOOK / INSTAGRAM / GOOGLE_BUSINESS | `GET /connect/{platform}?profileId&redirect_url&state` | `POST /connections { platform, profileId, redirectUrl, hostedSelection: true }`, answer `authUrl` | P1 |
 | `connectUrl` GOOGLE_ADS (school ads, HQ) | `GET /connect/googleads` | `POST /connections { platform: googleads, profileId, redirectUrl, access }` (ads connect shape differs) | P5 |
-| `listAccounts` | `GET /accounts?profileId` | `GET /accounts?profileId&limit=100`, answer `{ data, pagination }` | P1 |
+| `listAccounts` | `GET /accounts?profileId` | `GET /accounts?profileId&status=connected&limit=100`, answer `{ data, pagination }` | P1 |
 | `removeAccount` | `DELETE /accounts/{id}` | `DELETE /accounts/{id}` (Idempotency-Key required, answers a 202 job) | P1 |
 | `publishPost` | `POST /posts` (`platformSpecificData`) | `POST /posts` (Idempotency-Key required, `platformOptions`), answer `Post` | P1 |
 | `verifyCredential` (zernio-runtime.ts) | `GET /auth/verify` | no verify route; a cheap authenticated read | P2 |
@@ -54,17 +54,20 @@ v2 webhook is set up (P4).
   provider body, header or key ever leaves the adapter, same status to failure mapping (401/403 REJECTED, 429
   RATE_LIMITED, other 4xx on a write REJECTED, 5xx on a write UNKNOWN, GET failure UNAVAILABLE).
 - Idempotency keys (v2 requires them on these writes): profile create = `hon-profile-` + sha256(name), so a retry after
-  an unknown answer cannot make a second profile; publish = HON's target id (as in v1); account removal =
-  `hon-account-remove-` + account id.
+  an unknown answer cannot make a second profile (the lookup includes profiles past the plan limit, so one is never
+  missed and recreated); publish = HON's target id (as in v1); account removal = a fresh `hon-account-remove-<uuid>`
+  per attempt, because a fixed key would replay an old 202 after remove, reconnect, remove and disconnect nothing.
 - Connect state: v2 has no `state` field. HON puts its single-use state on the return address
   (`redirectUrl?state=...`); Zernio keeps it and adds its own parameters, and HON's return page already reads only
   `state`. `hostedSelection: true` keeps today's flow, where Zernio's own page picks the Page or location and HON never
   shows a picker.
+- v2 lists disconnected and parked accounts unless asked, so HON sends `status=connected` and also skips any listed
+  account whose `status` is not `connected`; a removed or parked Page is never recorded as connected again.
 - Account ownership check is unchanged and still fails closed: only an account whose `profileId` is exactly this school's
   profile is taken; an answer whose accounts name no owner is UNKNOWN, never "no accounts".
 - Removal answers a 202 job. It is treated as removed, as the v1 2xx was; the job finishes at Zernio.
-- Rollback without a deploy: `HON_ZERNIO_API_V1=true` on hon-api puts every call back on the v1 adapter. Unset (the
-  default) means P1 calls use v2.
+- Rollback without a code deploy: `HON_ZERNIO_API_V1=true` on hon-api puts every call back on the v1 adapter (Render
+  restarts hon-api on an env change). Unset (the default) means P1 calls use v2.
 
 ## 5. Assumptions to check after deploy
 
@@ -74,7 +77,7 @@ v2 webhook is set up (P4).
 2. Zernio keeps the `state` query parameter on the return address. Check: connect one Facebook Page on a test school.
 3. Post a test on a Google Business account with a link and confirm the "Learn more" button.
 
-If any check fails: set `HON_ZERNIO_API_V1=true` on hon-api (no deploy needed) and report.
+If any check fails: set `HON_ZERNIO_API_V1=true` on hon-api (no code deploy; Render restarts the service) and report.
 
 ## 6. Tests
 

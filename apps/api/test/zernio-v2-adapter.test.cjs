@@ -27,7 +27,7 @@ test('v2 profile: found by exact name on /v2/profiles; created once with a key d
   routes.push(reply(200, page([{ id: 'prof_other', name: 'hon-school-x' }, { id: 'prof_1', name: 'hon-school-y' }])));
   assert.equal(await adapter.findOrCreateProfile('hon-school-y'), 'prof_1');
   const u = new URL(calls[0].url);
-  assert.equal(u.origin + u.pathname, V2 + '/profiles'); assert.equal(u.searchParams.get('name'), 'hon-school-y'); assert.equal(u.searchParams.get('limit'), '100');
+  assert.equal(u.origin + u.pathname, V2 + '/profiles'); assert.equal(u.searchParams.get('name'), 'hon-school-y'); assert.equal(u.searchParams.get('limit'), '100'); assert.equal(u.searchParams.get('includeOverLimit'), 'true');
   assert.equal(calls[0].init.method, 'GET'); assert.equal(calls[0].init.redirect, 'error'); assert.equal(calls[0].init.credentials, 'omit');
   assert.equal(calls[0].init.headers.Authorization, 'Bearer ' + KEY); assert.equal(calls[0].init.headers['Idempotency-Key'], undefined);
 
@@ -69,22 +69,25 @@ test('v2 connect: POST /v2/connections with hosted selection; HON state rides on
   assert.match(calls.at(-1).url, /^https:\/\/zernio\.com\/api\/v1\/connect\/googleads\?/);
 });
 
-test('v2 accounts: one page of 100 for the profile; only accounts naming exactly this profile; no owner at all is unknown', async () => {
+test('v2 accounts: one page of 100 connected accounts for the profile; only accounts naming exactly this profile; disconnected or parked never recorded; no owner at all is unknown', async () => {
   const { calls, routes, adapter } = harness(connectEnv);
   routes.push(reply(200, page([
     { id: 'fb1', platform: 'facebook', displayName: 'Dojo\u0007 Page', username: 'dojo', profileId: 'prof_1', status: 'connected' },
     { id: 'fb2', platform: 'facebook', displayName: 'Other school', username: 'o', profileId: 'prof_OTHER' },
     { id: 'tt1', platform: 'tiktok', displayName: 'nope', username: 'n', profileId: 'prof_1' },
     { id: 'bad id!', platform: 'instagram', displayName: 'x', username: 'x', profileId: 'prof_1' },
-    { id: 'ig1', platform: 'instagram', displayName: null, username: 'dojo.ig', profileId: 'prof_1' },
-    { id: 'gbp1', platform: 'googlebusiness', displayName: 'Synthetic Dojo', username: 'g', profileId: 'prof_1' },
-    { id: 'gads1', platform: 'googleads', displayName: 'Ads', username: 'a', profileId: 'prof_1' },
+    { id: 'ig1', platform: 'instagram', displayName: null, username: 'dojo.ig', profileId: 'prof_1', status: 'connected' },
+    { id: 'gbp1', platform: 'googlebusiness', displayName: 'Synthetic Dojo', username: 'g', profileId: 'prof_1', status: 'connected' },
+    { id: 'fbGone', platform: 'facebook', displayName: 'Removed Page', username: 'r', profileId: 'prof_1', status: 'disconnected' },
+    { id: 'fbPark', platform: 'facebook', displayName: 'Parked Page', username: 'p', profileId: 'prof_1', status: 'parked' },
+    { id: 'fbNoStatus', platform: 'facebook', displayName: 'No status', username: 'n', profileId: 'prof_1' },
+    { id: 'gads1', platform: 'googleads', displayName: 'Ads', username: 'a', profileId: 'prof_1', status: 'connected' },
   ], 'next')));
   assert.deepEqual(await adapter.listAccounts('prof_1'), [
     { providerAccountId: 'fb1', platform: 'FACEBOOK', displayName: 'Dojo Page' }, { providerAccountId: 'ig1', platform: 'INSTAGRAM', displayName: 'dojo.ig' },
     { providerAccountId: 'gbp1', platform: 'GOOGLE_BUSINESS', displayName: 'Synthetic Dojo' }, { providerAccountId: 'gads1', platform: 'GOOGLE_ADS', displayName: 'Ads' }]);
   const u = new URL(calls[0].url);
-  assert.equal(u.origin + u.pathname, V2 + '/accounts'); assert.equal(u.searchParams.get('profileId'), 'prof_1'); assert.equal(u.searchParams.get('limit'), '100');
+  assert.equal(u.origin + u.pathname, V2 + '/accounts'); assert.equal(u.searchParams.get('profileId'), 'prof_1'); assert.equal(u.searchParams.get('limit'), '100'); assert.equal(u.searchParams.get('status'), 'connected');
   assert.equal(calls.length, 1); // like v1, the first 100 only
   routes.push(reply(200, page([{ id: 'a', platform: 'facebook', displayName: 'A' }, { id: 'b', platform: 'facebook', displayName: 'B' }])));
   await assert.rejects(adapter.listAccounts('prof_1'), failure('UNKNOWN'));
@@ -94,14 +97,17 @@ test('v2 accounts: one page of 100 for the profile; only accounts naming exactly
   assert.deepEqual(await adapter.listAccounts('prof_1'), []);
 });
 
-test('v2 account removal: DELETE with a key derived from the account; the 202 job counts as removed; a bad id never calls', async () => {
+test('v2 account removal: DELETE with a fresh key per attempt; the 202 job counts as removed; a bad id never calls', async () => {
   const { calls, routes, adapter } = harness(connectEnv);
   routes.push(reply(202, { id: 'job_1', status: 'queued', type: 'account_disconnect', result: null, errors: [], progress: { done: 0, total: 1 } }));
   await adapter.removeAccount('fb1');
   assert.equal(calls[0].url, V2 + '/accounts/fb1'); assert.equal(calls[0].init.method, 'DELETE');
-  assert.equal(calls[0].init.headers['Idempotency-Key'], 'hon-account-remove-fb1'); assert.equal(calls[0].init.body, undefined);
+  assert.match(calls[0].init.headers['Idempotency-Key'], /^hon-account-remove-[0-9a-f-]{36}$/); assert.equal(calls[0].init.body, undefined);
+  routes.push(reply(202, { id: 'job_2', status: 'queued' }));
+  await adapter.removeAccount('fb1'); // remove, reconnect, remove again: a new key, so an old 202 is never replayed
+  assert.notEqual(calls[1].init.headers['Idempotency-Key'], calls[0].init.headers['Idempotency-Key']);
   await assert.rejects(adapter.removeAccount('../x'), failure('UNKNOWN'));
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
   routes.push(reply(404, { error: { code: 'account_not_found' } }));
   await assert.rejects(adapter.removeAccount('fb1'), failure('UNKNOWN')); // as v1: a refused removal is unknown, never "removed"
 });
