@@ -20,7 +20,8 @@ DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=current_user AND (rolsuper OR rolbypassrls)
     AND rolname NOT IN ('hon_runtime','anon','authenticated','service_role')) THEN RAISE EXCEPTION 'Trusted migration owner required'; END IF;
   IF to_regclass('hon.family_members') IS NULL OR to_regclass('hon.family_access_grants') IS NULL
-    OR to_regprocedure('hon.principal_has_school_permission(uuid,uuid,uuid,text)') IS NULL THEN RAISE EXCEPTION '0787 requires 0023 and 0030'; END IF;
+    OR to_regprocedure('hon.principal_has_school_permission(uuid,uuid,uuid,text)') IS NULL
+    OR to_regprocedure('hon.saas_entitlement_json(uuid)') IS NULL THEN RAISE EXCEPTION '0787 requires 0023, 0030 and the SaaS entitlement reader'; END IF;
 END $$;
 
 CREATE TABLE hon.school_family_change_requests (
@@ -63,6 +64,9 @@ BEGIN
   WHERE u.external_subject=p_subject AND p.id=nullif(current_setting('app.hon_principal_id',true),'')::uuid
     AND p.principal_type='HUMAN_USER' AND p.is_active;
   IF actor IS NULL OR NOT hon.principal_has_school_permission(actor,org,school,'family.member.manage') THEN
+    RAISE EXCEPTION 'FAMILY_CHANGE_FORBIDDEN' USING ERRCODE='42501'; END IF;
+  -- The school's HON plan must be in effect (suspended or lapsed access changes nothing), not only the API's tier check.
+  IF NOT coalesce((hon.saas_entitlement_json(org)->>'inEffect')::boolean,false) THEN
     RAISE EXCEPTION 'FAMILY_CHANGE_FORBIDDEN' USING ERRCODE='42501'; END IF;
 
   op:=p_input->>'operation';

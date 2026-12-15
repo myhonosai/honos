@@ -151,6 +151,24 @@ try {
   ok((await primary(ids.paul)).f === null, 'With no other family, the student keeps their record without a family.');
   ok((await q('SELECT count(*)::int AS n FROM hon.student_profiles WHERE person_id = $1', [ids.paul])).rows[0].n === 1, 'The student record itself stays.');
 
+  // A suspended plan changes nothing, even for the owner.
+  const access = (await q('SELECT status FROM hon.organization_entitlements WHERE organization_id = $1', [ids.organization])).rows[0]?.status;
+  await q("UPDATE hon.organization_entitlements SET status = 'SUSPENDED', updated_at = clock_timestamp() WHERE organization_id = $1", [ids.organization]);
+  try {
+    await refused(403, null, () => change({ operation: 'ADD', familyId: ids.beckers, personId: ids.bo, role: 'OTHER', billingContact: false }),
+      'A suspended plan changes nothing through the API.');
+    // The database refuses on its own too (not only the API's tier check).
+    await runtime.query('BEGIN');
+    try {
+      await runtime.query(`SELECT set_config('app.hon_organization_id',$1,true), set_config('app.hon_school_id',$2,true), set_config('app.hon_principal_id',$3,true),
+        set_config('app.hon_principal_type','HUMAN_USER',true), set_config('app.hon_source','HUMAN_UI',true), set_config('app.hon_external_subject',$4,true),
+        set_config('app.hon_action_request_id','',true), set_config('app.hon_delegated_by_principal_id','',true)`, [ids.organization, ids.schoolA, ids.owner, subjects.owner]);
+      await runtime.query('SELECT hon.change_school_family_member($1,$2::jsonb,$3,$4,$5)', [subjects.owner,
+        JSON.stringify({ operation: 'ADD', familyId: ids.beckers, personId: ids.bo, role: 'OTHER', billingContact: false }), randomUUID(), randomUUID(), randomUUID()]);
+      throw new Error('A suspended plan must be refused by the database.');
+    } catch (error) { if (error?.code !== '42501') throw error; checks += 1; } finally { await runtime.query('ROLLBACK'); }
+  } finally { await q('UPDATE hon.organization_entitlements SET status = $2, updated_at = clock_timestamp() WHERE organization_id = $1', [ids.organization, access]); }
+
   // Not found and foreign.
   await refused(404, 'FAMILY_NOT_FOUND', () => change({ operation: 'ADD', familyId: ids.foreignFamily, personId: ids.bo, role: 'OTHER', billingContact: false }), 'Another school\'s family is not found.');
   await refused(404, 'FAMILY_PERSON_NOT_FOUND', () => change({ operation: 'ADD', familyId: ids.beckers, personId: ids.foreignPerson, role: 'OTHER', billingContact: false }), 'Another school\'s person is not found.');
@@ -184,7 +202,7 @@ try {
   ok(section, '0787 verification section present');
   await q(section.replace(/^[^\n]*\n/, '').replaceAll('hon_runtime', CRM_CLOSE_RUNTIME_ROLE)); checks += 1;
 
-  console.log(`PASS (${checks} checks): family edits (0787): an existing student with no family joins and gets a primary family, replay and key reuse, existing member, student of another family and non-guardian billing refused, student steps need student.profile.manage, billing contact on/off, leaving guardian clears billing, a student stays a student, to STUDENT makes the record, a guardian with parent app access in effect stays, removing a student moves their primary family (else none, record kept), other schools not found, one audit row and one inert event per change, runtime has only the entry point, another subject refused, and the 011 section.`);
+  console.log(`PASS (${checks} checks): family edits (0787): an existing student with no family joins and gets a primary family, replay and key reuse, existing member, student of another family and non-guardian billing refused, student steps need student.profile.manage, billing contact on/off, leaving guardian clears billing, a student stays a student, to STUDENT makes the record, a guardian with parent app access in effect stays, a suspended plan changes nothing, removing a student moves their primary family (else none, record kept), other schools not found, one audit row and one inert event per change, runtime has only the entry point, another subject refused, and the 011 section.`);
 } finally {
   await cleanup();
   await runtime.end();

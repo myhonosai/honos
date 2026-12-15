@@ -513,6 +513,7 @@ const expectedRlsTables = [
   'contact_notes',
   'school_checkout_contact_links', 'public_checkout_order_contacts',
   'contact_tasks',
+  'school_family_change_requests',
   'hq_creative_design_requests',
   'hq_hon_budget_periods',
   'hq_hon_budget_changes',
