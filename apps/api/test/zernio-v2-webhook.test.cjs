@@ -88,7 +88,8 @@ test('v2 comment.received: conversation = top-level platform comment id, post = 
   assert.deepEqual([encoded.providerAccountId, encoded.providerConversationId, encoded.platform], ['acc_fb1', '34_56', 'FACEBOOK']);
   assert.equal(deliver(comment({}, { id: 'zpost_9' })).event.providerPostId, '1789_2', 'a post published through Zernio still stores the platform post id');
   for (const patch of [{ from: { name: 'School', isOwner: true } }, { message: '' }, { platform: 'tiktok' }]) assert.equal(deliver(comment(patch)), null, JSON.stringify(patch));
-  for (const [patch, postPatch] of [[{ id: 'not-composite' }, {}], [{ parentId: 'bad' }, {}], [{}, { platformPostId: null }], [{ id: 'bad id!:1:2' }, {}]]) {
+  assert.equal(deliver(comment({ id: '120_330' })), null, 'an ad comment with no account to act as is acknowledged and skipped');
+  for (const [patch, postPatch] of [[{ parentId: 'bad' }, {}], [{}, { platformPostId: null }], [{ id: 'bad id!:1:2' }, {}]]) {
     assert.equal(reason(() => deliver(comment(patch, postPatch))), 'MALFORMED', JSON.stringify([patch, postPatch]));
   }
 });

@@ -382,6 +382,8 @@ function commentEventV2(body: Record<string, unknown>): ZernioInboxEvent | null 
   const platform = typeof c.platform === 'string' ? INBOX_PLATFORMS[c.platform] : undefined;
   if (!platform || body.dataTruncated === true) return null;
   const parts = compositeParts(c.id), parent = c.parentId == null ? null : compositeParts(c.parentId);
+  // A Meta ad comment with no Page or Instagram account to act as keeps its platform id: HON cannot reply to it, so it is skipped.
+  if (!parts) return null;
   const commentId = typeof c.platformCommentId === 'string' ? c.platformCommentId : parts?.[2];
   const conversationId = c.parentId == null ? commentId : parent?.[2];
   const postId = post?.platformPostId;
