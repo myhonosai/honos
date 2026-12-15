@@ -135,6 +135,8 @@ import { TrialAppointmentService } from './crm/trial-appointment.service.js';
 import { TrialAppointmentOutcomeController } from './crm/trial-appointment-outcome.controller.js';
 import { TrialAppointmentReadController } from './crm/trial-appointment-read.controller.js';
 import { TrialAppointmentOutcomeService } from './crm/trial-appointment-outcome.service.js';
+import { TrialAppointmentPersonController, TrialAppointmentRescheduleController } from './crm/trial-appointment-card.controller.js';
+import { TrialAppointmentRescheduleService } from './crm/trial-appointment-reschedule.service.js';
 import { ActionEngineService } from './action/action-engine.service.js';
 import { InterfaceThemeController } from './preferences/interface-theme.controller.js';
 import { InterfaceThemeService } from './preferences/interface-theme.service.js';
@@ -731,6 +733,8 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     TrialAppointmentController,
     TrialAppointmentOutcomeController,
     TrialAppointmentReadController,
+    TrialAppointmentRescheduleController,
+    TrialAppointmentPersonController,
     PipelineController,
     CurriculumController,
     ProgramController,
@@ -1052,6 +1056,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     LeadRegistrationRecoveryHumanUiGuard,
     TrialAppointmentService,
     TrialAppointmentOutcomeService,
+    TrialAppointmentRescheduleService,
     CrmLeadActionTool,
     PipelineService,
     CurriculumService,

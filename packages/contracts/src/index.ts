@@ -230,6 +230,25 @@ export interface RecordTrialAppointmentOutcomeInput {
   expectedVersion: number;
 }
 
+/**
+ * Moves one scheduled trial to a new time (contact card, 2026-12-15). Appointment identity, tenant, actor and source
+ * are server-derived; only the new times and the version the caller saw are accepted.
+ */
+export interface RescheduleTrialAppointmentInput {
+  startsAt: string;
+  endsAt: string;
+  expectedVersion: number;
+}
+
+/**
+ * One person's CRM appointments across every lead they are the main person of (newest first, at most 50), and the
+ * lead a new trial would be booked on: their newest open lead, else their newest lead, else null (add them as a lead).
+ */
+export interface CrmPersonAppointments {
+  bookingLeadId: string | null;
+  appointments: CrmAppointmentSummary[];
+}
+
 export interface CreatePersonInput {
   givenName: string;
   familyName: string;
