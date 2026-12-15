@@ -5,6 +5,7 @@ import { CONTACT_QUERY_MAX, NO_BELT, NO_CONTACT_FILTERS, contactFiltersOk, type 
 import { contactsText, type ContactsKey } from './contacts-copy';
 import type { ListState } from './model';
 import { ContactsTable, type ContactTags } from './contacts-table';
+import { ContactsExport, type ContactExport } from './contacts-export-panel';
 import styles from './people.module.css';
 import own from './contacts-list.module.css';
 
@@ -14,6 +15,8 @@ export type ContactsListProps = Readonly<{
   onOpen?: ((personId: string) => void) | undefined; onFilters?: ((filters: ContactFilters) => void) | undefined; onMore?: (() => void) | undefined;
   /** Tags on the table and the select-many tag actions (0416); without it the table shows no tags column. */
   tags?: ContactTags | undefined; onTagsChanged?: (() => void) | undefined;
+  /** Manus gap 3 (owner 2026-12-15): Export the whole filtered list as CSV with a column picker. */
+  exporter?: ContactExport | undefined;
 }>;
 const SOON_DAYS = 30;
 const DAY = 86_400_000;
@@ -148,13 +151,14 @@ function AgeField({ id, label, value, disabled, onCommit }: { id: string; label:
   </div>;
 }
 
-function Rows({ language, list, filters, selectedId, pt, onOpen, onMore, tags, onTagsChanged, t }: ContactsListProps & { t: (key: ContactsKey, vars?: Readonly<Record<string, string | number>>) => string }) {
+function Rows({ language, list, filters, selectedId, pt, onOpen, onMore, tags, onTagsChanged, exporter, t }: ContactsListProps & { t: (key: ContactsKey, vars?: Readonly<Record<string, string | number>>) => string }) {
   if (list.state === 'LOADING') return <p className={styles.meta} role="status">{pt('listLoading')}</p>;
   if (list.state === 'DENIED') return <p className={styles.meta} role="status">{pt('listDenied')}</p>;
   if (list.state === 'UNAVAILABLE') return <p className={styles.meta} role="status">{pt('listUnavailable')}</p>;
   if (!list.rows.length) return <p className={styles.meta} data-testid="people-list-empty">{t('none')}</p>;
   const total = list.counts[filters.segment];
   return <>
+    {exporter ? <div className={own.exportRow}><ContactsExport language={language} filters={list.filters} total={total} exporter={exporter}/></div> : null}
     <ContactsTable language={language} rows={list.rows} selectedId={selectedId} noEmail={pt('noEmail')} noPhone={pt('noPhone')} onOpen={onOpen}
       tags={tags} onTagsChanged={onTagsChanged}/>
     <p className={styles.meta} role="status">{t('shown', { shown: list.rows.length, total })}</p>

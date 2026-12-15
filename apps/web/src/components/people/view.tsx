@@ -4,6 +4,7 @@ import { accountValue } from '../account-status/copy';
 import { peopleText, type PeopleKey } from './copy';
 import { ContactsList } from './contacts-list';
 import type { ContactTags } from './contacts-table';
+import type { ContactExport } from './contacts-export-panel';
 import { ContactCard as ContactCardTabs, type CardSlots, type CardState, type CardTab, type AgreementSlot, type MembershipSlot, type MembershipToolsSlot } from './contact-card';
 import type { CardMode } from './card-panel';
 import { panelText, type PanelKey } from './panel-copy';
@@ -33,6 +34,8 @@ export type PeopleViewProps = Readonly<{
   familySlot?: CardSlots['familySlot']; messagesSlot?: CardSlots['messagesSlot'];
   /** Tags (0416): on the table with select-many tag actions, and under the card's Overview. */
   tags?: ContactTags | undefined; onTagsChanged?: (() => void) | undefined; tagsSlot?: CardSlots['tagsSlot'];
+  /** Manus gap 3: export the whole filtered list as CSV. */
+  exporter?: ContactExport | undefined;
   notesSlot?: CardSlots['notesSlot']; workTasksSlot?: CardSlots['workTasksSlot']; workSummarySlot?: CardSlots['workSummarySlot'];
   /** C3 (0523): delete, restore and merge for the open contact (its own reads and commands), and what the last one did. */
   actionsSlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined;
@@ -93,7 +96,7 @@ export function PeopleView(props: PeopleViewProps): React.ReactElement {
       <article className={styles.card} aria-labelledby="people-list-title" data-testid="people-list" hidden={Boolean(selectedId) && props.cardMode === 'FULL'}>
         <h2 id="people-list-title">{t('listTitle')}</h2>
         <ContactsList language={language} list={list} filters={props.filters} options={props.options} selectedId={selectedId} pt={t}
-          onOpen={onOpen} onFilters={props.onFilters} onMore={props.onMore} tags={props.tags} onTagsChanged={props.onTagsChanged}/>
+          onOpen={onOpen} onFilters={props.onFilters} onMore={props.onMore} tags={props.tags} exporter={props.exporter} onTagsChanged={props.onTagsChanged}/>
       </article>
       {selectedId ? <ContactPanel key={selectedId} {...props} t={t}/> : null}
     </div> : null}
