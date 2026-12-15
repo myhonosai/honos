@@ -3,7 +3,9 @@ import {
   SCHOOL_BLAST_AUDIENCE_GROUPS, SCHOOL_BLAST_DELIVERY_STATES, SCHOOL_BLAST_MERGE_FIELDS, SCHOOL_BLAST_OUTCOMES, schoolBlastBodyMax,
   type SchoolBlast, type SchoolBlastAudienceGroup, type SchoolBlastAudiencePreview, type SchoolBlastChannel, type SchoolBlastMergeField, type SchoolBlastSummary,
   type SchoolMediaAsset, SCHOOL_BLAST_ENDS_WITHIN_DAYS, SCHOOL_BLAST_MEMBERSHIP_FILTERS, SCHOOL_BLAST_LIMITS, type SchoolContactOptions,
+  SCHOOL_BLAST_BELT_TEST_GROUPS, type SchoolBlastBeltTestGroup,
 } from '@hon/contracts';
+import type { AudienceExtras } from './audience-extras';
 import { blastCopy, type BlastCopy, type BlastOutcomeKind } from './copy';
 import { EmailDesigner, type EmailDesignerProps } from '../email-designer/designer';
 import { emailDesignerCopy } from '../email-designer/copy';
@@ -42,7 +44,10 @@ export type SchoolBlastsViewProps = Readonly<{
   checkouts?: CheckoutsRead; checkoutPickerOpen?: boolean; onToggleCheckoutPicker?: (() => void) | undefined;
   onInsertCheckoutLink?: ((publicId: string, start: number, end: number, personal?: boolean) => void) | undefined;
   /** BL4 (0695): Contacts list filters and hand-picked people. */
-  filterOptions?: FilterOptionsRead; onFilters?: ((patch: Partial<BlastFilterForm>) => void) | undefined; onClearFilters?: (() => void) | undefined;
+  filterOptions?: FilterOptionsRead;
+  /** 0790: pipeline stage and belt test choices (null while unread). */
+  audienceExtras?: AudienceExtras | null;
+  onFilters?: ((patch: Partial<BlastFilterForm>) => void) | undefined; onClearFilters?: (() => void) | undefined;
   peopleQuery?: string; onPeopleQuery?: ((text: string) => void) | undefined; peopleSearch?: PeopleSearchRead;
   onPickPerson?: ((person: PersonMatch) => void) | undefined; onUnpickPerson?: ((personId: string) => void) | undefined;
   /** TE5: shown inside Texts > Send or Email > Send: one channel, no page heading, the composer before the list. */
@@ -180,7 +185,7 @@ function Choice({ label, value, options, c, onChange, field }: { label: string; 
 }
 
 function Filters({ p, c, draft }: { p: SchoolBlastsViewProps; c: BlastCopy; draft: BlastDraft }): React.ReactElement {
-  const f = draft.filters, read = p.filterOptions ?? null, options = read?.state === 'READY' ? read.options : null;
+  const f = draft.filters, read = p.filterOptions ?? null, options = read?.state === 'READY' ? read.options : null, extras = p.audienceExtras ?? null;
   const [range, setRange] = useState(!!(f.endsFrom || f.endsTo));
   const set = (patch: Partial<BlastFilterForm>) => p.onFilters?.(patch);
   const ends = range ? 'RANGE' : f.endsWithinDays;
@@ -208,6 +213,14 @@ function Filters({ p, c, draft }: { p: SchoolBlastsViewProps; c: BlastCopy; draf
         <label className={page.field}>{c.fieldEndsFrom}<input type="date" value={f.endsFrom} onChange={(e) => set({ endsFrom: e.target.value })} data-filter="endsFrom"/></label>
         <label className={page.field}>{c.fieldEndsTo}<input type="date" value={f.endsTo} onChange={(e) => set({ endsTo: e.target.value })} data-filter="endsTo"/></label>
       </> : null}
+      {extras?.stages?.length || f.stageId ? <Choice label={c.fieldStage} value={f.stageId} c={c} field="stageId" onChange={(v) => set({ stageId: v })}
+        options={[...(extras?.stages ?? [])]}/> : null}
+      {extras?.tests?.length || f.beltTestId ? <Choice label={c.fieldBeltTest} value={f.beltTestId} c={c} field="beltTestId"
+        onChange={(v) => set({ beltTestId: v, beltTestGroup: v ? f.beltTestGroup || 'TESTING' : '' })} options={[...(extras?.tests ?? [])]}/> : null}
+      {f.beltTestId ? <label className={page.field}>{c.fieldBeltTestGroup}
+        <select value={f.beltTestGroup || 'TESTING'} onChange={(e) => set({ beltTestGroup: e.target.value as SchoolBlastBeltTestGroup })} data-filter="beltTestGroup">
+          {SCHOOL_BLAST_BELT_TEST_GROUPS.map(g => <option key={g} value={g}>{c.beltTestGroup[g]}</option>)}
+        </select></label> : null}
       <label className={page.field}>{c.fieldAgeMin}<input type="number" min={0} max={120} step={1} inputMode="numeric" value={f.ageMin} onChange={(e) => set({ ageMin: e.target.value })} data-filter="ageMin"/></label>
       <label className={page.field}>{c.fieldAgeMax}<input type="number" min={0} max={120} step={1} inputMode="numeric" value={f.ageMax} onChange={(e) => set({ ageMax: e.target.value })} data-filter="ageMax"/></label>
     </div>

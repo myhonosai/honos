@@ -134,6 +134,23 @@ live since 0621; 0762 adds the opposite.
   it out of the other. A typed "Leave out people with these tags" box sits under the include box.
 - Proof: `packages/database/scripts/test-school-blast-exclude-tags-integrity.mjs`. UI: `apps/web/test/school-blast-exclude-tags-ui.test.tsx`.
 
+## Pipeline stage and belt test (migration 0790)
+
+Owner approval (David, 2026-12-15, Manus CRM gap list item 10): send to leads in one stage (for example No-show) and to the
+students of a belt test. Belt rank has been a filter since 0695.
+
+- `filters.stageId`: contacts whose lead of this school sits in that pipeline stage, open, won or lost (a won lead stays in
+  its Won stage). A stage of another school matches nobody.
+- `filters.beltTestId` with `filters.beltTestGroup` (always together): `TESTING` = on the test and not withdrawn,
+  `ELIGIBLE` = every ACTIVE enrollment of an ACTIVE student in the test's belt system (the 0757 roster rule), `UNPAID` =
+  testing with no paid mark. A test of another school matches nobody.
+- Both are ANDed with the groups and the other filters, like every 0695 filter; consent, guardians, dedupe, left-out tags
+  and the 2,000 cap are the 0762 body unchanged. Both helpers stay migration-owner only; no runtime entry point is added.
+- The composer offers the choices from reads the school app already has: the lead pipeline board (every pipeline, labelled
+  "Pipeline: Stage" when there are several) and the belt test page (tests not completed or cancelled, soonest first). A
+  role without one of those reads simply gets no choices for it; a saved choice still shows as "Saved choice".
+- Proof: `packages/database/scripts/test-school-blast-stage-belt-test-integrity.mjs`. UI: `apps/web/test/school-blast-stage-belt-test-ui.test.tsx`.
+
 ## Recipients and sent emails (migration 0716)
 
 Owner ask (David, 2026-11-28): "Emails also needs to be saved on history so we can go back and see what was sent."
