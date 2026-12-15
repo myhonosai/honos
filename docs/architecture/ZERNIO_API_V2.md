@@ -108,8 +108,34 @@ staying on v1, and the factory choosing v1 with `HON_ZERNIO_API_V1=true`.
 - **0786** only re-creates `hon.start_school_social_reply` and `hon.start_school_social_comment_action` so their send
   payload carries `providerPostId` (null on a DM). Grants are kept. The API takes a send with or without it; a comment
   send without it stays on v1.
-- **Deploy order:** migrate, then hon-api, as always. Between the two, the old API refuses the new send shape before
-  calling Zernio, so a reply or hide made in those minutes reads as unknown and is never sent. Deploy hon-api right
-  after the migration.
+- **Deploy order:** this release's API takes either send shape, so deploy **hon-api first, then apply 0786**. (The
+  usual migrate-first order would leave a few minutes in which the old API refuses the new send shape before calling
+  Zernio, so a reply or hide made then reads as unknown and is never sent.)
 - **Checks after deploy:** reply to one Messenger DM and one Facebook comment, hide and unhide one comment, and see
   each arrive on Facebook. `HON_ZERNIO_API_V1=true` puts all of it back on v1 (the 0786 payload is harmless there).
+
+## 9. P4 webhooks on v2
+
+- **Same endpoint** (`/v1/communications/webhooks/zernio`). A delivery with `webhook-id`, `webhook-timestamp` and
+  `webhook-signature` headers is a v2 webhook: Standard Webhooks HMAC-SHA256 of `{id}.{timestamp}.{body}` under the
+  decoded `whsec_` key in the new env var **`ZERNIO_WEBHOOK_V2_SECRET`**, timestamp within 5 minutes, body `id` equal to
+  `webhook-id`, `apiVersion` 2. A delivery without those headers is checked as before with `ZERNIO_WEBHOOK_SECRET`.
+  Either secret makes the endpoint ready; the approval switches are unchanged.
+- **Mapping** to the same HON events, so stored ids continue:
+  - `lead.received`: `data.object` is the Lead; only `platform: meta`; same field handling and lead-id dedupe as v1.
+  - `post.published` / `post.failed`: the Post id, with account and platform from its leg (`data.legId`, or the only
+    leg). `account.disconnected`: the Account.
+  - `message.received`: conversation = `conversationId` (Zernio's, as v1), message = the platform message id
+    (an id longer than 128 characters, as on Instagram, is stored as `h_` + SHA-256); only `direction: incoming`.
+  - `comment.received`: conversation = the top-level comment's platform id (from the composite `parentId`), message =
+    `platformCommentId`, post = `data.post.platformPostId` (so comments on posts not made through Zernio are kept too);
+    `from.isOwner` comments are skipped.
+  - Other platforms, other event types, test deliveries and truncated messages/comments are acknowledged and ignored.
+- **Switch-over (David, after the deploy):** in Zernio add a v2 webhook to the same URL with the events lead.received,
+  post.published, post.failed, account.disconnected, message.received and comment.received; paste its `whsec_` secret
+  into `ZERNIO_WEBHOOK_V2_SECRET` on hon-api ("Save only", then restart); send Zernio's test; then turn the v1 webhook
+  off. While both are on, leads and receipts are deduplicated, but an inbox message could show twice (v1 and v2 message
+  ids may differ), so turn v1 off promptly.
+- **Rollback:** turn the v1 webhook back on and the v2 one off. `HON_ZERNIO_API_V1` does not affect webhooks.
+- **Checks after switch-over:** a test Facebook lead form submission arrives as a lead; a published post shows its
+  receipt; a Messenger DM and a comment show in the Inbox once.

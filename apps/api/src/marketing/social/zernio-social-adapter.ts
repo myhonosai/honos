@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { zernioStoredId } from '../../communication/delivery/zernio-lead-webhook';
 import { GOOGLE_BUSINESS_POST_MAX_LENGTH, SOCIAL_AD_RADIUS_MILES, type GoogleAdContent, type SocialAccountPlatform, type SocialAdLocation, type SocialPlatform, type SocialPostPlatform } from '@hon/contracts';
 
 type Env = Record<string, string | undefined>;
@@ -613,10 +614,12 @@ export class ZernioV2HttpSocialAdapter extends ZernioHttpSocialAdapter {
       answer = await this.v2('POST', `/comments/${encodeURIComponent(comment)}/replies`, { text: input.text }, 'inbox', input.idempotencyKey) as Record<string, unknown> | null;
     }
     const ids = answer && typeof answer === 'object' ? answer.messageIds : undefined;
-    const id = answer && typeof answer === 'object'
+    const raw = answer && typeof answer === 'object'
       ? (input.kind === 'DM' ? (answer.messageId ?? (Array.isArray(ids) ? ids[0] : undefined)) : (answer.platformCommentId ?? answer.id))
       : undefined;
-    if (typeof id !== 'string' || !POST_ID.test(id)) throw new SocialProviderError('UNKNOWN');
+    // A platform id longer than HON stores (an Instagram message id) is kept as its hash, as the v2 webhook keeps it.
+    const id = zernioStoredId(raw);
+    if (!id) throw new SocialProviderError('UNKNOWN');
     return { providerMessageId: id };
   }
 
