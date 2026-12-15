@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { verifyPersonMembershipStartOptions, verifySchoolContactCard } from '@hon/contracts';
 import { ContactCard } from '../src/components/people/contact-card';
 import { NewMembershipToolsView, canMakeStudent } from '../src/components/people/new-membership';
-import { CardFamilyError, cardFamilyApi, newFamilyName, startFamilyKeys } from '../src/components/people/card-family-http';
+import { CardFamilyError, cardFamilyApi, keysAfterStartFailure, newFamilyName, startFamilyKeys } from '../src/components/people/card-family-http';
 import { FAMILY_COPY } from '../src/components/people/card-family-copy';
 import { NEW_COPY } from '../src/components/people/new-membership-copy';
 import { FamilyToolsView, firstForm, membersOf, startRoles, type FamilyToolsViewProps } from '../src/components/people/card-family-tools';
@@ -84,6 +84,33 @@ it('making a student is a new family with the person as its student: two human c
   await expect(cardFamilyApi.startFamily({ organizationId: 'x', schoolId: school }, person, 'Becker family', 'STUDENT', keys)).rejects.toMatchObject({ kind: 'REJECTED' });
 });
 
+it('family made, member step refused, press again: the same family key (no second, empty family) and a new member key', async () => {
+  const sent: { path: string; key: string }[] = [];
+  let memberAnswer = 403;
+  const fetch = vi.fn(async (path: string, init: RequestInit) => {
+    sent.push({ path, key: (init.headers as Record<string, string>)['Idempotency-Key']! });
+    return path.endsWith('/families') ? json(201, { data: { id: family } }) : json(memberAnswer, memberAnswer === 201 ? { data: { id: member } } : {});
+  });
+  vi.stubGlobal('fetch', fetch);
+  const failed = await cardFamilyApi.startFamily(scope, person, 'Becker family', 'STUDENT', keys).catch((e: unknown) => e);
+  expect(failed).toBeInstanceOf(CardFamilyError);
+  expect(failed).toMatchObject({ kind: 'DENIED', familyMade: true });
+  let n = 0; const next = keysAfterStartFailure(failed, keys, () => id(950 + ++n));
+  expect(next).toEqual({ family: keys.family, member: id(951) });
+  memberAnswer = 201;
+  expect(await cardFamilyApi.startFamily(scope, person, 'Becker family', 'STUDENT', next!)).toEqual({ familyId: family });
+  const familyKeys = sent.filter(x => x.path.endsWith('/families')).map(x => x.key);
+  expect(new Set(familyKeys)).toEqual(new Set([keys.family]));
+  expect(sent.filter(x => x.path.endsWith('/members')).map(x => x.key)).toEqual([keys.member, id(951)]);
+  // An unknown outcome keeps both keys; a refusal before the family was made keeps none.
+  expect(keysAfterStartFailure(new CardFamilyError('UNKNOWN', true), keys, () => id(960))).toBe(keys);
+  expect(keysAfterStartFailure(new CardFamilyError('DENIED'), keys, () => id(961))).toBeNull();
+  expect(keysAfterStartFailure(new CardFamilyError('REJECTED', true), keys, () => keys.family)).toBeNull();
+  // The family step itself refused: nothing was made.
+  fetch.mockImplementationOnce(async () => json(403, {}));
+  await expect(cardFamilyApi.startFamily(scope, person, 'Becker family', 'STUDENT', keys)).rejects.toMatchObject({ kind: 'DENIED', familyMade: false });
+});
+
 it('adding an existing contact sends one family-member command; billing contact only goes with a parent or guardian', async () => {
   const fetch = vi.fn(async () => json(201, { data: { id: member } }));
   vi.stubGlobal('fetch', fetch);
@@ -101,6 +128,9 @@ it('Family tab tools: start a family, or find a contact, pick a role and add the
   expect(startRoles(lead)).toContain('GUARDIAN');
   const start = view(lead);
   expect(start).toContain('data-testid="family-start"'); expect(start).toContain('Paul isn’t in a family yet'); expect(start).toContain('Parent or guardian');
+  expect(start).not.toMatch(/disabled=""[^>]*data-testid="family-role"/);
+  // While an unknown start outcome is held, Try again resends the same role, so the role cannot change.
+  expect(view(lead, { roleLocked: true })).toMatch(/disabled=""[^>]*data-testid="family-role"/);
   const student = card('STUDENT', []);
   expect(startRoles(student)).toEqual([]);
   const noted = view(student);

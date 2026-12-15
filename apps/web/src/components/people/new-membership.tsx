@@ -8,7 +8,8 @@ import {
   NewMembershipError, prepareNewMembership, readNewMembershipOptions, sendNewMembership, type NewMembershipRequest, type PersonScope,
 } from './new-membership-http';
 import { StartMembership } from './start-membership';
-import { CardFamilyError, cardFamilyApi, newFamilyName, startFamilyKeys, type CardFamilyApi, type StartFamilyKeys } from './card-family-http';
+import { CardFamilyError, cardFamilyApi, keysAfterStartFailure, newFamilyName, startFamilyKeys, type CardFamilyApi, type StartFamilyKeys } from './card-family-http';
+import { onShellPrivacyEvent } from '../school-shell/privacy';
 import styles from './people.module.css';
 
 export { NEW_COPY } from './new-membership-copy';
@@ -222,7 +223,8 @@ export function NewMembershipTools({ language, scope, items, onChanged, api = de
   const [reads, setReads] = useState(0);
   const [make, setMake] = useState<MakeStudent>({ busy: false, notice: null });
   const makeKeys = useRef<StartFamilyKeys | null>(null), openAfter = useRef(false), alive = useRef(true);
-  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  useEffect(() => { alive.current = true; const off = onShellPrivacyEvent(() => { makeKeys.current = null; });
+    return () => { alive.current = false; off(); }; }, []);
   const { organizationId, schoolId, personId } = scope;
   useEffect(() => {
     const abort = new AbortController();
@@ -251,8 +253,9 @@ export function NewMembershipTools({ language, scope, items, onChanged, api = de
       setMake({ busy: false, notice: null }); openAfter.current = true; changed();
     } catch (error) {
       const kind = error instanceof CardFamilyError ? error.kind : 'UNKNOWN';
-      // Only an unknown outcome keeps the keys, so Try again can never make a second family.
-      if (kind !== 'UNKNOWN') makeKeys.current = null;
+      // Try again can never make a second family: an unknown outcome resends the same keys, and a refusal after the family
+      // was made resends only its family key (the same family) with a new member key.
+      makeKeys.current = keysAfterStartFailure(error, keys, newKey);
       if (alive.current) setMake({ busy: false, notice: `ms_${kind}` });
     }
   }, [person, make.busy, newKey, familyApi, organizationId, schoolId, personId, changed]);

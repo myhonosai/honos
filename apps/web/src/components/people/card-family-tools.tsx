@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { SchoolContactCard } from '@hon/contracts';
 import { onShellPrivacyEvent } from '../school-shell/privacy';
 import { peopleApi, type PersonSummary } from './http';
-import { CardFamilyError, FAMILY_ROLES, cardFamilyApi, newFamilyName, startFamilyKeys, type CardFamilyApi, type CardFamilyScope, type FamilyRole,
+import { CardFamilyError, FAMILY_ROLES, cardFamilyApi, keysAfterStartFailure, newFamilyName, startFamilyKeys, type CardFamilyApi, type CardFamilyScope, type FamilyRole,
   type StartFamilyKeys } from './card-family-http';
 import { familyText, type FamilyKey } from './card-family-copy';
 import styles from './people.module.css';
@@ -18,6 +18,8 @@ export type FamilySearch = Readonly<{ state: 'IDLE' | 'LOADING' | 'FAILED' }> | 
 export type FamilyToolsForm = Readonly<{ familyId: string; personId: string | null; role: FamilyRole; billing: boolean }>;
 export type FamilyToolsViewProps = Readonly<{
   language: string; card: SchoolContactCard; form: FamilyToolsForm; query: string; search: FamilySearch; busy: boolean; notice: { tone: 'ok' | 'blocked'; text: string } | null;
+  /** True while an unknown start outcome is held: Try again resends the same role, so the role cannot be changed. */
+  roleLocked?: boolean | undefined;
   onForm?: ((form: FamilyToolsForm) => void) | undefined; onQuery?: ((query: string) => void) | undefined; onAdd?: (() => void) | undefined;
   onStart?: (() => void) | undefined; onNewPerson?: (() => void) | undefined;
 }>;
@@ -43,7 +45,7 @@ export function FamilyToolsView(p: FamilyToolsViewProps): React.ReactElement | n
   if (!c.family.allowed) return null;
   const notice = p.notice ? <p className={styles.outcome} data-tone={p.notice.tone} role={p.notice.tone === 'blocked' ? 'alert' : 'status'} data-testid="family-tools-notice">{p.notice.text}</p> : null;
   const roleSelect = (roles: readonly FamilyRole[]) => <label htmlFor={ids.role}>{t('role')}
-    <select id={ids.role} value={p.form.role} disabled={p.busy} data-testid="family-role" onChange={e => p.onForm?.({ ...p.form, role: e.target.value as FamilyRole, billing: false })}>
+    <select id={ids.role} value={p.form.role} disabled={p.busy || p.roleLocked === true} data-testid="family-role" onChange={e => p.onForm?.({ ...p.form, role: e.target.value as FamilyRole, billing: false })}>
       {roles.map(r => <option key={r} value={r}>{t(`role_${r}`)}</option>)}</select></label>;
   if (!families.length) {
     const roles = startRoles(c);
@@ -105,9 +107,10 @@ export function CardFamilyTools({ language, scope, card, onChanged, onNewPerson,
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<FamilyToolsViewProps['notice']>(null);
   // An unknown outcome keeps its key(s), so Try again resends the same command and nothing is made twice.
-  const held = useRef<{ kind: 'add'; key: string; form: FamilyToolsForm } | { kind: 'start'; keys: StartFamilyKeys; role: FamilyRole } | null>(null);
+  const held = useRef<{ kind: 'add'; key: string; form: FamilyToolsForm } | { kind: 'start'; keys: StartFamilyKeys; role: FamilyRole; locked: boolean } | null>(null);
+  const [roleLocked, setRoleLocked] = useState(false);
   const alive = useRef(true), timer = useRef<ReturnType<typeof setTimeout> | null>(null), lookup = useRef<AbortController | null>(null);
-  useEffect(() => { alive.current = true; const off = onShellPrivacyEvent(() => { held.current = null; });
+  useEffect(() => { alive.current = true; const off = onShellPrivacyEvent(() => { held.current = null; setRoleLocked(false); });
     return () => { alive.current = false; off(); lookup.current?.abort(); if (timer.current) clearTimeout(timer.current); }; }, []);
   const familyIds = ownFamilies(card).map(f => f.familyId).join(',');
   // A card read again (after a save) may add a family: keep the pick valid.
@@ -151,15 +154,21 @@ export function CardFamilyTools({ language, scope, card, onChanged, onNewPerson,
 
   const onStart = useCallback(async () => {
     if (busy) return;
-    // After an unknown outcome the same keys and role are sent again, so a second family is never made.
+    // After an unknown outcome the same keys and role are sent again (the role select is locked); after a refusal once the
+    // family was made, its family key is sent again with a new member key. Either way a second family is never made.
     let h = held.current?.kind === 'start' ? held.current : null;
-    if (!h) { try { h = { kind: 'start', keys: startFamilyKeys(newKey), role: form.role }; } catch { fail(new CardFamilyError('REJECTED')); return; } }
+    if (h && !h.locked) h = { ...h, role: form.role };
+    if (!h) { try { h = { kind: 'start', keys: startFamilyKeys(newKey), role: form.role, locked: false }; } catch { fail(new CardFamilyError('REJECTED')); return; } }
     held.current = h; setBusy(true); setNotice(null);
-    try { await api.startFamily(scope, card.person.personId, newFamilyName(card.person, false), h.role, h.keys); finish('started'); }
-    catch (error) { fail(error); } finally { if (alive.current) setBusy(false); }
-  }, [busy, form.role, newKey, api, scope, card.person, finish, fail]);
+    try { await api.startFamily(scope, card.person.personId, newFamilyName(card.person, false), h.role, h.keys); setRoleLocked(false); finish('started'); }
+    catch (error) {
+      const next = keysAfterStartFailure(error, h.keys, newKey), unknown = !(error instanceof CardFamilyError) || error.kind === 'UNKNOWN';
+      held.current = next ? { kind: 'start', keys: next, role: h.role, locked: unknown } : null;
+      if (alive.current) { setRoleLocked(next !== null && unknown); setNotice({ tone: 'blocked', text: familyText(language, errorKey(error)) }); }
+    } finally { if (alive.current) setBusy(false); }
+  }, [busy, form.role, newKey, api, scope, card.person, finish, fail, language]);
 
-  return <FamilyToolsView language={language} card={card} form={form} query={query} search={found} busy={busy} notice={notice}
+  return <FamilyToolsView language={language} card={card} form={form} query={query} search={found} busy={busy} notice={notice} roleLocked={roleLocked}
     onForm={next => { setForm(next); setNotice(null); }} onQuery={onQuery}
     onAdd={() => { void onAdd(); }} onStart={() => { void onStart(); }} onNewPerson={onNewPerson}/>;
 }

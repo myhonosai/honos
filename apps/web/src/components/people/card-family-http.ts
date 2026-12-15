@@ -11,7 +11,8 @@ export const FAMILY_ROLES = ['GUARDIAN', 'STUDENT', 'DEPENDENT', 'OTHER'] as con
 export type FamilyRole = typeof FAMILY_ROLES[number];
 export type CardFamilyErrorKind = ContactErrorKind;
 export class CardFamilyError extends Error {
-  constructor(readonly kind: CardFamilyErrorKind) { super(`CARD_FAMILY_${kind}`); }
+  /** `familyMade`: a start-family press made the family, then the member step failed (see keysAfterStartFailure). */
+  constructor(readonly kind: CardFamilyErrorKind, readonly familyMade = false) { super(`CARD_FAMILY_${kind}`); }
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -41,6 +42,21 @@ export function startFamilyKeys(newKey: () => string): StartFamilyKeys {
   return Object.freeze(keys);
 }
 
+/**
+ * The keys for the next press after a start-family press failed. An unknown outcome keeps both (an exact retry). A definite
+ * refusal after the family was made keeps the family key, so the server answers step 1 with the family it already made and
+ * only the member step is tried again, with a new key: pressing again never makes a second, empty family. A definite refusal
+ * before the family was made keeps nothing.
+ */
+export function keysAfterStartFailure(error: unknown, keys: StartFamilyKeys, newKey: () => string): StartFamilyKeys | null {
+  const kind = error instanceof CardFamilyError ? error.kind : 'UNKNOWN';
+  if (kind === 'UNKNOWN') return keys;
+  if (!(error instanceof CardFamilyError) || !error.familyMade) return null;
+  const member = newKey();
+  if (!UUID.test(member) || member === keys.family || member === keys.member) return null;
+  return Object.freeze({ family: keys.family, member });
+}
+
 export const cardFamilyApi = {
   /** A new family with this person in it, in the given role. Role STUDENT also makes their student record. */
   async startFamily(scope: CardFamilyScope, personId: string, familyName: string, role: FamilyRole, keys: StartFamilyKeys): Promise<{ familyId: string }> {
@@ -48,7 +64,12 @@ export const cardFamilyApi = {
       const root = base(scope), name = familyName.trim().slice(0, 160);
       if (!name) throw new CardFamilyError('REJECTED');
       const familyId = await command(`${root}/families`, { displayName: name }, id(keys.family), 'family', () => true);
-      await command(`${root}/families/${familyId}/members`, { personId: id(personId), memberRole: role }, id(keys.member), 'adultMember', () => true);
+      try {
+        await command(`${root}/families/${familyId}/members`, { personId: id(personId), memberRole: role }, id(keys.member), 'adultMember', () => true);
+      } catch (error) {
+        const kind = error instanceof CardFamilyError || error instanceof AddContactError ? error.kind : 'UNKNOWN';
+        throw new CardFamilyError(kind, true);
+      }
       return { familyId };
     });
   },
