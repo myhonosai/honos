@@ -565,6 +565,10 @@
       "title": "HON | Demo data"
     },
     {
+      "path": "/staff/settings/staff-alerts",
+      "title": "HON | Staff alerts"
+    },
+    {
       "path": "/staff/settings/ai-assistants",
       "title": "HON | AI assistants"
     },

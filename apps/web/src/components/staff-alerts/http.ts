@@ -1,8 +1,8 @@
-import { validateStaffAlertReceipt, validateStaffAlertSettings, validateStaffAlertSettingsInput, type StaffAlertReceipt, type StaffAlertSettings } from '@hon/contracts';
+import { validateStaffAlertReceipt, validateStaffAlertSettings, validateStaffAlertSettingsInput, type StaffAlertReceipt, type StaffAlertSettings, type StaffAlertSettingsInput } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
 /**
- * 0780 own alert switches. Fixed same-origin path for exactly one verified school; the ids are selectors only and the API
+ * 0780/0795 own alert switches. Fixed same-origin path for exactly one verified school; the ids are selectors only and the API
  * re-derives the person, school and permission from the signed session. A save is frozen with its key, so an unknown
  * outcome is retried byte for byte and never counted as saved.
  */
@@ -30,9 +30,9 @@ async function failure(response: Response): Promise<never> {
   throw new StaffAlertError(response.status === 503 ? 'UNKNOWN' : 'UNAVAILABLE');
 }
 
-export function prepareStaffAlerts(scope: StaffAlertScope, newLeads: boolean, newMessages: boolean): PreparedStaffAlerts {
+export function prepareStaffAlerts(scope: StaffAlertScope, input: StaffAlertSettingsInput): PreparedStaffAlerts {
   let checked;
-  try { checked = validateStaffAlertSettingsInput({ newLeads, newMessages }); } catch { throw new StaffAlertError('INVALID'); }
+  try { checked = validateStaffAlertSettingsInput(input); } catch { throw new StaffAlertError('INVALID'); }
   return Object.freeze({ path: staffAlertsPath(scope), key: crypto.randomUUID(), body: JSON.stringify(checked) });
 }
 

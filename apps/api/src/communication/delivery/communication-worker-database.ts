@@ -209,6 +209,9 @@ export interface ClaimedContactTaskEmail {
   assistantLabel: string | null;
 }
 
+/** 0780/0795: the kinds of staff alert email. */
+export type StaffAlertKind = 'NEW_LEAD' | 'NEW_MESSAGE' | 'NEW_BOOKING' | 'PAYMENT_FAILED' | 'MEMBERSHIP_EXPIRING' | 'PROMOTION';
+
 /** 0780: one leased staff alert email to the staff member's own account address. */
 export interface ClaimedStaffAlertEmail {
   emailId: string;
@@ -220,7 +223,7 @@ export interface ClaimedStaffAlertEmail {
   subject: string;
   body: string;
   attempt: number;
-  kind: 'NEW_LEAD' | 'NEW_MESSAGE';
+  kind: StaffAlertKind;
   contactName: string;
   sourceLabel: string;
   preview: string | null;
@@ -537,11 +540,11 @@ export class CommunicationWorkerDatabase implements CommunicationWorkerStore, Tw
 
   async claimStaffAlertEmails(limit: number, leaseSeconds: number): Promise<ClaimedStaffAlertEmail[]> {
     const rows = await this.query<{ email_id: string; lease_token: string; organization_id: string; school_id: string; school_name: string;
-      recipient_address: string; subject: string; body: string; attempt: number; kind: 'NEW_LEAD' | 'NEW_MESSAGE'; contact_name: string;
-      source_label: string; preview: string | null; open_path: string }>('SELECT * FROM hon.claim_staff_alert_emails($1, $2)', [limit, leaseSeconds]);
+      recipient_address: string; subject: string; body: string; attempt: number; kind: StaffAlertKind; contact_name: string;
+      source_label: string | null; preview: string | null; open_path: string }>('SELECT * FROM hon.claim_staff_alert_emails($1, $2)', [limit, leaseSeconds]);
     return rows.map((row) => ({ emailId: row.email_id, leaseToken: row.lease_token, organizationId: row.organization_id, schoolId: row.school_id,
       schoolName: row.school_name, recipientAddress: row.recipient_address, subject: row.subject, body: row.body, attempt: row.attempt,
-      kind: row.kind, contactName: row.contact_name, sourceLabel: row.source_label, preview: row.preview, openPath: row.open_path }));
+      kind: row.kind, contactName: row.contact_name, sourceLabel: row.source_label ?? '', preview: row.preview, openPath: row.open_path }));
   }
 
   async recordStaffAlertEmailResult(emailId: string, leaseToken: string, outcome: 'ACCEPTED' | 'RETRYABLE' | 'FAILED' | 'UNKNOWN', providerMessageId: string | null) {

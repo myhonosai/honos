@@ -7124,3 +7124,20 @@ DO $$ DECLARE r text; BEGIN
   FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION hon.school_pay_program_mode() FROM %I',r); END LOOP;
 END $$;
+-- 0795 staff alert events: the sweep table is private (no runtime or worker table privilege); the new queue, trigger, sweep and
+-- label helpers are internal (definer, called by triggers and by the worker's claim). Runtime and worker entry points are
+-- unchanged from 0780.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regclass('hon.staff_alert_sweeps') IS NULL THEN RAISE EXCEPTION 'Apply migration 0795 first'; END IF;
+  ALTER TABLE hon.staff_alert_sweeps ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.staff_alert_sweeps FORCE ROW LEVEL SECURITY;
+  REVOKE ALL ON TABLE hon.staff_alert_sweeps FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.staff_alert_sweeps FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.staff_alert_queue_record(uuid,uuid,text,text,uuid,date,uuid)','hon.staff_alert_on_booking()','hon.staff_alert_on_charge()',
+    'hon.staff_alert_on_promotion()','hon.staff_alert_membership_due(uuid)','hon.staff_alert_sweep_expiring()','hon.staff_alert_failure_label(text)',
+    'hon.staff_alert_money(bigint,text)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+END $$;
