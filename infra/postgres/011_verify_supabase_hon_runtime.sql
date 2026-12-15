@@ -9578,3 +9578,23 @@ DO $$ DECLARE f text; d boolean; r boolean; BEGIN
     RAISE EXCEPTION 'Live payment program row drift'; END IF;
 END $$;
 -- End live payment program exact verification.
+-- Family edits on the contact card exact verification (0787): one private forced-RLS request table nobody but the owner can use,
+-- one runtime entry point pinned by body; the family tables keep the runtime's SELECT/INSERT only.
+DO $$ BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner
+      WHERE p.oid='hon.change_school_family_member(text,jsonb,uuid,uuid,uuid)'::regprocedure AND md5(p.prosrc)='e020110971d6dfb608fdd8d18a4218d2'
+        AND p.provolatile='v' AND p.prosecdef AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
+    OR NOT has_function_privilege('hon_runtime','hon.change_school_family_member(text,jsonb,uuid,uuid,uuid)','EXECUTE')
+    OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid='hon.change_school_family_member(text,jsonb,uuid,uuid,uuid)'::regprocedure
+      AND a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    OR (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname='change_school_family_member')<>1 THEN
+    RAISE EXCEPTION 'Family edit function body/posture drift'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid='hon.school_family_change_requests'::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='hon' AND tablename='school_family_change_requests')
+    OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid='hon.school_family_change_requests'::regclass AND a.grantee<>c.relowner) THEN
+    RAISE EXCEPTION 'Unsafe family edit request table'; END IF;
+  IF has_table_privilege('hon_runtime','hon.family_members','UPDATE') OR has_table_privilege('hon_runtime','hon.family_members','DELETE')
+    OR has_table_privilege('hon_runtime','hon.student_profiles','UPDATE') OR has_table_privilege('hon_runtime','hon.student_profiles','DELETE') THEN
+    RAISE EXCEPTION 'Family tables gained runtime UPDATE or DELETE'; END IF;
+END $$;
+-- End family edits exact verification.

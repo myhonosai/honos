@@ -341,6 +341,8 @@ import { PersonService } from './people/person.service.js';
 import { ActionReviewController, ActionApprovalWorkbenchController } from './action/action-review.controller.js';
 import { FamilyController } from './families/family.controller.js';
 import { FamilyService } from './families/family.service.js';
+import { FamilyMemberChangeController, FamilyMemberChangeHumanUiGuard } from './families/family-member-change.controller.js';
+import { FamilyMemberChangeService } from './families/family-member-change.service.js';
 import { ParentStudentJourneyController } from './families/parent-student-journey.controller.js';
 import { ParentJourneyViewController, ParentJourneyReadGuard } from './families/parent-journey-view.controller.js';
 import { ParentJourneyViewService } from './families/parent-journey-view.service.js';
@@ -686,6 +688,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     MobileSessionController,
     PersonController, SchoolPersonRecordController, SchoolPersonPhotoController, SchoolPosController, AttendanceCardsController, AttendanceScanController, FaceCheckInController, FaceCheckInScanController, FamilyFaceCheckInController, MembershipAgreementController, FamilyMembershipAgreementController, MembershipAgreementLinkController, PublicMembershipAgreementLinkController,
     FamilyController,
+    FamilyMemberChangeController,
     ParentJourneyViewController,
     ParentBillingViewController,
     ParentClassPassViewController,
@@ -954,6 +957,8 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     HonIdentityGuard,
     PersonService,
     FamilyService,
+    FamilyMemberChangeService,
+    FamilyMemberChangeHumanUiGuard,
     ParentStudentJourneyService,
     ParentFamilyScheduleService,
     ParentPlannedAbsenceService,
