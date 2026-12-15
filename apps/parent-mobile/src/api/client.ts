@@ -29,7 +29,7 @@ import { verifyParentAttendanceStreaks, type ParentAttendanceStreaks } from '@ho
 import { verifyParentProShop, type ParentProShop } from '@hon/contracts/parent-pro-shop';
 import { verifyParentJourneyRecommendations, verifyParentJourneyResponseReceipt, type ParentJourneyRecommendations, type ParentJourneyResponseInput,
   type ParentJourneyResponseReceipt } from '@hon/contracts/journey-recommendations';
-import { verifyParentReferralLink, verifyParentReferrals, type ParentReferralLink, type ParentReferrals } from '@hon/contracts/family-referrals';
+import { verifyParentReferralLink, verifyParentReferralProgress, verifyParentReferrals, type ParentReferralLink, type ParentReferralProgress, type ParentReferrals } from '@hon/contracts/family-referrals';
 import {
   validateRegisterParentPushDeviceInput, validateUnregisterParentPushDeviceInput, verifyParentPushDeviceReceipt, verifyParentPushStatus, verifyParentPushUnregisterReceipt,
   type ParentPushDeviceReceipt, type ParentPushPlatform, type ParentPushStatus, type ParentPushUnregisterReceipt,
@@ -222,6 +222,8 @@ export function createParentApi(options: ParentApiOptions) {
     proShop: (): Promise<ParentRead<ParentProShop>> => get('/v1/parent/pro-shop', dataOf(verifyParentProShop)),
     /** 0604: the school's family referral program, the family's counts and referrals (never a friend's name). */
     referrals: (): Promise<ParentRead<ParentReferrals>> => get('/v1/parent/referrals', dataOf(verifyParentReferrals)),
+    /** 0798: the same, plus each friend's step (trial booked, trial done, joined) and a trials count. */
+    referralProgress: (): Promise<ParentRead<ParentReferralProgress>> => get('/v1/parent/referrals/progress', dataOf(verifyParentReferralProgress)),
     /** 0604: the family's personal link, created once per school; the same link every time. Needs a guardian. */
     referralLink: (idempotencyKey: string): Promise<ParentWrite<ParentReferralLink>> =>
       post('/v1/parent/referrals/link', 'parent.referrals.link', idempotencyKey, {}, verifyParentReferralLink, ['PARENT_REFERRALS_NOT_CONFIGURED']),

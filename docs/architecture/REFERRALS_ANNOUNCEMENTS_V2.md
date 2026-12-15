@@ -1,0 +1,69 @@
+# Referrals v2, parent app announcements v2, automatic parent notifications, Meta lead feedback
+
+Owner asks (David, 2026-12-15):
+
+- "i notice there isn't a page for refferal, and page to set up notification or announcement to parent app"
+- "on referral, it should also have tracking on parent app for parents to see and sharable link to send or invite friends.
+  and it should show when they book a trial and sign up or not"
+- Manus CRM gap item 13 approved: tell Facebook (Meta Conversions API) which leads became students.
+
+## What already exists (main a11cb9a)
+
+| Area | Built | Gap |
+| --- | --- | --- |
+| Referrals 0604 | Staff page `/staff/marketing/referrals`: program on/off, lead form, reward, friend offer, rules, share message, referral list, reward decisions. Parent app More > Refer a friend: personal share link, counts, per-referral status. Public `/refer/<code>`. | Page is a sub-route of Marketing that is easy to miss. Status is only Interested / Joined / Didn't join: no trial step. No leaderboard. |
+| Announcements 0576/0601/0658 | Staff post title + text to every family, take down, optional phone alert per post. Parent app Home shows them. | No pictures, no audience, no scheduling, no pin. |
+| Parent phone alerts | Announcements and staff replies, only when staff tick the box (David's 2026-11-23 choice). | No automatic alerts (invoice, payment, belt result, class reminder) and no place to see or switch them. |
+| Meta | Ads and lead intake via Zernio (0445, 0250). | Nothing tells Meta which leads joined. |
+
+## Piece 1: referral tracking v2 (migration 0798)
+
+- **Steps.** Each referral gets one step, computed at read time, newest truth wins:
+  `JOINED` (lead WON) > `NOT_JOINED` (lead LOST/ARCHIVED) > `TRIAL_DONE` (a TRIAL appointment COMPLETED) >
+  `TRIAL_BOOKED` (a TRIAL appointment SCHEDULED) > `INTERESTED`. A NO_SHOW or CANCELLED trial counts as `INTERESTED`
+  for families; staff also see `trialMissed`.
+- **Staff read** adds `step`, `trialAt` (next or last trial start) and `familyKey` (opaque, stable per family within the
+  read) to each referral, and a `leaderboard`: top 10 families by joined, then referred, counted over all of the school's
+  referrals (self referrals excluded), with family display name only.
+- **Parent read** adds `step` per referral and `trialBooked` to counts. No friend name, no trial time (privacy). Served on a
+  new route `GET /v1/parent/referrals/progress` so installed app builds that strictly verify the old shape keep working;
+  the old route returns the 0604 shape unchanged.
+- **Web.** Referrals page: progress steps per referral, leaderboard, a preview of what families see and share, and the link
+  is promoted on Marketing overview. Parent app: step badges (Referred > Trial booked > Trial done > Joined) and a
+  Share/Invite button that uses the phone share sheet with the school's share message and link (exists; restyled).
+- No money moves. Rewards stay a record only (0604 F1).
+
+## Piece 2: announcements v2 (0799)
+
+- **Pictures:** 0-4 READY pictures from the school media library (0628), shown in the app through the existing public
+  media link. **Audience:** everyone, or families with a student in chosen programs (1-10) and/or with an active
+  membership. **Schedule:** publish now, or at a chosen time up to 60 days ahead; families never see it before then; the
+  phone alert (if ticked) goes out at that time. **Pin:** at most 3 pinned, shown first in the app; pin/unpin is a
+  versioned command. Existing posts keep working (everyone, no pictures, published at post time, not pinned).
+- Staff page is restructured: Compose (preview as the phone shows it), Scheduled, Live, Taken down.
+
+## Piece 3: automatic parent notifications (0800)
+
+- Per-school switches, all **off** by default: new invoice, payment received, belt result posted, class reminder
+  (2 hours before a booked class). Text on the phone never carries amounts, names or results: e.g.
+  "<School>: you have a new invoice in the app." Tapping opens the matching app screen.
+- The page also shows the per-send alerts (announcements, message replies) as "you choose each time", so staff see the
+  whole picture in one place: **Parent app > Notifications**.
+- Sends still need `HON_PARENT_PUSH_APPROVED` (already on in production since David's 2026-11-21 card), so turning a
+  switch on in a school is what starts sends for that school.
+
+## Piece 4: Meta Conversions API lead feedback (0801)
+
+- Per school: Meta dataset (pixel) id + access token kept in the existing secret vault, entered by the owner on the
+  Ads page, never in chat. Off until the school saves a token and turns it on, and globally off until
+  `HON_META_CAPI_APPROVED=true`.
+- When a lead that came from a Meta lead ad (has a Meta lead id) moves to a chosen stage (default: joined) an event is
+  queued and a worker posts it to `graph.facebook.com/<version>/<dataset>/events` with `action_source=system_generated`,
+  `custom_data.event_source=crm`, `lead_event_source=HON OS`, the Meta `lead_id`, and SHA-256 hashed email/phone only.
+  Retries with backoff; result shown per school (sent / failed / last error).
+
+## Order and safety
+
+Small PRs in ascending migration order. Every command has exact-request idempotency, audit rows and ids-only outbox
+events; runtime gets EXECUTE on entry points only; new forced-RLS tables go in `verify-rls.mjs`. Nothing deploys, no real
+Meta call is made, and no switch is turned on without David.

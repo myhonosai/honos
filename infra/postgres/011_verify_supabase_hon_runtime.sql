@@ -9578,3 +9578,20 @@ DO $$ DECLARE f text; d boolean; r boolean; BEGIN
     RAISE EXCEPTION 'Live payment program row drift'; END IF;
 END $$;
 -- End live payment program exact verification.
+-- Family referral progress exact verification (0798): a private step helper and two runtime reads.
+DO $$ DECLARE f record; safe boolean; BEGIN
+  FOR f IN SELECT * FROM (VALUES
+('hon.family_referral_step(uuid,uuid,uuid)',true,false,'search_path=pg_catalog, hon','9547751bd13ec123867c09fc6dd05f4de004d69c2502b67a34ded091b56e483e'),
+('hon.read_school_referral_progress(text)',true,true,'search_path=pg_catalog, hon','ee72a858fb54e847370f9c133f1926f015c0e0ba24c5add347ef8970b311c1f2'),
+('hon.read_parent_referral_progress(text)',true,true,'search_path=pg_catalog, hon','a278ff4a979348525337fb23ab1e75fb5bf711fc00cb91d80a963c204f8b165b')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
+    SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
+      AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
+      AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR NOT f.runtime_allowed OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure;
+    IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe family referral progress function: %',f.signature; END IF;
+  END LOOP;
+END $$;
+-- End family referral progress exact verification.

@@ -1,8 +1,8 @@
 import {
   validateFamilyReferralRewardInput, validatePublicFormSubmission, validateSchoolReferralProgramInput, verifyFamilyReferralRewardReceipt,
-  verifyPublicReferral, verifySchoolReferralProgramReceipt, verifySchoolReferrals,
+  verifyPublicReferral, verifySchoolReferralProgramReceipt, verifySchoolReferralProgress, verifySchoolReferrals,
   type FamilyReferralRewardInput, type PublicFormResult, type PublicReferral, type SchoolReferral, type SchoolReferralProgram,
-  type SchoolReferralProgramInput, type SchoolReferrals,
+  type SchoolReferralProgramInput, type SchoolReferralProgress, type SchoolReferrals,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
@@ -67,6 +67,12 @@ export const schoolReferralsApi = {
     const { status, value } = await exchange(base(scope), signal, owned);
     if (status !== 200) throw referralErrorFor(status, codeOf(value));
     try { const body = exact(value, ['data', 'meta']); return verifySchoolReferrals(body.data); } catch { throw new ReferralError('UNKNOWN'); }
+  },
+  /** 0798: each referral's step, the trial count and the leaderboard. */
+  async progress(scope: Scope, signal: AbortSignal, owned: Owned): Promise<SchoolReferralProgress> {
+    const { status, value } = await exchange(`${base(scope)}/progress`, signal, owned);
+    if (status !== 200) throw referralErrorFor(status, codeOf(value));
+    try { const body = exact(value, ['data', 'meta']); return verifySchoolReferralProgress(body.data); } catch { throw new ReferralError('UNKNOWN'); }
   },
   prepareProgram(input: unknown, key: string): ProgramSave {
     try { if (!KEY.test(key)) throw new Error('key'); return { input: validateSchoolReferralProgramInput(input), key }; } catch { throw new ReferralError('INVALID'); }

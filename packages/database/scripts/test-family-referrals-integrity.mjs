@@ -169,6 +169,8 @@ const staffRead = (actor = OWNER, options = {}) => call(actor, 'GET', staffPath(
 const configure = (actor, body, options = {}) => call(actor, 'POST', `${staffPath(actor)}/program`, { body, command: 'crm.referrals.program.save', ...options });
 const decide = (actor, referralId, body, options = {}) => call(actor, 'POST', `${staffPath(actor)}/${referralId}/reward`, { body, command: 'crm.referrals.reward', ...options });
 const parentRead = (actor, options = {}) => call(actor, 'GET', '/parent/referrals', options);
+const staffProgress = (actor = OWNER, options = {}) => call(actor, 'GET', `${staffPath(actor)}/progress`, options);
+const parentProgress = (actor, options = {}) => call(actor, 'GET', '/parent/referrals/progress', options);
 const parentLink = (actor, options = {}) => call(actor, 'POST', '/parent/referrals/link', { body: {}, command: 'parent.referrals.link', key: null, ...options });
 const publicHeaders = { Accept: 'application/json' };
 const publicRead = (code) => send(new URL(`${origin}/v1/public/referrals/${code}`), 'GET', publicHeaders);
@@ -360,6 +362,52 @@ try {
   await sql("UPDATE hon.families SET display_name='Kim Family' WHERE id=$1", [ids.family]);
   await sql('ALTER TABLE hon.families ENABLE TRIGGER USER');
 
+  // 8b. 0798 progress: each referral's step from its lead and TRIAL appointments, the trial count and the leaderboard.
+  const appointment = async (leadId, type, status) => {
+    await sql('ALTER TABLE hon.crm_appointments DISABLE TRIGGER USER');
+    const id = (await sql(`INSERT INTO hon.crm_appointments(organization_id,school_id,crm_lead_id,appointment_type,status,starts_at,ends_at,created_by_principal_id)
+      VALUES($1,$2,$3,$4,$5,clock_timestamp()+interval '2 days',clock_timestamp()+interval '2 days 1 hour',$6) RETURNING id`, [ids.organization, ids.school, leadId, type, status, OWNER.principal])).rows[0].id;
+    await sql('ALTER TABLE hon.crm_appointments ENABLE TRIGGER USER');
+    return id;
+  };
+  const appointmentStatus = async (id, status) => {
+    await sql('ALTER TABLE hon.crm_appointments DISABLE TRIGGER USER');
+    await sql('UPDATE hon.crm_appointments SET status=$2 WHERE id=$1', [id, status]);
+    await sql('ALTER TABLE hon.crm_appointments ENABLE TRIGGER USER');
+  };
+  const stepOf = (progress, row) => progress.referrals.find((r) => r.referralId === row.id);
+  let prog = (await success(() => staffProgress(OWNER), 'staff progress')).data;
+  ok(prog.referrals.length === 3 && stepOf(prog, rows[0]).step === 'JOINED' && stepOf(prog, rows[2]).step === 'INTERESTED' && stepOf(prog, rows[2]).trialAt === null, 'steps: joined and interested');
+  ok(prog.trials === 1 && prog.leaderboard.length === 1, 'one family on the leaderboard; joined counts as reaching a trial');
+  ok(JSON.stringify(prog.leaderboard[0]) === JSON.stringify({ rank: 1, familyName: 'Kim Family', referred: 2, trials: 1, joined: 1 }), 'leaderboard counts the family without its SELF referral');
+  ok((await success(() => staffProgress(READER), 'reader progress')).data.referrals.length === 3, 'a reader sees progress');
+  await refused(() => staffProgress(GUARDIAN), 403, 'SCHOOL_REFERRAL_FORBIDDEN', 'a parent cannot read staff progress');
+  await refused(() => call(OTHER_STAFF, 'GET', `${staffPath(OWNER)}/progress`), 403, 'SCHOOL_REFERRAL_FORBIDDEN', 'another school cannot read this progress');
+  await refused(() => call(OWNER, 'GET', `${staffPath(OWNER)}/progress?x=1`), 400, 'VALIDATION_FAILED', 'staff progress takes no selector');
+  await appointment(rows[2].lead_id, 'CONSULTATION', 'SCHEDULED');
+  ok(stepOf((await success(() => staffProgress(OWNER), 'consultation')).data, rows[2]).step === 'INTERESTED', 'a consultation is not a trial');
+  const trial = await appointment(rows[2].lead_id, 'TRIAL', 'SCHEDULED');
+  prog = (await success(() => staffProgress(OWNER), 'trial booked')).data;
+  ok(stepOf(prog, rows[2]).step === 'TRIAL_BOOKED' && stepOf(prog, rows[2]).trialAt && !stepOf(prog, rows[2]).trialMissed, 'a scheduled trial is TRIAL_BOOKED with its time');
+  ok(prog.trials === 2 && prog.leaderboard[0].trials === 2 && prog.leaderboard[0].referred === 2, 'trial counted for the family');
+  let pp = (await success(() => parentProgress(GUARDIAN), 'parent progress')).data;
+  ok(pp.counts.trials === 2 && pp.counts.referred === 2 && pp.counts.joined === 1 && pp.referrals.length === 2, 'family progress counts');
+  ok(pp.referrals.every((r) => Object.keys(r).sort().join() === 'referredAt,reward,status,step') && pp.referrals.some((r) => r.step === 'TRIAL_BOOKED' && r.status === 'INTERESTED'), 'family sees the step, never the trial time');
+  ok(pp.shareUrl === link.shareUrl && pp.on && pp.canShare, 'family progress carries the same share link');
+  ok(!JSON.stringify(pp).includes('Secret-Name') && !JSON.stringify(pp).includes(prog.referrals.find((r) => r.trialAt)?.trialAt ?? '#'), 'no friend name or trial time reaches the family');
+  ok(Object.keys((await success(() => parentRead(GUARDIAN), '0604 read unchanged')).data.referrals[0]).sort().join() === 'referredAt,reward,status', 'the 0604 family read keeps its shape');
+  ok((await success(() => parentProgress(VIEWER), 'viewer progress')).data.shareUrl === null, 'a viewer sees progress but never the link');
+  await refused(() => parentProgress(OUTSIDER), 403, 'PARENT_REFERRALS_FORBIDDEN', 'no family grant: no progress');
+  await refused(() => call(GUARDIAN, 'GET', '/parent/referrals/progress?familyId=x'), 400, 'PARENT_REFERRALS_SELECTORS_NOT_ACCEPTED', 'family progress takes no selector');
+  await appointmentStatus(trial, 'NO_SHOW');
+  prog = (await success(() => staffProgress(OWNER), 'no show')).data;
+  ok(stepOf(prog, rows[2]).step === 'INTERESTED' && stepOf(prog, rows[2]).trialMissed === true && stepOf(prog, rows[2]).trialAt, 'a missed trial is INTERESTED with trialMissed for staff');
+  ok((await success(() => parentProgress(GUARDIAN), 'parent no show')).data.referrals.every((r) => r.step !== 'TRIAL_BOOKED'), 'family sees a missed trial as interested');
+  await appointmentStatus(trial, 'COMPLETED');
+  ok(stepOf((await success(() => staffProgress(OWNER), 'trial done')).data, rows[2]).step === 'TRIAL_DONE', 'a completed trial is TRIAL_DONE');
+  ok((await success(() => parentProgress(GUARDIAN), 'parent trial done')).data.referrals.some((r) => r.step === 'TRIAL_DONE'), 'family sees TRIAL_DONE');
+  ok((await success(() => staffProgress(OTHER_STAFF), 'other school progress')).data.referrals.length === 0, 'the other school progress is empty');
+
   // 9. Another school never mixes in.
   const otherList = (await success(() => staffRead(OTHER_STAFF), 'other school staff')).data;
   ok(otherList.referrals.length === 0 && otherList.program.status === 'OFF', 'the other school sees nothing of this school');
@@ -411,14 +459,17 @@ try {
   const granted = (await sql(`SELECT p.oid::regprocedure::text sig FROM pg_proc p WHERE p.pronamespace='hon'::regnamespace
       AND has_function_privilege($1,p.oid,'EXECUTE') AND p.oid::regprocedure::text ~ '(school_referral|family_referral|parent_referral|public_referral)' ORDER BY 1`, [CRM_CLOSE_RUNTIME_ROLE])).rows.map((r) => r.sig);
   ok(JSON.stringify(granted) === JSON.stringify(['hon.configure_school_referral_program(text,jsonb,text,uuid,uuid)', 'hon.decide_family_referral_reward(text,uuid,jsonb,text,uuid,uuid)',
-    'hon.issue_parent_referral_link(text)', 'hon.read_parent_referrals(text)', 'hon.read_public_referral(text)', 'hon.read_school_referrals(text)', 'hon.submit_family_referral(text,jsonb,text)']), `runtime executes the seven entry points only: ${granted.join(', ')}`);
+    'hon.issue_parent_referral_link(text)', 'hon.read_parent_referral_progress(text)', 'hon.read_parent_referrals(text)', 'hon.read_public_referral(text)', 'hon.read_school_referral_progress(text)', 'hon.read_school_referrals(text)', 'hon.submit_family_referral(text,jsonb,text)']), `runtime executes the nine entry points only: ${granted.join(', ')}`);
   { const verify = await readFile(resolve(repo, 'infra/postgres/011_verify_supabase_hon_runtime.sql'), 'utf8');
     const startMark = '-- Family referrals exact verification (0604)', endMark = '-- End family referrals exact verification.';
     const section = verify.split(startMark)[1]?.split(endMark)[0];
     ok(section, startMark);
-    await sql(section.replace(/^[^\n]*\n/, '').replaceAll('hon_runtime', CRM_CLOSE_RUNTIME_ROLE)); checks += 1; }
+    await sql(section.replace(/^[^\n]*\n/, '').replaceAll('hon_runtime', CRM_CLOSE_RUNTIME_ROLE)); checks += 1;
+    const progressSection = verify.split('-- Family referral progress exact verification (0798)')[1]?.split('-- End family referral progress exact verification.')[0];
+    ok(progressSection, '0798 011 section');
+    await sql(progressSection.replace(/^[^\n]*\n/, '').replaceAll('hon_runtime', CRM_CLOSE_RUNTIME_ROLE)); checks += 1; }
 
-  console.log(`PASS: family referrals (0604): ${checks} checks.`);
+  console.log(`PASS: family referrals (0604) and progress (0798): ${checks} checks.`);
 } finally {
   if (app) await app.close();
   await cleanup().catch(() => {});

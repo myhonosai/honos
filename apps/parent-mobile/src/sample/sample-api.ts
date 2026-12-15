@@ -12,7 +12,7 @@ import { verifyParentInvoicePayments } from '@hon/contracts/parent-invoice-pay';
 import { verifyParentSchoolAnnouncements } from '@hon/contracts/school-announcements';
 import { verifyParentAttendanceStreaks } from '@hon/contracts/parent-attendance-streaks';
 import { verifyParentProShop } from '@hon/contracts/parent-pro-shop';
-import { verifyParentReferrals } from '@hon/contracts/family-referrals';
+import { verifyParentReferralProgress, verifyParentReferrals } from '@hon/contracts/family-referrals';
 import { verifyParentCheckoutPages } from '@hon/contracts/family-checkout';
 import type { ParentApi } from '../api/client';
 import { verifyParentJourneyRecommendations, verifyParentJourneyResponseReceipt } from '@hon/contracts/journey-recommendations';
@@ -274,6 +274,13 @@ export function createSampleApi(now: () => Date = () => new Date()): ParentApi {
         { referredAt: '2026-11-12T17:00:00Z', status: 'INTERESTED', reward: 'PENDING' },
         { referredAt: '2026-10-28T17:00:00Z', status: 'JOINED', reward: 'GIVEN' },
         { referredAt: '2026-10-02T17:00:00Z', status: 'NOT_JOINED', reward: 'NOT_ELIGIBLE' },
+      ] })),
+    referralProgress: () => ok(verifyParentReferralProgress({ schoolName: SAMPLE_SCHOOL, on: true, referrerReward: 'One free month of classes', friendOffer: 'Free trial week',
+      rules: "Given after your friend's first paid month.", shareMessage: 'Come train with us!', canShare: true, shareUrl: null,
+      counts: { referred: 3, joined: 1, rewarded: 1, trials: 2 }, referrals: [
+        { referredAt: '2026-11-12T17:00:00Z', status: 'INTERESTED', step: 'TRIAL_BOOKED', reward: 'PENDING' },
+        { referredAt: '2026-10-28T17:00:00Z', status: 'JOINED', step: 'JOINED', reward: 'GIVEN' },
+        { referredAt: '2026-10-02T17:00:00Z', status: 'NOT_JOINED', step: 'NOT_JOINED', reward: 'NOT_ELIGIBLE' },
       ] })),
     referralLink: async () => ({ ok: false as const, state: 'refused' as const, code: 'PARENT_REFERRALS_NOT_CONFIGURED' }),
     // The sample family can fill in a sample page but never orders: the app hides the order button and a press would be refused.

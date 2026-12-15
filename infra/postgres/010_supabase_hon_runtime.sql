@@ -7124,3 +7124,15 @@ DO $$ DECLARE r text; BEGIN
   FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION hon.school_pay_program_mode() FROM %I',r); END LOOP;
 END $$;
+-- 0798 family referral progress: the step helper stays private; the runtime may run the staff and family progress reads only.
+DO $$ DECLARE r text; f regprocedure; BEGIN
+  IF to_regprocedure('hon.read_parent_referral_progress(text)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0798 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.family_referral_step(uuid,uuid,uuid)','hon.read_school_referral_progress(text)','hon.read_parent_referral_progress(text)']::regprocedure[] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_referral_progress(text), hon.read_parent_referral_progress(text) TO hon_runtime;
+  END IF;
+END $$;
