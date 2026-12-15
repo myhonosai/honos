@@ -199,12 +199,13 @@ try{
  let rep=C.verifySocialReplyResult(ok(r=await reply(a,D1.conversationId,{text:'Yes! Saturdays at 10.'},{key:rkey})));
  assert.deepEqual([rep.message.status,rep.message.direction,rep.message.sentByPerson,r.body.meta.replayed],['SENT','OUTBOUND',true,false]);
  assert.deepEqual(fake.replies.map(x=>[x.idempotencyKey,x.providerAccountId,x.kind,x.providerConversationId,x.text]),[[rep.message.messageId,A.fb.provider_account_id,'DM','conv_1','Yes! Saturdays at 10.']]);
+ assert.equal(fake.replies[0].providerPostId,null,'0786: a DM send carries no post id');
  r=await reply(a,D1.conversationId,{text:'Yes! Saturdays at 10.'},{key:rkey});assert.equal(r.body.meta.replayed,true);assert.equal(fake.replies.length,1,'a replay never sends again');
  let m=await msg(rep.message.messageId);assert.match(m.provider_message_id,/^fakemsg_/);
  d=await detail(a,D1.conversationId);assert.deepEqual(d.messages.at(-1).text,'Yes! Saturdays at 10.');assert.equal(d.conversation.preview,'Yes! Saturdays at 10.');
  r=await reply(a,Old.conversationId,{text:'Sorry for the wait'});assert.equal(r.status,409);assert.equal(r.body.code,'SOCIAL_REPLY_WINDOW_CLOSED');
  rep=C.verifySocialReplyResult(ok(await reply(a,Cm.conversationId,{text:'The trial week is free.'})));assert.equal(rep.message.status,'SENT');
- assert.deepEqual([fake.replies.at(-1).kind,fake.replies.at(-1).providerConversationId,fake.replies.at(-1).platform],['COMMENT','cmt_root','INSTAGRAM']);
+ assert.deepEqual([fake.replies.at(-1).kind,fake.replies.at(-1).providerConversationId,fake.replies.at(-1).platform,fake.replies.at(-1).providerPostId],['COMMENT','cmt_root','INSTAGRAM','post_1'],'0786: a comment send carries its stored post id');
  await accountUpdate(A.fb.id,'inbox_enabled=false');
  r=await reply(a,D1.conversationId,{text:'One more thing'});assert.equal(r.status,409);assert.equal(r.body.code,'SOCIAL_INBOX_OFF');
  assert.equal((await detail(a,D1.conversationId)).conversation.inboxOn,false);
@@ -222,6 +223,7 @@ try{
  // A send whose answer never arrives: started directly, then its lease runs out.
  const started=await asPerson(a,'SELECT hon.start_school_social_reply($1,$2::uuid,$3::jsonb,$4,$5::uuid,$5::uuid) data',[a.externalSubject,D1.conversationId,JSON.stringify({text:'Never answered'}),K(),'$request']);
  const sendInfo=started.send;assert.equal(started.record.message.status,'SENDING');
+ assert.deepEqual(Object.keys(sendInfo).sort(),['kind','leaseToken','messageId','platform','providerAccountId','providerConversationId','providerPostId']);assert.equal(sendInfo.providerPostId,null);
  await q('ALTER TABLE hon.school_social_messages DISABLE TRIGGER guarded');
  await q("UPDATE hon.school_social_messages SET lease_expires_at=clock_timestamp()-interval '1 second' WHERE id=$1",[sendInfo.messageId]);
  await q('ALTER TABLE hon.school_social_messages ENABLE TRIGGER guarded');
@@ -247,7 +249,7 @@ try{
  r=await comment(a,D1.conversationId,{action:'HIDE'});assert.equal(r.status,409);assert.equal(r.body.code,'SOCIAL_INBOX_STATE');
  r=await comment(a,Cm.conversationId,{action:'UNHIDE'});assert.equal(r.status,409,'unhiding a visible comment');
  let ca=C.verifySocialCommentActionResult(ok(await comment(a,Cm.conversationId,{action:'HIDE'})));assert.deepEqual([ca.status,ca.conversation.commentHidden],['DONE',true]);
- assert.deepEqual(fake.commentActions.map(x=>[x.providerCommentId,x.hidden,x.idempotencyKey]),[['cmt_root',true,ca.actionId]]);
+ assert.deepEqual(fake.commentActions.map(x=>[x.providerCommentId,x.hidden,x.idempotencyKey,x.providerPostId]),[['cmt_root',true,ca.actionId,'post_1']]);
  r=await comment(a,Cm.conversationId,{action:'HIDE'});assert.equal(r.status,409);
  fake.failNext.setCommentHidden='UNKNOWN';ca=C.verifySocialCommentActionResult(ok(await comment(a,Cm.conversationId,{action:'UNHIDE'})));assert.deepEqual([ca.status,ca.conversation.commentHidden],['UNKNOWN',true]);
  fake.failNext.setCommentHidden='REJECTED';ca=C.verifySocialCommentActionResult(ok(await comment(a,Cm.conversationId,{action:'UNHIDE'})));assert.deepEqual([ca.status,ca.conversation.commentHidden],['FAILED',true]);

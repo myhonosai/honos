@@ -44,7 +44,7 @@ v2 webhook is set up (P4).
   newest 200 by that `name` (and account); a failed or empty lookup sends nothing and reads FAILED, so it can be tried
   again; the POST then goes once, and an unclear answer stays UNKNOWN. Reading still rides on the connect switch, replies
   on HON_ZERNIO_REVIEW_REPLY_APPROVED (off). The key check has no v2 operation and stays on v1.
-- **P3: inbox replies and comment hiding.** v2 comment ids are composite; needs the ids HON stores from webhooks.
+- **P3: inbox replies and comment hiding.** v2 comment ids are composite; HON reads the platform post id first. Migration 0786 (see §8).
 - **P4: webhooks on v2** (leads, post receipts, inbox). Needs David to add a v2 webhook in Zernio; v1 receiver kept until
   the v2 one is proven.
 - **P5: ads.** v2 ads are reshaped around ad accounts and jobs. Ads are switched off in production.
@@ -93,3 +93,23 @@ staying on v1, and the factory choosing v1 with `HON_ZERNIO_API_V1=true`.
 1. Press "Check for new reviews" on a school with Google reviews: the list matches before the deploy, with no
    duplicates (confirms v2 `name` equals the stored v1 id).
 2. Only when David switches review replies on: send one reply and see it on Google.
+
+## 8. P3 inbox replies and comment hiding (migration 0786)
+
+- **DM reply:** `POST /v2/messages { conversationId, message }`, Idempotency-Key = HON message id. v2 takes Zernio's
+  conversation id or the platform's, so the ids HON stored from v1 webhooks still work. HON keeps the platform message
+  id Zernio answers (`messageId`, else `messageIds[0]`). Outgoing echoes are ignored on receipt, so the id format
+  change cannot duplicate anything.
+- **Comment reply / hide:** v2 needs `{accountId}:{platformPostId}:{platformCommentId}`. HON stores the comment
+  conversation's post id, which may be Zernio's (v1 webhooks) or the platform's, so the adapter first reads
+  `GET /v2/comments?accountId&postId&limit=1` and takes `meta.postId` (the platform post id), then calls
+  `POST /comments/{id}/replies { text }` (key = HON message id) or `PATCH /comments/{id} { hidden }`. A failed lookup
+  sends nothing and is REJECTED (FAILED), except a rate limit.
+- **0786** only re-creates `hon.start_school_social_reply` and `hon.start_school_social_comment_action` so their send
+  payload carries `providerPostId` (null on a DM). Grants are kept. The API takes a send with or without it; a comment
+  send without it stays on v1.
+- **Deploy order:** migrate, then hon-api, as always. Between the two, the old API refuses the new send shape before
+  calling Zernio, so a reply or hide made in those minutes reads as unknown and is never sent. Deploy hon-api right
+  after the migration.
+- **Checks after deploy:** reply to one Messenger DM and one Facebook comment, hide and unhide one comment, and see
+  each arrive on Facebook. `HON_ZERNIO_API_V1=true` puts all of it back on v1 (the 0786 payload is harmless there).

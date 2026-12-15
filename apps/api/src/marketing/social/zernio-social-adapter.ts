@@ -49,7 +49,7 @@ export interface ZernioSocialAdapter {
    */
   sendReply(input: SendReplyInput): Promise<{ providerMessageId: string }>;
   /** S3: hide or unhide one comment on the school's own post. */
-  setCommentHidden(input: { providerAccountId: string; providerCommentId: string; hidden: boolean; idempotencyKey: string }): Promise<void>;
+  setCommentHidden(input: CommentHiddenInput): Promise<void>;
   /** S4: READY only when ads are approved (or the fake runs outside production). */
   adsReady(): boolean;
   /** Pausing only lowers spend, so it needs a well-formed key but never the ads approval (spec §6). */
@@ -156,9 +156,13 @@ function radiusTargeting(l: SocialAdLocation): Record<string, unknown> {
 }
 export interface SendReplyInput {
   providerAccountId: string; platform: SocialPlatform; kind: 'DM' | 'COMMENT'; providerConversationId: string; text: string; idempotencyKey: string;
+  /** 0786: the comment conversation's post id as stored (Zernio's or the platform's). v2 comment calls need it; absent means v1. */
+  providerPostId?: string | null;
 }
+export interface CommentHiddenInput { providerAccountId: string; providerCommentId: string; hidden: boolean; idempotencyKey: string; providerPostId?: string | null }
 export interface PublishPostInput { profileId: string | null; providerAccountId: string; platform: SocialPostPlatform; text: string; linkUrl: string | null; idempotencyKey: string }
 const POST_ID = /^[0-9A-Za-z_:.-]{1,128}$/;
+type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
 export function zernioConnectApproved(env: Env): boolean {
   return KEY.test(env.ZERNIO_API_KEY ?? '') && env.HON_ZERNIO_CONNECT_APPROVED === 'true';
@@ -346,7 +350,7 @@ export class ZernioHttpSocialAdapter implements ZernioSocialAdapter {
     return { providerMessageId: id };
   }
 
-  async setCommentHidden(input: { providerAccountId: string; providerCommentId: string; hidden: boolean; idempotencyKey: string }): Promise<void> {
+  async setCommentHidden(input: CommentHiddenInput): Promise<void> {
     if (!this.inboxReady()) throw new SocialProviderError('NOT_ENABLED');
     if (!ID.test(input.providerAccountId) || !POST_ID.test(input.providerCommentId)) throw new SocialProviderError('REJECTED');
     await this.call('POST', `/inbox/comments/${encodeURIComponent(input.providerCommentId)}/${input.hidden ? 'hide' : 'unhide'}`,
@@ -411,12 +415,12 @@ export class ZernioHttpSocialAdapter implements ZernioSocialAdapter {
     await this.call('DELETE', `/accounts/${providerAccountId}`);
   }
 
-  protected call(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, purpose: ZernioPurpose = 'connect', idempotencyKey?: string): Promise<unknown> {
+  protected call(method: HttpMethod, path: string, body?: unknown, purpose: ZernioPurpose = 'connect', idempotencyKey?: string): Promise<unknown> {
     return this.request(API, method, path, body, purpose, idempotencyKey);
   }
 
   /** One HTTPS call to `base` + `path`. Every failure is a SocialProviderError; provider bodies, headers and the key never leave. */
-  protected async request(base: string, method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, purpose: ZernioPurpose = 'connect', idempotencyKey?: string): Promise<unknown> {
+  protected async request(base: string, method: HttpMethod, path: string, body?: unknown, purpose: ZernioPurpose = 'connect', idempotencyKey?: string): Promise<unknown> {
     const env = this.environment(), key = env.ZERNIO_API_KEY;
     const ready = { connect: () => this.ready(), publish: () => this.publishReady(), inbox: () => this.inboxReady(), ads: () => this.adsReady(),
       'ads-pause': () => this.adsPauseReady(), reviews: () => this.reviewsReady(), 'review-reply': () => this.reviewReplyReady() }[purpose];
@@ -468,7 +472,7 @@ export function zernioUsesApiV1(env: Env): boolean {
  * mapping and the same transport rules as v1.
  */
 export class ZernioV2HttpSocialAdapter extends ZernioHttpSocialAdapter {
-  private v2(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, purpose: ZernioPurpose = 'connect', idempotencyKey?: string): Promise<unknown> {
+  private v2(method: HttpMethod, path: string, body?: unknown, purpose: ZernioPurpose = 'connect', idempotencyKey?: string): Promise<unknown> {
     return this.request(API_V2, method, path, body, purpose, idempotencyKey);
   }
 
@@ -591,6 +595,57 @@ export class ZernioV2HttpSocialAdapter extends ZernioHttpSocialAdapter {
     if (typeof id !== 'string' || !POST_ID.test(id)) throw new SocialProviderError('UNKNOWN');
     return { providerPostId: id };
   }
+
+  /**
+   * P3. A DM reply is POST /messages on the conversation id HON stored (v2 takes Zernio's id or the platform's).
+   * A comment reply needs the v2 comment id, built from the platform post id; a comment with no stored post id
+   * (sent before 0786) stays on v1. Zernio answers the platform message id, which HON keeps as the provider id.
+   */
+  override async sendReply(input: SendReplyInput): Promise<{ providerMessageId: string }> {
+    if (!this.inboxReady()) throw new SocialProviderError('NOT_ENABLED');
+    if (!ID.test(input.providerAccountId) || !POST_ID.test(input.providerConversationId)) throw new SocialProviderError('REJECTED');
+    let answer: Record<string, unknown> | null;
+    if (input.kind === 'DM') {
+      answer = await this.v2('POST', '/messages', { conversationId: input.providerConversationId, message: input.text }, 'inbox', input.idempotencyKey) as Record<string, unknown> | null;
+    } else {
+      if (!input.providerPostId) return super.sendReply(input);
+      const comment = await this.commentId(input.providerAccountId, input.providerPostId, input.providerConversationId);
+      answer = await this.v2('POST', `/comments/${encodeURIComponent(comment)}/replies`, { text: input.text }, 'inbox', input.idempotencyKey) as Record<string, unknown> | null;
+    }
+    const ids = answer && typeof answer === 'object' ? answer.messageIds : undefined;
+    const id = answer && typeof answer === 'object'
+      ? (input.kind === 'DM' ? (answer.messageId ?? (Array.isArray(ids) ? ids[0] : undefined)) : (answer.platformCommentId ?? answer.id))
+      : undefined;
+    if (typeof id !== 'string' || !POST_ID.test(id)) throw new SocialProviderError('UNKNOWN');
+    return { providerMessageId: id };
+  }
+
+  override async setCommentHidden(input: CommentHiddenInput): Promise<void> {
+    if (!this.inboxReady()) throw new SocialProviderError('NOT_ENABLED');
+    if (!ID.test(input.providerAccountId) || !POST_ID.test(input.providerCommentId)) throw new SocialProviderError('REJECTED');
+    if (!input.providerPostId) return super.setCommentHidden(input);
+    const comment = await this.commentId(input.providerAccountId, input.providerPostId, input.providerCommentId);
+    await this.v2('PATCH', `/comments/${encodeURIComponent(comment)}`, { hidden: input.hidden }, 'inbox');
+  }
+
+  /**
+   * The v2 comment id `{accountId}:{platformPostId}:{platformCommentId}`, each part URL-encoded. HON may hold Zernio's
+   * post id (v1 webhooks) or the platform's; one comment listing answers the platform's in meta.postId. Nothing has
+   * been sent yet, so a failed lookup is REJECTED (FAILED, safe to try again), except a rate limit or a switched-off inbox.
+   */
+  private async commentId(accountId: string, postId: string, commentId: string): Promise<string> {
+    if (!POST_ID.test(postId)) throw new SocialProviderError('REJECTED');
+    let platformPostId: unknown;
+    try {
+      const listed = await this.v2('GET', `/comments?${new URLSearchParams({ accountId, postId, limit: '1' })}`, undefined, 'inbox') as { meta?: { postId?: unknown } } | null;
+      platformPostId = listed?.meta?.postId;
+    } catch (error) {
+      if (error instanceof SocialProviderError && (error.failure === 'RATE_LIMITED' || error.failure === 'NOT_ENABLED')) throw error;
+      throw new SocialProviderError('REJECTED');
+    }
+    if (typeof platformPostId !== 'string' || !POST_ID.test(platformPostId)) throw new SocialProviderError('REJECTED');
+    return [accountId, platformPostId, commentId].map(encodeURIComponent).join(':');
+  }
 }
 
 /**
@@ -610,7 +665,7 @@ export class FakeZernioSocialAdapter implements ZernioSocialAdapter {
   readonly reviewReplies: ReplyToReviewInput[] = [];
   /** Every reply and comment action the fake accepted, in order. */
   readonly replies: (SendReplyInput & { providerMessageId: string })[] = [];
-  readonly commentActions: { providerCommentId: string; hidden: boolean; idempotencyKey: string }[] = [];
+  readonly commentActions: { providerCommentId: string; hidden: boolean; idempotencyKey: string; providerPostId: string | null }[] = [];
   /** Every boost the fake created (always paused) and every turn-on or pause it carried out. */
   readonly boosts: (CreateBoostInput & { providerAdId: string })[] = [];
   readonly adStatusChanges: { providerAdId: string; active: boolean; idempotencyKey: string }[] = [];
@@ -694,9 +749,9 @@ export class FakeZernioSocialAdapter implements ZernioSocialAdapter {
     this.replies.push({ ...input, providerMessageId });
     return { providerMessageId };
   }
-  async setCommentHidden(input: { providerAccountId: string; providerCommentId: string; hidden: boolean; idempotencyKey: string }): Promise<void> {
+  async setCommentHidden(input: CommentHiddenInput): Promise<void> {
     this.check('setCommentHidden');
-    this.commentActions.push({ providerCommentId: input.providerCommentId, hidden: input.hidden, idempotencyKey: input.idempotencyKey });
+    this.commentActions.push({ providerCommentId: input.providerCommentId, hidden: input.hidden, idempotencyKey: input.idempotencyKey, providerPostId: input.providerPostId ?? null });
   }
   async publishPost(input: PublishPostInput): Promise<{ providerPostId: string }> {
     this.check('publishPost');

@@ -243,3 +243,62 @@ test('v2 review reply: finds the v2 id by the stored v1 id, then one POST /v2/re
   await assert.rejects(harness(reviewEnv).adapter.replyToReview(input), failure('NOT_ENABLED'));
   assert.equal(calls.length, n);
 });
+
+// P3: inbox replies and comment hiding.
+const inboxEnv = { ZERNIO_API_KEY: KEY, HON_ZERNIO_INBOX_APPROVED: 'true' };
+const dm = { providerAccountId: 'acc_1', platform: 'FACEBOOK', kind: 'DM', providerConversationId: 'conv_1', text: 'Yes, Saturdays at 10.', idempotencyKey: 'msg-uuid-1' };
+
+test('v2 DM reply: POST /v2/messages on the stored conversation with the HON message id as key; the platform message id comes back', async () => {
+  const { calls, routes, adapter } = harness(inboxEnv);
+  routes.push(reply(200, { conversationId: 'conv_1', messageId: 'm_abc-123' }));
+  assert.deepEqual(await adapter.sendReply({ ...dm, providerPostId: null }), { providerMessageId: 'm_abc-123' });
+  assert.equal(calls[0].url, V2 + '/messages'); assert.equal(calls[0].init.method, 'POST');
+  assert.deepEqual(JSON.parse(calls[0].init.body), { conversationId: 'conv_1', message: 'Yes, Saturdays at 10.' });
+  assert.equal(calls[0].init.headers['Idempotency-Key'], 'msg-uuid-1');
+  routes.push(reply(200, { conversationId: 'conv_1', messageIds: ['m_first', 'm_second'] }));
+  assert.deepEqual(await adapter.sendReply(dm), { providerMessageId: 'm_first' });
+  routes.push(reply(200, { conversationId: 'conv_1' }));
+  await assert.rejects(adapter.sendReply(dm), failure('UNKNOWN'), 'sent with no id is unknown, never failed');
+  routes.push(reply(400, { error: { code: 'outside_window' } }));
+  await assert.rejects(adapter.sendReply(dm), failure('REJECTED'));
+  routes.push(reply(503, {}));
+  await assert.rejects(adapter.sendReply(dm), failure('UNKNOWN'));
+  await assert.rejects(adapter.sendReply({ ...dm, providerConversationId: '../accounts' }), failure('REJECTED'));
+  assert.equal(calls.length, 5);
+  const off = harness({ ZERNIO_API_KEY: KEY });
+  await assert.rejects(off.adapter.sendReply(dm), failure('NOT_ENABLED')); assert.equal(off.calls.length, 0);
+});
+
+test('v2 comment reply: the platform post id is read once, then POST /v2/comments/{account:post:comment}/replies', async () => {
+  const { calls, routes, adapter } = harness(inboxEnv);
+  const comment = { ...dm, kind: 'COMMENT', providerConversationId: '111_222', providerPostId: '65f0c0ffee0000000000abcd' };
+  routes.push(reply(200, { data: [], pagination: { nextCursor: null, hasMore: false }, meta: { platform: 'facebook', postId: '999_111' } }),
+    reply(201, { id: 'acc_1:999_111:333', platformCommentId: '333', platform: 'facebook', isReply: true }));
+  assert.deepEqual(await adapter.sendReply(comment), { providerMessageId: '333' });
+  const u = new URL(calls[0].url);
+  assert.equal(u.origin + u.pathname, V2 + '/comments'); assert.equal(calls[0].init.method, 'GET');
+  assert.deepEqual(Object.fromEntries(u.searchParams), { accountId: 'acc_1', postId: '65f0c0ffee0000000000abcd', limit: '1' });
+  assert.equal(calls[1].url, V2 + '/comments/' + encodeURIComponent('acc_1:999_111:111_222') + '/replies');
+  assert.deepEqual(JSON.parse(calls[1].init.body), { text: 'Yes, Saturdays at 10.' });
+  assert.equal(calls[1].init.headers['Idempotency-Key'], 'msg-uuid-1');
+  // A lookup that fails sends nothing and is a definite refusal, except a rate limit.
+  for (const [answer, kind] of [[reply(404, {}), 'REJECTED'], [reply(503, {}), 'REJECTED'], [reply(200, { data: [], meta: {} }), 'REJECTED'],
+    [reply(200, { data: [], meta: { postId: 'bad id!' } }), 'REJECTED'], [reply(429, {}), 'RATE_LIMITED']]) {
+    const h = harness(inboxEnv); h.routes.push(answer);
+    await assert.rejects(h.adapter.sendReply(comment), failure(kind)); assert.equal(h.calls.length, 1);
+  }
+});
+
+test('v2 comment hide: PATCH /v2/comments/{id} {hidden}; a comment with no stored post id stays on v1', async () => {
+  const { calls, routes, adapter } = harness(inboxEnv);
+  routes.push(reply(200, { data: [], meta: { postId: '17890' } }), reply(200, { id: 'acc_1:17890:555', isHidden: true }));
+  await adapter.setCommentHidden({ providerAccountId: 'acc_1', providerCommentId: '555', hidden: true, idempotencyKey: 'act-1', providerPostId: '17890' });
+  assert.equal(calls[1].url, V2 + '/comments/' + encodeURIComponent('acc_1:17890:555')); assert.equal(calls[1].init.method, 'PATCH');
+  assert.deepEqual(JSON.parse(calls[1].init.body), { hidden: true });
+  routes.push(reply(200, {}));
+  await adapter.setCommentHidden({ providerAccountId: 'acc_1', providerCommentId: '555', hidden: false, idempotencyKey: 'act-2' });
+  assert.equal(calls[2].url, 'https://zernio.com/api/v1/inbox/comments/555/unhide');
+  routes.push(reply(200, { message: { id: 'c_v1' } }));
+  assert.deepEqual(await adapter.sendReply({ ...dm, kind: 'COMMENT', providerConversationId: '555', providerPostId: null }), { providerMessageId: 'c_v1' });
+  assert.equal(calls[3].url, 'https://zernio.com/api/v1/inbox/comments/555/reply');
+});
