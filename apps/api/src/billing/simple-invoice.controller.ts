@@ -4,8 +4,8 @@ import type { Response } from 'express';
 import { HonIdentityGuard } from '../foundation/hon-identity.guard.js';
 import type { HonRequest } from '../foundation/hon-identity.service.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
-import { SimpleInvoiceCreateHumanUiGuard, TuitionReadHumanUiGuard } from './membership-activation-human-ui.guard.js';
-import { CreateSimpleInvoiceDto } from './simple-invoice.dto.js';
+import { InvoiceDeliveryRecordHumanUiGuard, SimpleInvoiceCreateHumanUiGuard, TuitionReadHumanUiGuard } from './membership-activation-human-ui.guard.js';
+import { CreateSimpleInvoiceDto, RecordInvoiceDeliveryDto } from './simple-invoice.dto.js';
 import { SimpleInvoiceService } from './simple-invoice.service.js';
 import type { MembershipLifecycleContext } from './membership.service.js';
 
@@ -59,6 +59,47 @@ export class SimpleInvoiceController {
     const context = await this.context(request, organizationId, schoolId, READ, '');
     const data = await this.invoices.detail(context, invoiceId);
     return { data, meta: { requestId: context.requestId, correlationId: context.correlationId } };
+  }
+
+  /** 0789: the recorded emails and texts that carried this invoice, newest first, with their delivery status. */
+  @Get(':invoiceId/deliveries')
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(TuitionReadHumanUiGuard)
+  async deliveries(
+    @Param('organizationId', new ParseUUIDPipe()) organizationId: string,
+    @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Param('invoiceId', new ParseUUIDPipe()) invoiceId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Req() request: HonRequest,
+  ) {
+    if (idempotencyKey !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
+    if (Object.keys(request.query ?? {}).length) throw new BadRequestException({ code: 'VALIDATION_FAILED' });
+    const context = await this.context(request, organizationId, schoolId, READ, '');
+    const data = await this.invoices.deliveries(context, invoiceId);
+    return { data, meta: { requestId: context.requestId, correlationId: context.correlationId } };
+  }
+
+  /** 0789: record that a message this staff member just queued to the payer carried this invoice. Sends nothing. */
+  @Post(':invoiceId/deliveries')
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(InvoiceDeliveryRecordHumanUiGuard)
+  async recordDelivery(
+    @Param('organizationId', new ParseUUIDPipe()) organizationId: string,
+    @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Param('invoiceId', new ParseUUIDPipe()) invoiceId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body() input: RecordInvoiceDeliveryDto,
+    @Req() request: HonRequest,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    if (Object.keys(request.query ?? {}).length) throw new BadRequestException({ code: 'VALIDATION_FAILED' });
+    const key = idempotencyKey?.trim();
+    if (!key || key.length > 200) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_REQUIRED', detail: 'A unique Idempotency-Key header is required.' });
+    const context = await this.context(request, organizationId, schoolId, READ, key);
+    const fields = Object.fromEntries(Object.entries(input ?? {}).filter(([, value]) => value !== undefined));
+    const result = await this.invoices.recordDelivery(context, invoiceId, fields);
+    response.status(result.replayed ? HttpStatus.OK : HttpStatus.CREATED);
+    return { data: result, meta: { requestId: context.requestId, correlationId: context.correlationId, replayed: result.replayed } };
   }
 
   private async context(request: HonRequest, organizationId: string, schoolId: string, permissions: readonly string[], idempotencyKey: string): Promise<MembershipLifecycleContext> {

@@ -9656,3 +9656,35 @@ BEGIN
     RAISE EXCEPTION 'Card link principal missing'; END IF;
 END $$;
 -- End family card-update link exact verification.
+-- Invoice tax and delivery history exact verification (0789)
+DO $$ DECLARE f text; t text;
+  entry text[]:=ARRAY['hon.record_invoice_delivery(text,jsonb,uuid,uuid)','hon.read_school_invoice_deliveries(text,uuid)'];
+  fns text[]:=ARRAY['hon.guard_invoice_delivery()','hon.invoice_delivery_json(hon.invoice_deliveries)'];
+BEGIN
+  FOREACH f IN ARRAY entry LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles o ON o.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef AND (o.rolsuper OR o.rolbypassrls)
+        AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')
+        AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee<>p.proowner
+          AND (a.is_grantable OR a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime')))) THEN
+      RAISE EXCEPTION 'Unsafe invoice delivery entry point: %',f; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY fns LOOP
+    IF has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee<>p.proowner) THEN
+      RAISE EXCEPTION 'Unsafe invoice delivery helper: %',f; END IF;
+  END LOOP;
+  FOREACH t IN ARRAY ARRAY['invoice_taxes','invoice_deliveries'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=('hon.'||t)::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid=('hon.'||t)::regclass)
+      OR has_table_privilege('hon_runtime','hon.'||t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      OR has_any_column_privilege('hon_runtime','hon.'||t,'SELECT,INSERT,UPDATE,REFERENCES') THEN
+      RAISE EXCEPTION 'Unsafe invoice tax/delivery table: %',t; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_trigger g WHERE g.tgrelid='hon.invoice_taxes'::regclass AND NOT g.tgisinternal AND g.tgenabled='O'
+      AND g.tgfoid='hon.guard_invoice_simple_rows()'::regprocedure)<>2
+    OR (SELECT count(*) FROM pg_trigger g WHERE g.tgrelid='hon.invoice_deliveries'::regclass AND NOT g.tgisinternal AND g.tgenabled='O'
+      AND g.tgfoid='hon.guard_invoice_delivery()'::regprocedure)<>2
+    OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='hon.invoice_line_items'::regclass AND attname='taxable' AND NOT attisdropped AND attnotnull) THEN
+    RAISE EXCEPTION 'Invoice tax/delivery guards missing'; END IF;
+END $$;
+-- End invoice tax and delivery history exact verification.

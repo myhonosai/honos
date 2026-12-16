@@ -243,7 +243,7 @@ import { SchoolMonthlyGoalsController, SchoolMonthlyGoalsReadHumanUiGuard, Schoo
 import { SchoolMonthlyGoalsService } from './planning/school-monthly-goals.service.js';
 import { AssistantOwnerController, AssistantConnectionsReadHumanUiGuard, AssistantSecretLinkHumanUiGuard, AssistantManageHumanUiGuard, AssistantConsentReadHumanUiGuard, AssistantConsentApproveHumanUiGuard } from './assistants/assistant-owner.controller.js';
 import { AssistantOwnerService } from './assistants/assistant-owner.service.js';
-import { MembershipActivationHumanUiGuard, SimpleInvoiceCreateHumanUiGuard, TuitionPaymentRecordHumanUiGuard, TuitionPaymentVoidHumanUiGuard, TuitionReadHumanUiGuard } from './billing/membership-activation-human-ui.guard.js';
+import { InvoiceDeliveryRecordHumanUiGuard, MembershipActivationHumanUiGuard, SimpleInvoiceCreateHumanUiGuard, TuitionPaymentRecordHumanUiGuard, TuitionPaymentVoidHumanUiGuard, TuitionReadHumanUiGuard } from './billing/membership-activation-human-ui.guard.js';
 import { TuitionPaymentController } from './billing/tuition-payment.controller.js';
 import { SimpleInvoiceController } from './billing/simple-invoice.controller.js';
 import { SimpleInvoiceService } from './billing/simple-invoice.service.js';
@@ -1348,6 +1348,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     MembershipActivationHumanUiGuard,
     TuitionPaymentRecordHumanUiGuard,
     SimpleInvoiceCreateHumanUiGuard,
+    InvoiceDeliveryRecordHumanUiGuard,
     TuitionPaymentVoidHumanUiGuard,
     TuitionReadHumanUiGuard,
     BillingAccountService,

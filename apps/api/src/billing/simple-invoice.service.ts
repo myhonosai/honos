@@ -9,9 +9,14 @@ import {
 } from '@nestjs/common';
 import {
   validateCreateSimpleInvoiceInput,
+  validateRecordInvoiceDeliveryInput,
+  verifyInvoiceDeliveries,
+  verifyInvoiceDeliveryReceipt,
   verifyInvoiceDetail,
   verifySimpleInvoiceReceipt,
   type CreateSimpleInvoiceInput,
+  type InvoiceDeliveries,
+  type InvoiceDeliveryReceipt,
   type InvoiceDetail,
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
@@ -30,6 +35,7 @@ const KNOWN: Record<string, (code: string) => HttpException> = {
   BILLING_ACCOUNT_NOT_FOUND: code => new NotFoundException({ code, detail: 'The payer is not available in this school.' }),
   IDEMPOTENCY_KEY_REUSED: code => new ConflictException({ code, detail: 'The idempotency key was already used for a different command.' }),
   IDEMPOTENCY_IN_PROGRESS: code => new ConflictException({ code, detail: 'The matching command is being processed.' }),
+  INVOICE_DELIVERY_NOT_RECORDABLE: code => new ConflictException({ code, detail: 'That message cannot be recorded for this invoice.' }),
   SCHOOL_TIMEZONE_INVALID: code => new ConflictException({ code, detail: 'The school timezone is not a valid IANA timezone.' }),
 };
 export function translateSimpleInvoiceError(error: unknown): never {
@@ -84,6 +90,39 @@ export class SimpleInvoiceService {
         const result = await client.query<{ data: unknown }>('SELECT hon.read_school_invoice_detail($1,$2::uuid) AS data', [context.externalSubject, invoiceId]);
         if (result.rows.length !== 1) throw new Error('Unverified invoice detail.');
         return verifyInvoiceDetail(result.rows[0]!.data, invoiceId);
+      });
+    } catch (error) { return translateSimpleInvoiceError(error); }
+  }
+
+  /** 0789: the recorded deliveries of one invoice (the 0280 readers). */
+  async deliveries(context: MembershipLifecycleContext, invoiceId: string): Promise<InvoiceDeliveries> {
+    this.assertHuman(context, false);
+    if (!UUID.test(invoiceId)) throw new BadRequestException({ code: 'VALIDATION_FAILED' });
+    try {
+      return await this.database.withTenantReadOnlyTransaction(context, async client => {
+        await client.query(READ_LIMITS);
+        await client.query(HUMAN_SETTINGS, [context.externalSubject]);
+        const result = await client.query<{ data: unknown }>('SELECT hon.read_school_invoice_deliveries($1,$2::uuid) AS data', [context.externalSubject, invoiceId]);
+        if (result.rows.length !== 1) throw new Error('Unverified invoice deliveries.');
+        return verifyInvoiceDeliveries(result.rows[0]!.data, invoiceId);
+      });
+    } catch (error) { return translateSimpleInvoiceError(error); }
+  }
+
+  /** 0789: record the queued message that carried this invoice; the database checks the message, sender and payer. */
+  async recordDelivery(context: MembershipLifecycleContext, invoiceId: string, value: unknown): Promise<InvoiceDeliveryReceipt> {
+    this.assertHuman(context, true);
+    if (!UUID.test(invoiceId)) throw new BadRequestException({ code: 'VALIDATION_FAILED' });
+    let messageId: string;
+    try { messageId = validateRecordInvoiceDeliveryInput(value).messageId; } catch { throw new BadRequestException({ code: 'VALIDATION_FAILED' }); }
+    try {
+      return await this.database.withTenantTransaction(context, async client => {
+        await client.query(WRITE_LIMITS);
+        await client.query(HUMAN_SETTINGS, [context.externalSubject]);
+        const result = await client.query<{ data: unknown }>('SELECT hon.record_invoice_delivery($1,$2::jsonb,$3::uuid,$4::uuid) AS data',
+          [context.externalSubject, JSON.stringify({ invoiceId: invoiceId.toLowerCase(), messageId }), context.requestId, context.correlationId]);
+        if (result.rows.length !== 1) throw new Error('Unverified invoice delivery receipt.');
+        return verifyInvoiceDeliveryReceipt(result.rows[0]!.data, invoiceId, messageId);
       });
     } catch (error) { return translateSimpleInvoiceError(error); }
   }
