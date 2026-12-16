@@ -1,7 +1,7 @@
 'use client';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  BOOKING_TYPE_AUDIENCES, BOOKING_TYPE_LIMITS, BOOKING_TYPE_QUESTION_KINDS, BOOKING_TYPE_TEMPLATES, validateSaveBookingTypeInput,
+  BOOKING_TYPE_AUDIENCES, BOOKING_TYPE_LIMITS, BOOKING_TYPE_PAGE_LIMITS, BOOKING_TYPE_QUESTION_KINDS, BOOKING_TYPE_TEMPLATES, validateSaveBookingTypeInput,
   type BookingType, type BookingTypeAnswer, type BookingTypeAudience, type BookingTypeBooking, type BookingTypeBookingStatus, type BookingTypeDetail,
   type BookingTypeQuestionKind, type BookingTypes, type BookingTypeTemplate,
 } from '@hon/contracts';
@@ -23,6 +23,8 @@ export type TypeDraft = Readonly<{
   name: string; description: string; template: BookingTypeTemplate; durationMinutes: string; spotsPerTime: string;
   weeklyHours: readonly Readonly<{ day: string; start: string; end: string }>[]; horizonDays: string; noticeHours: string; audience: BookingTypeAudience;
   questions: readonly Readonly<{ label: string; kind: BookingTypeQuestionKind; required: boolean }>[]; waiver: string; thankYou: string;
+  /** 0797 page sections. */
+  whatToBring: string; faq: readonly Readonly<{ question: string; answer: string }>[]; mapAddress: string;
 }>;
 export type TypeRequest = Readonly<{ run: 'type'; body: BookingTypeCommand }> | Readonly<{ run: 'booking'; bookingId: string; expectedVersion: number; status: BookingTypeBookingStatus }>;
 type Pending = Readonly<{ key: string; scope: BookingTypeScope; request: TypeRequest }>;
@@ -36,12 +38,13 @@ const readState = (error: unknown): { state: 'DENIED' | 'UNAVAILABLE' } => ({ st
 export function draftFor(type: BookingType | null): TypeDraft {
   if (!type) {
     return { name: '', description: '', template: 'TEST_RESERVATION', durationMinutes: '30', spotsPerTime: '1', weeklyHours: [{ day: '6', start: '10:00', end: '12:00' }],
-      horizonDays: '30', noticeHours: '12', audience: 'OPEN', questions: [], waiver: '', thankYou: '' };
+      horizonDays: '30', noticeHours: '12', audience: 'OPEN', questions: [], waiver: '', thankYou: '', whatToBring: '', faq: [], mapAddress: '' };
   }
   return {
     name: type.name, description: type.description, template: type.template, durationMinutes: String(type.durationMinutes), spotsPerTime: String(type.spotsPerTime),
     weeklyHours: type.weeklyHours.map((w) => ({ day: String(w.day), start: w.start, end: w.end })), horizonDays: String(type.horizonDays),
     noticeHours: String(type.noticeHours), audience: type.audience, questions: type.questions.map((q) => ({ ...q })), waiver: type.waiver, thankYou: type.thankYou,
+    whatToBring: type.page?.whatToBring ?? '', faq: (type.page?.faq ?? []).map((f) => ({ ...f })), mapAddress: type.page?.mapAddress ?? '',
   };
 }
 
@@ -64,6 +67,9 @@ export function bookingTypeFormBody(form: NonNullable<TypeForm>, draft: TypeDraf
       horizonDays: whole(draft.horizonDays), noticeHours: whole(draft.noticeHours), audience: draft.audience,
       questions: draft.questions.map((q) => ({ label: q.label.trim(), kind: q.kind, required: q.required })),
       waiver: draft.waiver.trim(), thankYou: draft.thankYou.trim(),
+      // A type read without a page (an older server) is edited without the key, so the saved page is kept.
+      ...(!type || type.page ? { page: { whatToBring: draft.whatToBring.trim(), mapAddress: draft.mapAddress.trim(),
+        faq: draft.faq.map((f) => ({ question: f.question.trim(), answer: f.answer.trim() })) } } : {}),
     });
   } catch { throw new BookingTypeError('INVALID'); }
   return type ? { action: 'edit', typeId: type.typeId, input } : { action: 'create', input };
@@ -91,6 +97,7 @@ function Form({ p, t }: { p: BookingTypesViewProps; t: T }) {
   if (!form || list.state !== 'READY' || (form.kind === 'edit' && !type)) return null;
   const set = (patch: Partial<TypeDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const setWindow = (i: number, patch: Partial<TypeDraft['weeklyHours'][number]>) => set({ weeklyHours: draft.weeklyHours.map((w, j) => (j === i ? { ...w, ...patch } : w)) });
+  const setFaq = (i: number, patch: Partial<TypeDraft['faq'][number]>) => set({ faq: draft.faq.map((f, j) => (j === i ? { ...f, ...patch } : f)) });
   const setQuestion = (i: number, patch: Partial<TypeDraft['questions'][number]>) => set({ questions: draft.questions.map((q, j) => (j === i ? { ...q, ...patch } : q)) });
   const submit = (ev: React.FormEvent<HTMLFormElement>) => { ev.preventDefault(); p.onSubmit?.(draft); };
   return <article className={styles.card} aria-labelledby="type-form-title" data-testid="type-form">
@@ -134,6 +141,18 @@ function Form({ p, t }: { p: BookingTypesViewProps; t: T }) {
       </fieldset>
       <label className={styles.field}>{t('fWaiver')}<textarea name="waiver" rows={4} maxLength={BOOKING_TYPE_LIMITS.waiver} value={draft.waiver} onChange={(e) => set({ waiver: e.target.value })}/></label>
       <label className={styles.field}>{t('fThankYou')}<textarea name="thankYou" rows={2} maxLength={BOOKING_TYPE_LIMITS.thankYou} value={draft.thankYou} onChange={(e) => set({ thankYou: e.target.value })}/></label>
+      <fieldset className={styles.form} data-testid="type-page"><legend>{t('fPage')}</legend>
+        <label className={styles.field}>{t('fBring')}<textarea name="whatToBring" rows={3} maxLength={BOOKING_TYPE_PAGE_LIMITS.whatToBring} value={draft.whatToBring} onChange={(e) => set({ whatToBring: e.target.value })}/></label>
+        <fieldset className={styles.form}><legend>{t('fFaq')}</legend>
+          {draft.faq.map((f, i) => <div key={i} className={styles.form} data-testid="type-faq">
+            <label className={styles.field}>{t('fFaqQ')}<input maxLength={BOOKING_TYPE_PAGE_LIMITS.question} value={f.question} onChange={(e) => setFaq(i, { question: e.target.value })}/></label>
+            <label className={styles.field}>{t('fFaqA')}<textarea rows={2} maxLength={BOOKING_TYPE_PAGE_LIMITS.answer} value={f.answer} onChange={(e) => setFaq(i, { answer: e.target.value })}/></label>
+            <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => set({ faq: draft.faq.filter((_, j) => j !== i) })}>{t('remove')}</button></div>
+          </div>)}
+          <div className={styles.actions}><button type="button" className={styles.secondary} disabled={draft.faq.length >= BOOKING_TYPE_PAGE_LIMITS.faq}
+            onClick={() => set({ faq: [...draft.faq, { question: '', answer: '' }] })}>{t('addFaq')}</button></div></fieldset>
+        <label className={styles.field}>{t('fMap')}<input name="mapAddress" maxLength={BOOKING_TYPE_PAGE_LIMITS.mapAddress} value={draft.mapAddress} onChange={(e) => set({ mapAddress: e.target.value })}/></label>
+        <p className={styles.meta}>{t('fMapHelp')}</p></fieldset>
       <div className={styles.actions}>
         <button type="submit" className={styles.primary}>{t('save')}</button>
         <button type="button" className={styles.secondary} onClick={p.onClose}>{t('cancelForm')}</button>

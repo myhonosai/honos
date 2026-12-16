@@ -532,6 +532,7 @@
     "0793_school_contact_custom_fields.sql": "e3cfc49000f70c956bde35b7b7266d7b3d6c44e7a5c8aaf5ed6ecb19f37734dc",
     "0794_school_contact_duplicates.sql": "5db701539fd398e6fba5b577c57b1fa3a0ed82f629cce3f0ad9d1c8be6c6a4b4",
     "0795_staff_alert_events.sql": "d3875c9fdd8dd846e1d992bb7fafdbef27c1de8d957136ff2ffbe25821b569aa",
-    "0796_calendar_roster_split_closures.sql": "f53a780839d4868774c0a69b2f7ffa6411360de04898cbf28c95744ed7f11639"
+    "0796_calendar_roster_split_closures.sql": "f53a780839d4868774c0a69b2f7ffa6411360de04898cbf28c95744ed7f11639",
+    "0797_booking_page_self_service.sql": "787c16e182a01a1eb3b8469073ba7d51cd54c86513be386b15668ac09d07e577"
   }
 }

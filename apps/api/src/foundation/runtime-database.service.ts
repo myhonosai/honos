@@ -909,6 +909,8 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       'SELECT hon.read_public_school_booking_type($1) AS data',
       'SELECT hon.book_public_school_booking_type($1,$2::jsonb,$3) AS data',
       'SELECT hon.cancel_public_school_booking_type_booking($1,$2::jsonb) AS data',
+      'SELECT hon.read_public_school_booking_type_booking($1,$2::jsonb) AS data',
+      'SELECT hon.reschedule_public_school_booking_type_booking($1,$2::jsonb) AS data',
       'SELECT hon.read_walkin_kiosk_terminal($1) AS data',
       'SELECT hon.submit_walkin_visit($1,$2::jsonb,$3) AS data',
       'SELECT hon.read_walkin_card_provider($1) AS data',

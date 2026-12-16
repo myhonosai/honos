@@ -2,6 +2,8 @@ import {
   isPublicBookingTypeId, normalizeBookingTypeCode, validatePublicBookingTypeInput, validateSaveBookingTypeInput, validateSetBookingTypeBookingStatusInput,
   validateSetBookingTypeStatusInput, verifyBookingTypeBookingReceipt, verifyBookingTypeDetail, verifyBookingTypeReceipt, verifyBookingTypes,
   verifyPublicBookingType, verifyPublicBookingTypeCancelOutcome, verifyPublicBookingTypeOutcome,
+  validatePublicBookingTypeRescheduleInput, verifyPublicBookingTypeFindOutcome, verifyPublicBookingTypeRescheduleOutcome,
+  type PublicBookingTypeFindOutcome, type PublicBookingTypeRescheduleOutcome,
   type BookingTypeBookingReceipt, type BookingTypeDetail, type BookingTypeReceipt, type BookingTypes, type PublicBookingType,
   type PublicBookingTypeBookingInput, type PublicBookingTypeCancelResult, type PublicBookingTypeOutcome, type SaveBookingTypeInput,
   type SetBookingTypeBookingStatusInput, type SetBookingTypeStatusInput,
@@ -154,6 +156,26 @@ export const publicBookingTypeApi = {
       const answer = await exchange(`/api/v1/public/booking-types/${publicId}/cancellations`, signal, null, { body: JSON.stringify({ code: normalized }), key: globalThis.crypto.randomUUID() });
       return verifyPublicBookingTypeCancelOutcome(answer.value);
     } catch { return 'UNAVAILABLE'; }
+  },
+  /** 0797: find my booking by code (time and status only). */
+  async find(publicId: string, code: string, signal: AbortSignal): Promise<PublicBookingTypeFindOutcome> {
+    if (!isPublicBookingTypeId(publicId)) return { result: 'INVALID' };
+    let normalized: string;
+    try { normalized = normalizeBookingTypeCode(code); } catch { return { result: 'INVALID' }; }
+    try {
+      const answer = await exchange(`/api/v1/public/booking-types/${publicId}/lookups`, signal, null, { body: JSON.stringify({ code: normalized }), key: globalThis.crypto.randomUUID() });
+      return verifyPublicBookingTypeFindOutcome(answer.value);
+    } catch { return { result: 'UNAVAILABLE' }; }
+  },
+  /** 0797: move my booking to another offered time. Asking for the same time again is safe. */
+  async reschedule(publicId: string, code: string, startsAt: string, signal: AbortSignal): Promise<PublicBookingTypeRescheduleOutcome> {
+    if (!isPublicBookingTypeId(publicId)) return { result: 'INVALID' };
+    let body;
+    try { body = validatePublicBookingTypeRescheduleInput({ code, startsAt }); } catch { return { result: 'INVALID' }; }
+    try {
+      const answer = await exchange(`/api/v1/public/booking-types/${publicId}/reschedules`, signal, null, { body: JSON.stringify(body), key: globalThis.crypto.randomUUID() });
+      return verifyPublicBookingTypeRescheduleOutcome(answer.value);
+    } catch { return { result: 'UNAVAILABLE' }; }
   },
 };
 export type PublicBookingTypeApi = typeof publicBookingTypeApi;

@@ -262,7 +262,7 @@ try {
 
   // 5. Public read: branding, open spots only, times in school time from now to the horizon.
   const seen = await success(() => publicRead(T.publicId), 'public read');
-  ok(Object.keys(seen.data).sort().join() === 'audience,branding,description,durationMinutes,name,publicId,questions,schoolName,status,template,times,timezone,waiver', 'whitelisted public fields only');
+  ok(Object.keys(seen.data).sort().join() === 'audience,branding,description,durationMinutes,name,page,publicId,questions,schoolName,status,template,times,timezone,waiver', 'whitelisted public fields only (0797 adds page)');
   ok(seen.data.status === 'OPEN' && seen.data.schoolName === 'Booking Dojo a' && Object.keys(seen.data.branding).sort().join() === 'accentColor,contactLine,coverUrl,logoUrl'
     && Object.values(seen.data.branding).every((v) => v === null), 'school name and (empty) branding');
   const times = seen.data.times;

@@ -7302,3 +7302,26 @@ DO $$ DECLARE r text; t text; f text; BEGIN
   END IF;
 END $$;
 -- End 0796 calendar roster split and closures grants.
+
+-- 0797 booking page self-service: the new page and reschedule columns have no column grant, the helpers are internal, and the
+-- runtime gains EXECUTE on the two public family functions only.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.reschedule_public_school_booking_type_booking(text,jsonb)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0797 first'; END IF;
+  REVOKE ALL (what_to_bring,faq,map_address) ON hon.school_booking_types FROM PUBLIC;
+  REVOKE ALL (reschedule_count,rescheduled_at) ON hon.school_booking_type_bookings FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL (what_to_bring,faq,map_address) ON hon.school_booking_types FROM %I',r);
+    EXECUTE format('REVOKE ALL (reschedule_count,rescheduled_at) ON hon.school_booking_type_bookings FROM %I',r);
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.school_booking_type_page_input(jsonb)','hon.school_booking_type_page_json(hon.school_booking_types)',
+    'hon.public_school_booking_type_code_booking(hon.school_booking_types,jsonb,text[])','hon.read_public_school_booking_type_booking(text,jsonb)',
+    'hon.reschedule_public_school_booking_type_booking(text,jsonb)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_public_school_booking_type_booking(text,jsonb),hon.reschedule_public_school_booking_type_booking(text,jsonb) TO hon_runtime;
+  END IF;
+END $$;
+-- End 0797 booking page self-service grants.
