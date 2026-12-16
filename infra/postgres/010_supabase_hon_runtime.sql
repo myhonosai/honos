@@ -7426,3 +7426,23 @@ BEGIN
     FOREACH f IN ARRAY entry LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO hon_runtime',f); END LOOP;
   END IF;
 END $$;
+-- 0805 student merge: the merge record table stays private; the check inside the patched append-only guards is runnable by
+-- the roles that can fire those guards (the merge itself is the 0523 runtime entry point, already granted).
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regclass('hon.school_student_merges') IS NULL THEN RAISE EXCEPTION 'Apply migration 0805 first'; END IF;
+  ALTER TABLE hon.school_student_merges ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.school_student_merges FORCE ROW LEVEL SECURITY;
+  REVOKE ALL ON TABLE hon.school_student_merges FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.school_student_merges FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_school_student_merge()','hon.school_student_merge_rows(uuid,uuid,uuid,uuid,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  REVOKE ALL ON FUNCTION hon.student_merge_allows(text,jsonb,jsonb) FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION hon.student_merge_allows(text,jsonb,jsonb) FROM %I',r); END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN GRANT EXECUTE ON FUNCTION hon.student_merge_allows(text,jsonb,jsonb) TO hon_runtime; END IF;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('GRANT EXECUTE ON FUNCTION hon.student_merge_allows(text,jsonb,jsonb) TO %I',r); END LOOP;
+END $$;

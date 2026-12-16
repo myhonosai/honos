@@ -71,18 +71,27 @@ test('school contact admin service: closed bodies before the database; verified 
   assert.equal(await code(new SchoolContactAdminService(ok).archive(context, KEEP, { version: 3 }, true)), 'SCHOOL_CONTACTS_UNAVAILABLE', 'a restore receipt must say archived false');
 
   const preview = { keep: person(KEEP), merge: person(DUP, 2), blockers: [], moves: { leads: 1, familyLinks: 0, billingAccounts: 0, consents: 1, conversations: 0,
-    messages: 2, notes: 1, tasks: 0, tags: 1, fieldValues: 0 }, stays: { consents: 0 }, planHash: HASH };
+    messages: 2, notes: 1, tasks: 0, tags: 1, fieldValues: 0, memberships: 0, attendance: 0, classes: 0, belts: 0, agreements: 0, activity: 0 }, stays: { consents: 0, studentHistory: 0 }, planHash: HASH };
   assert.equal((await new SchoolContactAdminService(db(preview)).mergePreview(context, KEEP, DUP)).planHash, HASH);
   assert.equal(await code(new SchoolContactAdminService(db({ ...preview, blockers: ['NOT_A_CODE'] })).mergePreview(context, KEEP, DUP)), 'SCHOOL_CONTACTS_UNAVAILABLE');
   // 0794: a preview is the full shape (messages move, so stays holds consents only); a kept 0523 receipt still replays.
-  assert.equal(await code(new SchoolContactAdminService(db({ ...preview, stays: { consents: 0, messages: 2 } })).mergePreview(context, KEEP, DUP)), 'SCHOOL_CONTACTS_UNAVAILABLE');
+  assert.equal(await code(new SchoolContactAdminService(db({ ...preview, stays: { consents: 0, studentHistory: 0, messages: 2 } })).mergePreview(context, KEEP, DUP)), 'SCHOOL_CONTACTS_UNAVAILABLE');
   assert.equal(await code(new SchoolContactAdminService(db({ ...preview, moves: { leads: 1, familyLinks: 0, billingAccounts: 0, consents: 1, conversations: 0 } })).mergePreview(context, KEEP, DUP)), 'SCHOOL_CONTACTS_UNAVAILABLE');
   const mergeBody = { keepVersion: 3, mergePersonId: DUP, mergeVersion: 2, planHash: HASH };
   const old = await new SchoolContactAdminService(db({ receipt: { keepPersonId: KEEP, keepVersion: 4, mergedPersonId: DUP, mergedVersion: 3,
     moved: { leads: 1, familyLinks: 0, billingAccounts: 0, consents: 1, conversations: 0 } }, replayed: true })).merge(context, KEEP, mergeBody);
-  assert.deepEqual(old.receipt.moved, { leads: 1, familyLinks: 0, billingAccounts: 0, consents: 1, conversations: 0, messages: 0, notes: 0, tasks: 0, tags: 0, fieldValues: 0 });
+  assert.deepEqual(old.receipt.moved, { leads: 1, familyLinks: 0, billingAccounts: 0, consents: 1, conversations: 0, messages: 0, notes: 0, tasks: 0, tags: 0, fieldValues: 0, memberships: 0, attendance: 0, classes: 0, belts: 0, agreements: 0, activity: 0 });
   const fresh = await new SchoolContactAdminService(db({ receipt: { keepPersonId: KEEP, keepVersion: 4, mergedPersonId: DUP, mergedVersion: 3, moved: preview.moves }, replayed: false })).merge(context, KEEP, mergeBody);
   assert.equal(fresh.receipt.moved.messages, 2);
+  // 0805: a kept 0794 receipt replays with the student counts as 0; a student merge preview carries them and what stays.
+  const m0794 = { leads: 0, familyLinks: 0, billingAccounts: 0, consents: 0, conversations: 0, messages: 1, notes: 0, tasks: 0, tags: 0, fieldValues: 0 };
+  const r0794 = await new SchoolContactAdminService(db({ receipt: { keepPersonId: KEEP, keepVersion: 4, mergedPersonId: DUP, mergedVersion: 3, moved: m0794 }, replayed: true })).merge(context, KEEP, mergeBody);
+  assert.deepEqual(r0794.receipt.moved, { ...m0794, memberships: 0, attendance: 0, classes: 0, belts: 0, agreements: 0, activity: 0 });
+  const student = await new SchoolContactAdminService(db({ ...preview, moves: { ...preview.moves, memberships: 2, attendance: 9 }, stays: { consents: 0, studentHistory: 3 },
+    blockers: ['SAME_PROGRAM_MEMBERSHIPS'] })).mergePreview(context, KEEP, DUP);
+  assert.deepEqual([student.moves.memberships, student.moves.attendance, student.stays.studentHistory, student.blockers], [2, 9, 3, ['SAME_PROGRAM_MEMBERSHIPS']]);
+  assert.equal(await code(new SchoolContactAdminService(db({ ...preview, moves: m0794 })).mergePreview(context, KEEP, DUP)), 'SCHOOL_CONTACTS_UNAVAILABLE', 'a preview is always the 0805 shape');
+  assert.equal(await code(new SchoolContactAdminService(db({ ...preview, stays: { consents: 0 } })).mergePreview(context, KEEP, DUP)), 'SCHOOL_CONTACTS_UNAVAILABLE');
 
   assert.deepEqual(await body(new SchoolContactAdminService(failing(pgError('55000', 'SCHOOL_CONTACT_BLOCKED', '["HAS_OPEN_LEAD", "HAS_OPEN_BALANCE"]'))).archive(context, KEEP, { version: 3 }, false)),
     { code: 'SCHOOL_CONTACT_BLOCKED', blockers: ['HAS_OPEN_LEAD', 'HAS_OPEN_BALANCE'] });

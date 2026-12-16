@@ -3,13 +3,15 @@
  * ARCHIVED), keeps every record and can be restored. Merge keeps one person, moves the other's leads, family links, billing
  * accounts, consents (channels the kept person has none for) and conversations onto them, then archives the other as merged.
  * 0794: the merge also moves messages, notes and tasks, and copies tags and contact field values the kept person lacks.
+ * 0805: when both people are students, the merged student's memberships (with their money), attendance, classes, belts,
+ * agreements and other activity move too; what would clash stays on the archived record (stays.studentHistory).
  * Both are two-step: a read shows what would happen and what blocks it; the command repeats the exact versions (and, for a
  * merge, the plan hash). Nothing is sent or charged.
  */
 export const SCHOOL_CONTACT_ARCHIVE_BLOCKERS = ['ALREADY_ARCHIVED', 'HAS_CURRENT_MEMBERSHIP', 'HAS_OPEN_LEAD', 'HAS_OPEN_BALANCE'] as const;
 export const SCHOOL_CONTACT_RESTORE_BLOCKERS = ['NOT_ARCHIVED', 'WAS_MERGED'] as const;
 export const SCHOOL_CONTACT_MERGE_BLOCKERS = ['SAME_PERSON', 'CONTACT_ARCHIVED', 'MERGED_HAS_STUDENT_RECORD', 'MERGED_HAS_MEMBERSHIPS',
-  'MERGED_HAS_REGISTRATION_HISTORY', 'BOTH_IN_SAME_FAMILY', 'BOTH_HAVE_BILLING_ACCOUNTS', 'CONSENT_CONFLICT', 'DEMO_CONTACT'] as const;
+  'MERGED_HAS_REGISTRATION_HISTORY', 'BOTH_IN_SAME_FAMILY', 'BOTH_HAVE_BILLING_ACCOUNTS', 'CONSENT_CONFLICT', 'DEMO_CONTACT', 'SAME_PROGRAM_MEMBERSHIPS'] as const;
 export type SchoolContactArchiveBlocker = typeof SCHOOL_CONTACT_ARCHIVE_BLOCKERS[number];
 export type SchoolContactRestoreBlocker = typeof SCHOOL_CONTACT_RESTORE_BLOCKERS[number];
 export type SchoolContactMergeBlocker = typeof SCHOOL_CONTACT_MERGE_BLOCKERS[number];
@@ -25,10 +27,12 @@ export interface SchoolContactMergeCounts {
   leads: number; familyLinks: number; billingAccounts: number; consents: number; conversations: number;
   /** 0794: moved (messages, notes, tasks) or copied (tags, contact field values the kept person lacks). */
   messages: number; notes: number; tasks: number; tags: number; fieldValues: number;
+  /** 0805: the merged student's record, when both are students (0 otherwise). */
+  memberships: number; attendance: number; classes: number; belts: number; agreements: number; activity: number;
 }
 export interface SchoolContactMergePreview {
   keep: SchoolContactAdminPerson; merge: SchoolContactAdminPerson; blockers: SchoolContactMergeBlocker[];
-  moves: SchoolContactMergeCounts; stays: { consents: number }; planHash: string;
+  moves: SchoolContactMergeCounts; stays: { consents: number; studentHistory: number }; planHash: string;
 }
 export interface SchoolContactArchiveInput { personId: string; version: number }
 export interface SchoolContactMergeInput { keepPersonId: string; keepVersion: number; mergePersonId: string; mergeVersion: number; planHash: string }
@@ -63,13 +67,15 @@ function person(v: unknown, expected: string): SchoolContactAdminPerson {
 }
 const MOVES_0523 = ['leads', 'familyLinks', 'billingAccounts', 'consents', 'conversations'] as const;
 const MOVES_0794 = [...MOVES_0523, 'messages', 'notes', 'tasks', 'tags', 'fieldValues'] as const;
-/** The 0794 counts; a 0523 shape (a receipt kept for replay from before 0794) reads with the added counts as 0. */
+const MOVES_0805 = [...MOVES_0794, 'memberships', 'attendance', 'classes', 'belts', 'agreements', 'activity'] as const;
+type MoveKey = typeof MOVES_0805[number];
+/** The 0805 counts; an older shape (a receipt kept for replay from before 0794 or 0805) reads with the added counts as 0. */
 function moves(v: unknown): SchoolContactMergeCounts {
-  const old = !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === MOVES_0523.length;
-  const m = exact(v, old ? MOVES_0523 : MOVES_0794);
-  const extra = (k: 'messages' | 'notes' | 'tasks' | 'tags' | 'fieldValues') => (old ? 0 : count(m[k]));
-  return { leads: count(m.leads), familyLinks: count(m.familyLinks), billingAccounts: count(m.billingAccounts), consents: count(m.consents), conversations: count(m.conversations),
-    messages: extra('messages'), notes: extra('notes'), tasks: extra('tasks'), tags: extra('tags'), fieldValues: extra('fieldValues') };
+  const n = !!v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).length : -1;
+  const shape = n === MOVES_0523.length ? MOVES_0523 : n === MOVES_0794.length ? MOVES_0794 : MOVES_0805;
+  const m = exact(v, shape);
+  const get = (k: MoveKey) => ((shape as readonly string[]).includes(k) ? count(m[k]) : 0);
+  return Object.fromEntries(MOVES_0805.map(k => [k, get(k)])) as unknown as SchoolContactMergeCounts;
 }
 
 export function validateSchoolContactArchiveInput(value: unknown): SchoolContactArchiveInput {
@@ -98,12 +104,12 @@ export function verifySchoolContactArchiveState(value: unknown, personId: string
 
 export function verifySchoolContactMergePreview(value: unknown, keepPersonId: string, mergePersonId: string): SchoolContactMergePreview {
   const s = exact(value, ['keep', 'merge', 'blockers', 'moves', 'stays', 'planHash']);
-  const stays = exact(s.stays, ['consents']);
+  const stays = exact(s.stays, ['consents', 'studentHistory']);
   if (typeof s.planHash !== 'string' || !HASH.test(s.planHash)) fail();
   const moved = moves(s.moves);
-  if (Object.keys(s.moves as object).length !== MOVES_0794.length) fail();
+  if (Object.keys(s.moves as object).length !== MOVES_0805.length) fail();
   return { keep: person(s.keep, keepPersonId), merge: person(s.merge, mergePersonId), blockers: codes(s.blockers, SCHOOL_CONTACT_MERGE_BLOCKERS),
-    moves: moved, stays: { consents: count(stays.consents) }, planHash: s.planHash };
+    moves: moved, stays: { consents: count(stays.consents), studentHistory: count(stays.studentHistory) }, planHash: s.planHash };
 }
 
 export function verifySchoolContactArchiveReceipt(value: unknown, input: SchoolContactArchiveInput, archived: boolean): SchoolContactArchiveReceipt {

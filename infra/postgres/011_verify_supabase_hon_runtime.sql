@@ -2605,7 +2605,7 @@ DO $$ DECLARE f record; safe boolean; t text; expected record; cols text[]; BEGI
   END LOOP;
   FOR f IN SELECT * FROM (VALUES
 ('hon.guard_membership_activation_evidence()',false,false,'search_path=pg_catalog, hon','a2c13dee64a2b6227bf4563a01ace4f1984b1576a2f82141329721ba907948c4'),
-('hon.guard_membership_state_transition()',false,false,'search_path=pg_catalog, hon','1e860ef88864ffe8e61ebe064cba7cf4458df30ef6189cef96e859239dbbd28e'),
+('hon.guard_membership_state_transition()',false,false,'search_path=pg_catalog, hon','7b1ab3f6f8fed7c109ae83a5a0744c699d2708bcecf27e5e8b13a3f695336879'),
 ('hon.membership_local_date(timestamptz,text)',false,false,'search_path=pg_catalog','60fb21bff4757c407e3acddc061c304629f0f035145d633924461e75090ad465'),
 ('hon.membership_local_day_start(date,text)',false,false,'search_path=pg_catalog, hon','7d311eb5b3ec550b13b360c747cc628fc8d13369e2984c01a12cbd2c3794e4ec'),
 ('hon.membership_effective_status_at(hon.membership_state,timestamptz,timestamptz,timestamptz)',false,false,'search_path=pg_catalog, hon','1430f67da4c27d157e9d520ac4b50e04c750391b22680ca21553fb7dfc33d613'),
@@ -4022,14 +4022,14 @@ DO $$ DECLARE f record; safe boolean; BEGIN
 ('hon.require_school_contact_admin(text,text)',true,false,'search_path=pg_catalog, hon','v','80eb68f4b9b30e831ef80b99addf6d722a3ed032ff4f87635f9b2f15a3e52af0'),
 ('hon.school_contact_admin_begin(uuid,text,text)',true,false,'search_path=pg_catalog, hon','v','ab1a5d9b6f613a0882b3d242846da5cbaa3f5c5487410b76e0969d02494762d6'),
 ('hon.school_contact_archive_plan(uuid,uuid,uuid)',true,false,'search_path=pg_catalog, hon','s','be7c9a3e0cf0b99511fe49612d6e2a6423ab7af175db26c2cd327fd88e57b27d'),
-('hon.school_contact_merge_plan(uuid,uuid,uuid,uuid)',true,false,'search_path=pg_catalog, hon','s','a3800773ceb97fa1e28c3d3b92784cd810058282bb17aacffc836347a2d6a805'),
+('hon.school_contact_merge_plan(uuid,uuid,uuid,uuid)',true,false,'search_path=pg_catalog, hon','s','7e51fe59b153b9283affb03e40c60143003f4a4ebe74d18e7f1aeff194af32ef'),
 ('hon.school_contact_admin_person(uuid,uuid,uuid)',true,false,'search_path=pg_catalog, hon','s','ddf78a33ee8f8d7771b6c60fbaef4535d3f296f28a93dec6aef684c44e6f2cbe'),
 ('hon.read_school_contact_archive(text,jsonb)',true,true,'search_path=pg_catalog, hon','v','e76ccda135666363f12bfd010bdcb61c13b7652f5a9c1980b649526bdbecd0af'),
 ('hon.school_contact_archive_command(text,jsonb,text,uuid,uuid,boolean)',true,false,'search_path=pg_catalog, hon','v','43eb4068f3d0813ea045f60b38fe642ffbc3925c2dad921204dad94fdfd7c542'),
 ('hon.archive_school_contact(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','v','c723295a67b8cfa6741d94efeb228b3158990f15b6fa84c167cf2e5496f4f13b'),
 ('hon.restore_school_contact(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','v','8cfaeaf075de3d326f3d96bce295d7f0dc4ef61b30a922df631d194e1d464d96'),
 ('hon.read_school_contact_merge(text,jsonb)',true,true,'search_path=pg_catalog, hon','v','37f31569cf3f1b6656e0c8cb55645549b8b4f410bcfd23412099f1cafbb363ad'),
-('hon.merge_school_contacts(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','v','057499e26264062a5384d1bd9ce47ea8a3cd18173611f9d68893b9c061ee3ec3')) e(signature,definer,runtime_allowed,config,volatility,body_hash) LOOP
+('hon.merge_school_contacts(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','v','1974beabe5da3829e226e0cc5f10959c1fa2c475834d527cfd7a80b35e1dc2a5')) e(signature,definer,runtime_allowed,config,volatility,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config] AND p.provolatile=f.volatility
       AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
       AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
@@ -4048,7 +4048,7 @@ END $$;
 -- New membership and renew from the contact card exact verification (M-B 0624): two runtime entry points, private helpers, a private table.
 DO $$ DECLARE f record; safe boolean; BEGIN
   FOR f IN SELECT * FROM (VALUES
-('hon.guard_person_membership_start()',false,false,'search_path=pg_catalog, hon','v','778a1f0da886a102416515b7fddaf20f1fbd4442450a7bd598cfbc393f1d0a14'),
+('hon.guard_person_membership_start()',false,false,'search_path=pg_catalog, hon','v','9bbcb782679de0c219064503d599caafe076a5dd25593e9b59af5ca01c3cd0a1'),
 ('hon.membership_program_group(uuid)',true,false,'search_path=pg_catalog, hon','s','22bc641d28bcd4afaa522d080918b158ed1f2bc89eeae4a547a4279c0f3060f2'),
 ('hon.guard_person_membership_overlap()',false,false,'search_path=pg_catalog, hon','v','60249362e907a9e11fa91ebd837d3d1f8d86470b4414e7acd3e8a6ceec314457'),
 ('hon.require_person_membership_actor(text)',true,false,'search_path=pg_catalog, hon','v','1967748144cd348d56dc95abc5f0240c7ab1fba2c18ad6a051d544741751aa21'),
@@ -6176,7 +6176,7 @@ BEGIN
     ('hon.pos_actor(text,uuid,boolean)','4e4876137aa85838c796c676d3cf784f','s'),
     ('hon.pos_begin(text,text,jsonb,uuid,boolean)','4b4dc8ca1142e6c63b2b02a4ee7a4777','v'),
     ('hon.pos_finish(text,boolean,uuid,uuid,uuid,text,uuid,text,text,uuid,integer,jsonb,jsonb,jsonb)','b31626085f6ac12a5b2f4bbb30f33244','v'),
-    ('hon.guard_pos_evidence()','16b47214e44ef3ac40b3e3e948e6137b','v')) x LOOP
+    ('hon.guard_pos_evidence()','870e2e295df38667532013212f0fb11d','v')) x LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c
         AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon']
         AND (f<>'hon.guard_pos_evidence()' OR NOT p.prosecdef)) THEN
@@ -8632,7 +8632,7 @@ END $$;
 -- The template and link checks carry their 0740 bodies (at most three of each placeholder; Google review or Maps links only).
 DO $$ DECLARE f record; safe boolean; t text; BEGIN
   FOR f IN SELECT * FROM (VALUES
-('hon.guard_school_review_requests()',true,false,'search_path=pg_catalog, hon','436946d5326f5856b4d6cdcca060952ce7afe0c364a7c53a41f89d4031627262'),
+('hon.guard_school_review_requests()',true,false,'search_path=pg_catalog, hon','29edeed392840ec5e9f7b55377f0e31da7a98be6b44d1bf9107055ec7ae57e0b'),
 ('hon.read_school_review_requests(text)',true,true,'search_path=pg_catalog, hon','fb51fbb3f4ab1c6a317a1925f96d6603ab33ada28d18c01608ee29226d35d5ca'),
 ('hon.review_request_channel(uuid,text)',true,false,'search_path=pg_catalog, hon','4e63daf8ed2ab18c403c675656dacb8ea4cd0230e051823a44f2d8fa2d5f69d7'),
 ('hon.review_request_link_ok(text)',false,false,'search_path=pg_catalog, hon','2ed5e6d0c27ca274b7dfd3395bd338901ed1f838bb26dff6ceda26bc7a9b9d3a'),
@@ -10057,7 +10057,7 @@ BEGIN
     ('hon.assign_pos_sale_person(text,jsonb,uuid)','74ae46f9c96e4a6df004b8897331fb47','v'),
     ('hon.pos_tuition_bill_of(hon.invoices,uuid)','0856f7ecf8fc83970dc047cb7c11f5e8','s'),
     ('hon.pos_tuition_actor(text,uuid)','a2bf9f21422d320bf6e28b8d4ef869e2','s'),
-    ('hon.guard_pos_tuition_payment()','f9c24f7eb949788b579600cf98cc946a','v')) x LOOP
+    ('hon.guard_pos_tuition_payment()','a77b28cb124b1bd1641a594ba807e3f1','v')) x LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c
         AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon']) THEN
       RAISE EXCEPTION 'POS tuition function body/posture drift: %',f; END IF;
@@ -10077,3 +10077,31 @@ BEGIN
     RAISE EXCEPTION 'POS request operations missing tuition/assign'; END IF;
 END $$;
 -- End POS tuition and receipt assign exact verification.
+
+-- Student merge exact verification (0805)
+-- One private never-changed merge record table; the merge-transaction check is
+-- patched into exactly 20 append-only guards, once each; private helpers.
+DO $$ BEGIN
+  IF to_regclass('hon.school_student_merges') IS NULL
+    OR NOT EXISTS(SELECT 1 FROM pg_class WHERE oid='hon.school_student_merges'::regclass AND relrowsecurity AND relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid='hon.school_student_merges'::regclass)
+    OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid='hon.school_student_merges'::regclass AND a.grantee<>c.relowner)
+    OR (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.school_student_merges'::regclass AND NOT tgisinternal)<>2 THEN
+    RAISE EXCEPTION 'Unsafe student merge table'; END IF;
+  IF to_regprocedure('hon.student_merge_allows(text,jsonb,jsonb)') IS NULL
+    OR NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles o ON o.oid=p.proowner WHERE p.oid='hon.student_merge_allows(text,jsonb,jsonb)'::regprocedure
+      AND p.prosecdef AND (o.rolsuper OR o.rolbypassrls) AND p.provolatile='v' AND p.prosrc LIKE '%pg_current_xact_id_if_assigned()::text%')
+    OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+      WHERE p.oid='hon.student_merge_allows(text,jsonb,jsonb)'::regprocedure AND a.grantee<>p.proowner AND (a.is_grantable
+        OR a.grantee NOT IN (SELECT oid FROM pg_roles WHERE rolname IN ('hon_runtime','hon_outbox_worker','hon_communication_worker','hon_automation_worker'))))
+    OR (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hon'
+      AND p.prosrc LIKE E'%\n  IF TG_OP=''UPDATE'' AND hon.student_merge_allows(TG_TABLE_NAME,to_jsonb(OLD),to_jsonb(NEW)) THEN RETURN NEW; END IF; -- 0805 student merge\n%')<>20
+    OR EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hon' AND p.prosrc LIKE '%student_merge_allows%'
+      AND p.proname NOT IN ('student_merge_allows') AND array_length(string_to_array(p.prosrc,'student_merge_allows'),1)<>2) THEN
+    RAISE EXCEPTION 'Student merge guard drift'; END IF;
+  IF to_regprocedure('hon.school_student_merge_rows(uuid,uuid,uuid,uuid,uuid,uuid)') IS NULL OR to_regprocedure('hon.guard_school_student_merge()') IS NULL
+    OR has_function_privilege('hon_runtime','hon.school_student_merge_rows(uuid,uuid,uuid,uuid,uuid,uuid)','EXECUTE')
+    OR has_function_privilege('hon_runtime','hon.guard_school_student_merge()','EXECUTE') THEN
+    RAISE EXCEPTION 'Student merge helper drift'; END IF;
+END $$;
+-- End student merge exact verification.
