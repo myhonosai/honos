@@ -321,7 +321,7 @@ export class CommunicationMessageService {
       if (replay) return { message: replay, replayed: true };
       const selected = await client.query<CommunicationMessageRow & { waiting: boolean }>(
         `SELECT ${MESSAGE_COLUMNS},
-           (lifecycle = 'QUEUED' AND scheduled_at IS NOT NULL
+           (lifecycle = 'QUEUED' AND origin_kind = 'STAFF' AND scheduled_at IS NOT NULL
              AND scheduled_at >= now() + make_interval(secs => $2)
              AND NOT EXISTS (SELECT 1 FROM hon.communication_deliveries d WHERE d.message_id = m.id)) AS waiting
          FROM hon.communication_messages m
@@ -395,7 +395,7 @@ export class CommunicationMessageService {
          WHERE ($1::uuid IS NULL OR recipient_person_id = $1::uuid)
            AND ($2::hon.communication_message_channel IS NULL OR channel = $2::hon.communication_message_channel)
            AND ($3::hon.communication_message_lifecycle IS NULL OR lifecycle = $3::hon.communication_message_lifecycle)
-           AND (NOT $5::boolean OR (lifecycle = 'QUEUED' AND scheduled_at IS NOT NULL AND scheduled_at > now()
+           AND (NOT $5::boolean OR (lifecycle = 'QUEUED' AND origin_kind = 'STAFF' AND scheduled_at IS NOT NULL AND scheduled_at > now()
              AND NOT EXISTS (SELECT 1 FROM hon.communication_deliveries d WHERE d.message_id = m.id)))
          ORDER BY ${waiting ? 'scheduled_at ASC, id ASC' : 'created_at DESC, id DESC'}
          LIMIT $4`,

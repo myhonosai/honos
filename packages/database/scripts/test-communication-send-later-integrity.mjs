@@ -259,6 +259,28 @@ try {
   await administrator.query(`UPDATE hon.communication_messages SET scheduled_at = now() - interval '1 minute' WHERE id = $1`, [other.id]);
   check((await waitingList({ recipientPersonId: ids.personC })).length === 0, 'A message whose time passed still shows as waiting.');
 
+  // 3b. Only a staff one-person message: a scheduled blast (CAMPAIGN), automation or agreement-link message is never
+  // listed and cannot be moved or cancelled here (that would get around marketing.blast.send and the automation owner).
+  for (const kind of ['CAMPAIGN', 'AUTOMATION', 'MEMBERSHIP_AGREEMENT']) {
+    const id = randomUUID();
+    await administrator.query(
+      `INSERT INTO hon.communication_messages (
+         id, organization_id, school_id, recipient_person_id, channel, content, created_by_principal_id, lifecycle, scheduled_at, queued_by_principal_id, version,
+         origin_kind, origin_id
+       ) VALUES ($1, $2, $3, $4, 'SMS', 'Not a staff message', $5, 'QUEUED', now() + interval '2 hours', $5, 2, $6, $7)`,
+      [id, ids.organization, ids.schoolA, ids.personA, ids.principal, kind, randomUUID()],
+    );
+    check(!(await waitingList()).some((m) => m.id === id), `The waiting list showed a ${kind} message.`);
+    for (const change of [
+      () => controller.cancel(ids.organization, ids.schoolA, id, `later-${randomUUID()}`, { expectedVersion: 2 }, request),
+      () => controller.reschedule(ids.organization, ids.schoolA, id, `later-${randomUUID()}`, { expectedVersion: 2, scheduledAt: inMinutes(300) }, request),
+    ]) {
+      let code = null;
+      try { await change(); } catch (error) { code = error?.getStatus?.() === 409 ? error.getResponse()?.code : `status ${error?.getStatus?.()}`; }
+      check(code === 'MESSAGE_NOT_SCHEDULED', `A ${kind} message could be moved or cancelled here (${code}).`);
+    }
+  }
+
   // 4. Cancel: nothing is sent, the list drops it, and a second cancel is refused.
   const cancelKey = `later-cancel-${randomUUID()}`;
   const cancelled = await controller.cancel(ids.organization, ids.schoolA, sooner.id, cancelKey, { expectedVersion: sooner.version }, request);
