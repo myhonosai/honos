@@ -7218,3 +7218,25 @@ DO $$ DECLARE r text; f text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_school_blast_opens(text,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0793 contact custom fields: both tables private; the runtime runs the four entry points only.
+DO $$ DECLARE r text; f text; t text; BEGIN
+  IF to_regclass('hon.school_contact_fields') IS NULL OR to_regclass('hon.school_contact_field_values') IS NULL THEN RAISE EXCEPTION 'Apply migration 0793 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['school_contact_fields','school_contact_field_values'] LOOP
+    EXECUTE format('ALTER TABLE hon.%I ENABLE ROW LEVEL SECURITY',t); EXECUTE format('ALTER TABLE hon.%I FORCE ROW LEVEL SECURITY',t);
+    EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM PUBLIC',t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM %I',t,r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.school_contact_field_line_ok(jsonb,integer)','hon.school_contact_field_value_ok(hon.school_contact_fields,text)',
+    'hon.require_school_contact_fields_writer(text)','hon.school_contact_field_json(hon.school_contact_fields)','hon.school_contact_fields_can_write(text)',
+    'hon.read_school_contact_fields(text)','hon.read_school_contact_field_values(text,jsonb)',
+    'hon.save_school_contact_field(text,jsonb,text,uuid,uuid)','hon.set_school_contact_field_values(text,jsonb,text,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_contact_fields(text), hon.read_school_contact_field_values(text,jsonb),
+      hon.save_school_contact_field(text,jsonb,text,uuid,uuid), hon.set_school_contact_field_values(text,jsonb,text,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;

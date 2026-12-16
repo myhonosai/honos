@@ -234,6 +234,8 @@ import { SchoolContactsService } from './people/school-contacts.service.js';
 import { SchoolCheckoutContactLinkGuard, SchoolMergeValuesController, SchoolMergeValuesService } from './people/school-merge-values.controller.js';
 import { SchoolContactAdminController } from './people/school-contact-admin.controller.js';
 import { SchoolContactAdminService } from './people/school-contact-admin.service.js';
+import { SchoolContactFieldsController } from './people/school-contact-fields.controller.js';
+import { SchoolContactFieldsService } from './people/school-contact-fields.service.js';
 import { PersonMembershipStartController } from './billing/person-membership-start.controller.js';
 import { PersonMembershipStartService } from './billing/person-membership-start.service.js';
 import { SchoolReportsService } from './reports/school-reports.service.js';
@@ -871,6 +873,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolContactsController,
     SchoolMergeValuesController,
     SchoolContactAdminController,
+    SchoolContactFieldsController,
     PersonMembershipStartController,
     MonthlyGoalPlanController,
     SchoolMonthlyGoalsController,
@@ -1259,6 +1262,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolMergeValuesService,
     SchoolCheckoutContactLinkGuard,
     SchoolContactAdminService,
+    SchoolContactFieldsService,
     PersonMembershipStartService,
     MonthlyGoalPlanService,
     SchoolMonthlyGoalsService,
