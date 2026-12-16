@@ -55,7 +55,7 @@ const PUBLISH_OPTIONAL = ['phoneAlert', 'visibleFrom', 'audience', 'pictureIds',
 export function validatePublishSchoolAnnouncementInput(value: unknown): PublishSchoolAnnouncementInput {
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid();
   const present = PUBLISH_OPTIONAL.filter(key => Object.hasOwn(value, key));
-  const row = record(value, ['title', 'body', ...present]);
+  const row = record(value, ['title', 'body'].concat(present));
   if (present.includes('phoneAlert') && typeof row.phoneAlert !== 'boolean') invalid();
   if (present.includes('pinned') && typeof row.pinned !== 'boolean') invalid();
   const out: PublishSchoolAnnouncementInput = { title: title(row.title), body: body(row.body), ...(row.phoneAlert === true ? { phoneAlert: true } : {}) };
@@ -170,8 +170,8 @@ export function verifySchoolAnnouncementV2(value: unknown): SchoolAnnouncementV2
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid();
   const all = value as Record<string, unknown>;
   const extra = ['visibleFrom', 'audience', 'pictures', 'pinned', 'state', 'phoneAlert'];
-  const row = record(value, ['announcementId', 'title', 'body', 'status', 'publishedAt', 'withdrawnAt', 'version', ...extra]);
-  const base = verifySchoolAnnouncement(Object.fromEntries(Object.entries(all).filter(([key]) => !extra.includes(key))));
+  const row = record(value, ['announcementId', 'title', 'body', 'status', 'publishedAt', 'withdrawnAt', 'version'].concat(extra));
+  const base = verifySchoolAnnouncement(Object.fromEntries(Object.entries(all).filter(entry => !extra.includes(entry[0]))));
   const visibleFrom = instant(row.visibleFrom);
   if (visibleFrom < base.publishedAt) invalid();
   if (typeof row.pinned !== 'boolean' || typeof row.phoneAlert !== 'boolean') invalid();
