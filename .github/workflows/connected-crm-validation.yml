@@ -48,7 +48,9 @@ jobs:
   database:
     if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.number != 129
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # The full run-db-proofs.sh run plus the journey proofs takes about 51 minutes on a quiet runner (2026-12-16),
+    # so a 60-minute limit cancels it whenever runners are busy.
+    timeout-minutes: 90
     env:
       NEXT_TELEMETRY_DISABLED: '1'
       CI: 'true'
