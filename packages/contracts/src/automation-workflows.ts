@@ -67,7 +67,8 @@ const uuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
 const oneOf = (v: unknown, allowed: readonly string[]): v is string => typeof v === 'string' && allowed.includes(v);
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0001-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
-const MERGE = new RegExp(`\\{\\{(${AUTOMATION_MERGE_FIELDS.join('|')})\\}\\}`, 'g');
+// 0804: plus {{field.<key>}} contact custom fields.
+const MERGE = new RegExp(`\\{\\{(${AUTOMATION_MERGE_FIELDS.join('|')}|field\\.[a-z][a-z0-9_]{0,29})\\}\\}`, 'g');
 const length = (s: string): number => [...s].length;
 /** Plain text the server accepts: trimmed, min..max characters, no control characters except tab and line breaks, and every {{...}} a merge field. */
 export function automationTextOk(v: unknown, min: number, max: number, merge = true): v is string {

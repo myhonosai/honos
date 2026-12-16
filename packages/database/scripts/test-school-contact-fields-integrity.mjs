@@ -30,6 +30,8 @@ const { HonIdentityService } = await load('foundation/hon-identity.service.js');
 const { HonExceptionFilter } = await load('observability/http-telemetry.js');
 const { SchoolContactFieldsController } = await load('people/school-contact-fields.controller.js');
 const { SchoolContactFieldsService } = await load('people/school-contact-fields.service.js');
+const { SchoolContactsController } = await load('people/school-contacts.controller.js');
+const { SchoolContactsService } = await load('people/school-contacts.service.js');
 
 const admin = new pg.Client(targets.owner);
 await admin.connect();
@@ -51,8 +53,8 @@ const database = new RuntimeDatabaseService();
 
 async function startApp() {
   const module = await Test.createTestingModule({
-    controllers: [SchoolContactFieldsController],
-    providers: [HonIdentityGuard, HonIdentityService, SchoolContactFieldsService, { provide: RuntimeDatabaseService, useValue: database }],
+    controllers: [SchoolContactFieldsController, SchoolContactsController],
+    providers: [HonIdentityGuard, HonIdentityService, SchoolContactFieldsService, SchoolContactsService, { provide: RuntimeDatabaseService, useValue: database }],
   }).compile();
   app = module.createNestApplication({ logger: false });
   app.setGlobalPrefix('v1');
@@ -267,6 +269,53 @@ try {
   await success(() => save(OWN, { ...newField({ key: 'age', label: 'Age', kind: 'NUMBER', choices: [], position: 3 }), fieldId: age.fieldId, expectedVersion: 2 }), 'restore a field');
   ok((await success(() => values(OWN, kim), 'read after restore')).data.values.some((x) => x.key === 'age' && x.value === '9'), 'restoring shows the kept value');
 
+  // 0804 P1: {{field.<key>}} merge tags fill per contact (Yes/No, dates in words); unknown, retired or empty fill as nothing.
+  const lee = await person(ids.organization, ids.schoolA, 'Lee', 'Fields');
+  { const leeVersion = await version(lee);
+  await success(() => setValues(EDITOR, lee, { version: leeVersion, values: { shirt_size: 'L', photo_ok: 'NO', age: '12.0' } }), 'set Lee values'); }
+  const fill = async (text, who, school = ids.schoolA) => (await one('SELECT hon.school_merge_fill($1,$2,$3,$4) t', [text, ids.organization, school, who])).t;
+  ok(await fill('Size {{field.shirt_size}}, starts {{ field.start_date }}, photos {{field.photo_ok}}, age {{field.age}}|{{field.note}}|{{field.nope}}', kim)
+    === 'Size M, starts Sep 1, 2026, photos Yes, age 9||', 'field tags fill from the contact values');
+  ok(await fill('{{field.photo_ok}} {{field.shirt_size}} {{field.shirt_size}}', lee) === 'No L L', 'each tag fills, a repeated tag too');
+  ok(await fill('Plain text', kim) === 'Plain text' && await fill('{{first_name}} {{field.Bad}}', kim) === '{{first_name}} {{field.Bad}}', 'other text is left as written');
+  ok(await fill('[{{field.shirt_size}}]', bo, ids.schoolB) === '[]', 'school B has no such field: nothing');
+  await sql('UPDATE hon.school_contact_fields SET archived_at=now() WHERE id=$1', [photo.fieldId]);
+  ok(await fill('[{{field.photo_ok}}]', kim) === '[]', 'a retired field fills as nothing');
+  await sql('UPDATE hon.school_contact_fields SET archived_at=NULL WHERE id=$1', [photo.fieldId]);
+  ok((await one('SELECT hon.school_blast_text_ok(to_jsonb($1::text),1,200) x', ['Size {{field.shirt_size}}'])).x, 'a blast accepts a field tag');
+  ok(!(await one('SELECT hon.school_blast_text_ok(to_jsonb($1::text),1,200) x', ['Size {{field.Shirt}}'])).x, 'a blast refuses a tag that is not a field key');
+  ok((await one('SELECT hon.school_template_tags_ok($1) x', ['Size {{ field.shirt_size }}'])).x && !(await one('SELECT hon.school_template_tags_ok($1) x', ['{{field.}}'])).x, 'templates accept field tags only of the key shape');
+  ok((await one('SELECT hon.automation_text(to_jsonb($1::text),1,200,true) x', ['Size {{field.shirt_size}}'])).x
+    && !(await one('SELECT hon.automation_text(to_jsonb($1::text),1,200,false) x', ['Size {{field.shirt_size}}'])).x, 'automation text takes field tags only where merge tags are allowed');
+  // The 0732/0738 trigger fills them per recipient in a blast message row.
+  const msg = (await one(`INSERT INTO hon.communication_messages(organization_id,school_id,recipient_person_id,channel,content,origin_kind,origin_id,created_by_principal_id)
+    VALUES($1,$2,$3,'SMS',$4,'CAMPAIGN',gen_random_uuid(),$5) RETURNING content`, [ids.organization, ids.schoolA, lee, 'Hi! Uniform {{field.shirt_size}}, photos {{field.photo_ok}}', OWN.principal])).content;
+  ok(msg === 'Hi! Uniform L, photos No', `a blast row is filled per recipient: ${msg}`);
+  ok((await one(`INSERT INTO hon.communication_messages(organization_id,school_id,recipient_person_id,channel,content,origin_kind,created_by_principal_id)
+    VALUES($1,$2,$3,'SMS',$4,'STAFF',$5) RETURNING content`, [ids.organization, ids.schoolA, lee, 'Typed {{field.shirt_size}}', OWN.principal])).content === 'Typed {{field.shirt_size}}', 'a staff row is never rewritten');
+
+  // 0804 P2: the contacts list filters by a custom field (any value, or one value); the cursor is signed to it.
+  const listed = async (query, actor = READER) => {
+    const qs = new URLSearchParams(query).toString();
+    const body = await success(() => call(actor, `/contacts?${qs}`, { command: 'people.school-contacts' }), `list ${qs}`);
+    return body.data.rows.map((row) => row.personId).sort().join();
+  };
+  const both = [kim, lee].sort().join();
+  ok(await listed({ fieldId: shirt.fieldId }) === both, 'any value: both contacts with a shirt size');
+  ok(await listed({ fieldId: shirt.fieldId, fieldValue: 'm' }) === kim, 'a choice, case ignored');
+  ok(await listed({ fieldId: photo.fieldId, fieldValue: 'no' }) === lee, 'yes/no, case ignored');
+  ok(await listed({ fieldId: age.fieldId, fieldValue: '12' }) === lee, 'a number compares as a number (12 = 12.0)');
+  ok(await listed({ fieldId: belt.fieldId, fieldValue: '2026-09-01' }) === kim, 'a date');
+  ok(await listed({ fieldId: note.fieldId }) === '', 'a field nobody filled: nobody');
+  for (const [query, label] of [[{ fieldId: shirt.fieldId, fieldValue: 'XXL' }, 'a choice that is not one'], [{ fieldId: belt.fieldId, fieldValue: '2026-02-30' }, 'a day that does not exist'],
+    [{ fieldId: age.fieldId, fieldValue: 'nine' }, 'a number that is not one'], [{ fieldValue: 'M' }, 'a value without a field'], [{ fieldId: randomUUID() }, 'an unknown field']]) {
+    await refused(() => call(READER, `/contacts?${new URLSearchParams(query)}`, { command: 'people.school-contacts' }), 400, 'VALIDATION_FAILED', label);
+  }
+  await refused(() => call(OTHER_SCHOOL, `/contacts?fieldId=${shirt.fieldId}`, { command: 'people.school-contacts' }), 400, 'VALIDATION_FAILED', 'school B cannot filter by a school A field');
+  await sql('UPDATE hon.school_contact_fields SET archived_at=now() WHERE id=$1', [photo.fieldId]);
+  await refused(() => call(READER, `/contacts?fieldId=${photo.fieldId}`, { command: 'people.school-contacts' }), 400, 'VALIDATION_FAILED', 'a retired field is not a filter');
+  await sql('UPDATE hon.school_contact_fields SET archived_at=NULL WHERE id=$1', [photo.fieldId]);
+
   // 30 active fields at most.
   for (let i = 6; i <= 30; i += 1) await success(() => save(OWN, newField({ key: `f${i}`, label: `Field ${i}`, kind: 'TEXT', choices: [], position: i })), `field ${i}`);
   await refused(() => save(OWN, newField({ key: 'f31', label: 'Field 31', kind: 'TEXT', choices: [], position: 30 })), 409, 'CONTACT_FIELDS_FULL', 'the 31st active field');
@@ -301,7 +350,7 @@ try {
     ok(section, startMark);
     await sql(section.replace(/^[^\n]*\n/, '').replaceAll('hon_runtime', R)); checks += 1; }
 
-  console.log(`PASS: contact custom fields (0793): ${checks} checks.`);
+  console.log(`PASS: contact custom fields (0793) and their merge tags and list filter (0804): ${checks} checks.`);
 } finally {
   if (app) await app.close();
   await cleanup().catch((error) => console.error('cleanup failed', error));

@@ -147,3 +147,24 @@ test('school contacts C5 (0701): contact type, program order and expired pass th
     assert.equal(await code(new SchoolContactsService(database(page())).list(context, bad, undefined)), 'VALIDATION_FAILED', JSON.stringify(bad));
   }
 });
+
+test('school contacts 0804: a custom field filter passes the controller, reaches the database, and binds the cursor', async () => {
+  const FIELD = '55555555-5555-4555-8555-555555555555';
+  const db = scopeDatabase(), contacts = { calls: [], async list(ctx, filters, cursor) { this.calls.push([ctx, filters, cursor]); return { ok: true }; } };
+  const controller = new SchoolContactsController(db, contacts);
+  const query = { fieldId: FIELD, fieldValue: 'M' };
+  await controller.list(ORG, SCHOOL, undefined, query, request);
+  assert.deepEqual(contacts.calls[0][1], query);
+  const base = database(page());
+  const service = new SchoolContactsService(base);
+  const first = await service.list(context, query, undefined);
+  assert.deepEqual(base.inputs[0], query);
+  await service.list(context, query, first.nextCursor);
+  assert.equal(base.inputs[1].afterId, PERSON);
+  for (const changed of [{ fieldId: FIELD }, { fieldId: FIELD, fieldValue: 'L' }, {}]) {
+    assert.equal(await code(service.list(context, changed, first.nextCursor)), 'INVALID_CURSOR', JSON.stringify(changed));
+  }
+  for (const bad of [{ fieldValue: 'M' }, { fieldId: 'shirt' }, { fieldId: FIELD, fieldValue: '' }, { fieldId: FIELD, fieldValue: ' M' }, { fieldId: FIELD, fieldValue: '{{x}}' }]) {
+    assert.equal(await code(new SchoolContactsService(database(page())).list(context, bad, undefined)), 'VALIDATION_FAILED', JSON.stringify(bad));
+  }
+});
