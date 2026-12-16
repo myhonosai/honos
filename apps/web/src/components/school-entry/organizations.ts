@@ -1,5 +1,10 @@
 /** Organization CRM choices for the sign-in workspace picker and the School CRM shell's school chooser (pure, no React). */
-export const ORGANIZATION_CRM_PATH = '/staff/organization';
+export const ORGANIZATION_CRM_PATH = '/org';
+const ORG_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Organization CRM is its own layer at /org (owner 2026-12-10, "like hq to school"); it names the organization, never a location. */
+export function organizationHref(organizationId: string, path: string = ORGANIZATION_CRM_PATH): string {
+  return ORG_UUID.test(organizationId) ? `${path}?${new URLSearchParams({ organizationId: organizationId.toLowerCase() })}` : path;
+}
 /** One Organization CRM choice per organization where this person can open two or more locations; listed first. */
 export function organizationChoices(choices: readonly { schoolId: string; organizationId: string; organizationName: string }[]): { organizationId: string; organizationName: string; schoolId: string }[] {
   const seen = new Map<string, { organizationId: string; organizationName: string; schoolId: string; n: number }>();

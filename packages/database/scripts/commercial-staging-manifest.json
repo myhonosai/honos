@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "341653827a82dcfdd467634573e7141226847ca51ea93305e794f5d725c9a58f",
+  "chainSha256": "dfd571d723d780ab41ac5c3137aba77cee98125239593dc546d40fdea3f892ee",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1397,6 +1397,26 @@
     {
       "file": "0784_school_pay_live_mode.sql",
       "sha256": "3652d767fcf2cb0dbae1d8bf391c4b948a657d305ac5f83e436967010e8abd6f"
+    },
+    {
+      "file": "0785_organization_crm_scope.sql",
+      "sha256": "7a6aa5dfcffb5c809e3d8bacb8b0eb2e044db38c81e83686c8ca8771e3472b46"
+    },
+    {
+      "file": "0786_school_social_send_post_id.sql",
+      "sha256": "dc4006ff4f86a244ea1ca6e62896ab72577eb4c263efb3ec3d053c2ae16c774c"
+    },
+    {
+      "file": "0787_school_family_member_edits.sql",
+      "sha256": "386c64ee865ee14312cc3d5f6e53490ee2264356f1ce056099ef54fced21c17f"
+    },
+    {
+      "file": "0788_school_pay_card_links.sql",
+      "sha256": "cf502924eeafe5e9ca48fc30ac0779c81f180944014cfb6afba1d3ac97d5fdbe"
+    },
+    {
+      "file": "0789_invoice_tax_and_deliveries.sql",
+      "sha256": "e4ac25f3c8d9af8a8ef84d4254dcd233d0d98f83f36ede59e9836a7ed07cfebf"
     }
   ]
 }

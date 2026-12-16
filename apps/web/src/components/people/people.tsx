@@ -29,6 +29,7 @@ import { CardFamilyMessages } from './card-family-messages';
 import { CardTexts } from './card-texts';
 import { CardFamilyTools } from './card-family-tools';
 import { CardQuickSend } from './card-quick-send';
+import { CardAppointments } from './card-appointments';
 import { CardTags } from './card-tags';
 import { CardNotesView, CardWorkSummary, CardWorkTasksView, useContactWork, workFor } from './card-work';
 import { workApi, type WorkApi } from './card-work-http';
@@ -334,6 +335,11 @@ export function People({ api = peopleApi, consents = consentApi, contacts = cont
     key={`family-tools:${lower(selection.schoolId)}:${c.person.personId}`} language={preferences.language}
     scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} card={c} onChanged={onFamilyChanged} onNewPerson={onNewPerson}/> : null,
   [selection?.organizationId, selection?.schoolId, preferences.language, onFamilyChanged]); // eslint-disable-line react-hooks/exhaustive-deps
+  const appointmentsSlot = useCallback((c: SchoolContactCard, fallback: React.ReactNode) => selection ? <CardAppointments
+    key={`appointments:${lower(selection.schoolId)}:${c.person.personId}`} language={preferences.language}
+    scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} personId={c.person.personId} name={c.person.givenName}
+    onChanged={onFamilyChanged} fallback={fallback}/> : fallback,
+  [selection?.organizationId, selection?.schoolId, preferences.language, onFamilyChanged]); // eslint-disable-line react-hooks/exhaustive-deps
   const messagesSlot = useCallback((c: SchoolContactCard) => selection ? <>
     {/* David, 2026-12-15: send a quick text or email from the card, not only open the inbox. */}
     <CardQuickSend key={`quick:${lower(selection.schoolId)}:${c.person.personId}`} language={preferences.language}
@@ -442,6 +448,6 @@ export function People({ api = peopleApi, consents = consentApi, contacts = cont
     <PeopleView language={preferences.language} waiting={shell.phase === 'IDLE' || shell.phase === 'LOADING'} concealed={shell.phase === 'CONCEALED'}
       hasSchool={selection !== null} list={list} record={record} selectedId={selectedId} outcome={outcome} locked={lock !== 'NONE'} canRetry={lock === 'KEPT'}
       filters={filters} options={options} card={card} cardTab={cardTab} membershipSlot={membershipSlot} membershipTools={membershipTools} agreementSlot={agreementSlot}
-      cardMode={cardMode} onCardMode={onCardMode} onClose={onClose} headPhotoSlot={headPhotoSlot} onCardTab={onCardTab} familySlot={familySlot} familyToolsSlot={familyToolsSlot} messagesSlot={messagesSlot} tags={tagScope} exporter={exporter} onTagsChanged={onTagsChanged} tagsSlot={tagsSlot} notesSlot={notesSlot} workTasksSlot={workTasksSlot} workSummarySlot={workSummarySlot} actionsSlot={actionsSlot} actionNotice={actionNotice} onFilters={onFilters} onMore={onMore} onOpen={onOpen} onReload={onReload} onSaveContact={onSaveContact} onSaveBirth={onSaveBirth} onTryAgain={onTryAgain} onDiscard={onDiscard} consentSlot={consentSlot} addSlot={addSlot} duplicateSlot={duplicateSlot}/>
+      cardMode={cardMode} onCardMode={onCardMode} onClose={onClose} headPhotoSlot={headPhotoSlot} onCardTab={onCardTab} familySlot={familySlot} familyToolsSlot={familyToolsSlot} appointmentsSlot={appointmentsSlot} messagesSlot={messagesSlot} tags={tagScope} exporter={exporter} onTagsChanged={onTagsChanged} tagsSlot={tagsSlot} notesSlot={notesSlot} workTasksSlot={workTasksSlot} workSummarySlot={workSummarySlot} actionsSlot={actionsSlot} actionNotice={actionNotice} onFilters={onFilters} onMore={onMore} onOpen={onOpen} onReload={onReload} onSaveContact={onSaveContact} onSaveBirth={onSaveBirth} onTryAgain={onTryAgain} onDiscard={onDiscard} consentSlot={consentSlot} addSlot={addSlot} duplicateSlot={duplicateSlot}/>
   </div>;
 }

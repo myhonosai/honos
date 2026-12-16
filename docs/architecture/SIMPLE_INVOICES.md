@@ -94,3 +94,12 @@ linking a membership from the simple form (the existing membership invoices keep
 3. API service/controller + tests.
 4. Web: new page (list, form, view, print, email/text) + tests + screenshots.
 5. Self-review, PR, independent review, merge on GO + green CI.
+
+## 0789: tax, Duplicate, Record payment and Sent history
+
+Owner David approved these on 2026-12-15 (Manus CRM gap list, item 2).
+
+- **Tax.** The create command takes an optional `tax: { label (1-40), rateBp (1-5000) }` and a `taxable` flag per item (accepted only with a tax; at least one item must be taxed). Tax = sum of taxable items x rate / 10000, rounded half up to the minor unit; the stored invoice total includes it (`subtotal_minor = total_minor`, discount 0, as before). `hon.invoice_taxes` holds the label, rate, taxable amount and tax, append-only on a DRAFT like the 0558 rows. The detail adds `taxable: true` to taxed items and a `tax` object only when the invoice has tax, so untaxed invoices read byte-for-byte as before and an older API keeps working until it is replaced.
+- **Duplicate.** Web only: the invoice page opens a new invoice with the same payer, items, tax, pay-to and note, due 14 days from the school's today. Nothing is saved until staff press Save.
+- **Record payment.** Web only: on an issued invoice with a balance, staff record cash, check, own card terminal, bank transfer or other through the existing 0240 command (`billing.invoice.payment.record`, expected version, same-key retry). HON charges nothing.
+- **Sent history.** After Email or Text queues a message, the page records it with `POST .../billing/invoices/:id/deliveries` (`billing.invoice.delivery.record`). `hon.record_invoice_delivery` accepts only a QUEUED email or text of the school that the same staff member queued in the last day to the invoice's payer; the same message again is a replay, for another invoice it is refused. `GET .../deliveries` (the 0280 readers) lists up to 50, newest first, with the 0424 delivery state. Recording sends nothing; a failed record only leaves the message out of the list.

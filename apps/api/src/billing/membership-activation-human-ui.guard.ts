@@ -97,3 +97,8 @@ export class TuitionReadHumanUiGuard extends MembershipActivationHumanUiGuard {
 export class SimpleInvoiceCreateHumanUiGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = 'billing.invoice.simple.create';
 }
+/** 0789: recording which queued message carried an invoice is its own same-origin browser command. */
+@Injectable()
+export class InvoiceDeliveryRecordHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = 'billing.invoice.delivery.record';
+}

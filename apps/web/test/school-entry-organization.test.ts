@@ -9,7 +9,7 @@ it('offers one Organization CRM per organization with two or more locations, ope
     .toEqual([{ organizationId: 'o1', organizationName: 'Group o1', schoolId: 's1' }]);
   expect(organizationChoices([c('s1', 'o1'), c('s4', 'o2')])).toEqual([]);
   expect(organizationChoices([])).toEqual([]);
-  expect(ORGANIZATION_CRM_PATH).toBe('/staff/organization');
+  expect(ORGANIZATION_CRM_PATH).toBe('/org');
 });
 it('is worded in every language', () => {
   for (const lang of ['en', 'ko', 'es']) expect(entryText(lang, 'orgCrmHelp')).toContain('{org}');

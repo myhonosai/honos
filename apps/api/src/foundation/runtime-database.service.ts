@@ -721,6 +721,22 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
     return result.rows[0];
   }
 
+  /** 0785: a live group owner's scope in one organization, at the oldest active location where their own grants carry the permission. */
+  async resolveOrganizationCrmScope(externalSubject: string, organizationId: string, permissionCode: string): Promise<ResolvedPrincipalScope | undefined> {
+    await this.assertRuntimePosture();
+    const result = await this.getPool().query<ResolvedPrincipalScope>(
+      'SELECT principal_id AS "principalId", organization_id AS "organizationId", school_id AS "schoolId" FROM hon.resolve_organization_crm_scope($1, $2::uuid, $3)',
+      [externalSubject, organizationId, permissionCode],
+    );
+    return result.rows[0];
+  }
+
+  /** 0785: the organizations this person runs as a live group owner, with their active locations (empty for anyone else). */
+  async readMyOrganizations(externalSubject: string): Promise<unknown> {
+    await this.assertRuntimePosture();
+    return (await this.getPool().query<{ data: unknown }>('SELECT hon.read_my_organizations($1) AS data', [externalSubject])).rows[0]?.data;
+  }
+
   async readA2pPreparationScope(context: ResolvedPrincipalScope & {externalSubject:string;principalType:'HUMAN_USER';requestId:string}): Promise<(ResolvedPrincipalScope & {schoolName:string;canConfirmOwnerFacts:boolean}) | null> {
     return this.withTenantReadOnlyTransaction(context, async client => {
       await client.query("SET LOCAL statement_timeout='3s'; SET LOCAL lock_timeout='1s'; SET LOCAL log_parameter_max_length_on_error=0");
@@ -816,6 +832,29 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       const result = await client.query<{ result: string }>('SELECT hon.sign_membership_agreement_link($1,$2::jsonb,$3::uuid) result', [token, JSON.stringify(input), requestId]);
       await client.query('COMMIT');
       return result.rows[0]!.result;
+    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    finally { client.release(); }
+  }
+  /**
+   * 0788 card-update link (public: the token is the only key). One short transaction per call; the database answers null,
+   * a view or an outcome word and never raises for a bad, expired or replaced link.
+   */
+  async callSchoolPayCardLink(statement: 'read' | 'target' | 'start' | 'setup' | 'finish', values: unknown[]): Promise<unknown> {
+    const sql = {
+      read: 'SELECT hon.read_school_pay_card_link($1) data',
+      target: 'SELECT hon.read_school_pay_card_link_target($1) data',
+      start: 'SELECT hon.start_school_pay_card_link_setup($1,$2::jsonb,$3::uuid) data',
+      setup: 'SELECT hon.read_school_pay_card_link_setup($1,$2::uuid) data',
+      finish: 'SELECT hon.finish_school_pay_card_link_setup($1,$2::uuid,$3::jsonb,$4::uuid) data',
+    }[statement];
+    await this.assertRuntimePosture();
+    const client = await this.getPool().connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
+      const result = await client.query<{ data: unknown }>(sql, values);
+      await client.query('COMMIT');
+      return result.rows[0]!.data;
     } catch (error) { await client.query('ROLLBACK'); throw error; }
     finally { client.release(); }
   }

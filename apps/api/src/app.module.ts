@@ -135,6 +135,8 @@ import { TrialAppointmentService } from './crm/trial-appointment.service.js';
 import { TrialAppointmentOutcomeController } from './crm/trial-appointment-outcome.controller.js';
 import { TrialAppointmentReadController } from './crm/trial-appointment-read.controller.js';
 import { TrialAppointmentOutcomeService } from './crm/trial-appointment-outcome.service.js';
+import { TrialAppointmentPersonController, TrialAppointmentRescheduleController } from './crm/trial-appointment-card.controller.js';
+import { TrialAppointmentRescheduleService } from './crm/trial-appointment-reschedule.service.js';
 import { ActionEngineService } from './action/action-engine.service.js';
 import { InterfaceThemeController } from './preferences/interface-theme.controller.js';
 import { InterfaceThemeService } from './preferences/interface-theme.service.js';
@@ -241,7 +243,7 @@ import { SchoolMonthlyGoalsController, SchoolMonthlyGoalsReadHumanUiGuard, Schoo
 import { SchoolMonthlyGoalsService } from './planning/school-monthly-goals.service.js';
 import { AssistantOwnerController, AssistantConnectionsReadHumanUiGuard, AssistantSecretLinkHumanUiGuard, AssistantManageHumanUiGuard, AssistantConsentReadHumanUiGuard, AssistantConsentApproveHumanUiGuard } from './assistants/assistant-owner.controller.js';
 import { AssistantOwnerService } from './assistants/assistant-owner.service.js';
-import { MembershipActivationHumanUiGuard, SimpleInvoiceCreateHumanUiGuard, TuitionPaymentRecordHumanUiGuard, TuitionPaymentVoidHumanUiGuard, TuitionReadHumanUiGuard } from './billing/membership-activation-human-ui.guard.js';
+import { InvoiceDeliveryRecordHumanUiGuard, MembershipActivationHumanUiGuard, SimpleInvoiceCreateHumanUiGuard, TuitionPaymentRecordHumanUiGuard, TuitionPaymentVoidHumanUiGuard, TuitionReadHumanUiGuard } from './billing/membership-activation-human-ui.guard.js';
 import { TuitionPaymentController } from './billing/tuition-payment.controller.js';
 import { SimpleInvoiceController } from './billing/simple-invoice.controller.js';
 import { SimpleInvoiceService } from './billing/simple-invoice.service.js';
@@ -254,12 +256,14 @@ import {
   SchoolPayDefaultHumanUiGuard, SchoolPayDisconnectHumanUiGuard, SchoolPayFinishHumanUiGuard, SchoolPayOnboardingLinkHumanUiGuard,
   SchoolPayReadHumanUiGuard, SchoolPayRefreshHumanUiGuard, SchoolPayStartHumanUiGuard,
   SchoolPayExpiringReadHumanUiGuard, SchoolPayMethodDefaultHumanUiGuard, SchoolPayMethodFinishHumanUiGuard, SchoolPayMethodRemoveHumanUiGuard,
-  SchoolPayMethodSetupHumanUiGuard, SchoolPayMethodsReadHumanUiGuard,
+  SchoolPayMethodSetupHumanUiGuard, SchoolPayMethodsReadHumanUiGuard, SchoolPayCardLinkSendHumanUiGuard, SchoolPayCardLinksReadHumanUiGuard,
   SchoolPayAutopayCancelHumanUiGuard, SchoolPayAutopayCycleHumanUiGuard, SchoolPayAutopayEnrollHumanUiGuard, SchoolPayAutopayMethodHumanUiGuard,
   SchoolPayAutopayReadHumanUiGuard, SchoolPayAutopayStateHumanUiGuard, SchoolPayDiscountReadHumanUiGuard, SchoolPayDiscountSetHumanUiGuard,
 } from './school-payments/school-payment-human-ui.guard.js';
 import { SchoolPayMethodController } from './school-payments/school-pay-method.controller.js';
 import { SchoolPayMethodService } from './school-payments/school-pay-method.service.js';
+import { PublicSchoolPayCardLinkController, SchoolPayCardLinkController } from './school-payments/school-pay-card-link.controller.js';
+import { SchoolPayCardLinkService } from './school-payments/school-pay-card-link.service.js';
 import { SchoolPayAutopayController } from './school-payments/school-pay-autopay.controller.js';
 import { SchoolPayAutopayService } from './school-payments/school-pay-autopay.service.js';
 import { SchoolPayChargeController } from './school-payments/school-pay-charge.controller.js';
@@ -339,6 +343,8 @@ import { PersonService } from './people/person.service.js';
 import { ActionReviewController, ActionApprovalWorkbenchController } from './action/action-review.controller.js';
 import { FamilyController } from './families/family.controller.js';
 import { FamilyService } from './families/family.service.js';
+import { FamilyMemberChangeController, FamilyMemberChangeHumanUiGuard } from './families/family-member-change.controller.js';
+import { FamilyMemberChangeService } from './families/family-member-change.service.js';
 import { ParentStudentJourneyController } from './families/parent-student-journey.controller.js';
 import { ParentJourneyViewController, ParentJourneyReadGuard } from './families/parent-journey-view.controller.js';
 import { ParentJourneyViewService } from './families/parent-journey-view.service.js';
@@ -436,7 +442,7 @@ import { ProgramController } from './programs/program.controller.js';
 import { ProgramService } from './programs/program.service.js';
 import { ProgramManagementController } from './programs/program-management.controller.js';
 import { ProgramManagementService } from './programs/program-management.service.js';
-import { OrganizationAgreementTakeUpdateHumanUiGuard, OrganizationCrmController, OrganizationCrmCommandHumanUiGuard, OrganizationCrmStaffHumanUiGuard, SchoolSopAcknowledgeHumanUiGuard, SchoolSopCommandHumanUiGuard, SchoolSopReadHumanUiGuard, SchoolSopsController, OrganizationCrmReadHumanUiGuard, OrganizationPlanTakeUpdateHumanUiGuard, OrganizationProgramTakeUpdateHumanUiGuard, OrganizationRankChartTakeUpdateHumanUiGuard, OrganizationTemplateTakeUpdateHumanUiGuard, OrganizationDesignTakeUpdateHumanUiGuard, OrganizationAiTakeUpdateHumanUiGuard, SchoolOrganizationAgreementController, SchoolOrganizationMarketingController, SchoolOrganizationAiController, SchoolStudentTransfersController, OrganizationCrmTransferHumanUiGuard, OrganizationCrmStudentSearchHumanUiGuard, OrganizationCrmPeopleSearchHumanUiGuard, OrganizationCrmCalendarHumanUiGuard, SchoolStudentTransfersReadHumanUiGuard, SchoolOrganizationRankChartsController, SchoolOrganizationMembershipPlansController, SchoolOrganizationProgramsController } from './organization-crm/organization-crm.controller.js';
+import { OrganizationAgreementTakeUpdateHumanUiGuard, OrganizationCrmController, OrganizationCrmCommandHumanUiGuard, OrganizationCrmStaffHumanUiGuard, SchoolSopAcknowledgeHumanUiGuard, SchoolSopCommandHumanUiGuard, SchoolSopReadHumanUiGuard, SchoolSopsController, OrganizationCrmReadHumanUiGuard, OrganizationPlanTakeUpdateHumanUiGuard, OrganizationProgramTakeUpdateHumanUiGuard, OrganizationRankChartTakeUpdateHumanUiGuard, OrganizationTemplateTakeUpdateHumanUiGuard, OrganizationDesignTakeUpdateHumanUiGuard, OrganizationAiTakeUpdateHumanUiGuard, SchoolOrganizationAgreementController, SchoolOrganizationMarketingController, SchoolOrganizationAiController, SchoolStudentTransfersController, OrganizationCrmTransferHumanUiGuard, OrganizationCrmStudentSearchHumanUiGuard, OrganizationCrmPeopleSearchHumanUiGuard, OrganizationCrmCalendarHumanUiGuard, SchoolStudentTransfersReadHumanUiGuard, SchoolOrganizationRankChartsController, SchoolOrganizationMembershipPlansController, SchoolOrganizationProgramsController, MyOrganizationsController, MyOrganizationsHumanUiGuard } from './organization-crm/organization-crm.controller.js';
 import { OrganizationCrmService } from './organization-crm/organization-crm.service.js';
 import { BeltTestCommandHumanUiGuard, BeltTestReadHumanUiGuard, BeltTestsController } from './belt-tests/belt-tests.controller.js';
 import { BeltTestsService } from './belt-tests/belt-tests.service.js';
@@ -684,6 +690,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     MobileSessionController,
     PersonController, SchoolPersonRecordController, SchoolPersonPhotoController, SchoolPosController, AttendanceCardsController, AttendanceScanController, FaceCheckInController, FaceCheckInScanController, FamilyFaceCheckInController, MembershipAgreementController, FamilyMembershipAgreementController, MembershipAgreementLinkController, PublicMembershipAgreementLinkController,
     FamilyController,
+    FamilyMemberChangeController,
     ParentJourneyViewController,
     ParentBillingViewController,
     ParentClassPassViewController,
@@ -731,6 +738,8 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     TrialAppointmentController,
     TrialAppointmentOutcomeController,
     TrialAppointmentReadController,
+    TrialAppointmentRescheduleController,
+    TrialAppointmentPersonController,
     PipelineController,
     CurriculumController,
     ProgramController,
@@ -743,6 +752,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolStudentTransfersController,
     ProgramManagementController,
     OrganizationCrmController,
+    MyOrganizationsController,
     SchoolSopsController,
     BeltTestsController,
     ClassSessionController,
@@ -830,6 +840,8 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SimpleInvoiceController,
     SchoolPaymentController,
     SchoolPayMethodController,
+    SchoolPayCardLinkController,
+    PublicSchoolPayCardLinkController,
     SchoolPayAutopayController,
     SchoolPayChargeController,
     SchoolPayWebhookController,
@@ -950,6 +962,8 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     HonIdentityGuard,
     PersonService,
     FamilyService,
+    FamilyMemberChangeService,
+    FamilyMemberChangeHumanUiGuard,
     ParentStudentJourneyService,
     ParentFamilyScheduleService,
     ParentPlannedAbsenceService,
@@ -1052,6 +1066,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     LeadRegistrationRecoveryHumanUiGuard,
     TrialAppointmentService,
     TrialAppointmentOutcomeService,
+    TrialAppointmentRescheduleService,
     CrmLeadActionTool,
     PipelineService,
     CurriculumService,
@@ -1060,6 +1075,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     ProgramManagementService,
     OrganizationCrmService,
     OrganizationCrmReadHumanUiGuard,
+    MyOrganizationsHumanUiGuard,
     OrganizationCrmCommandHumanUiGuard,
     OrganizationProgramTakeUpdateHumanUiGuard,
     OrganizationPlanTakeUpdateHumanUiGuard,
@@ -1291,6 +1307,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SimpleInvoiceService,
     SchoolPaymentService,
     SchoolPayMethodService,
+    SchoolPayCardLinkService,
     SchoolPayAutopayService,
     SchoolPayChargeService,
     SchoolPayWebhookService,
@@ -1302,7 +1319,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     { provide: SCHOOL_PAYMENT_VAULT, useFactory: () => schoolPaymentVaultForProcess() },
     SchoolPayReadHumanUiGuard, SchoolPayStartHumanUiGuard, SchoolPayOnboardingLinkHumanUiGuard, SchoolPayFinishHumanUiGuard,
     SchoolPayRefreshHumanUiGuard, SchoolPayDefaultHumanUiGuard, SchoolPayDisconnectHumanUiGuard,
-    SchoolPayMethodsReadHumanUiGuard, SchoolPayExpiringReadHumanUiGuard, SchoolPayMethodSetupHumanUiGuard, SchoolPayMethodFinishHumanUiGuard,
+    SchoolPayMethodsReadHumanUiGuard, SchoolPayCardLinksReadHumanUiGuard, SchoolPayCardLinkSendHumanUiGuard, SchoolPayExpiringReadHumanUiGuard, SchoolPayMethodSetupHumanUiGuard, SchoolPayMethodFinishHumanUiGuard,
     SchoolPayMethodDefaultHumanUiGuard, SchoolPayMethodRemoveHumanUiGuard,
     SchoolPayAutopayReadHumanUiGuard, SchoolPayDiscountReadHumanUiGuard, SchoolPayDiscountSetHumanUiGuard, SchoolPayAutopayEnrollHumanUiGuard,
     SchoolPayAutopayMethodHumanUiGuard, SchoolPayAutopayStateHumanUiGuard, SchoolPayAutopayCancelHumanUiGuard, SchoolPayAutopayCycleHumanUiGuard,
@@ -1331,6 +1348,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     MembershipActivationHumanUiGuard,
     TuitionPaymentRecordHumanUiGuard,
     SimpleInvoiceCreateHumanUiGuard,
+    InvoiceDeliveryRecordHumanUiGuard,
     TuitionPaymentVoidHumanUiGuard,
     TuitionReadHumanUiGuard,
     BillingAccountService,

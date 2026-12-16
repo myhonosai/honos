@@ -38,7 +38,7 @@ it('says so when the group has no active locations', () => {
 });
 
 it('is its own Organization CRM page showing only the settings slot', () => {
-  expect(ORGANIZATION_AREA_PATH.settings).toBe('/staff/organization/settings');
+  expect(ORGANIZATION_AREA_PATH.settings).toBe('/org/settings');
   const crm = { organizationId: org, organizationName: 'Demo Group', locations, items: [] };
   const html = renderToStaticMarkup(<OrganizationCrmView t={t} read={{ state: 'READY', crm } as never} busy={false} message={null} area="settings"
     settingsSlot={<p data-testid="slot">slot</p>}/>);

@@ -12,6 +12,7 @@ import type {
   CrmAppointmentStatus,
   CrmAppointmentSummary,
   CrmAppointmentType,
+  CrmPersonAppointments,
 } from '@hon/contracts';
 import { assertCurrentCrmAuthority, holdCrmTrialAuthority } from './crm-authority-recheck.js';
 import { assertCrmEntitlementInEffect, resolveCrmReadAccess, type CrmReadAccess } from './crm-entitlement.js';
@@ -20,7 +21,7 @@ import { RuntimeDatabaseService } from '../foundation/runtime-database.service.j
 const MAX_FUTURE_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 const TIMEZONE_QUALIFIED_ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
 
-interface TrialAppointmentRow {
+export interface TrialAppointmentRow {
   id: string;
   crmLeadId: string;
   appointmentType: CrmAppointmentType;
@@ -88,7 +89,7 @@ function parseStrictTimestamp(value: unknown, field: 'startsAt' | 'endsAt'): Dat
   return parsed;
 }
 
-interface StructuredTrialInput {
+export interface StructuredTrialInput {
   normalized: NormalizedTrialAppointmentInput;
   startsAtMs: number;
   endsAtMs: number;
@@ -99,7 +100,7 @@ interface StructuredTrialInput {
  * the clock, so an exact-key replay of an already-committed command is recognised even after its start passed.
  * Repeats transport validation so future adapters cannot bypass command invariants.
  */
-function normalizeStructure(input: CreateTrialAppointmentInput): StructuredTrialInput {
+export function normalizeStructure(input: CreateTrialAppointmentInput): StructuredTrialInput {
   const startsAt = parseStrictTimestamp(input?.startsAt, 'startsAt');
   const endsAt = parseStrictTimestamp(input?.endsAt, 'endsAt');
 
@@ -140,7 +141,7 @@ function normalizeStructure(input: CreateTrialAppointmentInput): StructuredTrial
 }
 
 /** Clock-dependent rule, applied only to a new command (never to an exact-key replay). */
-function assertSchedulingWindow({ startsAtMs, endsAtMs }: StructuredTrialInput): void {
+export function assertSchedulingWindow({ startsAtMs, endsAtMs }: StructuredTrialInput): void {
   const now = Date.now();
   if (startsAtMs <= now) {
     throw validationError('Trial appointments must start in the future.');
@@ -150,7 +151,7 @@ function assertSchedulingWindow({ startsAtMs, endsAtMs }: StructuredTrialInput):
   }
 }
 
-const APPOINTMENT_COLUMNS = `
+export const APPOINTMENT_COLUMNS = `
   id,
   crm_lead_id AS "crmLeadId",
   appointment_type::text AS "appointmentType",
@@ -167,7 +168,7 @@ const APPOINTMENT_COLUMNS = `
 const MAX_RECONCILIATION_ROWS = 50;
 const SCHEDULE_REFUSAL = 'HON trial scheduling is no longer authorized for this school.';
 
-function toSummary(row: TrialAppointmentRow): CrmAppointmentSummary {
+export function toSummary(row: TrialAppointmentRow): CrmAppointmentSummary {
   return {
     id: row.id,
     crmLeadId: row.crmLeadId,
@@ -443,6 +444,48 @@ export class TrialAppointmentService {
       const activeRow = result.rows.find((row) => row.part === 'ACTIVE');
       const trials = result.rows.filter((row) => row.part === 'HISTORY').map(toSummary);
       return { result: { activeTrial: activeRow ? toSummary(activeRow) : null, trials }, access };
+    });
+  }
+
+  /**
+   * Contact card read (owner 2026-12-15): this person's CRM appointments across every lead they are the main person
+   * of, newest start first (at most 50), with ids and versions so staff can move or close a trial, plus the lead a
+   * new trial would be booked on (newest OPEN lead, else newest lead, else null). Read-only, RLS-scoped, human UI only.
+   */
+  async listForPerson(
+    context: CommandContext,
+    personId: string,
+    authority: { externalSubject: string },
+  ): Promise<{ result: CrmPersonAppointments; access: CrmReadAccess }> {
+    if (context.principalType !== 'HUMAN_USER' || context.source !== 'HUMAN_UI') {
+      throw new ForbiddenException('HON trial reads require an authenticated human UI request.');
+    }
+    return this.database.withTenantTransaction(context, async (client) => {
+      await assertCurrentCrmAuthority(client, authority.externalSubject, context, ['crm.trial.schedule', 'crm.trial.manage'],
+        'HON trial read access is no longer authorized for this school.');
+      const access = await resolveCrmReadAccess(client, authority.externalSubject, context, 'TRIAL_LIST',
+        'An active HON CRM entitlement is required to read trials.');
+      const person = await client.query<{ id: string }>('SELECT id FROM hon.people WHERE id = $1::uuid', [personId]);
+      if (!person.rowCount) throw new NotFoundException('Person was not found in this school.');
+      const booking = await client.query<{ id: string }>(
+        `SELECT id FROM hon.crm_leads WHERE primary_person_id = $1::uuid
+         ORDER BY (status = 'OPEN'::hon.lead_status) DESC, created_at DESC, id DESC LIMIT 1`,
+        [personId],
+      );
+      const items = await client.query<TrialAppointmentRow>(
+        `SELECT ${APPOINTMENT_COLUMNS} FROM hon.crm_appointments
+         WHERE crm_lead_id IN (SELECT id FROM hon.crm_leads WHERE primary_person_id = $1::uuid)
+         ORDER BY starts_at DESC, id DESC
+         LIMIT ${MAX_RECONCILIATION_ROWS}`,
+        [personId],
+      );
+      const bookingLeadId = booking.rows[0]?.id ?? null;
+      const appointments = items.rows.map(toSummary);
+      // The runtime cannot read walk-in visits; the 0787 predicate says which trials the kiosk booked into a class.
+      const ids = appointments.filter(a => a.appointmentType === 'TRIAL').map(a => a.id);
+      const inClass = ids.length ? await client.query<{ id: string }>(
+        'SELECT id FROM unnest($1::uuid[]) AS t(id) WHERE hon.crm_trial_booked_in_class(id) ORDER BY id', [ids]) : { rows: [] };
+      return { result: { bookingLeadId, appointments, inClassAppointmentIds: inClass.rows.map(r => r.id) }, access };
     });
   }
 
