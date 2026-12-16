@@ -38,9 +38,9 @@ test('network target policy accepts only canonical loopback PostgreSQL, includin
   for (const args of [[443, 'example.test'], [5432, 'database.internal'], [{ port: 5432, host: '127.0.0.2' }], [{ path: '/tmp/other.sock' }], [{ port: 3000, host: 'localhost' }]]) assert(!postgresTarget(args));
 });
 test('entire reviewed migration chain and every 0181–0788 checksum are pinned', async () => {
-  const actual = await readMigrationEvidence(); assert.equal(actual.targets.length, 350); assert.equal(actual.entries.at(-1).file.slice(0, 4), '0788');
-  assert.equal(actual.entries.length, 522);
-  assert.deepEqual(actual.targets.slice(-5).map(t => t.file.slice(0, 4)), ['0781', '0782', '0783', '0784', '0788']);
+  const actual = await readMigrationEvidence(); assert.equal(actual.targets.length, 353); assert.equal(actual.entries.at(-1).file.slice(0, 4), '0788');
+  assert.equal(actual.entries.length, 525);
+  assert.deepEqual(actual.targets.slice(-5).map(t => t.file.slice(0, 4)), ['0784', '0785', '0786', '0787', '0788']);
   const changed = structuredClone(actual.entries); changed[0].sha256 = '0'.repeat(64);
   assert.throws(() => validateMigrationEvidence(changed, actual));
   assert.throws(() => validateMigrationEvidence([...actual.entries, { file: '0789_unreviewed.sql', sha256: 'x' }], actual));

@@ -7124,6 +7124,37 @@ DO $$ DECLARE r text; BEGIN
   FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION hon.school_pay_program_mode() FROM %I',r); END LOOP;
 END $$;
+-- 0785 Organization CRM as its own layer: the group owner's organization scope and "my organizations", both run before any
+-- tenant context like hon.resolve_authorized_scope; the runtime runs both and nothing else is granted.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.resolve_organization_crm_scope(text,uuid,text)') IS NULL OR to_regprocedure('hon.read_my_organizations(text)') IS NULL
+    THEN RAISE EXCEPTION 'Apply migration 0785 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.resolve_organization_crm_scope(text,uuid,text)','hon.read_my_organizations(text)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END LOOP;
+    IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO hon_runtime', f); END IF;
+  END LOOP;
+END $$;
+-- 0787 Family edits on the contact card: one private forced-RLS request table with no grants; one runtime entry point
+-- (the family member change command), plus the walk-in class predicate the trial reschedule uses. The runtime role keeps only
+-- SELECT/INSERT on the family tables and no access to walk-in visits.
+DO $$ DECLARE r text; BEGIN
+  IF to_regprocedure('hon.change_school_family_member(text,jsonb,uuid,uuid,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0787 first'; END IF;
+  ALTER TABLE hon.school_family_change_requests ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.school_family_change_requests FORCE ROW LEVEL SECURITY;
+  REVOKE ALL ON TABLE hon.school_family_change_requests FROM PUBLIC;
+  REVOKE ALL ON FUNCTION hon.change_school_family_member(text,jsonb,uuid,uuid,uuid) FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.school_family_change_requests FROM %I', r);
+    EXECUTE format('REVOKE ALL ON FUNCTION hon.change_school_family_member(text,jsonb,uuid,uuid,uuid) FROM %I', r);
+    EXECUTE format('REVOKE ALL ON FUNCTION hon.crm_trial_booked_in_class(uuid) FROM %I', r);
+  END LOOP;
+  REVOKE ALL ON FUNCTION hon.crm_trial_booked_in_class(uuid) FROM PUBLIC;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.change_school_family_member(text,jsonb,uuid,uuid,uuid) TO hon_runtime;
+    GRANT EXECUTE ON FUNCTION hon.crm_trial_booked_in_class(uuid) TO hon_runtime;
+  END IF;
+END $$;
 
 -- 0788 family card-update link: one private table and private helpers, reached only through seven runtime entry points
 -- (staff read and send; public link read, processor target, setup start, setup read and finish).

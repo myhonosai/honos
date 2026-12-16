@@ -77,6 +77,7 @@ const OPEN_BY_DESIGN={
  'hon.read_public_checkout_order(text,text)':'public checkout order by link and buyer key (0627): an order already placed stays reachable so the buyer can check or cancel it while the school is suspended; returns only that order, and the API hands out no processor page to pay on unless the page still opens',
  'hon.chad_follow_up_draft_is_current(uuid,jsonb)':'boolean predicate over ids; returns no data and grants nothing',
  'hon.crm_lead_target_is_current(uuid,uuid)':'boolean predicate over ids; returns no data and grants nothing',
+ 'hon.crm_trial_booked_in_class(uuid)':'0787 boolean predicate over an appointment id at the session school (is it a walk-in kiosk class trial?); returns no data and grants nothing; the reschedule command that uses it checks entitlement',
  'hon.marketing_action_is_current(uuid,jsonb)':'boolean predicate over ids; returns no data and grants nothing',
  'hon.teaching_action_is_current(uuid,jsonb)':'boolean predicate over ids; returns no data and grants nothing',
  'hon.principal_has_school_permission(uuid,uuid,uuid,text)':'boolean permission predicate; grants nothing by itself',
@@ -89,6 +90,7 @@ const OPEN_BY_DESIGN={
  'hon.exchange_assistant_oauth_code(jsonb)':'0768 OAuth code exchange by code hash; unknown code answers invalid_grant; the tokens it issues read nothing for a suspended organization',
  'hon.refresh_assistant_oauth_token(jsonb)':'0768 OAuth refresh by token hash; unknown token answers invalid_grant; the tokens it issues read nothing for a suspended organization',
  'hon.register_assistant_oauth_client(jsonb,text[])':'0768 public OAuth client registration (RFC 7591): stores an assistant name and return addresses only; no school data, no organization',
+ 'hon.read_my_organizations(text)':'0785 navigation list for the /org layer: names of the groups this person owns and their active locations only; every Organization CRM function it leads to checks paid access (0774) itself',
  'hon.demo_data_removal_allows(text,jsonb)':'0459 boolean guard predicate: true only for a registered demo row in a set the calling transaction is removing; returns no data and grants nothing',
 };
 // Reviewed gaps: none open. The six staff scope resolvers recorded here before (achievements, staff reporting,

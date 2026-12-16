@@ -27,6 +27,9 @@ import { CardFamilyAccess } from './card-family-access';
 import { GuardianSuggestion } from './card-family-guardian';
 import { CardFamilyMessages } from './card-family-messages';
 import { CardTexts } from './card-texts';
+import { CardFamilyTools } from './card-family-tools';
+import { CardQuickSend } from './card-quick-send';
+import { CardAppointments } from './card-appointments';
 import { CardTags } from './card-tags';
 import { CardNotesView, CardWorkSummary, CardWorkTasksView, useContactWork, workFor } from './card-work';
 import { workApi, type WorkApi } from './card-work-http';
@@ -326,22 +329,40 @@ export function People({ api = peopleApi, consents = consentApi, contacts = cont
     render={suggested => <CardFamilyAccess language={preferences.language} scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }}
       sessionSubject={sessionSubject} familyId={family.familyId} suggestedEmail={suggested}/>}/> : null,
   [selection?.organizationId, selection?.schoolId, preferences.language, sessionSubject, card, api]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Family tab: add someone or start a family (David, 2026-12-15). A save reads the card and the list again.
+  const onFamilyChanged = useCallback(() => { if (!mounted.current) return; quietCard.current = true; setCardRefresh(n => n + 1); setListRefresh(n => n + 1); }, []);
+  const familyToolsSlot = useCallback((c: SchoolContactCard, onNewPerson: (() => void) | undefined) => selection ? <CardFamilyTools
+    key={`family-tools:${lower(selection.schoolId)}:${c.person.personId}`} language={preferences.language}
+    scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} card={c} onChanged={onFamilyChanged} onNewPerson={onNewPerson}/> : null,
+  [selection?.organizationId, selection?.schoolId, preferences.language, onFamilyChanged]); // eslint-disable-line react-hooks/exhaustive-deps
+  const appointmentsSlot = useCallback((c: SchoolContactCard, fallback: React.ReactNode) => selection ? <CardAppointments
+    key={`appointments:${lower(selection.schoolId)}:${c.person.personId}`} language={preferences.language}
+    scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} personId={c.person.personId} name={c.person.givenName}
+    onChanged={onFamilyChanged} fallback={fallback}/> : fallback,
+  [selection?.organizationId, selection?.schoolId, preferences.language, onFamilyChanged]); // eslint-disable-line react-hooks/exhaustive-deps
   const messagesSlot = useCallback((c: SchoolContactCard) => selection ? <>
+    {/* David, 2026-12-15: send a quick text or email from the card, not only open the inbox. */}
+    <CardQuickSend key={`quick:${lower(selection.schoolId)}:${c.person.personId}`} language={preferences.language}
+      scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} card={c} schoolName={shell.schoolName}/>
     <CardTexts key={`${lower(selection.schoolId)}:${c.person.personId}`} language={preferences.language}
       scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} personId={c.person.personId}/>
     {c.family.allowed && c.family.families.length ? <CardFamilyMessages key={`${lower(selection.schoolId)}:${c.person.personId}`} language={preferences.language}
       scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} familyIds={c.family.families.map(f => f.familyId)}/> : null}
-  </> : null, [selection?.organizationId, selection?.schoolId, preferences.language]); // eslint-disable-line react-hooks/exhaustive-deps
+  </> : null, [selection?.organizationId, selection?.schoolId, preferences.language, shell.schoolName]); // eslint-disable-line react-hooks/exhaustive-deps
   // New membership and Renew (0624) at the top of the membership tab; the server decides who can have which plan.
   // 0499: send the family a link to sign the membership agreement, in the card's membership tab (students only; its own read decides access).
   const agreementRecord = record.state === 'READY' && selectedId && lower(record.record.personId) === lower(selectedId) && record.record.student ? record.record.personId : null;
   const agreementSlot = useCallback(() => selection && agreementRecord ? <AgreementLinkPanel key={`agreement:${lower(selection.schoolId)}:${agreementRecord}`}
     language={preferences.language} schoolId={selection.schoolId} personId={agreementRecord}/> : null,
   [selection?.schoolId, agreementRecord, preferences.language]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A prospect's Membership tab offers "Make … a student" (David, 2026-12-15); the card names them and says if they are in a family.
+  const membershipPerson = useMemo(() => card.state === 'READY' && selectedId && lower(card.card.person.personId) === lower(selectedId)
+    ? { givenName: card.card.person.givenName, familyName: card.card.person.familyName, inAFamily: card.card.family.allowed && card.card.family.families.length > 0 } : undefined,
+  [card, selectedId]);
   const membershipTools = useCallback((items: readonly MembershipItem[]) => selection && selectedId ? <NewMembershipTools key={`${lower(selection.schoolId)}:${selectedId}`}
     language={preferences.language} scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId, personId: selectedId }} items={items}
-    onChanged={onMembershipChanged}/> : null,
-  [selection?.organizationId, selection?.schoolId, selectedId, preferences.language, onMembershipChanged]); // eslint-disable-line react-hooks/exhaustive-deps
+    onChanged={onMembershipChanged} person={membershipPerson}/> : null,
+  [selection?.organizationId, selection?.schoolId, selectedId, preferences.language, onMembershipChanged, membershipPerson]); // eslint-disable-line react-hooks/exhaustive-deps
   // Deep link /staff/people?person=<id> (global search): open that contact's card once the school is verified. Read once per mount;
   // the id is never authority (the card and record reads re-check the person against the verified school).
   const deepLink = useRef<string | null | undefined>(undefined);
@@ -426,6 +447,6 @@ export function People({ api = peopleApi, consents = consentApi, contacts = cont
     <PeopleView language={preferences.language} waiting={shell.phase === 'IDLE' || shell.phase === 'LOADING'} concealed={shell.phase === 'CONCEALED'}
       hasSchool={selection !== null} list={list} record={record} selectedId={selectedId} outcome={outcome} locked={lock !== 'NONE'} canRetry={lock === 'KEPT'}
       filters={filters} options={options} card={card} cardTab={cardTab} membershipSlot={membershipSlot} membershipTools={membershipTools} agreementSlot={agreementSlot}
-      cardMode={cardMode} onCardMode={onCardMode} onClose={onClose} headPhotoSlot={headPhotoSlot} onCardTab={onCardTab} familySlot={familySlot} messagesSlot={messagesSlot} tags={tagScope} onTagsChanged={onTagsChanged} tagsSlot={tagsSlot} notesSlot={notesSlot} workTasksSlot={workTasksSlot} workSummarySlot={workSummarySlot} actionsSlot={actionsSlot} actionNotice={actionNotice} onFilters={onFilters} onMore={onMore} onOpen={onOpen} onReload={onReload} onSaveContact={onSaveContact} onSaveBirth={onSaveBirth} onTryAgain={onTryAgain} onDiscard={onDiscard} consentSlot={consentSlot} addSlot={addSlot} duplicateSlot={duplicateSlot}/>
+      cardMode={cardMode} onCardMode={onCardMode} onClose={onClose} headPhotoSlot={headPhotoSlot} onCardTab={onCardTab} familySlot={familySlot} familyToolsSlot={familyToolsSlot} appointmentsSlot={appointmentsSlot} messagesSlot={messagesSlot} tags={tagScope} onTagsChanged={onTagsChanged} tagsSlot={tagsSlot} notesSlot={notesSlot} workTasksSlot={workTasksSlot} workSummarySlot={workSummarySlot} actionsSlot={actionsSlot} actionNotice={actionNotice} onFilters={onFilters} onMore={onMore} onOpen={onOpen} onReload={onReload} onSaveContact={onSaveContact} onSaveBirth={onSaveBirth} onTryAgain={onTryAgain} onDiscard={onDiscard} consentSlot={consentSlot} addSlot={addSlot} duplicateSlot={duplicateSlot}/>
   </div>;
 }
