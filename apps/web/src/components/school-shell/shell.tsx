@@ -17,7 +17,7 @@ import { loadInterfaceThemePreference, saveInterfaceThemePreference } from '../i
 import { SchoolEntryController, type EntrySnapshot } from '../school-entry/controller';
 import { schoolEntryApi } from '../school-entry/http';
 import { isOrganizationShellPath, schoolShellChosenHref, schoolShellHref, SCHOOL_SHELL_NAV } from './catalog';
-import { claimOrganizationAutoOpen, ORGANIZATION_CRM_PATH, singleOrganization, subjectMark } from '../school-entry/organizations';
+import { claimOrganizationAutoOpen, organizationHref, singleOrganization, subjectMark } from '../school-entry/organizations';
 import { organizationCrmApi } from '../organization-crm/http';
 import { concealShellPrivateNow, onShellPrivacyEvent } from './privacy';
 import { HON_SCREENSAVER_SHOWN_EVENT, ScreensaverController } from './screensaver';
@@ -355,16 +355,10 @@ function MountedSchoolShell({ sessionSubject, children }: { sessionSubject: stri
     });
   }, [entry]);
 
-  // Organization CRM from the chooser (owner 2026-12-09): choose one of the group's locations, then open the group's pages.
+  // Organization CRM from the chooser: its own layer at /org (owner 2026-12-10), opened for the group itself, no location chosen.
   const openOrganization = useCallback((schoolId: string) => {
-    const current = entry.snapshot();
-    if (!current.choices.some(candidate => candidate.schoolId === schoolId)) return;
-    void entry.choose(schoolId, current.revision).then(() => {
-      const after = entry.snapshot();
-      if (after.phase !== 'READY' || after.selection?.schoolId !== schoolId) return;
-      window.dispatchEvent(new Event(HON_SCHOOL_CONTEXT_CHANGED_EVENT));
-      window.location.assign(schoolShellHref({ href: ORGANIZATION_CRM_PATH, titleKey: 'orgCrm', scoped: true }, after.selection));
-    });
+    const choice = entry.snapshot().choices.find(candidate => candidate.schoolId === schoolId);
+    if (choice) window.location.assign(organizationHref(choice.organizationId));
   }, [entry]);
   // A group owner who lands on the School CRM home with no school chosen goes straight to Organization CRM, once per tab
   // (shared with the sign-in page), and only after the group read proves the group owner.
@@ -388,7 +382,7 @@ function MountedSchoolShell({ sessionSubject, children }: { sessionSubject: stri
     if (!claimOrganizationAutoOpen(storage, sessionSubject)) return;
     const revision = snapshot.revision, abort = new AbortController();
     const owned = () => !abort.signal.aborted && entry.snapshot().revision === revision && entry.snapshot().phase === 'CHOICE';
-    organizationCrmApi.read({ organizationId: org.organizationId, schoolId: org.schoolId }, AbortSignal.any([abort.signal, AbortSignal.timeout(10000)]), owned)
+    organizationCrmApi.read({ organizationId: org.organizationId, schoolId: null }, AbortSignal.any([abort.signal, AbortSignal.timeout(10000)]), owned)
       .then(() => { if (owned()) openOrganization(org.schoolId); }, () => undefined);
     return () => abort.abort();
   }, [snapshot.phase, snapshot.revision, path]); // eslint-disable-line react-hooks/exhaustive-deps

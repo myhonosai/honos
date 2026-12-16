@@ -11,6 +11,7 @@ import {
   type OrganizationStudentTransferInput, type OrganizationStudentTransferResult, type OrganizationStudentTransfers, type OrganizationStudentSearch, type SchoolStudentTransfers,
   ORGANIZATION_CRM_PEOPLE_SEARCH_COMMAND, validateOrganizationPeopleSearch, verifyOrganizationPeopleSearch, type OrganizationPeopleSearch,
   ORGANIZATION_CRM_CALENDAR_COMMAND, validateOrganizationCalendar, verifyOrganizationCalendar, type OrganizationCalendar, type OrganizationCalendarInput,
+  verifyMyOrganizations, type MyOrganizations,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
@@ -19,6 +20,8 @@ import { reportConfirmedSessionInvalidation } from '../session-invalidation';
  * X-HON-Human-Command and Idempotency-Key; the server re-proves the live group owner and every rule.
  */
 export type OrganizationCrmScope = Readonly<{ organizationId: string; schoolId: string }>;
+/** Group-wide calls: a location (opened through School CRM) or none (Organization CRM at /org, 0785). */
+export type OrganizationGroupScope = Readonly<{ organizationId: string; schoolId: string | null }>;
 export type Owned = () => boolean;
 export type OrganizationCrmErrorKind = 'SESSION' | 'DENIED' | 'CHANGED' | 'EXISTS' | 'STOPPED' | 'NO_CHANGE' | 'IN_USE' | 'INVALID' | 'GONE' | 'TOO_MANY' | 'UNKNOWN';
 export class OrganizationCrmError extends Error { constructor(readonly kind: OrganizationCrmErrorKind) { super(kind); } }
@@ -26,7 +29,9 @@ export class OrganizationCrmError extends Error { constructor(readonly kind: Org
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const JSON_TYPE = /^application\/json(?:\s*;|$)/i;
 function id(value: string): string { if (!UUID.test(value)) throw new OrganizationCrmError('INVALID'); return value.toLowerCase(); }
-const base = (scope: OrganizationCrmScope) => `/api/v1/organizations/${id(scope.organizationId)}/schools/${id(scope.schoolId)}/organization-crm`;
+/** The group's own routes: with no location (Organization CRM as its own layer, 0785) the server uses the group owner's own. */
+const base = (scope: OrganizationGroupScope) => scope.schoolId === null ? `/api/v1/organizations/${id(scope.organizationId)}/organization-crm`
+  : `/api/v1/organizations/${id(scope.organizationId)}/schools/${id(scope.schoolId)}/organization-crm`;
 
 export function organizationCrmErrorKind(status: number, code: string | null): OrganizationCrmErrorKind {
   if (status === 403) return 'DENIED';
@@ -74,8 +79,8 @@ async function exchange<T>(path: string, verify: (v: unknown) => T, signal: Abor
 }
 
 export interface OrganizationCrmApi {
-  read(scope: OrganizationCrmScope, signal: AbortSignal, owned: Owned): Promise<OrganizationCrm>;
-  command(scope: OrganizationCrmScope, input: OrganizationCrmCommand, key: string, signal: AbortSignal, owned: Owned): Promise<OrganizationCrmCommandResult>;
+  read(scope: OrganizationGroupScope, signal: AbortSignal, owned: Owned): Promise<OrganizationCrm>;
+  command(scope: OrganizationGroupScope, input: OrganizationCrmCommand, key: string, signal: AbortSignal, owned: Owned): Promise<OrganizationCrmCommandResult>;
 }
 export const organizationCrmApi: OrganizationCrmApi = {
   read(scope, signal, owned) {
@@ -127,10 +132,10 @@ export const schoolOrganizationRankChartsApi = {
 
 /** Organization CRM staff and regions (0750): one read and one command route, its own command marker. */
 export const organizationStaffApi = {
-  read(scope: OrganizationCrmScope, signal: AbortSignal, owned: Owned): Promise<OrganizationCrmStaff> {
+  read(scope: OrganizationGroupScope, signal: AbortSignal, owned: Owned): Promise<OrganizationCrmStaff> {
     return Promise.resolve().then(() => exchange(`${base(scope)}/staff`, verifyOrganizationCrmStaff, signal, owned));
   },
-  command(scope: OrganizationCrmScope, input: OrganizationCrmStaffCommand, key: string, signal: AbortSignal, owned: Owned): Promise<OrganizationCrmStaffResult> {
+  command(scope: OrganizationGroupScope, input: OrganizationCrmStaffCommand, key: string, signal: AbortSignal, owned: Owned): Promise<OrganizationCrmStaffResult> {
     return Promise.resolve().then(() => {
       let body: OrganizationCrmStaffCommand;
       try { body = validateOrganizationCrmStaffCommand(input); } catch { throw new OrganizationCrmError('INVALID'); }
@@ -142,7 +147,7 @@ export type OrganizationStaffApi = typeof organizationStaffApi;
 
 /** Organization CRM staff SOPs (0751): who has not read each group SOP's current version at each location. */
 export const organizationSopApi = {
-  progress(scope: OrganizationCrmScope, signal: AbortSignal, owned: Owned): Promise<OrganizationSopProgress> {
+  progress(scope: OrganizationGroupScope, signal: AbortSignal, owned: Owned): Promise<OrganizationSopProgress> {
     return Promise.resolve().then(() => exchange(`${base(scope)}/sops`, verifyOrganizationSopProgress, signal, owned));
   },
 };
@@ -194,7 +199,7 @@ export async function readOrganizationAi(scope: OrganizationCrmScope, signal: Ab
 
 /** Organization CRM (0755): find students at a location, move one to another location, and the group's moves. */
 export const organizationTransfersApi = {
-  students(scope: OrganizationCrmScope, schoolId: string, text: string, signal: AbortSignal, owned: Owned): Promise<OrganizationStudentSearch> {
+  students(scope: OrganizationGroupScope, schoolId: string, text: string, signal: AbortSignal, owned: Owned): Promise<OrganizationStudentSearch> {
     return Promise.resolve().then(() => {
       let body;
       try { body = validateOrganizationStudentSearch({ schoolId, text }); } catch { throw new OrganizationCrmError('INVALID'); }
@@ -202,10 +207,10 @@ export const organizationTransfersApi = {
         { body, key: null, name: ORGANIZATION_CRM_STUDENT_SEARCH_COMMAND });
     });
   },
-  transfers(scope: OrganizationCrmScope, signal: AbortSignal, owned: Owned): Promise<OrganizationStudentTransfers> {
+  transfers(scope: OrganizationGroupScope, signal: AbortSignal, owned: Owned): Promise<OrganizationStudentTransfers> {
     return Promise.resolve().then(() => exchange(`${base(scope)}/transfers`, verifyOrganizationStudentTransfers, signal, owned));
   },
-  transfer(scope: OrganizationCrmScope, input: OrganizationStudentTransferInput, key: string, signal: AbortSignal, owned: Owned): Promise<OrganizationStudentTransferResult> {
+  transfer(scope: OrganizationGroupScope, input: OrganizationStudentTransferInput, key: string, signal: AbortSignal, owned: Owned): Promise<OrganizationStudentTransferResult> {
     return Promise.resolve().then(() => {
       let body: OrganizationStudentTransferInput;
       try { body = validateOrganizationStudentTransfer(input); } catch { throw new OrganizationCrmError('INVALID'); }
@@ -226,7 +231,7 @@ export type SchoolStudentTransfersApi = typeof schoolStudentTransfersApi;
 
 /** Organization CRM (0772): people and open leads at every active location of the group, by name, email or phone (read only). */
 export const organizationPeopleApi = {
-  search(scope: OrganizationCrmScope, text: string, signal: AbortSignal, owned: Owned): Promise<OrganizationPeopleSearch> {
+  search(scope: OrganizationGroupScope, text: string, signal: AbortSignal, owned: Owned): Promise<OrganizationPeopleSearch> {
     return Promise.resolve().then(() => {
       let body;
       try { body = validateOrganizationPeopleSearch({ text }); } catch { throw new OrganizationCrmError('INVALID'); }
@@ -238,7 +243,7 @@ export type OrganizationPeopleApi = typeof organizationPeopleApi;
 
 /** 0773: every active location's classes for up to 14 days, read only. */
 export const organizationCalendarApi = {
-  read(scope: OrganizationCrmScope, input: OrganizationCalendarInput, signal: AbortSignal, owned: Owned): Promise<OrganizationCalendar> {
+  read(scope: OrganizationGroupScope, input: OrganizationCalendarInput, signal: AbortSignal, owned: Owned): Promise<OrganizationCalendar> {
     return Promise.resolve().then(() => {
       let body: OrganizationCalendarInput;
       try { body = validateOrganizationCalendar(input); } catch { throw new OrganizationCrmError('INVALID'); }
@@ -247,3 +252,9 @@ export const organizationCalendarApi = {
   },
 };
 export type OrganizationCalendarApi = typeof organizationCalendarApi;
+
+/** 0785: the organizations this person runs as a live group owner, with their active locations (Organization CRM at /org). */
+export interface MyOrganizationsApi { read(signal: AbortSignal, owned: Owned): Promise<MyOrganizations> }
+export const myOrganizationsApi: MyOrganizationsApi = {
+  read(signal, owned) { return exchange('/api/v1/staff/my-organizations', verifyMyOrganizations, signal, owned); },
+};

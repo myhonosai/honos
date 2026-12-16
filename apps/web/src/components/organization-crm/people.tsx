@@ -1,7 +1,7 @@
 'use client';
 import React, { useEffect, useRef, useState } from 'react';
 import type { OrganizationLeadHit, OrganizationPeopleSearch, OrganizationPersonHit } from '@hon/contracts';
-import { organizationPeopleApi, type OrganizationCrmScope, type OrganizationPeopleApi } from './http';
+import { organizationPeopleApi, type OrganizationGroupScope, type OrganizationPeopleApi } from './http';
 import type { OrganizationCrmKey } from './copy';
 import styles from '../school-calendar/school-calendar.module.css';
 import table from '../school-reports/school-reports.module.css';
@@ -68,7 +68,7 @@ export function OrganizationPeopleView({ t, organizationId, read, text, tab, lan
 
 /** Searches as the owner types (300 ms after the last key); only the newest answer is shown. */
 export function OrganizationPeopleSection({ t, scope, privacy, language, initialTab = 'PEOPLE', api = organizationPeopleApi }: {
-  t: T; scope: OrganizationCrmScope; privacy: number; language: string; initialTab?: PeopleTab; api?: OrganizationPeopleApi;
+  t: T; scope: OrganizationGroupScope; privacy: number; language: string; initialTab?: PeopleTab; api?: OrganizationPeopleApi;
 }): React.ReactElement {
   const [text, setText] = useState(''), [tab, setTab] = useState<PeopleTab>(initialTab);
   const [read, setRead] = useState<PeopleRead>({ state: 'LOADING' }), [retry, setRetry] = useState(0);

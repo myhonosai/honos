@@ -7,8 +7,8 @@ import { entryText } from './copy';
 import styles from './workbench.module.css';
 import { organizationCrmApi } from '../organization-crm/http';
 
-export { ORGANIZATION_CRM_PATH, organizationChoices, singleOrganization, ORGANIZATION_AUTO_OPEN_KEY, claimOrganizationAutoOpen } from './organizations';
-import { ORGANIZATION_CRM_PATH, organizationChoices, singleOrganization, claimOrganizationAutoOpen } from './organizations';
+export { ORGANIZATION_CRM_PATH, organizationHref, organizationChoices, singleOrganization, ORGANIZATION_AUTO_OPEN_KEY, claimOrganizationAutoOpen } from './organizations';
+import { organizationHref, organizationChoices, singleOrganization, claimOrganizationAutoOpen } from './organizations';
 
 export function SchoolEntry({ sessionSubject, organizationApi = organizationCrmApi }: { sessionSubject: string; organizationApi?: Pick<typeof organizationCrmApi, 'read'> }): React.ReactElement {
   const locale = useLocale(), t = (key: Parameters<typeof entryText>[1]) => entryText(locale.preferences.language, key);
@@ -40,11 +40,9 @@ export function SchoolEntry({ sessionSubject, organizationApi = organizationCrmA
       document.removeEventListener('visibilitychange', visibility);
     };
   }, [entry]);
-  // Organization CRM: opened through one of the organization's locations (the page and API prove live group ownership).
-  const openOrganization = async (schoolId: string, revision: number) => {
-    await entry.choose(schoolId, revision);
-    const now = entry.snapshot();
-    if (now.selection?.schoolId === schoolId && entry.canNavigate(now.revision, now.selection)) globalThis.location?.assign(ORGANIZATION_CRM_PATH);
+  // Organization CRM is its own layer (/org): open the group itself; no location is chosen here (the page and API prove live group ownership).
+  const openOrganization = async (organizationId: string, _revision?: number) => {
+    globalThis.location?.assign(organizationHref(organizationId));
   };
   // A live group owner goes straight to Organization CRM: the group read proves it first (a staff member who merely works at
   // two locations is refused there and simply chooses below). Nothing is selected until the read succeeds.
@@ -60,8 +58,8 @@ export function SchoolEntry({ sessionSubject, organizationApi = organizationCrmA
     const revision = snapshot.revision, abort = new AbortController();
     const owned = () => !abort.signal.aborted && entry.snapshot().revision === revision && entry.snapshot().phase === 'CHOICE';
     setOpening(true);
-    organizationApi.read({ organizationId: org.organizationId, schoolId: org.schoolId }, AbortSignal.any([abort.signal, AbortSignal.timeout(10000)]), owned)
-      .then(() => { if (owned()) return openOrganization(org.schoolId, revision); }, () => undefined)
+    organizationApi.read({ organizationId: org.organizationId, schoolId: null }, AbortSignal.any([abort.signal, AbortSignal.timeout(10000)]), owned)
+      .then(() => { if (owned()) return openOrganization(org.organizationId, revision); }, () => undefined)
       .finally(() => setOpening(false));
     return () => abort.abort();
   }, [snapshot.phase, snapshot.revision]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -81,7 +79,7 @@ export function SchoolEntry({ sessionSubject, organizationApi = organizationCrmA
     <div key={snapshot.revision} ref={privateArea} hidden={!privateVisible} inert={!privateVisible} data-testid="entry-private">
       {privateVisible && snapshot.phase === 'CHOICE' && <section aria-labelledby="entry-school-choice"><h2 id="entry-school-choice">{t('school')}</h2>
         {organizationChoices(snapshot.choices).length > 0 && <ul className={styles.choices} data-testid="organization-choices">{organizationChoices(snapshot.choices).map(org => <li key={org.organizationId}>
-          <button type="button" data-testid={`organization-choice-${org.organizationId}`} onClick={() => void openOrganization(org.schoolId, snapshot.revision)}>
+          <button type="button" data-testid={`organization-choice-${org.organizationId}`} onClick={() => void openOrganization(org.organizationId, snapshot.revision)}>
             <strong>{org.organizationName} — {t('orgCrm')}</strong><span>{t('orgCrmHelp').replace('{org}', org.organizationName)}</span></button></li>)}</ul>}
         <ul className={styles.choices}>{snapshot.choices.map(choice => <li key={choice.schoolId}><button type="button" data-testid={`school-choice-${choice.schoolId}`} onClick={() => void entry.choose(choice.schoolId, snapshot.revision)}>{choice.schoolName} — {choice.organizationName}<span>{t('choose')}</span></button></li>)}</ul>
       </section>}
