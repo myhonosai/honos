@@ -75,6 +75,11 @@ async function cleanup() {
   await admin.query('BEGIN');
   try {
     await admin.query('DELETE FROM hon.communication_delivery_events WHERE organization_id = $1', [ids.org]);
+    // 0792: the SendGrid webhook check below records a school email open; opens are insert-only, so the disposable
+    // fixture lifts the guard only for this cleanup, as for crm_lead_attributions.
+    await admin.query('ALTER TABLE hon.communication_email_opens DISABLE TRIGGER USER');
+    await admin.query('DELETE FROM hon.communication_email_opens WHERE organization_id = $1', [ids.org]);
+    await admin.query('ALTER TABLE hon.communication_email_opens ENABLE TRIGGER USER');
     await admin.query('DELETE FROM hon.communication_deliveries WHERE organization_id = $1', [ids.org]);
     await admin.query('DELETE FROM hon.outbox_events WHERE organization_id = $1', [ids.org]);
     await admin.query('DELETE FROM hon.audit_events WHERE organization_id = $1', [ids.org]);
@@ -325,7 +330,10 @@ try {
   const nowSeconds = Math.floor(Date.now() / 1000);
   const sgEvent = (type, id) => ({ event: type, sg_event_id: id, sg_message_id: `${sgRow.provider_message_id}.filterdrecv-1`, hon_delivery_id: sgRow.id, timestamp: nowSeconds, email: 'ada@example.test' });
   const posted = await post([sgEvent('processed', 'sg-e1'), sgEvent('delivered', 'sg-e2'), sgEvent('open', 'sg-e3'), sgEvent('unsubscribe', 'sg-e4')]);
-  check(posted.recorded === 3 && posted.ignored === 1, 'a signed SendGrid batch records three receipts and ignores the open');
+  // 0792: a school email's open is kept (first open only) instead of ignored.
+  check(posted.recorded === 4 && posted.ignored === 0, 'a signed SendGrid batch records three receipts and the school email open');
+  check(Number((await admin.query('SELECT count(*) FROM hon.communication_email_opens WHERE delivery_id = $1', [sgRow.id])).rows[0].count) === 1,
+    'the school email open is kept once for its delivery');
   check((await delivery('sendgrid')).status === 'DELIVERED', 'the SendGrid delivered event marks the delivery DELIVERED');
   check((await admin.query("SELECT status::text, source::text FROM hon.communication_consents WHERE person_id = $1 AND channel = 'EMAIL'", [person.ada])).rows[0].source === 'RECIPIENT', 'the SendGrid unsubscribe records OPTED_OUT from the recipient');
   check((await post([sgEvent('delivered', 'sg-e2')])).replayed === 1, 'a redelivered SendGrid batch is a replay');
