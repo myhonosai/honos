@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "389332a353a15cfa938a11f7a6032b4d06cac1360992ccdf27f308b80a6284be",
+  "chainSha256": "167f043d7b92842b9fe988c777a43e3a85e12733825c1143c5c1da805bedb851",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1400,7 +1400,7 @@
     },
     {
       "file": "0798_family_referral_progress.sql",
-      "sha256": "c4c8bd3945bd8f6ffff7879a278a640b9a72937fffd3272cf4e209eb22ab5161"
+      "sha256": "4f6541b1506bbad3158cf6f97883bc49c3dd6990349abf4d25a0cb16e5d4b2c2"
     }
   ]
 }

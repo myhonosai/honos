@@ -403,6 +403,22 @@ try {
   prog = (await success(() => staffProgress(OWNER), 'no show')).data;
   ok(stepOf(prog, rows[2]).step === 'INTERESTED' && stepOf(prog, rows[2]).trialMissed === true && stepOf(prog, rows[2]).trialAt, 'a missed trial is INTERESTED with trialMissed for staff');
   ok((await success(() => parentProgress(GUARDIAN), 'parent no show')).data.referrals.every((r) => r.step !== 'TRIAL_BOOKED'), 'family sees a missed trial as interested');
+  // A missed trial on a closed lead is not "missed" any more: the lead's result wins, and the staff read still verifies.
+  const leadStatus = async (id, status) => {
+    await sql('ALTER TABLE hon.crm_leads DISABLE TRIGGER USER');
+    const before = (await sql('SELECT status::text s FROM hon.crm_leads WHERE id=$1', [id])).rows[0].s;
+    await sql('UPDATE hon.crm_leads SET status=$2 WHERE id=$1', [id, status]);
+    await sql('ALTER TABLE hon.crm_leads ENABLE TRIGGER USER');
+    return before;
+  };
+  const openStatus = await leadStatus(rows[2].lead_id, 'LOST');
+  prog = (await success(() => staffProgress(OWNER), 'no show then lost')).data;
+  ok(stepOf(prog, rows[2]).step === 'NOT_JOINED' && stepOf(prog, rows[2]).trialMissed === false, 'a no-show then LOST is NOT_JOINED, not missed, and the read verifies');
+  await leadStatus(rows[2].lead_id, 'WON');
+  prog = (await success(() => staffProgress(OWNER), 'no show then won')).data;
+  ok(stepOf(prog, rows[2]).step === 'JOINED' && stepOf(prog, rows[2]).trialMissed === false, 'a no-show then WON is JOINED, not missed, and the read verifies');
+  ok((await success(() => parentProgress(GUARDIAN), 'parent no show then won')).data.referrals.some((r) => r.step === 'JOINED'), 'family progress verifies after a no-show then WON');
+  await leadStatus(rows[2].lead_id, openStatus);
   await appointmentStatus(trial, 'COMPLETED');
   ok(stepOf((await success(() => staffProgress(OWNER), 'trial done')).data, rows[2]).step === 'TRIAL_DONE', 'a completed trial is TRIAL_DONE');
   ok((await success(() => parentProgress(GUARDIAN), 'parent trial done')).data.referrals.some((r) => r.step === 'TRIAL_DONE'), 'family sees TRIAL_DONE');

@@ -9581,7 +9581,7 @@ END $$;
 -- Family referral progress exact verification (0798): a private step helper and two runtime reads.
 DO $$ DECLARE f record; safe boolean; BEGIN
   FOR f IN SELECT * FROM (VALUES
-('hon.family_referral_step(uuid,uuid,uuid)',true,false,'search_path=pg_catalog, hon','9547751bd13ec123867c09fc6dd05f4de004d69c2502b67a34ded091b56e483e'),
+('hon.family_referral_step(uuid,uuid,uuid)',true,false,'search_path=pg_catalog, hon','43146e6a6b6f0d9b40c5460158500f976ca66d4f2501348b6237989f75be636d'),
 ('hon.read_school_referral_progress(text)',true,true,'search_path=pg_catalog, hon','ee72a858fb54e847370f9c133f1926f015c0e0ba24c5add347ef8970b311c1f2'),
 ('hon.read_parent_referral_progress(text)',true,true,'search_path=pg_catalog, hon','a278ff4a979348525337fb23ab1e75fb5bf711fc00cb91d80a963c204f8b165b')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]

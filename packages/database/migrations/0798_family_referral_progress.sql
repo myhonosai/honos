@@ -40,7 +40,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
   SELECT CASE WHEN l.status='WON' THEN 'JOINED' WHEN l.status IN ('LOST','ARCHIVED') THEN 'NOT_JOINED'
       WHEN t.done IS NOT NULL THEN 'TRIAL_DONE' WHEN t.booked IS NOT NULL THEN 'TRIAL_BOOKED' ELSE 'INTERESTED' END,
     coalesce(t.booked,t.done,t.missed),
-    t.missed IS NOT NULL AND t.booked IS NULL AND t.done IS NULL
+    t.missed IS NOT NULL AND t.booked IS NULL AND t.done IS NULL AND coalesce(l.status NOT IN ('WON','LOST','ARCHIVED'),false)
   FROM l CROSS JOIN t;
 $$;
 
