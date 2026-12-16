@@ -9,6 +9,9 @@ import { onShellPrivacyEvent } from '../school-shell/privacy';
 import { useLocale } from '../localization/provider';
 import { conversationsCopy, type ConversationsCopy } from './copy';
 import { ContactMessageHistory } from '../contact-history/contact-history';
+import { StaffAlertSwitches } from '../staff-alerts/staff-alert-switches';
+import { ChatWidgetSettingsPanel } from '../chat-widget/chat-widget-settings';
+import { chatWidgetCopy } from '../chat-widget/copy';
 import {
   ConversationsAccessError, ConversationsRefusal, commandAttempt, linkConversation, loadConversation, loadConversations, markConversationRead, replyConversation,
   updateConversation, type ConversationsScope,
@@ -72,6 +75,12 @@ export function parseTags(text: string): string[] | null {
  * Opening a conversation does not mark it read. A text reply only queues a text; delivery re-checks consent, quiet hours
  * and the number. The list and the open conversation read again on their own every 15 seconds while the tab is visible.
  */
+const DEEP_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The conversation id in ?conversation=<uuid>, lower-cased, or null for anything else. */
+export function conversationDeepLink(search: string): string | null {
+  try { const v = new URLSearchParams(search).getAll('conversation'); return v.length === 1 && DEEP_UUID.test(v[0]!) ? v[0]!.toLowerCase() : null; } catch { return null; }
+}
+
 export function StaffConversations(): React.ReactElement {
   const shell = useSchoolShell();
   const { preferences, date, formattingLocale } = useLocale();
@@ -120,7 +129,15 @@ export function StaffConversations(): React.ReactElement {
       setList(null); setOpen(null); setOpenSocial(null); setError(message(problem, copy)); setDenied(problem instanceof ConversationsAccessError);
     } finally { if (generation.current === token) setBusy(false); }
   }, [scopeOf, filters, copy, social]);
-  useEffect(() => { clear(); void refresh(); }, [scopeKey]); // eslint-disable-line react-hooks/exhaustive-deps -- reload on a new school only
+  // Deep link /staff/texts?conversation=<id> (0780 alert emails): open that conversation on the first verified load only. The
+  // id is never authority: the conversation read re-checks it against the verified school and the person's access.
+  const deepLink = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (deepLink.current === undefined) deepLink.current = conversationDeepLink(typeof window === 'undefined' ? '' : window.location?.search ?? '');
+    const linked = scopeKey ? deepLink.current : null;
+    if (scopeKey) deepLink.current = null;
+    clear(); void refresh(linked ?? undefined);
+  }, [scopeKey]); // eslint-disable-line react-hooks/exhaustive-deps -- reload on a new school only
   useEffect(() => onShellPrivacyEvent(() => { clear(); setError(''); setNotice(''); setHidden(true); }), [clear]);
 
   /**
@@ -266,6 +283,7 @@ export function StaffConversations(): React.ReactElement {
   return <main className={s.page} data-texts-conversations="" data-inbox="">
     <header className={s.head}><div><h1>{copy.title}</h1><p>{copy.intro}</p></div>
       {list && <span className={m.live} data-live="">{social.live}</span>}</header>
+    {selection && !hidden && <StaffAlertSwitches key={scopeKey} scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }}/>}
     {hidden && !list && <p className={s.actions}><span className={s.muted}>{copy.hidden}</span> <button type="button" className={s.button} onClick={() => void refresh()}>{copy.show}</button></p>}
     <div aria-live="polite">{busy && !list && <p className={s.muted} role="status">{copy.loading}</p>}
       {error && <div className={s.flash} data-tone="bad" role="alert"><strong>{denied ? copy.deniedTitle : copy.title}</strong><p>{error}</p></div>}
@@ -380,5 +398,9 @@ export function StaffConversations(): React.ReactElement {
         </details>}
       </aside>}
     </div>}
+    {list && selection && <details className={s.panel} data-chat-widget-settings="">
+      <summary>{chatWidgetCopy(preferences.language).title}</summary>
+      <ChatWidgetSettingsPanel key={scopeKey} scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} />
+    </details>}
   </main>;
 }

@@ -136,6 +136,13 @@ export const pickerApi = {
   async students(scope: PickerScope, purpose: StudentPurpose, find: string, signal: AbortSignal): Promise<PickerStudent[]> {
     return verifyStudents(await read(scope, 'students', { for: purpose, ...search(find) }, signal));
   },
+  /** The open contact's active student profile, for the contact card's belt editor; null when the contact is not a student. */
+  async studentOfPerson(scope: PickerScope, personId: string, signal: AbortSignal): Promise<PickerStudent | null> {
+    if (!uuid(personId)) fail();
+    const found = verifyStudents(await read(scope, 'students', { for: 'curriculum', person: personId.toLowerCase() }, signal));
+    if (found.length > 1) fail();
+    return found[0] ?? null;
+  },
   async ranks(scope: PickerScope, purpose: RankPurpose, signal: AbortSignal): Promise<PickerRank[]> {
     return verifyRanks(await read(scope, 'ranks', { for: purpose }, signal));
   },

@@ -41,8 +41,7 @@ export function NeedsAttention(): React.ReactElement {
   return <section className={`${styles.panel} ${styles.attention}`} aria-labelledby="hq-attention-title">
     <h2 id="hq-attention-title"><HqIcon name="attention"/>{t("Needs Your Attention")}</h2>
     {([
-      [t("Pending approvals"), '/hq/approvals', 'check'], [t("Support escalations"), '/hq/support', 'support'],
-      [t("Failed operations"), '/hq/support', 'settings'], [t("Owner decisions"), '/hq/approvals', 'team'],
+      [t("Support escalations"), '/hq/support', 'support'], [t("Failed operations"), '/hq/support', 'settings'],
     ] as const).map(([label, href, icon]) => <Link className={styles.attentionRow} key={label} href={href}><HqIcon name={icon} size={19}/><span>{label}</span><span className={styles.badge}>{t("Open")}</span><HqIcon name="chevron" size={15}/></Link>)}
     <p className={styles.finePrint}>{t("Counts aren't connected here yet, so open each list to check it.")}</p>
   </section>;
@@ -98,7 +97,6 @@ function PerformanceStrip(): React.ReactElement {
       [t("Organizations"), '/hq/schools/organizations', 'team', overview.organizationCount, t("Businesses that own schools")],
       [t("Revenue"), '/hq/revenue', 'chart', null, t("See subscriptions")],
       [t("AI costs"), '/hq/ai-costs', 'database', null, t("See cost by school")],
-      [t("Approvals"), '/hq/approvals', 'check', null, t("Open approvals")],
       [t("Support"), '/hq/support', 'support', null, t("Open support cases")],
     ] as const).map(([label, href, icon, value, state]) => <Link className={styles.performanceTile} href={href} key={label}><span className={styles.metricIcon}><HqIcon name={icon} size={23}/></span><div><h2>{label}</h2>{value === null ? <strong aria-hidden="true"><HqIcon name="arrow" size={22}/></strong> : <strong>{value.toLocaleString(formattingLocale)}</strong>}<small>{state}</small></div></Link>)}
   </section>;

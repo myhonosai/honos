@@ -14,6 +14,7 @@ import {
 import { MissedCallTextBackDispatcher } from './missed-call-text-back.js';
 import { SchoolBriefingDispatcher } from './school-briefing-dispatcher.js';
 import { ContactTaskEmailDispatcher } from './contact-task-dispatcher.js';
+import { StaffAlertEmailDispatcher } from './staff-alert-dispatcher.js';
 import { AssistantActivityPurge } from './assistant-activity-purge.js';
 import { SocialPostDispatcher } from '../../marketing/social/social-post-dispatcher.js';
 
@@ -116,7 +117,8 @@ export class CommunicationDispatchScheduler implements OnModuleInit, OnModuleDes
   private running = false;
   constructor(private readonly dispatcher: CommunicationDispatcher, @Optional() private readonly missedCalls?: MissedCallTextBackDispatcher,
     @Optional() private readonly socialPosts?: SocialPostDispatcher, @Optional() private readonly briefings?: SchoolBriefingDispatcher,
-    @Optional() private readonly taskEmails?: ContactTaskEmailDispatcher, @Optional() private readonly assistantPurge?: AssistantActivityPurge) {}
+    @Optional() private readonly taskEmails?: ContactTaskEmailDispatcher, @Optional() private readonly assistantPurge?: AssistantActivityPurge,
+    @Optional() private readonly staffAlerts?: StaffAlertEmailDispatcher) {}
 
   onModuleInit(): void {
     const raw = process.env.HON_COMMUNICATION_DISPATCH_INTERVAL_SECONDS;
@@ -165,6 +167,13 @@ export class CommunicationDispatchScheduler implements OnModuleInit, OnModuleDes
         if (purged?.activity || purged?.windows) emitTelemetry('info', 'communication.assistant_activity_purged', { component: 'communication-dispatch', message: JSON.stringify(purged) });
       } catch {
         emitTelemetry('error', 'communication.assistant_activity_purge_failed', { component: 'communication-dispatch' });
+      }
+      // 0780: new-lead / new-message alert emails to staff. Its own catch, like the task emails.
+      try {
+        const alerts = await this.staffAlerts?.runOnce();
+        if (alerts?.claimed) emitTelemetry('info', 'communication.staff_alert_email_completed', { component: 'communication-dispatch', message: JSON.stringify(alerts) });
+      } catch {
+        emitTelemetry('error', 'communication.staff_alert_email_failed', { component: 'communication-dispatch' });
       }
       // 0348: approved school posts, only when publishing is READY.
       const posts = await this.socialPosts?.runOnce();

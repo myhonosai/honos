@@ -277,6 +277,14 @@
       "title": "Book a time"
     },
     {
+      "path": "/embed/form/:publicId",
+      "title": "Enquiry form"
+    },
+    {
+      "path": "/embed/chat/:key",
+      "title": "Chat with us"
+    },
+    {
       "path": "/tv/:token",
       "title": "Lobby TV"
     },
@@ -959,6 +967,10 @@
     {
       "path": "/hq/revenue/founder-billing",
       "title": "HON HQ | Founder Billing"
+    },
+    {
+      "path": "/hq/revenue/payments",
+      "title": "HON HQ | Payments"
     },
     {
       "path": "/staff/subscription",

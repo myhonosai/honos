@@ -84,3 +84,54 @@ export function verifyWebsiteChatResult(value: unknown): WebsiteChatResult {
   }
   invalid();
 }
+
+/**
+ * 0781 the chat bubble on a school's own website (docs/architecture/HON_EMBED_CODE.md part B). Its public code names the
+ * school's bubble the way a site address names a HON website; the chat calls and answers are the same as above.
+ */
+export const CHAT_WIDGET_KEY = /^[0-9a-f]{48}$/;
+export function chatWidgetKeyOk(value: unknown): value is string { return typeof value === 'string' && CHAT_WIDGET_KEY.test(value); }
+export const CHAT_WIDGET_LIMITS = { headingMax: 80, greetingMax: 300 } as const;
+/** What the bubble shows before a chat starts. */
+export type ChatWidgetFace = { result: 'ok'; schoolName: string; heading: string; greeting: string } | { result: 'invalid' | 'unavailable' };
+export function verifyChatWidgetFace(value: unknown): ChatWidgetFace {
+  const row = exact(value, ['result'], ['schoolName', 'heading', 'greeting']);
+  if (row.result === 'ok') {
+    exact(value, ['result', 'schoolName', 'heading', 'greeting']);
+    if (typeof row.schoolName !== 'string' || !row.schoolName || row.schoolName.length > 200
+      || typeof row.heading !== 'string' || row.heading.length > CHAT_WIDGET_LIMITS.headingMax
+      || typeof row.greeting !== 'string' || row.greeting.length > CHAT_WIDGET_LIMITS.greetingMax) invalid();
+    return { result: 'ok', schoolName: row.schoolName, heading: row.heading, greeting: row.greeting };
+  }
+  if (row.result === 'invalid' || row.result === 'unavailable') { exact(value, ['result']); return { result: row.result }; }
+  invalid();
+}
+/** Staff settings (Texts): the bubble's switch, words and code. publicKey is null until the first save. */
+export interface ChatWidgetSettings { enabled: boolean; heading: string; greeting: string; publicKey: string | null; version: number; live: boolean; canManage: boolean }
+export interface ChatWidgetSettingsInput { enabled: boolean; heading: string; greeting: string; newCode: boolean; expectedVersion: number }
+export interface ChatWidgetReceipt { record: ChatWidgetSettings; replayed: boolean }
+function words(value: unknown, max: number): string {
+  if (typeof value !== 'string' || CONTROL.test(value)) invalid();
+  const text = value.trim();
+  if (text.length > max) invalid();
+  return text;
+}
+export function validateChatWidgetSettingsInput(value: unknown): ChatWidgetSettingsInput {
+  const row = exact(value, ['enabled', 'heading', 'greeting', 'newCode', 'expectedVersion']);
+  if (typeof row.enabled !== 'boolean' || typeof row.newCode !== 'boolean' || !Number.isSafeInteger(row.expectedVersion) || (row.expectedVersion as number) < 0) invalid();
+  return { enabled: row.enabled, heading: words(row.heading, CHAT_WIDGET_LIMITS.headingMax), greeting: words(row.greeting, CHAT_WIDGET_LIMITS.greetingMax),
+    newCode: row.newCode, expectedVersion: row.expectedVersion as number };
+}
+export function validateChatWidgetSettings(value: unknown): ChatWidgetSettings {
+  const row = exact(value, ['enabled', 'heading', 'greeting', 'publicKey', 'version', 'live', 'canManage']);
+  if (typeof row.enabled !== 'boolean' || typeof row.live !== 'boolean' || typeof row.canManage !== 'boolean'
+    || !Number.isSafeInteger(row.version) || (row.version as number) < 0
+    || !(row.publicKey === null || chatWidgetKeyOk(row.publicKey)) || (row.publicKey === null) !== (row.version === 0)) invalid();
+  return { enabled: row.enabled, heading: words(row.heading, CHAT_WIDGET_LIMITS.headingMax), greeting: words(row.greeting, CHAT_WIDGET_LIMITS.greetingMax),
+    publicKey: row.publicKey as string | null, version: row.version as number, live: row.live, canManage: row.canManage };
+}
+export function validateChatWidgetReceipt(value: unknown): ChatWidgetReceipt {
+  const row = exact(value, ['record', 'replayed']);
+  if (typeof row.replayed !== 'boolean') invalid();
+  return { record: validateChatWidgetSettings(row.record), replayed: row.replayed };
+}

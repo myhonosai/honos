@@ -101,15 +101,16 @@ export class SchoolPickersService {
   }
 
   /** Active students at this school, by name (for screens that note something about one student). */
-  async students(context: CommandContext, subject: string, purpose: StudentPurpose, search: string | null): Promise<PickerStudent[]> {
+  async students(context: CommandContext, subject: string, purpose: StudentPurpose, search: string | null, personId: string | null = null): Promise<PickerStudent[]> {
     return this.read<PickerStudent>(context, subject, STUDENT_PURPOSES[purpose], (query) => query(
       `SELECT s.id AS "studentProfileId", p.given_name AS "givenName", p.family_name AS "familyName"
          FROM hon.student_profiles AS s
          JOIN hon.people AS p ON p.id = s.person_id AND p.organization_id = s.organization_id AND p.school_id = s.school_id
         WHERE s.organization_id = $1 AND s.school_id = $2 AND s.status = 'ACTIVE'
           AND ($3::text IS NULL OR (p.given_name || ' ' || p.family_name) ILIKE ${LIKE})
+          AND ($4::uuid IS NULL OR p.id = $4::uuid)
         ORDER BY p.family_name, p.given_name, s.id
-        LIMIT ${PICKER_LIMIT}`, [context.organizationId, context.schoolId, search]));
+        LIMIT ${PICKER_LIMIT}`, [context.organizationId, context.schoolId, search, personId]));
   }
 
   /** Ranks of this school's draft and published curricula, by curriculum then belt order. */
@@ -236,14 +237,17 @@ export class SchoolPickersController {
 
   @Get('students')
   async students(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
-    @Query('for') purpose: unknown, @Query('search') search: unknown, @Req() request: HonRequest, @Res({ passthrough: true }) response: Response) {
+    @Query('for') purpose: unknown, @Query('search') search: unknown, @Query('person') person: unknown, @Req() request: HonRequest, @Res({ passthrough: true }) response: Response) {
     response.setHeader('Cache-Control', 'private, no-store');
     if (typeof purpose !== 'string' || !Object.hasOwn(STUDENT_PURPOSES, purpose)) throw new BadRequestException({ code: 'PURPOSE_INVALID', detail: 'Say which screen this list is for.' });
+    // The contact card's belt editor (David, 2026-12-11) narrows the list to the one open contact; the purpose's permission still decides access.
+    if (person !== undefined && (typeof person !== 'string' || !UUID.test(person))) throw new BadRequestException({ code: 'PERSON_INVALID' });
+    const personId = person === undefined ? null : (person as string).toLowerCase();
     // S1 HON Staff app: a native session may look students up only to mark attendance (attendance.record).
     if (request.honChannel === 'MOBILE' && purpose !== 'attendance') throw new ForbiddenException({ code: 'MOBILE_SESSION_SCOPE', detail: 'This list is not available to the HON Staff app.' });
     const text = needle(search);
     const { context, subject } = await this.scope(request, organizationId, schoolId, STUDENT_PURPOSES[purpose as StudentPurpose]);
-    return { data: await this.pickers.students(context, subject, purpose as StudentPurpose, text), meta: { requestId: context.requestId, correlationId: context.correlationId, limit: PICKER_LIMIT } };
+    return { data: await this.pickers.students(context, subject, purpose as StudentPurpose, text, personId), meta: { requestId: context.requestId, correlationId: context.correlationId, limit: PICKER_LIMIT } };
   }
 
   @Get('ranks')

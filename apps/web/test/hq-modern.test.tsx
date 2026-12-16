@@ -35,7 +35,9 @@ describe('HQ Modern foundation', () => {
     expect(snapshot).toContain('>3</strong>');
     expect(snapshot).not.toMatch(/MRR|>Unavailable<\/span>/);
     const attention = renderToStaticMarkup(<NeedsAttention/>);
-    for (const text of ['Pending approvals', 'Support escalations', 'Failed operations', 'Owner decisions', 'open each list to check it']) expect(attention).toContain(text);
+    for (const text of ['Support escalations', 'Failed operations', 'open each list to check it']) expect(attention).toContain(text);
+    // The unbuilt Approvals page is off the menus (David, 2026-12-11), so Home no longer sends people there.
+    expect(attention).not.toContain('/hq/approvals');
     expect(attention).not.toContain('Unavailable');
     expect(attention).not.toMatch(/\b(0 pending|all clear|resolved|completed)\b/i);
   });

@@ -17,7 +17,7 @@ export type TrainAiCopy = {
   extracted: string; noText: string; addFromFile: string;
   knowledgeTitle: string; knowledgeIntro: string; showKnowledge: string; tone: string; instructions: string; faqs: string; documents: string; articles: string;
   plans: string; bookingTypes: string; nothing: string;
-  hqTitle: string; hqIntro: string; hqStatus: string; hqSchools: (n: number) => string; hqChange: string; hqReason: string; hqReasonHint: string; hqSave: string;
+  hqTitle: string; hqIntro: string; hqStatus: string; hqSchools: (n: number) => string; hqChange: string; hqReason: string; hqReasonHint: string; hqSave: string; hqDefaultReason: (status: string) => string;
   hqSaved: (status: string) => string; hqLiveWarning: string; hqHistory: string; hqNoHistory: string; hqDenied: string; hqUnknown: string;
   refusal: Record<string, string>;
 };
@@ -55,8 +55,8 @@ const en: TrainAiCopy = {
   showKnowledge: 'Show what the AI knows', tone: 'Tone', instructions: 'Instructions', faqs: 'Questions and coaching', documents: 'Documents', articles: 'Approved articles',
   plans: 'Membership plans', bookingTypes: 'Booking types', nothing: 'None',
   hqTitle: 'Conversation AI program', hqIntro: 'One switch for every school. Off: no school can use the conversation AI. Test mode: staff can try it and nothing reaches families. Live: schools that turned it on can use it.',
-  hqStatus: 'Now', hqSchools: n => (n === 1 ? '1 school has it turned on' : `${n} schools have it turned on`), hqChange: 'Change to', hqReason: 'Reason',
-  hqReasonHint: '10 to 500 characters, kept in the history.', hqSave: 'Change program', hqSaved: status => `Program is now: ${status}.`,
+  hqStatus: 'Now', hqSchools: n => (n === 1 ? '1 school has it turned on' : `${n} schools have it turned on`), hqChange: 'Change to', hqReason: 'Note (optional)',
+  hqReasonHint: 'Kept in the history. Leave it empty if you like.', hqDefaultReason: status => `Changed to ${status} in HQ.`, hqSave: 'Change program', hqSaved: status => `Program is now: ${status}.`,
   hqLiveWarning: 'Live lets the AI answer families for schools that switched automatic mode on. Only the HON owner should turn it live.',
   hqHistory: 'History', hqNoHistory: 'No changes yet.', hqDenied: 'Only HQ staff can see this, and only the HQ owner can change it.',
   hqUnknown: 'We could not confirm the change. Refresh to see the current state; sending the same change again will not apply it twice.',
@@ -109,8 +109,8 @@ const ko: TrainAiCopy = {
   showKnowledge: 'AI가 아는 내용 보기', tone: '말투', instructions: '지침', faqs: '질문과 코칭', documents: '문서', articles: '승인된 글',
   plans: '회원권', bookingTypes: '예약 유형', nothing: '없음',
   hqTitle: '대화 AI 프로그램', hqIntro: '모든 학원에 적용되는 하나의 스위치입니다. 꺼짐: 어떤 학원도 대화 AI를 사용할 수 없습니다. 테스트 모드: 직원만 사용해 볼 수 있고 가족에게는 전달되지 않습니다. 운영 중: 켜 둔 학원이 사용할 수 있습니다.',
-  hqStatus: '현재', hqSchools: n => `${n}개 학원이 켜 두었습니다`, hqChange: '변경할 상태', hqReason: '사유',
-  hqReasonHint: '10~500자, 기록에 남습니다.', hqSave: '프로그램 변경', hqSaved: status => `프로그램 상태: ${status}.`,
+  hqStatus: '현재', hqSchools: n => `${n}개 학원이 켜 두었습니다`, hqChange: '변경할 상태', hqReason: '메모 (선택)',
+  hqReasonHint: '기록에 남습니다. 비워 두어도 됩니다.', hqDefaultReason: status => `HQ에서 ${status}(으)로 변경했습니다.`, hqSave: '프로그램 변경', hqSaved: status => `프로그램 상태: ${status}.`,
   hqLiveWarning: '운영 중으로 바꾸면 자동 모드를 켠 학원에서 AI가 가족에게 답합니다. HON 소유자만 운영 중으로 바꿔야 합니다.',
   hqHistory: '기록', hqNoHistory: '아직 변경 기록이 없습니다.', hqDenied: 'HQ 직원만 볼 수 있으며 HQ 소유자만 변경할 수 있습니다.',
   hqUnknown: '변경을 확인하지 못했습니다. 새로 고침하여 현재 상태를 확인하세요. 같은 변경을 다시 보내도 두 번 적용되지 않습니다.',
@@ -163,8 +163,8 @@ const es: TrainAiCopy = {
   showKnowledge: 'Mostrar lo que sabe la IA', tone: 'Tono', instructions: 'Instrucciones', faqs: 'Preguntas y coaching', documents: 'Documentos', articles: 'Artículos aprobados',
   plans: 'Planes de membresía', bookingTypes: 'Tipos de reserva', nothing: 'Ninguno',
   hqTitle: 'Programa de IA de conversaciones', hqIntro: 'Un solo interruptor para todas las escuelas. Apagado: ninguna escuela puede usarla. Modo de prueba: el personal puede probarla y nada llega a las familias. Activo: las escuelas que la activaron pueden usarla.',
-  hqStatus: 'Ahora', hqSchools: n => (n === 1 ? '1 escuela la tiene activada' : `${n} escuelas la tienen activada`), hqChange: 'Cambiar a', hqReason: 'Motivo',
-  hqReasonHint: 'De 10 a 500 caracteres; queda en el historial.', hqSave: 'Cambiar programa', hqSaved: status => `El programa ahora está: ${status}.`,
+  hqStatus: 'Ahora', hqSchools: n => (n === 1 ? '1 escuela la tiene activada' : `${n} escuelas la tienen activada`), hqChange: 'Cambiar a', hqReason: 'Nota (opcional)',
+  hqReasonHint: 'Queda en el historial. Puedes dejarla vacía.', hqDefaultReason: status => `Cambiado a ${status} en HQ.`, hqSave: 'Cambiar programa', hqSaved: status => `El programa ahora está: ${status}.`,
   hqLiveWarning: 'Activo permite que la IA responda a las familias en las escuelas que activaron el modo automático. Solo el dueño de HON debe activarlo.',
   hqHistory: 'Historial', hqNoHistory: 'Aún no hay cambios.', hqDenied: 'Solo el personal de HQ puede verlo y solo el dueño de HQ puede cambiarlo.',
   hqUnknown: 'No pudimos confirmar el cambio. Actualice para ver el estado actual; enviar el mismo cambio otra vez no lo aplicará dos veces.',

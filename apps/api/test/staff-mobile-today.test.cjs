@@ -134,14 +134,14 @@ test('student look-up: the staff app may use only the attendance purpose; the we
   const controller = new SchoolPickersController(database, pickers);
   const res = { setHeader() {} };
   const staffReq = { honChannel: 'MOBILE', honMobileApp: 'STAFF', honIdentity: { externalSubject: identity.externalSubject } };
-  const ok = await controller.students(O, S, 'attendance', 'ava', staffReq, res);
+  const ok = await controller.students(O, S, 'attendance', 'ava', undefined, staffReq, res);
   assert.deepEqual(ok.data, rows);
   assert.deepEqual(scopes, ['attendance.record']);
   for (const purpose of ['teaching', 'achievements']) {
-    await assert.rejects(() => controller.students(O, S, purpose, 'ava', staffReq, res), (e) => e.getStatus() === 403 && e.getResponse().code === 'MOBILE_SESSION_SCOPE', purpose);
+    await assert.rejects(() => controller.students(O, S, purpose, 'ava', undefined, staffReq, res), (e) => e.getStatus() === 403 && e.getResponse().code === 'MOBILE_SESSION_SCOPE', purpose);
   }
   assert.equal(scopes.length, 1);
-  const web = await controller.students(O, S, 'teaching', undefined, { honChannel: 'WEB', honIdentity: { externalSubject: identity.externalSubject } }, res);
+  const web = await controller.students(O, S, 'teaching', undefined, undefined, { honChannel: 'WEB', honIdentity: { externalSubject: identity.externalSubject } }, res);
   assert.deepEqual(web.data, rows);
   assert.deepEqual(scopes, ['attendance.record', 'teaching.studio.read']);
 });

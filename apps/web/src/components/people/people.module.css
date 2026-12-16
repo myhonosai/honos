@@ -186,3 +186,19 @@
 .guardianOf { flex-basis: 100%; }
 .linkButton { padding: 0; border: 0; background: none; color: var(--hon-accent, #8fd3ff); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .linkButton:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+/* The contact's photo beside the name (David, 2026-12-11). */
+.headPhoto { position: relative; width: 52px; height: 52px; flex: none; display: grid; place-items: center; overflow: hidden; padding: 0; border: 1px solid #35506d; border-radius: 50%; background: #0a1625; color: #cfe0f2; font-size: 17px; font-weight: 800; }
+/* Doubled class: the school shell's button rule would otherwise square it off. */
+button.headPhoto.headPhoto { cursor: pointer; border-radius: 50%; padding: 0; }
+button.headPhoto:hover, button.headPhoto:focus-visible { border-color: var(--hon-accent, #8de3d8); outline: none; box-shadow: 0 0 0 3px rgba(141, 227, 216, 0.25); }
+.headPhoto img { width: 100%; height: 100%; object-fit: cover; }
+.headPhoto[data-empty='true'] { border-style: dashed; }
+.headPhoto small { position: absolute; bottom: 4px; left: 0; right: 0; font-size: 9px; font-weight: 700; line-height: 1; color: var(--hon-accent, #8de3d8); }
+.headPhoto[data-empty='true'] > span { transform: translateY(-4px); }
+/* Belt on the contact card (Edit profile > Program and rank). */
+.beltEditor { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--hon-line, #24405a); border-radius: 12px; background: rgb(255 255 255 / 3%); }
+.beltEditor h3 { margin: 0; font-size: 15px; }
+.beltRow { display: grid; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.beltRow legend, .beltRow > label { font-weight: 800; font-size: 13px; }
+.beltRow select { min-height: 40px; min-width: 0; max-width: 100%; padding: 6px 10px; border: 1px solid #3b5269; border-radius: 10px; background: #0a1625; color: #eef6fc; font: inherit; color-scheme: dark; }
+.beltRow select:focus-visible { outline: 3px solid var(--hon-accent, #8de3d8); outline-offset: 2px; }

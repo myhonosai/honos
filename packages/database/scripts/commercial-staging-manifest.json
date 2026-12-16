@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "1fc062a1f6c048427eecbbd9f64ebce562ab423d1de102e596f53ba2cf4d4872",
+  "chainSha256": "4033ae0cdbe955be317f974ae56b20e3a0430927102c28e1223ae3756d00f82d",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1377,6 +1377,26 @@
     {
       "file": "0779_design_tv_links.sql",
       "sha256": "2bf69c416956b93580aed2e7252bd7257eb664f1c72b050708f3b22bf8c4a3c6"
+    },
+    {
+      "file": "0780_staff_alerts.sql",
+      "sha256": "9da18c4ab15cfa0c2dcaa7a6a4fdd9a5f2ff18d7c36c3985754dfcde3ac81577"
+    },
+    {
+      "file": "0781_school_chat_widget.sql",
+      "sha256": "75cc459975d4cc485d8c0b174b6116fa9584941f293b4ed52764433a5f27746b"
+    },
+    {
+      "file": "0782_belt_stripes.sql",
+      "sha256": "990f781d08b30c7e9ae6f28ce9a9983fe91977953819dbb8d1bc84c081f82850"
+    },
+    {
+      "file": "0783_hon_os_schedule_live_mode.sql",
+      "sha256": "0d7d3784ae04f097e60f031d1fd733abefe922ac00629777d7c63d1e54de7f29"
+    },
+    {
+      "file": "0784_school_pay_live_mode.sql",
+      "sha256": "3652d767fcf2cb0dbae1d8bf391c4b948a657d305ac5f83e436967010e8abd6f"
     },
     {
       "file": "0785_organization_crm_scope.sql",

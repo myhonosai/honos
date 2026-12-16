@@ -32,7 +32,8 @@ export function LocationsCardView(p: LocationsCardViewProps): React.ReactElement
       <div className={styles.fields}>
         <label>{t('name')}<input name="schoolName" value={form.schoolName} maxLength={120} required disabled={step.step === 'SENDING'} onChange={e => p.onForm({ schoolName: e.target.value })}/></label>
         <label>{t('slug')}<input name="schoolSlug" value={form.schoolSlug} maxLength={80} required pattern="[a-z0-9]+(-[a-z0-9]+)*" aria-describedby="hq-loc-slug-help"
-          disabled={step.step === 'SENDING'} onChange={e => p.onForm({ schoolSlug: e.target.value })}/><span id="hq-loc-slug-help" className={styles.meta}>{t('slugHelp')}</span></label>
+          disabled={step.step === 'SENDING'} onChange={e => p.onForm({ schoolSlug: e.target.value })}/><span id="hq-loc-slug-help" className={styles.meta}>{t('slugHelp')}</span>
+          {form.schoolSlug && <span className={styles.meta} data-testid="hq-loc-slug-preview">{t('slugPreview', { slug: form.schoolSlug })}</span>}</label>
         <label>{t('timezone')}<input name="timezone" value={form.timezone} maxLength={64} required disabled={step.step === 'SENDING'} onChange={e => p.onForm({ timezone: e.target.value })}/></label>
       </div>
       {p.problem && <p className={styles.outcome} data-tone="blocked" role="alert">{t(PROBLEM[p.problem])}</p>}
