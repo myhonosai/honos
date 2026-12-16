@@ -151,3 +151,20 @@ test('0801 service refuses before any database call, and will not take a token w
     await assert.rejects(() => service.save(staff, { datasetId: '123456789012', enabled: true, expectedVersion: 0, accessToken: TOKEN }), e => e.response.code === 'META_CAPI_NOT_CONFIGURED');
   } finally { process.env = saved; }
 });
+
+test('0801 worker does not send an event with under 15 seconds of its lease left', async () => {
+  const v = vault();
+  const sealed = v.seal({ schoolId: B, datasetId: '123456789012' }, TOKEN);
+  const good = { eventId: A, leaseToken: C, schoolId: B, datasetId: '123456789012', sealedToken: sealed.sealed, tokenKeyId: 'k1',
+    metaLeadId: '123456789012345', eventName: 'Joined', eventTime: new Date(), attempts: 1 };
+  const s = store([good, { ...good, eventId: B }]);
+  const realNow = Date.now;
+  let clock = realNow();
+  Date.now = () => clock;
+  try {
+    const worker = new MetaCapiWorker(s, { send: async () => { clock += 140_000; return { outcome: 'SENT', traceId: 'T' }; } });
+    const summary = await worker.runOnce(10, 150, env);
+    assert.deepEqual(summary, { claimed: 2, sent: 1, failed: 0, retrying: 0, errors: 1 });
+    assert.equal(s.recorded.length, 1);
+  } finally { Date.now = realNow; }
+});

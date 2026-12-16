@@ -76,13 +76,17 @@ export class MetaCapiWorker {
     @Inject(META_CAPI_TRANSPORT) private readonly meta: MetaCapiTransport,
   ) {}
 
-  async runOnce(limit = 25, leaseSeconds = 120, env: Record<string, string | undefined> = process.env): Promise<MetaCapiRunSummary> {
+  async runOnce(limit = 10, leaseSeconds = 150, env: Record<string, string | undefined> = process.env): Promise<MetaCapiRunSummary> {
     const summary: MetaCapiRunSummary = { claimed: 0, sent: 0, failed: 0, retrying: 0, errors: 0 };
     const vault: MetaCapiVault | null = metaCapiVaultFromEnvironment(env);
     if (!this.store.isConfigured() || !metaCapiSending(env) || !vault) return summary;
     const claimed = await this.store.claim(Math.min(limit, 100), leaseSeconds);
+    // Sends run one after another (10 s timeout each); one with under 15 s of its lease left is not sent now. Its lease
+    // runs out and the claim queues it again, rather than sending after the lease and losing the record.
+    const stopAt = Date.now() + (leaseSeconds - 15) * 1000;
     summary.claimed = claimed.length;
     for (const event of claimed) {
+      if (Date.now() >= stopAt) { summary.errors += 1; continue; }
       let outcome: MetaCapiOutcome;
       if (!UUID.test(event.eventId) || !UUID.test(event.leaseToken) || !UUID.test(event.schoolId) || !META_DATASET_ID.test(event.datasetId)
         || !META_LEAD.test(event.metaLeadId) || event.eventName !== 'Joined' || !(event.eventTime instanceof Date) || Number.isNaN(event.eventTime.getTime())) {

@@ -118,6 +118,9 @@ Owner asks (David, 2026-12-15):
 - Staff: `GET|POST /v1/organizations/:org/schools/:school/meta-conversions` (`marketing.meta_capi.read` /
   `marketing.meta_capi.save`, marketing.social.ads, versioned, idempotent; the fingerprint uses the token's sha256,
   audit and outbox carry flags only). Page shows sent / waiting / skipped / failed in 7 days and the last problem.
+- Worker batches: 10 events, 150 s lease; an event with under 15 s of lease left waits for the next run.
+- Key rotation: one key id, so a new vault key means every school enters its token again (old ones fail `TOKEN_NOT_OPENED`).
+- Before `HON_META_CAPI_APPROVED=true`: the privacy page's service providers must name Meta for conversion events.
 - Turn-on (owner): set the vault key on hon-api, apply 0801 (+010/013 blocks), the school saves dataset + token and
   ticks the box, then David approves `HON_META_CAPI_APPROVED=true` and the interval.
 
