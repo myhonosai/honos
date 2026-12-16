@@ -297,7 +297,8 @@ try {
   const list = await success(() => readLinks(OWN, P1), 'links after replace');
   ok(list.data.links.length === 2 && list.data.links[0].state === 'OPEN' && list.data.links[1].state === 'REPLACED' && list.data.links[1].closedAt, 'newest first; replaced link closed');
 
-  // 4. The family: a replaced link shows only its state; the open one marks itself opened and shows no ids.
+  // 4. The family: a replaced link shows only its state; the open one shows no ids, and reading it (a mail scanner or a
+  // link preview can) does not mark it opened.
   const old = await family('GET', t1);
   ok(old.status === 200 && JSON.stringify(old.body.data) === JSON.stringify({ state: 'REPLACED', schoolName: 'Card Links a' }), 'replaced link shows state and school only');
   ok(old.headers['cache-control'] === 'no-store' && old.headers['x-robots-tag'] === 'noindex', 'public answers are never cached or indexed');
@@ -305,8 +306,8 @@ try {
   ok(view.status === 200 && view.body.data.state === 'OPEN' && view.body.data.payerGivenName === 'Avery' && view.body.data.available === true && view.body.data.currentMethod === null,
     'open link: name, availability, no card yet');
   ok(!/[0-9a-f]{8}-[0-9a-f]{4}-/.test(view.text) && !/acct_sim|cus_sim/.test(view.text), 'no ids or processor references reach the family');
-  ok((await linkRow(t2)).first_opened_at !== null, 'first read marks the link opened');
-  ok((await success(() => readLinks(OWN, P1), 'links after open')).data.links[0].opened === true, 'staff see it was opened');
+  ok((await linkRow(t2)).first_opened_at === null, 'reading the page does not mark the link opened');
+  ok((await success(() => readLinks(OWN, P1), 'links after read')).data.links[0].opened === false, 'staff do not see a preview as opened');
   ok((await family('GET', token())).status === 404, 'unknown token: not found');
   ok((await family('GET', 'short')).status === 400, 'malformed token refused by the transport');
   ok((await family('GET', `${t2}?x=1`)).status === 400, 'no query strings');
@@ -321,7 +322,8 @@ try {
   const setupRow = (await sql('SELECT * FROM hon.school_pay_method_setups WHERE id=$1', [setupId])).rows[0];
   ok(setupRow.created_by_principal_id === SVC && setupRow.method_kinds.join() === 'CARD' && setupRow.consent_text_version === 'card-link-v1'
     && setupRow.setup_state_hash !== state && setupRow.state === 'PENDING', 'setup by the link principal, cards only, state hashed');
-  ok((await linkRow(t2)).setup_starts === 1, 'setup start counted');
+  ok((await linkRow(t2)).setup_starts === 1 && (await linkRow(t2)).first_opened_at !== null, 'setup start counted and marks the link opened');
+  ok((await success(() => readLinks(OWN, P1), 'links after start')).data.links[0].opened === true, 'staff see the family started adding a card');
   // A wrong state saves nothing; the right one saves the card as the payer's default.
   ok((await family('POST', `${t2}/finish`, { setupId, setupState: 'x'.repeat(43) })).body.result === 'INVALID', 'wrong state refused');
   ok((await family('POST', `${t2}/finish`, { setupId: randomUUID(), setupState: state })).body.result === 'GONE', 'another setup refused');
@@ -351,7 +353,15 @@ try {
   const t4 = token();
   await success(() => sendLink(OWN, P2, SEND(t4, [])), 'link for payer 2');
   for (let i = 0; i < 5; i += 1) ok((await family('POST', `${t4}/setup`, { consentTextVersion: 'card-link-v1' })).body.result === 'STARTED', `start ${i + 1}`);
-  ok((await family('POST', `${t4}/setup`, { consentTextVersion: 'card-link-v1' })).body.result === 'LIMIT', 'sixth start refused');
+  const before = (await sql('SELECT count(*)::int n FROM hon.school_pay_method_setups WHERE billing_account_id=$1', [P2])).rows[0].n;
+  const spy = { customer: stripe.ensureCustomer, begin: stripe.beginMethodSetup, calls: 0 };
+  stripe.ensureCustomer = async (...a) => { spy.calls += 1; return spy.customer.apply(stripe, a); };
+  stripe.beginMethodSetup = async (...a) => { spy.calls += 1; return spy.begin.apply(stripe, a); };
+  const sixth = await family('POST', `${t4}/setup`, { consentTextVersion: 'card-link-v1' });
+  stripe.ensureCustomer = spy.customer; stripe.beginMethodSetup = spy.begin;
+  ok(sixth.status === 429 && sixth.body.result === 'LIMIT', `sixth start refused ${sixth.text}`);
+  ok(spy.calls === 0, 'the sixth start never reaches the processor (no orphan sessions)');
+  ok((await sql('SELECT count(*)::int n FROM hon.school_pay_method_setups WHERE billing_account_id=$1', [P2])).rows[0].n === before, 'the sixth start records nothing');
   ok((await sql("SELECT count(*)::int n FROM hon.school_pay_method_setups WHERE billing_account_id=$1 AND state='PENDING'", [P2])).rows[0].n === 1, 'only the newest setup stays pending');
   await sql("UPDATE hon.organization_entitlements SET effective_until=clock_timestamp() WHERE organization_id=$1", [ids.organization]);
   ok((await family('GET', t4)).status === 404, 'entitlement ended: the link shows nothing');

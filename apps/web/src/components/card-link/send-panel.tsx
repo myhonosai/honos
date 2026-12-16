@@ -48,7 +48,7 @@ export function CardLinkPanelView(p: CardLinkPanelViewProps): React.ReactElement
   const r = rs.read, o = p.outcome, busy = o?.kind === 'SENDING';
   if (!r.available) return shell(<p className={styles.meta} role="note" data-kind="NO_PROCESSOR">Connect a payment processor that can save cards before sending a card link.</p>);
   const latest = r.links[0];
-  const latestText = !latest ? null : latest.state === 'OPEN' ? `A link sent ${day(latest.createdAt)} is ${latest.opened ? 'opened but not finished' : 'waiting'}. Sending again replaces it.`
+  const latestText = !latest ? null : latest.state === 'OPEN' ? `A link sent ${day(latest.createdAt)} is ${latest.opened ? 'started but not finished' : 'waiting'}. Sending again replaces it.`
     : latest.state === 'USED' ? `A card was saved through the link on ${day(latest.closedAt ?? latest.createdAt)}.`
     : latest.state === 'EXPIRED' ? `The last link expired on ${day(latest.expiresAt)}.` : 'The last link was replaced.';
   return shell(<>

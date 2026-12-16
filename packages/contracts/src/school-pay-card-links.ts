@@ -34,7 +34,7 @@ export type SchoolPayCardLinkView =
   | { state: Exclude<SchoolPayCardLinkState, 'OPEN'>; schoolName: string };
 /** API only: where to open the processor's card page. Never sent to a browser. */
 export type SchoolPayCardLinkTarget =
-  | { available: false }
+  | { available: false; limit?: true }
   | { available: true; billingAccountId: string; connectionId: string; providerCode: string; mode: 'TEST' | 'LIVE'; accountRef: string; customerRef: string | null };
 /** API only: the processor references of one setup of an open link. */
 export type SchoolPayCardLinkSetup =
@@ -154,7 +154,10 @@ export function verifySchoolPayCardLinkView(value: unknown): SchoolPayCardLinkVi
     available: bool(row.available), currentMethod };
 }
 export function verifySchoolPayCardLinkTarget(value: unknown): SchoolPayCardLinkTarget {
-  if (value && typeof value === 'object' && (value as Record<string, unknown>).available === false) { record(value, ['available']); return { available: false }; }
+  if (value && typeof value === 'object' && (value as Record<string, unknown>).available === false) {
+    if ('limit' in (value as Record<string, unknown>)) { const row = record(value, ['available', 'limit']); if (row.limit !== true) invalid(); return { available: false, limit: true }; }
+    record(value, ['available']); return { available: false };
+  }
   const row = record(value, ['available', 'billingAccountId', 'connectionId', 'providerCode', 'mode', 'accountRef', 'customerRef']);
   if (row.available !== true) invalid();
   return { available: true, billingAccountId: uuid(row.billingAccountId), connectionId: uuid(row.connectionId), providerCode: matching(row.providerCode, PROVIDER_CODE),

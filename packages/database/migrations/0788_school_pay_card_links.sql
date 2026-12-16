@@ -240,9 +240,6 @@ BEGIN
   SELECT s.name INTO sname FROM hon.schools s WHERE s.id=l.school_id AND s.organization_id=l.organization_id;
   IF l.state<>'OPEN' OR l.expires_at<=clock_timestamp() THEN
     RETURN jsonb_build_object('state',hon.school_pay_card_link_json(l)->>'state','schoolName',sname); END IF;
-  IF l.first_opened_at IS NULL THEN
-    UPDATE hon.school_pay_card_links SET first_opened_at=clock_timestamp(),version=version+1 WHERE id=l.id RETURNING * INTO l;
-  END IF;
   SELECT * INTO m FROM hon.school_pay_methods x WHERE x.billing_account_id=l.billing_account_id AND x.is_default AND x.status='ACTIVE';
   RETURN jsonb_build_object('state','OPEN','schoolName',sname,
     'payerGivenName',(SELECT p.given_name FROM hon.people p WHERE p.id=l.recipient_person_id),
@@ -259,6 +256,8 @@ DECLARE l hon.school_pay_card_links; c hon.school_pay_connections%ROWTYPE;
 BEGIN
   l:=hon.school_pay_card_link_open(p_token,false);
   IF l.id IS NULL OR l.state<>'OPEN' OR l.expires_at<=clock_timestamp() THEN RETURN NULL; END IF;
+  -- Out of starts: answered before the API calls the processor, so no orphan processor sessions are made.
+  IF l.setup_starts>=5 THEN RETURN jsonb_build_object('available',false,'limit',true); END IF;
   SELECT * INTO c FROM hon.school_pay_connections x WHERE x.id=hon.school_pay_card_link_connection(l.organization_id,l.school_id);
   IF NOT FOUND THEN RETURN jsonb_build_object('available',false); END IF;
   RETURN jsonb_build_object('available',true,'billingAccountId',l.billing_account_id,'connectionId',c.id,'providerCode',c.provider_code,
@@ -312,7 +311,9 @@ BEGIN
       method_kinds,consent_text_version,expires_at,created_by_principal_id,created_at)
     VALUES((p->>'setupId')::uuid,l.organization_id,l.school_id,conn,l.billing_account_id,k.id,p->>'setupStateHash',p->>'setupRef',ARRAY['CARD'],
       p->>'consentTextVersion',clock_timestamp()+interval '1 hour',svc,clock_timestamp()) RETURNING * INTO s;
-  UPDATE hon.school_pay_card_links SET setup_starts=setup_starts+1,version=version+1 WHERE id=l.id RETURNING * INTO l;
+  -- "Opened" means the payer pressed to add a card (a start), not that a mail scanner or link preview fetched the page.
+  UPDATE hon.school_pay_card_links SET setup_starts=setup_starts+1,first_opened_at=coalesce(first_opened_at,clock_timestamp()),version=version+1
+    WHERE id=l.id RETURNING * INTO l;
   PERFORM hon.school_pay_card_link_record(l,'SETUP',s.id,s.version,'SETUP_STARTED','school_pay.method.setup',NULL,hon.school_pay_setup_json(s),p_request);
   RETURN jsonb_build_object('outcome','STARTED','setupId',s.id);
 END $$;

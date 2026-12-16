@@ -97,7 +97,7 @@ export class SchoolPayCardLinkService {
     let target;
     try { const raw = await this.database.callSchoolPayCardLink('target', [token]); if (raw === null) return { result: 'GONE' }; target = verifySchoolPayCardLinkTarget(raw); }
     catch { return { result: 'UNAVAILABLE' }; }
-    if (!target.available) return { result: 'CHANGED' };
+    if (!target.available) return { result: target.limit ? 'LIMIT' : 'CHANGED' };
     const adapter = this.adapter(target.providerCode, target.mode);
     if (!adapter) return { result: 'UNAVAILABLE' };
     const setupId = randomUUID(), state = randomBytes(32).toString('base64url');
