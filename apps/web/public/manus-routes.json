@@ -561,6 +561,10 @@
       "title": "HON | Booking types"
     },
     {
+      "path": "/staff/settings/contact-fields",
+      "title": "HON | Contact fields"
+    },
+    {
       "path": "/staff/settings/texting-number",
       "title": "HON | Texting number"
     },

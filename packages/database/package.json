@@ -86,6 +86,7 @@
     "db:test-school-number-transfers": "node scripts/test-school-number-transfers.mjs",
     "db:test-communication-send-later": "pnpm --filter @hon/contracts build && pnpm --filter @hon/database build && pnpm --filter @hon/api build && node scripts/test-communication-send-later-integrity.mjs",
     "db:test-school-email-opens": "pnpm --filter @hon/contracts build && pnpm --filter @hon/database build && pnpm --filter @hon/api build && node scripts/test-school-email-opens-integrity.mjs",
+    "db:test-school-contact-fields": "pnpm --filter @hon/contracts build && pnpm --filter @hon/database build && pnpm --filter @hon/api build && node scripts/test-school-contact-fields-integrity.mjs",
     "db:test-communication-messages": "pnpm --filter @hon/contracts build && pnpm --filter @hon/database build && pnpm --filter @hon/api build && node scripts/test-communication-message-queue-integrity.mjs",
     "db:test-billing-invoices": "pnpm --filter @hon/contracts build && pnpm --filter @hon/database build && pnpm --filter @hon/api build && node scripts/test-billing-invoice-draft-integrity.mjs && node scripts/test-billing-invoice-issue-integrity.mjs",
     "db:test-billing-membership-activation": "pnpm --filter @hon/contracts build && pnpm --filter @hon/config build && pnpm --filter @hon/domain build && pnpm --filter @hon/database build && pnpm --filter @hon/api build && node scripts/test-membership-activation-gate-integrity.mjs",

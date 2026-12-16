@@ -54,6 +54,7 @@ import { ContactHeadPhoto, PersonPhoto, initialsOf } from './photo';
 import { PersonProfileDetails } from './profile-details';
 import { detailsApi, type DetailsApi } from './profile-details-http';
 import { AgreementLinkPanel } from '../agreement-link/send-panel';
+import { ContactCustomFields } from '../contact-fields/contact-custom-fields';
 import { ContactMessageHistory } from '../contact-history/contact-history';
 import { photoApi, type PhotoApi } from './photo-http';
 import { membershipDetailsApi, type MembershipDetailsApi } from './membership-details-http';
@@ -94,6 +95,12 @@ export function birthDateInput(schoolId: string, record: PersonRecord, draft: Bi
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The person id in ?person=<uuid>, lower-cased, or null for anything else. */
+/** 0793: the card's More details panel. Its save raises the person's version, so `onSaved` must re-read the card. */
+export function contactDetailsPanel(school: Readonly<{ organizationId: string; schoolId: string }>, personId: string, language: string, onSaved: () => void): React.ReactElement {
+  return <ContactCustomFields key={`fields:${school.schoolId.toLowerCase()}:${personId}`} scope={{ organizationId: school.organizationId, schoolId: school.schoolId }}
+    personId={personId} language={language} onSaved={onSaved}/>;
+}
+
 export function contactDeepLink(search: string): string | null {
   try { const v = new URLSearchParams(search).getAll('person'); return v.length === 1 && UUID.test(v[0]!) ? v[0]!.toLowerCase() : null; } catch { return null; }
 }
@@ -411,6 +418,10 @@ export function People({ api = peopleApi, consents = consentApi, contacts = cont
   const exporter = useMemo(() => tagScope ? { scope: tagScope.scope, api: contacts, tags: tagScope.api } : undefined, [tagScope, contacts]);
   const tagsSlot = useCallback((c: SchoolContactCard) => tagScope ? <CardTags key={`tags:${lower(tagScope.scope.schoolId)}:${c.person.personId}`} language={preferences.language}
     scope={tagScope.scope} personId={c.person.personId} api={tagScope.api} onChanged={onTagsChanged}/> : null, [tagScope, preferences.language, onTagsChanged]);
+  // 0793: custom fields (More details) on the Overview; the panel does its own read and saves. A save raises the person's
+  // version, so the card reads itself again (onReload) and the next name/phone edit is sent at the new version.
+  const detailsSlot = useCallback((c: SchoolContactCard) => selection ? contactDetailsPanel(selection, c.person.personId, preferences.language, onReload) : null,
+    [selection, preferences.language, onReload]);
   // 0730 notes and tasks: one read for the open contact, shown on the Notes tab, the top of Follow-ups and the Overview.
   const work = useContactWork(selection ? selection.schoolId : null, selectedId, workClient);
   const notesSlot = useCallback((c: SchoolContactCard) => <CardNotesView key={`notes:${c.person.personId}`} language={preferences.language}
@@ -448,6 +459,6 @@ export function People({ api = peopleApi, consents = consentApi, contacts = cont
     <PeopleView language={preferences.language} waiting={shell.phase === 'IDLE' || shell.phase === 'LOADING'} concealed={shell.phase === 'CONCEALED'}
       hasSchool={selection !== null} list={list} record={record} selectedId={selectedId} outcome={outcome} locked={lock !== 'NONE'} canRetry={lock === 'KEPT'}
       filters={filters} options={options} card={card} cardTab={cardTab} membershipSlot={membershipSlot} membershipTools={membershipTools} agreementSlot={agreementSlot}
-      cardMode={cardMode} onCardMode={onCardMode} onClose={onClose} headPhotoSlot={headPhotoSlot} onCardTab={onCardTab} familySlot={familySlot} familyToolsSlot={familyToolsSlot} appointmentsSlot={appointmentsSlot} messagesSlot={messagesSlot} tags={tagScope} exporter={exporter} onTagsChanged={onTagsChanged} tagsSlot={tagsSlot} notesSlot={notesSlot} workTasksSlot={workTasksSlot} workSummarySlot={workSummarySlot} actionsSlot={actionsSlot} actionNotice={actionNotice} onFilters={onFilters} onMore={onMore} onOpen={onOpen} onReload={onReload} onSaveContact={onSaveContact} onSaveBirth={onSaveBirth} onTryAgain={onTryAgain} onDiscard={onDiscard} consentSlot={consentSlot} addSlot={addSlot} duplicateSlot={duplicateSlot}/>
+      cardMode={cardMode} onCardMode={onCardMode} onClose={onClose} headPhotoSlot={headPhotoSlot} onCardTab={onCardTab} familySlot={familySlot} familyToolsSlot={familyToolsSlot} appointmentsSlot={appointmentsSlot} messagesSlot={messagesSlot} tags={tagScope} exporter={exporter} onTagsChanged={onTagsChanged} tagsSlot={tagsSlot} detailsSlot={detailsSlot} notesSlot={notesSlot} workTasksSlot={workTasksSlot} workSummarySlot={workSummarySlot} actionsSlot={actionsSlot} actionNotice={actionNotice} onFilters={onFilters} onMore={onMore} onOpen={onOpen} onReload={onReload} onSaveContact={onSaveContact} onSaveBirth={onSaveBirth} onTryAgain={onTryAgain} onDiscard={onDiscard} consentSlot={consentSlot} addSlot={addSlot} duplicateSlot={duplicateSlot}/>
   </div>;
 }

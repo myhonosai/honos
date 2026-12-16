@@ -9724,3 +9724,32 @@ DO $$ DECLARE rt oid:=(SELECT oid FROM pg_roles WHERE rolname='hon_runtime'); BE
     RAISE EXCEPTION 'School email opens guard drift'; END IF;
 END $$;
 -- End school email opens exact verification.
+-- Contact custom fields exact verification (0793)
+-- Two private forced-RLS tables with no grants beyond the owner, four runtime
+-- entry points that check the contacts actor, private helpers.
+DO $$ DECLARE rt oid:=(SELECT oid FROM pg_roles WHERE rolname='hon_runtime'); t text; f text; BEGIN
+  FOREACH t IN ARRAY ARRAY['hon.school_contact_fields','hon.school_contact_field_values'] LOOP
+    IF to_regclass(t) IS NULL THEN RAISE EXCEPTION 'Contact custom fields table missing'; END IF;
+    IF NOT EXISTS(SELECT 1 FROM pg_class WHERE oid=t::regclass AND relrowsecurity AND relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=t::regclass)
+      OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid=t::regclass AND a.grantee<>c.relowner) THEN
+      RAISE EXCEPTION 'Unsafe contact custom fields table'; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.read_school_contact_fields(text)','hon.read_school_contact_field_values(text,jsonb)',
+    'hon.save_school_contact_field(text,jsonb,text,uuid,uuid)','hon.set_school_contact_field_values(text,jsonb,text,uuid,uuid)'] LOOP
+    IF to_regprocedure(f) IS NULL OR NOT has_function_privilege('hon_runtime',f,'EXECUTE')
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE p.oid=f::regprocedure AND a.grantee<>p.proowner AND (a.is_grantable OR a.grantee<>rt))
+      OR NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles o ON o.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef AND (o.rolsuper OR o.rolbypassrls)
+        AND (position('require_school_contacts_actor(p_subject)' IN p.prosrc)>0 OR position('require_school_contact_fields_writer(p_subject)' IN p.prosrc)>0)
+        AND position('x.organization_id=org AND x.school_id=school' IN p.prosrc)>0) THEN
+      RAISE EXCEPTION 'Contact custom fields entry point drift'; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.school_contact_field_line_ok(jsonb,integer)','hon.school_contact_field_value_ok(hon.school_contact_fields,text)',
+    'hon.require_school_contact_fields_writer(text)','hon.school_contact_field_json(hon.school_contact_fields)','hon.school_contact_fields_can_write(text)'] LOOP
+    IF to_regprocedure(f) IS NULL OR has_function_privilege('hon_runtime',f,'EXECUTE') THEN RAISE EXCEPTION 'Contact custom fields helper drift'; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid='hon.require_school_contact_fields_writer(text)'::regprocedure AND position('x.code=''people.update''' IN prosrc)>0) THEN
+    RAISE EXCEPTION 'Contact custom fields writer drift'; END IF;
+END $$;
+-- End contact custom fields exact verification.
