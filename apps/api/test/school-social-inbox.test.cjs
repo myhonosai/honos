@@ -118,7 +118,7 @@ test('reply: refused before anything is recorded while the inbox is off; sent on
   const out = await new SchoolSocialInboxService(db, provider).reply(context(), conversationId, { text: 'Yes, Saturdays at 10.' });
   assert.equal(provider.replies.length, 1);
   assert.deepEqual({ ...provider.replies[0], providerMessageId: undefined },
-    { providerAccountId: 'fb1', platform: 'FACEBOOK', kind: 'DM', providerConversationId: 'conv_1', text: 'Yes, Saturdays at 10.', idempotencyKey: messageId, providerMessageId: undefined });
+    { providerAccountId: 'fb1', platform: 'FACEBOOK', kind: 'DM', providerConversationId: 'conv_1', text: 'Yes, Saturdays at 10.', idempotencyKey: messageId, providerPostId: null, providerMessageId: undefined });
   const record = queries.find(q => /record_school_social_reply_result/.test(q.sql));
   assert.deepEqual(record.args.slice(0, 5), ['verified-human', messageId, leaseToken, 'SENT', provider.replies[0].providerMessageId]);
   assert.deepEqual([out.reply.message.status, out.reply.conversation.conversationId, out.replayed], ['SENT', conversationId, false]);
@@ -166,7 +166,7 @@ test('resolve and comment actions: strict bodies; hide/unhide sent once under it
   assert.equal(offComment.queries.length, 0);
   const provider = fake(), f = fixture();
   const hidden = await new SchoolSocialInboxService(f.db, provider).comment(context(), conversationId, { action: 'HIDE' });
-  assert.deepEqual(provider.commentActions, [{ providerCommentId: 'cmt_1', hidden: true, idempotencyKey: actionId }]);
+  assert.deepEqual(provider.commentActions, [{ providerCommentId: 'cmt_1', hidden: true, idempotencyKey: actionId, providerPostId: null }]);
   assert.deepEqual([hidden.result.status, hidden.result.conversation.commentHidden], ['DONE', true]);
   assert.deepEqual(f.queries.find(q => /record_school_social_comment_action_result/.test(q.sql)).args.slice(0, 4), ['verified-human', actionId, leaseToken, 'DONE']);
   for (const [failure, outcome] of [['REJECTED', 'FAILED'], ['UNKNOWN', 'UNKNOWN']]) {
@@ -182,6 +182,28 @@ test('resolve and comment actions: strict bodies; hide/unhide sent once under it
     send: commentSend({ hidden: false }) } }).db, fake()).comment(context(), conversationId, { action: 'HIDE' }), /Unverified|SOCIAL_UNAVAILABLE/);
   for (const body of [{}, { action: 'DELETE' }, { action: 'HIDE', commentId: 'x' }]) {
     await assert.rejects(new SchoolSocialInboxService(fixture().db, fake()).comment(context(), conversationId, body), status(400, 'SOCIAL_INVALID'), JSON.stringify(body));
+  }
+});
+
+test('0786 sends carry providerPostId (string or null) to the adapter; a send without it is still taken; any other shape is refused', async () => {
+  const commentConversation = conversation({ kind: 'COMMENT' });
+  const replyStart = send => ({ record: { conversation: commentConversation, message: message() }, replayed: false, send });
+  const p = fake();
+  await new SchoolSocialInboxService(fixture({ start: replyStart(replySend({ kind: 'COMMENT', providerPostId: 'post_9' })) }).db, p).reply(context(), conversationId, { text: 'Hi' });
+  assert.deepEqual([p.replies[0].kind, p.replies[0].providerPostId], ['COMMENT', 'post_9']);
+  const q = fake();
+  await new SchoolSocialInboxService(fixture({ start: { record: { conversation: conversation(), message: message() }, replayed: false, send: replySend({ providerPostId: null }) } }).db, q).reply(context(), conversationId, { text: 'Hi' });
+  assert.equal(q.replies[0].providerPostId, null);
+  const commentStart = send => ({ record: { conversation: commentConversation, actionId, action: 'HIDE', status: 'SENDING' }, replayed: false, send });
+  const h = fake();
+  await new SchoolSocialInboxService(fixture({ startComment: commentStart(commentSend({ providerPostId: 'post_9' })) }).db, h).comment(context(), conversationId, { action: 'HIDE' });
+  assert.equal(h.commentActions[0].providerPostId, 'post_9');
+  for (const bad of [1, {}, ['post_9']]) {
+    const r = fake();
+    await assert.rejects(new SchoolSocialInboxService(fixture({ start: replyStart(replySend({ kind: 'COMMENT', providerPostId: bad })) }).db, r).reply(context(), conversationId, { text: 'Hi' }), /Unverified|SOCIAL_UNAVAILABLE/);
+    const c = fake();
+    await assert.rejects(new SchoolSocialInboxService(fixture({ startComment: commentStart(commentSend({ providerPostId: bad })) }).db, c).comment(context(), conversationId, { action: 'HIDE' }), /Unverified|SOCIAL_UNAVAILABLE/);
+    assert.equal(r.replies.length + c.commentActions.length, 0);
   }
 });
 
