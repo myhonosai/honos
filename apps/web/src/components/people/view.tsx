@@ -32,6 +32,8 @@ export type PeopleViewProps = Readonly<{
   onCardTab?: ((tab: CardTab) => void) | undefined;
   /** Each family's app access and this person's messages, placed inside the card. */
   familySlot?: CardSlots['familySlot']; messagesSlot?: CardSlots['messagesSlot'];
+  /** Family tab tools; `onNewPerson` opens the Duplicate pop-up (a new brother or sister in the same family). */
+  familyToolsSlot?: ((card: SchoolContactCard, onNewPerson: (() => void) | undefined) => React.ReactNode) | undefined;
   /** Tags (0416): on the table with select-many tag actions, and under the card's Overview. */
   tags?: ContactTags | undefined; onTagsChanged?: (() => void) | undefined; tagsSlot?: CardSlots['tagsSlot'];
   /** Manus gap 3: export the whole filtered list as CSV. */
@@ -165,7 +167,8 @@ function ContactPanel(props: PeopleViewProps & { t: T }): React.ReactElement {
     </div>
     {props.actionNotice ? <p className={styles.notice} role="status" data-testid="contact-action-done">{props.actionNotice}</p> : null}
     <ContactCardTabs language={language} card={card} initialTab={props.cardTab ?? 'overview'} tab={props.onCardTab ? props.cardTab : undefined} onTab={props.onCardTab}
-      membershipSlot={props.membershipSlot} membershipTools={props.membershipTools} agreementSlot={props.agreementSlot} familySlot={props.familySlot} messagesSlot={props.messagesSlot} tagsSlot={props.tagsSlot}
+      membershipSlot={props.membershipSlot} membershipTools={props.membershipTools} agreementSlot={props.agreementSlot} familySlot={props.familySlot} messagesSlot={props.messagesSlot}
+      familyTools={props.familyToolsSlot ? (c: SchoolContactCard) => props.familyToolsSlot!(c, props.duplicateSlot ? () => setDuplicateOpen(true) : undefined) : undefined} tagsSlot={props.tagsSlot}
       notesSlot={props.notesSlot} workTasksSlot={props.workTasksSlot} workSummarySlot={props.workSummarySlot}
       onEditProfile={canOpenProfile ? () => setProfileOpen(true) : undefined} onOpenPerson={props.onOpen}
       onDuplicate={cardReady && props.duplicateSlot ? () => setDuplicateOpen(true) : undefined}
