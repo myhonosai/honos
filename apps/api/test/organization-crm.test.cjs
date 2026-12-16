@@ -577,3 +577,36 @@ test('0773 calendar across every location: closed two-week window, verified answ
   assert.throws(()=>g.canActivate(hctx({headers:{origin:'https://hon.example','content-type':'application/json','x-hon-human-command':c.ORGANIZATION_CRM_PEOPLE_SEARCH_COMMAND}})),'another command name is refused');
  }finally{process.env=saved;}
 });
+
+test('0785: without a school in the route the database picks the group owner location in that organization; anything else is refused',async()=>{
+ const scope={organizationId:org,schoolId:school,principalId:randomUUID()};const calls=[];
+ const db={resolveAuthorizedScope:async()=>{throw new Error('no school route must not use the school check');},
+  resolveOrganizationCrmScope:async(subject,o,perm)=>{calls.push([subject,o,perm]);return o.toLowerCase()===org?scope:undefined;}};
+ const context=await organizationCrmContext(db,'subj',org,undefined,'');
+ assert.equal(context.schoolId,school);assert.equal(context.organizationId,org);assert.deepEqual(calls[0],['subj',org,'program.manage']);
+ await organizationCrmContext(db,'subj',org.toUpperCase(),undefined,'','people.read');assert.deepEqual(calls[1],['subj',org.toUpperCase(),'people.read']);
+ await assert.rejects(()=>organizationCrmContext(db,'subj',randomUUID(),undefined,''),e=>e.status===403);
+ await assert.rejects(()=>organizationCrmContext(db,undefined,org,undefined,''),e=>e.status===403);
+ const other={...db,resolveOrganizationCrmScope:async()=>({...scope,organizationId:randomUUID()})};
+ await assert.rejects(()=>organizationCrmContext(other,'subj',org,undefined,''),e=>e.status===403);
+});
+
+test('0785: the group routes answer with and without a location; my organizations is its own GET command',()=>{
+ const {OrganizationCrmController,MyOrganizationsController,MyOrganizationsHumanUiGuard}=require('../dist/organization-crm/organization-crm.controller.js');
+ assert.deepEqual(Reflect.getMetadata('path',OrganizationCrmController),['organizations/:organizationId/schools/:schoolId/organization-crm','organizations/:organizationId/organization-crm']);
+ assert.equal(Reflect.getMetadata('path',MyOrganizationsController),'staff/my-organizations');
+ assert.equal(new MyOrganizationsHumanUiGuard().command,'organization-crm.my-organizations.read');
+});
+
+test('0785: my organizations returns the verified list, refuses keys and selectors, and hides a bad database answer',async()=>{
+ const {MyOrganizationsController}=require('../dist/organization-crm/organization-crm.controller.js');
+ const good={organizations:[{organizationId:org,name:'Demo Group',locations:[{schoolId:school,name:'Downtown'}]}]};
+ let answer=good;const c=new MyOrganizationsController({readMyOrganizations:async s=>{assert.equal(s,'subj');return answer;}});
+ const req={honIdentity:{externalSubject:'subj'},query:{},originalUrl:'/v1/staff/my-organizations'};
+ assert.deepEqual(await c.read(undefined,req),{data:good});
+ await assert.rejects(()=>c.read(randomUUID(),req),e=>e.status===409);
+ await assert.rejects(()=>c.read(undefined,{...req,query:{schoolId:school},originalUrl:'/v1/staff/my-organizations?schoolId=x'}),e=>e.status===400);
+ await assert.rejects(()=>c.read(undefined,{...req,honIdentity:undefined}),e=>e.status===403);
+ answer={organizations:[{...good.organizations[0],extra:1}]};
+ await assert.rejects(()=>c.read(undefined,req),e=>e.status===503&&e.getResponse().code==='MY_ORGANIZATIONS_UNAVAILABLE');
+});
