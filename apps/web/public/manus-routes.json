@@ -309,6 +309,10 @@
       "title": "Membership agreement"
     },
     {
+      "path": "/card/:token",
+      "title": "Card on file"
+    },
+    {
       "path": "/staff/team/shifts",
       "title": "HON | Shifts"
     },

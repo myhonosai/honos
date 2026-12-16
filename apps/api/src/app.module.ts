@@ -254,12 +254,14 @@ import {
   SchoolPayDefaultHumanUiGuard, SchoolPayDisconnectHumanUiGuard, SchoolPayFinishHumanUiGuard, SchoolPayOnboardingLinkHumanUiGuard,
   SchoolPayReadHumanUiGuard, SchoolPayRefreshHumanUiGuard, SchoolPayStartHumanUiGuard,
   SchoolPayExpiringReadHumanUiGuard, SchoolPayMethodDefaultHumanUiGuard, SchoolPayMethodFinishHumanUiGuard, SchoolPayMethodRemoveHumanUiGuard,
-  SchoolPayMethodSetupHumanUiGuard, SchoolPayMethodsReadHumanUiGuard,
+  SchoolPayMethodSetupHumanUiGuard, SchoolPayMethodsReadHumanUiGuard, SchoolPayCardLinkSendHumanUiGuard, SchoolPayCardLinksReadHumanUiGuard,
   SchoolPayAutopayCancelHumanUiGuard, SchoolPayAutopayCycleHumanUiGuard, SchoolPayAutopayEnrollHumanUiGuard, SchoolPayAutopayMethodHumanUiGuard,
   SchoolPayAutopayReadHumanUiGuard, SchoolPayAutopayStateHumanUiGuard, SchoolPayDiscountReadHumanUiGuard, SchoolPayDiscountSetHumanUiGuard,
 } from './school-payments/school-payment-human-ui.guard.js';
 import { SchoolPayMethodController } from './school-payments/school-pay-method.controller.js';
 import { SchoolPayMethodService } from './school-payments/school-pay-method.service.js';
+import { PublicSchoolPayCardLinkController, SchoolPayCardLinkController } from './school-payments/school-pay-card-link.controller.js';
+import { SchoolPayCardLinkService } from './school-payments/school-pay-card-link.service.js';
 import { SchoolPayAutopayController } from './school-payments/school-pay-autopay.controller.js';
 import { SchoolPayAutopayService } from './school-payments/school-pay-autopay.service.js';
 import { SchoolPayChargeController } from './school-payments/school-pay-charge.controller.js';
@@ -830,6 +832,8 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SimpleInvoiceController,
     SchoolPaymentController,
     SchoolPayMethodController,
+    SchoolPayCardLinkController,
+    PublicSchoolPayCardLinkController,
     SchoolPayAutopayController,
     SchoolPayChargeController,
     SchoolPayWebhookController,
@@ -1291,6 +1295,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SimpleInvoiceService,
     SchoolPaymentService,
     SchoolPayMethodService,
+    SchoolPayCardLinkService,
     SchoolPayAutopayService,
     SchoolPayChargeService,
     SchoolPayWebhookService,
@@ -1302,7 +1307,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     { provide: SCHOOL_PAYMENT_VAULT, useFactory: () => schoolPaymentVaultForProcess() },
     SchoolPayReadHumanUiGuard, SchoolPayStartHumanUiGuard, SchoolPayOnboardingLinkHumanUiGuard, SchoolPayFinishHumanUiGuard,
     SchoolPayRefreshHumanUiGuard, SchoolPayDefaultHumanUiGuard, SchoolPayDisconnectHumanUiGuard,
-    SchoolPayMethodsReadHumanUiGuard, SchoolPayExpiringReadHumanUiGuard, SchoolPayMethodSetupHumanUiGuard, SchoolPayMethodFinishHumanUiGuard,
+    SchoolPayMethodsReadHumanUiGuard, SchoolPayCardLinksReadHumanUiGuard, SchoolPayCardLinkSendHumanUiGuard, SchoolPayExpiringReadHumanUiGuard, SchoolPayMethodSetupHumanUiGuard, SchoolPayMethodFinishHumanUiGuard,
     SchoolPayMethodDefaultHumanUiGuard, SchoolPayMethodRemoveHumanUiGuard,
     SchoolPayAutopayReadHumanUiGuard, SchoolPayDiscountReadHumanUiGuard, SchoolPayDiscountSetHumanUiGuard, SchoolPayAutopayEnrollHumanUiGuard,
     SchoolPayAutopayMethodHumanUiGuard, SchoolPayAutopayStateHumanUiGuard, SchoolPayAutopayCancelHumanUiGuard, SchoolPayAutopayCycleHumanUiGuard,
