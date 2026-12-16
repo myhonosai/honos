@@ -8,11 +8,13 @@ import { peopleApi, type PersonSummary } from '../people/http';
 import { PosError, keepPosForRetry, posApi, type PosApi, type PosCommand } from './http';
 import { EMPTY_CART, refreshCart, saleInput, type Cart } from './model';
 import { PosHistory, PosInventory, PosRegister, type Outcome, type StockSend } from './views';
+import { AssignReceipt, PosTuition, type PeopleSearch } from './tuition';
 import styles from './pos.module.css';
 
 export type ReadState = { state: 'LOADING' | 'DENIED' | 'UNAVAILABLE' } | { state: 'READY'; read: PosRead };
 export type SalesState = { state: 'IDLE' | 'LOADING' | 'DENIED' | 'UNAVAILABLE' } | { state: 'READY'; sales: PosSales };
-type Tab = 'REGISTER' | 'HISTORY' | 'INVENTORY';
+type Tab = 'REGISTER' | 'TUITION' | 'HISTORY' | 'INVENTORY';
+const TAB_LABEL: Record<Tab, string> = { REGISTER: 'Register', TUITION: 'Tuition', HISTORY: 'History', INVENTORY: 'Inventory' };
 /** A command whose outcome is not known: the exact request and key, in memory only, so Try again replays it. */
 type Pending = Readonly<{ key: string; command: PosCommand }>;
 
@@ -131,6 +133,14 @@ export function SchoolPos({ api = posApi, people = peopleApi }: { api?: PosApi; 
       (r) => { if (!owned()) return; setRead({ state: 'READY', read: r }); setCart(c => refreshCart(c, r.items, r.shopify.items)); setStockSend(r.shopify.unsent.waiting + r.shopify.unsent.failed + r.shopify.madeToOrder.unsent.waiting + r.shopify.madeToOrder.unsent.failed === 0 ? 'DONE' : 'LEFT'); },
       (e) => { if (owned()) setStockSend(e instanceof PosError && e.kind === 'DENIED' ? 'DENIED' : 'FAILED'); });
   }, [api, schoolId, stockSend]);
+  // 0803: contact search for tuition and receipt assignment, kept to this school and this visit of the page.
+  const searchPeople = useCallback<PeopleSearch>((query: string) => {
+    if (!orgId || !schoolId) return Promise.resolve([]);
+    const shown = privacy.current;
+    return people.search({ organizationId: orgId, schoolId }, query, AbortSignal.timeout(15000))
+      .then(list => (mounted.current && shown === privacy.current ? list : []));
+  }, [people, orgId, schoolId]);
+  const onAssigned = useCallback((sale: PosSale) => { if (mounted.current) { setSelected(sale); setRefresh(n => n + 1); } }, []);
   const onTab = (t: Tab) => { if (busy !== 'SENDING') { setTab(t); setOutcome(null); } };
 
   const ready = read.state === 'READY' ? read.read : null;
@@ -141,7 +151,9 @@ export function SchoolPos({ api = posApi, people = peopleApi }: { api?: PosApi; 
     if (read.state === 'LOADING' && !ready) return <p className={styles.notice}>Loading the register…</p>;
     if (read.state === 'DENIED') return <p className={styles.notice}>Your access does not include the Point of Sale at this school. The school owner can add it in Staff roles.</p>;
     if (!ready) return <p className={styles.notice}>The register could not be loaded. <button type="button" className={styles.link} onClick={() => setRefresh(n => n + 1)}>Try again</button></p>;
+    if (tab === 'TUITION') return <PosTuition key={ready.schoolId} read={ready} api={api} search={searchPeople}/>;
     if (tab === 'HISTORY') return <PosHistory read={ready} range={range} sales={sales} selected={selected} outcome={outcome} locked={locked} canRetry={busy === 'KEPT'}
+      assign={selected ? <AssignReceipt read={ready} sale={selected} api={api} search={searchPeople} onAssigned={onAssigned}/> : null}
       onRange={setRange} onOpen={onOpenSale} onClose={() => setSelected(null)} onRun={run} onTryAgain={() => void send()}/>;
     if (tab === 'INVENTORY') return <PosInventory read={ready} outcome={outcome} locked={locked} canRetry={busy === 'KEPT'} onRun={run} onTryAgain={() => void send()}/>;
     return <PosRegister read={ready} cart={cart} receipt={receipt} outcome={outcome} locked={locked} canRetry={busy === 'KEPT'} found={found}
@@ -152,8 +164,8 @@ export function SchoolPos({ api = posApi, people = peopleApi }: { api?: PosApi; 
   const lowCount = ready ? ready.items.filter((i: PosItem) => i.active && i.lowStock).length : 0;
   return <div key={shell.phase} data-shell-private="" className={styles.pos}>
     <nav className={styles.tabs} aria-label="Point of Sale">
-      {(['REGISTER', 'HISTORY', 'INVENTORY'] as const).map(t => <button key={t} type="button" className={styles.tab} aria-current={tab === t ? 'page' : undefined} onClick={() => onTab(t)}>
-        {t === 'REGISTER' ? 'Register' : t === 'HISTORY' ? 'History' : 'Inventory'}{t === 'INVENTORY' && lowCount > 0 ? <span className={styles.badge} aria-label={`${lowCount} low on stock`}>{lowCount}</span> : null}
+      {(['REGISTER', 'TUITION', 'HISTORY', 'INVENTORY'] as const).map(t => <button key={t} type="button" className={styles.tab} aria-current={tab === t ? 'page' : undefined} onClick={() => onTab(t)}>
+        {TAB_LABEL[t]}{t === 'INVENTORY' && lowCount > 0 ? <span className={styles.badge} aria-label={`${lowCount} low on stock`}>{lowCount}</span> : null}
       </button>)}
     </nav>
     {body}
