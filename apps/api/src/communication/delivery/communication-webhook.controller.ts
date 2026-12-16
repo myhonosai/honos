@@ -152,15 +152,18 @@ export class CommunicationWebhookController {
   /**
    * 0250 Zernio `lead.received`: a signed Meta Lead Gen lead becomes a CRM lead only through an HQ-mapped form.
    * 0348 adds signed `post.published`, `post.failed` and `account.disconnected` receipts on the same endpoint, and
-   * 0435 signed `message.received` / `comment.received` inbox events.
+   * 0435 signed `message.received` / `comment.received` inbox events. Zernio API v2 webhooks (Standard Webhooks
+   * signature, ZERNIO_WEBHOOK_V2_SECRET) arrive here too and map to the same events.
    * An unmapped form answers 422 (Zernio does not retry; the event waits in its dead-letter queue for redelivery
    * once HQ maps the form). A rate limit answers 429 and database trouble 503, which Zernio retries.
    */
   @Post('zernio') @HttpCode(200)
-  async zernioLead(@Req() req: Request, @Headers('x-zernio-signature') signature: string | undefined): Promise<{ received: true }> {
+  async zernioLead(@Req() req: Request, @Headers('x-zernio-signature') signature: string | undefined,
+    @Headers('webhook-id') webhookId?: string, @Headers('webhook-timestamp') webhookTimestamp?: string, @Headers('webhook-signature') webhookSignature?: string): Promise<{ received: true }> {
     if (!Buffer.isBuffer(req.body)) throw new BadRequestException({ code: 'INVALID_WEBHOOK' });
     let delivery;
-    try { delivery = this.zernio.receive(req.body, signature); }
+    // ZERNIO_API_V2.md P4: a v2 webhook signs with Standard Webhooks headers; a v1 webhook with X-Zernio-Signature.
+    try { delivery = this.zernio.receive(req.body, signature, { id: webhookId, timestamp: webhookTimestamp, signature: webhookSignature }); }
     catch (error) {
       if (error instanceof ZernioWebhookError && error.reason === 'NOT_CONFIGURED') throw new ServiceUnavailableException({ code: 'COMMUNICATION_WEBHOOK_NOT_CONFIGURED' });
       throw new BadRequestException({ code: 'INVALID_WEBHOOK' });
