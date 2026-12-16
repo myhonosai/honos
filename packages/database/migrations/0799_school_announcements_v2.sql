@@ -86,10 +86,16 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
       JOIN hon.memberships m ON m.participant_person_id=fm.person_id AND m.organization_id=org AND m.school_id=school
         AND m.state IN ('ACTIVE','FROZEN','CANCELLATION_PENDING') AND (m.term_ends_at IS NULL OR m.term_ends_at>clock_timestamp())
       WHERE fm.organization_id=org AND fm.school_id=school AND fm.family_id=family
-        AND (aud->>'kind'='MEMBERS' OR (aud->>'kind'='PROGRAMS' AND EXISTS(SELECT 1 FROM hon.membership_plan_selections s
+        AND (aud->>'kind'='MEMBERS' OR (aud->>'kind'='PROGRAMS' AND (EXISTS(SELECT 1 FROM hon.membership_plan_selections s
           JOIN hon.membership_plan_versions v ON v.plan_id=s.plan_id AND v.version=s.plan_version
           WHERE s.membership_id=m.id AND s.organization_id=org AND s.school_id=school
-            AND v.program_id IN (SELECT (x#>>'{}')::uuid FROM jsonb_array_elements(aud->'programIds') x)))))
+            AND v.program_id IN (SELECT (x#>>'{}')::uuid FROM jsonb_array_elements(aud->'programIds') x))
+        -- A membership with no plan selection (switching import 0334, early 0138/0162 records) counts by its plan code's
+        -- current version.
+        OR (NOT EXISTS(SELECT 1 FROM hon.membership_plan_selections s WHERE s.membership_id=m.id AND s.organization_id=org AND s.school_id=school)
+          AND EXISTS(SELECT 1 FROM hon.membership_plans h JOIN hon.membership_plan_versions v ON v.plan_id=h.id AND v.version=h.current_version
+            WHERE h.organization_id=org AND h.school_id=school AND h.plan_code=m.plan_code
+              AND v.program_id IN (SELECT (x#>>'{}')::uuid FROM jsonb_array_elements(aud->'programIds') x)))))))
   END
 $$;
 
@@ -183,6 +189,8 @@ BEGIN
 END $$;
 
 -- The checked audience (N2), normalized: program ids lower case, sorted, distinct, all the school's own. NULL when invalid.
+-- Whether each program is still running is checked by publish after its replay check, so a retry of a post still replays
+-- once one of its programs is cancelled.
 CREATE FUNCTION hon.school_announcement_audience(org uuid, school uuid, v jsonb) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 DECLARE ids uuid[];
@@ -196,7 +204,7 @@ BEGIN
       OR x#>>'{}' !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') THEN RETURN NULL; END IF;
   SELECT array_agg(DISTINCT (x#>>'{}')::uuid ORDER BY (x#>>'{}')::uuid) INTO ids FROM jsonb_array_elements(v->'programIds') x;
   IF cardinality(ids)<>jsonb_array_length(v->'programIds')
-    OR (SELECT count(*) FROM hon.programs p WHERE p.id=ANY(ids) AND p.organization_id=org AND p.school_id=school AND p.status<>'CANCELLED')<>cardinality(ids) THEN
+    OR (SELECT count(*) FROM hon.programs p WHERE p.id=ANY(ids) AND p.organization_id=org AND p.school_id=school)<>cardinality(ids) THEN
     RETURN NULL; END IF;
   RETURN jsonb_build_object('kind','PROGRAMS','programIds',to_jsonb(ids::text[]));
 END $$;
@@ -244,6 +252,9 @@ BEGIN
     IF hon.require_school_announcements_actor(subject) IS DISTINCT FROM actor THEN RAISE EXCEPTION 'SCHOOL_ANNOUNCEMENTS_FORBIDDEN' USING ERRCODE='42501'; END IF;
     RETURN jsonb_build_object('receipt',prior,'replayed',true);
   END IF;
+  IF aud->>'kind'='PROGRAMS' AND EXISTS(SELECT 1 FROM hon.programs x WHERE x.organization_id=org AND x.school_id=school AND x.status='CANCELLED'
+      AND x.id IN (SELECT (y#>>'{}')::uuid FROM jsonb_array_elements(aud->'programIds') y)) THEN
+    RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='22023'; END IF;
   IF vis IS NOT NULL AND (vis<=clock_timestamp() OR vis>clock_timestamp()+interval '60 days') THEN
     RAISE EXCEPTION 'SCHOOL_ANNOUNCEMENTS_SCHEDULE_INVALID' USING ERRCODE='22023'; END IF;
   IF EXISTS(SELECT 1 FROM unnest(pics) i WHERE NOT EXISTS(SELECT 1 FROM hon.school_media_assets m WHERE m.id=i AND m.organization_id=org

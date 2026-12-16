@@ -369,6 +369,28 @@ try {
     && !famV1.announcements.some((x) => x.announcementId === G2.announcementId || x.announcementId === S1.announcementId), 'the 0576 family read keeps its shape and applies the same filters');
   const other = (await success(() => parentReadV2(OTHER_G), 'family without membership')).data;
   ok(!other.announcements.some((x) => [M1.announcementId, G1.announcementId, G2.announcementId].includes(x.announcementId)) && other.announcements.length > 0, 'a family without a membership sees only everyone-announcements');
+  // A membership with no plan selection (switching import, early records) counts by its plan code (review P3).
+  const [kid2, account2, membership2] = [randomUUID(), randomUUID(), randomUUID()];
+  await fixture([
+    ["INSERT INTO hon.people(id,organization_id,school_id,given_name,family_name) VALUES($1,$2,$3,'Kid','Lee')", [kid2, ids.organization, ids.school]],
+    ["INSERT INTO hon.family_members(organization_id,school_id,family_id,person_id,member_role) VALUES($1,$2,$3,$4,'STUDENT')", [ids.organization, ids.school, ids.otherFamily, kid2]],
+    ['INSERT INTO hon.billing_accounts(id,organization_id,school_id,responsible_person_id) VALUES($1,$2,$3,$4)', [account2, ids.organization, ids.school, kid2]],
+    ["INSERT INTO hon.memberships(id,organization_id,school_id,billing_account_id,participant_person_id,plan_code,state,term_started_at) VALUES($1,$2,$3,$4,$5,'KIDS','ACTIVE',clock_timestamp()-interval '10 days')",
+      [membership2, ids.organization, ids.school, account2, kid2]],
+  ]);
+  const imported = (await success(() => parentReadV2(OTHER_G), 'imported membership')).data;
+  ok(imported.announcements.some((x) => x.announcementId === G1.announcementId) && !imported.announcements.some((x) => x.announcementId === G2.announcementId),
+    'a membership without a plan selection reaches its plan code\'s program only');
+  await fixture([["UPDATE hon.memberships SET state='CANCELLED' WHERE id=$1", [membership2]]]);
+  // A retry of a program post still replays after the program is cancelled; a new post to it is refused (review P3).
+  const [P3, gkey] = [randomUUID(), randomUUID()];
+  await sql("INSERT INTO hon.programs(id,organization_id,school_id,name,status) VALUES($1,$2,$3,'Weapons','SCHEDULED')", [P3, ids.organization, ids.school]);
+  const G3body = { title: 'Weapons class', body: 'Bring a bo.', audience: { kind: 'PROGRAMS', programIds: [P3] } };
+  await success(() => publish(COACH, G3body, { key: gkey }), 'post to a running program', 201);
+  await sql('ALTER TABLE hon.programs DISABLE TRIGGER USER');
+  try { await sql("UPDATE hon.programs SET status='CANCELLED' WHERE id=$1", [P3]); } finally { await sql('ALTER TABLE hon.programs ENABLE TRIGGER USER'); }
+  ok((await success(() => publish(COACH, G3body, { key: gkey }), 'replay after cancel')).meta.replayed, 'a retry replays after its program is cancelled');
+  await refused(() => publish(COACH, G3body), 400, 'VALIDATION_FAILED', 'a new post to a cancelled program is refused');
   v2 = (await success(() => listV2(COACH), 'staff v2 after posts')).data;
   const sv = (id) => v2.announcements.find((x) => x.announcementId === id);
   ok(sv(S1.announcementId).state === 'SCHEDULED' && sv(S1.announcementId).phoneAlert === true && sv(S1.announcementId).visibleFrom > sv(S1.announcementId).publishedAt, 'staff see the schedule and the alert choice');

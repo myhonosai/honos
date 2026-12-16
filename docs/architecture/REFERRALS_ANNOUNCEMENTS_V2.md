@@ -44,7 +44,9 @@ Owner asks (David, 2026-12-15):
 
 **As built (0799):**
 - Audience is one of `ALL`, `MEMBERS` (a family member holds an ACTIVE, FROZEN or CANCELLATION_PENDING membership whose
-  term has not ended) or `PROGRAMS` (1-10 of the school's own programs, matched through the membership's plan version).
+  term has not ended) or `PROGRAMS` (1-10 of the school's own programs, matched through the membership's plan version;
+  a membership with no plan selection, such as a switching import, matches by its plan code's current version).
+  A cancelled program is refused for a new post, checked after the replay check so a retry still replays.
   It is checked at every family read and, for phone alerts, at fan-out and again at lease (`NOT_LIVE` skip).
 - New columns on `hon.school_announcements` (`visible_from`, `audience`, `picture_ids`, `pinned_at`) have defaults, so 0752
   and every earlier writer are unchanged. The guard allows one more change: pin/unpin while PUBLISHED, version + 1.

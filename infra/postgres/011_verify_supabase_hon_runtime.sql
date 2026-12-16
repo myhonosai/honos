@@ -5527,7 +5527,7 @@ DO $$ DECLARE f record; safe boolean; BEGIN
 ('hon.school_announcement_staff_json(hon.school_announcements)',true,false,'search_path=pg_catalog, hon','e91a1110e8229f3cb6243554a745b9657e3a8c3d23a792aefed005405a945695'),
 ('hon.read_parent_school_announcements(text)',true,true,'search_path=pg_catalog, hon','0859909c25118f70b1aaf59e7fd3a9bc6c59a4e84980c5ed8691604c26cccd14'),
 ('hon.read_school_announcements(text)',true,true,'search_path=pg_catalog, hon','8e974dde8c79198e935240ed0f9270fb3fb99eee7c8cc17a60db1b75de64d696'),
-('hon.publish_school_announcement(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','d05517abf6acb6976d83070de77d6daca43d439ebcfe0640dfac669b1d35d922'),
+('hon.publish_school_announcement(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','c9078d2cd8876b0ccbf17bd0f3f00dd5d2add6b218a0eea3eea531f03c9aee00'),
 ('hon.withdraw_school_announcement(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','a0a798a755e39c3fba2c2f20a1fd4b1812e22cd917111ffd36f8e902b4d721d8')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
       AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
@@ -9600,12 +9600,12 @@ END $$;
 DO $$ DECLARE f record; safe boolean; BEGIN
   FOR f IN SELECT * FROM (VALUES
 ('hon.school_announcement_visible_at(hon.school_announcements)',false,false,'search_path=pg_catalog, hon','f56adda16cab8771e61d8a23c98767e1389fe5042846ac638221c94df72c7719'),
-('hon.school_announcement_family_reached(uuid,uuid,uuid,jsonb)',true,false,'search_path=pg_catalog, hon','de7eeba86a8afa9c6e94a08fc3cc9ec875617b7314677543738bd09802a20b43'),
+('hon.school_announcement_family_reached(uuid,uuid,uuid,jsonb)',true,false,'search_path=pg_catalog, hon','8f0bc9550ba19c266c62d13ccd3cc87c0256fe1f1d29539d3791d618290d41aa'),
 ('hon.school_announcement_principal_reached(uuid,uuid,uuid,jsonb)',true,false,'search_path=pg_catalog, hon','b440160aa74bc5bcf1eb56ac9d4bf7b7a334f4fedc20a2a403a330adaddb7d84'),
 ('hon.school_announcement_pictures_json(hon.school_announcements,boolean)',true,false,'search_path=pg_catalog, hon','4da04b9cbd03be0345317b49e264bf51af9db91a7776acdbf87504dd8ed0ad8b'),
 ('hon.school_announcements_for_family(uuid,uuid,uuid)',true,false,'search_path=pg_catalog, hon','82b001821d7522d15ad05824b7f5ad729d1784473cb01bc4b847d64af8215278'),
 ('hon.school_announcement_staff_v2_json(hon.school_announcements)',true,false,'search_path=pg_catalog, hon','7dfa217786dd155d893e022ce271af57f5c008fc9d0fef715eb648e9f7de3773'),
-('hon.school_announcement_audience(uuid,uuid,jsonb)',true,false,'search_path=pg_catalog, hon','fdc42d96a713655cfdf3cf7c2297b2d7fd091ea672f2239326da39b77413cb9b'),
+('hon.school_announcement_audience(uuid,uuid,jsonb)',true,false,'search_path=pg_catalog, hon','5987ed14e1ebc2df31e111511e92382813237d5d8a484dc7dd29b10e3e207614'),
 ('hon.read_parent_school_announcements_v2(text)',true,true,'search_path=pg_catalog, hon','0f2bc62a8476c332f7d97155e606e993722d32671126aa20a1afce138357f768'),
 ('hon.read_school_announcements_v2(text)',true,true,'search_path=pg_catalog, hon','a1ea35bee08f5e95013f3db56c8ce3bd7a0ee84f16c8afb4335a2c8f9fc9239d'),
 ('hon.pin_school_announcement(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','d84a6210a46ed98162919a3e67bde481a3dd6c3f4ce9d6d1102929fd4e86aea0')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
