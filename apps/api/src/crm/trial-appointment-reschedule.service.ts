@@ -130,6 +130,11 @@ export class TrialAppointmentRescheduleService {
       if (current.status !== 'SCHEDULED') {
         throw new ConflictException({ code: 'CRM_APPOINTMENT_NOT_SCHEDULED', detail: 'Only a scheduled trial can be moved.' });
       }
+      // A trial the walk-in kiosk booked into a class holds that class's seat and copied its times: cancel and book again.
+      const inClass = await client.query<{ booked: boolean }>('SELECT hon.crm_trial_booked_in_class($1::uuid) AS booked', [appointmentId]);
+      if (inClass.rows[0]?.booked === true) {
+        throw new ConflictException({ code: 'CRM_TRIAL_BOOKED_IN_CLASS', detail: 'This trial holds a class seat from the walk-in kiosk. Cancel it and book again.' });
+      }
       if (expectedVersion !== current.version) {
         throw new ConflictException({
           code: 'VERSION_CONFLICT',

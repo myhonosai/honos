@@ -23,10 +23,11 @@ const row = (over = {}) => ({ id: appointmentId, crmLeadId: leadId, appointmentT
   location: 'Main mat', notes: null, createdByPrincipalId: scope.principalId, version: 3, createdAt: oldStart, updatedAt: oldStart, ...over });
 const input = (over = {}) => ({ startsAt: newStart.toISOString(), endsAt: newEnd.toISOString(), expectedVersion: 3, ...over });
 
-function fakeDatabase({ current = row(), replay = null, other = null, missing = false } = {}) {
+function fakeDatabase({ current = row(), replay = null, other = null, missing = false, inClass = false } = {}) {
   const calls = [], writes = []; let fingerprint;
   const client = { query: async (sql, args) => {
     calls.push(sql);
+    if (sql.includes('crm_trial_booked_in_class')) return { rows: [{ booked: inClass }] };
     if (sql.includes('hold_crm_trial_authority') || sql.includes('set_config')) return { rows: [{}] };
     if (sql.includes('resolve_authorized_scope')) return { rows: [{ principal_id: scope.principalId, organization_id: scope.organizationId, school_id: scope.schoolId }] };
     if (sql.includes('read_current_organization_entitlement')) return { rows: [{ tier: 'CORE' }] };
@@ -103,6 +104,14 @@ test('moving a trial: an exact replay answers the first result (even if the new 
     conflict('IDEMPOTENCY_KEY_REUSED'));
 });
 
+test('a trial the walk-in kiosk booked into a class is never moved (it holds that class seat): cancel and book again', async () => {
+  const kiosk = fakeDatabase({ inClass: true });
+  await assert.rejects(() => new TrialAppointmentRescheduleService(kiosk.database).reschedule(context(), appointmentId, input(), authority),
+    conflict('CRM_TRIAL_BOOKED_IN_CLASS'));
+  assert.equal(kiosk.writes.length, 0);
+  assert.ok(kiosk.calls.some((sql) => sql.includes('hon.crm_trial_booked_in_class($1::uuid)')));
+});
+
 test("a person's appointments: every lead they are the main person of, newest first, with the lead a new trial is booked on", async () => {
   const calls = [];
   const appointment = row();
@@ -112,6 +121,7 @@ test("a person's appointments: every lead they are the main person of, newest fi
     if (sql.includes('read_current_organization_entitlement')) return { rows: [{ tier: 'CORE' }] };
     if (sql.includes('FROM hon.people')) return { rows: [{ id: personId }], rowCount: 1 };
     if (sql.includes('FROM hon.crm_leads WHERE primary_person_id') && sql.includes('LIMIT 1')) return { rows: [{ id: leadId }] };
+    if (sql.includes('crm_trial_booked_in_class')) return { rows: [{ id: appointmentId }] };
     if (sql.includes('FROM hon.crm_appointments')) return { rows: [appointment] };
     return { rows: [] };
   } };
@@ -121,6 +131,8 @@ test("a person's appointments: every lead they are the main person of, newest fi
   assert.equal(result.bookingLeadId, leadId);
   assert.equal(result.appointments.length, 1);
   assert.equal(result.appointments[0].version, 3);
+  // Trials the walk-in kiosk booked into a class are named, from the 0787 predicate (the runtime cannot read walk-in visits).
+  assert.deepEqual(result.inClassAppointmentIds, [appointmentId]);
   assert.match(calls.find((sql) => sql.includes('LIMIT 1') && sql.includes('crm_leads')), /ORDER BY \(status = 'OPEN'::hon\.lead_status\) DESC, created_at DESC, id DESC LIMIT 1/);
   assert.match(calls.find((sql) => sql.includes('FROM hon.crm_appointments')), /ORDER BY starts_at DESC, id DESC\s+LIMIT 50/);
   // Never a write.
@@ -130,7 +142,7 @@ test("a person's appointments: every lead they are the main person of, newest fi
   const empty = { query: async (sql) => sql.includes('resolve_authorized_scope') ? { rows: [scopeRow] } : sql.includes('entitlement') ? { rows: [{ tier: 'CORE' }] }
     : sql.includes('FROM hon.people') ? { rows: [{ id: personId }], rowCount: 1 } : { rows: [] } };
   const none = await new TrialAppointmentService({ withTenantTransaction: async (_c, work) => work(empty) }).listForPerson(context(), personId, authority);
-  assert.deepEqual(none.result, { bookingLeadId: null, appointments: [] });
+  assert.deepEqual(none.result, { bookingLeadId: null, appointments: [], inClassAppointmentIds: [] });
   const gone = { query: async (sql) => sql.includes('resolve_authorized_scope') ? { rows: [scopeRow] } : sql.includes('entitlement') ? { rows: [{ tier: 'CORE' }] } : { rows: [], rowCount: 0 } };
   await assert.rejects(() => new TrialAppointmentService({ withTenantTransaction: async (_c, work) => work(gone) }).listForPerson(context(), personId, authority),
     (error) => error.getStatus() === 404);

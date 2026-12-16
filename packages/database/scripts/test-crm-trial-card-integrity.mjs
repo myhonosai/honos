@@ -43,6 +43,14 @@ const at = (hours) => new Date(Date.now() + hours * HOUR).toISOString();
 async function cleanup() {
   await administrator.query('BEGIN');
   try {
+    // Walk-in visits and devices guard themselves; the proof's own rows are removed with their user triggers off.
+    for (const table of ['walkin_visits', 'walkin_kiosk_devices']) {
+      await administrator.query(`ALTER TABLE hon.${table} DISABLE TRIGGER USER`);
+      await administrator.query(`DELETE FROM hon.${table} WHERE organization_id = $1`, [ids.organization]);
+      await administrator.query(`ALTER TABLE hon.${table} ENABLE TRIGGER USER`);
+    }
+    await administrator.query('DELETE FROM hon.class_sessions WHERE organization_id = $1', [ids.organization]);
+    await administrator.query('DELETE FROM hon.programs WHERE organization_id = $1', [ids.organization]);
     for (const table of ['outbox_events', 'audit_events', 'idempotency_records', 'crm_appointments']) {
       await administrator.query(`DELETE FROM hon.${table} WHERE organization_id = $1`, [ids.organization]);
     }
@@ -191,6 +199,38 @@ try {
   const revived = await move(ids.pastTrial, { startsAt: at(30), endsAt: at(31), expectedVersion: 1 });
   assert(revived.data.status === 'SCHEDULED' && revived.data.version === 2, 'A past, unclosed trial can be moved forward once no other trial is active.');
 
+  // A trial the walk-in kiosk booked into a class (0537) holds that class seat: it is named on the read and never moved.
+  const visit = randomUUID(), kioskSession = randomUUID(), kioskProgram = randomUUID(), device = randomUUID();
+  await administrator.query('BEGIN');
+  try {
+    await administrator.query('INSERT INTO hon.programs(id,organization_id,school_id,name,status) VALUES($1,$2,$3,$4,$5)', [kioskProgram, ids.organization, ids.schoolA, 'Kiosk trial class', 'SCHEDULED']);
+    await administrator.query(`INSERT INTO hon.class_sessions(id,organization_id,school_id,program_id,name,starts_at,ends_at,capacity,booking_policy,status)
+      VALUES($1,$2,$3,$4,'Little Dragons',clock_timestamp()+interval '2 days',clock_timestamp()+interval '2 days 1 hour',10,'OPTIONAL_BOOKING','SCHEDULED')`,
+      [kioskSession, ids.organization, ids.schoolA, kioskProgram]);
+    // The proof stands in for the kiosk: its guards are off only inside this transaction.
+    for (const table of ['walkin_kiosk_devices', 'walkin_visits']) await administrator.query(`ALTER TABLE hon.${table} DISABLE TRIGGER USER`);
+    await administrator.query(`INSERT INTO hon.walkin_kiosk_devices(id,organization_id,school_id,label,token_digest,started_by,ends_at)
+      VALUES($1,$2,$3,'Front desk',$4,$5,clock_timestamp()+interval '1 hour')`, [device, ids.organization, ids.schoolA, 'b'.repeat(64), ids.principal]);
+    await administrator.query(`INSERT INTO hon.walkin_visits(id,organization_id,school_id,device_id,lead_id,contact_person_id,language,settings_version,offer_key,offer_kind,offer_name,
+      price_minor,currency,emergency_name,emergency_phone,heard_from,marketing_opt_in,local_date,payment_state,key_hash,payload_hash,trial_session_id,trial_appointment_id)
+      VALUES($1,$2,$3,$4,$5,$6,'en',1,'trial','TRIAL','Free trial',0,'USD','','','',false,current_date,'FREE',$7,$7,$8,$9)`,
+      [visit, ids.organization, ids.schoolA, device, ids.leadOld, ids.person, 'a'.repeat(64), kioskSession, ids.pastTrial]);
+    for (const table of ['walkin_kiosk_devices', 'walkin_visits']) await administrator.query(`ALTER TABLE hon.${table} ENABLE TRIGGER USER`);
+    await administrator.query('COMMIT');
+  } catch (error) { await administrator.query('ROLLBACK'); throw error; }
+  const kioskRead = await read(ids.person);
+  assert(JSON.stringify(kioskRead.data.inClassAppointmentIds) === JSON.stringify([ids.pastTrial]), 'The read names the trial the kiosk booked into a class, and only it.');
+  await expectStatus(409, () => move(ids.pastTrial, { startsAt: at(40), endsAt: at(41), expectedVersion: 2 }),
+    'A trial booked into a class at the walk-in kiosk is not moved (cancel and book again).', 'CRM_TRIAL_BOOKED_IN_CLASS');
+  const kept = (await administrator.query('SELECT version, starts_at FROM hon.crm_appointments WHERE id = $1', [ids.pastTrial])).rows[0];
+  assert(kept.version === 2 && kept.starts_at.toISOString() === revived.data.startsAt, 'The refused move changed nothing.');
+  assert(JSON.stringify((await read(ids.person, staff)).data.inClassAppointmentIds) === JSON.stringify([ids.pastTrial]), 'Outcome-only staff see the same mark.');
+  // The predicate only answers for the session school.
+  const otherSchool = await administrator.query(`SELECT set_config('app.hon_organization_id',$1,false), set_config('app.hon_school_id',$2,false)`, [ids.organization, ids.schoolB])
+    .then(() => administrator.query('SELECT hon.crm_trial_booked_in_class($1) AS b', [ids.pastTrial]));
+  assert(otherSchool.rows[0].b === false, 'From another school the predicate says no.');
+  await administrator.query(`SELECT set_config('app.hon_organization_id','',false), set_config('app.hon_school_id','',false)`);
+
   // The runtime role still has no DELETE and nothing outside crm_appointments was written by a move.
   const runtime = new Client(connectionOptions(process.env.HON_RUNTIME_DATABASE_URL));
   await runtime.connect();
@@ -201,7 +241,7 @@ try {
   const leads = (await administrator.query('SELECT status::text, version FROM hon.crm_leads WHERE id = $1', [ids.leadOpen])).rows[0];
   assert(leads.status === 'OPEN' && leads.version === 1, 'A move never touches the lead.');
 
-  console.log(`PASS (${checks} checks): contact card appointments: one person's appointments across their leads (newest first, ids and versions), the lead a trial is booked on (newest open, else newest, else none), other schools not found; moving a scheduled trial changes only its times and version with audit and an inert event, exact replay, key reuse, stale version, past or >90 days, consultation, foreign, second active trial for the lead, outcome-only staff and missing key refused, two racing moves leave one winner, booking still refused while active, a closed trial cannot move, and runtime grants unchanged.`);
+  console.log(`PASS (${checks} checks): contact card appointments: one person's appointments across their leads (newest first, ids and versions), the lead a trial is booked on (newest open, else newest, else none), other schools not found; moving a scheduled trial changes only its times and version with audit and an inert event, exact replay, key reuse, stale version, past or >90 days, consultation, foreign, second active trial for the lead, outcome-only staff and missing key refused, two racing moves leave one winner, booking still refused while active, a closed trial cannot move, a trial the walk-in kiosk booked into a class is marked on the read and never moved (0787 predicate, session school only), and runtime grants unchanged.`);
 } finally {
   await cleanup();
   await administrator.end();

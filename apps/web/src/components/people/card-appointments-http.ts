@@ -8,7 +8,7 @@ import { reportConfirmedSessionInvalidation } from '../session-invalidation';
  * The server checks permission, the school, the plan and every rule; nothing here messages anyone.
  */
 export type CardAppointmentsScope = Readonly<{ organizationId: string; schoolId: string }>;
-export type CardAppointmentErrorKind = 'SESSION' | 'DENIED' | 'GONE' | 'STALE' | 'ACTIVE' | 'INVALID' | 'REJECTED' | 'UNKNOWN';
+export type CardAppointmentErrorKind = 'SESSION' | 'DENIED' | 'GONE' | 'STALE' | 'ACTIVE' | 'IN_CLASS' | 'INVALID' | 'REJECTED' | 'UNKNOWN';
 export class CardAppointmentError extends Error {
   constructor(readonly kind: CardAppointmentErrorKind) { super(`CARD_APPOINTMENT_${kind}`); }
 }
@@ -36,9 +36,12 @@ export function verifyAppointment(v: unknown): CrmAppointmentSummary {
 }
 
 export function verifyPersonAppointments(v: unknown): CrmPersonAppointments {
-  if (!isObject(v) || Object.keys(v).sort().join() !== 'appointments,bookingLeadId' || !Array.isArray(v.appointments) || v.appointments.length > 50) return bad();
+  if (!isObject(v) || Object.keys(v).sort().join() !== 'appointments,bookingLeadId,inClassAppointmentIds' || !Array.isArray(v.appointments) || v.appointments.length > 50) return bad();
   if (v.bookingLeadId !== null && (typeof v.bookingLeadId !== 'string' || !UUID.test(v.bookingLeadId))) return bad();
-  return { bookingLeadId: v.bookingLeadId as string | null, appointments: v.appointments.map(verifyAppointment) };
+  const appointments = v.appointments.map(verifyAppointment), listed = new Set(appointments.map(a => a.id.toLowerCase()));
+  // Only trials of this list can be named as booked into a class.
+  if (!Array.isArray(v.inClassAppointmentIds) || v.inClassAppointmentIds.some(x => typeof x !== 'string' || !listed.has(x.toLowerCase()))) return bad();
+  return { bookingLeadId: v.bookingLeadId as string | null, appointments, inClassAppointmentIds: v.inClassAppointmentIds as string[] };
 }
 
 function kindOf(status: number, code: unknown): CardAppointmentErrorKind {
@@ -48,6 +51,7 @@ function kindOf(status: number, code: unknown): CardAppointmentErrorKind {
   if (status === 400) return 'INVALID';
   if (status === 409) {
     if (code === 'TRIAL_ALREADY_SCHEDULED') return 'ACTIVE';
+    if (code === 'CRM_TRIAL_BOOKED_IN_CLASS') return 'IN_CLASS';
     if (code === 'VERSION_CONFLICT' || code === 'CRM_APPOINTMENT_NOT_SCHEDULED' || code === 'CRM_APPOINTMENT_NOT_TRIAL') return 'STALE';
     if (code === 'IDEMPOTENCY_KEY_REUSED') return 'REJECTED';
     return 'UNKNOWN';

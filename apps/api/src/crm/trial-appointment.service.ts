@@ -481,7 +481,11 @@ export class TrialAppointmentService {
       );
       const bookingLeadId = booking.rows[0]?.id ?? null;
       const appointments = items.rows.map(toSummary);
-      return { result: { bookingLeadId, appointments }, access };
+      // The runtime cannot read walk-in visits; the 0787 predicate says which trials the kiosk booked into a class.
+      const ids = appointments.filter(a => a.appointmentType === 'TRIAL').map(a => a.id);
+      const inClass = ids.length ? await client.query<{ id: string }>(
+        'SELECT id FROM unnest($1::uuid[]) AS t(id) WHERE hon.crm_trial_booked_in_class(id) ORDER BY id', [ids]) : { rows: [] };
+      return { result: { bookingLeadId, appointments, inClassAppointmentIds: inClass.rows.map(r => r.id) }, access };
     });
   }
 

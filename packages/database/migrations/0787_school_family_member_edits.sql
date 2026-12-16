@@ -21,7 +21,8 @@ DO $$ BEGIN
     AND rolname NOT IN ('hon_runtime','anon','authenticated','service_role')) THEN RAISE EXCEPTION 'Trusted migration owner required'; END IF;
   IF to_regclass('hon.family_members') IS NULL OR to_regclass('hon.family_access_grants') IS NULL
     OR to_regprocedure('hon.principal_has_school_permission(uuid,uuid,uuid,text)') IS NULL
-    OR to_regprocedure('hon.saas_entitlement_json(uuid)') IS NULL THEN RAISE EXCEPTION '0787 requires 0023, 0030 and the SaaS entitlement reader'; END IF;
+    OR to_regprocedure('hon.saas_entitlement_json(uuid)') IS NULL OR to_regclass('hon.walkin_visits') IS NULL
+    OR NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='hon' AND table_name='walkin_visits' AND column_name='trial_appointment_id') THEN RAISE EXCEPTION '0787 requires 0023, 0030, 0537 and the SaaS entitlement reader'; END IF;
 END $$;
 
 CREATE TABLE hon.school_family_change_requests (
@@ -170,6 +171,22 @@ DO $$ DECLARE r text; BEGIN
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
     GRANT EXECUTE ON FUNCTION hon.change_school_family_member(text,jsonb,uuid,uuid,uuid) TO hon_runtime;
   END IF;
+END $$;
+
+-- Contact card appointments: a trial the walk-in kiosk booked into a class (0537 walkin_visits.trial_appointment_id) holds a seat in
+-- that class and copied its times, so moving it would leave the seat and class name behind. The runtime cannot read walk-in
+-- visits, so the reschedule command and the card's read ask this predicate, at the session school only.
+CREATE FUNCTION hon.crm_trial_booked_in_class(p_appointment uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
+  SELECT p_appointment IS NOT NULL AND hon.current_organization_id() IS NOT NULL AND hon.current_school_id() IS NOT NULL
+    AND EXISTS(SELECT 1 FROM hon.walkin_visits v WHERE v.trial_appointment_id=p_appointment
+      AND v.organization_id=hon.current_organization_id() AND v.school_id=hon.current_school_id())
+$$;
+REVOKE ALL ON FUNCTION hon.crm_trial_booked_in_class(uuid) FROM PUBLIC;
+DO $$ DECLARE r text; BEGIN
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION hon.crm_trial_booked_in_class(uuid) FROM %I', r); END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN GRANT EXECUTE ON FUNCTION hon.crm_trial_booked_in_class(uuid) TO hon_runtime; END IF;
 END $$;
 
 COMMIT;

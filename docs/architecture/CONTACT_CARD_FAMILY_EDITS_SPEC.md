@@ -39,3 +39,12 @@ add an existing student whose primary family is empty. One SECURITY DEFINER entr
 - Idempotent per (school, principal, key) with a fingerprint; one audit row and one inert outbox event per change.
 - Private forced-RLS request table, no runtime table privilege. Nothing is sent, charged or asked of an AI.
 - Card: each family member row gets a role select, a billing contact tick for parents, and Remove (with a confirm step).
+
+## Appendix: walk-in kiosk class trials on the card (review P2 on #864)
+
+A trial the walk-in kiosk booked (0537) is tied to a class session (`walkin_visits.trial_appointment_id` / `trial_session_id`),
+copied that session's times and name, and holds a seat in it (`walkin_session_taken`) while SCHEDULED. Moving it would leave the
+seat and class name behind. The runtime cannot read walk-in visits, so 0787 adds `hon.crm_trial_booked_in_class(uuid)`: a STABLE
+SECURITY DEFINER boolean predicate at the session school only, EXECUTE to the runtime only, pinned in 011. The reschedule command
+refuses such a trial with 409 `CRM_TRIAL_BOOKED_IN_CLASS` ("cancel and book again"); the card's person read lists them in
+`inClassAppointmentIds`, and the card shows them without Move (Came / Didn't come / Cancel stay).

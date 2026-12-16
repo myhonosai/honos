@@ -25,7 +25,7 @@ it('every appointment wording exists in English, Korean and Spanish', () => {
 });
 
 it('reads one person\'s appointments and verifies the exact shape', async () => {
-  const fetch = vi.fn(async () => json(200, { data: { bookingLeadId: lead, appointments: [appt(), appt({ id: consult, appointmentType: 'CONSULTATION', location: 'Office' })] }, meta: {} }));
+  const fetch = vi.fn(async () => json(200, { data: { bookingLeadId: lead, appointments: [appt(), appt({ id: consult, appointmentType: 'CONSULTATION', location: 'Office' })], inClassAppointmentIds: [] }, meta: {} }));
   vi.stubGlobal('fetch', fetch);
   const read = await cardAppointmentsApi.read(scope, person);
   expect(read.bookingLeadId).toBe(lead);
@@ -33,7 +33,11 @@ it('reads one person\'s appointments and verifies the exact shape', async () => 
   const [path, init] = (fetch.mock.calls as unknown as [string, RequestInit][])[0]!;
   expect(path).toBe(`${base}/people/${person}/trials`);
   expect(init).toMatchObject({ method: 'GET', credentials: 'same-origin', cache: 'no-store', redirect: 'error' });
-  expect(() => verifyPersonAppointments({ bookingLeadId: null, appointments: [], extra: 1 })).toThrow(CardAppointmentError);
+  expect(() => verifyPersonAppointments({ bookingLeadId: null, appointments: [], inClassAppointmentIds: [], extra: 1 })).toThrow(CardAppointmentError);
+  expect(() => verifyPersonAppointments({ bookingLeadId: null, appointments: [] })).toThrow(CardAppointmentError);
+  // Only a listed appointment can be named as booked into a class.
+  expect(() => verifyPersonAppointments({ bookingLeadId: null, appointments: [], inClassAppointmentIds: [id(999)] })).toThrow(CardAppointmentError);
+  expect(verifyPersonAppointments({ bookingLeadId: null, appointments: [appt()], inClassAppointmentIds: [appt().id] }).inClassAppointmentIds).toEqual([appt().id]);
   expect(() => verifyPersonAppointments({ bookingLeadId: 'x', appointments: [] })).toThrow(CardAppointmentError);
   expect(() => verifyPersonAppointments({ bookingLeadId: null, appointments: [{ ...appt(), surprise: true }] })).toThrow(CardAppointmentError);
   expect(() => verifyPersonAppointments({ bookingLeadId: null, appointments: [appt({ endsAt: '2026-12-20T17:00:00.000Z' })] })).toThrow(CardAppointmentError);
@@ -65,7 +69,7 @@ it('server answers become plain kinds: a busy trial, a changed trial, no permiss
   const at = { startsAt: '2026-12-22T17:00:00.000Z', endsAt: '2026-12-22T18:00:00.000Z' };
   const fetch = vi.fn();
   vi.stubGlobal('fetch', fetch);
-  const cases: [Response | Error, string][] = [[json(409, { code: 'TRIAL_ALREADY_SCHEDULED' }), 'ACTIVE'], [json(409, { code: 'VERSION_CONFLICT' }), 'STALE'],
+  const cases: [Response | Error, string][] = [[json(409, { code: 'TRIAL_ALREADY_SCHEDULED' }), 'ACTIVE'], [json(409, { code: 'CRM_TRIAL_BOOKED_IN_CLASS' }), 'IN_CLASS'], [json(409, { code: 'VERSION_CONFLICT' }), 'STALE'],
     [json(409, { code: 'CRM_APPOINTMENT_NOT_SCHEDULED' }), 'STALE'], [json(409, { code: 'IDEMPOTENCY_IN_PROGRESS' }), 'UNKNOWN'], [json(409, { code: 'IDEMPOTENCY_KEY_REUSED' }), 'REJECTED'],
     [json(400, { code: 'VALIDATION_FAILED' }), 'INVALID'], [json(403, {}), 'DENIED'], [json(404, {}), 'GONE'], [json(500, {}), 'UNKNOWN'], [new TypeError('network'), 'UNKNOWN']];
   for (const [answer, kind] of cases) {
@@ -84,7 +88,7 @@ it('times are entered in the school\'s own zone; a time skipped by the clock cha
 
 const view = (over: Partial<ViewProps> = {}) => renderToStaticMarkup(<CardAppointmentsView language="en" name="Paul" zone="America/Los_Angeles" busy={null} notice={null}
   book={{ when: '', minutes: 60, place: '' }} moving={null} fallback={<p>read-only list</p>}
-  read={{ state: 'READY', data: { bookingLeadId: lead, appointments: [appt(), appt({ id: consult, appointmentType: 'CONSULTATION' }), appt({ id: id(442), status: 'COMPLETED' })] } }} {...over}/>);
+  read={{ state: 'READY', data: { bookingLeadId: lead, appointments: [appt(), appt({ id: consult, appointmentType: 'CONSULTATION' }), appt({ id: id(442), status: 'COMPLETED' })], inClassAppointmentIds: [] } }} {...over}/>);
 
 it('Appointments tab: a scheduled trial can be moved or closed; a consultation or a closed trial is read-only; booking needs a lead and the school clock', () => {
   const html = view();
@@ -94,7 +98,11 @@ it('Appointments tab: a scheduled trial can be moved or closed; a consultation o
   expect(html).toContain('Consultation'); expect(html).toContain('Came');
   expect(html).toContain('data-testid="appointments-book"'); expect(html).toContain('America/Los_Angeles'); expect(html).toContain('Nothing is sent to Paul');
   expect(html).toMatch(/data-testid="appointments-book-button"[^>]*disabled|disabled=""[^>]*data-testid="appointments-book-button"/);
-  const noLead = view({ read: { state: 'READY', data: { bookingLeadId: null, appointments: [] } } });
+  const noLead = view({ read: { state: 'READY', data: { bookingLeadId: null, appointments: [], inClassAppointmentIds: [] } } });
+  // A trial the walk-in kiosk booked into a class can be closed but not moved.
+  const kiosk = view({ read: { state: 'READY', data: { bookingLeadId: lead, appointments: [appt()], inClassAppointmentIds: [appt().id] } } });
+  expect(kiosk).not.toContain('data-testid="appointment-move"'); expect(kiosk).toContain('data-testid="appointment-came"');
+  expect(kiosk).toContain('data-testid="appointment-in-class"'); expect(kiosk).toContain('cancel it and book again');
   expect(noLead).toContain('data-testid="appointments-no-lead"'); expect(noLead).toContain('add Paul as a lead first'); expect(noLead).not.toContain('appointments-book-button');
   const noClock = view({ zone: null });
   expect(noClock).toContain('time zone could not be read'); expect(noClock).not.toContain('appointment-move');

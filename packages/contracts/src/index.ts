@@ -247,6 +247,8 @@ export interface RescheduleTrialAppointmentInput {
 export interface CrmPersonAppointments {
   bookingLeadId: string | null;
   appointments: CrmAppointmentSummary[];
+  /** Trials the walk-in kiosk booked into a class (0537): they hold that class's seat, so they cannot be moved, only closed. */
+  inClassAppointmentIds: string[];
 }
 
 export interface CreatePersonInput {

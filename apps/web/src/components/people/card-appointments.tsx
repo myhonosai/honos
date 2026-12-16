@@ -49,6 +49,8 @@ export function CardAppointmentsView(p: ViewProps): React.ReactElement {
   if (r.state === 'FAILED') return <>{p.fallback ?? null}<div className={styles.row}><p className={styles.meta} role="alert">{t('failed')}</p>
     <button type="button" className={styles.secondary} onClick={p.onReload}>{t('retry')}</button></div></>;
   const { bookingLeadId, appointments } = r.data;
+  // A trial the walk-in kiosk booked into a class holds that class's seat: it can be closed, never moved.
+  const inClass = new Set(r.data.inClassAppointmentIds.map(x => x.toLowerCase()));
   const at = (v: string) => p.zone ? formatInSchool(v, p.zone, p.language) : new Date(v).toLocaleString(p.language);
   const any = p.busy !== null;
   const lengthSelect = (id: string, d: Draft, on?: (d: Draft) => void) => <label htmlFor={id}>{t('length')}
@@ -74,8 +76,10 @@ export function CardAppointmentsView(p: ViewProps): React.ReactElement {
       const editing = moving && moving.id === a.id ? moving.draft : null;
       return <li key={a.id} data-testid="appointment" data-status={a.status}>
         <strong>{at(a.startsAt)}</strong> · {t(`type_${a.appointmentType}` as AppointmentKey)} · {t(`status_${a.status}` as AppointmentKey)}{a.location ? ` · ${a.location}` : ''}
+        {inClass.has(a.id.toLowerCase()) && canChange(a) ? <p className={styles.meta} data-testid="appointment-in-class">{t('inClass')}</p> : null}
         {canChange(a) && p.zone && !editing ? <div className={styles.row}>
-          <button type="button" className={styles.secondary} disabled={any} data-testid="appointment-move" onClick={() => p.onStartMove?.(a)}>{t('move')}</button>
+          {inClass.has(a.id.toLowerCase()) ? null
+            : <button type="button" className={styles.secondary} disabled={any} data-testid="appointment-move" onClick={() => p.onStartMove?.(a)}>{t('move')}</button>}
           <button type="button" className={styles.secondary} disabled={any} data-testid="appointment-came" onClick={() => p.onClose?.(a, 'COMPLETED')}>{t('came')}</button>
           <button type="button" className={styles.secondary} disabled={any} data-testid="appointment-no-show" onClick={() => p.onClose?.(a, 'NO_SHOW')}>{t('noShow')}</button>
           <button type="button" className={styles.secondary} disabled={any} data-testid="appointment-cancel" onClick={() => p.onClose?.(a, 'CANCELLED')}>{t('cancel')}</button>
@@ -141,7 +145,7 @@ export function CardAppointments({ language, scope, personId, name, onChanged, f
       if (kind !== 'UNKNOWN') held.current = null;
       if (!alive.current) return;
       setNotice({ tone: 'blocked', text: appointmentText(language, `e_${kind}`, { name }) });
-      if (kind === 'GONE' || kind === 'STALE' || kind === 'ACTIVE') { setMoving(null); setReads(n => n + 1); }
+      if (kind === 'GONE' || kind === 'STALE' || kind === 'ACTIVE' || kind === 'IN_CLASS') { setMoving(null); setReads(n => n + 1); }
     } finally { if (alive.current) setBusy(null); }
   }, [newKey, onChanged, language, name]);
 
