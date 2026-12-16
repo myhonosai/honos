@@ -56,6 +56,7 @@ export function OrganizationShell({ sessionSubject, children }: { sessionSubject
   const [phase, setPhase] = useState<OrganizationShellPhase>('LOADING');
   const [attempt, setAttempt] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [linkMissing, setLinkMissing] = useState(false);
 
   useEffect(() => {
     const abort = new AbortController(), owned = () => !abort.signal.aborted;
@@ -65,7 +66,10 @@ export function OrganizationShell({ sessionSubject, children }: { sessionSubject
       // A group with no open location has nothing to manage here yet.
       const usable = result.organizations.filter(g => g.locations.length > 0);
       setGroups(usable);
-      const chosen = pickOrganization(usable, linkedOrganization(window.location.search), readRememberedOrganization(tabStorage(), sessionSubject));
+      const linked = linkedOrganization(window.location.search);
+      const chosen = pickOrganization(usable, linked, readRememberedOrganization(tabStorage(), sessionSubject));
+      // Review P3: a link to a group this person does not run says so instead of quietly opening another group.
+      setLinkMissing(!!linked && !usable.some(g => g.organizationId.toLowerCase() === linked));
       setOpen(chosen);
       setPhase(usable.length === 0 ? 'NONE' : chosen ? 'READY' : 'CHOOSE');
     }, error => { if (owned()) setPhase(error instanceof OrganizationCrmError && error.kind === 'SESSION' ? 'SESSION' : 'UNAVAILABLE'); });
@@ -93,6 +97,7 @@ export function OrganizationShell({ sessionSubject, children }: { sessionSubject
     choices={choices} mode="modern" viewState="LOCAL" menuOpen={menuOpen} utility={<LocaleUtility inShell />} search={<></>}
     switcher={selection ? <SchoolSwitcher language={language} current={{ kind: 'organization', schoolId: selection.schoolId }} schools={choices} /> : undefined}
     onMode={() => {}} onMenu={setMenuOpen} onSwitch={() => setPhase(groups.length > 1 ? 'CHOOSE' : phase)} onChoose={() => {}} onRestore={() => setAttempt(n => n + 1)}>
+    {linkMissing ? <p className={styles.missing} role="status" data-org-link-missing="">{organizationShellText(language).linkMissing}</p> : null}
     {notReady ?? <SchoolShellProvider value={shared}><OrganizationLayerProvider value={layer}>{children}</OrganizationLayerProvider></SchoolShellProvider>}
   </SchoolShellFrame>;
 }
