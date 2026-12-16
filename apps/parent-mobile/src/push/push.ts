@@ -1,8 +1,11 @@
 import type { ParentPushPlatform } from '@hon/contracts/parent-push';
 import type { ParentApi } from '../api/client';
 
-/** Which alert was tapped: an announcement opens Home, a school message reply (0658) opens Messages. */
-export type OpenedAlert = 'announcement' | 'message';
+/**
+ * Which alert was tapped: an announcement opens Home, a school message reply (0658) opens Messages, an automatic school
+ * alert (0800) opens Home, or Schedule for a class reminder.
+ */
+export type OpenedAlert = 'announcement' | 'message' | 'schedule';
 
 /** What the phone can do for school notifications. The Expo version lives in expo-push.ts; tests pass a fake. */
 export interface PhonePush {

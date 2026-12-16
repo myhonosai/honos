@@ -525,6 +525,10 @@
       "title": "HON | Announcements"
     },
     {
+      "path": "/staff/family-messages/notifications",
+      "title": "HON | Parent app notifications"
+    },
+    {
       "path": "/staff/parent-app/curriculum",
       "title": "HON | Parent app curriculum"
     },

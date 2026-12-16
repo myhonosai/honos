@@ -363,6 +363,8 @@ import { FamilyMessagesInboxController, FamilyMessagesInboxReadGuard, FamilyMess
 import { FamilyMessagesService } from './families/family-messages.service.js';
 import { ParentSchoolAnnouncementsController, ParentSchoolAnnouncementsReadGuard, SchoolAnnouncementsController, SchoolAnnouncementsPinGuard, SchoolAnnouncementsPublishGuard, SchoolAnnouncementsReadGuard, SchoolAnnouncementsWithdrawGuard } from './announcements/school-announcements.controller.js';
 import { SchoolAnnouncementsService } from './announcements/school-announcements.service.js';
+import { ParentAutoAlertsController, ParentAutoAlertsReadGuard, ParentAutoAlertsSetGuard } from './announcements/parent-auto-alerts.controller.js';
+import { ParentAutoAlertsService } from './announcements/parent-auto-alerts.service.js';
 import { ParentPushController, ParentPushRegisterGuard, ParentPushStatusGuard, ParentPushUnregisterGuard } from './parent-push/parent-push.controller.js';
 import { ParentPushService } from './parent-push/parent-push.service.js';
 import { EXPO_PUSH_TRANSPORT, ExpoPushClient } from './parent-push/expo-push-client.js';
@@ -701,6 +703,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     FamilyMessagesInboxController,
     ParentSchoolAnnouncementsController,
     SchoolAnnouncementsController,
+    ParentAutoAlertsController,
     ParentPushController,
     ParentProShopController,
     ParentAttendanceStreaksController,
@@ -979,6 +982,9 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolAnnouncementsPublishGuard,
     SchoolAnnouncementsWithdrawGuard,
     SchoolAnnouncementsPinGuard,
+    ParentAutoAlertsService,
+    ParentAutoAlertsReadGuard,
+    ParentAutoAlertsSetGuard,
     ParentPushService,
     ParentPushRegisterGuard,
     ParentPushUnregisterGuard,

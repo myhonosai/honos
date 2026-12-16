@@ -7154,3 +7154,28 @@ DO $$ DECLARE r text; f regprocedure; BEGIN
       hon.pin_school_announcement(text,jsonb,text,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0800 automatic parent app alerts: the two tables, the discovery and skip helpers stay private; the runtime may run the switch
+-- read and the switch command only; the communication worker keeps its 0601 claim (re-created by 0800, so granted again).
+DO $$ DECLARE r text; f regprocedure; t text; BEGIN
+  IF to_regprocedure('hon.set_parent_auto_alert_settings(text,jsonb,text,uuid,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0800 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.guard_parent_auto_alert_settings()','hon.guard_parent_auto_alert()','hon.parent_auto_alert_text(text)',
+    'hon.parent_auto_alert_screen(text)','hon.parent_auto_alert_membership_families(uuid,uuid,uuid)','hon.parent_auto_alert_student_families(uuid,uuid,uuid)',
+    'hon.parent_auto_alert_discover(timestamp with time zone)','hon.parent_auto_alert_skip(hon.parent_auto_alerts,timestamp with time zone)',
+    'hon.require_parent_auto_alerts_actor(text)','hon.parent_auto_alert_settings_json(uuid,uuid)','hon.read_parent_auto_alert_settings(text)',
+    'hon.set_parent_auto_alert_settings(text,jsonb,text,uuid,uuid)','hon.claim_parent_push_deliveries(integer,integer)']::regprocedure[] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  FOREACH t IN ARRAY ARRAY['hon.parent_auto_alert_settings','hon.parent_auto_alerts'] LOOP
+    EXECUTE format('REVOKE ALL ON TABLE %s FROM PUBLIC',t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE %s FROM %I',t,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_communication_worker') THEN
+    GRANT EXECUTE ON FUNCTION hon.claim_parent_push_deliveries(integer,integer) TO hon_communication_worker;
+  END IF;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_parent_auto_alert_settings(text), hon.set_parent_auto_alert_settings(text,jsonb,text,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;

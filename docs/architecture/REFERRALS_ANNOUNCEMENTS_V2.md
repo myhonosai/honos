@@ -69,6 +69,22 @@ Owner asks (David, 2026-12-15):
 - Sends still need `HON_PARENT_PUSH_APPROVED` (already on in production since David's 2026-11-21 card), so turning a
   switch on in a school is what starts sends for that school.
 
+**As built (0800):**
+- Tables `hon.parent_auto_alert_settings` (one row per school; a switch is on when its `*_since` time is set, so only
+  things after it went on are alerted) and `hon.parent_auto_alerts` (one per kind, source and family; fanned out once).
+  `parent_push_deliveries.auto_alert_id` is the third kind of delivery item.
+- The 0601 worker claim finds new alerts itself (no new worker function): an ISSUED invoice created in the last 24 hours
+  (invoices have no issue time; 0558 issues in the same command, 0322/0760 insert issued), an unvoided payment record,
+  a belt result PASSED / NOT_PASSED / DEFERRED, a BOOKED class starting within 2 hours (not cancelled). Families come
+  from the membership's or student's STUDENT family member; only that family's live phones get it.
+- At lease: switch turned off = `SWITCHED_OFF`; invoice no longer ISSUED, payment voided, result taken back, booking
+  or class cancelled = `WITHDRAWN`; past 24 hours or after the class starts = `STALE`; person left the family = `NOT_LIVE`.
+- Phone: school name + one fixed line; data `{ type: 'school_update', screen: 'home' | 'schedule' }` (no ids). Installed
+  app builds ignore the unknown type (the tap just opens the app); new builds open Schedule for a class reminder.
+- Staff: `GET|POST /v1/organizations/:org/schools/:school/parent-alerts` (`parent_alerts.read` / `parent_alerts.set`,
+  family_messages.manage, versioned, idempotent, audited, ids-only outbox), page `/staff/family-messages/notifications`
+  in the Parent app menu, with counts sent in the last 7 days.
+
 ## Piece 4: Meta Conversions API lead feedback (0801)
 
 - Per school: Meta dataset (pixel) id + access token kept in the existing secret vault, entered by the owner on the

@@ -137,6 +137,15 @@ describe('Announcement notifications', () => {
     await waitFor(() => expect((api.schoolMessages as jest.Mock).mock.calls.length).toBeGreaterThan(reads));
   });
 
+  it('a tap on a class reminder opens Schedule (0800)', async () => {
+    const api = fakeApi(); const phone = fakePhone();
+    await render(<ParentApp api={api} session={fakeSession('t')} now={now} newKey={newKey} push={phone} />);
+    await screen.findByRole('button', { name: 'Open Test Child A journey' });
+    await fireEvent.press(screen.getByRole('tab', { name: 'More' }));
+    await act(async () => { phone.tap('schedule'); });
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Schedule' }).props.accessibilityState.selected).toBe(true));
+  });
+
   it('the sample family never signs a phone up', async () => {
     const phone = fakePhone();
     const sample = createSampleApi();
