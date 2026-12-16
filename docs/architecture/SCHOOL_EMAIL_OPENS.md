@@ -23,3 +23,8 @@ replaces the 2026-11-28 rule that only HQ blasts were tracked (0712). Clicks of 
 - `GET .../communications/messages/opens?messageIds=a,b` (communication.message.read, 1-50 ids): `[{ messageId, openedAt }]` for
   the opened ones. Email > History shows "Opened <time>" under the status.
 - Both are new responses, so nothing older breaks during a deploy.
+
+## Known gap
+- An open that arrives before the delivery worker has stored the provider message id is answered IGNORED, and SendGrid
+  does not resend it, so that open is lost. This is rare and acceptable for a rough guide (review P3 on #870).
+- The website privacy policy needs a line about open tracking before switch-on (owner wording pending).
