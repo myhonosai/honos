@@ -757,6 +757,10 @@
       "title": "HON | Moved students"
     },
     {
+      "path": "/staff/people/duplicates",
+      "title": "HON | Possible duplicates"
+    },
+    {
       "path": "/staff/teaching-studio",
       "title": "HON | Human Teaching Studio"
     },

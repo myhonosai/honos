@@ -311,8 +311,9 @@ try {
 
   // 5. The merge: preview, stale hash, stale version, merge, replay.
   const p = (await success(() => preview(OWN, A.kim, A.dup), 'merge preview')).data;
-  ok(json(p.blockers) === '[]' && json(p.moves) === json({ leads: 1, familyLinks: 1, billingAccounts: 1, consents: 1, conversations: 1 })
-    && json(p.stays) === json({ consents: 1, messages: 1 }), `the plan ${JSON.stringify(p)}`);
+  // 0794: messages move with the merge too (notes, tasks, tags and contact field values are proved in the 0794 proof).
+  ok(json(p.blockers) === '[]' && json(p.moves) === json({ leads: 1, familyLinks: 1, billingAccounts: 1, consents: 1, conversations: 1, messages: 1, notes: 0, tasks: 0, tags: 0, fieldValues: 0 })
+    && json(p.stays) === json({ consents: 1 }), `the plan ${JSON.stringify(p)}`);
   const body = { keepVersion: p.keep.version, mergePersonId: A.dup, mergeVersion: p.merge.version, planHash: p.planHash };
   await refused(() => merge(OWN, A.kim, { ...body, planHash: '0'.repeat(64) }), 409, 'SCHOOL_CONTACT_PREVIEW_STALE', 'a stale plan hash');
   await refused(() => merge(OWN, A.kim, { ...body, mergeVersion: body.mergeVersion + 1 }), 409, 'SCHOOL_CONTACT_VERSION_CONFLICT', 'a stale version');
@@ -330,7 +331,8 @@ try {
     .map((r) => `${r.person_id === A.kim ? 'kim' : 'dup'}:${r.channel}`).sort();
   ok(json(consents) === json(['dup:EMAIL', 'kim:EMAIL', 'kim:SMS']), `SMS consent moved, the duplicate email consent stayed ${json(consents)}`);
   ok((await one('SELECT person_id p, lead_id l FROM hon.school_conversations WHERE id=$1', [A.conversation])).p === A.kim, 'the conversation moved');
-  ok((await one('SELECT count(*)::int n FROM hon.communication_messages WHERE recipient_person_id=$1', [A.dup])).n === 1, 'the message log stays as history');
+  ok((await one('SELECT count(*)::int n FROM hon.communication_messages WHERE recipient_person_id=$1', [A.dup])).n === 0
+    && (await one('SELECT count(*)::int n FROM hon.communication_messages WHERE recipient_person_id=$1', [A.kim])).n === 1, 'the message log moved to Kim (0794)');
   const arch = await one('SELECT kind, merged_into_person_id m FROM hon.school_contact_archives WHERE person_id=$1 AND restored_at IS NULL', [A.dup]);
   ok(arch.kind === 'MERGED' && arch.m === A.kim, 'the duplicate is archived as merged into Kim');
   const kimCard = (await success(() => call(OWN, `/${A.kim}`), 'Kim card')).data;

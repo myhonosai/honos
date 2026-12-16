@@ -235,6 +235,7 @@ import { SchoolCheckoutContactLinkGuard, SchoolMergeValuesController, SchoolMerg
 import { SchoolContactAdminController } from './people/school-contact-admin.controller.js';
 import { SchoolContactAdminService } from './people/school-contact-admin.service.js';
 import { SchoolContactFieldsController } from './people/school-contact-fields.controller.js';
+import { SchoolContactDuplicatesController } from './people/school-contact-duplicates.controller.js';
 import { SchoolContactFieldsService } from './people/school-contact-fields.service.js';
 import { PersonMembershipStartController } from './billing/person-membership-start.controller.js';
 import { PersonMembershipStartService } from './billing/person-membership-start.service.js';
@@ -874,6 +875,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolMergeValuesController,
     SchoolContactAdminController,
     SchoolContactFieldsController,
+    SchoolContactDuplicatesController,
     PersonMembershipStartController,
     MonthlyGoalPlanController,
     SchoolMonthlyGoalsController,

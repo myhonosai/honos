@@ -529,6 +529,7 @@
     "0789_invoice_tax_and_deliveries.sql": "e4ac25f3c8d9af8a8ef84d4254dcd233d0d98f83f36ede59e9836a7ed07cfebf",
     "0790_school_blast_stage_and_belt_test.sql": "e69fd921a303350248d956772325bcbb6058ea07dce54dba6f4cb1bfcb2d6172",
     "0792_school_email_opens.sql": "4eed1bb873e1ffd583c4c65262d33dc8ed0e3201b93625a6bcf635d1e3d559e3",
-    "0793_school_contact_custom_fields.sql": "e3cfc49000f70c956bde35b7b7266d7b3d6c44e7a5c8aaf5ed6ecb19f37734dc"
+    "0793_school_contact_custom_fields.sql": "e3cfc49000f70c956bde35b7b7266d7b3d6c44e7a5c8aaf5ed6ecb19f37734dc",
+    "0794_school_contact_duplicates.sql": "5db701539fd398e6fba5b577c57b1fa3a0ed82f629cce3f0ad9d1c8be6c6a4b4"
   }
 }
