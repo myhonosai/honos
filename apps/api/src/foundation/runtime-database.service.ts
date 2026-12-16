@@ -835,6 +835,29 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
     } catch (error) { await client.query('ROLLBACK'); throw error; }
     finally { client.release(); }
   }
+  /**
+   * 0788 card-update link (public: the token is the only key). One short transaction per call; the database answers null,
+   * a view or an outcome word and never raises for a bad, expired or replaced link.
+   */
+  async callSchoolPayCardLink(statement: 'read' | 'target' | 'start' | 'setup' | 'finish', values: unknown[]): Promise<unknown> {
+    const sql = {
+      read: 'SELECT hon.read_school_pay_card_link($1) data',
+      target: 'SELECT hon.read_school_pay_card_link_target($1) data',
+      start: 'SELECT hon.start_school_pay_card_link_setup($1,$2::jsonb,$3::uuid) data',
+      setup: 'SELECT hon.read_school_pay_card_link_setup($1,$2::uuid) data',
+      finish: 'SELECT hon.finish_school_pay_card_link_setup($1,$2::uuid,$3::jsonb,$4::uuid) data',
+    }[statement];
+    await this.assertRuntimePosture();
+    const client = await this.getPool().connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
+      const result = await client.query<{ data: unknown }>(sql, values);
+      await client.query('COMMIT');
+      return result.rows[0]!.data;
+    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    finally { client.release(); }
+  }
   /** TX1 (0727): the submitter's IP address and browser travel only into the text consent proof (owner decision 2026-12-03). */
   /** 0775: a myhonos.com demo request; the database re-checks everything and answers accepted, invalid or rate-limited. */
   async submitHonDemoRequest(input: object, key: string, submitter: { ip: string | null; userAgent: string | null }): Promise<string> {

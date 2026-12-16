@@ -1173,6 +1173,7 @@ export * from './simple-invoices.js';
 export * from './school-payments.js';
 export * from './school-checkout.js';
 export * from './school-pay-methods.js';
+export * from './school-pay-card-links.js';
 export * from './maya-at-risk.js';
 export * from './text-pieces.js';
 export * from './hq-hon.js';

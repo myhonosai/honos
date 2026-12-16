@@ -9625,3 +9625,34 @@ DO $$ BEGIN
     RAISE EXCEPTION 'Walk-in class trial predicate body/posture drift'; END IF;
 END $$;
 -- End family edits exact verification.
+
+-- Family card-update link exact verification (0788)
+DO $$ DECLARE f text;
+  entry text[]:=ARRAY['hon.read_school_pay_card_links(text,uuid)','hon.send_school_pay_card_link(text,uuid,jsonb,text,text,uuid,uuid)',
+    'hon.read_school_pay_card_link(text)','hon.read_school_pay_card_link_target(text)','hon.start_school_pay_card_link_setup(text,jsonb,uuid)',
+    'hon.read_school_pay_card_link_setup(text,uuid)','hon.finish_school_pay_card_link_setup(text,uuid,jsonb,uuid)'];
+  fns text[]:=ARRAY['hon.guard_school_pay_card_link()','hon.school_pay_card_link_json(hon.school_pay_card_links)','hon.school_pay_card_link_connection(uuid,uuid)',
+    'hon.school_pay_card_link_open(text,boolean)',
+    'hon.school_pay_card_link_record(hon.school_pay_card_links,text,uuid,integer,text,text,jsonb,jsonb,uuid)'];
+BEGIN
+  FOREACH f IN ARRAY entry LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles o ON o.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef AND (o.rolsuper OR o.rolbypassrls)
+        AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')
+        AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee<>p.proowner
+          AND (a.is_grantable OR a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime')))) THEN
+      RAISE EXCEPTION 'Unsafe card link entry point: %',f; END IF;
+  END LOOP;
+  FOREACH f IN ARRAY fns LOOP
+    IF has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee<>p.proowner) THEN
+      RAISE EXCEPTION 'Unsafe card link helper: %',f; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid='hon.school_pay_card_links'::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid='hon.school_pay_card_links'::regclass)
+    OR has_table_privilege('hon_runtime','hon.school_pay_card_links','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege('hon_runtime','hon.school_pay_card_links','SELECT,INSERT,UPDATE,REFERENCES') THEN
+    RAISE EXCEPTION 'Unsafe card link table'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM hon.principals WHERE id='00000000-0000-4000-8000-000000000788' AND principal_type='SYSTEM_SERVICE' AND user_id IS NULL AND is_active) THEN
+    RAISE EXCEPTION 'Card link principal missing'; END IF;
+END $$;
+-- End family card-update link exact verification.

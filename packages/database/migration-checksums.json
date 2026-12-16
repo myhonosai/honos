@@ -524,6 +524,7 @@
     "0784_school_pay_live_mode.sql": "3652d767fcf2cb0dbae1d8bf391c4b948a657d305ac5f83e436967010e8abd6f",
     "0785_organization_crm_scope.sql": "7a6aa5dfcffb5c809e3d8bacb8b0eb2e044db38c81e83686c8ca8771e3472b46",
     "0786_school_social_send_post_id.sql": "dc4006ff4f86a244ea1ca6e62896ab72577eb4c263efb3ec3d053c2ae16c774c",
-    "0787_school_family_member_edits.sql": "386c64ee865ee14312cc3d5f6e53490ee2264356f1ce056099ef54fced21c17f"
+    "0787_school_family_member_edits.sql": "386c64ee865ee14312cc3d5f6e53490ee2264356f1ce056099ef54fced21c17f",
+    "0788_school_pay_card_links.sql": "cf502924eeafe5e9ca48fc30ac0779c81f180944014cfb6afba1d3ac97d5fdbe"
   }
 }
