@@ -16,7 +16,7 @@ export const COMPOSE_SUBJECT_MAX = 150;
 
 /** The server refused for a definite reason: nothing more happened, and a retry is a new message. */
 export class ComposeRefusal extends Error {
-  constructor(readonly reason: 'CONSENT' | 'ACCESS' | 'INVALID' | 'CONFLICT' | 'NOT_DRAFT' | 'LINK') { super(reason); }
+  constructor(readonly reason: 'CONSENT' | 'ACCESS' | 'INVALID' | 'CONFLICT' | 'NOT_DRAFT' | 'LINK' | 'NOT_SCHEDULED') { super(reason); }
 }
 /** The outcome is unknown: only the same step with the same key may be retried. */
 export class ComposeUncertain extends Error {}
@@ -51,30 +51,88 @@ async function post(path: string, key: string, body: unknown): Promise<Record<st
   if (response.status === 409 && code === 'VERSION_CONFLICT') throw new ComposeRefusal('CONFLICT');
   // No longer a draft: after a retry this usually means the first attempt already queued it, so it must not read as "write it again".
   if (response.status === 409 && code === 'MESSAGE_NOT_DRAFT') throw new ComposeRefusal('NOT_DRAFT');
+  // Send later: the message already started sending (or was cancelled), so its time can no longer change.
+  if (response.status === 409 && code === 'MESSAGE_NOT_SCHEDULED') throw new ComposeRefusal('NOT_SCHEDULED');
   if (!response.ok || !value || typeof value !== 'object' || Array.isArray(value)) throw new ComposeUncertain('The answer could not be checked.');
   return value as Record<string, unknown>;
 }
-function message(value: Record<string, unknown>, expect: Readonly<{ lifecycle: 'DRAFT' | 'QUEUED'; personId?: string; channel?: ComposeChannel; messageId?: string; subject?: string }>): ComposeDraft {
+function message(value: Record<string, unknown>, expect: Readonly<{ lifecycle: 'DRAFT' | 'QUEUED' | 'CANCELLED'; personId?: string; channel?: ComposeChannel; messageId?: string; subject?: string; scheduledAt?: string | null }>): ComposeDraft {
   const data = value.data as Record<string, unknown> | undefined;
   if (!data || typeof data !== 'object' || typeof data.id !== 'string' || !UUID.test(data.id) || !Number.isSafeInteger(data.version) || (data.version as number) < 1
     || data.lifecycle !== expect.lifecycle || (expect.personId && String(data.recipientPersonId).toLowerCase() !== expect.personId.toLowerCase())
     || (expect.channel && data.channel !== expect.channel) || (expect.messageId && data.id.toLowerCase() !== expect.messageId.toLowerCase())
-    || (expect.subject !== undefined && data.emailSubject !== expect.subject)) {
+    || (expect.subject !== undefined && data.emailSubject !== expect.subject)
+    || (expect.scheduledAt !== undefined && !sameInstant(data.scheduledAt, expect.scheduledAt))) {
     throw new ComposeUncertain('The answer did not match this message.');
   }
   return Object.freeze({ messageId: data.id, version: data.version as number });
 }
 
-/** Step 1: one DRAFT for one contact and channel; an email carries its subject, and the answer must carry the same one. */
-export async function createDraft(scope: ComposeScope, personId: string, channel: ComposeChannel, content: string, key: string, subject: string | null = null): Promise<ComposeDraft> {
-  if (!composeOk(personId, channel, content, subject)) throw new ComposeRefusal('INVALID');
-  const body = { recipientPersonId: personId.toLowerCase(), channel, content, ...(subject === null ? {} : { emailSubject: subject }) };
-  return message(await post(base(scope), key, body), { lifecycle: 'DRAFT', personId, channel, ...(subject === null ? {} : { subject }) });
+/**
+ * Step 1: one DRAFT for one contact and channel; an email carries its subject, and the answer must carry the same one.
+ * Send later: `scheduledAt` (an ISO time) makes HON's delivery worker wait until then; the answer must carry the same time.
+ */
+export async function createDraft(scope: ComposeScope, personId: string, channel: ComposeChannel, content: string, key: string, subject: string | null = null,
+  scheduledAt: string | null = null): Promise<ComposeDraft> {
+  if (!composeOk(personId, channel, content, subject) || (scheduledAt !== null && Number.isNaN(Date.parse(scheduledAt)))) throw new ComposeRefusal('INVALID');
+  const body = { recipientPersonId: personId.toLowerCase(), channel, content, ...(subject === null ? {} : { emailSubject: subject }), ...(scheduledAt === null ? {} : { scheduledAt }) };
+  return message(await post(base(scope), key, body), { lifecycle: 'DRAFT', personId, channel, ...(subject === null ? {} : { subject }), scheduledAt });
 }
 /** Step 2: queue that exact DRAFT at the version the server returned. */
 export async function queueDraft(scope: ComposeScope, draft: ComposeDraft, key: string): Promise<ComposeDraft> {
   if (!UUID.test(draft.messageId)) throw new ComposeRefusal('INVALID');
   return message(await post(`${base(scope)}/${draft.messageId.toLowerCase()}/queue`, key, { expectedVersion: draft.version }), { lifecycle: 'QUEUED', messageId: draft.messageId });
+}
+
+const sameInstant = (value: unknown, expected: string | null) =>
+  expected === null ? value === undefined || value === null : typeof value === 'string' && Date.parse(value) === Date.parse(expected);
+
+/** Send later window: at most 60 days like the API (COMMUNICATION_SCHEDULE_LIMITS); at least 5 minutes ahead here (the API takes 1) so there is time to change or cancel it. */
+export const SEND_LATER_MIN_MS = 5 * 60_000;
+export const SEND_LATER_MAX_MS = 60 * 24 * 60 * 60_000;
+export function sendLaterOk(at: Date, now: Date = new Date()): boolean {
+  const ahead = at.getTime() - now.getTime();
+  return Number.isFinite(ahead) && ahead >= SEND_LATER_MIN_MS && ahead <= SEND_LATER_MAX_MS;
+}
+
+/** One scheduled message that is still waiting: queued, its time still ahead, and nothing sent yet. */
+export type ScheduledMessage = Readonly<{ messageId: string; version: number; channel: ComposeChannel; content: string; subject: string | null; scheduledAt: string }>;
+export type ScheduledList = Readonly<{ state: 'READY'; items: readonly ScheduledMessage[] } | { state: 'DENIED' | 'UNAVAILABLE' }>;
+export const SCHEDULED_LIST_MAX = 50;
+
+/** Send later: this contact's waiting messages on one channel, soonest first (communication.message.read; a plain GET, no key). */
+export async function listScheduled(scope: ComposeScope, personId: string, channel: ComposeChannel, signal?: AbortSignal): Promise<ScheduledList> {
+  if (!UUID.test(personId)) return { state: 'UNAVAILABLE' };
+  try {
+    const query = new URLSearchParams({ recipientPersonId: personId.toLowerCase(), channel, scheduled: 'WAITING', limit: String(SCHEDULED_LIST_MAX) });
+    const response = await fetch(`${base(scope)}?${query.toString()}`, { method: 'GET', credentials: 'same-origin', mode: 'same-origin', redirect: 'error', cache: 'no-store',
+      referrerPolicy: 'no-referrer', headers: { Accept: 'application/json' }, ...(signal ? { signal } : {}) });
+    if (response.status === 401) { reportConfirmedSessionInvalidation(); return { state: 'DENIED' }; }
+    if (response.status === 403) return { state: 'DENIED' };
+    if (response.status !== 200) return { state: 'UNAVAILABLE' };
+    const data = ((await response.json()) as { data?: unknown })?.data;
+    if (!Array.isArray(data) || data.length > SCHEDULED_LIST_MAX) return { state: 'UNAVAILABLE' };
+    const items: ScheduledMessage[] = [];
+    for (const row of data as Record<string, unknown>[]) {
+      if (!row || typeof row !== 'object' || typeof row.id !== 'string' || !UUID.test(row.id) || !Number.isSafeInteger(row.version) || (row.version as number) < 1
+        || row.lifecycle !== 'QUEUED' || row.channel !== channel || String(row.recipientPersonId).toLowerCase() !== personId.toLowerCase()
+        || typeof row.content !== 'string' || typeof row.scheduledAt !== 'string' || Number.isNaN(Date.parse(row.scheduledAt))
+        || (row.emailSubject !== undefined && typeof row.emailSubject !== 'string')) return { state: 'UNAVAILABLE' };
+      items.push(Object.freeze({ messageId: row.id, version: row.version as number, channel, content: row.content, subject: typeof row.emailSubject === 'string' ? row.emailSubject : null, scheduledAt: row.scheduledAt }));
+    }
+    return { state: 'READY', items: Object.freeze(items) };
+  } catch { return { state: 'UNAVAILABLE' }; }
+}
+/** Send later: move one waiting message to a new time, at the version the list showed. */
+export async function rescheduleMessage(scope: ComposeScope, item: ScheduledMessage, scheduledAt: string, key: string): Promise<ComposeDraft> {
+  if (!UUID.test(item.messageId) || Number.isNaN(Date.parse(scheduledAt))) throw new ComposeRefusal('INVALID');
+  return message(await post(`${base(scope)}/${item.messageId.toLowerCase()}/reschedule`, key, { expectedVersion: item.version, scheduledAt }),
+    { lifecycle: 'QUEUED', messageId: item.messageId, scheduledAt });
+}
+/** Send later: cancel one waiting message, at the version the list showed. Nothing is sent. */
+export async function cancelMessage(scope: ComposeScope, item: ScheduledMessage, key: string): Promise<ComposeDraft> {
+  if (!UUID.test(item.messageId)) throw new ComposeRefusal('INVALID');
+  return message(await post(`${base(scope)}/${item.messageId.toLowerCase()}/cancel`, key, { expectedVersion: item.version }), { lifecycle: 'CANCELLED', messageId: item.messageId });
 }
 
 /**

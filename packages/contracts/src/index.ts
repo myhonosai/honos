@@ -967,6 +967,14 @@ export const COMMUNICATION_EMAIL_SUBJECT_MAX = 150;
 export interface QueueCommunicationMessageInput {
   expectedVersion: number;
 }
+/**
+ * Send later (Manus gap 8, owner 2026-12-15): a one-person message queued with a future scheduledAt waits until then.
+ * While it waits (no delivery started) staff may move it to another time or cancel it. Times are at least a minute
+ * ahead and at most 60 days ahead.
+ */
+export const COMMUNICATION_SCHEDULE_LIMITS = { minLeadSeconds: 60, maxDays: 60 } as const;
+export interface RescheduleCommunicationMessageInput { expectedVersion: number; scheduledAt: string }
+export interface CancelCommunicationMessageInput { expectedVersion: number }
 
 /** Narrow queue representation: it has no contact address or provider/delivery data. */
 export interface CommunicationMessageSummary {
