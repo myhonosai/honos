@@ -45,3 +45,9 @@ Bodies and answers are closed shapes (`packages/contracts/src/school-contact-fie
 
 `packages/database/scripts/test-school-contact-fields-integrity.mjs` (crm-lead-close fixture) over signed HTTP; API unit
 tests `apps/api/test/school-contact-fields.test.cjs`; web tests `apps/web/test/contact-fields-ui.test.tsx`.
+
+## Notes
+- Saving values raises the person's version (hon.people.version), so the contact card reads itself again after a save;
+  otherwise the next name/phone edit would be refused as stale.
+- A 0523 merge leaves custom values on the merged-away contact. 0794 (duplicates and the fuller merge) copies the values the
+  kept contact has not filled.

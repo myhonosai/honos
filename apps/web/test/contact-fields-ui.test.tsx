@@ -162,3 +162,12 @@ it('Contact fields is in the settings nav and route list, and every wording key 
   }
   expect(contactFieldsText('fr', 'cardTitle')).toBe('More details');
 });
+
+it('the card panel re-reads the card after a save (its version went up), so the next name or phone edit is not refused', async () => {
+  const { contactDetailsPanel } = await import('../src/components/people/people');
+  const onReload = () => {};
+  const el = contactDetailsPanel(scope, person, 'en', onReload) as React.ReactElement<{ onSaved: () => void; personId: string; scope: unknown }>;
+  expect(el.props.onSaved).toBe(onReload);
+  expect(el.props.personId).toBe(person);
+  expect(el.props.scope).toEqual(scope);
+});
