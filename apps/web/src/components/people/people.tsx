@@ -408,6 +408,7 @@ export function People({ api = peopleApi, consents = consentApi, contacts = cont
   const tagScope = useMemo(() => selection ? { scope: { organizationId: selection.organizationId, schoolId: selection.schoolId }, api: tags } : undefined,
     [selection?.organizationId, selection?.schoolId, tags]); // eslint-disable-line react-hooks/exhaustive-deps
   const onTagsChanged = useCallback(() => { if (mounted.current && filters.tag) setListRefresh(n => n + 1); }, [filters.tag]);
+  const exporter = useMemo(() => tagScope ? { scope: tagScope.scope, api: contacts, tags: tagScope.api } : undefined, [tagScope, contacts]);
   const tagsSlot = useCallback((c: SchoolContactCard) => tagScope ? <CardTags key={`tags:${lower(tagScope.scope.schoolId)}:${c.person.personId}`} language={preferences.language}
     scope={tagScope.scope} personId={c.person.personId} api={tagScope.api} onChanged={onTagsChanged}/> : null, [tagScope, preferences.language, onTagsChanged]);
   // 0730 notes and tasks: one read for the open contact, shown on the Notes tab, the top of Follow-ups and the Overview.
@@ -447,6 +448,6 @@ export function People({ api = peopleApi, consents = consentApi, contacts = cont
     <PeopleView language={preferences.language} waiting={shell.phase === 'IDLE' || shell.phase === 'LOADING'} concealed={shell.phase === 'CONCEALED'}
       hasSchool={selection !== null} list={list} record={record} selectedId={selectedId} outcome={outcome} locked={lock !== 'NONE'} canRetry={lock === 'KEPT'}
       filters={filters} options={options} card={card} cardTab={cardTab} membershipSlot={membershipSlot} membershipTools={membershipTools} agreementSlot={agreementSlot}
-      cardMode={cardMode} onCardMode={onCardMode} onClose={onClose} headPhotoSlot={headPhotoSlot} onCardTab={onCardTab} familySlot={familySlot} familyToolsSlot={familyToolsSlot} appointmentsSlot={appointmentsSlot} messagesSlot={messagesSlot} tags={tagScope} onTagsChanged={onTagsChanged} tagsSlot={tagsSlot} notesSlot={notesSlot} workTasksSlot={workTasksSlot} workSummarySlot={workSummarySlot} actionsSlot={actionsSlot} actionNotice={actionNotice} onFilters={onFilters} onMore={onMore} onOpen={onOpen} onReload={onReload} onSaveContact={onSaveContact} onSaveBirth={onSaveBirth} onTryAgain={onTryAgain} onDiscard={onDiscard} consentSlot={consentSlot} addSlot={addSlot} duplicateSlot={duplicateSlot}/>
+      cardMode={cardMode} onCardMode={onCardMode} onClose={onClose} headPhotoSlot={headPhotoSlot} onCardTab={onCardTab} familySlot={familySlot} familyToolsSlot={familyToolsSlot} appointmentsSlot={appointmentsSlot} messagesSlot={messagesSlot} tags={tagScope} exporter={exporter} onTagsChanged={onTagsChanged} tagsSlot={tagsSlot} notesSlot={notesSlot} workTasksSlot={workTasksSlot} workSummarySlot={workSummarySlot} actionsSlot={actionsSlot} actionNotice={actionNotice} onFilters={onFilters} onMore={onMore} onOpen={onOpen} onReload={onReload} onSaveContact={onSaveContact} onSaveBirth={onSaveBirth} onTryAgain={onTryAgain} onDiscard={onDiscard} consentSlot={consentSlot} addSlot={addSlot} duplicateSlot={duplicateSlot}/>
   </div>;
 }

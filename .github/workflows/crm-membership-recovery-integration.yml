@@ -144,8 +144,15 @@ jobs:
       - name: Prepare pinned browser tools outside the repository
         run: |
           set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y fonts-noto-cjk
+          if ! fc-list ':lang=ko' family | grep -q 'Noto Sans CJK KR'; then
+            # Fetch the font from the official Ubuntu archive only. The runner's other apt sources (for example
+            # packages.microsoft.com) are left out, so one of them refusing (403) cannot fail this job.
+            font_sources="$RUNNER_TEMP/hon-fonts.list"
+            echo 'deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] https://archive.ubuntu.com/ubuntu noble main' > "$font_sources"
+            font_options=(-o "Dir::Etc::sourcelist=$font_sources" -o 'Dir::Etc::sourceparts=-' -o Acquire::Retries=3 -o Acquire::https::Timeout=30)
+            timeout 300s sudo apt-get "${font_options[@]}" update -qq
+            timeout 300s sudo apt-get "${font_options[@]}" install -y --no-install-recommends fonts-noto-cjk
+          fi
           fc-cache -f
           chrome_bin="$(command -v google-chrome || command -v chromium || true)"
           test -n "$chrome_bin"
