@@ -137,6 +137,8 @@ try {
   await q(`INSERT INTO hon.family_access_grants (organization_id, school_id, family_id, principal_id, access_level, granted_by_principal_id, effective_from)
     VALUES ($1, $2, $3, $4, 'PRIMARY_GUARDIAN', $4, now() - interval '1 day')`, [ids.organization, ids.schoolA, ids.beckers, ids.owner]);
   await refused(409, 'FAMILY_ACCESS_ACTIVE', () => change({ operation: 'REMOVE', familyId: ids.beckers, personId: ids.ann }), 'A guardian with parent app access in effect stays.');
+  await refused(409, 'FAMILY_ACCESS_ACTIVE', () => change({ operation: 'SET_ROLE', familyId: ids.beckers, personId: ids.ann, role: 'OTHER' }),
+    'A guardian cannot be demoted while the family has parent app access (no demote-then-remove).');
   await q(`UPDATE hon.family_access_grants SET effective_until = now() WHERE family_id = $1`, [ids.beckers]);
   const gone = await change({ operation: 'REMOVE', familyId: ids.beckers, personId: ids.ann }, 'desk');
   ok(gone.role === null && !(await link(ids.beckers, ids.ann)), 'With access ended, the guardian leaves the family.');
@@ -202,7 +204,7 @@ try {
   ok(section, '0787 verification section present');
   await q(section.replace(/^[^\n]*\n/, '').replaceAll('hon_runtime', CRM_CLOSE_RUNTIME_ROLE)); checks += 1;
 
-  console.log(`PASS (${checks} checks): family edits (0787): an existing student with no family joins and gets a primary family, replay and key reuse, existing member, student of another family and non-guardian billing refused, student steps need student.profile.manage, billing contact on/off, leaving guardian clears billing, a student stays a student, to STUDENT makes the record, a guardian with parent app access in effect stays, a suspended plan changes nothing, removing a student moves their primary family (else none, record kept), other schools not found, one audit row and one inert event per change, runtime has only the entry point, another subject refused, and the 011 section.`);
+  console.log(`PASS (${checks} checks): family edits (0787): an existing student with no family joins and gets a primary family, replay and key reuse, existing member, student of another family and non-guardian billing refused, student steps need student.profile.manage, billing contact on/off, leaving guardian clears billing, a student stays a student, to STUDENT makes the record, a guardian with parent app access in effect stays (no remove, no demotion), a suspended plan changes nothing, removing a student moves their primary family (else none, record kept), other schools not found, one audit row and one inert event per change, runtime has only the entry point, another subject refused, and the 011 section.`);
 } finally {
   await cleanup();
   await runtime.end();

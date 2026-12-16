@@ -48,3 +48,10 @@ seat and class name behind. The runtime cannot read walk-in visits, so 0787 adds
 SECURITY DEFINER boolean predicate at the session school only, EXECUTE to the runtime only, pinned in 011. The reschedule command
 refuses such a trial with 409 `CRM_TRIAL_BOOKED_IN_CLASS` ("cancel and book again"); the card's person read lists them in
 `inClassAppointmentIds`, and the card shows them without Move (Came / Didn't come / Cancel stay).
+
+## Review P3s (#864, 2026-12-16)
+- The family-access guard (FAMILY_ACCESS_ACTIVE) covers REMOVE and SET_ROLE away from GUARDIAN, so a guardian cannot be demoted
+  and then removed while the family has app access. Grants are per family and principal, not per person, so the guard covers
+  every guardian of a family with access in effect.
+- Two families adding the same person as a student serialize on a per-person advisory lock taken after the family lock; a unique
+  clash with a write from another path (23505) answers 409 FAMILY_CHANGE_BUSY (nothing saved, same key can be retried).

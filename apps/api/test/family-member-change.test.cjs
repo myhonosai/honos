@@ -53,6 +53,7 @@ test('database refusals become exact answers and nothing else leaks', () => {
   assert.deepEqual(status(pg('55P03')), [409, 'FAMILY_CHANGE_BUSY']);
   assert.deepEqual(status(pg('40P01')), [409, 'FAMILY_CHANGE_BUSY']);
   assert.deepEqual(status(pg('23505', 'FAMILY_CHANGE_KEY_REUSED')), [409, 'IDEMPOTENCY_KEY_REUSED']);
+  assert.deepEqual(status(pg('23505', 'duplicate key value violates unique constraint "student_profiles_person_key"')), [409, 'FAMILY_CHANGE_BUSY']);
   for (const code of ['FAMILY_MEMBER_EXISTS', 'STUDENT_FAMILY_CONFLICT', 'STUDENT_ROLE_LOCKED', 'FAMILY_BILLING_GUARDIAN_ONLY', 'FAMILY_ACCESS_ACTIVE']) {
     assert.deepEqual(status(pg('P0001', code)), [409, code]);
   }

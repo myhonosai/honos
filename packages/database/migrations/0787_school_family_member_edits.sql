@@ -13,7 +13,8 @@ BEGIN;
 --   F4  SET_BILLING turns billing contact on (parents and guardians only) or off.
 --   F5  REMOVE deletes the link. A student whose primary family this was moves to their oldest other family where they are a
 --       student, else to none. A parent or guardian cannot be removed while the family has parent app access in effect
---       (FAMILY_ACCESS_ACTIVE), so nobody keeps the app after leaving the family.
+--       (FAMILY_ACCESS_ACTIVE), so nobody keeps the app after leaving the family; SET_ROLE away from GUARDIAN is refused the same
+--       way. Grants are per family and principal, not per person, so the guard covers every guardian of a family with access.
 --   F6  Idempotent per (school, principal, key) with a fingerprint; one audit row and one inert outbox event per change.
 --       Nothing is sent, charged or asked of an AI.
 DO $$ BEGIN
@@ -100,6 +101,8 @@ BEGIN
   IF NOT EXISTS(SELECT 1 FROM hon.people p WHERE p.id=v_person AND p.organization_id=org AND p.school_id=school) THEN
     RAISE EXCEPTION 'FAMILY_PERSON_NOT_FOUND' USING ERRCODE='P0002'; END IF;
   SELECT * INTO m FROM hon.family_members x WHERE x.family_id=v_family AND x.person_id=v_person AND x.organization_id=org AND x.school_id=school FOR UPDATE;
+  -- Two families adding the same person as a student wait for each other here (family lock first, then the person's).
+  PERFORM pg_advisory_xact_lock(hashtextextended('hon.family.person:'||v_person::text,0));
   SELECT * INTO sp FROM hon.student_profiles s WHERE s.person_id=v_person AND s.organization_id=org AND s.school_id=school FOR UPDATE;
   IF op='ADD' AND m.id IS NOT NULL THEN RAISE EXCEPTION 'FAMILY_MEMBER_EXISTS' USING ERRCODE='P0001'; END IF;
   IF op<>'ADD' AND m.id IS NULL THEN RAISE EXCEPTION 'FAMILY_MEMBER_NOT_FOUND' USING ERRCODE='P0002'; END IF;
@@ -124,6 +127,10 @@ BEGIN
     after:=jsonb_build_object('role',v_role,'billingContact',v_billing);
   ELSIF op='SET_ROLE' THEN
     IF m.member_role='STUDENT' AND v_role<>'STUDENT' THEN RAISE EXCEPTION 'STUDENT_ROLE_LOCKED' USING ERRCODE='P0001'; END IF;
+    -- F5 also covers a guardian moved to another role first (otherwise demote-then-remove would get round it).
+    IF m.member_role='GUARDIAN' AND v_role<>'GUARDIAN' AND EXISTS(SELECT 1 FROM hon.family_access_grants g WHERE g.family_id=v_family AND g.organization_id=org
+        AND g.school_id=school AND g.effective_from<=now() AND (g.effective_until IS NULL OR g.effective_until>now())) THEN
+      RAISE EXCEPTION 'FAMILY_ACCESS_ACTIVE' USING ERRCODE='P0001'; END IF;
     IF v_role='STUDENT' AND m.member_role<>'STUDENT' AND sp.id IS NOT NULL AND sp.primary_family_id IS NOT NULL AND sp.primary_family_id<>v_family THEN
       RAISE EXCEPTION 'STUDENT_FAMILY_CONFLICT' USING ERRCODE='P0001'; END IF;
     UPDATE hon.family_members SET member_role=v_role, is_billing_contact=(is_billing_contact AND v_role='GUARDIAN') WHERE id=m.id;

@@ -26,6 +26,9 @@ export function translateFamilyChangeError(error: unknown): never {
   if (sqlState === '42501') throw new ForbiddenException({ code: 'FAMILY_CHANGE_FORBIDDEN' });
   if (sqlState === '55P03' || sqlState === '40P01') throw new ConflictException({ code: 'FAMILY_CHANGE_BUSY', outcome: 'NOT_SUBMITTED' });
   if (message === 'FAMILY_CHANGE_KEY_REUSED') throw new ConflictException({ code: 'IDEMPOTENCY_KEY_REUSED' });
+  // A unique clash with a write made outside this command (for example the family API adding the same student at once):
+  // nothing was saved, so the same key can be sent again.
+  if (sqlState === '23505') throw new ConflictException({ code: 'FAMILY_CHANGE_BUSY', outcome: 'NOT_SUBMITTED' });
   if (CONFLICTS.includes(message)) throw new ConflictException({ code: message });
   if (MISSING.includes(message)) throw new NotFoundException({ code: message });
   // A link that a guardian/child registration (0134, 0176) points at cannot change role or be removed.

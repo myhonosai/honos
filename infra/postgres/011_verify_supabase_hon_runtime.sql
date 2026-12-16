@@ -9583,7 +9583,7 @@ END $$;
 -- (used by the contact card's trial reschedule) is pinned too, and the runtime still cannot read walk-in visits.
 DO $$ BEGIN
   IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner
-      WHERE p.oid='hon.change_school_family_member(text,jsonb,uuid,uuid,uuid)'::regprocedure AND md5(p.prosrc)='fe5dce775231b571e469d850225f78ff'
+      WHERE p.oid='hon.change_school_family_member(text,jsonb,uuid,uuid,uuid)'::regprocedure AND md5(p.prosrc)='815452f8092f211b809839a8a64cacdb'
         AND p.provolatile='v' AND p.prosecdef AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls))
     OR NOT has_function_privilege('hon_runtime','hon.change_school_family_member(text,jsonb,uuid,uuid,uuid)','EXECUTE')
     OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid='hon.change_school_family_member(text,jsonb,uuid,uuid,uuid)'::regprocedure
