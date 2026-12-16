@@ -1,5 +1,9 @@
 /** Wording for New membership and Renew on the contact card (en / ko / es). Labels only; the server decides every rule. */
 const en = {
+  ms_lead: '{name} isn’t a student yet. Make them a student, then add the membership.', ms_button: 'Make {name} a student', ms_saving: 'Making a student…',
+  ms_note: 'This adds their student record (and a family for them). Nothing is charged or sent.',
+  ms_DENIED: 'Your role can’t make students at this school. Ask the owner.', ms_SESSION: 'Your session ended. Sign in again.',
+  ms_REJECTED: 'They couldn’t be made a student. Reload the card and try again.', ms_UNKNOWN: 'We couldn’t confirm it was saved. Try again: nothing is added twice.',
   newMembership: 'New membership', renew: 'Renew', titleNew: 'New membership', titleRenew: 'Renew membership',
   loading: 'Loading plans…', unavailable: 'Plans could not be loaded. Try again in a moment.', denied: 'Your role cannot add memberships at this school.',
   noPlans: 'There are no plans for sale yet. Add one under Billing › Membership plans.', noRenewPlans: 'No plan for sale in the same program. Add or turn one on under Billing › Membership plans.',
@@ -24,6 +28,10 @@ const en = {
 };
 export type NewKey = keyof typeof en;
 const ko: Record<NewKey, string> = {
+  ms_lead: '{name}님은 아직 학생이 아닙니다. 학생으로 등록한 뒤 회원권을 추가하세요.', ms_button: '{name}님을 학생으로 등록', ms_saving: '학생으로 등록하는 중…',
+  ms_note: '학생 기록(및 가족)을 추가합니다. 결제나 발송은 없습니다.',
+  ms_DENIED: '이 학교에서 학생을 등록할 권한이 없습니다. 원장님께 문의하세요.', ms_SESSION: '세션이 끝났습니다. 다시 로그인하세요.',
+  ms_REJECTED: '학생으로 등록하지 못했습니다. 카드를 다시 불러온 뒤 다시 시도하세요.', ms_UNKNOWN: '저장되었는지 확인하지 못했습니다. 다시 시도하세요. 두 번 추가되지 않습니다.',
   newMembership: '새 회원권', renew: '갱신', titleNew: '새 회원권', titleRenew: '회원권 갱신',
   loading: '플랜을 불러오는 중…', unavailable: '플랜을 불러오지 못했습니다. 잠시 후 다시 시도하세요.', denied: '내 역할로는 이 학교에서 회원권을 추가할 수 없습니다.',
   noPlans: '판매 중인 플랜이 없습니다. 결제 › 회원권 플랜에서 추가하세요.', noRenewPlans: '같은 프로그램에 판매 중인 플랜이 없습니다. 결제 › 회원권 플랜에서 추가하거나 켜세요.',
@@ -47,6 +55,10 @@ const ko: Record<NewKey, string> = {
   p_PLAN: '플랜을 선택하세요.', p_DATE: '첫날을 입력하세요.',
 };
 const es: Record<NewKey, string> = {
+  ms_lead: '{name} todavía no es estudiante. Hazle estudiante y luego añade la membresía.', ms_button: 'Hacer estudiante a {name}', ms_saving: 'Creando estudiante…',
+  ms_note: 'Esto añade su registro de estudiante (y una familia). No se cobra ni se envía nada.',
+  ms_DENIED: 'Tu rol no puede crear estudiantes en esta escuela. Pregunta al dueño.', ms_SESSION: 'Tu sesión terminó. Vuelve a iniciar sesión.',
+  ms_REJECTED: 'No se pudo hacer estudiante. Vuelve a cargar la tarjeta e inténtalo de nuevo.', ms_UNKNOWN: 'No pudimos confirmar que se guardó. Inténtalo de nuevo: no se añade dos veces.',
   newMembership: 'Nueva membresía', renew: 'Renovar', titleNew: 'Nueva membresía', titleRenew: 'Renovar membresía',
   loading: 'Cargando planes…', unavailable: 'No se pudieron cargar los planes. Inténtalo de nuevo en un momento.', denied: 'Tu rol no puede añadir membresías en esta escuela.',
   noPlans: 'Todavía no hay planes a la venta. Añade uno en Facturación › Planes de membresía.', noRenewPlans: 'No hay ningún plan a la venta en el mismo programa. Añade o activa uno en Facturación › Planes de membresía.',
