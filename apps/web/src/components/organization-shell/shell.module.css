@@ -6,3 +6,4 @@
 .groups button { display: grid; gap: 2px; width: 100%; padding: 14px 16px; border: 1px solid var(--hon-border-strong); border-radius: var(--hon-radius-md, 12px); color: var(--hon-text); background: var(--hon-bg-raised, #11141c); text-align: left; cursor: pointer; font: inherit; }
 .groups button:hover { border-color: var(--hon-accent, #2f7bff); }
 .groups small { color: var(--hon-text-muted, #9aa3b5); }
+.missing { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--hon-border-strong); border-radius: var(--hon-radius-sm, 8px); color: var(--hon-text-muted, #a3a9b8); }

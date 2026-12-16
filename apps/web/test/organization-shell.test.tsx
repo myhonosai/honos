@@ -61,7 +61,10 @@ it('shows each state plainly, and lists groups to choose from', () => {
   expect(show('NONE')).toContain('href="/staff/dashboard"');
   expect(show('SESSION')).toContain('href="/auth/login"');
   expect(show('UNAVAILABLE')).toContain('Try again');
-  for (const lang of ['ko', 'es']) expect(organizationShellText(lang).choose).not.toBe(organizationShellText('en').choose);
+  for (const lang of ['ko', 'es']) {
+    expect(organizationShellText(lang).choose).not.toBe(organizationShellText('en').choose);
+    expect(organizationShellText(lang).linkMissing).not.toBe(organizationShellText('en').linkMissing);
+  }
 });
 
 it('every Organization CRM page lives at /org, and the old /staff/organization pages only redirect there keeping the group', () => {

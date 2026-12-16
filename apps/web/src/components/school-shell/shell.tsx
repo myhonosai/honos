@@ -16,7 +16,7 @@ import { parseOperationalSchoolSelectors } from '../operational-navigation';
 import { loadInterfaceThemePreference, saveInterfaceThemePreference } from '../interface-theme-preference';
 import { SchoolEntryController, type EntrySnapshot } from '../school-entry/controller';
 import { schoolEntryApi } from '../school-entry/http';
-import { isOrganizationShellPath, schoolShellChosenHref, schoolShellHref, SCHOOL_SHELL_NAV } from './catalog';
+import { schoolShellChosenHref, schoolShellHref, SCHOOL_SHELL_NAV } from './catalog';
 import { claimOrganizationAutoOpen, organizationHref, singleOrganization, subjectMark } from '../school-entry/organizations';
 import { organizationCrmApi } from '../organization-crm/http';
 import { concealShellPrivateNow, onShellPrivacyEvent } from './privacy';
@@ -362,16 +362,6 @@ function MountedSchoolShell({ sessionSubject, children }: { sessionSubject: stri
   }, [entry]);
   // A group owner who lands on the School CRM home with no school chosen goes straight to Organization CRM, once per tab
   // (shared with the sign-in page), and only after the group read proves the group owner.
-  // On an Organization CRM page with no location chosen, the group's own location is the only sensible choice: take it in
-  // place (verified like any choice; the page then re-proves the group owner), rather than asking which school.
-  const orgChosen = useRef(false);
-  useEffect(() => {
-    if (snapshot.phase !== 'CHOICE' || orgChosen.current || !isOrganizationShellPath(path)) return;
-    const org = singleOrganization(snapshot.choices);
-    if (!org) return;
-    orgChosen.current = true;
-    void entry.choose(org.schoolId, snapshot.revision);
-  }, [snapshot.phase, snapshot.revision, path]); // eslint-disable-line react-hooks/exhaustive-deps
   const autoTried = useRef(false);
   useEffect(() => {
     if (snapshot.phase !== 'CHOICE' || autoTried.current || path !== SCHOOL_SHELL_NAV[0]!.routes[0]!.href) return;
@@ -393,7 +383,7 @@ function MountedSchoolShell({ sessionSubject, children }: { sessionSubject: stri
 
   return <SchoolShellFrame path={path} language={preferences.language} phase={snapshot.phase} selection={snapshot.selection} schoolName={schoolName}
     choices={snapshot.choices} mode={mode} viewState={viewState} menuOpen={menuOpen} utility={<LocaleUtility inShell />}
-    switcher={<><SchoolSwitcher language={preferences.language} current={isOrganizationShellPath(path) ? { kind: 'organization', schoolId: snapshot.phase === 'READY' ? snapshot.selection?.schoolId ?? '' : '' } : { kind: 'school', schoolId: snapshot.phase === 'READY' ? snapshot.selection?.schoolId ?? '' : '', schoolName: snapshot.phase === 'READY' ? schoolName : null }} schools={schoolChoices} />
+    switcher={<><SchoolSwitcher language={preferences.language} current={{ kind: 'school', schoolId: snapshot.phase === 'READY' ? snapshot.selection?.schoolId ?? '' : '', schoolName: snapshot.phase === 'READY' ? schoolName : null }} schools={schoolChoices} />
       <HqVisitBanner language={preferences.language} schoolId={snapshot.phase === 'READY' ? snapshot.selection?.schoolId ?? null : null} /></>}
     phone={selection ? <SchoolPhone key={`${selection.organizationId}/${selection.schoolId}`} scope={selection} language={preferences.language} /> : undefined}
     search={<GlobalSearch language={preferences.language} selection={snapshot.phase === 'READY' ? snapshot.selection : null} onOpening={closeMenu} />}
