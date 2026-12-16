@@ -191,7 +191,18 @@ try {
   const mia = await student('A', 'Mia', 'Lopez');
   const parentBooking = await classBooking('A', kids, mia.id, 'PARENT_APP');
   eq(await whoFor(parentBooking), ['coachA', 'ownerA'], 'a parent-app class booking alerts staff who can read the schedule with the switch on');
+  // A parent cancels and books the same class again (0329 re-books the row in place): a new alert for that day.
+  await admin.query("UPDATE hon.class_bookings SET status='CANCELLED',cancelled_at=now(),version=version+1 WHERE id=$1", [parentBooking]);
+  eq(await whoFor(parentBooking), ['coachA', 'ownerA'], 'cancelling a booking queues nothing more');
+  await admin.query("UPDATE hon.class_bookings SET status='BOOKED',cancelled_at=NULL,version=version+1 WHERE id=$1", [parentBooking]);
+  eq(await whoFor(parentBooking), ['coachA', 'coachA', 'ownerA', 'ownerA'], 'booking the class again from the parent app alerts again');
+  eq((await rows('AND e.record_id=$2 AND e.record_due IS NOT NULL', [parentBooking])).length, 2, 'the re-booking alert carries the day it was made');
+  await admin.query("UPDATE hon.class_bookings SET status='CANCELLED',cancelled_at=now(),version=version+1 WHERE id=$1", [parentBooking]);
+  await admin.query("UPDATE hon.class_bookings SET status='BOOKED',cancelled_at=NULL,version=version+1 WHERE id=$1", [parentBooking]);
+  eq((await rows('AND e.record_id=$2', [parentBooking])).length, 4, 'a second re-booking on the same day is not alerted twice');
   const staffBooking = await classBooking('A', kids, (await student('A', 'Sam', 'Staff')).id, 'STAFF');
+  await admin.query("UPDATE hon.class_bookings SET status='CANCELLED',cancelled_at=now(),version=version+1 WHERE id=$1", [staffBooking]);
+  await admin.query("UPDATE hon.class_bookings SET status='BOOKED',cancelled_at=NULL,version=version+1 WHERE id=$1", [staffBooking]);
   eq(await whoFor(staffBooking), [], 'a staff booking alerts nobody');
   const bType = randomUUID();
   await admin.query(`INSERT INTO hon.school_booking_types(id,organization_id,school_id,name,template,duration_minutes,spots_per_time,weekly_hours,horizon_days,notice_hours,audience,actor_principal_id)
@@ -209,7 +220,7 @@ try {
   await admin.query(`INSERT INTO hon.school_event_bookings(id,event_id,slot_id,organization_id,school_id,family_name,mobile,key_hash,payload_hash,code_hash)
     VALUES($1,$2,$3,$4,$5,'Park family','+13105550123',$6,$7,$8)`, [evBooking, ev, slot, orgs.A, sch.A, hex(), hex(), hex()]);
   eq(await whoFor(evBooking), ['coachA', 'ownerA'], 'an event slot booking alerts');
-  ok((await rows("AND e.kind='NEW_BOOKING'")).every((r) => r.record_due === null && r.lead_id === null && r.status === 'QUEUED'), 'booking rows carry the record only');
+  ok((await rows("AND e.kind='NEW_BOOKING' AND e.record_id<>$2", [parentBooking])).every((r) => r.record_due === null && r.lead_id === null && r.status === 'QUEUED'), 'booking rows carry the record only');
   const bKids = await session('B', 'Little Dragons');
   const bBooking = await classBooking('B', bKids, (await student('B', 'Ben', 'Bravo')).id, 'PARENT_APP');
   eq(await whoFor(bBooking), ['ownerB'], 'the other school alerts only its own owner');
@@ -287,6 +298,14 @@ try {
   await admin.query("UPDATE hon.staff_alert_sweeps SET last_run_at=now()-interval '16 minutes'");
   await sweep();
   eq((await rows('AND e.record_id=$2', [ending])).length, 1, 'a second sweep never repeats the same membership, end date and person');
+  // Already-queued memberships are skipped, and one school gets at most 50 per sweep.
+  const many = [];
+  for (let i = 0; i < 55; i += 1) many.push(await membership('A', await person('A', `Many${i}`, 'Ending'), '4 days'));
+  await admin.query("UPDATE hon.staff_alert_sweeps SET last_run_at=now()-interval '16 minutes'");
+  eq(await sweep(), 50, 'one sweep queues at most 50 memberships of a school (one owner each), skipping the ones already queued');
+  await admin.query("UPDATE hon.staff_alert_sweeps SET last_run_at=now()-interval '16 minutes'");
+  eq(await sweep(), 5, 'the next sweep queues the rest');
+  eq((await one(admin, "SELECT count(*)::int n FROM hon.staff_alert_emails WHERE kind='MEMBERSHIP_EXPIRING' AND record_id=ANY($1)", [many])).n, 55, 'every one of them is queued once');
 
   // ---------- 6. claim ----------
   const claim = async (limit = 100) => (await admin.query('SELECT * FROM hon.claim_staff_alert_emails($1,60)', [limit])).rows;

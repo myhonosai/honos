@@ -167,7 +167,7 @@ ALTER TABLE hon.staff_alert_emails
   ADD CONSTRAINT staff_alert_emails_record_check CHECK (
     (kind='NEW_LEAD' AND lead_id IS NOT NULL AND conversation_id IS NULL AND message_id IS NULL AND record_source IS NULL AND record_id IS NULL AND record_due IS NULL)
     OR (kind='NEW_MESSAGE' AND lead_id IS NULL AND conversation_id IS NOT NULL AND message_id IS NOT NULL AND record_source IS NULL AND record_id IS NULL AND record_due IS NULL)
-    OR (kind='NEW_BOOKING' AND record_source IN ('CLASS_BOOKING','TYPE_BOOKING','EVENT_BOOKING') AND record_due IS NULL)
+    OR (kind='NEW_BOOKING' AND record_source IN ('CLASS_BOOKING','TYPE_BOOKING','EVENT_BOOKING') AND (record_due IS NULL OR record_source='CLASS_BOOKING'))
     OR (kind='PAYMENT_FAILED' AND record_source='CHARGE_ATTEMPT' AND record_due IS NULL)
     OR (kind='MEMBERSHIP_EXPIRING' AND record_source='MEMBERSHIP' AND record_due IS NOT NULL)
     OR (kind='PROMOTION' AND record_source='PROMOTION_DECISION' AND record_due IS NULL)),
@@ -218,13 +218,18 @@ END $$;
 CREATE FUNCTION hon.staff_alert_on_booking() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 BEGIN
   BEGIN
-    PERFORM hon.staff_alert_queue_record(NEW.organization_id,NEW.school_id,'NEW_BOOKING',TG_ARGV[0],NEW.id,NULL,NULL);
+    -- A class booking made again from the parent app (0329 re-books a cancelled row in place) is a new booking: the UTC day
+    -- of the re-booking keeps it apart from the first alert (one alert per booking per day).
+    PERFORM hon.staff_alert_queue_record(NEW.organization_id,NEW.school_id,'NEW_BOOKING',TG_ARGV[0],NEW.id,
+      CASE WHEN TG_OP='UPDATE' THEN (now() AT TIME ZONE 'UTC')::date END,NULL);
   EXCEPTION WHEN OTHERS THEN RAISE WARNING 'staff alert not queued for a booking (%)',SQLSTATE;
   END;
   RETURN NULL;
 END $$;
 CREATE TRIGGER staff_alert AFTER INSERT ON hon.class_bookings FOR EACH ROW
   WHEN (NEW.source='PARENT_APP' AND NEW.status='BOOKED') EXECUTE FUNCTION hon.staff_alert_on_booking('CLASS_BOOKING');
+CREATE TRIGGER staff_alert_rebook AFTER UPDATE OF status ON hon.class_bookings FOR EACH ROW
+  WHEN (NEW.source='PARENT_APP' AND NEW.status='BOOKED' AND OLD.status IS DISTINCT FROM 'BOOKED') EXECUTE FUNCTION hon.staff_alert_on_booking('CLASS_BOOKING');
 CREATE TRIGGER staff_alert AFTER INSERT ON hon.school_booking_type_bookings FOR EACH ROW
   WHEN (NEW.status='BOOKED') EXECUTE FUNCTION hon.staff_alert_on_booking('TYPE_BOOKING');
 CREATE TRIGGER staff_alert AFTER INSERT ON hon.school_event_bookings FOR EACH ROW
@@ -288,9 +293,16 @@ BEGIN
   UPDATE hon.staff_alert_sweeps SET last_run_at=now() WHERE id AND last_run_at<=now()-interval '15 minutes' RETURNING true INTO ran;
   IF NOT coalesce(ran,false) THEN RETURN 0; END IF;
   BEGIN
-    FOR m IN SELECT x.id,x.organization_id,x.school_id,hon.staff_alert_membership_due(x.id) due FROM hon.memberships x
+    -- Memberships already queued for their current end date are skipped, and each school gets at most 50 per sweep, so one
+    -- large school (or one where nobody has the alert on) never holds back the others.
+    FOR m IN SELECT y.id,y.organization_id,y.school_id,y.due FROM (
+        SELECT x.id,x.organization_id,x.school_id,x.term_ends_at,hon.staff_alert_membership_due(x.id) due,
+          row_number() OVER (PARTITION BY x.school_id ORDER BY x.term_ends_at,x.id) n
+        FROM hon.memberships x
         WHERE x.state='ACTIVE' AND x.term_ends_at>now() AND x.term_ends_at<=now()+interval '7 days'
-        ORDER BY x.term_ends_at,x.id LIMIT 500 LOOP
+          AND hon.staff_alert_membership_due(x.id) IS NOT NULL AND NOT EXISTS(SELECT 1 FROM hon.staff_alert_emails e WHERE e.kind='MEMBERSHIP_EXPIRING' AND e.record_id=x.id
+            AND e.record_due=hon.staff_alert_membership_due(x.id))) y
+        WHERE y.n<=50 ORDER BY y.term_ends_at,y.id LIMIT 2000 LOOP
       IF m.due IS NOT NULL THEN
         written:=written+hon.staff_alert_queue_record(m.organization_id,m.school_id,'MEMBERSHIP_EXPIRING','MEMBERSHIP',m.id,m.due,NULL);
       END IF;

@@ -9486,7 +9486,7 @@ BEGIN
       'staff_alert_on_message','staff_alert_source_label','claim_staff_alert_emails','record_staff_alert_email_result'))<>14 THEN
     RAISE EXCEPTION 'Unexpected staff alert overload'; END IF;
   FOR tb,f,m IN SELECT * FROM (VALUES ('hon.staff_alert_preferences','hon.guard_staff_alert_preference()','3e5843bf80ef107834bb748fbe091642'),
-      ('hon.staff_alert_emails','hon.guard_staff_alert_email()','f94d4e34c492f6c7a3030b614707f937')) x(tb,f,m) LOOP
+      ('hon.staff_alert_emails','hon.guard_staff_alert_email()','60a92f27baa6b7e01d40bdc3fdcf1c1c')) x(tb,f,m) LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=tb::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
       OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=tb::regclass)
       OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid=tb::regclass AND a.grantee<>c.relowner)
@@ -9588,11 +9588,11 @@ BEGIN
     ('hon.staff_alert_failure_label(text)','fe714cb18042b805b31f49212f8d18a8','i'),
     ('hon.staff_alert_membership_due(uuid)','e74d782a85a481a1d81f47991c786d4b','s'),
     ('hon.staff_alert_money(bigint,text)','b850c8d0e4bc7e645098980b797c9290','i'),
-    ('hon.staff_alert_on_booking()','017adfe79d2148514be14c6ff7aa49d0','v'),
+    ('hon.staff_alert_on_booking()','6b1f810410447d5bd2248ca51aeb81e0','v'),
     ('hon.staff_alert_on_charge()','7955db623b4932d897c4414835fe0a87','v'),
     ('hon.staff_alert_on_promotion()','8979887b31cced3c1f52fe6d6f2693be','v'),
     ('hon.staff_alert_queue_record(uuid,uuid,text,text,uuid,date,uuid)','03ad6f809d90b6543547b6a42bd6f55d','v'),
-    ('hon.staff_alert_sweep_expiring()','dec8cd1241d9df63569f0f7fceb252f5','v')) x(f,t,c) LOOP
+    ('hon.staff_alert_sweep_expiring()','b12b12ee1c945b9495900639036e9968','v')) x(f,t,c) LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c
         AND p.proconfig IS NOT DISTINCT FROM CASE WHEN c='i' THEN ARRAY['search_path=pg_catalog'] ELSE ARRAY['search_path=pg_catalog, hon'] END
         AND p.prosecdef=(c<>'i'))
@@ -9610,6 +9610,7 @@ BEGIN
     OR (SELECT count(*) FROM hon.staff_alert_sweeps)<>1 THEN
     RAISE EXCEPTION 'Unsafe staff alert table hon.staff_alert_sweeps'; END IF;
   FOR tb,tg,fn,n IN SELECT * FROM (VALUES ('hon.class_bookings','staff_alert','hon.staff_alert_on_booking()',1),
+      ('hon.class_bookings','staff_alert_rebook','hon.staff_alert_on_booking()',1),
       ('hon.school_booking_type_bookings','staff_alert','hon.staff_alert_on_booking()',1),('hon.school_event_bookings','staff_alert','hon.staff_alert_on_booking()',1),
       ('hon.school_pay_charge_attempts','staff_alert_insert','hon.staff_alert_on_charge()',1),('hon.school_pay_charge_attempts','staff_alert_update','hon.staff_alert_on_charge()',1),
       ('hon.promotion_decisions','staff_alert_insert','hon.staff_alert_on_promotion()',1),('hon.promotion_decisions','staff_alert_update','hon.staff_alert_on_promotion()',1)) x(tb,tg,fn,n) LOOP
