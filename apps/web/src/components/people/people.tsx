@@ -54,6 +54,7 @@ import { ContactHeadPhoto, PersonPhoto, initialsOf } from './photo';
 import { PersonProfileDetails } from './profile-details';
 import { detailsApi, type DetailsApi } from './profile-details-http';
 import { AgreementLinkPanel } from '../agreement-link/send-panel';
+import { ContactCustomFields } from '../contact-fields/contact-custom-fields';
 import { ContactMessageHistory } from '../contact-history/contact-history';
 import { photoApi, type PhotoApi } from './photo-http';
 import { membershipDetailsApi, type MembershipDetailsApi } from './membership-details-http';
@@ -411,6 +412,10 @@ export function People({ api = peopleApi, consents = consentApi, contacts = cont
   const exporter = useMemo(() => tagScope ? { scope: tagScope.scope, api: contacts, tags: tagScope.api } : undefined, [tagScope, contacts]);
   const tagsSlot = useCallback((c: SchoolContactCard) => tagScope ? <CardTags key={`tags:${lower(tagScope.scope.schoolId)}:${c.person.personId}`} language={preferences.language}
     scope={tagScope.scope} personId={c.person.personId} api={tagScope.api} onChanged={onTagsChanged}/> : null, [tagScope, preferences.language, onTagsChanged]);
+  // 0793: custom fields (More details) on the Overview; the panel does its own read and saves.
+  const detailsSlot = useCallback((c: SchoolContactCard) => selection ? <ContactCustomFields key={`fields:${lower(selection.schoolId)}:${c.person.personId}`}
+    scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} personId={c.person.personId} language={preferences.language}/> : null,
+    [selection, preferences.language]);
   // 0730 notes and tasks: one read for the open contact, shown on the Notes tab, the top of Follow-ups and the Overview.
   const work = useContactWork(selection ? selection.schoolId : null, selectedId, workClient);
   const notesSlot = useCallback((c: SchoolContactCard) => <CardNotesView key={`notes:${c.person.personId}`} language={preferences.language}
@@ -448,6 +453,6 @@ export function People({ api = peopleApi, consents = consentApi, contacts = cont
     <PeopleView language={preferences.language} waiting={shell.phase === 'IDLE' || shell.phase === 'LOADING'} concealed={shell.phase === 'CONCEALED'}
       hasSchool={selection !== null} list={list} record={record} selectedId={selectedId} outcome={outcome} locked={lock !== 'NONE'} canRetry={lock === 'KEPT'}
       filters={filters} options={options} card={card} cardTab={cardTab} membershipSlot={membershipSlot} membershipTools={membershipTools} agreementSlot={agreementSlot}
-      cardMode={cardMode} onCardMode={onCardMode} onClose={onClose} headPhotoSlot={headPhotoSlot} onCardTab={onCardTab} familySlot={familySlot} familyToolsSlot={familyToolsSlot} appointmentsSlot={appointmentsSlot} messagesSlot={messagesSlot} tags={tagScope} exporter={exporter} onTagsChanged={onTagsChanged} tagsSlot={tagsSlot} notesSlot={notesSlot} workTasksSlot={workTasksSlot} workSummarySlot={workSummarySlot} actionsSlot={actionsSlot} actionNotice={actionNotice} onFilters={onFilters} onMore={onMore} onOpen={onOpen} onReload={onReload} onSaveContact={onSaveContact} onSaveBirth={onSaveBirth} onTryAgain={onTryAgain} onDiscard={onDiscard} consentSlot={consentSlot} addSlot={addSlot} duplicateSlot={duplicateSlot}/>
+      cardMode={cardMode} onCardMode={onCardMode} onClose={onClose} headPhotoSlot={headPhotoSlot} onCardTab={onCardTab} familySlot={familySlot} familyToolsSlot={familyToolsSlot} appointmentsSlot={appointmentsSlot} messagesSlot={messagesSlot} tags={tagScope} exporter={exporter} onTagsChanged={onTagsChanged} tagsSlot={tagsSlot} detailsSlot={detailsSlot} notesSlot={notesSlot} workTasksSlot={workTasksSlot} workSummarySlot={workSummarySlot} actionsSlot={actionsSlot} actionNotice={actionNotice} onFilters={onFilters} onMore={onMore} onOpen={onOpen} onReload={onReload} onSaveContact={onSaveContact} onSaveBirth={onSaveBirth} onTryAgain={onTryAgain} onDiscard={onDiscard} consentSlot={consentSlot} addSlot={addSlot} duplicateSlot={duplicateSlot}/>
   </div>;
 }

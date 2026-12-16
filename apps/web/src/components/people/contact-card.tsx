@@ -51,6 +51,8 @@ export type CardSlots = Readonly<{ membershipSlot?: MembershipSlot | undefined; 
   workSummarySlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined;
   /** David, 2026-12-15: add someone to the family, or start one, from the Family tab (its own commands; the server decides access). */
   familyTools?: ((card: SchoolContactCard) => React.ReactNode) | undefined;
+  /** 0793: this contact's custom fields (More details) under Overview; their own read and commands. */
+  detailsSlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined;
   /** Book, move and close trials (2026-12-15). Gets the read-only list to show when its own read is not allowed. */
   appointmentsSlot?: ((card: SchoolContactCard, fallback: React.ReactNode) => React.ReactNode) | undefined }>;
 export function ContactCard({ language, card, initialTab = 'overview', tab: shownTab, onTab, onEditProfile, onDuplicate, onOpenPerson, headPhoto, ...slots }: { language: string; card: CardState; initialTab?: CardTab;
@@ -130,7 +132,8 @@ function Body({ language, c, tab, t, slots, onOpenPerson }: { language: string; 
         <div><dt>{t('added')}</dt><dd>{t('addedOn', { date: day(language, c.person.createdAt) })}{o.openLead ? ` · ${t('openLead')}` : ''}</dd></div>
       </dl></Fold>
       {slots.workSummarySlot?.(c) ?? null}
-      {slots.tagsSlot?.(c) ?? null}</>;
+      {slots.tagsSlot?.(c) ?? null}
+      {slots.detailsSlot?.(c) ?? null}</>;
     }
     case 'family': {
       if (!c.family.allowed) return denied;

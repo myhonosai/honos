@@ -50,6 +50,10 @@ it('the card Overview shows the membership plan, or "Membership on file", instea
   expect(render({ ...body, membership: { allowed: false } })).toContain('Membership on file');
   expect(render({ ...body, overview: { ...body.overview, segment: 'PROSPECT' }, membership: { allowed: true, items: [] } })).toContain('No plan on file');
   expect(render(body, () => <p>tags here</p>)).toContain('tags here');
+  // 0793: More details (custom fields) sits under the tags on the Overview.
+  const withDetails = renderToStaticMarkup(<ContactCard language="en" card={{ state: 'READY', card: verifySchoolContactCard(body, id(410)) }} initialTab="overview"
+    tagsSlot={() => <p>tags here</p>} detailsSlot={() => <p>more details here</p>}/>);
+  expect(withDetails.indexOf('more details here')).toBeGreaterThan(withDetails.indexOf('tags here'));
 });
 
 it('lists contacts as a table with a checkbox per row, select all, and tags only when they were read', () => {
