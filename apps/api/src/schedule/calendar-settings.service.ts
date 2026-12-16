@@ -22,7 +22,7 @@ const SETTINGS_ERRORS: Record<string, (code: string) => HttpException> = {
   CLASS_SESSIONS_READ_FORBIDDEN: code => new ForbiddenException({ code }),
   PROGRAM_NOT_FOUND: code => new NotFoundException({ code, detail: 'The program is not available in this school.' }),
   CALENDAR_SETTINGS_NOT_FOUND: code => new NotFoundException({ code, detail: 'That block-out or calendar is not available in this school.' }),
-  CALENDAR_SETTINGS_LIMIT: code => new ConflictException({ code, detail: 'This school already has the most block-outs or shared calendars allowed.' }),
+  CALENDAR_SETTINGS_LIMIT: code => new ConflictException({ code, detail: 'This school already has the most block-outs or shared calendars allowed, or the closure covers more than 500 classes.' }),
   VERSION_CONFLICT: code => new ConflictException({ code, detail: 'This setting has changed. Reload it and try again with a new Idempotency-Key.' }),
   IDEMPOTENCY_KEY_REUSED: code => new ConflictException({ code, detail: 'The idempotency key was already used for a different command.' }),
   IDEMPOTENCY_IN_PROGRESS: code => new ConflictException({ code, detail: 'The matching command is being processed.' }),

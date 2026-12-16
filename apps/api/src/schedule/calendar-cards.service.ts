@@ -2,8 +2,9 @@ import {
   BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException, ServiceUnavailableException,
 } from '@nestjs/common';
 import {
-  validateCalendarCardsQuery, validateCreateCalendarCardInput, validateMoveCalendarCardInput, verifyCalendarCards, verifyCreateCalendarCardReceipt,
-  verifyMoveCalendarCardReceipt, type CalendarCards, type CreateCalendarCardReceipt, type MoveCalendarCardReceipt,
+  validateCalendarCardsQuery, validateCreateCalendarCardInput, validateMoveCalendarCardInput, validateMoveCalendarRosterInput, verifyCalendarCards,
+  verifyCreateCalendarCardReceipt, verifyMoveCalendarCardReceipt, verifyMoveCalendarRosterReceipt, type CalendarCards, type CreateCalendarCardReceipt,
+  type MoveCalendarCardReceipt, type MoveCalendarRosterReceipt,
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 import type { MembershipLifecycleContext } from '../billing/membership.service.js';
@@ -24,6 +25,8 @@ const CARD_ERRORS: Record<string, (code: string) => HttpException> = {
   CALENDAR_CARD_NOT_IN_FUTURE: code => new BadRequestException({ code, detail: 'The class must start in the future.' }),
   CALENDAR_CARD_LOCKED: code => new ConflictException({ code, detail: 'This class has started, ended, been cancelled or has attendance, so it cannot be moved.' }),
   VERSION_CONFLICT: code => new ConflictException({ code, detail: 'The class has changed. Reload it and try again with a new Idempotency-Key.' }),
+  CALENDAR_ROSTER_NOT_AVAILABLE: code => new ConflictException({ code, detail: 'This class is no longer part of an active roster. Move just this class instead.' }),
+  CALENDAR_ROSTER_DAY_TAKEN: code => new ConflictException({ code, detail: 'This roster already has a class on that weekday.' }),
   IDEMPOTENCY_KEY_REUSED: code => new ConflictException({ code, detail: 'The idempotency key was already used for a different command.' }),
   IDEMPOTENCY_IN_PROGRESS: code => new ConflictException({ code, detail: 'The matching command is being processed.' }),
   SCHOOL_TIMEZONE_INVALID: code => new ConflictException({ code, detail: 'The school timezone is not a valid IANA timezone.' }),
@@ -77,6 +80,15 @@ export class CalendarCardsService {
     return this.write(context, 'SELECT hon.move_calendar_card($1,$2::uuid,$3::jsonb,$4,$5::uuid,$6::uuid) AS data',
       [context.externalSubject, sessionId, JSON.stringify(input), context.idempotencyKey, context.requestId, context.correlationId],
       data => verifyMoveCalendarCardReceipt(data, { sessionId, input }));
+  }
+
+  async moveFuture(context: MembershipLifecycleContext, sessionId: string, value: unknown): Promise<{ receipt: MoveCalendarRosterReceipt; replayed: boolean }> {
+    this.assertHumanContext(context, 'CLASS_SERIES_FORBIDDEN', true);
+    if (!UUID.test(sessionId)) throw new BadRequestException({ code: 'VALIDATION_FAILED' });
+    const input = this.validated(() => validateMoveCalendarRosterInput(value));
+    return this.write(context, 'SELECT hon.move_calendar_roster_from($1,$2::uuid,$3::jsonb,$4,$5::uuid,$6::uuid) AS data',
+      [context.externalSubject, sessionId, JSON.stringify(input), context.idempotencyKey, context.requestId, context.correlationId],
+      data => verifyMoveCalendarRosterReceipt(data, { sessionId, input }));
   }
 
   private async write<R>(context: MembershipLifecycleContext, statement: string, values: unknown[],

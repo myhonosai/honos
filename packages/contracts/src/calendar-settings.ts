@@ -11,8 +11,21 @@ export const SHARE_CALENDAR_PUBLIC_ID = /^[a-f0-9]{48}$/;
 
 export interface CalendarShareSettingsInput { expectedVersion: number | null; address: string; phone: string }
 export interface CalendarShareSettings { address: string; phone: string; version: number | null }
-export interface CalendarBlockOutInput { label: string; firstDate: string; lastDate: string }
-export interface CalendarBlockOut { blockOutId: string; label: string; firstDate: string; lastDate: string; version: number }
+/** 0796: cancelClasses true makes the block-out a closure that cancels that period's classes. */
+export interface CalendarBlockOutInput { label: string; firstDate: string; lastDate: string; cancelClasses?: boolean }
+export interface CalendarBlockOut {
+  blockOutId: string; label: string; firstDate: string; lastDate: string; version: number;
+  /** 0796 (absent from an API before 0796): a closure, and how many of its cancelled classes are still cancelled. */
+  cancelsClasses?: boolean; cancelledClasses?: number;
+}
+export const CALENDAR_CLOSURE_KEPT_REASONS = ['ATTENDANCE', 'CLASS_PASS', 'CHECKED_IN'] as const;
+export type CalendarClosureKeptReason = (typeof CALENDAR_CLOSURE_KEPT_REASONS)[number];
+/** 0796 C2: what saving a closure did. Kept classes still run; staff handle them. */
+export interface CalendarClosureResult {
+  cancelledClasses: number; cancelledBookings: number;
+  kept: { sessionId: string; name: string; startsAt: string; reason: CalendarClosureKeptReason }[];
+}
+export interface CalendarBlockOutReceipt extends CalendarBlockOut { closure?: CalendarClosureResult | null }
 export interface CalendarVersionInput { expectedVersion: number }
 export interface ShareCalendarInput {
   expectedVersion: number | null; kind: ShareCalendarKind; name: string; description: string; programId: string | null;
@@ -25,7 +38,7 @@ export interface ShareCalendar {
 }
 export type ShareCalendarReceipt = Omit<ShareCalendar, 'upcomingCount'>;
 export interface ShareCalendarDeleteReceipt { shareCalendarId: string; status: 'DELETED'; version: number }
-export interface CalendarBlockOutRemoveReceipt extends CalendarBlockOut { status: 'REMOVED' }
+export interface CalendarBlockOutRemoveReceipt extends CalendarBlockOut { status: 'REMOVED'; restoredClasses?: number }
 export interface CalendarSettings {
   timezone: string; localToday: string; schoolName: string; settings: CalendarShareSettings; programs: { programId: string; name: string }[];
   blockOuts: CalendarBlockOut[]; shareCalendars: ShareCalendar[];
@@ -43,6 +56,8 @@ export interface PublicShareCalendar {
   publicId: string; kind: ShareCalendarKind; name: string; description: string; timezone: string;
   school: { name: string; address: string; phone: string; logoUrl: string | null; accentColor: string | null; contactLine: string | null };
   ageMin: number | null; ageMax: number | null; calendars: PublicShareCalendarCard[]; times: PublicShareCalendarTime[];
+  /** 0796 C6: the school's closed days in the next 28 days (absent from an API before 0796). */
+  closures?: { label: string; firstDate: string; lastDate: string }[];
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -53,10 +68,10 @@ const ZONE = /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+)*$/;
 const PHONE = /^[0-9+() .-]{3,40}$/;
 
 function invalid(): never { throw new Error('Invalid calendar settings data.'); }
-function record(value: unknown, keys: readonly string[]): Record<string, unknown> {
+function record(value: unknown, keys: readonly string[], optional: readonly string[] = []): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid();
   const row = value as Record<string, unknown>;
-  if (Object.keys(row).length !== keys.length || keys.some(key => !(key in row))) invalid();
+  if (Object.keys(row).some(key => !keys.includes(key) && !optional.includes(key)) || keys.some(key => !(key in row))) invalid();
   return row;
 }
 function uuid(value: unknown): string { if (typeof value !== 'string' || !UUID.test(value)) invalid(); return value.toLowerCase(); }
@@ -86,8 +101,9 @@ export function validateCalendarShareSettingsInput(value: unknown): CalendarShar
   return { expectedVersion: nullableVersion(row.expectedVersion), address: text(row.address, 0, 200), phone: phone(row.phone) };
 }
 export function validateCalendarBlockOutInput(value: unknown): CalendarBlockOutInput {
-  const row = record(value, ['label', 'firstDate', 'lastDate']);
-  const input = { label: text(row.label, 1, 80), firstDate: classSeriesDate(row.firstDate), lastDate: classSeriesDate(row.lastDate) };
+  const row = record(value, ['label', 'firstDate', 'lastDate'], ['cancelClasses']);
+  const input: CalendarBlockOutInput = { label: text(row.label, 1, 80), firstDate: classSeriesDate(row.firstDate), lastDate: classSeriesDate(row.lastDate) };
+  if ('cancelClasses' in row) input.cancelClasses = bool(row.cancelClasses);
   const span = daysBetween(input.firstDate, input.lastDate);
   if (span < 0 || span > CALENDAR_BLOCK_OUT_MAX_SPAN_DAYS) invalid();
   return input;
@@ -123,18 +139,28 @@ export function verifyCalendarShareSettings(value: unknown): CalendarShareSettin
   return { address: text(row.address, 0, 200), phone: phone(row.phone), version: nullableVersion(row.version) };
 }
 export function verifyCalendarBlockOut(value: unknown): CalendarBlockOut {
-  const row = record(value, ['blockOutId', 'label', 'firstDate', 'lastDate', 'version']);
-  const out = { blockOutId: uuid(row.blockOutId), label: text(row.label, 1, 80), firstDate: classSeriesDate(row.firstDate), lastDate: classSeriesDate(row.lastDate), version: count(row.version, 1) };
+  const row = record(value, ['blockOutId', 'label', 'firstDate', 'lastDate', 'version'], ['cancelsClasses', 'cancelledClasses']);
+  const out: CalendarBlockOut = { blockOutId: uuid(row.blockOutId), label: text(row.label, 1, 80), firstDate: classSeriesDate(row.firstDate),
+    lastDate: classSeriesDate(row.lastDate), version: count(row.version, 1) };
+  if (('cancelsClasses' in row) !== ('cancelledClasses' in row)) invalid();
+  if ('cancelsClasses' in row) {
+    out.cancelsClasses = bool(row.cancelsClasses); out.cancelledClasses = count(row.cancelledClasses, 0, 500);
+    if (!out.cancelsClasses && out.cancelledClasses) invalid();
+  }
   const span = daysBetween(out.firstDate, out.lastDate);
   if (span < 0 || span > CALENDAR_BLOCK_OUT_MAX_SPAN_DAYS) invalid();
   return out;
 }
 export function verifyCalendarBlockOutRemoveReceipt(value: unknown, expect: { blockOutId: string; input: CalendarVersionInput }): CalendarBlockOutRemoveReceipt {
   if (!value || typeof value !== 'object' || (value as Record<string, unknown>).status !== 'REMOVED') invalid();
-  const { status: _status, ...rest } = value as Record<string, unknown>;
+  const { status: _status, restoredClasses, ...rest } = value as Record<string, unknown>;
   const out = verifyCalendarBlockOut(rest);
   if (out.blockOutId !== expect.blockOutId.toLowerCase() || out.version !== expect.input.expectedVersion + 1) invalid();
-  return { ...out, status: 'REMOVED' };
+  if (restoredClasses === undefined) return { ...out, status: 'REMOVED' };
+  if (!('cancelsClasses' in out)) invalid();
+  const restored = count(restoredClasses, 0, 500);
+  if (!out.cancelsClasses && restored) invalid();
+  return { ...out, status: 'REMOVED', restoredClasses: restored };
 }
 function shareCalendarFields(row: Record<string, unknown>): ShareCalendarReceipt {
   if (!Array.isArray(row.memberIds) || row.memberIds.length > 20) invalid();
@@ -168,9 +194,24 @@ export function verifyCalendarShareSettingsReceipt(value: unknown, input: Calend
   if (out.address !== input.address || out.phone !== input.phone || out.version !== (input.expectedVersion === null ? 1 : input.expectedVersion + 1)) invalid();
   return out;
 }
-export function verifyCalendarBlockOutReceipt(value: unknown, input: CalendarBlockOutInput): CalendarBlockOut {
-  const out = verifyCalendarBlockOut(value);
+export function verifyCalendarClosureResult(value: unknown): CalendarClosureResult {
+  const row = record(value, ['cancelledClasses', 'cancelledBookings', 'kept']);
+  if (!Array.isArray(row.kept) || row.kept.length > 500) invalid();
+  return { cancelledClasses: count(row.cancelledClasses, 0, 500), cancelledBookings: count(row.cancelledBookings, 0, 1_000_000),
+    kept: row.kept.map((item) => {
+      const k = record(item, ['sessionId', 'name', 'startsAt', 'reason']);
+      return { sessionId: uuid(k.sessionId), name: text(k.name, 1, 200), startsAt: instant(k.startsAt), reason: oneOf(k.reason, CALENDAR_CLOSURE_KEPT_REASONS) };
+    }) };
+}
+export function verifyCalendarBlockOutReceipt(value: unknown, input: CalendarBlockOutInput): CalendarBlockOutReceipt {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) invalid();
+  const { closure, ...rest } = value as Record<string, unknown>;
+  const out: CalendarBlockOutReceipt = verifyCalendarBlockOut(rest);
   if (out.label !== input.label || out.firstDate !== input.firstDate || out.lastDate !== input.lastDate || out.version !== 1) invalid();
+  if (closure === undefined) { if (input.cancelClasses) invalid(); return out; }
+  if (out.cancelsClasses !== Boolean(input.cancelClasses)) invalid();
+  out.closure = closure === null ? null : verifyCalendarClosureResult(closure);
+  if ((out.closure !== null) !== out.cancelsClasses || (out.closure && out.closure.cancelledClasses > (out.cancelledClasses ?? 0))) invalid();
   return out;
 }
 export function verifyCalendarSettings(value: unknown): CalendarSettings {
@@ -201,7 +242,7 @@ export function verifyCalendarBlockOuts(value: unknown, query: CalendarBlockOuts
   return { blockOuts };
 }
 export function verifyPublicShareCalendar(value: unknown, expectPublicId: string): PublicShareCalendar {
-  const row = record(value, ['publicId', 'kind', 'name', 'description', 'timezone', 'school', 'ageMin', 'ageMax', 'calendars', 'times']);
+  const row = record(value, ['publicId', 'kind', 'name', 'description', 'timezone', 'school', 'ageMin', 'ageMax', 'calendars', 'times'], ['closures']);
   if (typeof row.timezone !== 'string' || !ZONE.test(row.timezone) || row.timezone.length > 64) invalid();
   const s = record(row.school, ['name', 'address', 'phone', 'logoUrl', 'accentColor', 'contactLine']);
   const nullableString = (v: unknown, max: number) => v === null ? null : typeof v === 'string' && v.length <= max ? v : invalid();
@@ -224,6 +265,15 @@ export function verifyPublicShareCalendar(value: unknown, expectPublicId: string
         localStart: clock(t.localStart), localEnd: clock(t.localEnd), room: text(t.room, 0, 200), spotsLeft: count(t.spotsLeft, 0, 100_000) };
     }),
   };
+  if ('closures' in row) {
+    if (!Array.isArray(row.closures) || row.closures.length > 20) invalid();
+    out.closures = row.closures.map((item) => {
+      const c = record(item, ['label', 'firstDate', 'lastDate']);
+      const closure = { label: text(c.label, 1, 80), firstDate: classSeriesDate(c.firstDate), lastDate: classSeriesDate(c.lastDate) };
+      if (closure.lastDate < closure.firstDate) invalid();
+      return closure;
+    });
+  }
   if (out.publicId !== expectPublicId || (out.kind === 'PROGRAM' && out.calendars.length) || (out.kind === 'GROUP' && out.times.length)) invalid();
   return out;
 }
