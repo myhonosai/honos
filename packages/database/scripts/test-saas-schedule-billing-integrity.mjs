@@ -340,7 +340,7 @@ try {
 
   // Lifecycle: a PENDING binding with an unknown provider outcome is reconciled only from a definite provider answer.
   const foreignGeneration=await prepareGeneration('other',foreign.school);
-  const failing=new SaasScheduleBillingService(billing,{async bindOrFindSchedule(){throw new Error('network');}});
+  const failing=new SaasScheduleBillingService(billing,{mode:'TEST',async bindOrFindSchedule(){throw new Error('network');}});
   const foreignInput={generationId:foreignGeneration.generationId,generationDigest:foreignGeneration.generationDigest,confirmation:contracts.SAAS_SCHEDULE_BINDING_CONFIRMATION};
   await deny(()=>failing.start(H('other'),foreign.school,foreignInput,K()),503,'SAAS_SCHEDULE_PROVIDER_UNAVAILABLE');
   const pendingRow=await row("SELECT id FROM hon.saas_schedule_bindings WHERE organization_id=$1 AND status='PENDING_PROVIDER_BINDING'",[foreign.id]);

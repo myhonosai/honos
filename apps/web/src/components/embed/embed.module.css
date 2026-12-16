@@ -1,0 +1,9 @@
+/* A lead form inside a school's own website: no page margins, a smaller title, the same fields and checks. */
+.frame { padding: 0; }
+.frame main { margin: 0; max-width: none; padding: 16px 16px 24px; }
+.frame main header { padding: 0 0 12px; }
+.frame main h1 { font-size: 1.6rem; }
+@media (max-width: 560px) { .frame main fieldset { grid-template-columns: 1fr; } }
+/* 0781: the chat bubble inside a corner frame. The frame is the bubble's whole world, so it sits close to the corner. */
+.chatFrame > [data-site-chat] { right: 14px; bottom: 14px; }
+.chatFrame [role="dialog"] { max-height: calc(100vh - 100px); width: calc(100vw - 28px); max-width: 370px; }

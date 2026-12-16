@@ -8,6 +8,7 @@ import styles from './subscription.module.css';
 import { useSchoolCheckout } from './use-checkout';
 import { SchoolAccountStatus } from './account';
 import { HonOsPrices } from './hon-os-prices';
+import { CheckoutReturn } from './checkout-return';
 
 const GUIDANCE = [
   { question: 'What does HON OS include?', answer: 'HON OS is one plan with everything in it: school operations, marketing tools, HON and the AI team, and Creative Studio credits each month. You only choose monthly or yearly, and founder pricing while founder spots last.' },
@@ -24,7 +25,7 @@ const INCLUDED = ['Leads, memberships and classes', 'Belt testing and attendance
  * The school's HON OS subscription page. HON OS is one plan (monthly or yearly, standard or founder): the prices and the
  * Subscribe section come from HonOsPrices, which reads this school's server offers. Account and payment status follow.
  */
-export function SchoolSubscription({ returnedFromCheckout = false }: { returnedFromCheckout?: boolean }): React.ReactElement {
+export function SchoolSubscription({ returnedFromCheckout = false, returnBinding = null, returnResult = null }: { returnedFromCheckout?: boolean; returnBinding?: string | null; returnResult?: 'success' | 'cancelled' | null }): React.ReactElement {
   const { t, text, formattingLocale, setSchoolContext } = useLocale();
   useEffect(()=>{document.title=t(returnedFromCheckout?'Checkout status.':'School subscription')+' | HON OS';},[t,returnedFromCheckout]);
   const billing = useSchoolCheckout();
@@ -54,7 +55,8 @@ export function SchoolSubscription({ returnedFromCheckout = false }: { returnedF
       <section className={styles.intro} aria-labelledby="subscription-title">
         <div><h1 id="subscription-title">{returnedFromCheckout ? <><em>{t("Checkout status.")}</em></> : <>{t("More time to teach.")}<br/><em>{t("Room to grow.")}</em></>}</h1><p>{returnedFromCheckout ? t("Review payment and account access.") : t("HON OS is one plan for your whole school. Choose monthly or yearly below.")}</p></div>
       </section>
-      {returnedFromCheckout && <><p role="status" className={styles.returnNotice}>{t("Test mode. HON verifies payment separately from account activation.")}</p><SchoolAccountStatus billing={billing}/></>}
+      {returnedFromCheckout && <>{returnBinding ? <CheckoutReturn schoolId={billing.account?.context.schoolId ?? null} bindingId={returnBinding} result={returnResult}/>
+        : <p role="status" className={styles.returnNotice}>{t("Test mode. HON verifies payment separately from account activation.")}</p>}<SchoolAccountStatus billing={billing}/></>}
       <section id="plan-content" className={styles.selection} aria-labelledby="included-title" data-one-plan>
         <div className={styles.sectionTitle}><div><p className={styles.kicker}>{t("WHAT'S INCLUDED")}</p><h2 id="included-title">{t("One plan. Everything in it.")}</h2></div></div>
         <p>{t("Everything your school runs on.")}</p>

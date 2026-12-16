@@ -30,11 +30,13 @@ const SEARCH_WAIT_MS = 300;
  * existing human commands; the server checks permission and consent. An uncertain step keeps only its own key for an exact
  * retry; any edit starts a new message. Nothing is stored in the browser.
  */
-export function ComposeMessage({ scope, channel, schoolName, initialContent = '', initialSubject = '', onLockChange }: { scope: ComposeScope; channel: ComposeChannel; schoolName: string | null;
-  initialContent?: string; /** Email only: the subject a template starts with. */ initialSubject?: string; /** True while a send is in flight or uncertain: the page must not remount this (it would lose the retry key). */ onLockChange?: (locked: boolean) => void }): React.ReactElement {
+export function ComposeMessage({ scope, channel, schoolName, initialContent = '', initialSubject = '', onLockChange, to, compact = false }: { scope: ComposeScope; channel: ComposeChannel; schoolName: string | null;
+  initialContent?: string; /** Email only: the subject a template starts with. */ initialSubject?: string; /** True while a send is in flight or uncertain: the page must not remount this (it would lose the retry key). */ onLockChange?: (locked: boolean) => void;
+  /** The contact card's own contact (David, 2026-12-15): the message goes to them, with no search and no Change. */ to?: PersonSummary | undefined;
+  /** On the contact card: no side preview, the message box only. */ compact?: boolean }): React.ReactElement {
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState<Search>({ state: 'IDLE' });
-  const [person, setPerson] = useState<PersonSummary | null>(null);
+  const [person, setPerson] = useState<PersonSummary | null>(to ?? null);
   const [content, setContent] = useState(initialContent);
   const [subject, setSubject] = useState(channel === 'EMAIL' ? initialSubject : '');
   const [confirmed, setConfirmed] = useState(false);
@@ -157,9 +159,9 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
   const address = person ? addressOf(person, channel) : null;
   const parts = channel === 'SMS' ? smsSegments(filled).segments : 0;
   const locked = busy || outcome === 'UNCERTAIN';
-  return <div className={s.sendGrid} data-compose="">
-    <section className={`${s.panel} ${s.stack}`} aria-labelledby="compose-title">
-      <h2 id="compose-title">{channel === 'SMS' ? 'Send a text' : 'Send an email'}</h2>
+  return <div className={compact ? undefined : s.sendGrid} data-compose="" data-compact={compact ? '' : undefined}>
+    <section className={`${s.panel} ${s.stack}`} aria-labelledby={compact ? undefined : 'compose-title'} aria-label={compact ? (channel === 'SMS' ? 'Send a text' : 'Send an email') : undefined}>
+      {compact ? null : <h2 id="compose-title">{channel === 'SMS' ? 'Send a text' : 'Send an email'}</h2>}
       {!person && <form onSubmit={find} role="search" aria-label="Find a contact" className={s.stack}>
         <label className={s.label}>To<input className={s.field} name="composeQuery" value={query} maxLength={120} autoComplete="off" placeholder="Type a name, phone or email"
           disabled={locked} onChange={event => type(event.target.value)} /></label>
@@ -179,7 +181,7 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
       <form onSubmit={send} aria-label={person ? `Message to ${who}` : 'Message'}><fieldset disabled={locked} className={s.stack} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
         {person && <div className={s.picked}><span className={s.avatar} aria-hidden="true">{initials(who)}</span>
           <span className={s.rowMain}><strong>To: {who}</strong><span className={s.rowSub}>{address ?? (channel === 'SMS' ? 'No mobile number: this contact cannot get texts' : 'No email address')}</span></span>
-          <button type="button" className={s.ghost} onClick={() => edit(() => { setPerson(null); setQuery(''); })}>Change</button></div>}
+          {to ? null : <button type="button" className={s.ghost} onClick={() => edit(() => { setPerson(null); setQuery(''); })}>Change</button>}</div>}
         {email && <label className={s.label}>Subject<input className={s.field} name="composeSubject" value={subject} maxLength={COMPOSE_SUBJECT_MAX} autoComplete="off"
           placeholder="What this email is about" onChange={event => edit(() => { setSubject(event.target.value); ensureValues(person, `${event.target.value}\n${content}`); })} /></label>}
         {email && subject.trim() === '' && <p className={s.muted}>Add a subject so the email is easy to spot in an inbox.</p>}
@@ -217,7 +219,7 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
             <button type="button" className={s.ghost} disabled={busy} onClick={discard}>Discard and write a new one (the first may already be on its way)</button></p></div>}
       </div>
     </section>
-    <aside className={`${s.panel} ${s.stack}`} aria-label="Preview">
+    {compact ? null : <aside className={`${s.panel} ${s.stack}`} aria-label="Preview">
       <h2>Preview</h2>
       {channel === 'SMS'
         ? <div className={s.phone}><ol className={s.messages} style={{ padding: 0 }}><li className={s.bubble} data-from="out"><p>{filled || 'Your text shows here as it will arrive.'}</p></li></ol></div>
@@ -227,6 +229,6 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
       <p className={s.muted}>{person ? `Merge tags are filled in for ${who}.` : 'Pick a contact to see their name filled in.'}{email
         ? ' HON checks the email consent of this contact again before sending.'
         : ' Texts go out from the school number; HON checks consent, STOP and quiet hours again before sending.'}</p>
-    </aside>
+    </aside>}
   </div>;
 }

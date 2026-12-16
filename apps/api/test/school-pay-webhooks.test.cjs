@@ -77,7 +77,7 @@ test('0758 transport: one POST path, raw JSON, no query, cookie, credentials or 
 });
 
 function harness({ secret = SECRET, read = context(), found = { outcome: 'SUCCEEDED', chargeRef: 'pi_1', failureClass: null, amountMinor: 9000, currency: 'USD' },
-  ready = 'READY', recordError, recorded = receipt() } = {}) {
+  ready = 'READY', recordError, recorded = receipt(), mode = 'TEST' } = {}) {
   const calls = { read: [], record: [], find: 0 };
   const database = {
     async callSchoolPayProviderEvent(operation, payload) {
@@ -85,7 +85,7 @@ function harness({ secret = SECRET, read = context(), found = { outcome: 'SUCCEE
       calls.record.push(JSON.parse(payload)); if (recordError) throw recordError; return recorded;
     },
   };
-  const adapter = { providerCode: 'STRIPE_CONNECT', readiness: () => ready, async findCharge(input) { calls.find += 1; calls.findInput = input; if (found instanceof Error) throw found; return found; } };
+  const adapter = { providerCode: 'STRIPE_CONNECT', mode, readiness: () => ready, async findCharge(input) { calls.find += 1; calls.findInput = input; if (found instanceof Error) throw found; return found; } };
   return { calls, make: async () => { const { SchoolPayWebhookService } = await loadService(); return new SchoolPayWebhookService(database, new Map([['STRIPE_CONNECT', adapter]]), secret, () => NOW * 1000); } };
 }
 const deliver = async (h, value = event(), signature) => {
@@ -172,4 +172,18 @@ test('0758 API: one unguarded webhook route, own transport before the JSON parse
   assert.match(module, /provide: SCHOOL_PAY_STRIPE_WEBHOOK_SECRET, useFactory: \(\) => schoolPayStripeWebhookSecretFromEnvironment\(\)/);
   const database = read('foundation/runtime-database.service.ts');
   assert.match(database, /SELECT hon\.read_school_pay_provider_charge\(\$1::jsonb\) AS data/); assert.match(database, /SELECT hon\.record_school_pay_provider_event\(\$1::jsonb\) AS data/);
+});
+
+test('0784: live tuition takes only live events; test tuition only test events', async () => {
+  const live = harness({ mode: 'LIVE' });
+  assert.equal((await deliver(live, event({ livemode: true }))).event.outcome, 'APPLIED');
+  assert.equal(live.calls.record[0].livemode, true);
+  assert.equal(await status(deliver(live, event({ livemode: false }))), 400, 'a test event at live tuition');
+  const test = harness();
+  assert.equal(await status(deliver(test, event({ livemode: true }))), 400, 'a live event at test tuition');
+  assert.equal(test.calls.record.length, 0);
+  const { schoolPayStripeWebhookSecretFromEnvironment } = await loadHook();
+  const whsec = 'whsec_' + 'b'.repeat(32);
+  assert.equal(schoolPayStripeWebhookSecretFromEnvironment({ HON_SCHOOL_PAY_LIVE_APPROVED: 'true', HON_TUITION_STRIPE_WEBHOOK_SECRET: whsec }), null);
+  assert.equal(schoolPayStripeWebhookSecretFromEnvironment({ HON_SCHOOL_PAY_LIVE_APPROVED: 'true', HON_TUITION_STRIPE_LIVE_WEBHOOK_SECRET: whsec }), whsec);
 });

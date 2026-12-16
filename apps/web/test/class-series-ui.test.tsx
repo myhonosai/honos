@@ -249,3 +249,14 @@ it('every copy key has the same {placeholders} in English, Korean and Spanish', 
   expect([...es.keys()].sort()).toEqual([...en.keys()].sort());
   for (const [key, vars] of en) { expect(ko.get(key), key).toBe(vars); expect(es.get(key), key).toBe(vars); }
 });
+
+// David 2026-12-11: a Duplicate button on classes.
+it('Duplicate opens the add form filled from the class: same program, days, time, room and size, "copy" in the name', () => {
+  const page = renderToStaticMarkup(<ClassSeriesView {...props()}/>);
+  expect(page).toContain('>Duplicate</button>');
+  const html = renderToStaticMarkup(<ClassSeriesView {...props({ form: { kind: 'create', copyOf: seriesId } })}/>);
+  expect(html).toContain('New class, copied from');
+  expect(html).toMatch(/name="name"[^>]*value="[^"]* copy"/);
+  expect(html).toContain('value="Adult Karate copy"'); expect(html).toContain('value="Main mat"');
+  expect(html).toMatch(/<option value="[^"]+" selected="">Adult Karate<\/option>/);
+});

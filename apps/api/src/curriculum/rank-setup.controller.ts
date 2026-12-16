@@ -25,7 +25,7 @@ export class RankSetupHumanUiGuard extends CurriculumHumanUiGuard {
 /** Closed bodies; the service validates every field again with the contract checks and the database checks a third time. */
 export class RankSetupProgramDto { @Allow() declare name: string }
 export class RankSetupProgramRenameDto { @Allow() declare expectedVersion: number; @Allow() declare name: string }
-export class RankSetupRankDto { @Allow() declare name: string; @Allow() declare color: string | null; @Allow() declare classes: number; @Allow() declare days: number }
+export class RankSetupRankDto { @Allow() declare name: string; @Allow() declare color: string | null; @Allow() declare classes: number; @Allow() declare days: number; @Allow() declare stripes?: number; @Allow() declare stripeColor?: string | null }
 export class RankSetupRankUpdateDto extends RankSetupRankDto { @Allow() declare expectedVersion: number }
 export class RankSetupQuickDto { @Allow() declare name: string; @Allow() declare ranks: unknown[] }
 export class RankSetupRankRemoveDto { @Allow() declare expectedVersion: number }

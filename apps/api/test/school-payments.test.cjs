@@ -30,9 +30,12 @@ test('0258 inputs are closed', () => {
 
 test('0258 connection verifier enforces the state rules', () => {
   assert.equal(contracts.verifySchoolPayConnection(connection()).state, 'CONNECTED_ACTIVE');
+  // 0784: a live connection is valid on Stripe Connect only.
+  assert.equal(contracts.verifySchoolPayConnection(connection({ mode: 'LIVE' })).mode, 'LIVE');
   const none = { ...contracts.NO_SCHOOL_PAY_CAPABILITIES };
   for (const bad of [
-    connection({ mode: 'LIVE' }),
+    connection({ mode: 'LIVE', providerCode: 'SQUARE' }),
+    connection({ mode: 'SANDBOX' }),
     connection({ state: 'CONNECTED_RESTRICTED' }), // capabilities while not active
     connection({ state: 'CONNECTED_RESTRICTED', capabilities: none, isDefault: true }), // default while not active
     connection({ state: 'DISCONNECTED', capabilities: none }), // ended without end facts
@@ -299,6 +302,29 @@ test('0337 attempt verifier: states, failure classes, one live attempt per cycle
   assert.throws(() => contracts.verifySchoolPayChargeContext({ ...context, provider: { ...context.provider, providerCode: 'SQUARE' } }), undefined, 'another provider');
 });
 
+// 0784 (review P3): an open attempt on a connection of the other mode is never looked up or charged by this API.
+test('0784 runner reconcile skips a connection of the other mode', async () => {
+  const { SchoolPayChargeService } = await import(path.join(__dirname, '../dist/school-payments/school-pay-charge.service.js'));
+  const at = (patch = {}) => ({ attemptId: '11111111-1111-4111-8111-111111111111', cycleId: '22222222-2222-4222-8222-222222222222', billingAccountId: PAYER,
+    planId: '33333333-3333-4333-8333-333333333333', methodId: '44444444-4444-4444-8444-444444444445', providerCode: 'STRIPE_CONNECT', amountMinor: 20000, currency: 'USD',
+    state: 'SUCCEEDED', failureClass: null, platformFee: 'NONE', version: 2, createdAt: '2026-11-13T07:00:00.000Z', updatedAt: '2026-11-13T07:00:01.000Z',
+    finishedAt: '2026-11-13T07:00:01.000Z', ...patch });
+  let calls = 0;
+  const adapter = { providerCode: 'STRIPE_CONNECT', mode: 'TEST', readiness: () => 'READY',
+    findCharge: async () => { calls++; throw Object.assign(new Error('x'), { outcome: 'FAILED' }); },
+    chargeOffSession: async () => { calls++; throw new Error('x'); } };
+  const svc = new SchoolPayChargeService({}, new Map([['STRIPE_CONNECT', adapter]]));
+  const provider = { providerCode: 'STRIPE_CONNECT', accountRef: 'acct_1', customerRef: 'cus_1', methodRef: 'pm_1', methodKind: 'CARD', connectionState: 'CONNECTED_ACTIVE', mode: 'LIVE' };
+  const open = await svc.observe({ attempt: at({ state: 'UNKNOWN', version: 2, finishedAt: null }), provider }, false);
+  assert.equal(open.outcome, 'UNKNOWN', 'a live attempt stays open under test keys');
+  const fresh = await svc.observe({ attempt: at({ state: 'PENDING', version: 1, finishedAt: null }), provider }, true);
+  assert.deepEqual([fresh.outcome, fresh.failureClass], ['FAILED', 'NOT_SENT']);
+  assert.equal(calls, 0, 'the processor was never called');
+  const ctx = { attempt: at(), provider };
+  assert.equal(contracts.verifySchoolPayChargeContext(ctx).provider.mode, 'LIVE');
+  assert.throws(() => contracts.verifySchoolPayChargeContext({ ...ctx, provider: { ...provider, mode: 'SANDBOX' } }), undefined, 'unknown mode');
+});
+
 test('0337 API: three routes under human-UI guards; references never reach the browser; no fee', () => {
   const controller = fs.readFileSync(path.join(__dirname, '../src/school-payments/school-pay-charge.controller.ts'), 'utf8');
   for (const route of [/@Get\('payers\/:billingAccountId\/autopay\/charges'\)/, /@Post\('autopay\/cycles\/:cycleId\/charge'\)/, /@Post\('autopay\/charges\/:attemptId\/reconcile'\)/]) assert.match(controller, route);
@@ -470,4 +496,26 @@ test('0761 API: two routes under human-UI guards; resolving records a decision a
   for (const fn of ['read_school_pay_charge_reviews', 'resolve_school_pay_charge_review']) assert.match(service, new RegExp(`hon\\.${fn}\\b`));
   assert.match(service, /SCHOOL_PAY_CHARGE_REVIEW_NOT_FOUND/); assert.match(service, /SCHOOL_PAY_CHARGE_REVIEW_RESOLVED/);
   assert.doesNotMatch(service, /\/v1\/refunds|refunds\.create|start_school_pay_charge|SCHOOL_PAYMENT_ADAPTER|application_fee/);
+});
+
+test('0784: live tuition only with the live flag and the live key; never beside test keys, Square sandbox or simulators', async () => {
+  const { schoolPaymentAdaptersFromEnvironment, SchoolPayConfigurationError } = await load();
+  const { StripeConnectTestAdapter } = await import(path.join(__dirname, '../dist/school-payments/school-payment-sandbox-adapters.js'));
+  const LIVE = 'sk_live_' + 'a'.repeat(24), TEST = 'sk_test_' + 'a'.repeat(24);
+  const live = schoolPaymentAdaptersFromEnvironment({ HON_SCHOOL_PAY_LIVE_APPROVED: 'true', HON_TUITION_STRIPE_LIVE_SECRET_KEY: LIVE });
+  assert.deepEqual([live.get('STRIPE_CONNECT').mode, live.get('STRIPE_CONNECT').readiness(), live.get('SQUARE').readiness()], ['LIVE', 'READY', 'NOT_CONFIGURED']);
+  // The live key alone, or the flag off, changes nothing.
+  assert.equal(schoolPaymentAdaptersFromEnvironment({ HON_TUITION_STRIPE_LIVE_SECRET_KEY: LIVE }).get('STRIPE_CONNECT').readiness(), 'NOT_CONFIGURED');
+  assert.equal(schoolPaymentAdaptersFromEnvironment({ HON_SCHOOL_PAY_LIVE_APPROVED: 'false', HON_TUITION_STRIPE_TEST_SECRET_KEY: TEST }).get('STRIPE_CONNECT').mode, 'TEST');
+  for (const env of [{ HON_SCHOOL_PAY_LIVE_APPROVED: 'true' }, { HON_SCHOOL_PAY_LIVE_APPROVED: 'true', HON_TUITION_STRIPE_LIVE_SECRET_KEY: TEST },
+    { HON_SCHOOL_PAY_LIVE_APPROVED: 'true', HON_TUITION_STRIPE_LIVE_SECRET_KEY: LIVE, HON_TUITION_STRIPE_TEST_SECRET_KEY: TEST },
+    { HON_SCHOOL_PAY_LIVE_APPROVED: 'true', HON_TUITION_STRIPE_LIVE_SECRET_KEY: LIVE, HON_SCHOOL_PAY_SIMULATORS: '1' },
+    { HON_SCHOOL_PAY_LIVE_APPROVED: 'yes', HON_TUITION_STRIPE_LIVE_SECRET_KEY: LIVE }])
+    assert.throws(() => schoolPaymentAdaptersFromEnvironment(env), SchoolPayConfigurationError);
+  // An object of the other mode is refused.
+  const http = (livemode) => async () => ({ status: 200, body: { id: 'acct_x1', object: 'account', livemode, charges_enabled: true, payouts_enabled: true } });
+  await assert.rejects(new StripeConnectTestAdapter(LIVE, http(false), 'LIVE').retrieveStatus({ accountRef: 'acct_x1' }), e => e.reason === 'LIVE_MODE_REFUSED');
+  await assert.rejects(new StripeConnectTestAdapter(TEST, http(true)).retrieveStatus({ accountRef: 'acct_x1' }), e => e.reason === 'LIVE_MODE_REFUSED');
+  assert.equal((await new StripeConnectTestAdapter(LIVE, http(true), 'LIVE').retrieveStatus({ accountRef: 'acct_x1' })).chargesEnabled, true);
+  assert.throws(() => new StripeConnectTestAdapter(TEST, undefined, 'LIVE'));
 });

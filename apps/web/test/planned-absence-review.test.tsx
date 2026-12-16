@@ -2,6 +2,7 @@ import React from 'react';
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+vi.mock('../src/components/school-shell/page-school', () => ({ useShellSchool: () => null, useShellAutoLoad: () => undefined }));
 import { PlannedAbsenceReviewWorkbench } from '../src/components/planned-absence-review-workbench';
 import { createReviewAttempt, decidePlannedAbsence, loadPlannedAbsenceReviewQueue, PlannedAbsenceReviewAccessError } from '../src/components/planned-absence-review-http';
 const id='11111111-1111-4111-8111-111111111111',schoolId='22222222-2222-4222-8222-222222222222',studentProfileId='33333333-3333-4333-8333-333333333333';

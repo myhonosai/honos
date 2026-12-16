@@ -49,6 +49,7 @@ export const HQ_REVENUE = [
   { path: '/hq/revenue/invoices', title: 'Invoices', icon: 'database' },
   { path: '/hq/revenue/trials', title: 'Free Trials', icon: 'flag' },
   { path: '/hq/revenue/founder-billing', title: 'Founder Billing', icon: 'flag' },
+  { path: '/hq/revenue/payments', title: 'Payments', icon: 'settings' },
   { path: '/hq/creative-credits', title: 'Creative Credits', icon: 'chart' },
   { path: '/hq/revenue/sign-up-limits', title: 'Sign-up Limits', icon: 'settings' },
 ] as const;
@@ -60,7 +61,6 @@ export const HQ_AI = [
   { path: '/hq/ai-safety', title: 'AI Safety', icon: 'check' },
 ] as const;
 export const HQ_INBOX = [
-  { path: '/hq/approvals', title: 'Approvals', icon: 'check' },
   { path: '/hq/support', title: 'Support', icon: 'support' },
   { path: '/hq/communications', title: 'Texts & Email', icon: 'support' },
   { path: '/hq/communications/calls', title: 'Calls', icon: 'support' },
@@ -68,8 +68,12 @@ export const HQ_INBOX = [
   { path: '/hq/communications/trial-emails', title: 'Trial emails', icon: 'support' },
   { path: '/hq/communications/numbers', title: 'School texting numbers', icon: 'settings' },
 ] as const;
-export const HQ_SETTINGS = [
+/** Old pages kept at their URLs but left out of the menus (David, 2026-12-11: "Hide them all"). */
+export const HQ_UNLISTED = [
+  { path: '/hq/approvals', title: 'Approvals', icon: 'check' },
   { path: '/hq/founder-setup', title: 'Setup guide', icon: 'flag' },
+] as const;
+export const HQ_SETTINGS = [
   { path: '/hq/ai-providers', title: 'AI Providers', icon: 'settings' },
   { path: '/hq/integrations/zernio', title: 'Zernio connection', icon: 'settings' },
   { path: '/hq/settings/language-region', title: 'Language & Region', icon: 'settings' },
@@ -140,7 +144,7 @@ export function hqPageLabel(path: string): string {
   if (path === '/hq/schools') return 'Schools';
   if (path === '/hq/marketing/creative') return 'Creative Studio';
   if (path === '/hq/marketing/creative/designs') return 'Flyers & posters';
-  const fixed = [...HQ_REVENUE, ...HQ_AI, ...HQ_GROWTH, ...HQ_INBOX, ...HQ_SETTINGS, ...HQ_SCHOOLS, ...HQ_NAV].find((item) => item.path === path);
+  const fixed = [...HQ_REVENUE, ...HQ_AI, ...HQ_GROWTH, ...HQ_INBOX, ...HQ_SETTINGS, ...HQ_SCHOOLS, ...HQ_NAV, ...HQ_UNLISTED].find((item) => item.path === path);
   if (fixed) return fixed.title;
   const executive = HQ_EXECUTIVES.find((entry) => path === `/hq/executives/${entry.executiveKey}`);
   return executive ? `${executive.displayName} workspace` : 'HQ workspace';

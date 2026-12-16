@@ -146,7 +146,7 @@ export function SavedMethodsView(p: SavedMethodsViewProps): React.ReactElement {
   if (!p.hasSchool) return <p role="alert">Choose a school first.</p>;
   return <main className={styles.page}>
     <header><h1>Saved payment methods</h1>
-      <p>Save a family&apos;s card or bank account with your school&apos;s payment processor so tuition can be collected later. Test mode only.</p></header>
+      <p>Save a family&apos;s card or bank account with your school&apos;s payment processor so tuition can be collected later. Whether it is test or live follows your school&apos;s payment connection.</p></header>
     {p.outcome ? <p role={p.outcome.kind === 'SENDING' || p.outcome.kind === 'DONE' || p.outcome.kind === 'REDIRECTING' ? 'status' : 'alert'} data-testid="method-outcome">
       {OUTCOME_TEXT[p.outcome.kind]}{p.outcome.kind === 'DONE' && p.outcome.action === 'remove' && p.outcome.providerDetached === false ? ' The payment processor did not confirm removing it; check its dashboard.' : ''}
       {p.canRetry ? <> <button type="button" className={styles.secondary} onClick={p.onTryAgain}>Try again</button></> : null}</p> : null}

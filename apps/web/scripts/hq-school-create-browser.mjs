@@ -101,7 +101,7 @@ async function authorize(s) {
   await legal.waitFor();
 }
 async function fill(s) {
-  for (const [label, value] of [['Legal organization name', 'Harbor Synthetic LLC'], ['School-facing organization name', 'Harbor Synthetic'], ['First school name', 'Harbor Synthetic Main'], ['School slug', 'harbor-synthetic-main']]) await s.panel.getByLabel(label, { exact: true }).fill(value);
+  for (const [label, value] of [['Legal organization name', 'Harbor Synthetic LLC'], ['School-facing organization name', 'Harbor Synthetic'], ['First school name', 'Harbor Synthetic Main'], ['Short name (families never see it)', 'harbor-synthetic-main']]) await s.panel.getByLabel(label, { exact: true }).fill(value);
 }
 async function submit(s) {
   await s.panel.getByRole('checkbox').focus(); await s.page.keyboard.press('Space');

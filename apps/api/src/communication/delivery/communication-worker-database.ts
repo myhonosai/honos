@@ -78,6 +78,10 @@ export interface CommunicationWorkerStore {
     Promise<{ status: string; accepted: boolean }>;
   /** 0776: remove assistant activity older than 90 days and call windows older than 2 days, up to `limit` of each. */
   purgeAssistantActivity?(limit: number): Promise<{ activity: number; windows: number }>;
+  /** 0780 staff alerts: lease queued new-lead / new-message alert emails and record each send. */
+  claimStaffAlertEmails?(limit: number, leaseSeconds: number): Promise<ClaimedStaffAlertEmail[]>;
+  recordStaffAlertEmailResult?(emailId: string, leaseToken: string, outcome: 'ACCEPTED' | 'RETRYABLE' | 'FAILED' | 'UNKNOWN', providerMessageId: string | null):
+    Promise<{ status: string; accepted: boolean }>;
   recordMissedCallTextBackResult?(missedCallId: string, leaseToken: string, outcome: 'ACCEPTED' | 'RETRYABLE' | 'FAILED' | 'UNKNOWN',
     providerMessageId: string | null): Promise<{ textBackStatus: string; accepted: boolean }>;
   recordZernioLead?(lead: ZernioLeadRecord): Promise<{ outcome: ZernioLeadOutcome; leadId: string | null }>;
@@ -203,6 +207,24 @@ export interface ClaimedContactTaskEmail {
   priority: string;
   assignedByName: string | null;
   assistantLabel: string | null;
+}
+
+/** 0780: one leased staff alert email to the staff member's own account address. */
+export interface ClaimedStaffAlertEmail {
+  emailId: string;
+  leaseToken: string;
+  organizationId: string;
+  schoolId: string;
+  schoolName: string;
+  recipientAddress: string;
+  subject: string;
+  body: string;
+  attempt: number;
+  kind: 'NEW_LEAD' | 'NEW_MESSAGE';
+  contactName: string;
+  sourceLabel: string;
+  preview: string | null;
+  openPath: string;
 }
 
 export const COMMUNICATION_WORKER_STORE = Symbol('COMMUNICATION_WORKER_STORE');
@@ -510,6 +532,22 @@ export class CommunicationWorkerDatabase implements CommunicationWorkerStore, Tw
     const row = (await this.query<{ status: string; accepted: boolean }>(
       'SELECT * FROM hon.record_contact_task_email_result($1, $2, $3, $4)', [emailId, leaseToken, outcome, providerMessageId]))[0];
     if (!row) throw new Error('COMMUNICATION_TASK_EMAIL_RESULT_NOT_RECORDED');
+    return { status: row.status, accepted: row.accepted };
+  }
+
+  async claimStaffAlertEmails(limit: number, leaseSeconds: number): Promise<ClaimedStaffAlertEmail[]> {
+    const rows = await this.query<{ email_id: string; lease_token: string; organization_id: string; school_id: string; school_name: string;
+      recipient_address: string; subject: string; body: string; attempt: number; kind: 'NEW_LEAD' | 'NEW_MESSAGE'; contact_name: string;
+      source_label: string; preview: string | null; open_path: string }>('SELECT * FROM hon.claim_staff_alert_emails($1, $2)', [limit, leaseSeconds]);
+    return rows.map((row) => ({ emailId: row.email_id, leaseToken: row.lease_token, organizationId: row.organization_id, schoolId: row.school_id,
+      schoolName: row.school_name, recipientAddress: row.recipient_address, subject: row.subject, body: row.body, attempt: row.attempt,
+      kind: row.kind, contactName: row.contact_name, sourceLabel: row.source_label, preview: row.preview, openPath: row.open_path }));
+  }
+
+  async recordStaffAlertEmailResult(emailId: string, leaseToken: string, outcome: 'ACCEPTED' | 'RETRYABLE' | 'FAILED' | 'UNKNOWN', providerMessageId: string | null) {
+    const row = (await this.query<{ status: string; accepted: boolean }>(
+      'SELECT * FROM hon.record_staff_alert_email_result($1, $2, $3, $4)', [emailId, leaseToken, outcome, providerMessageId]))[0];
+    if (!row) throw new Error('COMMUNICATION_STAFF_ALERT_RESULT_NOT_RECORDED');
     return { status: row.status, accepted: row.accepted };
   }
 

@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { TrainAi, itemInput, settingsInput } from '../src/components/conversation-ai/train-ai';
-import { HqConversationAiProgram } from '../src/components/conversation-ai/hq-program';
+import { HqConversationAiProgram, programReason } from '../src/components/conversation-ai/hq-program';
 import { trainAiCopy } from '../src/components/conversation-ai/copy';
 import {
   TRAIN_AI_REFUSALS, TrainAiRefusal, TrainAiUnknown, loadKnowledge, loadProgram, loadTrainAi, loadTrainingFile, mediaTypeFor, saveSettings, saveTrainingItem,
@@ -133,7 +133,10 @@ describe('train AI screen', () => {
     const html = renderToStaticMarkup(<SchoolShellProvider value={{ ...NO_SCHOOL_SHELL, phase: 'READY', selection: scope, schoolName: 'Sunrise' }}><TrainAi /></SchoolShellProvider>);
     expect(html).toContain('<h1>Conversation AI</h1>'); expect(html).toContain('aria-live="polite"');
     expect(html).not.toContain(A); expect(html).not.toContain(B);
-    expect(renderToStaticMarkup(<HqConversationAiProgram />)).toContain('<h1>Conversation AI program</h1>');
+    const hq = renderToStaticMarkup(<HqConversationAiProgram />);
+    expect(hq).toContain('<h1 id="hq-cai-title">Conversation AI program</h1>');
+    // QA 2026-12-10: the HQ page uses the HQ stylesheet, not a school light page style (pale text on white in HQ).
+    expect(readFileSync('src/components/conversation-ai/hq-program.tsx', 'utf8')).toContain("import s from '../hq-access/hq-access.module.css';");
   });
   it('has every string and refusal in English, Korean and Spanish', () => {
     const en = trainAiCopy('en');
@@ -157,5 +160,18 @@ describe('train AI screen', () => {
       const source = readFileSync(resolve('src/components/conversation-ai', file), 'utf8');
       expect(source).not.toMatch(/localStorage|sessionStorage|dangerouslySetInnerHTML|innerHTML|twilio|openrouter|openai|anthropic|apiKey/i);
     }
+  });
+  // David 2026-12-11: HQ's own program switch should not need a reason.
+  it('lets HQ change the program with no note, sending a plain history line instead', () => {
+    const fallback = trainAiCopy('en').hqDefaultReason('Live');
+    expect(fallback).toBe('Changed to Live in HQ.');
+    expect(programReason('', fallback)).toBe(fallback);
+    expect(programReason('   ', fallback)).toBe(fallback);
+    expect(programReason('ok', fallback)).toBe('Changed to Live in HQ. ok');
+    expect(programReason('  Ready for the staff test \n', fallback)).toBe('Ready for the staff test');
+    for (const language of ['en', 'ko', 'es'] as const) expect(trainAiCopy(language).hqDefaultReason('X').length).toBeGreaterThanOrEqual(10);
+    expect(trainAiCopy('en').hqReason).toBe('Note (optional)');
+    const source = readFileSync('src/components/conversation-ai/hq-program.tsx', 'utf8');
+    expect(source).not.toMatch(/disabled=\{busy \|\| !reasonOk \|\| next === program\.status\}[^]*reasonMin/);
   });
 });

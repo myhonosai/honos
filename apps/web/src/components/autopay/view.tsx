@@ -123,7 +123,7 @@ function Cycle({ p, c, attempts, canManage }: { p: AutopayViewProps; c: SchoolPa
       {canManage && (a.state === 'PENDING' || a.state === 'UNKNOWN' || a.state === 'PROCESSING') ? <> <button type="button" className={styles.secondary} disabled={p.locked} onClick={() => p.onReconcile?.(a.attemptId)}>Check with the processor</button></> : null}</li>)}</ul> : null}
     {canManage && !paid && !open && !confirming ? <button type="button" className={styles.primary} disabled={p.locked} onClick={() => p.onOpen?.({ kind: 'charge', cycleId: c.cycleId })}>{mine.length ? 'Try the charge again' : 'Charge now'}</button> : null}
     {confirming ? <form className={`${styles.form} ${styles.danger}`} data-testid="charge-form" onSubmit={(e) => { e.preventDefault(); p.onCharge?.(c.cycleId); }}>
-      <p>Charge {money(c.totalMinor, c.currency)} to the saved payment method now? Test mode: no real money moves.</p>
+      <p>Charge {money(c.totalMinor, c.currency)} to the saved payment method now? If your school&apos;s payment connection is live, this is real money.</p>
       <div className={styles.row}><button type="submit" className={styles.primary} disabled={p.locked}>Charge {money(c.totalMinor, c.currency)}</button>
         <button type="button" className={styles.secondary} disabled={p.locked} onClick={p.onClose}>Close</button></div>
     </form> : null}
@@ -189,7 +189,7 @@ export function AutopayView(p: AutopayViewProps): React.ReactElement {
   if (!p.hasSchool) return <p role="alert">Choose a school first.</p>;
   return <main className={styles.page}>
     <header><h1>Autopay</h1>
-      <p>Charge a family&apos;s saved card or bank account for tuition automatically, with one payer for several students and a sibling discount. Test mode only.</p></header>
+      <p>Charge a family&apos;s saved card or bank account for tuition automatically, with one payer for several students and a sibling discount. Whether charges are test or real money follows your school&apos;s payment connection.</p></header>
     {p.outcome ? <p role={p.outcome.kind === 'SENDING' || p.outcome.kind === 'DONE' ? 'status' : 'alert'} data-testid="autopay-outcome">
       {OUTCOME_TEXT[p.outcome.kind]}{p.outcome.kind === 'DONE' && p.outcome.charge ? ` Charge: ${CHARGE_STATE[p.outcome.charge.state]}${p.outcome.charge.failureClass ? ` (${FAILURE[p.outcome.charge.failureClass]})` : ''}.` : ''}
       {p.canRetry ? <> <button type="button" className={styles.secondary} onClick={p.onTryAgain}>Try again</button></> : null}</p> : null}
