@@ -104,6 +104,35 @@ END $$;
 CREATE TRIGGER parent_auto_alerts_guard BEFORE INSERT OR UPDATE OR DELETE ON hon.parent_auto_alerts
   FOR EACH ROW EXECUTE FUNCTION hon.guard_parent_auto_alert();
 
+-- ---------- when a belt test result was given ----------
+-- testing_candidates has no time of its own for the result (updated_at moves on any later edit), so the time a result was
+-- given is kept here by a trigger. Only results given after 0800 are known; older ones are never alerted.
+CREATE TABLE hon.parent_auto_alert_belt_results (
+  candidate_id uuid PRIMARY KEY REFERENCES hon.testing_candidates(id) ON DELETE CASCADE,
+  organization_id uuid NOT NULL,
+  school_id uuid NOT NULL,
+  result text NOT NULL CHECK (result IN ('PASSED','NOT_PASSED','DEFERRED')),
+  given_at timestamptz NOT NULL
+);
+CREATE INDEX parent_auto_alert_belt_results_given ON hon.parent_auto_alert_belt_results(school_id,given_at);
+ALTER TABLE hon.parent_auto_alert_belt_results ENABLE ROW LEVEL SECURITY;
+ALTER TABLE hon.parent_auto_alert_belt_results FORCE ROW LEVEL SECURITY;
+CREATE TRIGGER parent_auto_alert_belt_results_no_truncate BEFORE TRUNCATE ON hon.parent_auto_alert_belt_results
+  FOR EACH STATEMENT EXECUTE FUNCTION hon.guard_membership_activation_evidence();
+
+CREATE FUNCTION hon.parent_auto_alert_record_belt_result() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
+BEGIN
+  IF NEW.result::text IN ('PASSED','NOT_PASSED','DEFERRED') AND (TG_OP='INSERT' OR OLD.result IS DISTINCT FROM NEW.result) THEN
+    INSERT INTO hon.parent_auto_alert_belt_results(candidate_id,organization_id,school_id,result,given_at)
+      VALUES(NEW.id,NEW.organization_id,NEW.school_id,NEW.result::text,clock_timestamp())
+      ON CONFLICT (candidate_id) DO UPDATE SET result=EXCLUDED.result, given_at=EXCLUDED.given_at;
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER testing_candidates_parent_alert_result AFTER INSERT OR UPDATE OF result ON hon.testing_candidates
+  FOR EACH ROW EXECUTE FUNCTION hon.parent_auto_alert_record_belt_result();
+
 -- ---------- deliveries may carry an automatic alert ----------
 ALTER TABLE hon.parent_push_deliveries ADD COLUMN auto_alert_id uuid REFERENCES hon.parent_auto_alerts(id) ON DELETE RESTRICT;
 ALTER TABLE hon.parent_push_deliveries DROP CONSTRAINT parent_push_deliveries_one_item;
@@ -188,14 +217,16 @@ BEGIN
       AND NOT EXISTS(SELECT 1 FROM hon.parent_auto_alerts x WHERE x.kind='PAYMENT' AND x.source_id=r.id AND x.family_id=f.family) ORDER BY r.recorded_at LIMIT 500
     ON CONFLICT DO NOTHING;
   INSERT INTO hon.parent_auto_alerts(organization_id,school_id,kind,source_id,family_id,due_until)
-    SELECT c.organization_id,c.school_id,'BELT_RESULT',c.id,f.family,c.updated_at+interval '24 hours'
+    SELECT c.organization_id,c.school_id,'BELT_RESULT',c.id,f.family,g.given_at+interval '24 hours'
     FROM hon.parent_auto_alert_settings s
-    JOIN hon.testing_candidates c ON c.school_id=s.school_id AND c.organization_id=s.organization_id
-      AND c.result IN ('PASSED','NOT_PASSED','DEFERRED') AND c.updated_at>greatest(s.belt_since,at-interval '24 hours')
+    JOIN hon.parent_auto_alert_belt_results g ON g.school_id=s.school_id AND g.organization_id=s.organization_id
+      AND g.given_at>greatest(s.belt_since,at-interval '24 hours') AND g.given_at<=at
+    JOIN hon.testing_candidates c ON c.id=g.candidate_id AND c.school_id=g.school_id AND c.organization_id=g.organization_id
+      AND c.result IN ('PASSED','NOT_PASSED','DEFERRED')
     JOIN hon.student_curriculum_enrollments e ON e.id=c.student_curriculum_enrollment_id AND e.organization_id=c.organization_id AND e.school_id=c.school_id
     CROSS JOIN LATERAL hon.parent_auto_alert_student_families(e.organization_id,e.school_id,e.student_profile_id) f(family)
     WHERE s.belt_since IS NOT NULL
-      AND NOT EXISTS(SELECT 1 FROM hon.parent_auto_alerts x WHERE x.kind='BELT_RESULT' AND x.source_id=c.id AND x.family_id=f.family) ORDER BY c.updated_at LIMIT 500
+      AND NOT EXISTS(SELECT 1 FROM hon.parent_auto_alerts x WHERE x.kind='BELT_RESULT' AND x.source_id=c.id AND x.family_id=f.family) ORDER BY g.given_at LIMIT 500
     ON CONFLICT DO NOTHING;
   INSERT INTO hon.parent_auto_alerts(organization_id,school_id,kind,source_id,family_id,due_until)
     SELECT b.organization_id,b.school_id,'CLASS_REMINDER',b.id,f.family,cs.starts_at
@@ -265,6 +296,9 @@ BEGIN
   END LOOP;
   -- 0800: automatic alerts for switches that are on, fanned out once to that family's live phones only.
   PERFORM hon.parent_auto_alert_discover(at);
+  -- Ones whose 24 hours ran out before they were fanned out are closed without a delivery, so none stays open.
+  UPDATE hon.parent_auto_alerts y SET fanned_out_at=at WHERE y.id IN (SELECT x.id FROM hon.parent_auto_alerts x
+    WHERE x.fanned_out_at IS NULL AND x.due_until<=at ORDER BY x.created_at, x.id LIMIT 1000 FOR UPDATE SKIP LOCKED);
   FOR u IN SELECT x.* FROM hon.parent_auto_alerts x WHERE x.fanned_out_at IS NULL AND x.due_until>at
       ORDER BY x.created_at, x.id LIMIT 200 FOR UPDATE SKIP LOCKED LOOP
     UPDATE hon.parent_auto_alerts y SET fanned_out_at=at WHERE y.id=u.id;
@@ -416,13 +450,13 @@ DO $$ DECLARE r text; f text; t text;
     'hon.parent_auto_alert_text(text)','hon.parent_auto_alert_screen(text)','hon.parent_auto_alert_membership_families(uuid,uuid,uuid)',
     'hon.parent_auto_alert_student_families(uuid,uuid,uuid)','hon.parent_auto_alert_discover(timestamp with time zone)',
     'hon.parent_auto_alert_skip(hon.parent_auto_alerts,timestamp with time zone)','hon.require_parent_auto_alerts_actor(text)',
-    'hon.parent_auto_alert_settings_json(uuid,uuid)',worker_entry]||entry; BEGIN
+    'hon.parent_auto_alert_settings_json(uuid,uuid)','hon.parent_auto_alert_record_belt_result()',worker_entry]||entry; BEGIN
   FOREACH f IN ARRAY fns LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
     FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
       EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
   END LOOP;
-  FOREACH t IN ARRAY ARRAY['hon.parent_auto_alert_settings','hon.parent_auto_alerts'] LOOP
+  FOREACH t IN ARRAY ARRAY['hon.parent_auto_alert_settings','hon.parent_auto_alerts','hon.parent_auto_alert_belt_results'] LOOP
     EXECUTE format('REVOKE ALL ON TABLE %s FROM PUBLIC',t);
     FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
       EXECUTE format('REVOKE ALL ON TABLE %s FROM %I',t,r); END LOOP;
@@ -433,7 +467,8 @@ DO $$ DECLARE r text; f text; t text;
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
     FOREACH f IN ARRAY entry LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO hon_runtime',f); END LOOP;
     IF EXISTS(SELECT 1 FROM unnest(fns) f2 WHERE f2<>ALL(entry) AND has_function_privilege('hon_runtime',f2,'EXECUTE'))
-      OR has_table_privilege('hon_runtime','hon.parent_auto_alert_settings','SELECT') OR has_table_privilege('hon_runtime','hon.parent_auto_alerts','SELECT') THEN
+      OR has_table_privilege('hon_runtime','hon.parent_auto_alert_settings','SELECT') OR has_table_privilege('hon_runtime','hon.parent_auto_alerts','SELECT')
+      OR has_table_privilege('hon_runtime','hon.parent_auto_alert_belt_results','SELECT') THEN
       RAISE EXCEPTION 'Parent auto alerts: runtime access is not as expected';
     END IF;
   END IF;

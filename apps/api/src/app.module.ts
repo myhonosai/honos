@@ -369,6 +369,10 @@ import { ParentPushController, ParentPushRegisterGuard, ParentPushStatusGuard, P
 import { ParentPushService } from './parent-push/parent-push.service.js';
 import { EXPO_PUSH_TRANSPORT, ExpoPushClient } from './parent-push/expo-push-client.js';
 import { PARENT_PUSH_WORKER_STORE, ParentPushScheduler, ParentPushWorker, ParentPushWorkerDatabase } from './parent-push/parent-push-worker.js';
+import { MetaCapiController, MetaCapiReadGuard, MetaCapiSaveGuard } from './marketing/meta-capi/meta-capi.controller.js';
+import { MetaCapiService } from './marketing/meta-capi/meta-capi.service.js';
+import { META_CAPI_TRANSPORT, MetaCapiClient } from './marketing/meta-capi/meta-capi-transport.js';
+import { META_CAPI_WORKER_STORE, MetaCapiScheduler, MetaCapiWorker, MetaCapiWorkerDatabase } from './marketing/meta-capi/meta-capi-worker.js';
 import { ParentProShopController, ParentProShopReadGuard } from './pro-shop/parent-pro-shop.controller.js';
 import { ParentProShopService } from './pro-shop/parent-pro-shop.service.js';
 import { ParentAttendanceStreaksController, ParentAttendanceStreaksReadGuard } from './attendance-streaks/parent-attendance-streaks.controller.js';
@@ -704,6 +708,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     ParentSchoolAnnouncementsController,
     SchoolAnnouncementsController,
     ParentAutoAlertsController,
+    MetaCapiController,
     ParentPushController,
     ParentProShopController,
     ParentAttendanceStreaksController,
@@ -995,6 +1000,15 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     { provide: PARENT_PUSH_WORKER_STORE, useExisting: ParentPushWorkerDatabase },
     ParentPushWorker,
     ParentPushScheduler,
+    MetaCapiService,
+    MetaCapiReadGuard,
+    MetaCapiSaveGuard,
+    MetaCapiClient,
+    { provide: META_CAPI_TRANSPORT, useExisting: MetaCapiClient },
+    MetaCapiWorkerDatabase,
+    { provide: META_CAPI_WORKER_STORE, useExisting: MetaCapiWorkerDatabase },
+    MetaCapiWorker,
+    MetaCapiScheduler,
     ParentProShopService,
     ParentProShopReadGuard,
     ParentAttendanceStreaksService,

@@ -84,6 +84,10 @@ Owner asks (David, 2026-12-15):
 - Staff: `GET|POST /v1/organizations/:org/schools/:school/parent-alerts` (`parent_alerts.read` / `parent_alerts.set`,
   family_messages.manage, versioned, idempotent, audited, ids-only outbox), page `/staff/family-messages/notifications`
   in the Parent app menu, with counts sent in the last 7 days.
+- Review follow-ups (2026-12-16): a belt result is keyed on when it was given, kept in
+  `hon.parent_auto_alert_belt_results` by an AFTER INSERT / UPDATE OF result trigger on `testing_candidates`
+  (`updated_at` moves on any later edit, so a late edit to an old result is not a new result; results given before 0800
+  are never alerted). Alerts whose 24 hours ran out before fan-out are closed (`fanned_out_at` set, no delivery).
 
 ## Piece 4: Meta Conversions API lead feedback (0801)
 
@@ -94,6 +98,28 @@ Owner asks (David, 2026-12-15):
   queued and a worker posts it to `graph.facebook.com/<version>/<dataset>/events` with `action_source=system_generated`,
   `custom_data.event_source=crm`, `lead_event_source=HON OS`, the Meta `lead_id`, and SHA-256 hashed email/phone only.
   Retries with backoff; result shown per school (sent / failed / last error).
+
+**As built (0801):** differs from the plan above where noted.
+- Tables `hon.school_meta_capi_settings` (dataset id, sealed token, key id, last 4 characters, `enabled_since`,
+  version) and `hon.school_meta_capi_events` (one `Joined` event per lead; QUEUED / SENDING / SENT / FAILED / SKIPPED,
+  at most 3 attempts, leases). Both private, forced RLS, forward-only guards.
+- The token is sealed in the API (AES-256-GCM, key `HON_META_CAPI_VAULT_KEY` 32 bytes base64 + `HON_META_CAPI_VAULT_KEY_ID`,
+  bound to school and dataset) before it reaches the database, and is never returned; staff enter it on
+  **Marketing > Meta conversions** (`/staff/marketing/meta-conversions`, under Ads). A new dataset id needs the token
+  again. Without a vault key the server refuses to store a token (`META_CAPI_NOT_CONFIGURED`).
+- Stage is fixed to "joined" (lead status WON) for now. Only leads from a Meta lead ad (a 0250 Zernio receipt with a
+  numeric Meta lead id) that join after the school turned it on, within 7 days, are sent. The body carries
+  `user_data.lead_id` only: no hashed email or phone, which Meta does not need when the lead id is present.
+- Worker: `hon.claim_school_meta_capi_events` / `hon.record_school_meta_capi_send` on `hon_communication_worker` only;
+  the API worker does nothing (not even claim) unless `HON_META_CAPI_APPROVED=true`, the vault key and
+  `HON_COMMUNICATION_WORKER_DATABASE_URL` are set; loop interval `HON_META_CAPI_INTERVAL_SECONDS` (30-3600); Graph
+  version `HON_META_GRAPH_VERSION` (default v23.0). Rate limits and Meta server errors retry; a bad token or missing
+  permission fails at once; a lead no longer WON, an event over 7 days old or the switch turned off is skipped.
+- Staff: `GET|POST /v1/organizations/:org/schools/:school/meta-conversions` (`marketing.meta_capi.read` /
+  `marketing.meta_capi.save`, marketing.social.ads, versioned, idempotent; the fingerprint uses the token's sha256,
+  audit and outbox carry flags only). Page shows sent / waiting / skipped / failed in 7 days and the last problem.
+- Turn-on (owner): set the vault key on hon-api, apply 0801 (+010/013 blocks), the school saves dataset + token and
+  ticks the box, then David approves `HON_META_CAPI_APPROVED=true` and the interval.
 
 ## Order and safety
 

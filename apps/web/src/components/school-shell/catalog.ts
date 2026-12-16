@@ -83,7 +83,7 @@ export const SCHOOL_SHELL_NAV: readonly SchoolShellItem[] = [
   // Owner ask (2026-12-15): "there isn't a page for referral". Family referrals get their own menu page (0604, 0798 progress).
   { key: 'referrals', titleKey: 'navReferrals', section: 'marketing', routes: [r('/staff/marketing/referrals', 'routeReferrals')] },
   // Owner ask (2026-11-17): Meta Ads and Google Ads are connected and set up from Marketing, with Marcus drafting each ad.
-  { key: 'ads', titleKey: 'navAds', section: 'marketing', routes: [r('/staff/marketing/ads', 'routeAds')] },
+  { key: 'ads', titleKey: 'navAds', section: 'marketing', routes: [r('/staff/marketing/ads', 'routeAds'), r('/staff/marketing/meta-conversions', 'routeMetaConversions')] },
   { key: 'creative', titleKey: 'navCreative', section: 'marketing', routes: [r('/staff/creative-studio', 'routeCreativeStudio'), r('/staff/creative-studio/designs', 'routeDesigns')] },
   { key: 'ranks', titleKey: 'navRanks', section: 'ranks', routes: [r('/staff/curriculum/ranks', 'routeRankSetup'), r('/staff/curriculum/progress', 'routeProgress'), r('/staff/curriculum/library', 'routeCurriculumLibrary'),
     r('/staff/teaching-studio', 'routeTeachingStudio'), r('/staff/students/achievements', 'routeAchievements')] },

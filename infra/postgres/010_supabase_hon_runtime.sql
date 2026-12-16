@@ -7154,7 +7154,7 @@ DO $$ DECLARE r text; f regprocedure; BEGIN
       hon.pin_school_announcement(text,jsonb,text,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
--- 0800 automatic parent app alerts: the two tables, the discovery and skip helpers stay private; the runtime may run the switch
+-- 0800 automatic parent app alerts: the three tables, the discovery and skip helpers stay private; the runtime may run the switch
 -- read and the switch command only; the communication worker keeps its 0601 claim (re-created by 0800, so granted again).
 DO $$ DECLARE r text; f regprocedure; t text; BEGIN
   IF to_regprocedure('hon.set_parent_auto_alert_settings(text,jsonb,text,uuid,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0800 first'; END IF;
@@ -7162,12 +7162,12 @@ DO $$ DECLARE r text; f regprocedure; t text; BEGIN
     'hon.parent_auto_alert_screen(text)','hon.parent_auto_alert_membership_families(uuid,uuid,uuid)','hon.parent_auto_alert_student_families(uuid,uuid,uuid)',
     'hon.parent_auto_alert_discover(timestamp with time zone)','hon.parent_auto_alert_skip(hon.parent_auto_alerts,timestamp with time zone)',
     'hon.require_parent_auto_alerts_actor(text)','hon.parent_auto_alert_settings_json(uuid,uuid)','hon.read_parent_auto_alert_settings(text)',
-    'hon.set_parent_auto_alert_settings(text,jsonb,text,uuid,uuid)','hon.claim_parent_push_deliveries(integer,integer)']::regprocedure[] LOOP
+    'hon.set_parent_auto_alert_settings(text,jsonb,text,uuid,uuid)','hon.parent_auto_alert_record_belt_result()','hon.claim_parent_push_deliveries(integer,integer)']::regprocedure[] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
     FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
       EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
   END LOOP;
-  FOREACH t IN ARRAY ARRAY['hon.parent_auto_alert_settings','hon.parent_auto_alerts'] LOOP
+  FOREACH t IN ARRAY ARRAY['hon.parent_auto_alert_settings','hon.parent_auto_alerts','hon.parent_auto_alert_belt_results'] LOOP
     EXECUTE format('REVOKE ALL ON TABLE %s FROM PUBLIC',t);
     FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
       EXECUTE format('REVOKE ALL ON TABLE %s FROM %I',t,r); END LOOP;
@@ -7177,5 +7177,29 @@ DO $$ DECLARE r text; f regprocedure; t text; BEGIN
   END IF;
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
     GRANT EXECUTE ON FUNCTION hon.read_parent_auto_alert_settings(text), hon.set_parent_auto_alert_settings(text,jsonb,text,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;
+-- 0801 Meta conversions: the tables and helpers stay private; the runtime may run the staff read and the settings command
+-- only; the communication worker may claim and record events.
+DO $$ DECLARE r text; f regprocedure; t text; BEGIN
+  IF to_regprocedure('hon.set_school_meta_capi(text,jsonb,text,uuid,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0801 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.guard_school_meta_capi_settings()','hon.guard_school_meta_capi_event()','hon.school_meta_capi_discover(timestamp with time zone)',
+    'hon.school_meta_capi_skip(hon.school_meta_capi_events,timestamp with time zone)','hon.require_school_meta_capi_actor(text)','hon.school_meta_capi_json(uuid,uuid)',
+    'hon.claim_school_meta_capi_events(integer,integer)','hon.record_school_meta_capi_send(uuid,uuid,jsonb)','hon.read_school_meta_capi(text)',
+    'hon.set_school_meta_capi(text,jsonb,text,uuid,uuid)']::regprocedure[] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  FOREACH t IN ARRAY ARRAY['hon.school_meta_capi_settings','hon.school_meta_capi_events'] LOOP
+    EXECUTE format('REVOKE ALL ON TABLE %s FROM PUBLIC',t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE %s FROM %I',t,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_communication_worker') THEN
+    GRANT EXECUTE ON FUNCTION hon.claim_school_meta_capi_events(integer,integer), hon.record_school_meta_capi_send(uuid,uuid,jsonb) TO hon_communication_worker;
+  END IF;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_meta_capi(text), hon.set_school_meta_capi(text,jsonb,text,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;

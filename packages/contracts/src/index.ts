@@ -1240,6 +1240,7 @@ export * from './canva.js';
 export * from './school-announcements.js';
 export * from './parent-push.js';
 export * from './parent-auto-alerts.js';
+export * from './meta-conversions.js';
 export * from './parent-pro-shop.js';
 export * from './family-referrals.js';
 export * from './family-checkout.js';
