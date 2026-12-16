@@ -30,9 +30,16 @@ export const SCHOOL_BLAST_READ_COMMAND = 'marketing_blast.read';
 export const SCHOOL_BLAST_MEMBERSHIP_FILTERS = ['HAS', 'NONE', 'ACTIVE', 'PAUSED', 'CANCELLING'] as const;
 export type SchoolBlastMembershipFilter = typeof SCHOOL_BLAST_MEMBERSHIP_FILTERS[number];
 export const SCHOOL_BLAST_ENDS_WITHIN_DAYS = [7, 30, 60, 90] as const;
+/** 0790: who on a belt test a blast reaches: on the test, everyone who may test (the 0757 roster), or on it and not marked paid. */
+export const SCHOOL_BLAST_BELT_TEST_GROUPS = ['TESTING', 'ELIGIBLE', 'UNPAID'] as const;
+export type SchoolBlastBeltTestGroup = typeof SCHOOL_BLAST_BELT_TEST_GROUPS[number];
 export interface SchoolBlastAudienceFilters {
   rankId?: string; noBelt?: true; programId?: string; planId?: string; membership?: SchoolBlastMembershipFilter;
   endsWithinDays?: typeof SCHOOL_BLAST_ENDS_WITHIN_DAYS[number]; endsFrom?: string; endsTo?: string; ageMin?: number; ageMax?: number;
+  /** 0790: contacts whose lead sits in this pipeline stage (open, won or lost). */
+  stageId?: string;
+  /** 0790: a belt test of the school and which of its students; the two come together. */
+  beltTestId?: string; beltTestGroup?: SchoolBlastBeltTestGroup;
 }
 /**
  * groups and tags as in 0621. 0695: filters narrow who the groups match; people (1-200 hand-picked contacts) are reached as
@@ -139,7 +146,7 @@ export function schoolBlastNameOk(v: unknown): v is string {
 }
 export function schoolBlastBodyMax(channel: SchoolBlastChannel): number { return channel === 'EMAIL' ? SCHOOL_BLAST_LIMITS.emailBody : SCHOOL_BLAST_LIMITS.smsBody; }
 
-const FILTER_KEYS = ['rankId', 'noBelt', 'programId', 'planId', 'membership', 'endsWithinDays', 'endsFrom', 'endsTo', 'ageMin', 'ageMax'] as const;
+const FILTER_KEYS = ['rankId', 'noBelt', 'programId', 'planId', 'membership', 'endsWithinDays', 'endsFrom', 'endsTo', 'ageMin', 'ageMax', 'stageId', 'beltTestId', 'beltTestGroup'] as const;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const ANY_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const day = (v: unknown): string => {
@@ -173,6 +180,9 @@ function filters(value: unknown): SchoolBlastAudienceFilters {
   if ('ageMin' in row) out.ageMin = age(row.ageMin);
   if ('ageMax' in row) out.ageMax = age(row.ageMax);
   if (out.ageMin !== undefined && out.ageMax !== undefined && out.ageMin > out.ageMax) invalid();
+  if ('stageId' in row) out.stageId = id(row.stageId);
+  if (('beltTestId' in row) !== ('beltTestGroup' in row)) invalid();
+  if ('beltTestId' in row) { out.beltTestId = id(row.beltTestId); out.beltTestGroup = oneOf(row.beltTestGroup, SCHOOL_BLAST_BELT_TEST_GROUPS); }
   return Object.freeze(out);
 }
 

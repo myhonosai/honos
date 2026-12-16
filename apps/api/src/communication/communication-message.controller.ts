@@ -26,6 +26,8 @@ import {
   CreateCommunicationMessageDto,
   ListCommunicationMessagesDto,
   QueueCommunicationMessageDto,
+  RescheduleCommunicationMessageDto,
+  CancelCommunicationMessageDto,
 } from './communication-message.dto.js';
 
 @Controller('organizations/:organizationId/schools/:schoolId/communications/messages')
@@ -75,6 +77,38 @@ export class CommunicationMessageController {
       data: result.message,
       meta: { requestId: context.requestId, correlationId: context.correlationId, replayed: result.replayed },
     };
+  }
+
+  /** Send later: move a waiting scheduled message to another time (communication.message.queue). */
+  @Post(':messageId/reschedule')
+  @HttpCode(HttpStatus.OK)
+  async reschedule(
+    @Param('organizationId', new ParseUUIDPipe()) organizationId: string,
+    @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Param('messageId', new ParseUUIDPipe()) messageId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body() input: RescheduleCommunicationMessageDto,
+    @Req() request: HonRequest,
+  ) {
+    const context = await this.commandContext(organizationId, schoolId, request, idempotencyKey, 'communication.message.queue', 'message rescheduling');
+    const result = await this.messages.changeSchedule(context, messageId, input, 'RESCHEDULED');
+    return { data: result.message, meta: { requestId: context.requestId, correlationId: context.correlationId, replayed: result.replayed } };
+  }
+
+  /** Send later: cancel a waiting scheduled message (communication.message.queue). */
+  @Post(':messageId/cancel')
+  @HttpCode(HttpStatus.OK)
+  async cancel(
+    @Param('organizationId', new ParseUUIDPipe()) organizationId: string,
+    @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Param('messageId', new ParseUUIDPipe()) messageId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body() input: CancelCommunicationMessageDto,
+    @Req() request: HonRequest,
+  ) {
+    const context = await this.commandContext(organizationId, schoolId, request, idempotencyKey, 'communication.message.queue', 'message cancelling');
+    const result = await this.messages.changeSchedule(context, messageId, input, 'CANCELLED');
+    return { data: result.message, meta: { requestId: context.requestId, correlationId: context.correlationId, replayed: result.replayed } };
   }
 
   @Get()

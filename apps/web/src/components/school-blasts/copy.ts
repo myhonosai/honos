@@ -1,4 +1,4 @@
-import type { SchoolBlastAudienceGroup, SchoolBlastMembershipFilter, SchoolBlastChannel, SchoolBlastDeliveryState, SchoolBlastMergeField, SchoolBlastOutcome, SchoolBlastStatus } from '@hon/contracts';
+import type { SchoolBlastAudienceGroup, SchoolBlastBeltTestGroup, SchoolBlastMembershipFilter, SchoolBlastChannel, SchoolBlastDeliveryState, SchoolBlastMergeField, SchoolBlastOutcome, SchoolBlastStatus } from '@hon/contracts';
 import type { BlastErrorKind } from './http';
 import type { BlastProblem } from './format';
 
@@ -18,6 +18,8 @@ export interface BlastCopy {
   fieldBelt: string; noBelt: string; fieldProgram: string; fieldPlan: string; fieldMembership: string; membership: Record<SchoolBlastMembershipFilter, string>;
   fieldEnds: string; endsWithin: (days: number) => string; endsBetween: string; fieldEndsFrom: string; fieldEndsTo: string;
   fieldAgeMin: string; fieldAgeMax: string; optionsDenied: string; optionsUnavailable: string;
+  /** 0790: pipeline stage and belt test. */
+  fieldStage: string; fieldBeltTest: string; fieldBeltTestGroup: string; beltTestGroup: Record<SchoolBlastBeltTestGroup, string>;
   peopleTitle: string; peopleHint: string; searchPeople: string; searchHint: string; noMatches: string; peopleDenied: string; peopleUnavailable: string;
   addPerson: string; added: string; removePerson: (name: string) => string; pickedEarlier: string; pickedCount: (n: number) => string;
   picturesTitle: string; insertPicture: string; picturesHint: string; noPictures: string; picturesDenied: string; picturesUnavailable: string;
@@ -57,6 +59,8 @@ const en: BlastCopy = {
   membership: { HAS: 'Has a membership', NONE: 'No membership', ACTIVE: 'Active', PAUSED: 'Paused', CANCELLING: 'Cancelling' },
   fieldEnds: 'Membership ends', endsWithin: (d) => `In the next ${d} days`, endsBetween: 'Between dates', fieldEndsFrom: 'From', fieldEndsTo: 'To',
   fieldAgeMin: 'Age from', fieldAgeMax: 'Age to', optionsDenied: 'Belt, program and plan lists need permission to see contacts.', optionsUnavailable: 'The belt, program and plan lists could not be read.',
+  fieldStage: 'Pipeline stage', fieldBeltTest: 'Belt test', fieldBeltTestGroup: 'Who on the test',
+  beltTestGroup: { TESTING: 'Students testing', ELIGIBLE: 'Everyone who can test', UNPAID: 'Testing, fee not paid' },
   peopleTitle: 'Add people by name (optional)', peopleHint: 'Picked people get it too, even outside the groups. Up to 200. Consent and guardians still apply.',
   searchPeople: 'Search contacts', searchHint: 'Type at least 2 letters of a name, email or phone.', noMatches: 'No contacts match.',
   peopleDenied: 'Searching contacts needs permission to see contacts.', peopleUnavailable: 'Contacts could not be searched.',
@@ -131,6 +135,8 @@ const ko: BlastCopy = {
   membership: { HAS: '회원권 있음', NONE: '회원권 없음', ACTIVE: '활성', PAUSED: '일시 정지', CANCELLING: '해지 예정' },
   fieldEnds: '회원권 종료', endsWithin: (d) => `앞으로 ${d}일 이내`, endsBetween: '날짜 범위', fieldEndsFrom: '시작', fieldEndsTo: '끝',
   fieldAgeMin: '나이(부터)', fieldAgeMax: '나이(까지)', optionsDenied: '띠, 프로그램, 플랜 목록을 보려면 연락처 보기 권한이 필요합니다.', optionsUnavailable: '띠, 프로그램, 플랜 목록을 읽지 못했습니다.',
+  fieldStage: '파이프라인 단계', fieldBeltTest: '승급 심사', fieldBeltTestGroup: '심사 대상',
+  beltTestGroup: { TESTING: '심사 보는 학생', ELIGIBLE: '심사 볼 수 있는 모든 학생', UNPAID: '심사 보는데 심사비 미납' },
   peopleTitle: '이름으로 사람 추가(선택)', peopleHint: '선택한 사람은 그룹 밖이라도 받습니다. 최대 200명. 수신 동의와 보호자 규칙은 그대로 적용됩니다.',
   searchPeople: '연락처 검색', searchHint: '이름, 이메일 또는 전화번호를 2자 이상 입력하세요.', noMatches: '맞는 연락처가 없습니다.',
   peopleDenied: '연락처를 검색하려면 연락처 보기 권한이 필요합니다.', peopleUnavailable: '연락처를 검색하지 못했습니다.',
@@ -205,6 +211,8 @@ const es: BlastCopy = {
   membership: { HAS: 'Tiene membresía', NONE: 'Sin membresía', ACTIVE: 'Activa', PAUSED: 'En pausa', CANCELLING: 'Cancelándose' },
   fieldEnds: 'La membresía termina', endsWithin: (d) => `En los próximos ${d} días`, endsBetween: 'Entre fechas', fieldEndsFrom: 'Desde', fieldEndsTo: 'Hasta',
   fieldAgeMin: 'Edad desde', fieldAgeMax: 'Edad hasta', optionsDenied: 'Las listas de cinturones, programas y planes necesitan permiso para ver contactos.', optionsUnavailable: 'No se pudieron leer las listas de cinturones, programas y planes.',
+  fieldStage: 'Etapa del embudo', fieldBeltTest: 'Examen de cinturón', fieldBeltTestGroup: 'Quién en el examen',
+  beltTestGroup: { TESTING: 'Alumnos que presentan', ELIGIBLE: 'Todos los que pueden presentar', UNPAID: 'Presentan, cuota sin pagar' },
   peopleTitle: 'Agregar personas por nombre (opcional)', peopleHint: 'Las personas elegidas también lo reciben, aunque no estén en los grupos. Hasta 200. El consentimiento y los tutores siguen aplicando.',
   searchPeople: 'Buscar contactos', searchHint: 'Escribe al menos 2 letras de un nombre, correo o teléfono.', noMatches: 'Ningún contacto coincide.',
   peopleDenied: 'Buscar contactos necesita permiso para ver contactos.', peopleUnavailable: 'No se pudieron buscar contactos.',

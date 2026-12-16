@@ -19,6 +19,7 @@ import {
   type CommunicationDeliveryView,
   type CreateCommunicationMessageInput,
   type QueueCommunicationMessageInput,
+  COMMUNICATION_SCHEDULE_LIMITS,
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 import type { ListCommunicationMessagesDto } from './communication-message.dto.js';
@@ -288,6 +289,79 @@ export class CommunicationMessageService {
     });
   }
 
+  /**
+   * Send later (Manus gap 8, owner 2026-12-15): moves a waiting scheduled message to another time, or cancels it.
+   * Only a QUEUED message whose scheduled time is still at least a minute away and whose delivery has not started
+   * (no 0243 delivery row) can change; the row lock serializes this with the delivery claim, which takes the same
+   * row FOR UPDATE and skips anything no longer QUEUED. Nothing is sent; audit and outbox carry ids and times only.
+   */
+  async changeSchedule(
+    context: CommandContext,
+    messageId: string,
+    input: { expectedVersion: number; scheduledAt?: string | undefined },
+    operation: 'RESCHEDULED' | 'CANCELLED',
+  ): Promise<{ message: CommunicationMessageSummary; replayed: boolean }> {
+    this.assertHumanUi(context, operation === 'CANCELLED' ? 'cancelling' : 'rescheduling');
+    if (!UUID.test(messageId)) throw validationError('messageId must be a UUID.');
+    const { expectedVersion } = normalizeQueueInput(input);
+    let scheduledAt: string | null = null;
+    if (operation === 'RESCHEDULED') {
+      scheduledAt = normalizeOptionalInstant(input.scheduledAt);
+      if (scheduledAt === null) throw validationError('scheduledAt is required.');
+    } else if (input.scheduledAt !== undefined) {
+      throw validationError('scheduledAt is not accepted when cancelling.');
+    }
+    const command = operation === 'CANCELLED' ? 'communication.message.cancel' : 'communication.message.reschedule';
+    const requestFingerprint = createHash('sha256')
+      .update(JSON.stringify({ command, messageId, expectedVersion, scheduledAt }))
+      .digest('hex');
+
+    return this.database.withTenantTransaction(context, async (client) => {
+      const replay = await this.reserveIdempotency(client, context, requestFingerprint);
+      if (replay) return { message: replay, replayed: true };
+      const selected = await client.query<CommunicationMessageRow & { waiting: boolean }>(
+        `SELECT ${MESSAGE_COLUMNS},
+           (lifecycle = 'QUEUED' AND origin_kind = 'STAFF' AND scheduled_at IS NOT NULL
+             AND scheduled_at >= now() + make_interval(secs => $2)
+             AND NOT EXISTS (SELECT 1 FROM hon.communication_deliveries d WHERE d.message_id = m.id)) AS waiting
+         FROM hon.communication_messages m
+         WHERE id = $1::uuid
+         FOR UPDATE`,
+        [messageId, COMMUNICATION_SCHEDULE_LIMITS.minLeadSeconds],
+      );
+      const current = selected.rows[0];
+      if (!current) throw new NotFoundException('Communication message was not found in this school.');
+      if (current.version !== expectedVersion) {
+        throw new ConflictException({ code: 'VERSION_CONFLICT', detail: 'Communication message version does not match expectedVersion.' });
+      }
+      if (!current.waiting) {
+        throw new ConflictException({ code: 'MESSAGE_NOT_SCHEDULED', detail: 'Only a scheduled message that has not started sending can be changed.' });
+      }
+      if (scheduledAt !== null) {
+        const window = await client.query<{ ok: boolean }>(
+          `SELECT ($1::timestamptz >= now() + make_interval(secs => $2) AND $1::timestamptz <= now() + make_interval(days => $3)) AS ok`,
+          [scheduledAt, COMMUNICATION_SCHEDULE_LIMITS.minLeadSeconds, COMMUNICATION_SCHEDULE_LIMITS.maxDays],
+        );
+        if (!window.rows[0]?.ok) throw validationError('scheduledAt must be at least a minute and at most 60 days from now.');
+      }
+      const prior = toSummary(current);
+      const updated = await client.query<CommunicationMessageRow>(
+        operation === 'CANCELLED'
+          ? `UPDATE hon.communication_messages SET lifecycle = 'CANCELLED', version = version + 1, updated_at = now()
+             WHERE id = $1::uuid RETURNING ${MESSAGE_COLUMNS}`
+          : `UPDATE hon.communication_messages SET scheduled_at = $2::timestamptz, version = version + 1, updated_at = now()
+             WHERE id = $1::uuid RETURNING ${MESSAGE_COLUMNS}`,
+        operation === 'CANCELLED' ? [messageId] : [messageId, scheduledAt],
+      );
+      const row = updated.rows[0];
+      if (!row) throw new Error('HON communication message schedule change did not return a record.');
+      const message = toSummary(row);
+      await this.recordEvidence(client, context, message, prior, operation, 200, command,
+        operation === 'CANCELLED' ? 'communication.message.cancelled' : 'communication.message.rescheduled');
+      return { message, replayed: false };
+    });
+  }
+
   /** Bounded school-scoped list without contact addresses, provider data, or delivery state. */
   async list(
     context: Pick<CommandContext, 'organizationId' | 'schoolId' | 'principalId' | 'principalType' | 'requestId'>,
@@ -306,20 +380,26 @@ export class CommunicationMessageService {
     if (input.lifecycle !== undefined && !COMMUNICATION_MESSAGE_LIFECYCLES.includes(input.lifecycle)) {
       throw validationError('lifecycle must be DRAFT, QUEUED, or CANCELLED.');
     }
+    if (input.scheduled !== undefined && input.scheduled !== 'WAITING') {
+      throw validationError('scheduled must be WAITING.');
+    }
     return this.database.withTenantTransaction(context, async (client) => {
       if (input.recipientPersonId) {
         const recipient = await client.query<{ id: string }>('SELECT id FROM hon.people WHERE id = $1::uuid', [input.recipientPersonId]);
         if (!recipient.rowCount) throw new NotFoundException('Recipient person was not found in this school.');
       }
+      const waiting = input.scheduled === 'WAITING';
       const records = await client.query<CommunicationMessageRow>(
         `SELECT ${MESSAGE_COLUMNS}
-         FROM hon.communication_messages
+         FROM hon.communication_messages m
          WHERE ($1::uuid IS NULL OR recipient_person_id = $1::uuid)
            AND ($2::hon.communication_message_channel IS NULL OR channel = $2::hon.communication_message_channel)
            AND ($3::hon.communication_message_lifecycle IS NULL OR lifecycle = $3::hon.communication_message_lifecycle)
-         ORDER BY created_at DESC, id DESC
+           AND (NOT $5::boolean OR (lifecycle = 'QUEUED' AND origin_kind = 'STAFF' AND scheduled_at IS NOT NULL AND scheduled_at > now()
+             AND NOT EXISTS (SELECT 1 FROM hon.communication_deliveries d WHERE d.message_id = m.id)))
+         ORDER BY ${waiting ? 'scheduled_at ASC, id ASC' : 'created_at DESC, id DESC'}
          LIMIT $4`,
-        [input.recipientPersonId ?? null, input.channel ?? null, input.lifecycle ?? null, limit],
+        [input.recipientPersonId ?? null, input.channel ?? null, input.lifecycle ?? null, limit, waiting],
       );
       return records.rows.map(toSummary);
     });
@@ -419,10 +499,10 @@ export class CommunicationMessageService {
     context: CommandContext,
     message: CommunicationMessageSummary,
     priorMessage: CommunicationMessageSummary | null,
-    operation: 'CREATED' | 'QUEUED',
+    operation: 'CREATED' | 'QUEUED' | 'RESCHEDULED' | 'CANCELLED',
     responseStatus: 200 | 201,
-    actionCode: 'communication.message.create' | 'communication.message.queue',
-    eventType: 'communication.message.drafted' | 'communication.message.queued',
+    actionCode: 'communication.message.create' | 'communication.message.queue' | 'communication.message.cancel' | 'communication.message.reschedule',
+    eventType: 'communication.message.drafted' | 'communication.message.queued' | 'communication.message.cancelled' | 'communication.message.rescheduled',
   ): Promise<void> {
     const payload = {
       communicationMessageId: message.id,

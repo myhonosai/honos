@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "dfd571d723d780ab41ac5c3137aba77cee98125239593dc546d40fdea3f892ee",
+  "chainSha256": "b41a9a18c07543154bd0b97eae592056dbfaa5d9e462d6cfd07326d6f8793d5b",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1417,6 +1417,10 @@
     {
       "file": "0789_invoice_tax_and_deliveries.sql",
       "sha256": "e4ac25f3c8d9af8a8ef84d4254dcd233d0d98f83f36ede59e9836a7ed07cfebf"
+    },
+    {
+      "file": "0790_school_blast_stage_and_belt_test.sql",
+      "sha256": "e69fd921a303350248d956772325bcbb6058ea07dce54dba6f4cb1bfcb2d6172"
     }
   ]
 }
