@@ -58,6 +58,9 @@ export interface CommunicationWorkerStore {
   claim(channels: DeliverableChannel[], limit: number, leaseSeconds: number): Promise<ClaimedCommunicationDelivery[]>;
   recordResult(deliveryId: string, leaseToken: string, result: CommunicationSendResult): Promise<{ status: string; accepted: boolean }>;
   recordReceipt(receipt: VerifiedProviderReceipt): Promise<{ outcome: 'RECORDED' | 'REPLAYED' | 'UNMATCHED'; deliveryStatus: string | null }>;
+  /** 0792: the first open of a school email (signed SendGrid event); IGNORED when it is not a sent school email. */
+  recordEmailOpen?(open: { provider: 'SENDGRID' | 'FAKE'; providerEventId: string; providerMessageId: string; honDeliveryId: string; occurredAt: string }):
+    Promise<'RECORDED' | 'REPLAYED' | 'IGNORED'>;
   recordInboundKeyword?(keyword: { to: string; from: string; keyword: 'STOP' | 'START' | 'HELP'; providerMessageId: string; receivedAt: string }):
     Promise<{ outcome: 'RECORDED' | 'REPLAYED' | 'UNROUTED'; schoolName: string | null; consentsChanged: number }>;
   /** 0364: a non-keyword text to a school number becomes a message in that school's conversations inbox. */
@@ -302,6 +305,13 @@ export class CommunicationWorkerDatabase implements CommunicationWorkerStore, Tw
         result.segments ?? null, result.encoding ?? null, result.failureCode ?? null, result.retryAfterSeconds ?? null]))[0];
     if (!row) throw new Error('COMMUNICATION_RESULT_NOT_RECORDED');
     return row;
+  }
+
+  async recordEmailOpen(open: { provider: 'SENDGRID' | 'FAKE'; providerEventId: string; providerMessageId: string; honDeliveryId: string; occurredAt: string }) {
+    const row = (await this.query<{ outcome: 'RECORDED' | 'REPLAYED' | 'IGNORED' }>('SELECT * FROM hon.record_school_email_open($1, $2, $3, $4, $5)',
+      [open.provider, open.providerEventId, open.providerMessageId, open.honDeliveryId, open.occurredAt]))[0];
+    if (!row || !['RECORDED', 'REPLAYED', 'IGNORED'].includes(row.outcome)) throw new Error('COMMUNICATION_EMAIL_OPEN_NOT_RECORDED');
+    return row.outcome;
   }
 
   async recordReceipt(receipt: VerifiedProviderReceipt) {

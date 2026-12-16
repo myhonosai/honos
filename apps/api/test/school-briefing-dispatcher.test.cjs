@@ -127,5 +127,6 @@ test('0756 briefing: SendGrid carries the briefing card as the HTML part of an I
   assert.deepEqual(body.content, [{ type: 'text/plain', value: 'Daily summary.' }, { type: 'text/html', value: '<p>card</p>' }]);
   const school = sg.requestBody({ deliveryId: issue(1).issueId, messageId: issue(1).issueId, organizationId: issue(1).organizationId, schoolId: issue(1).schoolId,
     channel: 'EMAIL', recipientAddress: 'owner1@example.test', content: 'Hi', schoolName: 'Alpha Dojo', attempt: 1, html: '<p>never</p>' });
-  assert.deepEqual(school.content, [{ type: 'text/plain', value: 'Hi' }], 'a school email never takes a caller HTML part');
+  assert.deepEqual(school.content.map((c) => c.type), ['text/plain', 'text/html']);
+  assert.ok(!school.content[1].value.includes('never'), 'a school email never takes a caller HTML part (0792: its own words as HTML instead)');
 });

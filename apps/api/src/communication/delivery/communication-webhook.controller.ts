@@ -91,6 +91,26 @@ export async function recordEngagements(store: HqMessageWorkerStore | undefined,
   return out;
 }
 
+/**
+ * 0792: first opens of school emails go to the school worker store. Without it they are acknowledged and dropped (an open
+ * never makes SendGrid retry mail receipts); a database failure asks for redelivery, which replays harmlessly.
+ */
+export async function recordSchoolOpens(store: CommunicationWorkerStore, opens: HqEmailEngagement[]): Promise<Omit<WebhookIngestSummary, 'received'>> {
+  const out = { recorded: 0, replayed: 0, ignored: 0 };
+  if (!opens.length) return out;
+  if (!store.recordEmailOpen || !store.isConfigured()) { out.ignored = opens.length; return out; }
+  for (const open of opens) {
+    let outcome: 'RECORDED' | 'REPLAYED' | 'IGNORED';
+    try { outcome = await store.recordEmailOpen(open); }
+    catch (error) {
+      if ((error as { code?: string })?.code === '22023') { out.ignored += 1; continue; }
+      throw new ServiceUnavailableException({ code: 'COMMUNICATION_WEBHOOK_RETRY' });
+    }
+    if (outcome === 'RECORDED') out.recorded += 1; else if (outcome === 'REPLAYED') out.replayed += 1; else out.ignored += 1;
+  }
+  return out;
+}
+
 /** Records verified receipts one by one. An UNMATCHED receipt (send result not committed yet) asks the provider to retry. */
 export async function ingestReceipts(store: ReceiptRecorder, receipts: VerifiedProviderReceipt[], ignored: number): Promise<WebhookIngestSummary> {
   if (!store.isConfigured()) throw new ServiceUnavailableException({ code: 'COMMUNICATION_WEBHOOK_NOT_CONFIGURED' });
@@ -378,9 +398,10 @@ export class CommunicationWebhookController {
     const summary = school.length || (!hq.length && !engagements.length) ? await ingestReceipts(this.store, school, ignored)
       : { received: true as const, recorded: 0, replayed: 0, ignored };
     const hqSummary = hq.length ? await ingestReceipts(hqReceiptRecorder(this.hqStore), hq, 0) : { received: true as const, recorded: 0, replayed: 0, ignored: 0 };
-    const seen = await recordEngagements(this.hqStore, engagements);
-    return { received: true, recorded: summary.recorded + hqSummary.recorded + seen.recorded, replayed: summary.replayed + hqSummary.replayed + seen.replayed,
-      ignored: summary.ignored + hqSummary.ignored + seen.ignored };
+    const seen = await recordEngagements(this.hqStore, engagements.filter((e) => e.scope !== 'SCHOOL'));
+    const opened = await recordSchoolOpens(this.store, engagements.filter((e) => e.scope === 'SCHOOL'));
+    return { received: true, recorded: summary.recorded + hqSummary.recorded + seen.recorded + opened.recorded,
+      replayed: summary.replayed + hqSummary.replayed + seen.replayed + opened.replayed, ignored: summary.ignored + hqSummary.ignored + seen.ignored + opened.ignored };
   }
 }
 

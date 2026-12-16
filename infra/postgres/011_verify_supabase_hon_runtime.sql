@@ -9688,3 +9688,39 @@ BEGIN
     RAISE EXCEPTION 'Invoice tax/delivery guards missing'; END IF;
 END $$;
 -- End invoice tax and delivery history exact verification.
+-- School email opens exact verification (0792)
+-- One insert-only forced-RLS table the runtime may only SELECT through its
+-- tenant policy, one runtime read, one worker function, one private guard.
+DO $$ DECLARE rt oid:=(SELECT oid FROM pg_roles WHERE rolname='hon_runtime'); BEGIN
+  IF to_regclass('hon.communication_email_opens') IS NULL THEN RAISE EXCEPTION 'School email opens missing'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_class WHERE oid='hon.communication_email_opens'::regclass AND relrowsecurity AND relforcerowsecurity)
+    OR (SELECT count(*) FROM pg_policy WHERE polrelid='hon.communication_email_opens'::regclass)<>1
+    OR NOT EXISTS(SELECT 1 FROM pg_policy WHERE polrelid='hon.communication_email_opens'::regclass AND polcmd='r'
+      AND pg_get_expr(polqual,polrelid) LIKE '%current_organization_id()%' AND pg_get_expr(polqual,polrelid) LIKE '%current_school_id()%')
+    OR (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.communication_email_opens'::regclass AND NOT tgisinternal)<>2 THEN
+    RAISE EXCEPTION 'School email opens table drift'; END IF;
+  IF NOT has_table_privilege('hon_runtime','hon.communication_email_opens','SELECT')
+    OR has_table_privilege('hon_runtime','hon.communication_email_opens','INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a
+      WHERE c.oid='hon.communication_email_opens'::regclass AND a.grantee<>c.relowner AND (a.grantee<>rt OR a.privilege_type<>'SELECT' OR a.is_grantable)) THEN
+    RAISE EXCEPTION 'Unsafe school email opens table ACL'; END IF;
+  IF to_regprocedure('hon.read_school_blast_opens(text,uuid)') IS NULL
+    OR NOT has_function_privilege('hon_runtime','hon.read_school_blast_opens(text,uuid)','EXECUTE')
+    OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+      WHERE p.oid='hon.read_school_blast_opens(text,uuid)'::regprocedure AND a.grantee<>p.proowner AND (a.is_grantable OR a.grantee<>rt)) THEN
+    RAISE EXCEPTION 'Unsafe school blast opens ACL'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles o ON o.oid=p.proowner WHERE p.oid='hon.read_school_blast_opens(text,uuid)'::regprocedure
+      AND p.prosecdef AND (o.rolsuper OR o.rolbypassrls)
+      AND (length(p.prosrc)-length(replace(p.prosrc,'require_school_blast_actor(subject,''marketing.blast.read'')','')))
+        /length('require_school_blast_actor(subject,''marketing.blast.read'')')=2
+      AND position('x.organization_id=org AND x.school_id=school' IN p.prosrc)>0 AND position('y.n<=2000' IN p.prosrc)>0) THEN
+    RAISE EXCEPTION 'School blast opens read drift'; END IF;
+  IF to_regprocedure('hon.record_school_email_open(text,text,text,uuid,timestamptz)') IS NULL
+    OR has_function_privilege('hon_runtime','hon.record_school_email_open(text,text,text,uuid,timestamptz)','EXECUTE')
+    OR NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles o ON o.oid=p.proowner WHERE p.oid='hon.record_school_email_open(text,text,text,uuid,timestamptz)'::regprocedure
+      AND p.prosecdef AND (o.rolsuper OR o.rolbypassrls) AND position('x.channel = ''EMAIL'' AND x.status IN (''ACCEPTED'',''DELIVERED'')' IN p.prosrc)>0) THEN
+    RAISE EXCEPTION 'School email open record drift'; END IF;
+  IF to_regprocedure('hon.guard_communication_email_open()') IS NULL OR has_function_privilege('hon_runtime','hon.guard_communication_email_open()','EXECUTE') THEN
+    RAISE EXCEPTION 'School email opens guard drift'; END IF;
+END $$;
+-- End school email opens exact verification.

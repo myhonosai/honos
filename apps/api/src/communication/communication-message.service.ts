@@ -405,6 +405,25 @@ export class CommunicationMessageService {
     });
   }
 
+  /** 0792: when each of up to 50 of this school's emails was first opened (only opened ones are listed). Tenant RLS scopes the read. */
+  async listOpens(
+    context: Pick<CommandContext, 'organizationId' | 'schoolId' | 'principalId' | 'principalType' | 'requestId'>,
+    messageIds: string,
+  ): Promise<Array<{ messageId: string; openedAt: string }>> {
+    const ids = typeof messageIds === 'string' ? messageIds.split(',') : [];
+    if (ids.length < 1 || ids.length > 50 || ids.some((id) => !UUID.test(id)) || new Set(ids.map((id) => id.toLowerCase())).size !== ids.length) {
+      throw validationError('messageIds must be 1-50 different UUIDs, comma-separated.');
+    }
+    return this.database.withTenantTransaction(context, async (client) => {
+      const rows = await client.query<{ messageId: string; openedAt: Date }>(
+        `SELECT message_id AS "messageId", first_at AS "openedAt" FROM hon.communication_email_opens
+         WHERE message_id = ANY($1::uuid[]) ORDER BY first_at, message_id`,
+        [ids.map((id) => id.toLowerCase())],
+      );
+      return rows.rows.map((row) => ({ messageId: row.messageId, openedAt: asIso(row.openedAt) }));
+    });
+  }
+
   /** 0243: the delivery status and receipt timeline of one message in this school. No address, provider IDs or cost. */
   async readDelivery(
     context: Pick<CommandContext, 'organizationId' | 'schoolId' | 'principalId' | 'principalType' | 'requestId'>,

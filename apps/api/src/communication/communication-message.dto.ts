@@ -89,3 +89,11 @@ export class ListCommunicationMessagesDto {
   @Min(1)
   limit?: number;
 }
+
+/** 0792: first opens of up to 50 of this school's emails, ids comma-separated. */
+export class ListCommunicationMessageOpensDto {
+  @IsString()
+  @MinLength(36)
+  @MaxLength(50 * 37)
+  messageIds!: string;
+}

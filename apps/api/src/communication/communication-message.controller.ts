@@ -24,7 +24,7 @@ import { RuntimeDatabaseService } from '../foundation/runtime-database.service.j
 import { CommunicationMessageService } from './communication-message.service.js';
 import {
   CreateCommunicationMessageDto,
-  ListCommunicationMessagesDto,
+  ListCommunicationMessagesDto, ListCommunicationMessageOpensDto,
   QueueCommunicationMessageDto,
   RescheduleCommunicationMessageDto,
   CancelCommunicationMessageDto,
@@ -109,6 +109,26 @@ export class CommunicationMessageController {
     const context = await this.commandContext(organizationId, schoolId, request, idempotencyKey, 'communication.message.queue', 'message cancelling');
     const result = await this.messages.changeSchedule(context, messageId, input, 'CANCELLED');
     return { data: result.message, meta: { requestId: context.requestId, correlationId: context.correlationId, replayed: result.replayed } };
+  }
+
+  /** 0792: first opens of up to 50 of this school's emails (communication.message.read). Literal path, so it comes before :messageId. */
+  @Get('opens')
+  async opens(
+    @Param('organizationId', new ParseUUIDPipe()) organizationId: string,
+    @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Query() query: ListCommunicationMessageOpensDto,
+    @Req() request: HonRequest,
+  ) {
+    const identity = request.honIdentity;
+    if (!identity) throw new ForbiddenException('HON identity context is missing.');
+    const scope = await this.database.resolveAuthorizedScope(identity.externalSubject, schoolId, 'communication.message.read');
+    if (!scope || scope.organizationId !== organizationId || scope.schoolId !== schoolId) {
+      throw new ForbiddenException('HON communication message read is not authorized for this school.');
+    }
+    const requestId = randomUUID();
+    const data = await this.messages.listOpens({ organizationId: scope.organizationId, schoolId: scope.schoolId, principalId: scope.principalId,
+      principalType: 'HUMAN_USER', requestId }, query.messageIds);
+    return { data, meta: { requestId, correlationId: requestId } };
   }
 
   @Get()
