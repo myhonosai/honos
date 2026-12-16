@@ -7135,6 +7135,7 @@ DO $$ DECLARE r text; f text; BEGIN
       EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END LOOP;
     IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO hon_runtime', f); END IF;
   END LOOP;
+END $$;
 -- 0787 Family edits on the contact card: one private forced-RLS request table with no grants; one runtime entry point
 -- (the family member change command), plus the walk-in class predicate the trial reschedule uses. The runtime role keeps only
 -- SELECT/INSERT on the family tables and no access to walk-in visits.
