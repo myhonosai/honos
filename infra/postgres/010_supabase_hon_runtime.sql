@@ -7199,3 +7199,22 @@ BEGIN
     FOREACH f IN ARRAY entry LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO hon_runtime',f); END LOOP;
   END IF;
 END $$;
+-- 0792 school email opens: the runtime reads its own school's opens (tenant policy, SELECT only) and runs the blast opens
+-- read; the record function is the communication worker's (013 grants it, so it is not revoked from the worker here).
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regclass('hon.communication_email_opens') IS NULL THEN RAISE EXCEPTION 'Apply migration 0792 first'; END IF;
+  ALTER TABLE hon.communication_email_opens ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.communication_email_opens FORCE ROW LEVEL SECURITY;
+  REVOKE ALL ON TABLE hon.communication_email_opens FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.communication_email_opens FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_communication_email_open()','hon.read_school_blast_opens(text,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  REVOKE ALL ON FUNCTION hon.record_school_email_open(text,text,text,uuid,timestamptz) FROM PUBLIC, hon_runtime;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT SELECT ON TABLE hon.communication_email_opens TO hon_runtime;
+    GRANT EXECUTE ON FUNCTION hon.read_school_blast_opens(text,uuid) TO hon_runtime;
+  END IF;
+END $$;

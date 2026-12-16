@@ -31,7 +31,7 @@ export interface BlastCopy {
   savedFirst: string; sendTitle: string; sendNow: string; schedule: string; scheduleAt: string; scheduleHint: string; scheduleBad: string;
   confirmSend: (n: number) => string; confirm: string; back: string; cancelBlast: string; cancelHint: string;
   deliveryTitle: string; recipientsTitle: string; viewRecipients: string; hideRecipients: string; recipientsEmpty: string;
-  recipientsUnavailable: string; recipientsDenied: string; openEmail: string; closeEmail: string; noName: string; recipientsCapped: string; deliveries: Record<SchoolBlastDeliveryState, string>; workerNote: string;
+  recipientsUnavailable: string; recipientsDenied: string; openEmail: string; closeEmail: string; noName: string; recipientsCapped: string; openedBy: (opened: number, sent: number) => string; openedAt: (when: string) => string; openedNote: string; deliveries: Record<SchoolBlastDeliveryState, string>; workerNote: string;
   outcomes2: Record<BlastOutcomeKind, string>;
   permissionsHint: string; limitsNote: string;
 }
@@ -95,6 +95,8 @@ const en: BlastCopy = {
   recipientsTitle: 'Who it went to', viewRecipients: 'View recipients', hideRecipients: 'Hide recipients', recipientsEmpty: 'Nobody was on this blast.',
   recipientsUnavailable: 'The recipients could not be read. Try again.', recipientsDenied: 'Your role cannot see who blasts went to.', openEmail: 'Open email', closeEmail: 'Close email',
   noName: 'Contact without a name', recipientsCapped: 'Showing the first 2,000 people.',
+  openedBy: (opened, sent) => `Opened by ${opened} of ${sent}`, openedAt: (when) => `Opened ${when}`,
+  openedNote: 'Opens are a rough guide: some mail apps open every email on their own, and some never report an open.',
   deliveryTitle: 'Delivery',
   deliveries: { WAITING: 'Waiting', PENDING: 'Pending', SENDING: 'Sending', ACCEPTED: 'Accepted', DELIVERED: 'Delivered', BOUNCED: 'Bounced', FAILED: 'Failed',
     SUPPRESSED: 'Suppressed', UNKNOWN: 'Unknown', CANCELLED: 'Cancelled' },
@@ -171,6 +173,8 @@ const ko: BlastCopy = {
   recipientsTitle: '받은 사람', viewRecipients: '받는 사람 보기', hideRecipients: '받는 사람 숨기기', recipientsEmpty: '이 단체 메시지를 받은 사람이 없습니다.',
   recipientsUnavailable: '받는 사람을 읽지 못했습니다. 다시 시도하세요.', recipientsDenied: '이 역할은 단체 메시지를 받은 사람을 볼 수 없습니다.', openEmail: '이메일 열기', closeEmail: '이메일 닫기',
   noName: '이름 없는 연락처', recipientsCapped: '처음 2,000명을 보여 줍니다.',
+  openedBy: (opened, sent) => `${sent}명 중 ${opened}명이 열어 봄`, openedAt: (when) => `${when}에 열어 봄`,
+  openedNote: '열람 수는 대략적인 참고용입니다. 일부 메일 앱은 모든 이메일을 자동으로 열고, 일부는 열람을 알리지 않습니다.',
   deliveryTitle: '전달 상태',
   deliveries: { WAITING: '대기', PENDING: '보류', SENDING: '보내는 중', ACCEPTED: '접수됨', DELIVERED: '전달됨', BOUNCED: '반송', FAILED: '실패',
     SUPPRESSED: '차단됨', UNKNOWN: '알 수 없음', CANCELLED: '취소됨' },
@@ -247,6 +251,8 @@ const es: BlastCopy = {
   recipientsTitle: 'A quién llegó', viewRecipients: 'Ver destinatarios', hideRecipients: 'Ocultar destinatarios', recipientsEmpty: 'Nadie estaba en este envío.',
   recipientsUnavailable: 'No se pudieron leer los destinatarios. Inténtalo de nuevo.', recipientsDenied: 'Tu rol no puede ver a quién llegaron los envíos.', openEmail: 'Abrir correo', closeEmail: 'Cerrar correo',
   noName: 'Contacto sin nombre', recipientsCapped: 'Se muestran las primeras 2,000 personas.',
+  openedBy: (opened, sent) => `Abierto por ${opened} de ${sent}`, openedAt: (when) => `Abierto ${when}`,
+  openedNote: 'Las aperturas son una guía aproximada: algunas apps de correo abren todos los correos solas y otras nunca avisan.',
   deliveryTitle: 'Entrega',
   deliveries: { WAITING: 'En espera', PENDING: 'Pendiente', SENDING: 'Enviando', ACCEPTED: 'Aceptado', DELIVERED: 'Entregado', BOUNCED: 'Rebotado', FAILED: 'Falló',
     SUPPRESSED: 'Suprimido', UNKNOWN: 'Desconocido', CANCELLED: 'Cancelado' },

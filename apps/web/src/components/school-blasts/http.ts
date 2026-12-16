@@ -1,6 +1,6 @@
 import {
   SCHOOL_BLAST_COMMANDS, validateCancelSchoolBlast, validateSaveSchoolBlast, validateSendSchoolBlast, verifySchoolBlast,
-  verifySchoolBlastAudience, verifySchoolBlastList, verifySchoolBlastReceipt, verifySchoolBlastRecipients, type CancelSchoolBlastInput, type SaveSchoolBlastInput, type SchoolBlast,
+  verifySchoolBlastAudience, verifySchoolBlastList, verifySchoolBlastReceipt, verifySchoolBlastRecipients, verifySchoolBlastOpens, type SchoolBlastOpens, type CancelSchoolBlastInput, type SaveSchoolBlastInput, type SchoolBlast,
   type SchoolBlastAudiencePreview, type SchoolBlastRecipients, type SchoolBlastSummary, type SendSchoolBlastInput,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
@@ -104,6 +104,11 @@ export const blastApi = {
   recipients(scope: BlastScope, blastId: string, signal: AbortSignal, owned: Owned): Promise<SchoolBlastRecipients> {
     const wanted = id(blastId);
     return read(`${base(scope)}/${wanted}/recipients`, signal, owned, (v) => verifySchoolBlastRecipients(v, { blastId: wanted }));
+  },
+  /** 0792: who opened a sent email blast (count, and each person's first open). */
+  opens(scope: BlastScope, blastId: string, signal: AbortSignal, owned: Owned): Promise<SchoolBlastOpens> {
+    const wanted = id(blastId);
+    return read(`${base(scope)}/${wanted}/opens`, signal, owned, (v) => verifySchoolBlastOpens(v, { blastId: wanted }));
   },
   async save(scope: BlastScope, input: SaveSchoolBlastInput, key: string, signal: AbortSignal, owned: Owned): Promise<SchoolBlast> {
     const body = checked(validateSaveSchoolBlast, input);

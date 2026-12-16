@@ -132,6 +132,34 @@ describe('History tab', () => {
     expect(fetched(fetcher)[2]!.path).toBe(`${base}/history?channel=SMS&outcome=FAILED&range=DAYS_30`);
     expect(text(all())).toContain('No texts match');
   });
+  it('0792: email history shows when each email was first opened, per page; a failed read leaves them out', async () => {
+    const emails = Array.from({ length: 50 }, (_, i) => rowAt(i + 1, { channel: 'EMAIL', subject: 'Hi', address: 'ana@example.test' }));
+    const fetcher = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(ok({ messages: emails, nextCursor: { at: minute(50), id: nid(50) } }))
+      .mockResolvedValueOnce(ok([{ messageId: nid(2), openedAt: '2026-11-19T08:00:00Z' }]))
+      .mockResolvedValueOnce(ok({ messages: [rowAt(51, { channel: 'EMAIL', subject: 'Hi', address: 'ana@example.test' })], nextCursor: null }))
+      .mockResolvedValueOnce(problem(500));
+    view = () => MessageHistory({ scope, channel: 'EMAIL', when }) as Element;
+    render(); await settle();
+    button('Show older')!.props.onClick(); await settle();
+    const calls = fetched(fetcher);
+    expect(calls).toHaveLength(4);
+    expect(calls[1]!.path).toBe(`${base}/messages/opens?messageIds=${emails.map(e => e.messageId).join(',')}`);
+    expect(calls[3]!.path).toBe(`${base}/messages/opens?messageIds=${nid(51)}`);
+    const tree = all();
+    const marks = tree.filter(e => e.props['data-opened']);
+    expect(marks.map(e => e.props['data-opened'])).toEqual([nid(2)]);
+    expect(text(marks[0])).toContain('Opened s:2026-11-19');
+    expect(marks[0]!.props.title).toContain('rough guide');
+  });
+  it('0792: an answer about other emails or with extra fields reads as no opens', async () => {
+    const { loadOpens } = await import('../src/components/texts/messages-http');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(ok([{ messageId: nid(9), openedAt: '2026-11-19T08:00:00Z' }]))
+      .mockResolvedValueOnce(ok([{ messageId: nid(1), openedAt: '2026-11-19T08:00:00Z', address: 'x' }]));
+    expect((await loadOpens(scope, [nid(1)])).size).toBe(0);
+    expect((await loadOpens(scope, [nid(1)])).size).toBe(0);
+    expect((await loadOpens(scope, Array.from({ length: 51 }, (_, i) => nid(i + 1)))).size).toBe(0);
+  });
   it('shows plain access and failure messages, with a retry', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(problem(403)).mockResolvedValueOnce(problem(500)).mockResolvedValueOnce(ok({ messages: [], nextCursor: null }));
     view = () => MessageHistory({ scope, channel: 'SMS', when }) as Element;

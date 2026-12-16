@@ -527,6 +527,7 @@
     "0787_school_family_member_edits.sql": "386c64ee865ee14312cc3d5f6e53490ee2264356f1ce056099ef54fced21c17f",
     "0788_school_pay_card_links.sql": "cf502924eeafe5e9ca48fc30ac0779c81f180944014cfb6afba1d3ac97d5fdbe",
     "0789_invoice_tax_and_deliveries.sql": "e4ac25f3c8d9af8a8ef84d4254dcd233d0d98f83f36ede59e9836a7ed07cfebf",
-    "0790_school_blast_stage_and_belt_test.sql": "e69fd921a303350248d956772325bcbb6058ea07dce54dba6f4cb1bfcb2d6172"
+    "0790_school_blast_stage_and_belt_test.sql": "e69fd921a303350248d956772325bcbb6058ea07dce54dba6f4cb1bfcb2d6172",
+    "0792_school_email_opens.sql": "4eed1bb873e1ffd583c4c65262d33dc8ed0e3201b93625a6bcf635d1e3d559e3"
   }
 }

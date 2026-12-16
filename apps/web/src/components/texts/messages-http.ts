@@ -58,6 +58,28 @@ function replayed(meta: unknown): boolean {
   return (meta as { replayed: boolean }).replayed;
 }
 
+/**
+ * 0792: when each of these emails was first opened (communication.message.read). Up to 50 ids a call; only opened ones
+ * come back. Anything but a checked answer reads as no opens, so the history still shows.
+ */
+export const OPENS_PER_CALL = 50;
+const OPEN_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+export async function loadOpens(scope: MessagesScope, messageIds: readonly string[]): Promise<ReadonlyMap<string, string>> {
+  const wanted = [...new Set(messageIds.map(id => id.toLowerCase()))];
+  if (wanted.length === 0 || wanted.length > OPENS_PER_CALL || wanted.some(id => !UUID.test(id))) return new Map();
+  try {
+    const data = (await call(`${base(scope)}/messages/opens?messageIds=${wanted.join(',')}`, 'GET')).data;
+    if (!Array.isArray(data) || data.length > wanted.length) return new Map();
+    const out = new Map<string, string>();
+    for (const row of data as Record<string, unknown>[]) {
+      if (!row || typeof row !== 'object' || Object.keys(row).sort().join() !== 'messageId,openedAt' || typeof row.messageId !== 'string'
+        || !wanted.includes(row.messageId.toLowerCase()) || typeof row.openedAt !== 'string' || !OPEN_TIME.test(row.openedAt)) return new Map();
+      out.set(row.messageId.toLowerCase(), row.openedAt);
+    }
+    return out;
+  } catch { return new Map(); }
+}
+
 /** Every sent text or email of the school, newest first. The cursor is the previous page's nextCursor, unchanged. */
 export async function loadHistory(scope: MessagesScope, filters: SchoolMessageHistoryQuery = {}): Promise<SchoolMessageHistory> {
   const query = validateSchoolMessageHistoryQuery(filters);

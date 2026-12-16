@@ -140,6 +140,7 @@ const expectedRlsTables = [
   'communication_messages',
   'communication_deliveries',
   'communication_delivery_events',
+  'communication_email_opens',
   'school_text_senders',
   'inbound_text_keywords',
   'missed_calls',

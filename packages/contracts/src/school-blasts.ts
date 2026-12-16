@@ -330,6 +330,25 @@ export function verifySchoolBlastRecipients(value: unknown, expected: Readonly<{
   if (new Set(messages).size !== messages.length) invalid();
   return Object.freeze({ blastId, channel: oneOf(row.channel, SCHOOL_BLAST_CHANNELS), status, items: Object.freeze(items) as SchoolBlastRecipient[] });
 }
+/** 0792: a sent blast's email opens: how many recipients opened, and who first opened when (at most 2000, earliest first). */
+export interface SchoolBlastOpens { blastId: string; channel: SchoolBlastChannel; opened: number; items: Array<{ personId: string; openedAt: string }> }
+const OPEN_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+export function verifySchoolBlastOpens(value: unknown, expected: Readonly<{ blastId: string }>): SchoolBlastOpens {
+  const row = record(value, ['blastId', 'channel', 'opened', 'items']);
+  const blastId = uuid(row.blastId);
+  if (blastId !== expected.blastId.toLowerCase()) invalid();
+  const channel = oneOf(row.channel, SCHOOL_BLAST_CHANNELS);
+  const opened = count(row.opened, 0, 1_000_000);
+  if (!Array.isArray(row.items) || row.items.length > SCHOOL_BLAST_LIMITS.recipients || row.items.length > opened
+    || (row.items.length < opened && row.items.length !== SCHOOL_BLAST_LIMITS.recipients) || (channel !== 'EMAIL' && opened > 0)) invalid();
+  const items = row.items.map(item => {
+    const r = record(item, ['personId', 'openedAt']);
+    if (typeof r.openedAt !== 'string' || !OPEN_TIME.test(r.openedAt) || Number.isNaN(Date.parse(r.openedAt))) invalid();
+    return Object.freeze({ personId: uuid(r.personId), openedAt: r.openedAt as string });
+  });
+  if (new Set(items.map(i => i.personId)).size !== items.length) invalid();
+  return Object.freeze({ blastId, channel, opened, items: Object.freeze(items) as SchoolBlastOpens['items'] });
+}
 export function verifySchoolBlastReceipt(value: unknown, expected: Readonly<{ blastId?: string | null; version: number; status: SchoolBlastStatus }>): SchoolBlastReceipt {
   const row = record(value, ['blast', 'replayed']);
   if (typeof row.replayed !== 'boolean') invalid();
