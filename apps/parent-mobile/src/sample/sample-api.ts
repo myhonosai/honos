@@ -9,7 +9,7 @@ import { verifyParentCurriculumLibrary } from '@hon/contracts/curriculum-resourc
 import { verifyParentCurriculumApp } from '@hon/contracts/parent-app-curriculum';
 import { verifyParentSchoolBookingReceipt, verifyParentSchoolBookings, type ParentSchoolBooking } from '@hon/contracts/parent-school-bookings';
 import { verifyParentInvoicePayments } from '@hon/contracts/parent-invoice-pay';
-import { verifyParentSchoolAnnouncements } from '@hon/contracts/school-announcements';
+import { verifyParentSchoolAnnouncements, verifyParentSchoolAnnouncementsV2 } from '@hon/contracts/school-announcements';
 import { verifyParentAttendanceStreaks } from '@hon/contracts/parent-attendance-streaks';
 import { verifyParentProShop } from '@hon/contracts/parent-pro-shop';
 import { verifyParentReferralProgress, verifyParentReferrals } from '@hon/contracts/family-referrals';
@@ -247,6 +247,11 @@ export function createSampleApi(now: () => Date = () => new Date()): ParentApi {
     announcements: () => ok(verifyParentSchoolAnnouncements({ schoolName: SAMPLE_SCHOOL, announcements: [
       { announcementId: id(900), title: 'Belt testing next Saturday', body: 'Testing starts at 10am. Please arrive 15 minutes early in a clean uniform.', publishedAt: ms(plus(start.toISOString(), -90)) },
       { announcementId: id(901), title: 'Closed Monday for the holiday', body: 'There are no classes on Monday. See you Tuesday!', publishedAt: ms(plus(start.toISOString(), -3 * 24 * 60)) },
+    ] })),
+    announcementsV2: () => ok(verifyParentSchoolAnnouncementsV2({ schoolName: SAMPLE_SCHOOL, announcements: [
+      { announcementId: id(902), title: 'Summer camp sign-up is open', body: 'A week of forms, games and fun. Spots are limited.', publishedAt: ms(plus(start.toISOString(), -5 * 24 * 60)), pinned: true, pictures: [] },
+      { announcementId: id(900), title: 'Belt testing next Saturday', body: 'Testing starts at 10am. Please arrive 15 minutes early in a clean uniform.', publishedAt: ms(plus(start.toISOString(), -90)), pinned: false, pictures: [] },
+      { announcementId: id(901), title: 'Closed Monday for the holiday', body: 'There are no classes on Monday. See you Tuesday!', publishedAt: ms(plus(start.toISOString(), -3 * 24 * 60)), pinned: false, pictures: [] },
     ] })),
     attendanceStreaks: () => ok(verifyParentAttendanceStreaks({ children: [{ name: 'Leo Sample', weeks: 2 }, { name: 'Mia Sample', weeks: 5 }] })),
     journeyRecommendations: () => ok(verifyParentJourneyRecommendations({ children: [

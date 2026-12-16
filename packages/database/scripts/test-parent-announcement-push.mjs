@@ -484,6 +484,53 @@ try {
   await assert.rejects(sql("INSERT INTO hon.parent_push_deliveries(organization_id,school_id,announcement_id,message_id,device_id) VALUES($1,$2,$3,$4,$5)", [ids.organization, ids.school, A.announcementId, third, t4Device])); checks += 1;
   await assert.rejects(runtime.query('SELECT * FROM hon.parent_push_requests')); checks += 1;
   await assert.rejects(runtime.query("SELECT hon.request_parent_push($1,$2,$3,'ANNOUNCEMENT',$4,NULL,NULL,NULL,$5,$5)", [ids.organization, ids.school, COACH.principal, A.announcementId, randomUUID()])); checks += 1;
+  // 13b. 0799: a ticked alert goes out when the announcement goes live (not before, and not after 24 hours of it), and only
+  // to phones whose family the audience reaches; the audience is checked again when the alert is leased.
+  await sql('ALTER TABLE hon.school_announcements DISABLE TRIGGER school_announcements_guard');
+  await sql("UPDATE hon.school_announcements SET published_at=published_at-interval '1 day 1 minute' WHERE school_id=$1 AND published_at>clock_timestamp()-interval '1 day'", [ids.school]);
+  await sql('ALTER TABLE hon.school_announcements ENABLE TRIGGER school_announcements_guard');
+  const shift = async (id, text) => {
+    await sql('ALTER TABLE hon.school_announcements DISABLE TRIGGER school_announcements_guard');
+    try { await sql(`UPDATE hon.school_announcements SET published_at=published_at-interval '${text}', visible_from=visible_from-interval '${text}' WHERE id=$1`, [id]); }
+    finally { await sql('ALTER TABLE hon.school_announcements ENABLE TRIGGER school_announcements_guard'); }
+  };
+  const tokensOf = (rows) => rows.map((r) => r.expo_token).filter((t) => t === T4 || t === TF2).sort();
+  const soon = new Date(Date.now() + 3600_000).toISOString();
+  const SCH = (await success(() => publish(COACH, { title: 'Scheduled news', body: 'x', visibleFrom: soon, phoneAlert: true }), 'scheduled ticked post', 201)).data.announcement;
+  ok(tokensOf(ours(await claim())).length === 0 && !(await sql('SELECT 1 FROM hon.parent_push_fanouts WHERE announcement_id=$1', [SCH.announcementId])).rowCount, 'no alert before the scheduled time');
+  await shift(SCH.announcementId, '2 hours');
+  { const got = ours(await claim()).filter((r) => r.announcement_id === SCH.announcementId);
+    ok(JSON.stringify(tokensOf(got)) === JSON.stringify([T4, TF2].sort()) && got.every((r) => r.body === 'Scheduled news'), `the alert goes out once it is live (${JSON.stringify(tokensOf(got))})`);
+    for (const r of got) await recordSend(r, { outcome: 'SENT', ticketId: 'ticket-s' }); }
+  const SCH2 = (await success(() => publish(COACH, { title: 'Old scheduled', body: 'x', visibleFrom: soon, phoneAlert: true }), 'second scheduled post', 201)).data.announcement;
+  await shift(SCH2.announcementId, '26 hours');
+  ok(!ours(await claim()).some((r) => r.announcement_id === SCH2.announcementId), 'an alert more than 24 hours after its live time is never sent');
+  // Only the family with a current membership gets a members-only alert.
+  const fixtureTables = ['people', 'family_members', 'billing_accounts', 'memberships'];
+  const [kid, account, membership] = [randomUUID(), randomUUID(), randomUUID()];
+  for (const t of fixtureTables) await sql(`ALTER TABLE hon.${t} DISABLE TRIGGER USER`);
+  try {
+    await sql("INSERT INTO hon.people(id,organization_id,school_id,given_name,family_name) VALUES($1,$2,$3,'Kid','Push')", [kid, ids.organization, ids.school]);
+    await sql("INSERT INTO hon.family_members(organization_id,school_id,family_id,person_id,member_role) VALUES($1,$2,$3,$4,'STUDENT')", [ids.organization, ids.school, ids.family, kid]);
+    await sql('INSERT INTO hon.billing_accounts(id,organization_id,school_id,responsible_person_id) VALUES($1,$2,$3,$4)', [account, ids.organization, ids.school, kid]);
+    await sql("INSERT INTO hon.memberships(id,organization_id,school_id,billing_account_id,participant_person_id,plan_code,state,term_started_at) VALUES($1,$2,$3,$4,$5,'KIDS','ACTIVE',clock_timestamp()-interval '5 days')",
+      [membership, ids.organization, ids.school, account, kid]);
+  } finally { for (const t of fixtureTables) await sql(`ALTER TABLE hon.${t} ENABLE TRIGGER USER`); }
+  const MEM = (await success(() => publish(COACH, { title: 'Members only', body: 'x', audience: { kind: 'MEMBERS' }, phoneAlert: true }), 'members ticked post', 201)).data.announcement;
+  { const got = ours(await claim()).filter((r) => r.announcement_id === MEM.announcementId);
+    ok(JSON.stringify(tokensOf(got)) === JSON.stringify([T4]), `a members-only alert reaches the member family only (${JSON.stringify(tokensOf(got))})`);
+    for (const r of got) await recordSend(r, { outcome: 'SENT', ticketId: 'ticket-m' }); }
+  // The membership ends after the fan-out but before the send: SKIPPED NOT_LIVE.
+  const MEM2 = (await success(() => publish(COACH, { title: 'Members again', body: 'x', audience: { kind: 'MEMBERS' }, phoneAlert: true }), 'second members post', 201)).data.announcement;
+  await sql("UPDATE hon.parent_push_requests SET fanned_out_at=clock_timestamp() WHERE announcement_id=$1", [MEM2.announcementId]);
+  await sql('INSERT INTO hon.parent_push_fanouts(announcement_id,organization_id,school_id) VALUES($1,$2,$3)', [MEM2.announcementId, ids.organization, ids.school]);
+  const memDelivery = (await sql('INSERT INTO hon.parent_push_deliveries(organization_id,school_id,announcement_id,device_id) VALUES($1,$2,$3,$4) RETURNING id', [ids.organization, ids.school, MEM2.announcementId, t4Device])).rows[0].id;
+  await sql('ALTER TABLE hon.memberships DISABLE TRIGGER USER');
+  await sql("UPDATE hon.memberships SET state='CANCELLED' WHERE id=$1", [membership]);
+  await sql('ALTER TABLE hon.memberships ENABLE TRIGGER USER');
+  ok(!ours(await claim()).some((r) => r.announcement_id === MEM2.announcementId), 'nothing leased once the family is outside the audience');
+  row = await delivery(memDelivery);
+  ok(row.status === 'SKIPPED' && row.failure_code === 'NOT_LIVE', 'members-only delivery SKIPPED NOT_LIVE');
   { const verify = await readFile(resolve(repo, 'infra/postgres/011_verify_supabase_hon_runtime.sql'), 'utf8');
     const startMark = '-- Staff-chosen phone alerts exact verification (0658)', endMark = '-- End staff-chosen phone alerts exact verification.';
     const section = verify.split(startMark)[1]?.split(endMark)[0];
@@ -532,7 +579,7 @@ try {
     ok(section, startMark);
     await sql(section.replace(/^[^\n]*\n/, '').replaceAll('hon_runtime', CRM_CLOSE_RUNTIME_ROLE)); checks += 1; }
 
-  console.log(`PASS: parent announcement push (0601) with staff-chosen alerts (0658): ${checks} checks.`);
+  console.log(`PASS: parent announcement push (0601) with staff-chosen alerts (0658) and scheduled, audience-checked alerts (0799): ${checks} checks.`);
 } finally {
   if (app) await app.close();
   await cleanup().catch(() => {});

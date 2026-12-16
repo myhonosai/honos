@@ -24,7 +24,7 @@ import {
   verifyParentInvoicePayResult, verifyParentInvoicePayStart, verifyParentInvoicePayments,
   type ParentInvoicePayResult, type ParentInvoicePayStart, type ParentInvoicePayments,
 } from '@hon/contracts/parent-invoice-pay';
-import { verifyParentSchoolAnnouncements, type ParentSchoolAnnouncements } from '@hon/contracts/school-announcements';
+import { verifyParentSchoolAnnouncements, verifyParentSchoolAnnouncementsV2, type ParentSchoolAnnouncements, type ParentSchoolAnnouncementsV2 } from '@hon/contracts/school-announcements';
 import { verifyParentAttendanceStreaks, type ParentAttendanceStreaks } from '@hon/contracts/parent-attendance-streaks';
 import { verifyParentProShop, type ParentProShop } from '@hon/contracts/parent-pro-shop';
 import { verifyParentJourneyRecommendations, verifyParentJourneyResponseReceipt, type ParentJourneyRecommendations, type ParentJourneyResponseInput,
@@ -197,6 +197,8 @@ export function createParentApi(options: ParentApiOptions) {
     /** 0530: the family's open invoices the parent may pay on the school's own processor page (test mode only). */
     /** The school's live announcements (0576) for the one family this sign-in belongs to. No school or family id is sent. */
     announcements: (): Promise<ParentRead<ParentSchoolAnnouncements>> => get('/v1/parent/announcements', dataOf(verifyParentSchoolAnnouncements)),
+    /** 0799: pinned first, with pictures. Older servers answer 404; the caller then falls back to announcements(). */
+    announcementsV2: (): Promise<ParentRead<ParentSchoolAnnouncementsV2>> => get('/v1/parent/announcements/v2', dataOf(verifyParentSchoolAnnouncementsV2)),
     /** Each child's weekly attendance streak (0602) for the one family this sign-in belongs to: name and number only. */
     attendanceStreaks: (): Promise<ParentRead<ParentAttendanceStreaks>> => get('/v1/parent/attendance-streaks', dataOf(verifyParentAttendanceStreaks)),
     /** 0603: what the school recommends for each child at the point they have reached on their journey. Read only. */

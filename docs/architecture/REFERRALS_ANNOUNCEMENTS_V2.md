@@ -42,6 +42,21 @@ Owner asks (David, 2026-12-15):
   versioned command. Existing posts keep working (everyone, no pictures, published at post time, not pinned).
 - Staff page is restructured: Compose (preview as the phone shows it), Scheduled, Live, Taken down.
 
+**As built (0799):**
+- Audience is one of `ALL`, `MEMBERS` (a family member holds an ACTIVE, FROZEN or CANCELLATION_PENDING membership whose
+  term has not ended) or `PROGRAMS` (1-10 of the school's own programs, matched through the membership's plan version).
+  It is checked at every family read and, for phone alerts, at fan-out and again at lease (`NOT_LIVE` skip).
+- New columns on `hon.school_announcements` (`visible_from`, `audience`, `picture_ids`, `pinned_at`) have defaults, so 0752
+  and every earlier writer are unchanged. The guard allows one more change: pin/unpin while PUBLISHED, version + 1.
+- Routes: `GET /v1/parent/announcements/v2` (pinned first, pictures as `${HON_PUBLIC_ORIGIN}/m/<token>`; none when the
+  origin is unset), `GET .../announcements/v2` (staff, with programs and `pinnedLimit`), `POST .../announcements/:id/pin`
+  (`school_announcements.pin`). The 0576 family read keeps its shape and gains only the visibility and audience filters.
+  Posting accepts the optional keys `visibleFrom`, `audience`, `pictureIds`, `pinned`; without them the fingerprint and
+  receipt are exactly 0658's. A PUBLISHED announcement may now be past version 1 (pinning), so the 0576 staff verifier
+  accepts that.
+- Errors: `SCHOOL_ANNOUNCEMENTS_SCHEDULE_INVALID`, `SCHOOL_ANNOUNCEMENTS_PICTURE_NOT_READY`, `SCHOOL_ANNOUNCEMENTS_PIN_LIMIT`.
+- The parent app reads v2 and falls back to the 0576 read when the server has no v2 route (not when signed out or offline).
+
 ## Piece 3: automatic parent notifications (0800)
 
 - Per-school switches, all **off** by default: new invoice, payment received, belt result posted, class reminder

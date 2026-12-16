@@ -361,7 +361,7 @@ import { ParentSchoolBookingBookGuard, ParentSchoolBookingCancelGuard, ParentSch
 import { ParentSchoolBookingService } from './families/parent-school-bookings.service.js';
 import { FamilyMessagesInboxController, FamilyMessagesInboxReadGuard, FamilyMessagesMarkReadGuard, FamilyMessagesReplyGuard, ParentFamilyMessagesController, ParentFamilyMessagesReadGuard, ParentFamilyMessagesSendGuard } from './families/family-messages.controller.js';
 import { FamilyMessagesService } from './families/family-messages.service.js';
-import { ParentSchoolAnnouncementsController, ParentSchoolAnnouncementsReadGuard, SchoolAnnouncementsController, SchoolAnnouncementsPublishGuard, SchoolAnnouncementsReadGuard, SchoolAnnouncementsWithdrawGuard } from './announcements/school-announcements.controller.js';
+import { ParentSchoolAnnouncementsController, ParentSchoolAnnouncementsReadGuard, SchoolAnnouncementsController, SchoolAnnouncementsPinGuard, SchoolAnnouncementsPublishGuard, SchoolAnnouncementsReadGuard, SchoolAnnouncementsWithdrawGuard } from './announcements/school-announcements.controller.js';
 import { SchoolAnnouncementsService } from './announcements/school-announcements.service.js';
 import { ParentPushController, ParentPushRegisterGuard, ParentPushStatusGuard, ParentPushUnregisterGuard } from './parent-push/parent-push.controller.js';
 import { ParentPushService } from './parent-push/parent-push.service.js';
@@ -978,6 +978,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolAnnouncementsReadGuard,
     SchoolAnnouncementsPublishGuard,
     SchoolAnnouncementsWithdrawGuard,
+    SchoolAnnouncementsPinGuard,
     ParentPushService,
     ParentPushRegisterGuard,
     ParentPushUnregisterGuard,

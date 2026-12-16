@@ -2,8 +2,10 @@ import { BadRequestException, ConflictException, ForbiddenException, HttpExcepti
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import {
-  validatePublishSchoolAnnouncementInput, validateWithdrawSchoolAnnouncementInput, verifyParentSchoolAnnouncements, verifySchoolAnnouncementReceipt,
-  verifySchoolAnnouncements, type ParentSchoolAnnouncements, type SchoolAnnouncementReceipt, type SchoolAnnouncements,
+  parentAnnouncementsWithPictureUrls, validatePinSchoolAnnouncementInput, validatePublishSchoolAnnouncementInput, validateWithdrawSchoolAnnouncementInput,
+  verifyParentSchoolAnnouncements, verifyParentSchoolAnnouncementsV2, verifyParentSchoolAnnouncementsV2Record, verifyPinSchoolAnnouncementReceipt,
+  verifySchoolAnnouncementReceipt, verifySchoolAnnouncements, verifySchoolAnnouncementsV2, type ParentSchoolAnnouncements, type ParentSchoolAnnouncementsV2,
+  type PinSchoolAnnouncementReceipt, type SchoolAnnouncementReceipt, type SchoolAnnouncements, type SchoolAnnouncementsV2,
 } from '@hon/contracts';
 import { RuntimeDatabaseService, type ResolvedParentFamilyScope } from '../foundation/runtime-database.service.js';
 import type { MembershipLifecycleContext } from '../billing/membership.service.js';
@@ -19,6 +21,9 @@ const ERRORS: Record<string, (code: string) => HttpException> = {
   SCHOOL_ANNOUNCEMENTS_NOT_FOUND: code => new NotFoundException({ code, detail: 'That announcement is not available.' }),
   SCHOOL_ANNOUNCEMENTS_RATE_LIMITED: code => new HttpException({ code, detail: 'Your school posted 20 announcements in the last day. Please try again later.' }, HttpStatus.TOO_MANY_REQUESTS),
   VERSION_CONFLICT: code => new ConflictException({ code, detail: 'This announcement changed. Refresh to see the latest.' }),
+  SCHOOL_ANNOUNCEMENTS_SCHEDULE_INVALID: code => new BadRequestException({ code, detail: 'Pick a time from now up to 60 days ahead.' }),
+  SCHOOL_ANNOUNCEMENTS_PICTURE_NOT_READY: code => new BadRequestException({ code, detail: 'A picture is not ready in your media library.' }),
+  SCHOOL_ANNOUNCEMENTS_PIN_LIMIT: code => new HttpException({ code, detail: 'Up to 3 announcements can be pinned. Unpin one first.' }, HttpStatus.TOO_MANY_REQUESTS),
   IDEMPOTENCY_KEY_REUSED: code => new ConflictException({ code, detail: 'The idempotency key was already used for a different command.' }),
   IDEMPOTENCY_IN_PROGRESS: code => new ConflictException({ code, detail: 'The matching command is being processed.' }),
 };
@@ -32,6 +37,11 @@ export function translateSchoolAnnouncementError(error: unknown): never {
   if (['40001', '40P01', '55P03', '23505'].includes(sqlState)) throw new ConflictException({ code: 'SCHOOL_ANNOUNCEMENTS_CONFLICT' });
   if (['22023', '22P02', '23514'].includes(sqlState)) throw new BadRequestException({ code: 'VALIDATION_FAILED' });
   throw new ServiceUnavailableException({ code: 'SCHOOL_ANNOUNCEMENTS_UNAVAILABLE', detail: 'No verified announcement result is available.' });
+}
+/** The public web origin that serves /m/<token> picture links, or null when it is not a plain http(s) origin. */
+function publicOrigin(): string | null {
+  const value = process.env.HON_PUBLIC_ORIGIN?.trim().replace(/\/+$/, '') ?? '';
+  return /^https?:\/\/[^\s/?#]+$/.test(value) ? value : null;
 }
 function subjectOk(subject: unknown): subject is string {
   return typeof subject === 'string' && subject.length > 0 && subject.length <= 200 && subject.trim() === subject;
@@ -67,6 +77,49 @@ export class SchoolAnnouncementsService {
     } catch (error) { return translateSchoolAnnouncementError(error); }
   }
 
+  /** 0799: the v2 family read with picture links on the public origin (no picture links when the origin is not set). */
+  async parentReadV2(subject: string): Promise<ParentSchoolAnnouncementsV2> {
+    if (!subjectOk(subject)) throw new ForbiddenException({ code: 'SCHOOL_ANNOUNCEMENTS_FORBIDDEN' });
+    try {
+      const scopes: ResolvedParentFamilyScope[] = await this.database.resolveParentJourneyScopes(subject);
+      if (scopes.length !== 1) throw new ForbiddenException({ code: 'SCHOOL_ANNOUNCEMENTS_FORBIDDEN' });
+      const scope = scopes[0]!;
+      const context = { organizationId: scope.organizationId, schoolId: scope.schoolId, principalId: scope.principalId, principalType: 'HUMAN_USER', requestId: randomUUID() };
+      const record = await this.database.withTenantReadOnlyTransaction(context, async client => {
+        await client.query(READ_LIMITS);
+        await client.query(HUMAN_SETTINGS, [subject]);
+        return verifyParentSchoolAnnouncementsV2Record(await this.one(client, 'SELECT hon.read_parent_school_announcements_v2($1) AS data', [subject]));
+      });
+      const origin = publicOrigin();
+      return verifyParentSchoolAnnouncementsV2(origin ? parentAnnouncementsWithPictureUrls(record, origin)
+        : { ...record, announcements: record.announcements.map(a => ({ ...a, pictures: [] })) });
+    } catch (error) { return translateSchoolAnnouncementError(error); }
+  }
+
+  async listV2(context: MembershipLifecycleContext): Promise<SchoolAnnouncementsV2> {
+    this.assertStaff(context, false);
+    try {
+      return await this.database.withTenantReadOnlyTransaction(context, async client => {
+        await client.query(READ_LIMITS);
+        await client.query(HUMAN_SETTINGS, [context.externalSubject]);
+        return verifySchoolAnnouncementsV2(await this.one(client, 'SELECT hon.read_school_announcements_v2($1) AS data', [context.externalSubject]));
+      });
+    } catch (error) { return translateSchoolAnnouncementError(error); }
+  }
+
+  async pin(context: MembershipLifecycleContext, announcementId: string, value: unknown): Promise<{ receipt: PinSchoolAnnouncementReceipt; replayed: boolean }> {
+    this.assertStaff(context, true);
+    let input;
+    try {
+      const body = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+      if (Object.keys(body).sort().join() !== 'expectedVersion,pinned' || typeof announcementId !== 'string' || !UUID.test(announcementId)) throw new Error('shape');
+      input = validatePinSchoolAnnouncementInput({ announcementId, expectedVersion: body.expectedVersion, pinned: body.pinned });
+    } catch { throw new BadRequestException({ code: 'VALIDATION_FAILED' }); }
+    const expected = input;
+    return this.command(context, 'SELECT hon.pin_school_announcement($1,$2::jsonb,$3,$4::uuid,$5::uuid) AS data', input,
+      data => verifyPinSchoolAnnouncementReceipt(data, expected));
+  }
+
   async list(context: MembershipLifecycleContext): Promise<SchoolAnnouncements> {
     this.assertStaff(context, false);
     try {
@@ -98,7 +151,7 @@ export class SchoolAnnouncementsService {
       data => verifySchoolAnnouncementReceipt(data, { announcementId, status: 'WITHDRAWN' }));
   }
 
-  private async command(context: MembershipLifecycleContext, statement: string, input: unknown, verify: (data: unknown) => SchoolAnnouncementReceipt) {
+  private async command<R>(context: MembershipLifecycleContext, statement: string, input: unknown, verify: (data: unknown) => R): Promise<{ receipt: R; replayed: boolean }> {
     try {
       return await this.database.withTenantTransaction(context, async client => {
         await client.query(WRITE_LIMITS);

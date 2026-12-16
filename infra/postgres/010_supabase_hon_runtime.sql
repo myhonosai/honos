@@ -7136,3 +7136,21 @@ DO $$ DECLARE r text; f regprocedure; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_school_referral_progress(text), hon.read_parent_referral_progress(text) TO hon_runtime;
   END IF;
 END $$;
+-- 0799 school announcements v2: the audience, picture and schedule helpers stay private; the runtime may run the two v2 reads and
+-- the pin command only. Functions 0799 replaced keep their grants.
+DO $$ DECLARE r text; f regprocedure; BEGIN
+  IF to_regprocedure('hon.pin_school_announcement(text,jsonb,text,uuid,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0799 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.school_announcement_visible_at(hon.school_announcements)','hon.school_announcement_family_reached(uuid,uuid,uuid,jsonb)',
+    'hon.school_announcement_principal_reached(uuid,uuid,uuid,jsonb)','hon.school_announcement_pictures_json(hon.school_announcements,boolean)',
+    'hon.school_announcements_for_family(uuid,uuid,uuid)','hon.school_announcement_staff_v2_json(hon.school_announcements)',
+    'hon.school_announcement_audience(uuid,uuid,jsonb)','hon.read_parent_school_announcements_v2(text)','hon.read_school_announcements_v2(text)',
+    'hon.pin_school_announcement(text,jsonb,text,uuid,uuid)']::regprocedure[] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_parent_school_announcements_v2(text), hon.read_school_announcements_v2(text),
+      hon.pin_school_announcement(text,jsonb,text,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;

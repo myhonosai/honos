@@ -27,6 +27,11 @@ export class SchoolAnnouncementsPublishGuard extends MembershipActivationHumanUi
 export class SchoolAnnouncementsWithdrawGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = 'school_announcements.withdraw';
 }
+/** 0799: pin or unpin a live announcement. */
+@Injectable()
+export class SchoolAnnouncementsPinGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = 'school_announcements.pin';
+}
 
 function noSelectors(request: HonRequest, query: Record<string, unknown>): void {
   if (Object.keys(query ?? {}).length || request.originalUrl?.includes('?')) throw new BadRequestException({ code: 'SCHOOL_ANNOUNCEMENTS_SELECTORS_NOT_ACCEPTED' });
@@ -46,6 +51,16 @@ export class ParentSchoolAnnouncementsController {
   async read(@Query() query: Record<string, unknown>, @Req() request: HonRequest) {
     noSelectors(request, query);
     return { data: await this.announcements.parentRead(request.honIdentity!.externalSubject) };
+  }
+
+  /** 0799: pinned first, with picture links. A new route, so installed app builds keep the 0576 shape above. */
+  @Get('v2')
+  @UseGuards(ParentSchoolAnnouncementsReadGuard)
+  @Header('Cache-Control', 'private, no-store')
+  @Header('Referrer-Policy', 'no-referrer')
+  async readV2(@Query() query: Record<string, unknown>, @Req() request: HonRequest) {
+    noSelectors(request, query);
+    return { data: await this.announcements.parentReadV2(request.honIdentity!.externalSubject) };
   }
 }
 
@@ -67,6 +82,18 @@ export class SchoolAnnouncementsController {
     if (key !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
     const context = await this.context(request, organizationId, schoolId, '');
     return { data: await this.announcements.list(context), meta: { requestId: context.requestId } };
+  }
+
+  /** 0799: schedule, audience, pictures, pin and state, plus the school's programs for the audience picker. */
+  @Get('v2')
+  @UseGuards(SchoolAnnouncementsReadGuard)
+  @Header('Cache-Control', 'private, no-store')
+  async listV2(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Query() query: Record<string, unknown>, @Headers('idempotency-key') key: string | undefined, @Req() request: HonRequest) {
+    noSelectors(request, query);
+    if (key !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
+    const context = await this.context(request, organizationId, schoolId, '');
+    return { data: await this.announcements.listV2(context), meta: { requestId: context.requestId } };
   }
 
   @Post()
@@ -93,6 +120,19 @@ export class SchoolAnnouncementsController {
     noSelectors(request, query);
     const context = await this.context(request, organizationId, schoolId, this.key(key));
     const result = await this.announcements.withdraw(context, announcementId, body);
+    return { data: result.receipt, meta: { requestId: context.requestId, replayed: result.replayed } };
+  }
+
+  @Post(':announcementId/pin')
+  @HttpCode(200)
+  @UseGuards(SchoolAnnouncementsPinGuard)
+  @Header('Cache-Control', 'private, no-store')
+  async pin(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Param('announcementId') announcementId: string, @Query() query: Record<string, unknown>, @Body() body: unknown, @Headers('idempotency-key') key: string | undefined,
+    @Req() request: HonRequest) {
+    noSelectors(request, query);
+    const context = await this.context(request, organizationId, schoolId, this.key(key));
+    const result = await this.announcements.pin(context, announcementId, body);
     return { data: result.receipt, meta: { requestId: context.requestId, replayed: result.replayed } };
   }
 
