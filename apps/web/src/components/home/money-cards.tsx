@@ -23,7 +23,7 @@ export type SalesToday = Readonly<{ count: number; totalMinor: number; currency:
 export type MoneyApi = Readonly<{
   payments: (scope: MoneyScope, signal: AbortSignal) => Promise<PaymentsDue>;
   sales: (scope: MoneyScope, signal: AbortSignal) => Promise<SalesToday>;
-  cards: (scope: MoneyScope, signal: AbortSignal) => Promise<number>;
+  cards: (scope: MoneyScope, signal: AbortSignal) => Promise<CardsToHandOut>;
 }>;
 
 const hidden = (error: unknown) => { const kind = (error as { kind?: string })?.kind; return kind === 'DENIED' || kind === 'SESSION' || kind === 'GONE' || kind === 'NOT_FOUND'; };
@@ -37,8 +37,11 @@ export function paymentsDue(open: SchoolReceivables, overdue: SchoolReceivables)
 export function salesToday(read: PosRead): SalesToday {
   return { count: read.todaySales.count, totalMinor: read.todaySales.totalMinor, currency: read.settings.currency };
 }
-export function cardsToHandOut(read: AttendanceCardsRead): number {
-  return read.students.filter((s) => s.studentStatus === 'ACTIVE' && s.card === null).length;
+export type CardsToHandOut = Readonly<{ count: number; atLeast: boolean }>;
+/** The cards read lists at most 500 students (0394), so a full answer may leave some out: then the count is a floor. */
+export const CARDS_READ_MAX = 500;
+export function cardsToHandOut(read: AttendanceCardsRead): CardsToHandOut {
+  return { count: read.students.filter((s) => s.studentStatus === 'ACTIVE' && s.card === null).length, atLeast: read.students.length >= CARDS_READ_MAX };
 }
 
 export const moneyApi: MoneyApi = {
@@ -60,7 +63,7 @@ export const moneyApi: MoneyApi = {
 export function MoneyCards({ scope, language, api = moneyApi }: Readonly<{ scope: MoneyScope; language: string; api?: MoneyApi }>): React.ReactElement | null {
   const [payments, setPayments] = useState<Panel<PaymentsDue>>({ state: 'LOADING' });
   const [sales, setSales] = useState<Panel<SalesToday>>({ state: 'LOADING' });
-  const [cards, setCards] = useState<Panel<number>>({ state: 'LOADING' });
+  const [cards, setCards] = useState<Panel<CardsToHandOut>>({ state: 'LOADING' });
   useEffect(() => {
     const controller = new AbortController(), signal = controller.signal;
     const settle = <T,>(set: (p: Panel<T>) => void) => [(value: T) => { if (!signal.aborted) set({ state: 'READY', value }); },
@@ -74,7 +77,7 @@ export function MoneyCards({ scope, language, api = moneyApi }: Readonly<{ scope
 }
 
 export function MoneyCardsView({ language, payments, sales, cards }: Readonly<{
-  language: string; payments: Panel<PaymentsDue>; sales: Panel<SalesToday>; cards: Panel<number>;
+  language: string; payments: Panel<PaymentsDue>; sales: Panel<SalesToday>; cards: Panel<CardsToHandOut>;
 }>): React.ReactElement | null {
   const t = (key: MoneyKey, vars?: Record<string, string | number>) => moneyText(language, key, vars);
   if ([payments, sales, cards].every((p) => p.state === 'HIDDEN')) return null;
@@ -100,8 +103,9 @@ export function MoneyCardsView({ language, payments, sales, cards }: Readonly<{
           <p className={styles.muted}>{v.count === 1 ? t('saleLine') : t('salesLine', { count: v.count })}</p></>)}
         <a href={href('/staff/billing/pos')}>{t('salesOpen')} →</a></article>}
       {cards.state !== 'HIDDEN' && <article className={styles.card} data-testid="money-cards"><h3>{t('cardsTitle')}</h3>
-        {body(cards, (n) => n === 0 ? <p className={styles.muted}>{t('cardsNone')}</p> : <>
-          <span className={styles.big} data-testid="money-cards-count">{n}</span><p className={styles.muted}>{n === 1 ? t('cardLine') : t('cardsLine', { count: n })}</p></>)}
+        {body(cards, ({ count: n, atLeast }) => n === 0 ? <p className={styles.muted}>{atLeast ? t('cardsCheck') : t('cardsNone')}</p> : <>
+          <span className={styles.big} data-testid="money-cards-count">{atLeast ? `${n}+` : n}</span>
+          <p className={styles.muted}>{atLeast ? t('cardsAtLeast', { count: n }) : n === 1 ? t('cardLine') : t('cardsLine', { count: n })}</p></>)}
         <a href={href('/staff/attendance/cards')}>{t('cardsOpen')} →</a></article>}
     </div>
   </section>;
