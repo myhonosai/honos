@@ -7179,3 +7179,23 @@ BEGIN
     FOREACH f IN ARRAY entry LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO hon_runtime',f); END LOOP;
   END IF;
 END $$;
+
+-- 0789 invoice tax and delivery history: two private tables and private helpers, reached only through two new runtime entry
+-- points (delivery record, delivery read); the 0558 create and detail read keep their grants.
+DO $$ DECLARE r text; f text;
+  entry text[]:=ARRAY['hon.record_invoice_delivery(text,jsonb,uuid,uuid)','hon.read_school_invoice_deliveries(text,uuid)'];
+  fns text[]:=ARRAY['hon.guard_invoice_delivery()','hon.invoice_delivery_json(hon.invoice_deliveries)'];
+BEGIN
+  IF to_regclass('hon.invoice_deliveries') IS NULL THEN RAISE EXCEPTION 'Apply migration 0789 first'; END IF;
+  REVOKE ALL ON TABLE hon.invoice_taxes, hon.invoice_deliveries FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.invoice_taxes, hon.invoice_deliveries FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY fns||entry LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    FOREACH f IN ARRAY entry LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO hon_runtime',f); END LOOP;
+  END IF;
+END $$;

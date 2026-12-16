@@ -323,6 +323,8 @@ const expectedRlsTables = [
   'membership_agreement_requests',
   'membership_agreement_links',
   'school_pay_card_links',
+  'invoice_taxes',
+  'invoice_deliveries',
   'shopify_connections',
   'shopify_credentials',
   'shopify_connect_intents',

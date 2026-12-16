@@ -10,4 +10,10 @@ export class CreateSimpleInvoiceDto {
   @Allow() payToEmail?: unknown;
   @Allow() otherWaysToPay?: unknown;
   @Allow() note?: unknown;
+  @Allow() tax?: unknown;
+}
+
+/** 0789 invoice delivery record: the queued message that carried the invoice. */
+export class RecordInvoiceDeliveryDto {
+  @Allow() messageId?: unknown;
 }
