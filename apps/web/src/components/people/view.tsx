@@ -30,7 +30,7 @@ export type PeopleViewProps = Readonly<{
   cardMode?: CardMode | undefined; onCardMode?: ((mode: CardMode) => void) | undefined; onClose?: (() => void) | undefined;
   onCardTab?: ((tab: CardTab) => void) | undefined;
   /** Each family's app access and this person's messages, placed inside the card. */
-  familySlot?: CardSlots['familySlot']; messagesSlot?: CardSlots['messagesSlot'];
+  familySlot?: CardSlots['familySlot']; messagesSlot?: CardSlots['messagesSlot']; appointmentsSlot?: CardSlots['appointmentsSlot'];
   /** Family tab tools; `onNewPerson` opens the Duplicate pop-up (a new brother or sister in the same family). */
   familyToolsSlot?: ((card: SchoolContactCard, onNewPerson: (() => void) | undefined) => React.ReactNode) | undefined;
   /** Tags (0416): on the table with select-many tag actions, and under the card's Overview. */
@@ -164,7 +164,7 @@ function ContactPanel(props: PeopleViewProps & { t: T }): React.ReactElement {
     </div>
     {props.actionNotice ? <p className={styles.notice} role="status" data-testid="contact-action-done">{props.actionNotice}</p> : null}
     <ContactCardTabs language={language} card={card} initialTab={props.cardTab ?? 'overview'} tab={props.onCardTab ? props.cardTab : undefined} onTab={props.onCardTab}
-      membershipSlot={props.membershipSlot} membershipTools={props.membershipTools} agreementSlot={props.agreementSlot} familySlot={props.familySlot} messagesSlot={props.messagesSlot}
+      membershipSlot={props.membershipSlot} membershipTools={props.membershipTools} agreementSlot={props.agreementSlot} familySlot={props.familySlot} messagesSlot={props.messagesSlot} appointmentsSlot={props.appointmentsSlot}
       familyTools={props.familyToolsSlot ? (c: SchoolContactCard) => props.familyToolsSlot!(c, props.duplicateSlot ? () => setDuplicateOpen(true) : undefined) : undefined} tagsSlot={props.tagsSlot}
       notesSlot={props.notesSlot} workTasksSlot={props.workTasksSlot} workSummarySlot={props.workSummarySlot}
       onEditProfile={canOpenProfile ? () => setProfileOpen(true) : undefined} onOpenPerson={props.onOpen}

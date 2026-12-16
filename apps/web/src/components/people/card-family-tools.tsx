@@ -10,7 +10,8 @@ import styles from './people.module.css';
 
 /**
  * Family tab tools (David, 2026-12-15: "family adding ... should also be able to edit or add from here"). A contact in a family
- * can add an existing contact to it in a role (and as billing contact); a contact in no family can start one. New family member
+ * can add an existing contact to it in a role (and as billing contact), change a member's role or billing contact, or take a
+ * member out (after a confirm; the contact stays); a contact in no family, a student too, can start one. New family member
  * (a brother or sister) opens the existing Duplicate pop-up. Each step is an existing human command; the server checks permission.
  * The Manus CRM card links contacts by a free-text family id; here every link is a real family membership the server checked.
  */
@@ -22,13 +23,19 @@ export type FamilyToolsViewProps = Readonly<{
   roleLocked?: boolean | undefined;
   onForm?: ((form: FamilyToolsForm) => void) | undefined; onQuery?: ((query: string) => void) | undefined; onAdd?: (() => void) | undefined;
   onStart?: (() => void) | undefined; onNewPerson?: (() => void) | undefined;
+  /** The member whose Remove asks for a confirm. */
+  confirmRemove?: string | null | undefined;
+  onRole?: ((personId: string, role: FamilyRole) => void) | undefined; onBilling?: ((personId: string, on: boolean) => void) | undefined;
+  onRemove?: ((personId: string) => void) | undefined; onConfirmRemove?: ((personId: string | null) => void) | undefined;
 }>;
 
 const nameOf = (p: Readonly<{ givenName: string; familyName: string }>) => `${p.givenName} ${p.familyName}`;
 /** The families this contact is in (the card's family read already lists only those). */
 export const ownFamilies = (card: SchoolContactCard) => card.family.allowed ? card.family.families : [];
-/** Roles offered when starting a family: a student already has a record, so only the roles that do not move it. */
-export const startRoles = (card: SchoolContactCard): readonly FamilyRole[] => card.overview.segment === 'STUDENT' ? [] : FAMILY_ROLES;
+/** Roles offered when starting a family: a student stays a student (the new family becomes their family). */
+export const startRoles = (card: SchoolContactCard): readonly FamilyRole[] => card.overview.segment === 'STUDENT' ? ['STUDENT'] : FAMILY_ROLES;
+/** A student stays a student in a family (the server refuses moving them); every other role can be changed. */
+export const roleLocked = (role: string): boolean => role === 'STUDENT';
 export const firstForm = (card: SchoolContactCard): FamilyToolsForm =>
   ({ familyId: ownFamilies(card)[0]?.familyId ?? '', personId: null, role: ownFamilies(card).length ? 'STUDENT' : 'GUARDIAN', billing: false });
 /** Who is already in the chosen family, so they cannot be picked twice. */
@@ -49,19 +56,37 @@ export function FamilyToolsView(p: FamilyToolsViewProps): React.ReactElement | n
       {roles.map(r => <option key={r} value={r}>{t(`role_${r}`)}</option>)}</select></label>;
   if (!families.length) {
     const roles = startRoles(c);
-    if (!roles.length) return <section className={styles.subsection} data-testid="family-tools"><p className={styles.meta} role="note">{t('studentNoFamily', { name: me })}</p></section>;
     return <section className={styles.subsection} data-testid="family-tools" aria-label={t('startTitle')}>
       <h3>{t('startTitle')}</h3>
-      <p className={styles.meta}>{t('startLead', { name: me })}</p>
-      <div className={styles.form}>{roleSelect(roles)}</div>
-      {p.form.role === 'STUDENT' ? <p className={styles.meta}>{t('roleStudentNote')}</p> : null}
+      <p className={styles.meta}>{t(c.overview.segment === 'STUDENT' ? 'studentNoFamily' : 'startLead', { name: me })}</p>
+      {roles.length > 1 ? <div className={styles.form}>{roleSelect(roles)}</div> : null}
+      {p.form.role === 'STUDENT' && roles.length > 1 ? <p className={styles.meta}>{t('roleStudentNote')}</p> : null}
       <div className={styles.row}><button type="button" className={styles.primary} data-testid="family-start" disabled={p.busy} onClick={p.onStart}>{p.busy ? t('saving') : t('start')}</button></div>
       {notice}
     </section>;
   }
   const inFamily = membersOf(c, p.form.familyId);
   const picked = p.search.state === 'READY' ? p.search.items.find(x => x.personId.toLowerCase() === p.form.personId) ?? null : null;
+  const chosen = families.find(f => f.familyId === p.form.familyId) ?? families[0]!;
+  const edit = <div data-testid="family-edit" aria-label={t('editTitle', { family: chosen.name })}>
+    <h3>{t('editTitle', { family: chosen.name })}</h3>
+    <ul className={styles.plain}>{chosen.members.map(m => {
+      const who = nameOf(m), pid = m.personId.toLowerCase();
+      if (p.confirmRemove === pid) return <li key={pid} data-testid="family-remove-confirm" data-person={pid}>
+        <p className={styles.meta} role="alert">{t('removeAsk', { name: who, family: chosen.name })}</p>
+        <div className={styles.row}><button type="button" className={styles.primary} disabled={p.busy} data-testid="family-remove-yes" onClick={() => p.onRemove?.(pid)}>{p.busy ? t('saving') : t('removeYes')}</button>
+          <button type="button" className={styles.secondary} disabled={p.busy} onClick={() => p.onConfirmRemove?.(null)}>{t('keep')}</button></div></li>;
+      return <li key={pid} data-testid="family-member" data-person={pid}><strong>{who}</strong>
+        {roleLocked(m.role) ? <span className={styles.meta}> · {t('role_STUDENT')}</span>
+          : <select aria-label={t('roleOf', { name: who })} value={m.role} disabled={p.busy} data-testid="family-member-role" onChange={e => p.onRole?.(pid, e.target.value as FamilyRole)}>
+            {FAMILY_ROLES.map(r => <option key={r} value={r}>{t(`role_${r}`)}</option>)}</select>}
+        {m.role === 'GUARDIAN' ? <label className={styles.check}><input type="checkbox" checked={m.billingContact} disabled={p.busy} data-testid="family-member-billing"
+          onChange={e => p.onBilling?.(pid, e.currentTarget.checked)}/> {t('billingShort')}</label> : null}
+        <button type="button" className={styles.linkButton} disabled={p.busy} data-testid="family-member-remove" onClick={() => p.onConfirmRemove?.(pid)}>{t('remove')}</button></li>;
+    })}</ul>
+  </div>;
   return <section className={styles.subsection} data-testid="family-tools" aria-label={t('addTitle')}>
+    {edit}
     <h3>{t('addTitle')}</h3>
     <div className={styles.form}>
       {families.length > 1 ? <label htmlFor={ids.family}>{t('family')}<select id={ids.family} value={p.form.familyId} disabled={p.busy} data-testid="family-pick"
@@ -93,7 +118,8 @@ export function FamilyToolsView(p: FamilyToolsViewProps): React.ReactElement | n
   </section>;
 }
 
-const errorKey = (error: unknown): FamilyKey => `e_${error instanceof CardFamilyError ? error.kind : 'UNKNOWN'}`;
+const errorKey = (error: unknown): FamilyKey =>
+  error instanceof CardFamilyError && error.kind === 'REJECTED' && error.refusal ? `r_${error.refusal}` : `e_${error instanceof CardFamilyError ? error.kind : 'UNKNOWN'}`;
 const SEARCH_WAIT_MS = 300;
 
 /** The tools with their reads and commands. `onChanged` reads the card again after a save. */
@@ -109,8 +135,11 @@ export function CardFamilyTools({ language, scope, card, onChanged, onNewPerson,
   // An unknown outcome keeps its key(s), so Try again resends the same command and nothing is made twice.
   const held = useRef<{ kind: 'add'; key: string; form: FamilyToolsForm } | { kind: 'start'; keys: StartFamilyKeys; role: FamilyRole; locked: boolean } | null>(null);
   const [roleLocked, setRoleLocked] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  // Member edits: an unknown outcome keeps its key for the same change, so pressing again never applies a second change.
+  const heldEdit = useRef<{ print: string; key: string } | null>(null);
   const alive = useRef(true), timer = useRef<ReturnType<typeof setTimeout> | null>(null), lookup = useRef<AbortController | null>(null);
-  useEffect(() => { alive.current = true; const off = onShellPrivacyEvent(() => { held.current = null; setRoleLocked(false); });
+  useEffect(() => { alive.current = true; const off = onShellPrivacyEvent(() => { held.current = null; heldEdit.current = null; setRoleLocked(false); setConfirmRemove(null); });
     return () => { alive.current = false; off(); lookup.current?.abort(); if (timer.current) clearTimeout(timer.current); }; }, []);
   const familyIds = ownFamilies(card).map(f => f.familyId).join(',');
   // A card read again (after a save) may add a family: keep the pick valid.
@@ -168,7 +197,25 @@ export function CardFamilyTools({ language, scope, card, onChanged, onNewPerson,
     } finally { if (alive.current) setBusy(false); }
   }, [busy, form.role, newKey, api, scope, card.person, finish, fail, language]);
 
+  const memberName = useCallback((personId: string) => {
+    const m = ownFamilies(card).flatMap(f => f.members).find(x => x.personId.toLowerCase() === personId);
+    return m ? m.givenName : '';
+  }, [card]);
+  const onEdit = useCallback(async (print: string, ok: FamilyKey, personId: string, step: (key: string) => Promise<void>) => {
+    if (busy) return;
+    const h = heldEdit.current?.print === print ? heldEdit.current : { print, key: newKey() };
+    heldEdit.current = h; setBusy(true); setNotice(null);
+    try { await step(h.key); heldEdit.current = null; setConfirmRemove(null); finish(ok, memberName(personId)); }
+    catch (error) { if (errorKey(error) !== 'e_UNKNOWN') heldEdit.current = null; fail(error); }
+    finally { if (alive.current) setBusy(false); }
+  }, [busy, newKey, finish, fail, memberName]);
+  const family = form.familyId || ownFamilies(card)[0]?.familyId || '';
+
   return <FamilyToolsView language={language} card={card} form={form} query={query} search={found} busy={busy} notice={notice} roleLocked={roleLocked}
-    onForm={next => { setForm(next); setNotice(null); }} onQuery={onQuery}
-    onAdd={() => { void onAdd(); }} onStart={() => { void onStart(); }} onNewPerson={onNewPerson}/>;
+    onForm={next => { setForm(next); setNotice(null); setConfirmRemove(null); }} onQuery={onQuery}
+    onAdd={() => { void onAdd(); }} onStart={() => { void onStart(); }} onNewPerson={onNewPerson}
+    confirmRemove={confirmRemove} onConfirmRemove={personId => { setConfirmRemove(personId); setNotice(null); }}
+    onRole={(personId, role) => { void onEdit(`role:${family}:${personId}:${role}`, 'roleSaved', personId, key => api.setRole(scope, family, personId, role, key)); }}
+    onBilling={(personId, on) => { void onEdit(`billing:${family}:${personId}:${on}`, 'billingSaved', personId, key => api.setBilling(scope, family, personId, on, key)); }}
+    onRemove={personId => { void onEdit(`remove:${family}:${personId}`, 'removed', personId, key => api.removeMember(scope, family, personId, key)); }}/>;
 }

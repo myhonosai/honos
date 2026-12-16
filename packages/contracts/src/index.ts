@@ -230,6 +230,27 @@ export interface RecordTrialAppointmentOutcomeInput {
   expectedVersion: number;
 }
 
+/**
+ * Moves one scheduled trial to a new time (contact card, 2026-12-15). Appointment identity, tenant, actor and source
+ * are server-derived; only the new times and the version the caller saw are accepted.
+ */
+export interface RescheduleTrialAppointmentInput {
+  startsAt: string;
+  endsAt: string;
+  expectedVersion: number;
+}
+
+/**
+ * One person's CRM appointments across every lead they are the main person of (newest first, at most 50), and the
+ * lead a new trial would be booked on: their newest open lead, else their newest lead, else null (add them as a lead).
+ */
+export interface CrmPersonAppointments {
+  bookingLeadId: string | null;
+  appointments: CrmAppointmentSummary[];
+  /** Trials the walk-in kiosk booked into a class (0537): they hold that class's seat, so they cannot be moved, only closed. */
+  inClassAppointmentIds: string[];
+}
+
 export interface CreatePersonInput {
   givenName: string;
   familyName: string;
@@ -1256,3 +1277,4 @@ export * from './hq-ca-sales-tax.js';
 export * from './school-merge-tags.js';
 export * from './google-lead-forms.js';
 export * from './outside-assistants.js';
+export * from './school-family-change.js';

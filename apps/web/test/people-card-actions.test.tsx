@@ -19,6 +19,13 @@ const org = id(1), school = id(2), person = id(410), parent = id(411), sibling =
 const scope = { organizationId: org, schoolId: school };
 const keys = { family: id(901), member: id(902) };
 const json = (status: number, payload: unknown) => new Response(JSON.stringify(payload), { status, headers: { 'content-type': 'application/json' } });
+const changes = `/api/v1/organizations/${org}/schools/${school}/families/member-changes`;
+/** The 0787 member-change answer for the body that was sent. */
+const changed = (init: RequestInit) => {
+  const b = JSON.parse(init.body as string) as Record<string, unknown>;
+  return json(200, { data: { operation: b.operation, familyId: b.familyId, personId: b.personId, memberId: member, role: b.operation === 'REMOVE' ? null : b.role ?? 'GUARDIAN',
+    billingContact: b.operation === 'REMOVE' ? false : b.billingContact ?? false, replayed: false }, meta: {} });
+};
 
 type Fam = { familyId: string; name: string; members: { personId: string; givenName: string; familyName: string; role: string; billingContact: boolean }[] };
 const card = (segment: string, families: Fam[] | null = [], over: Record<string, unknown> = {}) => verifySchoolContactCard({ generatedAt: '2026-12-15T10:00:00.000Z',
@@ -63,13 +70,15 @@ it('making a student is a new family with the person as its student: two human c
   expect(() => startFamilyKeys(() => id(9))).toThrow(CardFamilyError);
   let n = 0; const made = startFamilyKeys(() => id(900 + ++n));
   expect(made).toEqual({ family: id(901), member: id(902) });
-  const fetch = vi.fn(async (path: string) => path.endsWith('/families') ? json(201, { data: { id: family } }) : json(201, { data: { id: member } }));
+  const fetch = vi.fn(async (path: string, init: RequestInit) => path.endsWith('/families') ? json(201, { data: { id: family } }) : changed(init));
   vi.stubGlobal('fetch', fetch);
   expect(await cardFamilyApi.startFamily(scope, person, 'Becker family', 'STUDENT', keys)).toEqual({ familyId: family });
   const calls = fetch.mock.calls as unknown as [string, RequestInit][];
-  expect(calls.map(c => c[0])).toEqual([`/api/v1/organizations/${org}/schools/${school}/families`, `/api/v1/organizations/${org}/schools/${school}/families/${family}/members`]);
+  expect(calls.map(c => c[0])).toEqual([`/api/v1/organizations/${org}/schools/${school}/families`, changes]);
   expect(JSON.parse(calls[0]![1].body as string)).toEqual({ displayName: 'Becker family' });
-  expect(JSON.parse(calls[1]![1].body as string)).toEqual({ personId: person, memberRole: 'STUDENT' });
+  // The member step is the 0787 command, so an existing student with no family can start one too.
+  expect(JSON.parse(calls[1]![1].body as string)).toEqual({ operation: 'ADD', familyId: family, personId: person, role: 'STUDENT', billingContact: false });
+  expect((calls[1]![1].headers as Record<string, string>)['X-HON-Human-Command']).toBe('family-member-change');
   expect(calls.map(c => (c[1].headers as Record<string, string>)['Idempotency-Key'])).toEqual([keys.family, keys.member]);
   for (const c of calls) expect(c[1]).toMatchObject({ method: 'POST', credentials: 'same-origin', redirect: 'error' });
 
@@ -81,6 +90,8 @@ it('making a student is a new family with the person as its student: two human c
   await expect(cardFamilyApi.startFamily(scope, person, 'Becker family', 'STUDENT', keys)).rejects.toMatchObject({ kind: 'UNKNOWN' });
   fetch.mockImplementationOnce(async () => json(409, { code: 'STUDENT_FAMILY_CONFLICT' }));
   await expect(cardFamilyApi.startFamily(scope, person, 'Becker family', 'STUDENT', keys)).rejects.toMatchObject({ kind: 'REJECTED' });
+  fetch.mockImplementationOnce(async () => json(201, { data: { id: family } })).mockImplementationOnce(async () => json(409, { code: 'STUDENT_FAMILY_CONFLICT' }));
+  await expect(cardFamilyApi.startFamily(scope, person, 'Becker family', 'STUDENT', keys)).rejects.toMatchObject({ kind: 'REJECTED', familyMade: true, refusal: 'STUDENT_FAMILY_CONFLICT' });
   await expect(cardFamilyApi.startFamily({ organizationId: 'x', schoolId: school }, person, 'Becker family', 'STUDENT', keys)).rejects.toMatchObject({ kind: 'REJECTED' });
 });
 
@@ -89,7 +100,7 @@ it('family made, member step refused, press again: the same family key (no secon
   let memberAnswer = 403;
   const fetch = vi.fn(async (path: string, init: RequestInit) => {
     sent.push({ path, key: (init.headers as Record<string, string>)['Idempotency-Key']! });
-    return path.endsWith('/families') ? json(201, { data: { id: family } }) : json(memberAnswer, memberAnswer === 201 ? { data: { id: member } } : {});
+    return path.endsWith('/families') ? json(201, { data: { id: family } }) : memberAnswer === 201 ? changed(init) : json(memberAnswer, {});
   });
   vi.stubGlobal('fetch', fetch);
   const failed = await cardFamilyApi.startFamily(scope, person, 'Becker family', 'STUDENT', keys).catch((e: unknown) => e);
@@ -101,7 +112,7 @@ it('family made, member step refused, press again: the same family key (no secon
   expect(await cardFamilyApi.startFamily(scope, person, 'Becker family', 'STUDENT', next!)).toEqual({ familyId: family });
   const familyKeys = sent.filter(x => x.path.endsWith('/families')).map(x => x.key);
   expect(new Set(familyKeys)).toEqual(new Set([keys.family]));
-  expect(sent.filter(x => x.path.endsWith('/members')).map(x => x.key)).toEqual([keys.member, id(951)]);
+  expect(sent.filter(x => x.path === changes).map(x => x.key)).toEqual([keys.member, id(951)]);
   // An unknown outcome keeps both keys; a refusal before the family was made keeps none.
   expect(keysAfterStartFailure(new CardFamilyError('UNKNOWN', true), keys, () => id(960))).toBe(keys);
   expect(keysAfterStartFailure(new CardFamilyError('DENIED'), keys, () => id(961))).toBeNull();
@@ -111,13 +122,35 @@ it('family made, member step refused, press again: the same family key (no secon
   await expect(cardFamilyApi.startFamily(scope, person, 'Becker family', 'STUDENT', keys)).rejects.toMatchObject({ kind: 'DENIED', familyMade: false });
 });
 
-it('adding an existing contact sends one family-member command; billing contact only goes with a parent or guardian', async () => {
-  const fetch = vi.fn(async () => json(201, { data: { id: member } }));
+it('add, role, billing contact and remove are each one 0787 member-change command; billing contact only goes with a parent or guardian', async () => {
+  const fetch = vi.fn(async (_path: string, init: RequestInit) => changed(init));
   vi.stubGlobal('fetch', fetch);
   await cardFamilyApi.addMember(scope, family, sibling, 'GUARDIAN', true, id(903));
   await cardFamilyApi.addMember(scope, family, sibling, 'STUDENT', true, id(904));
-  const bodies = (fetch.mock.calls as unknown as [string, RequestInit][]).map(c => JSON.parse(c[1].body as string));
-  expect(bodies).toEqual([{ personId: sibling, memberRole: 'GUARDIAN', isBillingContact: true }, { personId: sibling, memberRole: 'STUDENT' }]);
+  await cardFamilyApi.setRole(scope, family, parent, 'OTHER', id(905));
+  await cardFamilyApi.setBilling(scope, family, parent, false, id(906));
+  await cardFamilyApi.removeMember(scope, family, parent, id(907));
+  const calls = fetch.mock.calls as unknown as [string, RequestInit][];
+  expect(new Set(calls.map(c => c[0]))).toEqual(new Set([changes]));
+  expect(calls.map(c => JSON.parse(c[1].body as string))).toEqual([
+    { operation: 'ADD', familyId: family, personId: sibling, role: 'GUARDIAN', billingContact: true },
+    { operation: 'ADD', familyId: family, personId: sibling, role: 'STUDENT', billingContact: false },
+    { operation: 'SET_ROLE', familyId: family, personId: parent, role: 'OTHER' },
+    { operation: 'SET_BILLING', familyId: family, personId: parent, billingContact: false },
+    { operation: 'REMOVE', familyId: family, personId: parent }]);
+  for (const [i, c] of calls.entries()) expect(c[1].headers).toMatchObject({ 'Idempotency-Key': id(903 + i), 'X-HON-Human-Command': 'family-member-change' });
+
+  // Refusals the card explains; busy and in-progress keep the key (unknown); an answer about another change is not trusted.
+  const refuse = (status: number, code?: string) => fetch.mockImplementationOnce(async () => json(status, code ? { code } : {}));
+  for (const [status, code, want] of [[409, 'FAMILY_ACCESS_ACTIVE', { kind: 'REJECTED', refusal: 'FAMILY_ACCESS_ACTIVE' }], [409, 'FAMILY_MEMBER_IN_USE', { kind: 'REJECTED', refusal: 'FAMILY_MEMBER_IN_USE' }],
+    [409, 'STUDENT_ROLE_LOCKED', { kind: 'REJECTED', refusal: 'STUDENT_ROLE_LOCKED' }], [409, 'SOMETHING_ELSE', { kind: 'REJECTED', refusal: null }], [404, 'FAMILY_NOT_FOUND', { kind: 'REJECTED', refusal: 'GONE' }],
+    [409, 'FAMILY_CHANGE_BUSY', { kind: 'UNKNOWN' }], [409, 'IDEMPOTENCY_IN_PROGRESS', { kind: 'UNKNOWN' }], [403, undefined, { kind: 'DENIED' }], [503, undefined, { kind: 'UNKNOWN' }]] as const) {
+    refuse(status, code);
+    await expect(cardFamilyApi.removeMember(scope, family, parent, id(908))).rejects.toMatchObject(want);
+  }
+  fetch.mockImplementationOnce(async () => json(200, { data: { operation: 'REMOVE', familyId: family, personId: sibling, memberId: member, role: null, billingContact: false, replayed: false } }));
+  await expect(cardFamilyApi.removeMember(scope, family, parent, id(909))).rejects.toMatchObject({ kind: 'UNKNOWN' });
+  await expect(cardFamilyApi.removeMember(scope, family, parent, 'not-a-key')).rejects.toMatchObject({ kind: 'REJECTED' });
 });
 
 const view = (c: ReturnType<typeof card>, over: Partial<FamilyToolsViewProps> = {}) => renderToStaticMarkup(<FamilyToolsView language="en" card={c} form={firstForm(c)}
@@ -131,10 +164,12 @@ it('Family tab tools: start a family, or find a contact, pick a role and add the
   expect(start).not.toMatch(/disabled=""[^>]*data-testid="family-role"/);
   // While an unknown start outcome is held, Try again resends the same role, so the role cannot change.
   expect(view(lead, { roleLocked: true })).toMatch(/disabled=""[^>]*data-testid="family-role"/);
+  // A student with no family can start one now (they stay the student), then add a parent.
   const student = card('STUDENT', []);
-  expect(startRoles(student)).toEqual([]);
-  const noted = view(student);
-  expect(noted).not.toContain('family-start'); expect(noted).toContain('next update');
+  expect(startRoles(student)).toEqual(['STUDENT']);
+  const noted = view(student, { form: { ...firstForm(student), role: 'STUDENT' } });
+  expect(noted).toContain('data-testid="family-start"'); expect(noted).toContain('they stay the student'); expect(noted).not.toContain('data-testid="family-role"');
+  expect(noted).not.toContain('next update');
   expect(view(card('PROSPECT', null))).toBe('');
 
   const inFamily = card('STUDENT', [beckers]);
@@ -152,6 +187,29 @@ it('Family tab tools: start a family, or find a contact, pick a role and add the
     { personId: sibling, givenName: 'Sam', familyName: 'Becker', email: null, phoneE164: null }] } });
   expect(picked).toContain('data-testid="family-picked"'); expect(picked).toContain('Add Sam'); expect(picked).toContain('data-testid="family-billing"');
   expect(view(inFamily, { notice: { tone: 'blocked', text: 'nope' } })).toContain('role="alert"');
+});
+
+it('Family tab: each member can have their role or billing contact changed, or be taken out after a confirm; a student’s role is fixed', () => {
+  const inFamily = card('STUDENT', [beckers]);
+  const html = view(inFamily);
+  expect(html).toContain('Members of Becker family');
+  expect(html.match(/data-testid="family-member"/g)).toHaveLength(2);
+  // Paul is the student: no role select for him (the server keeps a student a student). Ann has one, with billing contact ticked.
+  expect(html.match(/data-testid="family-member-role"/g)).toHaveLength(1);
+  expect(html).toContain('aria-label="Role of Ann Becker"');
+  expect(html).not.toContain('aria-label="Role of Paul Becker"');
+  expect(html).toContain(`data-testid="family-member-billing" checked=""`);
+  expect(html.match(/data-testid="family-member-remove"/g)).toHaveLength(2);
+  expect(html).not.toContain('family-remove-confirm');
+  const asking = view(inFamily, { confirmRemove: parent });
+  expect(asking).toContain('data-testid="family-remove-confirm"');
+  expect(asking).toContain('Take Ann Becker out of Becker family? The contact and their records stay.');
+  expect(asking).toContain('data-testid="family-remove-yes"');
+  expect(asking.match(/data-testid="family-member"/g)).toHaveLength(1);
+  const busy = view(inFamily, { busy: true });
+  expect(busy).toMatch(/disabled=""[^>]*data-testid="family-member-role"/);
+  // Refusal wording exists for every refusal the server can give, in every language.
+  for (const t of [FAMILY_COPY.en, FAMILY_COPY.ko, FAMILY_COPY.es]) for (const k of ['r_FAMILY_ACCESS_ACTIVE', 'r_FAMILY_MEMBER_IN_USE', 'r_STUDENT_ROLE_LOCKED', 'r_GONE'] as const) expect(t[k]).toBeTruthy();
 });
 
 it('the card lists other family members as links to their own cards, and puts the tools on the Family tab even before a family exists', () => {

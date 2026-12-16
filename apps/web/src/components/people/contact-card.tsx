@@ -50,7 +50,9 @@ export type CardSlots = Readonly<{ membershipSlot?: MembershipSlot | undefined; 
   workTasksSlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined;
   workSummarySlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined;
   /** David, 2026-12-15: add someone to the family, or start one, from the Family tab (its own commands; the server decides access). */
-  familyTools?: ((card: SchoolContactCard) => React.ReactNode) | undefined }>;
+  familyTools?: ((card: SchoolContactCard) => React.ReactNode) | undefined;
+  /** Book, move and close trials (2026-12-15). Gets the read-only list to show when its own read is not allowed. */
+  appointmentsSlot?: ((card: SchoolContactCard, fallback: React.ReactNode) => React.ReactNode) | undefined }>;
 export function ContactCard({ language, card, initialTab = 'overview', tab: shownTab, onTab, onEditProfile, onDuplicate, onOpenPerson, headPhoto, ...slots }: { language: string; card: CardState; initialTab?: CardTab;
   /** Opens the Duplicate pop-up (David, 2026-12-11: mostly a sibling or family member; labelled "Duplicate"). */
   onDuplicate?: (() => void) | undefined;
@@ -143,11 +145,12 @@ function Body({ language, c, tab, t, slots, onOpenPerson }: { language: string; 
             : <strong>{m.givenName} {m.familyName}</strong>} · {t(`role_${m.role}` as CardKey)}{m.billingContact ? ` · ${t('billingContact')}` : ''}</li>)}</ul>
         {slots.familySlot?.(f) ?? null}</Fold>)}{tools ? <Fold id="family-add" title={t('foldFamilyAdd')}>{tools}</Fold> : null}</>;
     }
-    case 'appointments':
-      if (!c.appointments.allowed) return denied;
-      if (!c.appointments.items.length) return none;
-      return <Fold id="appointments" title={t('appointments')} count={c.appointments.items.length}><ul className={styles.plain}>{c.appointments.items.map((a, i) => <li key={i}>
-        <strong>{when(language, a.startsAt)}</strong> · {codeLabel(language, a.type)} · {codeLabel(language, a.status)}</li>)}</ul></Fold>;
+    case 'appointments': {
+      const list = !c.appointments.allowed ? denied : !c.appointments.items.length ? none
+        : <Fold id="appointments" title={t('appointments')} count={c.appointments.items.length}><ul className={styles.plain}>{c.appointments.items.map((a, i) => <li key={i}>
+          <strong>{when(language, a.startsAt)}</strong> · {codeLabel(language, a.type)} · {codeLabel(language, a.status)}</li>)}</ul></Fold>;
+      return <>{slots.appointmentsSlot ? slots.appointmentsSlot(c, list) : list}</>;
+    }
     case 'notes':
       return <>{slots.notesSlot?.(c) ?? denied}</>;
     case 'tasks': {

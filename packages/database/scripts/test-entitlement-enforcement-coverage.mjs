@@ -75,6 +75,7 @@ const OPEN_BY_DESIGN={
  'hon.read_public_checkout_order(text,text)':'public checkout order by link and buyer key (0627): an order already placed stays reachable so the buyer can check or cancel it while the school is suspended; returns only that order, and the API hands out no processor page to pay on unless the page still opens',
  'hon.chad_follow_up_draft_is_current(uuid,jsonb)':'boolean predicate over ids; returns no data and grants nothing',
  'hon.crm_lead_target_is_current(uuid,uuid)':'boolean predicate over ids; returns no data and grants nothing',
+ 'hon.crm_trial_booked_in_class(uuid)':'0787 boolean predicate over an appointment id at the session school (is it a walk-in kiosk class trial?); returns no data and grants nothing; the reschedule command that uses it checks entitlement',
  'hon.marketing_action_is_current(uuid,jsonb)':'boolean predicate over ids; returns no data and grants nothing',
  'hon.teaching_action_is_current(uuid,jsonb)':'boolean predicate over ids; returns no data and grants nothing',
  'hon.principal_has_school_permission(uuid,uuid,uuid,text)':'boolean permission predicate; grants nothing by itself',
