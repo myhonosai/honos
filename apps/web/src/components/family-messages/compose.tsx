@@ -64,13 +64,14 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
   const box = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; lookup.current?.abort(); if (searchTimer.current) clearTimeout(searchTimer.current); }; }, []);
   // Read only when needed (the tag picker is opened, or the text uses a field tag), so a message without them reads nothing more.
-  const fieldRead = useRef<Promise<readonly SchoolContactField[]> | null>(null);
-  function loadFields(): Promise<readonly SchoolContactField[]> {
+  // A failed list read answers null (and is tried again next time), so field tags are refused rather than filled empty.
+  const fieldRead = useRef<Promise<readonly SchoolContactField[] | null> | null>(null);
+  function loadFields(): Promise<readonly SchoolContactField[] | null> {
     fieldRead.current ??= contactFieldsApi.list(scope, AbortSignal.timeout(15000)).then(list => {
       const active = list.fields.filter(f => !f.archived);
       if (mounted.current) setFieldList(active);
       return active;
-    }, () => { fieldRead.current = null; return [] as readonly SchoolContactField[]; });
+    }, () => { fieldRead.current = null; return null; });
     return fieldRead.current;
   }
 
@@ -101,7 +102,7 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
     setContactValues({ personId: asked, state: 'LOADING' });
     const needFields = fieldTagKeys(text).length > 0;
     void Promise.all([loadContactMergeValues(scope, asked),
-      needFields ? loadFields().then(list => loadContactFieldTagValues(scope, asked, list)) : Promise.resolve({} as FieldTagValues)]).then(([values, fields]) => {
+      needFields ? loadFields().then(list => (list ? loadContactFieldTagValues(scope, asked, list) : null)) : Promise.resolve({} as FieldTagValues)]).then(([values, fields]) => {
       if (!mounted.current) return;
       setContactValues(current => current?.personId !== asked ? current
         : values && fields ? { personId: asked, state: 'READY', values, fields } : { personId: asked, state: 'FAILED' });
