@@ -7240,3 +7240,20 @@ DO $$ DECLARE r text; f text; t text; BEGIN
       hon.save_school_contact_field(text,jsonb,text,uuid,uuid), hon.set_school_contact_field_values(text,jsonb,text,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0794 contact duplicates: the dismissal table stays private; the runtime runs the finder and the dismissal only.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regclass('hon.school_contact_duplicate_dismissals') IS NULL THEN RAISE EXCEPTION 'Apply migration 0794 first'; END IF;
+  ALTER TABLE hon.school_contact_duplicate_dismissals ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.school_contact_duplicate_dismissals FORCE ROW LEVEL SECURITY;
+  REVOKE ALL ON TABLE hon.school_contact_duplicate_dismissals FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.school_contact_duplicate_dismissals FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_school_contact_duplicate_dismissal()','hon.school_contact_duplicate_person(uuid,uuid,uuid)',
+    'hon.read_school_contact_duplicates(text,jsonb)','hon.dismiss_school_contact_duplicate(text,jsonb,text,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_contact_duplicates(text,jsonb), hon.dismiss_school_contact_duplicate(text,jsonb,text,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;

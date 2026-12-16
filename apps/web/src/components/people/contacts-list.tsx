@@ -159,6 +159,7 @@ function Rows({ language, list, filters, selectedId, pt, onOpen, onMore, tags, o
   const total = list.counts[filters.segment];
   return <>
     {exporter ? <div className={own.exportRow}><ContactsExport language={language} filters={list.filters} total={total} exporter={exporter}/></div> : null}
+    {exporter ? <p className={styles.meta}><a href="/staff/people/duplicates" data-testid="contacts-find-duplicates">{t('findDuplicates')}</a></p> : null}
     <ContactsTable language={language} rows={list.rows} selectedId={selectedId} noEmail={pt('noEmail')} noPhone={pt('noPhone')} onOpen={onOpen}
       tags={tags} onTagsChanged={onTagsChanged}/>
     <p className={styles.meta} role="status">{t('shown', { shown: list.rows.length, total })}</p>
