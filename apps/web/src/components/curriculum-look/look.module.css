@@ -61,6 +61,14 @@ textarea.field { min-height: 80px; resize: vertical; line-height: 1.5; }
 .pos { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 999px; background: var(--hon-surface-2, #13263a); font-size: var(--hon-text-xs, 12px); flex: none; }
 .swatch { display: inline-block; width: 18px; height: 18px; border-radius: 5px; border: 1px solid var(--hon-border-strong, #3c6487); flex: none; }
 .swatch[data-empty='true'] { background: repeating-linear-gradient(45deg, transparent 0 3px, var(--hon-border, #24405a) 3px 5px); }
+/* Belt stripes (0782): a belt-shaped swatch with up to four bars near its end, like tape on a real belt. */
+.swatch[data-stripes] { position: relative; width: 34px; height: 14px; border-radius: 3px; overflow: hidden; }
+.stripeBars { position: absolute; right: 4px; top: 0; bottom: 0; display: flex; gap: 2px; }
+.stripeBar { width: 3px; height: 100%; }
+.stripeRow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.stripeRow > .label { margin-right: 4px; }
+.stripeCount { min-width: 34px; }
+.stripeCount[aria-pressed='true'], .stripeAuto[aria-pressed='true'] { border-color: var(--hon-accent-2, #34d6e8); color: var(--hon-text, #eaf2ff); }
 .belt { border: 1px solid var(--hon-border, #24405a); border-left-width: 6px; border-radius: var(--hon-radius-md, 12px); padding: 12px; display: grid; gap: 10px; background: var(--hon-surface-solid, #0d1a38); }
 .beltHead { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; }
 .beltHead h3 { margin: 0; font-size: var(--hon-text-md, 15px); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

@@ -8,6 +8,7 @@ import { IdFields } from './school-pickers/pickers';
 import { useShellSchool } from './school-shell/page-school';
 import { readOrganizationAi, schoolOrganizationAiApi, type SchoolOrganizationAiApi } from './organization-crm/http';
 import styles from './campaign-workbench.module.css';
+import { FormEmbedCode } from './embed/form-embed-code';
 export { formStaffRequest } from './public-form-client';
 const base = '/api/v1/marketing/forms';
 const FIELD_LABEL: Record<PublicFormOptionalField, string> = { ageBand: 'Age group', experience: 'Experience', preferredTime: 'Preferred class time' };
@@ -122,6 +123,7 @@ export function PublicFormWorkbench({ organizationApi = schoolOrganizationAiApi 
     </fieldset></form>
     {selected && current && <div><button disabled={busy || selected.status === 'PUBLISHED'} onClick={() => void run(() => mutate(`${base}/${selected.id}/publish`, { expectedVersion:selected.version }))}>Publish this form</button><button disabled={busy || selected.status !== 'PUBLISHED'} onClick={() => void run(() => mutate(`${base}/${selected.id}/disable`, { expectedVersion:selected.version }))}>Turn off this form</button>
       {selected.status === 'PUBLISHED' && <a href={`/forms/${selected.publicId}`}>Open published form</a>}</div>}
+    {selected && current && selected.status === 'PUBLISHED' && <FormEmbedCode key={selected.publicId} publicId={selected.publicId}/>}
     </section>
   </main>;
 }

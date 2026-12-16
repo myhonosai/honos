@@ -5,7 +5,8 @@ import { seriesText, type SeriesKey } from './copy';
 import { programText } from './add-program';
 import styles from '../membership-changes/membership-changes.module.css';
 
-export type SeriesForm = null | Readonly<{ kind: 'create' }> | Readonly<{ kind: 'revise' | 'end' | 'fill' | 'ongoing'; seriesId: string }>;
+/** create may start as a copy of a series (Duplicate, David 2026-12-11): same program, pattern and room, "copy" in the name. */
+export type SeriesForm = null | Readonly<{ kind: 'create'; copyOf?: string }> | Readonly<{ kind: 'revise' | 'end' | 'fill' | 'ongoing'; seriesId: string }>;
 export type TopUpState = Readonly<{ state: 'IDLE' | 'SENDING' | 'FAILED' }> | Readonly<{ state: 'DONE'; created: number }>;
 export type ReadState<T> = { state: 'LOADING' | 'DENIED' | 'UNAVAILABLE' | 'TIMEZONE' } | { state: 'READY'; read: T };
 export type SeriesOutcome = null | Readonly<{ kind: 'SENDING' | SeriesErrorKind; action: SeriesAction }> | Readonly<{ kind: 'DONE'; action: SeriesAction; sessions: ClassSeriesSessionEffect }>;
@@ -110,6 +111,7 @@ function SeriesList({ p }: { p: ClassSeriesViewProps }) {
               <button type="button" className={styles.secondary} disabled={p.locked} onClick={() => p.onOpen?.({ kind: 'fill', seriesId: s.seriesId })}>{t('btnFill')}</button>
               <button type="button" className={styles.secondary} disabled={p.locked} onClick={() => p.onOpen?.({ kind: 'ongoing', seriesId: s.seriesId })}>{t(s.ongoing ? 'btnOngoingOff' : 'btnOngoingOn')}</button>
               <button type="button" className={styles.secondary} disabled={p.locked} onClick={() => p.onOpen?.({ kind: 'revise', seriesId: s.seriesId })}>{t('btnChange')}</button>
+              <button type="button" className={styles.secondary} disabled={p.locked} aria-label={t('btnCopyOf', { name: s.name })} onClick={() => p.onOpen?.({ kind: 'create', copyOf: s.seriesId })}>{t('btnCopy')}</button>
               <button type="button" className={styles.danger} disabled={p.locked} onClick={() => p.onOpen?.({ kind: 'end', seriesId: s.seriesId })}>{t('btnEnd')}</button>
             </div> : null}
           </li>)}
@@ -119,9 +121,12 @@ function SeriesList({ p }: { p: ClassSeriesViewProps }) {
   </article>;
 }
 
-function PatternFields({ s, t }: { s: ClassSeries | null; t: T }) {
+/** The name of a copied class: "<name> copy", within the 120-character limit. */
+export const seriesCopyName = (name: string) => `${name.slice(0, 115).trimEnd()} copy`;
+
+function PatternFields({ s, t, copy = false }: { s: ClassSeries | null; t: T; copy?: boolean }) {
   return <>
-    <label className={styles.field}>{t('fName')}<input name="name" required maxLength={120} defaultValue={s?.name ?? ''}/></label>
+    <label className={styles.field}>{t('fName')}<input name="name" required maxLength={120} defaultValue={s ? (copy ? seriesCopyName(s.name) : s.name) : ''} autoFocus={copy}/></label>
     <label className={styles.field}>{t('fRoom')}<input name="roomName" maxLength={120} defaultValue={s?.roomName ?? ''}/></label>
     <fieldset className={styles.field}><legend>{t('fWeekdays')}</legend>
       {WEEKDAY_KEYS.map((key, n) => <label key={key} className={styles.check}><input type="checkbox" name="weekday" value={String(n + 1)} defaultChecked={s?.weekdays.includes(n + 1) ?? false}/>{t(key)}</label>)}
@@ -140,17 +145,18 @@ function Form({ p }: { p: ClassSeriesViewProps }) {
   if (!form || list.state !== 'READY') return null;
   const s = form.kind === 'create' ? null : list.read.series.find((x) => x.seriesId === form.seriesId) ?? null;
   if (form.kind !== 'create' && !s) return null;
+  const copy = form.kind === 'create' && form.copyOf ? list.read.series.find((x) => x.seriesId === form.copyOf) ?? null : null;
   const submit = (e: React.FormEvent<HTMLFormElement>) => { e.preventDefault(); p.onSubmit?.(form.kind, fieldsOf(e.currentTarget)); };
   const today = list.read.localToday;
   return <article className={styles.card} aria-labelledby="series-form-title" data-testid="series-form">
-    <h2 id="series-form-title">{t(form.kind === 'ongoing' ? (s?.ongoing ? 'actOngoingOff' : 'actOngoingOn') : ACTION_KEY[form.kind])}{s ? `: ${s.name}` : ''}</h2>
+    <h2 id="series-form-title">{copy ? t('actCopy', { name: copy.name }) : <>{t(form.kind === 'ongoing' ? (s?.ongoing ? 'actOngoingOff' : 'actOngoingOn') : ACTION_KEY[form.kind])}{s ? `: ${s.name}` : ''}</>}</h2>
     <form className={styles.form} onSubmit={submit}>
       {form.kind === 'create' ? <>
-        <label className={styles.field}>{t('fProgram')}<select name="programId" required defaultValue="">
+        <label className={styles.field}>{t('fProgram')}<select name="programId" required defaultValue={copy?.programId ?? ''}>
           <option value="" disabled>{t('choose')}</option>
           {list.read.programs.map((x) => <option key={x.programId} value={x.programId}>{x.name}</option>)}</select></label>
         <label className={styles.field}>{t('fFirst')}<input name="startsOn" type="date" required min={addDays(today, -7)} defaultValue={today}/></label>
-        <PatternFields s={null} t={t}/>
+        <PatternFields s={copy} t={t} copy={copy !== null}/>
       </> : form.kind === 'revise' ? <>
         <p className={styles.meta}>{t('reviseHelp')}</p>
         <PatternFields s={s} t={t}/>

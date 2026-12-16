@@ -1,5 +1,5 @@
 'use client';
-import React, { useRef, useState, type FormEvent } from 'react';
+import React, { useEffect, useRef, useState, type FormEvent } from 'react';
 import { RANK_REQUIREMENT_KINDS, isValidRankSetupName, type RankRequirementKind, type RankSetupProgram, type RankSetupRank, type RankSetupRankInput, type RankSetupRequirement, type RankSetupStudent,
   type SchoolOrganizationRankChart, type StaffRankSetup as View } from '@hon/contracts';
 import { StudentPicker } from '../school-pickers/pickers';
@@ -27,6 +27,38 @@ export const KIND_LABEL: Record<RankRequirementKind, string> = {
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const studentsIn = (view: View, programId: string): RankSetupStudent[] => (view.students ?? []).filter((x) => x.programId === programId);
 
+/** "Yellow belt copy", then "Yellow belt copy 2" and so on: a name no belt in the program has yet, within 120 characters. */
+export function copyName(name: string, taken: readonly string[]): string {
+  const used = new Set(taken.map((x) => x.toLowerCase()));
+  for (let n = 1; n < 100; n += 1) {
+    const tail = n === 1 ? ' copy' : ` copy ${n}`, next = `${name.slice(0, 120 - tail.length).trimEnd()}${tail}`;
+    if (!used.has(next.toLowerCase())) return next;
+  }
+  return `${name.slice(0, 100)} copy ${Date.now() % 100000}`;
+}
+
+/**
+ * Duplicate a belt with the commands the page already has: add the copy (the server puts a new belt last), move it up one step at a
+ * time until it sits right below the original, then add each requirement again. Every step is its own confirmed command.
+ */
+export async function copyBelt(d: { api: Pick<typeof api, 'addRank' | 'moveRank' | 'addRequirement'>; school: string; organization: string; program: RankSetupProgram;
+  rank: RankSetupRank; firstKey: string; put: (p: RankSetupProgram) => void; made: (id: string) => void; key?: () => string }): Promise<string> {
+  const { rank: r } = d, key = d.key ?? (() => crypto.randomUUID());
+  const name = copyName(r.name, d.program.ranks.map((x) => x.name));
+  let program = await d.api.addRank(d.school, d.program.id, { name, color: r.color, classes: r.classes, days: r.days, stripes: r.stripes, stripeColor: r.stripeColor }, d.firstKey); d.put(program);
+  const copy = program.ranks.find((x) => x.name === name); if (!copy) throw new Error('The copy could not be confirmed. Refresh to check.');
+  d.made(copy.id);
+  for (let guard = 0; guard < 60; guard += 1) {
+    const target = program.ranks.findIndex((x) => x.id === r.id) + 1, at = program.ranks.findIndex((x) => x.id === copy.id), now = program.ranks[at];
+    if (!now || target < 1 || at <= target) break;
+    program = await d.api.moveRank(d.school, d.program.id, now.id, now.version, 'UP', key()); d.put(program);
+  }
+  for (const need of r.requirements) {
+    await d.api.addRequirement(d.organization, d.school, d.program.id, copy.id, { code: need.code, kind: need.kind, label: need.label, description: need.description, required: need.required }, key());
+  }
+  return copy.id;
+}
+
 export type RequirementDraft = { kind: RankRequirementKind; label: string; description: string; required: boolean };
 /** Commands resolve true only when the server confirmed the change; forms keep what was typed until then. */
 export interface RankSetupActions {
@@ -37,6 +69,8 @@ export interface RankSetupActions {
   updateRank(p: RankSetupProgram, k: RankSetupRank, belt: RankSetupRankInput): Promise<boolean>;
   removeRank(p: RankSetupProgram, k: RankSetupRank): Promise<boolean>;
   moveRank(p: RankSetupProgram, k: RankSetupRank, direction: 'UP' | 'DOWN'): Promise<boolean>;
+  /** Copies a belt (color, rules and requirements) right below it; resolves the new belt's id, or null when it did not finish. */
+  duplicateRank?(p: RankSetupProgram, k: RankSetupRank): Promise<string | null>;
   addRequirement(p: RankSetupProgram, k: RankSetupRank, draft: RequirementDraft): Promise<boolean>;
   updateRequirement(p: RankSetupProgram, r: RankSetupRequirement, draft: RequirementDraft): Promise<boolean>;
   placeStudent(p: RankSetupProgram, student: PickerStudent, rankId: string | null): Promise<boolean>;
@@ -96,6 +130,16 @@ export function StaffRankSetup(): React.ReactElement {
     updateRank: (p, r, b) => run(`edit:${r.id}:${r.version}:${JSON.stringify(b)}`, async (k) => { put(await api.updateRank(school.current, p.id, r.id, r.version, b, k)); return `Saved ${b.name}.`; }),
     removeRank: (p, r) => run(`remove:${r.id}:${r.version}`, async (k) => { put(await api.removeRank(school.current, p.id, r.id, r.version, k)); return `Removed ${r.name}.`; }),
     moveRank: (p, r, direction) => run(`move:${r.id}:${r.version}:${direction}`, async (k) => { put(await api.moveRank(school.current, p.id, r.id, r.version, direction, k)); return `Moved ${r.name} ${direction === 'UP' ? 'up' : 'down'}.`; }),
+    /** Duplicate = add the copy (it lands last), move it up until it sits right below the original, then copy each requirement. */
+    duplicateRank: async (p, r) => {
+      let made: string | null = null;
+      const ok = await run(`dup:${r.id}:${r.version}`, async (k) => {
+        await copyBelt({ api, school: school.current, organization: org.current, program: p, rank: r, firstKey: k, put, made: (id) => { made = id; } });
+        return `Copied ${r.name}${r.requirements.length ? ` with ${plural(r.requirements.length, 'requirement')}` : ''}. Give the copy its name.`;
+      }, true);
+      if (!ok && made) await refresh();
+      return ok ? made : null;
+    },
     addRequirement: (p, r, d) => run(`need:${r.id}:${JSON.stringify(d)}`, async (k) => {
       await api.addRequirement(org.current, school.current, p.id, r.id, { ...d, code: requirementCode(d.label, r.requirements.map((x) => x.code)) }, k); return `Added "${d.label}" to ${r.name}.`; }, true),
     updateRequirement: (p, r, d) => run(`need-edit:${r.id}:${r.version}:${JSON.stringify(d)}`, async (k) => {
@@ -194,6 +238,35 @@ function ProgramName({ program, busy, actions, locked = false }: { program: Rank
   </section>;
 }
 
+/** The stripe color the screen uses when the school leaves it automatic: dark on a light belt, white on a dark one. */
+export function stripeShown(belt: string | null, stripe: string | null): string {
+  if (stripe) return stripe;
+  const hex = /^#[0-9A-Fa-f]{6}$/.test(belt ?? '') ? belt! : '#888888';
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return 0.299 * r! + 0.587 * g! + 0.114 * b! > 150 ? '#111111' : '#FFFFFF';
+}
+/** A belt swatch with its stripes. */
+export function BeltSwatch({ color, stripes = 0, stripeColor = null }: { color: string | null; stripes?: number; stripeColor?: string | null }): React.ReactElement {
+  const bars = Math.min(4, Math.max(0, stripes));
+  return <span className={s.swatch} data-empty={color === null} data-stripes={bars || undefined} style={color ? { background: color } : undefined}
+    aria-label={bars ? plural(bars, 'stripe') : undefined} role={bars ? 'img' : undefined}>
+    {bars > 0 && <span className={s.stripeBars}>{Array.from({ length: bars }, (_, i) => <span key={i} className={s.stripeBar} style={{ background: stripeShown(color, stripeColor) }} />)}</span>}
+  </span>;
+}
+const STRIPE_COLORS = [{ name: 'Black', hex: '#111111' }, { name: 'White', hex: '#FFFFFF' }, { name: 'Red', hex: '#DC2626' }, { name: 'Yellow', hex: '#FACC15' }] as const;
+/** Stripes on a belt: how many (0 to 4) and their color; "Auto" picks one that shows on the belt. */
+export function StripeChoice({ stripes, stripeColor, onStripes, onStripeColor, disabled }: { stripes: number; stripeColor: string | null; onStripes: (n: number) => void; onStripeColor: (v: string | null) => void; disabled: boolean }): React.ReactElement {
+  return <div className={s.stack}>
+    <div className={s.stripeRow} role="group" aria-label="Stripes"><span className={s.label}>Stripes</span>
+      {[0, 1, 2, 3, 4].map((n) => <button key={n} type="button" className={`${s.ghost} ${s.stripeCount}`} aria-pressed={stripes === n} aria-label={n ? plural(n, 'stripe') : 'No stripes'} disabled={disabled} onClick={() => onStripes(n)}>{n}</button>)}</div>
+    {stripes > 0 && <div className={s.stripeRow} role="group" aria-label="Stripe color"><span className={s.label}>Stripe color</span>
+      <button type="button" className={`${s.ghost} ${s.stripeAuto}`} aria-pressed={stripeColor === null} disabled={disabled} onClick={() => onStripeColor(null)}>Auto</button>
+      {STRIPE_COLORS.map((c) => <button key={c.hex} type="button" className={s.colorChip} style={{ background: c.hex }} title={c.name} aria-label={`${c.name} stripes`}
+        aria-pressed={stripeColor?.toUpperCase() === c.hex} disabled={disabled} onClick={() => onStripeColor(c.hex)} />)}
+      <input type="color" className={s.colorInput} aria-label="Other stripe color" disabled={disabled} value={stripeColor ?? '#111111'} onChange={(e) => onStripeColor(e.target.value.toUpperCase())} /></div>}
+  </div>;
+}
+
 export function ColorChoice({ value, onChange, disabled }: { value: string | null; onChange: (v: string | null) => void; disabled: boolean }): React.ReactElement {
   return <div className={s.colors} role="group" aria-label="Belt color">
     {BELT_COLORS.map((c) => <button key={c.hex} type="button" className={s.colorChip} style={{ background: c.hex }} title={c.name} aria-label={c.name}
@@ -215,44 +288,53 @@ function RuleFields(p: { classes: number; days: number; setClasses: (n: number) 
 
 function Belts({ program, busy, actions, locked = false }: { program: RankSetupProgram; busy: boolean; actions: RankSetupActions; locked?: boolean }): React.ReactElement {
   const [name, setName] = useState(''), [color, setColor] = useState<string | null>(BELT_COLORS[0]!.hex), [classes, setClasses] = useState(0), [days, setDays] = useState(0); const clean = name.trim();
+  const [stripes, setStripes] = useState(0), [stripeColor, setStripeColor] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState('');
+  const duplicate = actions.duplicateRank && ((k: RankSetupRank) => void actions.duplicateRank!(program, k).then((id) => { if (id) setRenaming(id); }));
   return <section className={s.panel} aria-labelledby={`belts-${program.id}`}>
     <h2 id={`belts-${program.id}`}>Belts, first to last</h2>
     {!program.ranks.length && <p className={s.muted}>No belts yet. Add the first belt a new student starts on, then the next one, and so on.</p>}
     {program.ranks.length > 1 && !locked && <p className={s.muted}>Moving a belt up or down changes the order for everyone. Students keep the belt they have.</p>}
-    <ol className={s.cards}>{program.ranks.map((k, i) => <li key={k.id}><Belt program={program} rank={k} index={i} last={i === program.ranks.length - 1} busy={busy} actions={actions} locked={locked} /></li>)}</ol>
-    {!locked && <form className={s.addForm} onSubmit={(e) => { e.preventDefault(); if (isValidRankSetupName(clean)) void actions.addRank(program, { name: clean, color, classes, days }).then((ok) => { if (ok) setName(''); }); }}>
+    <ol className={s.cards}>{program.ranks.map((k, i) => <li key={k.id}><Belt program={program} rank={k} index={i} last={i === program.ranks.length - 1} busy={busy} actions={actions} locked={locked} onDuplicate={duplicate || undefined} rename={renaming === k.id} /></li>)}</ol>
+    {!locked && <form className={s.addForm} onSubmit={(e) => { e.preventDefault(); if (isValidRankSetupName(clean)) void actions.addRank(program, { name: clean, color, classes, days, stripes, stripeColor }).then((ok) => { if (ok) { setName(''); setStripes(0); setStripeColor(null); } }); }}>
       <label className={s.label}>Next belt<input className={s.field} required maxLength={120} value={name} placeholder={program.ranks.length ? 'Yellow belt' : 'White belt'} onChange={(e) => setName(e.target.value)} /></label>
       <ColorChoice value={color} onChange={setColor} disabled={busy} />
+      <StripeChoice stripes={stripes} stripeColor={stripeColor} onStripes={setStripes} onStripeColor={setStripeColor} disabled={busy} />
       <RuleFields classes={classes} days={days} setClasses={setClasses} setDays={setDays} busy={busy} />
       <div className={s.actions}><button className={s.primary} disabled={busy || !isValidRankSetupName(clean)}>Add belt</button></div>
     </form>}
   </section>;
 }
 
-function Belt({ program, rank, index, last, busy, actions, locked = false }: { program: RankSetupProgram; rank: RankSetupRank; index: number; last: boolean; busy: boolean; actions: RankSetupActions; locked?: boolean }): React.ReactElement {
-  const [editing, setEditing] = useState(false), [open, setOpen] = useState(false), [name, setName] = useState(rank.name), [color, setColor] = useState(rank.color); const clean = name.trim();
+function Belt({ program, rank, index, last, busy, actions, locked = false, onDuplicate, rename = false }: { program: RankSetupProgram; rank: RankSetupRank; index: number; last: boolean; busy: boolean; actions: RankSetupActions; locked?: boolean; onDuplicate?: ((k: RankSetupRank) => void) | undefined; rename?: boolean }): React.ReactElement {
+  const [editing, setEditing] = useState(rename), [open, setOpen] = useState(false), [name, setName] = useState(rank.name), [color, setColor] = useState(rank.color); const clean = name.trim();
   const [classes, setClasses] = useState(rank.classes), [days, setDays] = useState(rank.days), [removing, setRemoving] = useState(false), rule = ruleText(rank);
-  const same = clean === rank.name && color === rank.color && classes === rank.classes && days === rank.days;
+  const [stripes, setStripes] = useState(rank.stripes), [stripeColor, setStripeColor] = useState(rank.stripeColor);
+  const same = clean === rank.name && color === rank.color && classes === rank.classes && days === rank.days && stripes === rank.stripes && stripeColor === rank.stripeColor;
+  // A fresh copy opens for renaming, with its name selected.
+  useEffect(() => { if (rename) { setEditing(true); setName(rank.name); } }, [rename]); // eslint-disable-line react-hooks/exhaustive-deps
   return <article className={s.belt} style={{ borderLeftColor: rank.color ?? undefined }} aria-label={rank.name}>
-    {editing ? <form className={s.stack} onSubmit={(e) => { e.preventDefault(); if (isValidRankSetupName(clean)) void actions.updateRank(program, rank, { name: clean, color, classes, days }).then((ok) => { if (ok) setEditing(false); }); }}>
-      <label className={s.label}>Belt name<input className={s.field} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} /></label>
+    {editing ? <form className={s.stack} onSubmit={(e) => { e.preventDefault(); if (isValidRankSetupName(clean)) void actions.updateRank(program, rank, { name: clean, color, classes, days, stripes, stripeColor }).then((ok) => { if (ok) setEditing(false); }); }}>
+      <label className={s.label}>Belt name<input className={s.field} maxLength={120} value={name} autoFocus={rename} onFocus={rename ? (e) => e.currentTarget.select() : undefined} onChange={(e) => setName(e.target.value)} /></label>
       <ColorChoice value={color} onChange={setColor} disabled={busy} />
+      <StripeChoice stripes={stripes} stripeColor={stripeColor} onStripes={setStripes} onStripeColor={setStripeColor} disabled={busy} />
       <RuleFields classes={classes} days={days} setClasses={setClasses} setDays={setDays} busy={busy} />
       <div className={s.actions}><button className={s.primary} disabled={busy || !isValidRankSetupName(clean) || same}>Save</button>
-        <button type="button" className={s.ghost} onClick={() => { setEditing(false); setRemoving(false); setName(rank.name); setColor(rank.color); setClasses(rank.classes); setDays(rank.days); }}>Cancel</button>
+        <button type="button" className={s.ghost} onClick={() => { setEditing(false); setRemoving(false); setName(rank.name); setColor(rank.color); setStripes(rank.stripes); setStripeColor(rank.stripeColor); setClasses(rank.classes); setDays(rank.days); }}>Cancel</button>
         {!removing && <button type="button" className={s.danger} disabled={busy} onClick={() => setRemoving(true)}>Remove this belt</button>}</div>
       {removing && <div className={s.flash} data-tone="bad" role="group" aria-label={`Remove ${rank.name}`}>
         <p>Remove {rank.name} from {program.name}? A belt with students, requirements or test history cannot be removed.</p>
         <div className={s.actions}><button type="button" className={s.danger} disabled={busy} onClick={() => void actions.removeRank(program, rank)}>Yes, remove {rank.name}</button>
           <button type="button" className={s.ghost} onClick={() => setRemoving(false)}>Keep it</button></div></div>}</form>
       : <div className={s.beltHead}>
-        <h3><span className={s.pos}>{index + 1}</span><span className={s.swatch} data-empty={rank.color === null} style={rank.color ? { background: rank.color } : undefined} />{rank.name}
+        <h3><span className={s.pos}>{index + 1}</span><BeltSwatch color={rank.color} stripes={rank.stripes} stripeColor={rank.stripeColor} />{rank.name}
           <span className={s.badge}>{plural(rank.students, 'student')}</span>{rule && <span className={s.badge}>{rule} to move up</span>}</h3>
         <div className={s.actions}>
           {!locked && <>
           <button type="button" className={s.icon} aria-label={`Move ${rank.name} up`} disabled={busy || index === 0} onClick={() => void actions.moveRank(program, rank, 'UP')}>↑</button>
           <button type="button" className={s.icon} aria-label={`Move ${rank.name} down`} disabled={busy || last} onClick={() => void actions.moveRank(program, rank, 'DOWN')}>↓</button>
-          <button type="button" className={s.ghost} disabled={busy} onClick={() => setEditing(true)}>Edit</button></>}
+          <button type="button" className={s.ghost} disabled={busy} onClick={() => setEditing(true)}>Edit</button>
+          {onDuplicate && <button type="button" className={s.ghost} aria-label={`Duplicate ${rank.name}`} disabled={busy} onClick={() => onDuplicate(rank)}>Duplicate</button>}</>}
           <button type="button" className={s.ghost} aria-expanded={open} onClick={() => setOpen(!open)}>What this belt needs ({rank.requirements.length})</button>
         </div></div>}
     {open && <Needs program={program} rank={rank} busy={busy} actions={actions} />}
@@ -304,7 +386,7 @@ function Students({ program, students, scope, busy, actions }: { program: RankSe
     {!students.length && <p className={s.muted}>No students in this program yet. Add them below with the belt they wear today.</p>}
     <ul className={s.students}>{students.map((x) => { const pick = changes[x.enrollmentId] ?? (x.currentRankId ?? ''); const rank = program.ranks.find((k) => k.id === x.currentRankId);
       return <li key={x.enrollmentId} className={s.student}>
-        <span className={s.studentName}><span className={s.swatch} data-empty={!rank?.color} style={rank?.color ? { background: rank.color } : undefined} />{x.givenName} {x.familyName}
+        <span className={s.studentName}><BeltSwatch color={rank?.color ?? null} stripes={rank?.stripes ?? 0} stripeColor={rank?.stripeColor ?? null} />{x.givenName} {x.familyName}
           <span className={s.meta}>{beltName(x.currentRankId)}</span></span>
         <span className={s.actions}>
           <select className={s.field} aria-label={`Belt for ${x.givenName} ${x.familyName}`} value={pick} disabled={busy || !program.ranks.length}

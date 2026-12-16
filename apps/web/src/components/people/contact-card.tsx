@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import type { SchoolContactCard } from '@hon/contracts';
 import { cardText, codeLabel, type CardKey } from './contact-card-copy';
 import { contactsText } from './contacts-copy';
+import { duplicateContactText } from './duplicate-contact-copy';
 import { endBadge } from './contacts-list';
 import { Fold } from './fold';
 import { cardPlanName, rowPlanLabel } from './plan-label';
@@ -47,8 +48,14 @@ export type CardSlots = Readonly<{ membershipSlot?: MembershipSlot | undefined; 
   /** 0730: this contact's notes (Notes tab), own tasks (top of Follow-ups) and the pinned note and next task (Overview). One shared read. */
   notesSlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined;
   workTasksSlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined;
-  workSummarySlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined }>;
-export function ContactCard({ language, card, initialTab = 'overview', tab: shownTab, onTab, onEditProfile, onOpenPerson, ...slots }: { language: string; card: CardState; initialTab?: CardTab;
+  workSummarySlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined;
+  /** David, 2026-12-15: add someone to the family, or start one, from the Family tab (its own commands; the server decides access). */
+  familyTools?: ((card: SchoolContactCard) => React.ReactNode) | undefined }>;
+export function ContactCard({ language, card, initialTab = 'overview', tab: shownTab, onTab, onEditProfile, onDuplicate, onOpenPerson, headPhoto, ...slots }: { language: string; card: CardState; initialTab?: CardTab;
+  /** Opens the Duplicate pop-up (David, 2026-12-11: mostly a sibling or family member; labelled "Duplicate"). */
+  onDuplicate?: (() => void) | undefined;
+  /** The contact's photo beside the name (David, 2026-12-11: "where is section for picture?"). */
+  headPhoto?: React.ReactNode;
   /** When given, the page owns the tab (it is kept in the address); otherwise the card keeps it. */
   tab?: CardTab | undefined; onTab?: ((tab: CardTab) => void) | undefined;
   /** Opens the Edit profile pop-up; absent while the person's record cannot be edited or read yet. */
@@ -69,9 +76,13 @@ export function ContactCard({ language, card, initialTab = 'overview', tab: show
   return <article className={styles.card} aria-label={`${c.person.givenName} ${c.person.familyName}`} data-testid="contact-card">
     <header className={styles.personHead}>
       <span className={styles.headTools}>
+        {headPhoto}
         <h2>{c.person.givenName} {c.person.familyName}</h2>
         {onEditProfile ? <button type="button" className={styles.editProfile} data-testid="contact-edit-profile" aria-haspopup="dialog" onClick={onEditProfile}>
           <span aria-hidden="true">✎</span>{t('editProfile')}</button> : null}
+        {onDuplicate ? <button type="button" className={styles.editProfile} data-testid="contact-duplicate" aria-haspopup="dialog"
+          aria-label={duplicateContactText(language, 'buttonLabel', { name: `${c.person.givenName} ${c.person.familyName}` })} onClick={onDuplicate}>
+          <span aria-hidden="true">⧉</span>{duplicateContactText(language, 'button')}</button> : null}
       </span>
       <span className={styles.segment} data-segment={c.overview.segment}>{contactsText(language, `row${c.overview.segment}`)}</span>
       {students.length ? <p className={`${styles.meta} ${styles.guardianOf}`} data-testid="contact-guardian-of">{t('guardianOf')}{' '}
@@ -83,7 +94,7 @@ export function ContactCard({ language, card, initialTab = 'overview', tab: show
       {CARD_TABS.map(k => <button key={k} type="button" className={styles.tab} aria-pressed={tab === k} data-tab={k} data-allowed={allowed(k) ? 'true' : 'false'}
         onClick={() => setTab(k)}>{t(k)}{k === 'messages' && c.messages.allowed ? <span className={styles.count}>{c.messages.direct + (c.messages.family ?? 0)}</span> : null}</button>)}
     </div>
-    <div className={styles.tabBody} data-testid={`contact-tab-${tab}`}><Body language={language} c={c} tab={tab} t={t} slots={slots}/></div>
+    <div className={styles.tabBody} data-testid={`contact-tab-${tab}`}><Body language={language} c={c} tab={tab} t={t} slots={slots} onOpenPerson={onOpenPerson}/></div>
   </article>;
 }
 
@@ -101,7 +112,8 @@ export function guardianOf(c: SchoolContactCard): readonly { personId: string; g
   return out;
 }
 
-function Body({ language, c, tab, t, slots }: { language: string; c: SchoolContactCard; tab: CardTab; t: T; slots: CardSlots }): React.ReactElement {
+function Body({ language, c, tab, t, slots, onOpenPerson }: { language: string; c: SchoolContactCard; tab: CardTab; t: T; slots: CardSlots;
+  onOpenPerson?: ((personId: string) => void) | undefined }): React.ReactElement {
   const slot = slots.membershipSlot, tools = slots.membershipTools, agreement = slots.agreementSlot;
   const denied = <p className={styles.meta} role="note">{t('notAllowed')}</p>;
   const none = <p className={styles.meta}>{t('none')}</p>;
@@ -118,13 +130,19 @@ function Body({ language, c, tab, t, slots }: { language: string; c: SchoolConta
       {slots.workSummarySlot?.(c) ?? null}
       {slots.tagsSlot?.(c) ?? null}</>;
     }
-    case 'family':
+    case 'family': {
       if (!c.family.allowed) return denied;
-      if (!c.family.families.length) return none;
+      const tools = slots.familyTools?.(c) ?? null;
+      if (!c.family.families.length) return <>{none}{tools}</>;
+      const self = c.person.personId.toLowerCase();
+      // Each other member opens their own card (as in the owner's Manus CRM), where they can be edited.
       return <>{c.family.families.map(f => <Fold key={f.familyId} id={`family-${f.familyId}`} title={f.name} count={f.members.length}>
-        <ul className={styles.plain}>{f.members.map(m => <li key={m.personId}>
-          <strong>{m.givenName} {m.familyName}</strong> · {t(`role_${m.role}` as CardKey)}{m.billingContact ? ` · ${t('billingContact')}` : ''}</li>)}</ul>
-        {slots.familySlot?.(f) ?? null}</Fold>)}</>;
+        <ul className={styles.plain}>{f.members.map(m => <li key={m.personId} data-testid="card-family-member">
+          {onOpenPerson && m.personId.toLowerCase() !== self
+            ? <button type="button" className={styles.linkButton} data-testid="card-family-open" onClick={() => onOpenPerson(m.personId)}>{m.givenName} {m.familyName}</button>
+            : <strong>{m.givenName} {m.familyName}</strong>} · {t(`role_${m.role}` as CardKey)}{m.billingContact ? ` · ${t('billingContact')}` : ''}</li>)}</ul>
+        {slots.familySlot?.(f) ?? null}</Fold>)}{tools ? <Fold id="family-add" title={t('foldFamilyAdd')}>{tools}</Fold> : null}</>;
+    }
     case 'appointments':
       if (!c.appointments.allowed) return denied;
       if (!c.appointments.items.length) return none;

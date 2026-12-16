@@ -167,7 +167,7 @@ export function HqModernShell({ children }: { children: ReactNode }): React.Reac
     <nav className={styles.mobileNav} aria-label={t("Mobile HQ navigation")}>
       <Link href="/hq" aria-current={path === '/hq' ? 'page' : undefined}><HqIcon name="home"/><span>{t("Home")}</span></Link>
       <button type="button" disabled={access.kind !== 'ready'} aria-label={assistant ? t("Minimize HON assistant") : t("Expand HON assistant")} aria-expanded={assistant} onClick={assistant ? closeAssistant : openAssistant}><HqIcon name="mic"/><span>{t("HON")}</span></button>
-      <Link href="/hq/approvals"><HqIcon name="attention"/><span>{t("Attention")}</span></Link>
+      <Link href="/hq/support"><HqIcon name="attention"/><span>{t("Attention")}</span></Link>
       <Link href="/hq/growth"><HqIcon name="growth"/><span>{t("Growth")}</span></Link>
       <button type="button" aria-label={t("More HQ navigation")} aria-expanded={menu} onClick={() => setMenu(true)}><HqIcon name="more"/><span>{t("More")}</span></button>
     </nav>

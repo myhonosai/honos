@@ -1,0 +1,4 @@
+.box { display: grid; gap: 6px; margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--hon-border, #24405a); border-radius: var(--hon-radius-sm, 8px); }
+.switches { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; border: 0; padding: 0; margin: 0; min-width: 0; }
+.switches legend { float: left; margin-right: 6px; padding: 0; font-weight: 700; }
+.switches label { display: inline-flex; gap: 6px; align-items: center; }

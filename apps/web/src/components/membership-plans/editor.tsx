@@ -11,6 +11,9 @@ import { createPlanWithOptionsRequest, revisePlanWithOptionsRequest, type PlanRe
 import { OPTION_FREQUENCY_LABELS, optionSummary, planCodeFromName, priceMinorFromText, priceTextFromMinor } from './presentation';
 import styles from './plans.module.css';
 
+/** The name of a copied plan: "<name> copy", kept within the 120-character plan name limit. */
+export function planCopyName(name: string): string { return `${name.slice(0, 115).trimEnd()} copy`; }
+
 /** One payment option as typed; numbers stay text until review. */
 type OptionFields = { label: string; price: string; billingFrequency: MembershipPaymentOptionFrequency; payments: string; termMonths: string; downPayment: boolean; downPaymentPrice: string; checkoutEnabled: boolean };
 const blankOption = (n: number): OptionFields => ({ label: n === 1 ? 'Standard payment' : '', price: '', billingFrequency: 'MONTHLY', payments: '', termMonths: '', downPayment: false, downPaymentPrice: '', checkoutEnabled: true });
@@ -25,16 +28,19 @@ const PROBLEMS: Record<NonNullable<ReturnType<typeof membershipPaymentOptionProb
  * Membership plan editor (0642), laid out like the owner's previous CRM: one membership type with several payment options.
  * Publishing records terms only; no agreement, payment schedule or charge is created.
  */
-export function MembershipPlanEditor({ scope, selected, setup, programs, disabled, onPublish, onCancel, publishNote }: {
+export function MembershipPlanEditor({ scope, selected, copyOf = null, setup, programs, disabled, onPublish, onCancel, publishNote }: {
   scope: PlanScope; selected: MembershipPlanListing | null; setup: MembershipPlanSetup | null; programs: MembershipPlanProgramOption[]; disabled: boolean;
+  /** Duplicate (David, 2026-12-11): a new plan that starts as a copy of this one, with "copy" added to its name. */
+  copyOf?: MembershipPlanListing | null;
   onPublish(request: PlanRequest): void; onCancel(): void;
   /** Organization CRM (0747) explains what publishing does across locations instead of the one-school sentence. */
   publishNote?: string;
 }): React.ReactElement {
   const { money } = useLocale();
-  const currency0 = selected?.currency ?? 'USD';
-  const [fields, setFields] = useState({ planCode: selected?.planCode ?? '', codeTouched: false, displayName: selected?.displayName ?? '', description: selected?.description ?? '',
-    programId: selected?.programId ?? '', availability: selected?.availability ?? 'AVAILABLE', currency: currency0,
+  const source = selected ?? copyOf, copyName = copyOf && !selected ? planCopyName(copyOf.displayName) : null;
+  const currency0 = source?.currency ?? 'USD';
+  const [fields, setFields] = useState({ planCode: copyName !== null ? planCodeFromName(copyName) : selected?.planCode ?? '', codeTouched: false, displayName: copyName ?? selected?.displayName ?? '', description: source?.description ?? '',
+    programId: source?.programId ?? '', availability: source?.availability ?? 'AVAILABLE', currency: currency0,
     classesPerWeek: setup?.classesPerWeek ? String(setup.classesPerWeek) : '', features: (setup?.features ?? []).join('\n') });
   const initialOptions: OptionFields[] = setup ? setup.paymentOptions.map((o, i) => ({ label: o.label ?? (i === 0 ? 'Standard payment' : ''),
     price: priceTextFromMinor(o.priceMinor, currency0), billingFrequency: o.billingFrequency, payments: o.payments === null ? '' : String(o.payments),
@@ -101,7 +107,7 @@ export function MembershipPlanEditor({ scope, selected, setup, programs, disable
   }
   const programName = (id: string | null | undefined) => programs.find(p => p.programId === id)?.name ?? 'No program';
   return <section className={styles.panel} aria-labelledby="plan-editor-title">
-    <h2 id="plan-editor-title" ref={heading} tabIndex={-1}>{review ? 'Check and publish' : selected ? `Edit ${selected.displayName}` : 'New membership plan'}</h2>
+    <h2 id="plan-editor-title" ref={heading} tabIndex={-1}>{review ? 'Check and publish' : selected ? `Edit ${selected.displayName}` : copyOf ? `Copy of ${copyOf.displayName}` : 'New membership plan'}</h2>
     <form onSubmit={submit}><fieldset disabled={disabled}>
       {review ? <div className={styles.review}>
         <h3>{review.displayName}</h3>
