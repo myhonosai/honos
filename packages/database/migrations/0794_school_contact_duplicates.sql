@@ -79,6 +79,7 @@ BEGIN
     FROM hon.people p
     WHERE p.organization_id=org AND p.school_id=school
       AND NOT EXISTS(SELECT 1 FROM hon.school_contact_archives a WHERE a.person_id=p.id AND a.restored_at IS NULL)
+      AND NOT hon.demo_data_is_demo('people',p.id)  -- sample-data people are never offered as duplicates
   ), keyed AS (
     SELECT 'EMAIL' AS reason, 1 AS rank, email_key AS k, id, created_at FROM live WHERE email_key IS NOT NULL
     UNION ALL SELECT 'PHONE', 2, phone_key, id, created_at FROM live WHERE phone_key IS NOT NULL
@@ -153,6 +154,9 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
   SELECT jsonb_build_object(
     'blockers', to_jsonb(array_remove(ARRAY[
       CASE WHEN keep=mrg THEN 'SAME_PERSON' END,
+      -- Sample-data people (0459) never take part in a merge: their rows are removed with the sample data, and 0459 only
+      -- refuses INSERTs that point at them, so moving real messages, leads, notes or tasks onto one would send or lose them.
+      CASE WHEN hon.demo_data_is_demo('people',keep) OR hon.demo_data_is_demo('people',mrg) THEN 'DEMO_CONTACT' END,
       CASE WHEN EXISTS(SELECT 1 FROM hon.school_contact_archives a WHERE a.person_id IN (keep,mrg) AND a.organization_id=org AND a.school_id=school AND a.restored_at IS NULL)
         THEN 'CONTACT_ARCHIVED' END,
       CASE WHEN EXISTS(SELECT 1 FROM hon.student_profiles s WHERE s.organization_id=org AND s.school_id=school AND s.person_id=mrg) THEN 'MERGED_HAS_STUDENT_RECORD' END,

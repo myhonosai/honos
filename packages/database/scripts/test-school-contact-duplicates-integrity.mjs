@@ -200,6 +200,10 @@ try {
   const gone = await person(S, 'Sam', 'Park', null, null, ids.organization, 5);
   await raw('school_contact_archives', "INSERT INTO hon.school_contact_archives(organization_id,school_id,person_id,kind,archived_by_principal_id) VALUES($1,$2,$3,'ARCHIVED',$4)", [ids.organization, S, gone, OWN.principal]);
   const lone = await person(S, 'Lou', 'Alone', 'lou@example.test');
+  // A sample-data twin of Lou (same name and email): sample people are never offered and never merged.
+  const demoLou = await person(S, 'Lou', 'Alone', 'lou@example.test', null, ids.organization, 60), demoSet = randomUUID();
+  await sql("INSERT INTO hon.school_demo_data_sets(id,organization_id,school_id,status,counts,loaded_by_principal_id) VALUES($1,$2,$3,'LOADED','{}'::jsonb,$4)", [demoSet, ids.organization, S, OWN.principal]);
+  await sql("INSERT INTO hon.school_demo_data_rows(table_name,row_id,set_id,organization_id,school_id,origin) VALUES('people',$1,$2,$3,$4,'LOADED')", [demoLou, demoSet, ids.organization, S]);
   const bKim = await person(ids.schoolB, 'Kim', 'Lee', 'kim@example.test');
   await person(ids.otherSchool, 'Kim', 'Lee', 'kim@example.test', null, ids.otherOrganization);
 
@@ -217,6 +221,7 @@ try {
   const samGroup = groupOf(read, sam1)[0];
   ok(samGroup.reason === 'NAME' && samGroup.people.map((p) => p.personId).sort().join() === [sam1, sam2].sort().join(), 'Sam pair by name (spaces and case ignored); the archived Sam is left out');
   ok(!groupOf(read, lone).length && !groupOf(read, bKim).length, 'a single person and another school are never grouped');
+  ok(!groupOf(read, demoLou).length && !groupOf(read, lone).length, 'a sample-data person is never offered as a duplicate of a real contact');
   ok((await success(() => dups(MERGER), 'people.merge reads')).data.groups.length === 3, 'people.merge alone may use the finder');
   await refused(() => dups(READER), 403, null, 'people.read and people.update without people.merge');
   ok((await success(() => dups(OTHER_SCHOOL), 'school B reads')).data.groups.length === 0, 'school B sees none of school A');
@@ -255,6 +260,10 @@ try {
   const val = (who, f, v) => sql('INSERT INTO hon.school_contact_field_values(organization_id,school_id,person_id,field_id,value,updated_by_principal_id) VALUES($1,$2,$3,$4,$5,$6)', [ids.organization, S, who, f, v, OWN.principal]);
   await val(kim, startF, '2025-01-10'); await val(kimNew, startF, '2026-12-01'); await val(kimNew, shirtF, 'M');
 
+  for (const [keep, mrg, label] of [[demoLou, lone, 'keep the sample person'], [lone, demoLou, 'merge the sample person away']]) {
+    const d = (await success(() => preview(OWN, keep, mrg), `preview ${label}`)).data;
+    ok(d.blockers.includes('DEMO_CONTACT'), `${label}: blocked as sample data ${JSON.stringify(d.blockers)}`);
+  }
   const wrong = (await success(() => preview(OWN, kimNew, kim), 'preview keep the inquiry')).data;
   ok(wrong.blockers.includes('MERGED_HAS_STUDENT_RECORD'), 'keeping the inquiry is blocked: the student record would have to move');
   const p = (await success(() => preview(OWN, kim, kimNew), 'preview keep the student')).data;

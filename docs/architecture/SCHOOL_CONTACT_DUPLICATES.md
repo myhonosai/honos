@@ -9,6 +9,7 @@ person's history to the kept contact.
   (not archived, not merged) contacts at the session school that share an email (case-insensitive), a mobile number
   (E.164) or a full name. Up to 100 groups, 2-10 people shown each. A name group is dropped when it is exactly the same
   people as an email or phone group.
+- Sample-data people (0459 `school_demo_data_rows`) are never offered, so a real lead is never matched to a demo twin.
 - Each group suggests who to keep: the person with a student record, then the most memberships, then open leads, then the
   oldest. Staff can pick anyone else.
 - **Merge into {keep}** opens the existing 0523 merge preview (the same step as on the contact card) and sends the exact
@@ -26,6 +27,13 @@ archived record. The preview lists each of these.
 Immutable evidence is never rewritten: attendance, payments, receipts, invoices, memberships and registration history stay
 on the person they belong to. That is why the merge still refuses to merge away a person with a student record,
 memberships or registration history, and why the finder suggests keeping the student. "Keep {merge} instead" swaps.
+
+The plan refuses `DEMO_CONTACT` when either person is sample data. Sample rows are removed with the sample set, and 0459
+only refuses INSERTs that point at them, so moving real messages, leads, notes or tasks onto one would send or lose them.
+
+Messages move whatever their state, including ones still queued or scheduled. A queued message to the merged person is
+then sent to the kept person and checked against the kept person's consent at send time. If it came from a blast, the
+blast's recipient row still names the merged person (that row is the history of who the blast was built for).
 
 ## Authority
 
