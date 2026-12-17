@@ -13,6 +13,7 @@ import { publicShareCalendarTransport } from './schedule/public-share-calendar-t
 import { walkInKioskTransport } from './walk-in-kiosk/walk-in-kiosk-transport.js';
 import { publicCheckoutTransport } from './school-checkout/public-school-checkout.js';
 import { publicAgreementLinkTransport } from './membership-agreement/public-agreement-link-transport.js';
+import { publicCardLinkTransport } from './school-payments/public-card-link-transport.js';
 import { kioskTransport } from './kiosk/kiosk-transport.js';
 import { publicMediaTransport, schoolMediaUploadTransport } from './school-media/school-media-transport.js';
 import { publicDesignTvTransport } from './creative-studio/design-tv-transport.js';
@@ -49,6 +50,7 @@ async function bootstrap(): Promise<void> {
   app.use(publicShareCalendarTransport());
   app.use(walkInKioskTransport());
   app.use(publicAgreementLinkTransport());
+  app.use(publicCardLinkTransport());
   app.use(publicCheckoutTransport());
   app.use(publicMediaTransport());
   app.use(publicDesignTvTransport());

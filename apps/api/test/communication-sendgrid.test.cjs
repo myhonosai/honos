@@ -25,7 +25,7 @@ test('SendGrid adapter is READY only with key, sender and the exact send approva
   assert.equal(new SendGridEmailProvider(() => approved()).readiness(), 'READY');
 });
 
-test('SendGrid request: sandbox on by default, HON delivery id as custom argument, plain text, no open or click tracking', async () => {
+test('SendGrid request: sandbox on by default, HON delivery id as custom argument, text plus the same words as HTML, opens counted (0792), no click tracking', async () => {
   let seen;
   const adapter = new SendGridEmailProvider(() => approved(), async (url, init) => { seen = { url, init }; return reply(202, { 'x-message-id': 'abcDEF123' }); });
   assert.deepEqual(await adapter.send(request()), { providerMessageId: 'abcDEF123', sentAs: 'EMAIL' });
@@ -35,9 +35,10 @@ test('SendGrid request: sandbox on by default, HON delivery id as custom argumen
   const body = JSON.parse(seen.init.body);
   assert.deepEqual(body.personalizations, [{ to: [{ email: 'ada@example.test' }], custom_args: { hon_delivery_id: request().deliveryId } }]);
   assert.deepEqual(body.from, { email: 'notices@hon.example', name: 'Day  School via HON' });
-  assert.deepEqual(body.content, [{ type: 'text/plain', value: 'Class moves to 6pm.' }]);
+  assert.deepEqual(body.content[0], { type: 'text/plain', value: 'Class moves to 6pm.' });
+  assert.equal(body.content[1].type, 'text/html'); assert.ok(body.content[1].value.includes('Class moves to 6pm.'));
   assert.equal(body.mail_settings.sandbox_mode.enable, true);
-  assert.deepEqual(body.tracking_settings, { subscription_tracking: { enable: true }, open_tracking: { enable: false }, click_tracking: { enable: false } });
+  assert.deepEqual(body.tracking_settings, { subscription_tracking: { enable: true }, open_tracking: { enable: true }, click_tracking: { enable: false } });
   const live = new SendGridEmailProvider(() => approved({ HON_EMAIL_SANDBOX_MODE: 'false' }));
   assert.equal(live.requestBody(request()).mail_settings.sandbox_mode.enable, false);
   assert.equal(new SendGridEmailProvider(() => approved({ HON_EMAIL_SANDBOX_MODE: 'FALSE' })).sandbox(), true);
@@ -206,7 +207,7 @@ test('webhook transport accepts only a bare JSON POST to a known provider path',
   }
 });
 
-test('0712 blast opens and clicks: only HQ opens and clicks come back, recorded through the HQ store; schools stay untracked', async () => {
+test('0712 blast opens and clicks: HQ opens and clicks go to the HQ store; 0792 school opens come back with scope SCHOOL, school clicks never', async () => {
   const { CommunicationWebhookController } = require('../dist/communication/delivery/communication-webhook.controller.js');
   const { TwilioWebhookVerifier } = require('../dist/communication/delivery/twilio-text-provider.js');
   const batch = [event({ hon_purpose: 'HQ', event: 'open', sg_event_id: 'ho1' }), event({ hon_purpose: 'HQ', event: 'click', sg_event_id: 'hc1', url: 'https://x.example' }),
@@ -216,7 +217,8 @@ test('0712 blast opens and clicks: only HQ opens and clicks come back, recorded 
   assert.deepEqual(out.receipts.map((r) => r.providerEventId), ['hd1']);
   assert.deepEqual(out.engagements, [
     { provider: 'SENDGRID', providerEventId: 'ho1', providerMessageId: 'abcDEF123', honDeliveryId: delivery, kind: 'OPENED', occurredAt: new Date((Math.floor(now / 1000) - 5) * 1000).toISOString() },
-    { provider: 'SENDGRID', providerEventId: 'hc1', providerMessageId: 'abcDEF123', honDeliveryId: delivery, kind: 'CLICKED', occurredAt: new Date((Math.floor(now / 1000) - 5) * 1000).toISOString() }]);
+    { provider: 'SENDGRID', providerEventId: 'hc1', providerMessageId: 'abcDEF123', honDeliveryId: delivery, kind: 'CLICKED', occurredAt: new Date((Math.floor(now / 1000) - 5) * 1000).toISOString() },
+    { provider: 'SENDGRID', providerEventId: 'so1', providerMessageId: 'abcDEF123', honDeliveryId: delivery, kind: 'OPENED', occurredAt: new Date((Math.floor(now / 1000) - 5) * 1000).toISOString(), scope: 'SCHOOL' }]);
   assert.ok(!JSON.stringify(out.engagements).includes('x.example'), 'no clicked link is kept');
   assert.deepEqual(verifier().verify(body, signature, timestamp).map((r) => r.providerEventId), ['hd1'], 'verify() still returns mail receipts only');
   const seen = [], receipts = [];
@@ -246,6 +248,27 @@ test('0712 blast email: tracked, with an escaped HTML copy and clickable links; 
   assert.ok(html.includes('<a href="https://hon.example/x?a=1&amp;b=2">https://hon.example/x?a=1&amp;b=2</a>.'), html);
   assert.ok(html.includes('546 W. Las Tunas Dr. San Gabriel CA 91776'), 'the footer is in the HTML copy too');
   assert.ok(!hqBlastEmailHtml('javascript:alert(1) "x"').includes('<a '), 'only web links become links');
-  for (const r of [hqRequest(), hqRequest({ hqPurpose: 'BILLING' }), request()])
+  for (const r of [hqRequest(), hqRequest({ hqPurpose: 'BILLING' }), request({ purpose: 'ACCOUNT' })])
     assert.deepEqual(adapter.requestBody(r).tracking_settings, { subscription_tracking: { enable: true }, open_tracking: { enable: false }, click_tracking: { enable: false } });
+});
+
+test('0792 school email opens: recorded through the school store, school clicks dropped, a store failure asks for redelivery', async () => {
+  const { CommunicationWebhookController } = require('../dist/communication/delivery/communication-webhook.controller.js');
+  const { TwilioWebhookVerifier } = require('../dist/communication/delivery/twilio-text-provider.js');
+  const batch = [event({ event: 'open', sg_event_id: 'so1' }), event({ event: 'open', sg_event_id: 'so2' }), event({ event: 'click', sg_event_id: 'sc1', url: 'https://x.example' }),
+    event({ hon_purpose: 'ACCOUNT', event: 'open', sg_event_id: 'ao1' })];
+  const { body, signature, timestamp } = signed(batch);
+  const opened = [];
+  const school = { isConfigured: () => true, recordReceipt: async () => { throw new Error('no receipt expected'); },
+    recordEmailOpen: async (o) => { opened.push(o); return opened.length === 1 ? 'RECORDED' : 'REPLAYED'; } };
+  const summary = await new CommunicationWebhookController(school, verifier(), new TwilioWebhookVerifier(() => ({}))).sendgridEvents({ body }, signature, timestamp);
+  assert.deepEqual(summary, { received: true, recorded: 1, replayed: 1, ignored: 2 });
+  assert.deepEqual(opened.map((o) => [o.providerEventId, o.kind, o.scope]), [['so1', 'OPENED', 'SCHOOL'], ['so2', 'OPENED', 'SCHOOL']]);
+  const noStore = { isConfigured: () => true, recordReceipt: school.recordReceipt };
+  assert.deepEqual(await new CommunicationWebhookController(noStore, verifier(), new TwilioWebhookVerifier(() => ({}))).sendgridEvents({ body }, signature, timestamp),
+    { received: true, recorded: 0, replayed: 0, ignored: 4 });
+  await assert.rejects(new CommunicationWebhookController({ ...school, recordEmailOpen: async () => { throw new Error('db down'); } }, verifier(), new TwilioWebhookVerifier(() => ({})))
+    .sendgridEvents({ body }, signature, timestamp), (e) => e.getStatus() === 503);
+  assert.equal(await new CommunicationWebhookController({ ...school, recordEmailOpen: async () => { throw Object.assign(new Error('bad'), { code: '22023' }); } }, verifier(), new TwilioWebhookVerifier(() => ({})))
+    .sendgridEvents({ body }, signature, timestamp).then((s) => s.ignored), 4);
 });

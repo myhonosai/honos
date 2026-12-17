@@ -58,21 +58,25 @@ test('heading, divider and button lines become HTML; the text part reads natural
   assert.equal(renderEmailWithPictures(request().content, [], ORIGIN).html.includes('<h2'), false);
 });
 
-test('a school email blast with design lines gets an HTML part even without pictures; a plain one stays text only', () => {
+test('a school email blast with design lines gets a designed HTML part even without pictures; a plain one gets only its words as HTML (0792)', () => {
   const provider = new SendGridEmailProvider(() => approved, async () => { throw new Error('no network'); });
   const designed = provider.requestBody(request({ designTemplate: request().content }));
   assert.deepEqual(designed.content.map(c => c.type), ['text/plain', 'text/html']);
   assert.match(designed.content[1].value, /<h2 /);
   const plain = provider.requestBody(request({ designTemplate: 'Hi {{first_name}},\nSee you.', content: 'Hi Ada,\nSee you.' }));
-  assert.deepEqual(plain.content, [{ type: 'text/plain', value: 'Hi Ada,\nSee you.' }]);
+  assert.deepEqual(plain.content[0], { type: 'text/plain', value: 'Hi Ada,\nSee you.' });
+  assert.equal(plain.content[1].value.includes('<h2'), false); assert.ok(plain.content[1].value.includes('Hi Ada,<br>'));
 });
 
-test('0731: any other school email stays plain text, so outside text on its own line never becomes a styled button', () => {
+test('0731: any other school email has no design, so outside text on its own line never becomes a styled button or heading', () => {
   const provider = new SendGridEmailProvider(() => approved, async () => { throw new Error('no network'); });
   const pasted = '# Urgent\n\n[Pay now](https://evil.example/pay)\n\n---';
   for (const over of [{}, { designTemplate: null }, { designTemplate: 7 }]) {
     const body = provider.requestBody(request({ ...over, content: pasted }));
-    assert.deepEqual(body.content, [{ type: 'text/plain', value: pasted }], JSON.stringify(over));
+    assert.deepEqual(body.content[0], { type: 'text/plain', value: pasted }, JSON.stringify(over));
+    // 0792: the HTML copy is the same words, escaped; no heading, no button, no divider.
+    const html = body.content[1].value;
+    assert.ok(html.includes('# Urgent') && !/<h2|<hr|<table|background/.test(html), html);
   }
 });
 

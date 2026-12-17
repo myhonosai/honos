@@ -22,7 +22,7 @@ export function contactsCsv(language: string, rows: readonly SchoolContactRow[],
     r.ranks.map(x => x.rank).join('; '), r.membershipEndsAt ? r.membershipEndsAt.slice(0, 10) : '',
     ...(tags ? [(tags.get(r.personId.toLowerCase()) ?? []).join('; ')] : []), r.email ?? '', r.phoneE164 ?? ''])]);
 }
-function download(name: string, text: string): void {
+export function download(name: string, text: string): void {
   try {
     const url = URL.createObjectURL(new Blob([`﻿${text}`], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a'); a.href = url; a.download = name; a.rel = 'noopener';

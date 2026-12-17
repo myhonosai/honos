@@ -64,9 +64,12 @@ test('SendGrid sends text and HTML for a blast email with pictures, and text onl
   await adapter.send(request({ pictures: [picture()] }));
   assert.deepEqual(seen.content.map(c => c.type), ['text/plain', 'text/html']);
   assert.equal(seen.content[0].value.includes(`${ORIGIN}/m/${TOKEN}`), true);
-  assert.equal(seen.tracking_settings.open_tracking.enable, false); assert.equal(seen.tracking_settings.click_tracking.enable, false);
+  // 0792: a school's own email has its first open counted; clicks stay untracked.
+  assert.equal(seen.tracking_settings.open_tracking.enable, true); assert.equal(seen.tracking_settings.click_tracking.enable, false);
   await adapter.send(request());
-  assert.deepEqual(seen.content, [{ type: 'text/plain', value: request().content }]);
+  assert.deepEqual(seen.content.map(c => c.type), ['text/plain', 'text/html']);
+  assert.deepEqual(seen.content[0], { type: 'text/plain', value: request().content });
+  assert.ok(!seen.content[1].value.includes('/m/'), 'no picture without pictures');
   // HQ mail never gets the picture treatment.
   await adapter.send(request({ pictures: [picture()], origin: 'HQ', senderEmail: 'hq@hon.example', senderName: 'HON' }));
   assert.deepEqual(seen.content.map(c => c.type), ['text/plain']);

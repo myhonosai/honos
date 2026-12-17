@@ -17,7 +17,7 @@ const render = (props: Partial<SchoolShellFrameProps> = {}) => renderToStaticMar
 
 describe('school shell frame', () => {
   it('shows the Organization CRM its own menu, the organization name, and a way back to one location', () => {
-    const html = render({ path: '/staff/organization/programs', schoolName: 'Downtown',
+    const html = render({ path: '/org/programs', schoolName: 'Downtown',
       choices: [{ organizationId: A, schoolId: B, schoolName: 'Downtown', organizationName: 'Demo Group' }] as never });
     expect(html).toContain('>Setup for every location</p>');
     expect(html).toContain('data-nav="programs"');
@@ -28,7 +28,7 @@ describe('school shell frame', () => {
     expect(html).toContain('data-nav="open-location"');
     expect(html).toContain(`href="/staff/dashboard?organizationId=${A}&amp;schoolId=${B}"`);
     // Plan locks belong to one school's plan, never to the group menu.
-    expect(render({ path: '/staff/organization', lockedPages: new Set(['home'] as const) })).not.toContain('data-plan-locked="true"');
+    expect(render({ path: '/org', lockedPages: new Set(['home'] as const) })).not.toContain('data-plan-locked="true"');
   });
 
   it('wraps the exact page after a skip link and the primary navigation, leaving the main landmark to the page', () => {

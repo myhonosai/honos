@@ -1,4 +1,4 @@
-import type { SchoolBlastAudienceGroup, SchoolBlastMembershipFilter, SchoolBlastChannel, SchoolBlastDeliveryState, SchoolBlastMergeField, SchoolBlastOutcome, SchoolBlastStatus } from '@hon/contracts';
+import type { SchoolBlastAudienceGroup, SchoolBlastBeltTestGroup, SchoolBlastMembershipFilter, SchoolBlastChannel, SchoolBlastDeliveryState, SchoolBlastMergeField, SchoolBlastOutcome, SchoolBlastStatus } from '@hon/contracts';
 import type { BlastErrorKind } from './http';
 import type { BlastProblem } from './format';
 
@@ -18,6 +18,8 @@ export interface BlastCopy {
   fieldBelt: string; noBelt: string; fieldProgram: string; fieldPlan: string; fieldMembership: string; membership: Record<SchoolBlastMembershipFilter, string>;
   fieldEnds: string; endsWithin: (days: number) => string; endsBetween: string; fieldEndsFrom: string; fieldEndsTo: string;
   fieldAgeMin: string; fieldAgeMax: string; optionsDenied: string; optionsUnavailable: string;
+  /** 0790: pipeline stage and belt test. */
+  fieldStage: string; fieldBeltTest: string; fieldBeltTestGroup: string; beltTestGroup: Record<SchoolBlastBeltTestGroup, string>;
   peopleTitle: string; peopleHint: string; searchPeople: string; searchHint: string; noMatches: string; peopleDenied: string; peopleUnavailable: string;
   addPerson: string; added: string; removePerson: (name: string) => string; pickedEarlier: string; pickedCount: (n: number) => string;
   picturesTitle: string; insertPicture: string; picturesHint: string; noPictures: string; picturesDenied: string; picturesUnavailable: string;
@@ -29,7 +31,7 @@ export interface BlastCopy {
   savedFirst: string; sendTitle: string; sendNow: string; schedule: string; scheduleAt: string; scheduleHint: string; scheduleBad: string;
   confirmSend: (n: number) => string; confirm: string; back: string; cancelBlast: string; cancelHint: string;
   deliveryTitle: string; recipientsTitle: string; viewRecipients: string; hideRecipients: string; recipientsEmpty: string;
-  recipientsUnavailable: string; recipientsDenied: string; openEmail: string; closeEmail: string; noName: string; recipientsCapped: string; deliveries: Record<SchoolBlastDeliveryState, string>; workerNote: string;
+  recipientsUnavailable: string; recipientsDenied: string; openEmail: string; closeEmail: string; noName: string; recipientsCapped: string; openedBy: (opened: number, sent: number) => string; openedAt: (when: string) => string; openedNote: string; deliveries: Record<SchoolBlastDeliveryState, string>; workerNote: string;
   outcomes2: Record<BlastOutcomeKind, string>;
   permissionsHint: string; limitsNote: string;
 }
@@ -57,6 +59,8 @@ const en: BlastCopy = {
   membership: { HAS: 'Has a membership', NONE: 'No membership', ACTIVE: 'Active', PAUSED: 'Paused', CANCELLING: 'Cancelling' },
   fieldEnds: 'Membership ends', endsWithin: (d) => `In the next ${d} days`, endsBetween: 'Between dates', fieldEndsFrom: 'From', fieldEndsTo: 'To',
   fieldAgeMin: 'Age from', fieldAgeMax: 'Age to', optionsDenied: 'Belt, program and plan lists need permission to see contacts.', optionsUnavailable: 'The belt, program and plan lists could not be read.',
+  fieldStage: 'Pipeline stage', fieldBeltTest: 'Belt test', fieldBeltTestGroup: 'Who on the test',
+  beltTestGroup: { TESTING: 'Students testing', ELIGIBLE: 'Everyone who can test', UNPAID: 'Testing, fee not paid' },
   peopleTitle: 'Add people by name (optional)', peopleHint: 'Picked people get it too, even outside the groups. Up to 200. Consent and guardians still apply.',
   searchPeople: 'Search contacts', searchHint: 'Type at least 2 letters of a name, email or phone.', noMatches: 'No contacts match.',
   peopleDenied: 'Searching contacts needs permission to see contacts.', peopleUnavailable: 'Contacts could not be searched.',
@@ -91,6 +95,8 @@ const en: BlastCopy = {
   recipientsTitle: 'Who it went to', viewRecipients: 'View recipients', hideRecipients: 'Hide recipients', recipientsEmpty: 'Nobody was on this blast.',
   recipientsUnavailable: 'The recipients could not be read. Try again.', recipientsDenied: 'Your role cannot see who blasts went to.', openEmail: 'Open email', closeEmail: 'Close email',
   noName: 'Contact without a name', recipientsCapped: 'Showing the first 2,000 people.',
+  openedBy: (opened, sent) => `Opened by ${opened} of ${sent}`, openedAt: (when) => `Opened ${when}`,
+  openedNote: 'Opens are a rough guide: some mail apps open every email on their own, and some never report an open.',
   deliveryTitle: 'Delivery',
   deliveries: { WAITING: 'Waiting', PENDING: 'Pending', SENDING: 'Sending', ACCEPTED: 'Accepted', DELIVERED: 'Delivered', BOUNCED: 'Bounced', FAILED: 'Failed',
     SUPPRESSED: 'Suppressed', UNKNOWN: 'Unknown', CANCELLED: 'Cancelled' },
@@ -131,6 +137,8 @@ const ko: BlastCopy = {
   membership: { HAS: '회원권 있음', NONE: '회원권 없음', ACTIVE: '활성', PAUSED: '일시 정지', CANCELLING: '해지 예정' },
   fieldEnds: '회원권 종료', endsWithin: (d) => `앞으로 ${d}일 이내`, endsBetween: '날짜 범위', fieldEndsFrom: '시작', fieldEndsTo: '끝',
   fieldAgeMin: '나이(부터)', fieldAgeMax: '나이(까지)', optionsDenied: '띠, 프로그램, 플랜 목록을 보려면 연락처 보기 권한이 필요합니다.', optionsUnavailable: '띠, 프로그램, 플랜 목록을 읽지 못했습니다.',
+  fieldStage: '파이프라인 단계', fieldBeltTest: '승급 심사', fieldBeltTestGroup: '심사 대상',
+  beltTestGroup: { TESTING: '심사 보는 학생', ELIGIBLE: '심사 볼 수 있는 모든 학생', UNPAID: '심사 보는데 심사비 미납' },
   peopleTitle: '이름으로 사람 추가(선택)', peopleHint: '선택한 사람은 그룹 밖이라도 받습니다. 최대 200명. 수신 동의와 보호자 규칙은 그대로 적용됩니다.',
   searchPeople: '연락처 검색', searchHint: '이름, 이메일 또는 전화번호를 2자 이상 입력하세요.', noMatches: '맞는 연락처가 없습니다.',
   peopleDenied: '연락처를 검색하려면 연락처 보기 권한이 필요합니다.', peopleUnavailable: '연락처를 검색하지 못했습니다.',
@@ -165,6 +173,8 @@ const ko: BlastCopy = {
   recipientsTitle: '받은 사람', viewRecipients: '받는 사람 보기', hideRecipients: '받는 사람 숨기기', recipientsEmpty: '이 단체 메시지를 받은 사람이 없습니다.',
   recipientsUnavailable: '받는 사람을 읽지 못했습니다. 다시 시도하세요.', recipientsDenied: '이 역할은 단체 메시지를 받은 사람을 볼 수 없습니다.', openEmail: '이메일 열기', closeEmail: '이메일 닫기',
   noName: '이름 없는 연락처', recipientsCapped: '처음 2,000명을 보여 줍니다.',
+  openedBy: (opened, sent) => `${sent}명 중 ${opened}명이 열어 봄`, openedAt: (when) => `${when}에 열어 봄`,
+  openedNote: '열람 수는 대략적인 참고용입니다. 일부 메일 앱은 모든 이메일을 자동으로 열고, 일부는 열람을 알리지 않습니다.',
   deliveryTitle: '전달 상태',
   deliveries: { WAITING: '대기', PENDING: '보류', SENDING: '보내는 중', ACCEPTED: '접수됨', DELIVERED: '전달됨', BOUNCED: '반송', FAILED: '실패',
     SUPPRESSED: '차단됨', UNKNOWN: '알 수 없음', CANCELLED: '취소됨' },
@@ -205,6 +215,8 @@ const es: BlastCopy = {
   membership: { HAS: 'Tiene membresía', NONE: 'Sin membresía', ACTIVE: 'Activa', PAUSED: 'En pausa', CANCELLING: 'Cancelándose' },
   fieldEnds: 'La membresía termina', endsWithin: (d) => `En los próximos ${d} días`, endsBetween: 'Entre fechas', fieldEndsFrom: 'Desde', fieldEndsTo: 'Hasta',
   fieldAgeMin: 'Edad desde', fieldAgeMax: 'Edad hasta', optionsDenied: 'Las listas de cinturones, programas y planes necesitan permiso para ver contactos.', optionsUnavailable: 'No se pudieron leer las listas de cinturones, programas y planes.',
+  fieldStage: 'Etapa del embudo', fieldBeltTest: 'Examen de cinturón', fieldBeltTestGroup: 'Quién en el examen',
+  beltTestGroup: { TESTING: 'Alumnos que presentan', ELIGIBLE: 'Todos los que pueden presentar', UNPAID: 'Presentan, cuota sin pagar' },
   peopleTitle: 'Agregar personas por nombre (opcional)', peopleHint: 'Las personas elegidas también lo reciben, aunque no estén en los grupos. Hasta 200. El consentimiento y los tutores siguen aplicando.',
   searchPeople: 'Buscar contactos', searchHint: 'Escribe al menos 2 letras de un nombre, correo o teléfono.', noMatches: 'Ningún contacto coincide.',
   peopleDenied: 'Buscar contactos necesita permiso para ver contactos.', peopleUnavailable: 'No se pudieron buscar contactos.',
@@ -239,6 +251,8 @@ const es: BlastCopy = {
   recipientsTitle: 'A quién llegó', viewRecipients: 'Ver destinatarios', hideRecipients: 'Ocultar destinatarios', recipientsEmpty: 'Nadie estaba en este envío.',
   recipientsUnavailable: 'No se pudieron leer los destinatarios. Inténtalo de nuevo.', recipientsDenied: 'Tu rol no puede ver a quién llegaron los envíos.', openEmail: 'Abrir correo', closeEmail: 'Cerrar correo',
   noName: 'Contacto sin nombre', recipientsCapped: 'Se muestran las primeras 2,000 personas.',
+  openedBy: (opened, sent) => `Abierto por ${opened} de ${sent}`, openedAt: (when) => `Abierto ${when}`,
+  openedNote: 'Las aperturas son una guía aproximada: algunas apps de correo abren todos los correos solas y otras nunca avisan.',
   deliveryTitle: 'Entrega',
   deliveries: { WAITING: 'En espera', PENDING: 'Pendiente', SENDING: 'Enviando', ACCEPTED: 'Aceptado', DELIVERED: 'Entregado', BOUNCED: 'Rebotado', FAILED: 'Falló',
     SUPPRESSED: 'Suprimido', UNKNOWN: 'Desconocido', CANCELLED: 'Cancelado' },

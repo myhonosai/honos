@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import {
-  validateCancelSchoolBlast, validateSaveSchoolBlast, validateSendSchoolBlast, verifySchoolBlast, verifySchoolBlastAudience, verifySchoolBlastList, verifySchoolBlastRecipients,
+  validateCancelSchoolBlast, validateSaveSchoolBlast, validateSendSchoolBlast, verifySchoolBlast, verifySchoolBlastAudience, verifySchoolBlastList, verifySchoolBlastRecipients, verifySchoolBlastOpens, type SchoolBlastOpens,
   verifySchoolBlastReceipt, type SchoolBlast, type SchoolBlastAudiencePreview, type SchoolBlastReceipt, type SchoolBlastRecipients, type SchoolBlastSummary,
 } from '@hon/contracts';
 import type { PoolClient } from 'pg';
@@ -80,6 +80,14 @@ export class SchoolBlastService {
     if (!UUID.test(blastId)) invalidInput();
     return this.read(context, 'SELECT hon.read_school_blast_recipients($1,$2::uuid) AS data', [context.externalSubject, blastId],
       value => verifySchoolBlastRecipients(value, { blastId }));
+  }
+
+  /** 0792: a sent blast's email opens (opened count; who first opened when). No addresses or devices. */
+  async opens(context: MembershipLifecycleContext, blastId: string): Promise<SchoolBlastOpens> {
+    this.assertHumanContext(context, false);
+    if (!UUID.test(blastId)) invalidInput();
+    return this.read(context, 'SELECT hon.read_school_blast_opens($1,$2::uuid) AS data', [context.externalSubject, blastId],
+      value => verifySchoolBlastOpens(value, { blastId }));
   }
 
   async save(context: MembershipLifecycleContext, value: unknown): Promise<SchoolBlastReceipt> {

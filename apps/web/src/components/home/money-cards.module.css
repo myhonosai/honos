@@ -1,0 +1,17 @@
+/* Money at a glance (gap list item 12): three small cards right under the AI team. Uses the shell's tokens. */
+.section { display: grid; gap: var(--hon-space-3); }
+.section h2 { margin: 0; font-family: var(--hon-font-display); font-size: var(--hon-text-md); }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--hon-space-4); }
+@media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+.card { display: flex; flex-direction: column; gap: var(--hon-space-2); min-width: 0; padding: var(--hon-space-4); border-radius: var(--hon-radius-lg);
+  background: var(--hon-surface); border: 1px solid var(--hon-border); box-shadow: var(--hon-shadow-1); }
+.card h3 { margin: 0; font-size: var(--hon-text-sm); color: var(--hon-text-muted); font-weight: 600; }
+.big { font-family: var(--hon-font-display); font-size: var(--hon-text-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
+.rows { margin: 0; display: grid; gap: var(--hon-space-2); }
+.rows > div { display: flex; justify-content: space-between; gap: var(--hon-space-2); align-items: baseline; }
+.rows dt { color: var(--hon-text-muted); font-size: var(--hon-text-sm); }
+.rows dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.rows dd small, .muted { color: var(--hon-text-subtle); font-size: var(--hon-text-xs); }
+.muted { margin: 0; }
+.due { color: var(--hon-warning); font-weight: 600; }
+.card a { margin-top: auto; font-size: var(--hon-text-sm); font-weight: 600; text-decoration: none; }

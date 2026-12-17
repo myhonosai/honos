@@ -4,6 +4,7 @@ import { accountValue } from '../account-status/copy';
 import { peopleText, type PeopleKey } from './copy';
 import { ContactsList } from './contacts-list';
 import type { ContactTags } from './contacts-table';
+import type { ContactExport } from './contacts-export-panel';
 import { ContactCard as ContactCardTabs, type CardSlots, type CardState, type CardTab, type AgreementSlot, type MembershipSlot, type MembershipToolsSlot } from './contact-card';
 import type { CardMode } from './card-panel';
 import { panelText, type PanelKey } from './panel-copy';
@@ -30,9 +31,13 @@ export type PeopleViewProps = Readonly<{
   cardMode?: CardMode | undefined; onCardMode?: ((mode: CardMode) => void) | undefined; onClose?: (() => void) | undefined;
   onCardTab?: ((tab: CardTab) => void) | undefined;
   /** Each family's app access and this person's messages, placed inside the card. */
-  familySlot?: CardSlots['familySlot']; messagesSlot?: CardSlots['messagesSlot'];
+  familySlot?: CardSlots['familySlot']; messagesSlot?: CardSlots['messagesSlot']; appointmentsSlot?: CardSlots['appointmentsSlot'];
+  /** Family tab tools; `onNewPerson` opens the Duplicate pop-up (a new brother or sister in the same family). */
+  familyToolsSlot?: ((card: SchoolContactCard, onNewPerson: (() => void) | undefined) => React.ReactNode) | undefined;
   /** Tags (0416): on the table with select-many tag actions, and under the card's Overview. */
-  tags?: ContactTags | undefined; onTagsChanged?: (() => void) | undefined; tagsSlot?: CardSlots['tagsSlot'];
+  tags?: ContactTags | undefined; onTagsChanged?: (() => void) | undefined; tagsSlot?: CardSlots['tagsSlot']; detailsSlot?: CardSlots['detailsSlot'];
+  /** Manus gap 3: export the whole filtered list as CSV. */
+  exporter?: ContactExport | undefined;
   notesSlot?: CardSlots['notesSlot']; workTasksSlot?: CardSlots['workTasksSlot']; workSummarySlot?: CardSlots['workSummarySlot'];
   /** C3 (0523): delete, restore and merge for the open contact (its own reads and commands), and what the last one did. */
   actionsSlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined;
@@ -93,7 +98,7 @@ export function PeopleView(props: PeopleViewProps): React.ReactElement {
       <article className={styles.card} aria-labelledby="people-list-title" data-testid="people-list" hidden={Boolean(selectedId) && props.cardMode === 'FULL'}>
         <h2 id="people-list-title">{t('listTitle')}</h2>
         <ContactsList language={language} list={list} filters={props.filters} options={props.options} selectedId={selectedId} pt={t}
-          onOpen={onOpen} onFilters={props.onFilters} onMore={props.onMore} tags={props.tags} onTagsChanged={props.onTagsChanged}/>
+          onOpen={onOpen} onFilters={props.onFilters} onMore={props.onMore} tags={props.tags} exporter={props.exporter} onTagsChanged={props.onTagsChanged}/>
       </article>
       {selectedId ? <ContactPanel key={selectedId} {...props} t={t}/> : null}
     </div> : null}
@@ -162,7 +167,8 @@ function ContactPanel(props: PeopleViewProps & { t: T }): React.ReactElement {
     </div>
     {props.actionNotice ? <p className={styles.notice} role="status" data-testid="contact-action-done">{props.actionNotice}</p> : null}
     <ContactCardTabs language={language} card={card} initialTab={props.cardTab ?? 'overview'} tab={props.onCardTab ? props.cardTab : undefined} onTab={props.onCardTab}
-      membershipSlot={props.membershipSlot} membershipTools={props.membershipTools} agreementSlot={props.agreementSlot} familySlot={props.familySlot} messagesSlot={props.messagesSlot} tagsSlot={props.tagsSlot}
+      membershipSlot={props.membershipSlot} membershipTools={props.membershipTools} agreementSlot={props.agreementSlot} familySlot={props.familySlot} messagesSlot={props.messagesSlot} appointmentsSlot={props.appointmentsSlot}
+      familyTools={props.familyToolsSlot ? (c: SchoolContactCard) => props.familyToolsSlot!(c, props.duplicateSlot ? () => setDuplicateOpen(true) : undefined) : undefined} tagsSlot={props.tagsSlot} detailsSlot={props.detailsSlot}
       notesSlot={props.notesSlot} workTasksSlot={props.workTasksSlot} workSummarySlot={props.workSummarySlot}
       onEditProfile={canOpenProfile ? () => setProfileOpen(true) : undefined} onOpenPerson={props.onOpen}
       onDuplicate={cardReady && props.duplicateSlot ? () => setDuplicateOpen(true) : undefined}

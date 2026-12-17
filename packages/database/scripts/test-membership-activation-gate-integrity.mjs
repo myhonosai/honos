@@ -714,10 +714,10 @@ try {
     'parent_invoice_pay_invoices', 'pause_school_membership', 'person_membership_start_item', 'prepare_school_pay_autopay_cycle', 'prepare_school_pay_runner_cycle', 'read_crm_adult_membership_draft_confirmation',
     'read_crm_adult_membership_preparation', 'read_crm_guardian_child_enrollment', 'read_crm_lead_memberships', 'read_crm_lead_registration_recovery', 'read_maya_at_risk_students',
     'read_membership_date_confirmation_queue', 'read_membership_date_history', 'read_membership_pauses_and_refunds', 'read_monthly_goal_plan', 'read_owner_launch_membership_draft', 'read_parent_billing_view',
-    'read_parent_testing_status', 'read_person_membership_start', 'read_retention_review_signals', 'read_school_campaign_revenue', 'read_school_command_center', 'read_school_contact_card', 'read_school_contact_list',
+    'read_parent_testing_status', 'read_person_membership_start', 'read_retention_review_signals', 'read_school_campaign_revenue', 'read_school_command_center', 'read_school_contact_card', 'read_school_contact_duplicates', 'read_school_contact_list',
     'read_school_contact_membership_details', 'read_school_health_score', 'read_school_membership_list', 'read_school_membership_status_summary', 'read_school_monthly_goals', 'read_school_reports', 'read_school_reports_locations',
     'read_specialist_school_facts', 'record_maya_renewal_prep', 'record_membership_refund', 'record_retention_attention_alert', 'renewal_membership_facts', 'resolve_retention_attention_alert',
-    'resume_school_membership', 'revenue_plan_snapshot', 'review_request_recipient', 'revise_membership_dates', 'save_school_onboarding', 'school_blast_resolve', 'school_briefing_daily_figures', 'school_contact_archive_plan', 'school_contact_facts',
+    'resume_school_membership', 'revenue_plan_snapshot', 'review_request_recipient', 'revise_membership_dates', 'save_school_onboarding', 'school_blast_resolve', 'school_briefing_daily_figures', 'school_contact_archive_plan', 'school_contact_duplicate_person', 'school_contact_facts',
     'school_contact_merge_plan', 'school_dashboard_kpis', 'school_dashboard_members', 'school_demo_data_write', 'school_merge_values', 'school_pay_autopay_due', 'school_renewals_due', 'school_report_periods', 'staff_alert_membership_due', 'staff_alert_sweep_expiring', 'start_person_membership']);
   // 0739 review_request_recipient only reads the billing contact of a student's newest ACTIVE membership to address a Google
   // review request; it is read-only and grants no booking, attendance or check-in benefit.
@@ -752,6 +752,8 @@ try {
   // 0624 (M-B) start_person_membership writes one DRAFT (never ACTIVE) for the card; it is started only by the unchanged 0177
   // confirm. read_person_membership_start and person_membership_start_item list one person's memberships for staff, and
   // guard_person_membership_overlap only refuses an overlapping update. None books, checks in or grants a benefit.
+  // 0794 read_school_contact_duplicates and school_contact_duplicate_person count a contact's memberships for the duplicate
+  // finder's "who to keep" suggestion; they are read-only and book, check in and grant nothing.
   // 0523 (C3) school_contact_archive_plan and school_contact_merge_plan only test whether a person holds memberships (a
   // current one blocks archive; any one blocks being merged away); they never move, change or grant a membership.
   // 0259 (Maya M1) read_maya_at_risk_students is a read-only retention signal: it books, checks in and grants nothing,

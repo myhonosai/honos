@@ -29,8 +29,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PROVIDER_ID = /^[0-9A-Za-z_:.-]{1,128}$/;
 
 type Data = Record<string, unknown>;
-interface ReplySend { messageId: string; leaseToken: string; platform: 'FACEBOOK' | 'INSTAGRAM'; kind: 'DM' | 'COMMENT'; providerAccountId: string; providerConversationId: string }
-interface CommentSend { actionId: string; leaseToken: string; platform: 'FACEBOOK' | 'INSTAGRAM'; providerAccountId: string; providerCommentId: string; hidden: boolean }
+// 0786 adds providerPostId (the comment conversation's post id, null on a DM). A send without it, from a database before
+// 0786, is still taken: that comment call stays on Zernio v1.
+interface ReplySend { messageId: string; leaseToken: string; platform: 'FACEBOOK' | 'INSTAGRAM'; kind: 'DM' | 'COMMENT'; providerAccountId: string; providerConversationId: string; providerPostId?: string | null }
+interface CommentSend { actionId: string; leaseToken: string; platform: 'FACEBOOK' | 'INSTAGRAM'; providerAccountId: string; providerCommentId: string; hidden: boolean; providerPostId?: string | null }
+const REPLY_SEND_KEYS = ['kind,leaseToken,messageId,platform,providerAccountId,providerConversationId', 'kind,leaseToken,messageId,platform,providerAccountId,providerConversationId,providerPostId'];
+const COMMENT_SEND_KEYS = ['actionId,hidden,leaseToken,platform,providerAccountId,providerCommentId', 'actionId,hidden,leaseToken,platform,providerAccountId,providerCommentId,providerPostId'];
+function postIdShape(value: unknown): boolean { return value === undefined || value === null || typeof value === 'string'; }
 
 /**
  * School social inbox (0435). Every database call is one protected definer function that re-proves the direct human
@@ -93,7 +98,7 @@ export class SchoolSocialInboxService {
     let outcome: 'SENT' | 'FAILED' | 'UNKNOWN', providerMessageId: string | null = null;
     try {
       ({ providerMessageId } = await this.adapter.sendReply({ providerAccountId: send.providerAccountId, platform: send.platform, kind: send.kind,
-        providerConversationId: send.providerConversationId, text: input.text, idempotencyKey: send.messageId }));
+        providerConversationId: send.providerConversationId, text: input.text, idempotencyKey: send.messageId, providerPostId: send.providerPostId ?? null }));
       outcome = PROVIDER_ID.test(providerMessageId) ? 'SENT' : 'UNKNOWN';
       if (outcome === 'UNKNOWN') providerMessageId = null;
     } catch (error) { outcome = this.failure(error); }
@@ -124,7 +129,8 @@ export class SchoolSocialInboxService {
     const send = this.commentSend(started.send, result);
     let outcome: 'DONE' | 'FAILED' | 'UNKNOWN';
     try {
-      await this.adapter.setCommentHidden({ providerAccountId: send.providerAccountId, providerCommentId: send.providerCommentId, hidden: send.hidden, idempotencyKey: send.actionId });
+      await this.adapter.setCommentHidden({ providerAccountId: send.providerAccountId, providerCommentId: send.providerCommentId, hidden: send.hidden, idempotencyKey: send.actionId,
+        providerPostId: send.providerPostId ?? null });
       outcome = 'DONE';
     } catch (error) { outcome = this.failure(error); }
     let recorded: Data;
@@ -168,7 +174,7 @@ export class SchoolSocialInboxService {
 
   private replySend(value: unknown, reply: SocialReplyResult): ReplySend {
     const s = value as ReplySend | undefined;
-    if (!s || typeof s !== 'object' || Object.keys(s).sort().join(',') !== 'kind,leaseToken,messageId,platform,providerAccountId,providerConversationId'
+    if (!s || typeof s !== 'object' || !REPLY_SEND_KEYS.includes(Object.keys(s).sort().join(',')) || !postIdShape(s.providerPostId)
       || !UUID.test(s.messageId) || !UUID.test(s.leaseToken) || s.messageId.toLowerCase() !== reply.message.messageId || s.kind !== reply.conversation.kind
       || s.platform !== reply.conversation.platform || typeof s.providerAccountId !== 'string' || typeof s.providerConversationId !== 'string') receipt();
     return s;
@@ -176,7 +182,7 @@ export class SchoolSocialInboxService {
 
   private commentSend(value: unknown, result: SocialCommentActionResult): CommentSend {
     const s = value as CommentSend | undefined;
-    if (!s || typeof s !== 'object' || Object.keys(s).sort().join(',') !== 'actionId,hidden,leaseToken,platform,providerAccountId,providerCommentId'
+    if (!s || typeof s !== 'object' || !COMMENT_SEND_KEYS.includes(Object.keys(s).sort().join(',')) || !postIdShape(s.providerPostId)
       || !UUID.test(s.actionId) || !UUID.test(s.leaseToken) || s.actionId.toLowerCase() !== result.actionId || s.hidden !== (result.action === 'HIDE')
       || s.platform !== result.conversation.platform || typeof s.providerAccountId !== 'string' || typeof s.providerCommentId !== 'string') receipt();
     return s;

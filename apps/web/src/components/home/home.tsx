@@ -19,6 +19,7 @@ import { TourInvite } from '../school-shell/tour';
 import { HonTeamChat } from '../hon-command/hon-team-chat';
 import { HonHomeAsk } from './hon-ask';
 import { MonthlyGoalsCard } from '../monthly-goals/monthly-goals-card';
+import { MoneyCards } from './money-cards';
 
 type Scope = Readonly<{ organizationId: string; schoolId: string }>;
 type Loader<K extends keyof HomeSources> = (scope: Scope, signal: AbortSignal) => Promise<HomeSources[K] extends Panel<infer T> ? T : never>;
@@ -94,6 +95,8 @@ export function SchoolHome({ api = HOME_API }: { api?: HomeApi }): React.ReactEl
       honAsk={shell.phase === 'READY' && selection ? <HonHomeAsk key={`${selection.organizationId}:${selection.schoolId}`} school={{ organizationId: selection.organizationId, schoolId: selection.schoolId }}
         language={preferences.language} /> : undefined}
       goals={shell.phase === 'READY' && selection ? <MonthlyGoalsCard key={`${selection.organizationId}:${selection.schoolId}`} scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }}
+        language={preferences.language} /> : undefined}
+      money={shell.phase === 'READY' && selection ? <MoneyCards key={`money:${selection.organizationId}:${selection.schoolId}`} scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }}
         language={preferences.language} /> : undefined} />
   </div>;
 }

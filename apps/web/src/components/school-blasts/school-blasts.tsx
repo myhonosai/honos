@@ -16,6 +16,7 @@ import { BlastRecipients } from './blast-recipients';
 import type { WhenFormat } from '../texts/message-history';
 import { NO_BLAST_FILTERS, toggleBlastTag, type BlastTagList, pickPerson, unpickPerson, type BlastFilterForm, blastDraftOf, blastInput, blastProblems, checkoutPageLink, insertLink, liveCheckoutLinks, insertMergeTag, insertPicture, insertVideo, newBlastDraft, pictureIdsOf, removePicture, removeVideo, videoIdsOf, scheduleInstant, scheduleOk, type BlastDraft, type BlastField } from './format';
 import { emailDraftApi } from '../email-designer/draft-http';
+import { audienceExtrasApi, readAudienceExtras, type AudienceExtras, type AudienceExtrasApi } from './audience-extras';
 import { SchoolBlastsView, type BlastOutcome, type BlastRead, type ListRead, type CheckoutsRead, type FilterOptionsRead, type PeopleSearchRead, type PersonMatch, type PicturesRead, type PreviewRead, type SendAsk } from './view';
 
 /** Dates for an opened email (delivery events, resends) in the reader's language. */
@@ -36,7 +37,7 @@ const same = (a: BlastDraft | null, b: BlastDraft | null) => JSON.stringify(a) =
  * draft, check its audience and send it now or schedule it. The draft stays in memory until saved; a school change or
  * session end drops it. Every command answer is followed by a fresh list read.
  */
-export function SchoolBlasts({ api = blastApi, media = mediaApi, checkout = checkoutApi, contacts = contactsApi, channel }: { channel?: SchoolBlastChannel; api?: BlastApi; media?: Pick<MediaApi, 'library'>; checkout?: Pick<CheckoutApi, 'pages' | 'links'>; contacts?: Pick<ContactsApi, 'list'> }): React.ReactElement {
+export function SchoolBlasts({ api = blastApi, media = mediaApi, checkout = checkoutApi, contacts = contactsApi, extrasApi = audienceExtrasApi, channel }: { channel?: SchoolBlastChannel; api?: BlastApi; media?: Pick<MediaApi, 'library'>; checkout?: Pick<CheckoutApi, 'pages' | 'links'>; contacts?: Pick<ContactsApi, 'list'>; extrasApi?: AudienceExtrasApi }): React.ReactElement {
   const { preferences } = useLocale();
   const shell = useSchoolShell();
   const selection = shell.phase === 'READY' ? shell.selection : null;
@@ -63,6 +64,8 @@ export function SchoolBlasts({ api = blastApi, media = mediaApi, checkout = chec
   const [checkoutPickerOpen, setCheckoutPickerOpen] = useState(false);
   // BL4 (0695): the Contacts list's belt, program and plan lists, read once a draft is open; and the contact name search.
   const [filterOptions, setFilterOptions] = useState<FilterOptionsRead>(null);
+  // 0790: pipeline stages and belt tests for the audience, read with the filter options.
+  const [audienceExtras, setAudienceExtras] = useState<AudienceExtras | null>(null);
   const [peopleQuery, setPeopleQuery] = useState('');
   const [peopleSearch, setPeopleSearch] = useState<PeopleSearchRead>(null);
   /** Names of contacts seen in this session's searches, in memory only, so chips of a reopened draft can be labelled. */
@@ -71,7 +74,7 @@ export function SchoolBlasts({ api = blastApi, media = mediaApi, checkout = chec
   const pending = useRef<Pending | null>(null), sending = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; privacy.current++; gen.current++; detail.current++; pending.current = null; }; }, []);
 
-  const forget = useCallback(() => { setDraft(null); setSaved(null); setSelected(null); setPreview(null); setAsk(null); setScheduleLocal(''); setOutcome(null); setPictures(null); setPickerOpen(false); setVideoPickerOpen(false); setFilterOptions(null); setPeopleQuery(''); setPeopleSearch(null); names.current = new Map(); }, []);
+  const forget = useCallback(() => { setDraft(null); setSaved(null); setSelected(null); setPreview(null); setAsk(null); setScheduleLocal(''); setOutcome(null); setPictures(null); setPickerOpen(false); setVideoPickerOpen(false); setFilterOptions(null); setAudienceExtras(null); setPeopleQuery(''); setPeopleSearch(null); names.current = new Map(); }, []);
   useEffect(() => onShellPrivacyEvent((event) => {
     concealShellPrivateNow(); gen.current++; privacy.current++; detail.current++; pending.current = null;
     setLock(sending.current ? 'SENDING' : 'NONE'); setOutcome(null); setList({ state: 'LOADING' }); setPictures(null);
@@ -127,7 +130,9 @@ export function SchoolBlasts({ api = blastApi, media = mediaApi, checkout = chec
     contacts.list(scope, NO_CONTACT_FILTERS, null, true, AbortSignal.timeout(15000)).then((list) => {
       if (owned()) setFilterOptions(list.options ? { state: 'READY', options: list.options } : { state: 'UNAVAILABLE' });
     }, (error) => { if (owned()) setFilterOptions({ state: peopleError(error) }); });
-  }, [draft, filterOptions, contacts, orgId, schoolId]);
+    setAudienceExtras(null);
+    void readAudienceExtras(extrasApi, scope, preferences.language, AbortSignal.timeout(15000)).then((extras) => { if (owned()) setAudienceExtras(extras); });
+  }, [draft, filterOptions, contacts, orgId, schoolId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hasDraft = !!draft;
   useEffect(() => {
@@ -296,7 +301,7 @@ export function SchoolBlasts({ api = blastApi, media = mediaApi, checkout = chec
       embedded={channel} onToggleTag={onToggleTag} emailAi={emailAi}
       recipients={selected?.state === 'READY' && selected.blast.status !== 'DRAFT' && orgId && schoolId
         ? <BlastRecipients key={selected.blast.blastId} scope={{ organizationId: orgId, schoolId }} blast={selected.blast} c={blastCopy(preferences.language)} when={recipientWhen(preferences.language)}/> : null}
-      filterOptions={filterOptions} onFilters={onFilters} onClearFilters={onClearFilters}
+      filterOptions={filterOptions} audienceExtras={audienceExtras} onFilters={onFilters} onClearFilters={onClearFilters}
       peopleQuery={peopleQuery} onPeopleQuery={(v) => { if (lock === 'NONE') setPeopleQuery(v); }} peopleSearch={peopleSearch} onPickPerson={onPickPerson} onUnpickPerson={onUnpickPerson}/>
   </div>;
 }

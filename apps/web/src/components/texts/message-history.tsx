@@ -5,7 +5,7 @@ import {
   type SchoolMessageChannel, type SchoolMessageCursor, type SchoolMessageHistoryQuery, type SchoolMessageHistoryRow,
   type SchoolMessageOrigin, type SchoolMessageOutcome, type SchoolMessageRange,
 } from '@hon/contracts';
-import { MessagesAccessError, loadHistory, type MessagesScope } from './messages-http';
+import { MessagesAccessError, OPENS_PER_CALL, loadHistory, loadOpens, type MessagesScope } from './messages-http';
 import { onShellPrivacyEvent } from '../school-shell/privacy';
 import { initials } from '../comms-kit/initials';
 import { SentEmail } from './sent-email';
@@ -47,6 +47,8 @@ export function MessageHistory({ scope, channel, when }: { scope: MessagesScope;
   const [load, setLoad] = useState<Load>('LOADING');
   const [more, setMore] = useState(false);
   const [open, setOpen] = useState<SchoolMessageHistoryRow | null>(null);
+  // 0792: first opens of the emails shown (a rough guide); read after each page, quietly left out when they cannot be read.
+  const [opened, setOpened] = useState<ReadonlyMap<string, string>>(new Map());
   const generation = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const noun = NOUN[channel];
@@ -60,6 +62,15 @@ export function MessageHistory({ scope, channel, when }: { scope: MessagesScope;
       if (generation.current !== token) return;
       setRows(before ? [...rows, ...page.messages.filter(m => !rows.some(r => r.messageId === m.messageId))] : page.messages);
       setNext(page.nextCursor); setLoad('READY');
+      if (channel === 'EMAIL') {
+        if (!before) setOpened(new Map());
+        const ids = page.messages.map(m => m.messageId);
+        for (let i = 0; i < ids.length; i += OPENS_PER_CALL) {
+          const found = await loadOpens(scope, ids.slice(i, i + OPENS_PER_CALL));
+          if (generation.current !== token) return;
+          if (found.size) setOpened(current => new Map([...current, ...found]));
+        }
+      }
     } catch (error) {
       if (generation.current !== token) return;
       if (!before) { setRows([]); setNext(null); }
@@ -74,7 +85,7 @@ export function MessageHistory({ scope, channel, when }: { scope: MessagesScope;
   useEffect(() => {
     void fetchPage(START);
     // A privacy hide or sign-out clears what is on screen; a late answer is dropped by the generation check.
-    const off = typeof window === 'undefined' ? () => {} : onShellPrivacyEvent(() => { stopTimer(); ++generation.current; setRows([]); setOpen(null); setNext(null); setLoad('LOADING'); });
+    const off = typeof window === 'undefined' ? () => {} : onShellPrivacyEvent(() => { stopTimer(); ++generation.current; setRows([]); setOpened(new Map()); setOpen(null); setNext(null); setLoad('LOADING'); });
     return () => { off(); stopTimer(); ++generation.current; };
   }, []);
 
@@ -106,7 +117,9 @@ export function MessageHistory({ scope, channel, when }: { scope: MessagesScope;
               <span className={s.rowName}>{row.personName}</span><span className={s.rowSub}>{row.address ?? 'No address on file'}</span></button></td>
             <td className={s.cellPreview}><span>{row.subject ? <strong>{row.subject} </strong> : null}{row.preview}</span></td>
             <td>{ORIGIN_LABEL[row.origin]}</td>
-            <td><span className={s.badge} data-tone={OUTCOME_TONE[row.outcome]}>{OUTCOME_LABEL[row.outcome]}</span></td>
+            <td><span className={s.badge} data-tone={OUTCOME_TONE[row.outcome]}>{OUTCOME_LABEL[row.outcome]}</span>
+              {opened.has(row.messageId.toLowerCase()) ? <span className={s.rowSub} data-opened={row.messageId}
+                title={`First opened ${when.full(opened.get(row.messageId.toLowerCase())!)}. Opens are a rough guide.`}>{` Opened ${when.short(opened.get(row.messageId.toLowerCase())!)}`}</span> : null}</td>
           </tr>)}</tbody></table>}
         {load === 'READY' && next && <p className={s.more}><button type="button" className={s.ghost} disabled={more} onClick={() => void fetchPage(filters, next)}>{more ? 'Loading…' : 'Show older'}</button></p>}
       </section>

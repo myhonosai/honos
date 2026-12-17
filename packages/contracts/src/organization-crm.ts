@@ -985,3 +985,23 @@ export function verifyOrganizationCalendar(value: unknown, input: OrganizationCa
   if (new Set(locations.map((l) => l.schoolId)).size !== locations.length) unverified();
   return { from: input.from, to: input.to, locations };
 }
+
+/** 0785 Organization CRM as its own layer: the organizations a person runs as a live group owner, with their active locations. */
+export const MY_ORGANIZATIONS_READ_COMMAND = 'organization-crm.my-organizations.read';
+export interface MyOrganizationLocation { schoolId: string; name: string }
+export interface MyOrganization { organizationId: string; name: string; locations: MyOrganizationLocation[] }
+export interface MyOrganizations { organizations: MyOrganization[] }
+export function verifyMyOrganizations(value: unknown): MyOrganizations {
+  const r = exact(value, ['organizations'], unverified);
+  const organizations = list(r.organizations, 50).map((o) => {
+    const x = exact(o, ['organizationId', 'name', 'locations'], unverified);
+    const locations = list(x.locations, 300).map((l) => {
+      const y = exact(l, ['schoolId', 'name'], unverified);
+      return { schoolId: vid(y.schoolId), name: vtext(y.name) };
+    });
+    if (new Set(locations.map((l) => l.schoolId)).size !== locations.length) unverified();
+    return { organizationId: vid(x.organizationId), name: vtext(x.name), locations };
+  });
+  if (new Set(organizations.map((o) => o.organizationId)).size !== organizations.length) unverified();
+  return { organizations };
+}

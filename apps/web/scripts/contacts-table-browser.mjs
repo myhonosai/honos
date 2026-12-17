@@ -192,6 +192,30 @@ await check('table: full width, plan from the plan code, tags column; select thr
   await ctx.close();
 });
 
+await check('export: Export opens a column picker; Download reads the list and saves only the chosen columns', async () => {
+  reset();
+  const { ctx, page } = await open({ width: 1600, height: 1000 }, { scale: 2 });
+  await page.getByTestId('contacts-export-open').click();
+  const panel = page.getByTestId('contacts-export');
+  await panel.getByText('Export contacts').waitFor();
+  await panel.locator('[data-column="age"]').check();
+  await panel.locator('[data-column="plan"]').uncheck();
+  await shot(page, 'contacts-export-picker-en');
+  const download = page.waitForEvent('download');
+  await page.getByTestId('contacts-export-download').click();
+  const file = await download;
+  assert.match(file.suggestedFilename(), /^contacts-\d{4}-\d{2}-\d{2}\.csv$/);
+  const text = (await (await import('node:fs/promises')).readFile(await file.path(), 'utf8')).replace(/^\uFEFF/, '');
+  const [head, ...lines] = text.split('\r\n');
+  assert.equal(head, '"Name","Type","Belt","Membership ends","Age","Tags","Email","Phone"');
+  assert.equal(lines.length, NAMES.length);
+  assert.ok(lines.some((l) => l.startsWith('"Chris Bennett","Student","Yellow"') && l.includes('"VIP"')), lines.join('\n'));
+  await panel.getByTestId('contacts-export-result').getByText(`Downloaded ${NAMES.length} contacts.`).waitFor();
+  await shot(page, 'contacts-export-done-en');
+  assert.equal(report.commands.filter((c) => c.key).length, 0, 'export changes nothing (only keyless tag lookups)');
+  await ctx.close();
+});
+
 await check('card: opens beside the table; Overview shows the plan and the Tags fold; add and remove a tag', async () => {
   reset();
   const { ctx, page } = await open({ width: 1600, height: 1000 }, { scale: 2 });

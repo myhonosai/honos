@@ -1,7 +1,7 @@
 ---
 title: Privacy Policy
 description: What information HON OS collects for martial arts schools, staff, students and families, why we use it, who we share it with, and the choices you have.
-updated: 2026-12-09
+updated: 2026-12-16
 ---
 This Privacy Policy explains how HON OS Labs LLC ("HON", "we", "us") handles personal information in HON OS, the HON Family parent app, HON HQ, the HON Shopify app and this website (together, the "Services").
 
@@ -23,7 +23,7 @@ Depending on the features the school uses, this can include:
 - **Contact and family details**: names, email addresses, phone numbers, mailing addresses, birth dates, emergency contacts, and how family members are related.
 - **Training records**: programs, memberships, class bookings, attendance and check-ins, belt ranks and testing results, achievements, notes staff write, and signed waivers and agreements.
 - **Photos**: profile photos and pictures a school chooses to upload.
-- **Messages**: texts, emails and in-app messages between the school and its students, families and leads, with delivery records and opt-out (STOP) and help (HELP) requests.
+- **Messages**: texts, emails and in-app messages between the school and its students, families and leads, with delivery records and opt-out (STOP) and help (HELP) requests. Emails a school sends through HON may record when they are first opened (no device, IP or location).
 - **Billing records**: plans, invoices, tuition amounts, payment status and, for a family's saved payment method, its brand and last digits. Card numbers are entered directly with the payment provider and never stored by HON.
 - **Leads and marketing**: enquiries from website forms, missed calls, and Facebook and Instagram lead forms, with how each lead found the school.
 - **Staff records**: staff accounts, roles and permissions, shifts and the actions staff take in HON OS.

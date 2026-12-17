@@ -1,7 +1,8 @@
 'use client';
 import React, { useEffect, useRef, useState, type FormEvent } from 'react';
 import { PersonRecordError, peopleApi, type PersonSummary } from '../people/http';
-import { COMPOSE_MAX, COMPOSE_SUBJECT_MAX, ComposeRefusal, composeOk, createDraft, loadContactMergeValues, personalizeCheckoutLinks, queueDraft, type ComposeChannel, type ComposeDraft, type ComposeScope } from './compose-http';
+import { COMPOSE_MAX, COMPOSE_SUBJECT_MAX, ComposeRefusal, composeOk, createDraft, loadContactMergeValues, personalizeCheckoutLinks, queueDraft, sendLaterOk, type ComposeChannel, type ComposeDraft, type ComposeScope } from './compose-http';
+import { ScheduledMessages, fromLocalInput, localInputValue, whenText } from './scheduled-messages';
 import s from '../comms-kit/comms.module.css';
 import { CONTACT_TAG_KEYS, MERGE_TAGS, emptyContactTags, fillMergeTags, insertAt, mergeTagsIn, unknownMergeTags } from '../comms-kit/merge-tags';
 import type { SchoolContactMergeValues } from '@hon/contracts';
@@ -11,7 +12,7 @@ import { InsertLinks } from '../comms-kit/insert-links';
 import { insertLink } from '../school-blasts/format';
 
 type Step = Readonly<{ kind: 'create'; key: string } | { kind: 'queue'; draft: ComposeDraft; key: string }>;
-type Outcome = 'QUEUED' | 'CONSENT' | 'ACCESS' | 'INVALID' | 'CONFLICT' | 'NOT_DRAFT' | 'LINK' | 'UNCERTAIN';
+type Outcome = 'QUEUED' | 'SCHEDULED' | 'NOT_SCHEDULED' | 'CONSENT' | 'ACCESS' | 'INVALID' | 'CONFLICT' | 'NOT_DRAFT' | 'LINK' | 'UNCERTAIN';
 /** MT2: the picked contact's merge tag values, read only once the message uses one of those tags. */
 type ContactValues = Readonly<{ personId: string; state: 'LOADING' | 'FAILED' } | { personId: string; state: 'READY'; values: SchoolContactMergeValues }>;
 type Search = Readonly<{ state: 'IDLE' | 'LOADING' | 'DENIED' | 'UNAVAILABLE' } | { state: 'READY'; items: readonly PersonSummary[] }>;
@@ -30,11 +31,13 @@ const SEARCH_WAIT_MS = 300;
  * existing human commands; the server checks permission and consent. An uncertain step keeps only its own key for an exact
  * retry; any edit starts a new message. Nothing is stored in the browser.
  */
-export function ComposeMessage({ scope, channel, schoolName, initialContent = '', initialSubject = '', onLockChange }: { scope: ComposeScope; channel: ComposeChannel; schoolName: string | null;
-  initialContent?: string; /** Email only: the subject a template starts with. */ initialSubject?: string; /** True while a send is in flight or uncertain: the page must not remount this (it would lose the retry key). */ onLockChange?: (locked: boolean) => void }): React.ReactElement {
+export function ComposeMessage({ scope, channel, schoolName, initialContent = '', initialSubject = '', onLockChange, to, compact = false }: { scope: ComposeScope; channel: ComposeChannel; schoolName: string | null;
+  initialContent?: string; /** Email only: the subject a template starts with. */ initialSubject?: string; /** True while a send is in flight or uncertain: the page must not remount this (it would lose the retry key). */ onLockChange?: (locked: boolean) => void;
+  /** The contact card's own contact (David, 2026-12-15): the message goes to them, with no search and no Change. */ to?: PersonSummary | undefined;
+  /** On the contact card: no side preview, the message box only. */ compact?: boolean }): React.ReactElement {
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState<Search>({ state: 'IDLE' });
-  const [person, setPerson] = useState<PersonSummary | null>(null);
+  const [person, setPerson] = useState<PersonSummary | null>(to ?? null);
   const [content, setContent] = useState(initialContent);
   const [subject, setSubject] = useState(channel === 'EMAIL' ? initialSubject : '');
   const [confirmed, setConfirmed] = useState(false);
@@ -42,10 +45,15 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [sentTo, setSentTo] = useState('');
   const [contactValues, setContactValues] = useState<ContactValues | null>(null);
+  // Send later (Manus gap 8): a time in this browser's local time; the message waits in HON's queue until then.
+  const [later, setLater] = useState(false);
+  const [laterAt, setLaterAt] = useState('');
+  const [scheduledReads, setScheduledReads] = useState(0);
   const retained = useRef<Step | null>(null);
   // The exact text the retained step sends: a retry never re-fills merge tags, so the same key always carries the same text.
   const retainedText = useRef('');
   const retainedSubject = useRef<string | null>(null);
+  const retainedAt = useRef<string | null>(null);
   const active = useRef(false);
   const mounted = useRef(true);
   const lookup = useRef<AbortController | null>(null);
@@ -79,7 +87,10 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
   }
   const filled = fill(content);
   const filledSubject = email ? fill(subject).trim() : null;
-  const ready = Boolean(person && addressOf(person, channel) && unknownTags.length === 0 && unfillable.length === 0 && composeOk(person.personId, channel, filled, filledSubject));
+  const laterDate = later ? fromLocalInput(laterAt) : null;
+  const laterBad = later && laterAt !== '' && (!laterDate || !sendLaterOk(laterDate));
+  const timeOk = !later || Boolean(laterDate && sendLaterOk(laterDate));
+  const ready = Boolean(person && addressOf(person, channel) && unknownTags.length === 0 && unfillable.length === 0 && composeOk(person.personId, channel, filled, filledSubject) && timeOk);
   function edit(change: () => void): void {
     if (active.current) return;
     // While a send is uncertain the first message may already be queued: nothing changes until Retry or an explicit Discard.
@@ -116,21 +127,25 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
   function insertUrl(url: string): void {
     edit(() => { const start = box.current?.selectionStart ?? content.length, end = box.current?.selectionEnd ?? start; setContent(insertLink(content, start, end, url).text); });
   }
-  async function run(start: Step, to: PersonSummary, via: ComposeChannel, text: string, line: string | null): Promise<void> {
+  async function run(start: Step, to: PersonSummary, via: ComposeChannel, text: string, line: string | null, at: string | null): Promise<void> {
     active.current = true; onLockChange?.(true); setBusy(true); setOutcome(null);
     let step: Step = start;
     try {
-      retained.current = step; retainedText.current = text; retainedSubject.current = line;
+      retained.current = step; retainedText.current = text; retainedSubject.current = line; retainedAt.current = at;
       if (step.kind === 'create') {
         // MT3: each personal checkout link gets this person's own token first; the text with the tokens is what is kept for a retry.
         const personal = await personalizeCheckoutLinks(scope, to.personId, text);
         if (personal !== text) { text = personal; retainedText.current = personal; }
-        const draft = await createDraft(scope, to.personId, via, text, step.key, line);
+        const draft = await createDraft(scope, to.personId, via, text, step.key, line, at);
         step = { kind: 'queue', draft, key: crypto.randomUUID() }; retained.current = step;
       }
       await queueDraft(scope, step.draft, step.key);
       retained.current = null;
-      if (mounted.current) { setOutcome('QUEUED'); setSentTo(`${nameOf(to)} by ${CHANNEL[via].toLowerCase()}`); setContent(''); setSubject(''); setConfirmed(false); }
+      if (mounted.current) {
+        setOutcome(at ? 'SCHEDULED' : 'QUEUED'); setSentTo(`${nameOf(to)} by ${CHANNEL[via].toLowerCase()}${at ? ` on ${whenText(at)}` : ''}`);
+        setContent(''); setSubject(''); setConfirmed(false); setLater(false); setLaterAt('');
+        if (at) setScheduledReads(n => n + 1);
+      }
     } catch (caught) {
       if (!mounted.current) return;
       // A refusal is definite (nothing more happened); anything else, including ComposeUncertain, keeps the step for an exact retry.
@@ -141,7 +156,9 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
   function send(event: FormEvent): void {
     event.preventDefault();
     if (active.current || !confirmed || !ready || !person || retained.current) return;
-    void run({ kind: 'create', key: crypto.randomUUID() }, person, channel, filled, filledSubject);
+    // The time is checked again at the press: a page left open can let a picked time slip into the past.
+    if (later && (!laterDate || !sendLaterOk(laterDate))) { setConfirmed(false); return; }
+    void run({ kind: 'create', key: crypto.randomUUID() }, person, channel, filled, filledSubject, later && laterDate ? laterDate.toISOString() : null);
   }
   function discard(): void {
     if (active.current || outcome !== 'UNCERTAIN') return;
@@ -150,16 +167,16 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
   function retry(): void {
     const step = retained.current;
     if (active.current || !step || outcome !== 'UNCERTAIN' || !person) return;
-    void run(step, person, channel, retainedText.current, retainedSubject.current);
+    void run(step, person, channel, retainedText.current, retainedSubject.current, retainedAt.current);
   }
 
   const who = person ? nameOf(person) : '';
   const address = person ? addressOf(person, channel) : null;
   const parts = channel === 'SMS' ? smsSegments(filled).segments : 0;
   const locked = busy || outcome === 'UNCERTAIN';
-  return <div className={s.sendGrid} data-compose="">
-    <section className={`${s.panel} ${s.stack}`} aria-labelledby="compose-title">
-      <h2 id="compose-title">{channel === 'SMS' ? 'Send a text' : 'Send an email'}</h2>
+  return <div className={compact ? undefined : s.sendGrid} data-compose="" data-compact={compact ? '' : undefined}>
+    <section className={`${s.panel} ${s.stack}`} aria-labelledby={compact ? undefined : 'compose-title'} aria-label={compact ? (channel === 'SMS' ? 'Send a text' : 'Send an email') : undefined}>
+      {compact ? null : <h2 id="compose-title">{channel === 'SMS' ? 'Send a text' : 'Send an email'}</h2>}
       {!person && <form onSubmit={find} role="search" aria-label="Find a contact" className={s.stack}>
         <label className={s.label}>To<input className={s.field} name="composeQuery" value={query} maxLength={120} autoComplete="off" placeholder="Type a name, phone or email"
           disabled={locked} onChange={event => type(event.target.value)} /></label>
@@ -179,7 +196,7 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
       <form onSubmit={send} aria-label={person ? `Message to ${who}` : 'Message'}><fieldset disabled={locked} className={s.stack} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
         {person && <div className={s.picked}><span className={s.avatar} aria-hidden="true">{initials(who)}</span>
           <span className={s.rowMain}><strong>To: {who}</strong><span className={s.rowSub}>{address ?? (channel === 'SMS' ? 'No mobile number: this contact cannot get texts' : 'No email address')}</span></span>
-          <button type="button" className={s.ghost} onClick={() => edit(() => { setPerson(null); setQuery(''); })}>Change</button></div>}
+          {to ? null : <button type="button" className={s.ghost} onClick={() => edit(() => { setPerson(null); setQuery(''); })}>Change</button>}</div>}
         {email && <label className={s.label}>Subject<input className={s.field} name="composeSubject" value={subject} maxLength={COMPOSE_SUBJECT_MAX} autoComplete="off"
           placeholder="What this email is about" onChange={event => edit(() => { setSubject(event.target.value); ensureValues(person, `${event.target.value}\n${content}`); })} /></label>}
         {email && subject.trim() === '' && <p className={s.muted}>Add a subject so the email is easy to spot in an inbox.</p>}
@@ -199,13 +216,23 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
             : `This tag can't be filled in here: ${unfillable.join(', ')}. Remove it or type the words.`}</p>)}
         {personalLinks && person && <p className={s.muted} data-personal-link="">{`The checkout link is made for ${person.givenName} when you send: it fills in their name and email on the page and puts the order on their contact. Without an email on file they get the plain link.`}</p>}
         {emptyTags.length > 0 && person && <p className={s.muted} data-empty-tags="">{`${MERGE_TAGS.filter(tag => emptyTags.includes(tag.key)).map(tag => tag.label).join(', ')} ${emptyTags.length === 1 ? 'is' : 'are'} empty for ${person.givenName}, so ${emptyTags.length === 1 ? 'it is' : 'they are'} left out. Check the preview.`}</p>}
+        <fieldset className={s.stack} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }} data-send-when="">
+          <legend className={s.label}>When</legend>
+          <span className={s.actions}><label className={s.check}><input type="radio" name="composeWhen" checked={!later} onChange={() => edit(() => setLater(false))} /> Send now</label>
+            <label className={s.check}><input type="radio" name="composeWhen" checked={later} onChange={() => edit(() => { setLater(true); if (!laterAt) setLaterAt(localInputValue(new Date(Date.now() + 60 * 60_000))); })} /> Send later</label></span>
+          {later && <label className={s.label}>{`Send on (your time, ${Intl.DateTimeFormat().resolvedOptions().timeZone})`}<input className={s.field} type="datetime-local" name="composeLaterAt"
+            value={laterAt} min={localInputValue(new Date())} onChange={event => edit(() => setLaterAt(event.target.value))} /></label>}
+          {laterBad && <p className={s.flash} data-tone="bad" role="alert">Pick a time at least 5 minutes ahead and within 60 days.</p>}
+          {later && <p className={s.muted}>HON holds the message until then and checks consent{channel === 'SMS' ? ', STOP and quiet hours' : ''} again when it goes out. You can change the time or cancel it below until it starts sending.</p>}
+        </fieldset>
         {person ? <label className={s.check}><input type="checkbox" name="confirmCompose" checked={confirmed} disabled={!ready} onChange={event => { if (!active.current && ready) setConfirmed(event.target.checked); }} />
-          {` Send this to ${who} by ${CHANNEL[channel].toLowerCase()}`}</label>
+          {` ${later ? 'Schedule' : 'Send'} this to ${who} by ${CHANNEL[channel].toLowerCase()}${later && laterDate ? ` on ${whenText(laterDate.toISOString())}` : ''}`}</label>
           : <p className={s.muted}>Pick a contact above to send.</p>}
-        <p className={s.actions}><button type="submit" className={s.primary} disabled={!ready || !confirmed || busy}>{busy ? 'Sending…' : 'Send'}</button></p>
+        <p className={s.actions}><button type="submit" className={s.primary} disabled={!ready || !confirmed || busy}>{busy ? (later ? 'Scheduling…' : 'Sending…') : later ? 'Schedule' : 'Send'}</button></p>
       </fieldset></form>
       <div aria-live="polite">
         {outcome === 'QUEUED' && <p className={s.flash} data-tone="ok" role="status">{`Queued to send to ${sentTo}.`}</p>}
+        {outcome === 'SCHEDULED' && <p className={s.flash} data-tone="ok" role="status">{`Scheduled for ${sentTo}.`}</p>}
         {outcome === 'CONSENT' && <p className={s.flash} data-tone="bad" role="alert">{`${who} has not agreed to receive ${BY[channel]} from the school. Record their consent on `}<a href="/staff/people">their contact card</a> first.</p>}
         {outcome === 'ACCESS' && <p className={s.flash} data-tone="bad" role="alert">Not available for your role: you need permission to send messages at this school.</p>}
         {outcome === 'INVALID' && <p className={s.flash} data-tone="bad" role="alert">That message could not be sent. Check the contact and the message, then try again.</p>}
@@ -216,8 +243,9 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
           <p className={s.actions}><button type="button" className={s.button} disabled={busy} onClick={retry}>Retry the same message</button>
             <button type="button" className={s.ghost} disabled={busy} onClick={discard}>Discard and write a new one (the first may already be on its way)</button></p></div>}
       </div>
+      {person && <ScheduledMessages scope={scope} personId={person.personId} personName={who} channel={channel} refresh={scheduledReads} />}
     </section>
-    <aside className={`${s.panel} ${s.stack}`} aria-label="Preview">
+    {compact ? null : <aside className={`${s.panel} ${s.stack}`} aria-label="Preview">
       <h2>Preview</h2>
       {channel === 'SMS'
         ? <div className={s.phone}><ol className={s.messages} style={{ padding: 0 }}><li className={s.bubble} data-from="out"><p>{filled || 'Your text shows here as it will arrive.'}</p></li></ol></div>
@@ -227,6 +255,6 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
       <p className={s.muted}>{person ? `Merge tags are filled in for ${who}.` : 'Pick a contact to see their name filled in.'}{email
         ? ' HON checks the email consent of this contact again before sending.'
         : ' Texts go out from the school number; HON checks consent, STOP and quiet hours again before sending.'}</p>
-    </aside>
+    </aside>}
   </div>;
 }
