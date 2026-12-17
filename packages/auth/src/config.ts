@@ -63,6 +63,12 @@ export interface OidcConfig extends SessionConfig {
   algorithms: string[];
   /** Optional provider logout (OIDC end_session_endpoint, or Auth0 /v2/logout). Absent: sign-out only ends the HON session. */
   endSessionEndpoint?: string;
+  /**
+   * Optional identity namespace (HON_OIDC_IDENTITY_ISSUER). Set only when the SAME provider tenant is reached under a
+   * new issuer address (for example a provider custom domain): tokens are still verified against `issuer`, while
+   * stored identity keys keep the earlier issuer, so existing accounts stay linked. Absent: `issuer` is the namespace.
+   */
+  identityIssuer?: string;
 }
 export function oidcConfig(env: Environment = process.env): OidcConfig {
   const session = sessionConfig(env);
@@ -87,7 +93,12 @@ export function oidcConfig(env: Environment = process.env): OidcConfig {
   if (!algorithms.length || algorithms.some((alg) => !supported.includes(alg)) || new Set(algorithms).size !== algorithms.length) throw new AuthConfigurationError();
   // An empty dashboard slot means "not set": it must not take sign-in down with it.
   const endSessionEndpoint = env.HON_OIDC_END_SESSION_ENDPOINT === undefined || env.HON_OIDC_END_SESSION_ENDPOINT === '' ? undefined : protectedUrl(required(env, 'HON_OIDC_END_SESSION_ENDPOINT'));
-  return { ...session, mode: 'OIDC', publicOrigin, issuer, authorizationEndpoint, tokenEndpoint, jwksUri, clientId, scopes, redirectUri, tokenEndpointAuthMethod: method, algorithms, ...(clientSecret === undefined ? {} : { clientSecret }), ...(endSessionEndpoint === undefined ? {} : { endSessionEndpoint }) };
+  // An empty dashboard slot means "not set". A value equal to the issuer is also "not set", so the field is present
+  // only when the namespace really differs from the address tokens are verified against.
+  const namespace = env.HON_OIDC_IDENTITY_ISSUER === undefined || env.HON_OIDC_IDENTITY_ISSUER === '' ? undefined : protectedUrl(required(env, 'HON_OIDC_IDENTITY_ISSUER'));
+  if (namespace !== undefined && new URL(namespace).search) throw new AuthConfigurationError();
+  const identityIssuer = namespace === issuer ? undefined : namespace;
+  return { ...session, mode: 'OIDC', publicOrigin, issuer, authorizationEndpoint, tokenEndpoint, jwksUri, clientId, scopes, redirectUri, tokenEndpointAuthMethod: method, algorithms, ...(clientSecret === undefined ? {} : { clientSecret }), ...(endSessionEndpoint === undefined ? {} : { endSessionEndpoint }), ...(identityIssuer === undefined ? {} : { identityIssuer }) };
 }
 
 export interface ManusConfig extends SessionConfig {

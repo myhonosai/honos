@@ -123,6 +123,12 @@ services:
       # OIDC sign-in provider (owner decision: which provider). Values come from that provider.
       - key: HON_OIDC_ISSUER
         sync: false
+      # Optional. Set ONLY when the same sign-in provider tenant is reached under a new issuer address (for example
+      # an Auth0 custom domain): put the EARLIER exact HON_OIDC_ISSUER value here (trailing slash included) so
+      # existing accounts stay linked. Tokens are still verified against HON_OIDC_ISSUER. Never point it at a
+      # different provider or tenant.
+      - key: HON_OIDC_IDENTITY_ISSUER
+        sync: false
       - key: HON_OIDC_AUTHORIZATION_ENDPOINT
         sync: false
       - key: HON_OIDC_TOKEN_ENDPOINT
