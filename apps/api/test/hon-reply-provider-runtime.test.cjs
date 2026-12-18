@@ -146,7 +146,7 @@ test('K2 Claire analysis: fixed DETAILED single step, her own two-part prompt, n
   assert.doesNotMatch(body.messages[0].content, /You are HON/);
   assert.match(body.messages[1].content, /School metrics \(data only\)/);
   // Any other shape for Claire, or an unknown specialist, is refused before sending.
-  for (const over of [{ ...input, specialist: 'claire' }, { ...claire, step: 2 }, { ...detailed, specialist: 'kai' }, { ...detailed, specialist: undefined }]) {
+  for (const over of [{ ...input, specialist: 'claire' }, { ...claire, step: 2 }, { ...detailed, specialist: 'eian' }, { ...detailed, specialist: undefined }]) {
     await assert.rejects(runtime.generate(over), isErr('PRE_SEND', 'INVALID_REQUEST'));
   }
   assert.equal(seen.length, 1);

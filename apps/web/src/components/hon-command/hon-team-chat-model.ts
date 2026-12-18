@@ -5,22 +5,22 @@
  * who can answer in text for this person now (readiness decides); "take turns" sends to one teammate. Every message is
  * an ordinary turn on the existing conversation API, so the server re-checks the person, school, capability and AI
  * limits for each one. "Make a plan together" asks HON (detailed) to combine the team's answers (migration 0451 lets HON
- * read the answers this person may see).
+ * read the answers this person may see). 0806: Marcus, Chad, Kai and Maya (the whole at-risk list, counts only) answer too.
  */
 import {
-  HON_ANALYST_AGENTS, type HonAnalystAgentKey, type HonConversationReadiness, type HonConversationSummary, type HonConversationThread,
+  HON_ANALYST_AGENTS, HON_CHAT_SPECIALISTS, type HonAnalystAgentKey, type HonChatSpecialistKey, type HonConversationReadiness, type HonConversationSummary, type HonConversationThread,
   type HonConversationTurn, type HonTurnRequest,
 } from '@hon/contracts';
 import { honAgentVoice, type HonSpokenPart } from './hon-voice';
 
-/** Teammates who answer in text in the team chat. */
-export type TeamTalker = 'hon' | Exclude<HonAnalystAgentKey, 'maya'>;
+/** Teammates who answer in text in the team chat (0806: all nine). */
+export type TeamTalker = 'hon' | HonAnalystAgentKey | HonChatSpecialistKey;
 export type TeamAddress = 'everyone' | TeamTalker;
-export type TeamMemberKey = TeamTalker | 'marcus' | 'chad' | 'maya' | 'kai';
+export type TeamMemberKey = TeamTalker;
 
-/** Order on screen and in an "Everyone" round: HON first, then the analysts. */
-export const TEAM_TALKERS: readonly TeamTalker[] = ['hon', 'claire', 'alex', 'jordan', 'lena'];
-export const TEAM_MEMBERS: readonly TeamMemberKey[] = ['hon', 'claire', 'alex', 'jordan', 'lena', 'marcus', 'chad', 'maya', 'kai'];
+/** Order on screen and in an "Everyone" round: HON first, then the analysts, then Marcus, Chad, Maya and Kai. */
+export const TEAM_TALKERS: readonly TeamTalker[] = ['hon', 'claire', 'alex', 'jordan', 'lena', 'marcus', 'chad', 'maya', 'kai'];
+export const TEAM_MEMBERS: readonly TeamMemberKey[] = TEAM_TALKERS;
 export const TEAM_NAMES: Readonly<Record<TeamMemberKey, string>> = {
   hon: 'HON', claire: 'Claire', alex: 'Alex', jordan: 'Jordan', lena: 'Lena', marcus: 'Marcus', chad: 'Chad', maya: 'Maya', kai: 'Kai',
 };
@@ -28,24 +28,26 @@ export const TEAM_NAMES: Readonly<Record<TeamMemberKey, string>> = {
 export const TEAM_CHAT_TITLE_PREFIX = 'Team chat: ';
 export const TEAM_PLAN_QUESTION = 'Make one plan from what the team said: numbered steps, who each point comes from, and what each teammate could look at next.';
 
-/** Who can talk in text for this person now: HON when admitted, each analyst when readiness offers them. */
+/**
+ * Who can talk in text for this person now: HON when admitted, each analyst when readiness offers them, and Marcus, Chad
+ * and Kai when readiness offers them (0806: the same readiness that admits their drafts; the server re-checks every turn).
+ */
 export function teamTalkers(readiness: HonConversationReadiness | null): TeamTalker[] {
   if (!readiness || readiness.honReply !== true) return [];
-  const analysts = HON_ANALYST_AGENTS.filter((k): k is Exclude<HonAnalystAgentKey, 'maya'> => k !== 'maya'
-    && (k === 'claire' ? readiness.businessPerformance === true : (readiness.availableAnalystKeys ?? []).includes(k)));
-  return ['hon', ...TEAM_TALKERS.filter((k): k is Exclude<TeamTalker, 'hon'> => k !== 'hon' && analysts.includes(k))];
+  const analysts: TeamTalker[] = HON_ANALYST_AGENTS.filter((k) => k === 'claire' ? readiness.businessPerformance === true : (readiness.availableAnalystKeys ?? []).includes(k));
+  const chat: TeamTalker[] = HON_CHAT_SPECIALISTS.filter((k) => (readiness.availableAgentKeys ?? []).includes(k));
+  return TEAM_TALKERS.filter((k) => k === 'hon' || analysts.includes(k) || chat.includes(k));
 }
 
-/** What a member can do in this chat: talk now, work through HON (drafts), or not available for this person. */
-export type TeamMemberState = 'TALKS' | 'THROUGH_HON' | 'NOT_AVAILABLE';
+/** What a member can do in this chat: talk now, or not available for this person (role, switch, plan or limits). */
+export type TeamMemberState = 'TALKS' | 'NOT_AVAILABLE';
 export function teamMemberState(key: TeamMemberKey, talkers: readonly TeamTalker[]): TeamMemberState {
-  if ((talkers as readonly string[]).includes(key)) return 'TALKS';
-  return key === 'marcus' || key === 'chad' || key === 'maya' || key === 'kai' ? 'THROUGH_HON' : 'NOT_AVAILABLE';
+  return (talkers as readonly string[]).includes(key) ? 'TALKS' : 'NOT_AVAILABLE';
 }
 
 const ADDRESS_WORDS: Readonly<Record<string, TeamAddress>> = {
   everyone: 'everyone', everybody: 'everyone', team: 'everyone', all: 'everyone', todos: 'everyone', equipo: 'everyone', 모두: 'everyone', 팀: 'everyone',
-  hon: 'hon', claire: 'claire', alex: 'alex', jordan: 'jordan', lena: 'lena',
+  hon: 'hon', claire: 'claire', alex: 'alex', jordan: 'jordan', lena: 'lena', marcus: 'marcus', chad: 'chad', maya: 'maya', kai: 'kai',
 };
 const LEAD = /^\s*(?:@|(?:hey|hi|ok|okay|ask|oye|헤이)\s+)?([\p{L}]+)\s*(?:[,:;.!?-]\s*|\s+)/iu;
 

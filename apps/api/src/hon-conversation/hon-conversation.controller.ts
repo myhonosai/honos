@@ -157,7 +157,8 @@ export class HonConversationService {
     try { normalized = validateHonTurnRequest(input); } catch { throw new BadRequestException({ code: 'INVALID_HON_TURN', detail: 'Ask HON (delegation null) or name one specialist (marcus, kai or chad with its own target, or claire, alex, jordan or lena to ask about the school numbers), with a safe message; never credentials or personal records.' }); }
     const begun = await this.transaction(scope, async (client) => (await client.query<{ data: Begun }>('SELECT hon.begin_hon_turn($1,$2::uuid,$3::jsonb,$4::uuid) data', [scope.externalSubject, conversationId, JSON.stringify(normalized), key])).rows[0]!.data);
     // HON's own answer, or an analysis specialist's (K2 Claire, 0260 Alex, Jordan, Lena): both are answered by the reply service.
-    if (begun.agentKey === 'hon' || isHonAnalystAgent(begun.agentKey)) {
+    // 0806: so is a team chat question to Marcus, Chad or Kai (the database returns no delegation for an answered turn).
+    if (begun.agentKey === 'hon' || isHonAnalystAgent(begun.agentKey) || begun.delegation === null) {
       try {
         if (begun.handOff) await this.reply.run(scope, begun.turnId, spoken ? { spoken: true } : {});
         else await this.reply.releaseHeld(scope, begun.turnId);
