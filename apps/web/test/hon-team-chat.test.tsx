@@ -99,6 +99,12 @@ describe('team chat: HON leads (owner 2026-12-18)', () => {
     // Once Marcus can chat (four-agents work), marketing is his.
     expect(routeTeamQuestion('How is our marketing doing?', [...all, 'marcus'] as never)).toBe('marcus');
   });
+  it('review: ties go to HON, and without HON an unmatched question goes to the first teammate who can chat', () => {
+    expect(routeTeamQuestion('Who made the schedule?', all)).toBe('jordan');
+    expect(routeTeamQuestion('How much revenue do the kids classes bring?', all)).toBe('hon');
+    expect(teamRoundTargets('team', ['claire', 'jordan'] as never, 'Hello')).toEqual(['claire']);
+    expect(teamRoundTargets('team', [], 'Hello')).toEqual([]);
+  });
   it('matches short words whole: "add" is not "ad"', () => {
     expect(routeTeamQuestion('Can you add a note?', all)).toBe('hon');
   });

@@ -542,6 +542,17 @@ describe('conversation flow (owner 2026-12-04: "like ChatGPT voice")', () => {
     expect(f.asked).toEqual(['Who is here', 'who teaches tomorrow']);
   });
 
+  it('review P2: a quick follow-up with even one new word inside the echo window is the person\'s', () => {
+    const clock = 1_000;
+    for (const question of ['Which classes?', 'Tuesday?', 'Cancel the next one', 'Text Claire now']) {
+      const f = fakes({ flow: true, now: () => clock });
+      f.controller.talk(); f.last().handlers.onFinal('Any classes today');
+      f.controller.reply('Claire has three classes today and the next one starts at 5.'); f.finishSpeaking();
+      f.last().handlers.onFinal(question);
+      expect(f.asked).toEqual(['Any classes today', question]);
+    }
+  });
+
   it('after the echo window, the same words count as the person\'s', () => {
     let clock = 1_000;
     const f = fakes({ flow: true, now: () => clock });

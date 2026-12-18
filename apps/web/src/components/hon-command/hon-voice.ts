@@ -566,8 +566,9 @@ export class HonVoiceController {
       return;
     }
     if (state !== 'LISTENING' && state !== 'FOLLOW_UP') return;
-    // Echo of the answer just read, heard right after it ended: not the person. Keep listening (the session reopens).
-    if (state === 'FOLLOW_UP' && this.now() - this.saidUntil < HON_VOICE_LIMITS.echoTailMs && !isBargeIn(text, this.lastSaid, this.deps.lang)) return;
+    // Only echo of the answer just read, heard right after it ended (every word is the answer's): not the person. Keep
+    // listening (the session reopens). One new word ("Which classes?", "Tuesday?") is the person and is kept.
+    if (state === 'FOLLOW_UP' && this.now() - this.saidUntil < HON_VOICE_LIMITS.echoTailMs && freshWords(text, this.lastSaid).length === 0) return;
     this.heardFinal = true; this.clearFollow(); this.endSession();
     if (isStopPhrase(text, this.deps.lang)) { this.rest(state === 'FOLLOW_UP' ? null : MESSAGE.done); return; }
     // "Wait" / "hold on" only asks HON to stop talking: listen for the actual question.
