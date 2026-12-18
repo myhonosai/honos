@@ -161,7 +161,8 @@ test('2026-11-28: HON knows HON OS itself (team chat, voice, menu), and the spec
   assert.match(HON_OS_PRODUCT_GUIDE, /never claim you sent it or that HQ was told/);
   assert.match(HON_OS_PRODUCT_GUIDE, /microphone/);
   assert.match(HON_OS_PRODUCT_GUIDE, /Make a plan together/);
-  assert.match(HON_OS_PRODUCT_GUIDE, /drafts wait for a person to approve/);
+  assert.match(HON_OS_PRODUCT_GUIDE, /All nine answer in that chat/);
+  assert.match(HON_OS_PRODUCT_GUIDE, /wait for a person to approve/);
   assert.match(HON_OS_PRODUCT_GUIDE, /depends on their role/);
   assert.doesNotMatch(HON_OS_PRODUCT_GUIDE, /https?:|\/staff\//, 'no links or paths');
   for (const prompt of [CLAIRE_ANALYSIS_SYSTEM_PROMPT, ALEX_ANALYSIS_SYSTEM_PROMPT, JORDAN_ANALYSIS_SYSTEM_PROMPT, LENA_ANALYSIS_SYSTEM_PROMPT, MAYA_ANALYSIS_SYSTEM_PROMPT]) {
