@@ -33,6 +33,20 @@ export function honReplyStyleSpoken(style: string | undefined): boolean {
   if (style === 'SPOKEN') return true;
   throw new BadRequestException({ code: 'INVALID_HON_REPLY_STYLE' });
 }
+/**
+ * Team chat (owner 2026-12-18): `X-HON-Team-Chat: hon,claire,jordan` names who is in the school team chat with this person
+ * now, so HON can say who is here and hand a question to the right teammate. Closed keys, no repeats; anything else is
+ * refused. Wording only: it grants nothing (each teammate's answer is its own turn, checked by the server).
+ */
+const TEAM_CHAT_KEYS = ['hon', 'claire', 'alex', 'jordan', 'lena', 'marcus', 'chad', 'maya', 'kai'] as const;
+export function honTeamChatHeader(value: string | undefined): string[] | null {
+  if (value === undefined) return null;
+  const keys = value.split(',').map((k) => k.trim());
+  if (keys.length > TEAM_CHAT_KEYS.length || new Set(keys).size !== keys.length || !keys.every((k) => (TEAM_CHAT_KEYS as readonly string[]).includes(k))) {
+    throw new BadRequestException({ code: 'INVALID_HON_TEAM_CHAT' });
+  }
+  return TEAM_CHAT_KEYS.filter((k) => keys.includes(k));
+}
 type Scope = ResolvedPrincipalScope & { externalSubject: string };
 type Begun = { turnId: string; agentKey: HonDelegateAgentKey | 'hon' | HonAnalystAgentKey; delegation: Record<string, unknown> | null; handOff: boolean };
 type Failure = 'AGENT_NOT_AUTHORIZED' | 'AGENT_REQUEST_INVALID' | 'AGENT_TARGET_NOT_FOUND' | 'AGENT_REQUEST_CONFLICT';
@@ -150,16 +164,17 @@ export class HonConversationService {
     try { return validateHonConversationSummary(data); } catch { throw new ServiceUnavailableException({ code: 'HON_CONVERSATION_UNAVAILABLE' }); }
   }
 
-  async sendTurn(scope: Scope, conversationId: string, input: unknown, key: string | undefined, style?: string): Promise<HonTurnReceipt> {
+  async sendTurn(scope: Scope, conversationId: string, input: unknown, key: string | undefined, style?: string, teamChat?: string): Promise<HonTurnReceipt> {
     if (typeof key !== 'string' || !UUID.test(key)) throw new BadRequestException({ code: 'IDEMPOTENCY_KEY_REQUIRED' });
     const spoken = honReplyStyleSpoken(style);
+    const team = honTeamChatHeader(teamChat);
     let normalized;
     try { normalized = validateHonTurnRequest(input); } catch { throw new BadRequestException({ code: 'INVALID_HON_TURN', detail: 'Ask HON (delegation null) or name one specialist (marcus, kai or chad with its own target, or claire, alex, jordan or lena to ask about the school numbers), with a safe message; never credentials or personal records.' }); }
     const begun = await this.transaction(scope, async (client) => (await client.query<{ data: Begun }>('SELECT hon.begin_hon_turn($1,$2::uuid,$3::jsonb,$4::uuid) data', [scope.externalSubject, conversationId, JSON.stringify(normalized), key])).rows[0]!.data);
     // HON's own answer, or an analysis specialist's (K2 Claire, 0260 Alex, Jordan, Lena): both are answered by the reply service.
     if (begun.agentKey === 'hon' || isHonAnalystAgent(begun.agentKey)) {
       try {
-        if (begun.handOff) await this.reply.run(scope, begun.turnId, spoken ? { spoken: true } : {});
+        if (begun.handOff) await this.reply.run(scope, begun.turnId, { ...(spoken ? { spoken: true } : {}), ...(team ? { team } : {}) });
         else await this.reply.releaseHeld(scope, begun.turnId);
       } catch (error) { boundaryError(error); }
       return this.receipt(scope, begun.turnId);
@@ -300,8 +315,8 @@ export class HonConversationController {
     this.noQuery(query); return { data: await this.conversations.orchestrations(await this.scope(req, org, school), id) };
   }
   @Header('Cache-Control', 'private, no-store') @Post('conversations/:conversationId/turns') @HttpCode(200)
-  async send(@Req() req: HonRequest, @Param('organizationId', new ParseUUIDPipe()) org: string, @Param('schoolId', new ParseUUIDPipe()) school: string, @Param('conversationId', new ParseUUIDPipe()) id: string, @Body() input: unknown, @Headers('idempotency-key') key: string | undefined, @Query() query: Record<string, unknown>, @Headers('x-hon-reply-style') style?: string) {
-    this.noQuery(query); return { data: await this.conversations.sendTurn(await this.scope(req, org, school), id, input, key, style) };
+  async send(@Req() req: HonRequest, @Param('organizationId', new ParseUUIDPipe()) org: string, @Param('schoolId', new ParseUUIDPipe()) school: string, @Param('conversationId', new ParseUUIDPipe()) id: string, @Body() input: unknown, @Headers('idempotency-key') key: string | undefined, @Query() query: Record<string, unknown>, @Headers('x-hon-reply-style') style?: string, @Headers('x-hon-team-chat') teamChat?: string) {
+    this.noQuery(query); return { data: await this.conversations.sendTurn(await this.scope(req, org, school), id, input, key, style, teamChat) };
   }
   @Header('Cache-Control', 'private, no-store') @Get('tone')
   async tone(@Req() req: HonRequest, @Param('organizationId', new ParseUUIDPipe()) org: string, @Param('schoolId', new ParseUUIDPipe()) school: string, @Query() query: Record<string, unknown>) {
