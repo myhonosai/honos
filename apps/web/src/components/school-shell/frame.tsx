@@ -181,6 +181,8 @@ export function SchoolShellFrame(props: SchoolShellFrameProps): React.ReactEleme
         {verified && path !== '/staff/help' ? <a className={styles.iconButton} href={path.startsWith('/staff/') ? `/staff/help#${path}` : '/staff/help'} aria-label={t('helpButton')}
           title={t('helpButtonTitle')} data-shell-help="" style={{ position: 'relative' }}><span aria-hidden="true" className={styles.helpMark}>?</span>
           <SchoolHelpDot label={t('helpAnswered')} /></a> : null}
+        {/* Owner 2026-12-18: Sign out sits in the top bar on every page, not only in the Menu. Hidden once the session ended ("Sign in again" shows). */}
+        {ended ? null : <SignOutButton label={t('signOut')} className={styles.topSignOut} marker="shell-sign-out" icon={<ShellIcon name="signOut" />} />}
       </header>
       {phase !== 'READY' && <div className={styles.schoolStrip}>{school}</div>}
       {active?.steps && <nav className={styles.steps} aria-label={t('stepsNav')} data-shell-steps=""><ol>

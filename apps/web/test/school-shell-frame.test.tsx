@@ -288,3 +288,21 @@ describe('school shell frame', () => {
       expect(shellText(language, key).length).toBeLessThanOrEqual(10);
   });
 });
+
+describe('school shell sign out (owner 2026-12-18: easy to find from the dashboard)', () => {
+  const topbar = (html: string) => html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+  it('puts a labelled Sign out button in the top bar on every page, posting to /auth/logout', () => {
+    for (const path of ['/staff/dashboard', '/staff/crm/follow-ups', '/org']) {
+      const bar = topbar(render({ path }));
+      const form = bar.match(/<form[^>]*data-shell-sign-out=""[^>]*>/)?.[0] ?? '';
+      expect(form, path).toContain('action="/auth/logout"');
+      expect(form, path).toContain('method="post"');
+      expect(bar, path).toMatch(/<button type="submit"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<span>Sign out<\/span><\/button>/);
+    }
+    expect(topbar(render({ language: 'ko' }))).toContain('<span>로그아웃</span>');
+  });
+
+  it('shows Sign in again instead once the session has ended', () => {
+    for (const phase of ['SESSION', 'IDENTITY'] as const) expect(topbar(render({ phase, selection: null })), phase).not.toContain('data-shell-sign-out');
+  });
+});
