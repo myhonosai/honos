@@ -22,6 +22,11 @@ export const HON_VOICE_LIMITS = Object.freeze({
   conversationQuietMs: 30000,
   /** Conversation mode: times the microphone is reopened in one quiet stretch or one spoken answer when the browser closes it. */
   maxListenRestarts: 12,
+  /**
+   * After an answer ends the speakers (and the room) keep sounding for a moment, and the browser can hand over words it
+   * heard during the answer. For this long after speaking ends, heard words that are only echo of the answer are ignored.
+   */
+  echoTailMs: 2500,
 });
 
 export function honVoiceLang(appLanguage: string | null | undefined): HonVoiceLang {
@@ -94,19 +99,64 @@ export function isInterruptOnly(transcript: string, lang: HonVoiceLang): boolean
   return flat.length > 0 && (INTERRUPT[lang].has(flat) || INTERRUPT['en-US'].has(flat));
 }
 
+// Numbers are heard and written either way ("3" / "three"): both count as the same word when telling echo from speech.
+const NUMBER_WORDS: Readonly<Record<string, string>> = {
+  zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', eleven: '11', twelve: '12',
+  thirteen: '13', fourteen: '14', fifteen: '15', sixteen: '16', seventeen: '17', eighteen: '18', nineteen: '19', twenty: '20', thirty: '30',
+  uno: '1', dos: '2', tres: '3', cuatro: '4', cinco: '5', seis: '6', siete: '7', ocho: '8', nueve: '9', diez: '10',
+};
+const echoWords = (text: string): string[] => words(text).map((w) => NUMBER_WORDS[w] ?? w);
+
+/** Letters that differ between two short words (insert, delete or change one letter each). */
+function editDistance(a: string, b: string): number {
+  const x = [...a], y = [...b];
+  let row = Array.from({ length: y.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= x.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= y.length; j++) next[j] = Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (x[i - 1] === y[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[y.length]!;
+}
+
+/**
+ * True when a heard word is (almost) a word being said. Speech recognition often mishears a spoken answer by a letter or
+ * two, above all names: "HON says" comes back as "Han says", "Claire" as "Clare" (owner live test 2026-12-17, where the
+ * team chat sent "Han says" to everyone as a new question). A word of three or more letters one letter away from a said
+ * word, or two letters away for words of seven or more, is still echo.
+ */
+function isEchoWord(word: string, said: ReadonlySet<string>): boolean {
+  if (said.has(word)) return true;
+  const len = [...word].length;
+  if (len < 3) return false;
+  for (const s of said) {
+    const slen = [...s].length;
+    if (slen < 3 || Math.abs(slen - len) > 2) continue;
+    if (editDistance(word, s) <= (Math.min(len, slen) >= 7 ? 2 : 1)) return true;
+  }
+  return false;
+}
+
+/** The words of what was heard that are not echo of what is being (or was just) said. */
+export function freshWords(heard: string, saying: string): string[] {
+  const said = new Set(echoWords(saying));
+  return echoWords(heard).filter((w) => !isEchoWord(w, said));
+}
+
 /**
  * While HON is reading an answer aloud the microphone may hear the answer itself through the speakers. Speech counts as the
  * person talking over HON only when it is an interrupt or stop word, or at least two words of which most are not in what
- * HON is saying. A short echo of HON's own words never interrupts it.
+ * HON is saying (a misheard word still counts as HON's, see isEchoWord). A short echo of HON's own words never interrupts it.
  */
 export function isBargeIn(heard: string, saying: string, lang: HonVoiceLang): boolean {
   const flat = normalize(heard);
   if (!flat) return false;
-  const said = new Set(words(saying));
-  const all = words(heard);
-  const fresh = all.filter((w) => !said.has(w));
-  // An interrupt or stop word counts unless HON itself is saying it ("No, ...", "Thanks for asking").
-  if ((ALL_INTERRUPT.has(flat) || isStopPhrase(heard, lang)) && fresh.length > 0) return true;
+  const all = echoWords(heard);
+  const fresh = freshWords(heard, saying);
+  // An interrupt or stop word counts unless HON itself is saying that exact word ("No, ...", "Thanks for asking"); a short
+  // command is matched exactly so "stop" still cuts in while HON says "step".
+  const said = new Set(echoWords(saying));
+  if ((ALL_INTERRUPT.has(flat) || isStopPhrase(heard, lang)) && all.some((w) => !said.has(w))) return true;
   return all.length >= 2 && fresh.length >= 2 && fresh.length * 2 >= all.length;
 }
 
@@ -343,12 +393,15 @@ export class HonVoiceController {
   /** Names the one live quiet-stretch timer after an answer (conversation mode reopens the microphone inside it). */
   private followId = 0;
   private listenRestarts = 0;
+  /** What was last read aloud and when it ended, to ignore its echo right after (HON_VOICE_LIMITS.echoTailMs). */
+  private lastSaid = '';
+  private saidUntil = Number.NEGATIVE_INFINITY;
 
   /**
    * `flow` (owner 2026-12-04, "like ChatGPT voice"): after an answer HON keeps listening for a quiet stretch instead of a
    * short follow-up window, and while it speaks the microphone stays open so the person can interrupt by talking.
    */
-  constructor(private readonly deps: { recognition: RecognitionAdapter; speech: SpeechAdapter; timer: VoiceTimer; lang: HonVoiceLang; ask: (text: string) => boolean; flow?: boolean }) {
+  constructor(private readonly deps: { recognition: RecognitionAdapter; speech: SpeechAdapter; timer: VoiceTimer; lang: HonVoiceLang; ask: (text: string) => boolean; flow?: boolean; now?: () => number }) {
     this.current = Object.freeze({ state: 'IDLE', handsFree: false, onDevice: false, heard: '', message: null });
   }
 
@@ -395,6 +448,7 @@ export class HonVoiceController {
     const spoken = parts.map((part) => ({ text: speakableText(part.text, this.deps.lang, parts.length > 1 ? each : HON_VOICE_LIMITS.spokenCharacters), profile: part.profile }))
       .filter((part) => part.text.length > 0);
     this.set({ state: 'SPEAKING', heard: '' });
+    this.lastSaid = spoken.map((part) => part.text).join(' ');
     const mine = this.sessionId;
     if (this.deps.flow && spoken.length > 0) { this.listenRestarts = 0; this.listenWhileSpeaking(spoken.map((part) => part.text).join(' ')); }
     const next = (index: number) => {
@@ -424,7 +478,10 @@ export class HonVoiceController {
     this.set({ state: 'IDLE', handsFree: false, heard: '', message: null });
   }
 
+  private now(): number { return (this.deps.now ?? Date.now)(); }
+
   private afterSpeaking(): void {
+    this.saidUntil = this.now();
     if (this.inARow >= HON_VOICE_LIMITS.questionsInARow) { this.endSession(); this.set({ handsFree: false }); this.rest(MESSAGE.paused); return; }
     this.listen('FOLLOW_UP', false);
     this.listenRestarts = 0;
@@ -509,6 +566,8 @@ export class HonVoiceController {
       return;
     }
     if (state !== 'LISTENING' && state !== 'FOLLOW_UP') return;
+    // Echo of the answer just read, heard right after it ended: not the person. Keep listening (the session reopens).
+    if (state === 'FOLLOW_UP' && this.now() - this.saidUntil < HON_VOICE_LIMITS.echoTailMs && !isBargeIn(text, this.lastSaid, this.deps.lang)) return;
     this.heardFinal = true; this.clearFollow(); this.endSession();
     if (isStopPhrase(text, this.deps.lang)) { this.rest(state === 'FOLLOW_UP' ? null : MESSAGE.done); return; }
     // "Wait" / "hold on" only asks HON to stop talking: listen for the actual question.

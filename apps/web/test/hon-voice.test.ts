@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   HON_VOICE_LIMITS, HonVoiceController, honVoiceLang, isStopPhrase, meaningfulQuestion, parseWake, speakableText, detectHonVoiceSupport, onDeviceSpeech,
-  HON_AGENT_VOICES, honAgentVoice, isBargeIn, isInterruptOnly, type HonVoiceProfile,
+  HON_AGENT_VOICES, honAgentVoice, isBargeIn, isInterruptOnly, freshWords, type HonVoiceProfile,
   type RecognitionAdapter, type RecognitionHandlers, type RecognitionOptions, type SpeechAdapter, type VoiceTimer,
 } from '../src/components/hon-command/hon-voice';
 
@@ -91,7 +91,7 @@ describe('browser support', () => {
 /* ------------------------------ controller ------------------------------ */
 
 type Session = { options: RecognitionOptions; handlers: RecognitionHandlers; stopped: boolean; aborted: boolean };
-function fakes(opts: { flow?: boolean } = {}) {
+function fakes(opts: { flow?: boolean; now?: () => number } = {}) {
   const sessions: Session[] = [];
   const spoken: string[] = [];
   const profiles: (HonVoiceProfile | undefined)[] = [];
@@ -111,7 +111,7 @@ function fakes(opts: { flow?: boolean } = {}) {
   const timer: VoiceTimer = { set(fn) { const id = nextTimer++; timers.set(id, fn); return id; }, clear(id) { timers.delete(id as number); } };
   const asked: string[] = [];
   let accept = true;
-  const controller = new HonVoiceController({ recognition, speech, timer, lang: 'en-US', ask: (text) => { if (!accept) return false; asked.push(text); return true; }, ...(opts.flow ? { flow: true } : {}) });
+  const controller = new HonVoiceController({ recognition, speech, timer, lang: 'en-US', ask: (text) => { if (!accept) return false; asked.push(text); return true; }, ...(opts.flow ? { flow: true } : {}), ...(opts.now ? { now: opts.now } : {}) });
   return {
     controller, sessions, spoken, profiles, asked, timers,
     last: () => sessions[sessions.length - 1]!,
@@ -512,6 +512,56 @@ describe('conversation flow (owner 2026-12-04: "like ChatGPT voice")', () => {
     const barge2 = f.last();
     f.controller.shutdown();
     expect(barge2.aborted).toBe(true);
+  });
+
+  it('owner live test 2026-12-17: a misheard name or number in the team\'s own answer is still echo', () => {
+    const saying = 'HON says: I can\'t see who\'s here right now. Claire says: There are 3 sessions this week.';
+    expect(isBargeIn('Han says', saying, 'en-US')).toBe(false);
+    expect(isBargeIn('Han says I cant see whos here', saying, 'en-US')).toBe(false);
+    expect(isBargeIn('Clare says there are three sessions', saying, 'en-US')).toBe(false);
+    expect(isBargeIn('what about next month', saying, 'en-US')).toBe(true);
+    // Short commands are matched exactly: "stop" cuts in even while a near word ("step") is being read.
+    expect(isBargeIn('stop', 'The next step is to call Ana.', 'en-US')).toBe(true);
+    expect(freshWords('Han says hello friend', saying)).toEqual(['hello', 'friend']);
+  });
+
+  it('ignores echo of the answer right after it ends, then accepts the person', () => {
+    let clock = 1_000;
+    const f = fakes({ flow: true, now: () => clock });
+    f.controller.talk(); f.last().handlers.onFinal('Who is here');
+    f.controller.replyParts([{ text: 'HON says: I can\'t see who\'s here right now.' }, { text: 'Jordan says: Three sessions have no instructor.' }]);
+    f.finishSpeaking(); f.finishSpeaking();
+    expect(f.controller.snapshot().state).toBe('FOLLOW_UP');
+    clock += 400;
+    f.last().handlers.onFinal('Han says');
+    f.last().handlers.onFinal('three sessions have no instructor');
+    expect(f.asked).toEqual(['Who is here']);
+    expect(f.controller.snapshot().state).toBe('FOLLOW_UP');
+    // The person talking right away is not echo.
+    f.last().handlers.onFinal('who teaches tomorrow');
+    expect(f.asked).toEqual(['Who is here', 'who teaches tomorrow']);
+  });
+
+  it('after the echo window, the same words count as the person\'s', () => {
+    let clock = 1_000;
+    const f = fakes({ flow: true, now: () => clock });
+    f.controller.talk(); f.last().handlers.onFinal('Any sessions'); f.controller.reply('Three sessions have no instructor.'); f.finishSpeaking();
+    clock += HON_VOICE_LIMITS.echoTailMs + 1;
+    f.last().handlers.onFinal('the sessions with no instructor');
+    expect(f.asked).toEqual(['Any sessions', 'the sessions with no instructor']);
+  });
+
+  it('an ignored echo keeps the microphone open in the quiet stretch', () => {
+    let clock = 1_000;
+    const f = fakes({ flow: true, now: () => clock });
+    f.controller.talk(); f.last().handlers.onFinal('Any leads'); f.controller.reply('HON says: Two leads.'); f.finishSpeaking();
+    const before = f.sessions.length;
+    f.last().handlers.onFinal('Han says');
+    f.last().handlers.onEnd();
+    const reopen = [...f.timers.entries()].sort((a, b) => b[0] - a[0])[0]!;
+    f.timers.delete(reopen[0]); reopen[1]();
+    expect(f.sessions.length).toBe(before + 1);
+    expect(f.controller.snapshot().state).toBe('FOLLOW_UP');
   });
 
   it('without flow, nothing listens while HON speaks (unchanged behaviour)', () => {
