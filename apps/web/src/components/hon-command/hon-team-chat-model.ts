@@ -15,7 +15,8 @@ import { honAgentVoice, type HonSpokenPart } from './hon-voice';
 
 /** Teammates who answer in text in the team chat. */
 export type TeamTalker = 'hon' | Exclude<HonAnalystAgentKey, 'maya'>;
-export type TeamAddress = 'everyone' | TeamTalker;
+/** 'team' (default, owner 2026-12-18): HON listens and the teammate whose area the question is in answers. */
+export type TeamAddress = 'team' | 'everyone' | TeamTalker;
 export type TeamMemberKey = TeamTalker | 'marcus' | 'chad' | 'maya' | 'kai';
 
 /** Order on screen and in an "Everyone" round: HON first, then the analysts. */
@@ -44,7 +45,7 @@ export function teamMemberState(key: TeamMemberKey, talkers: readonly TeamTalker
 }
 
 const ADDRESS_WORDS: Readonly<Record<string, TeamAddress>> = {
-  everyone: 'everyone', everybody: 'everyone', team: 'everyone', all: 'everyone', todos: 'everyone', equipo: 'everyone', 모두: 'everyone', 팀: 'everyone',
+  everyone: 'everyone', everybody: 'everyone', all: 'everyone', todos: 'everyone', 모두: 'everyone', team: 'team', equipo: 'team', 팀: 'team',
   hon: 'hon', claire: 'claire', alex: 'alex', jordan: 'jordan', lena: 'lena',
 };
 const LEAD = /^\s*(?:@|(?:hey|hi|ok|okay|ask|oye|헤이)\s+)?([\p{L}]+)\s*(?:[,:;.!?-]\s*|\s+)/iu;
@@ -65,11 +66,72 @@ export function parseTeamAddress(raw: string): { to: TeamAddress | null; text: s
   return rest ? { to, text: rest } : { to: null, text };
 }
 
-/** Who one message goes to, in order. A teammate who cannot talk now is never asked. */
-export function teamRoundTargets(to: TeamAddress, talkers: readonly TeamTalker[]): TeamTalker[] {
+/**
+ * Owner 2026-12-18: "team chat shouldn't have all agents answer. HON is the main listener; when a question falls under another
+ * agent's part, that agent answers" (revenue -> Claire, marketing -> Marcus, ...). Each teammate's area as words a question
+ * about it uses. A word matches at the start of a word ("class" matches "classes"); words of three letters or less match whole ("ad" never matches "add"). Questions about the team itself stay with HON.
+ */
+const AREA_WORDS: Readonly<Record<Exclude<TeamMemberKey, 'hon'>, readonly string[]>> = {
+  claire: ['revenue', 'money', 'sales', 'income', 'profit', 'earn', 'made', 'conversion', 'kpi', 'metric', 'performance', 'numbers', 'growth',
+    'tuition', 'paid', 'payment', 'collect', '매출', '수익', 'ingreso', 'ventas', 'ganancia'],
+  alex: ['priorit', 'focus', 'overall', 'big picture', 'whole school', 'biggest problem', 'what should we do', 'management', 'strategy', '우선', 'prioridad', 'enfoque'],
+  jordan: ['class', 'schedule', 'instructor', 'teacher', 'coach', 'attendance', 'attend', 'session', 'capacity', 'absent', 'absence', 'staff',
+    'check-in', 'check in', 'calendar', '수업', '출석', 'clase', 'horario', 'asistencia'],
+  lena: ['campaign', 'creative', 'design', 'flyer', 'poster', 'offer', 'promo', 'membership plan', 'plans', 'pricing', 'price', 'studio', 'shop',
+    'merch', 'product', '캠페인', '디자인', 'campaña', 'diseño', 'oferta'],
+  marcus: ['marketing', 'market', 'ad', 'ads', 'advertis', 'facebook', 'instagram', 'google', 'social', 'post', 'seo', 'website', 'lead source',
+    'promote', 'brand', '마케팅', '광고', 'mercadeo', 'publicidad', 'anuncio'],
+  chad: ['lead', 'pipeline', 'follow', 'prospect', 'inquir', 'trial', 'intro', 'new student', 'sign up', 'signup', 'enroll', 'call back', '리드', '체험',
+    'prospecto', 'seguimiento', 'prueba'],
+  maya: ['at-risk', 'at risk', 'risk', 'retention', 'retain', 'quit', 'cancel', 'drop', 'leaving', 'renew', 'churn', 'haven\'t been', '이탈',
+    'retención', 'riesgo', 'cancelar'],
+  kai: ['curriculum', 'lesson', 'teach', 'technique', 'form', 'kata', 'poomsae', 'belt', 'rank', 'promotion', 'testing', 'drill', 'warm-up', 'warm up',
+    '커리큘럼', '승급', '띠', 'currículo', 'cinturón', 'técnica'],
+};
+/** When a teammate cannot chat with this person, the nearest teammate who can takes the question (else HON). */
+const AREA_FALLBACK: Readonly<Partial<Record<TeamMemberKey, TeamMemberKey>>> = { marcus: 'lena', chad: 'claire', maya: 'alex', kai: 'jordan', alex: 'hon' };
+const ABOUT_TEAM = /\b(?:who(?:'s| is)? (?:here|in (?:the|this) chat|on (?:the|my|our) team)|is (?:every(?:one|body)|the (?:whole )?team) here|who can (?:help|answer)|your team)\b|누가 있|quién está/iu;
+
+const escapeWord = (word: string) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const AREA_PATTERNS = Object.fromEntries(Object.entries(AREA_WORDS).map(([key, list]) =>
+  [key, list.map((w) => new RegExp(/^[a-z]/i.test(w) ? `(?:^|[^\\p{L}])${escapeWord(w)}${w.length <= 3 ? '(?![\\p{L}])' : ''}` : escapeWord(w), 'iu'))])) as Record<Exclude<TeamMemberKey, 'hon'>, RegExp[]>;
+
+/**
+ * Who answers a 'team' question: the teammate whose area matches most (ties: earlier in TEAM_MEMBERS), moved to the
+ * nearest teammate who can chat when they cannot; HON when nothing matches or the question is about the team itself.
+ */
+export function routeTeamQuestion(text: string, talkers: readonly TeamTalker[]): TeamTalker {
+  if (!talkers.includes('hon') && talkers.length === 0) return 'hon';
+  if (ABOUT_TEAM.test(text)) return 'hon';
+  let best: TeamMemberKey = 'hon', score = 0;
+  for (const key of TEAM_MEMBERS) {
+    if (key === 'hon') continue;
+    const hits = AREA_PATTERNS[key].filter((re) => re.test(text)).length;
+    if (hits > score) { best = key; score = hits; }
+  }
+  const seen = new Set<TeamMemberKey>();
+  while (best !== 'hon' && !(talkers as readonly string[]).includes(best) && !seen.has(best)) { seen.add(best); best = AREA_FALLBACK[best] ?? 'hon'; }
+  return (talkers as readonly string[]).includes(best) ? best as TeamTalker : 'hon';
+}
+
+/** Who one message goes to, in order. A teammate who cannot talk now is never asked. 'team' asks exactly one: see routeTeamQuestion. */
+export function teamRoundTargets(to: TeamAddress, talkers: readonly TeamTalker[], text: string = ''): TeamTalker[] {
   if (to === 'everyone') return TEAM_TALKERS.filter((k) => talkers.includes(k));
+  if (to === 'team') { const who = routeTeamQuestion(text, talkers); return talkers.includes(who) ? [who] : []; }
   return talkers.includes(to) ? [to] : [];
 }
+
+/** HON's hand-off marker (first line "HANDOFF: jordan"), asked for by the team chat prompt. Never shown or read aloud. */
+const HANDOFF = /^\s*HANDOFF:\s*([a-z]+)\s*(?:\r?\n|$)/i;
+/** The teammate HON handed the question to, when they can chat now and have not answered it yet; else null. */
+export function teamHandoff(reply: string | null, talkers: readonly TeamTalker[], answered: readonly TeamTalker[] = []): TeamTalker | null {
+  const m = reply ? HANDOFF.exec(reply) : null;
+  const key = m?.[1]?.toLowerCase();
+  if (!key || key === 'hon' || !(talkers as readonly string[]).includes(key) || (answered as readonly string[]).includes(key)) return null;
+  return key as TeamTalker;
+}
+/** HON's answer without the hand-off line. */
+export function withoutHandoff(text: string): string { return text.replace(HANDOFF, '').trim(); }
 
 /** The exact turn for one teammate: a question to HON, or a bare analyst delegation (the server fixes it to one answer). */
 export function teamTurnRequest(key: TeamTalker, text: string): HonTurnRequest {
@@ -112,7 +174,7 @@ export function teamChatMessages(thread: HonConversationThread | null): TeamChat
       continue;
     }
     answersSinceYou++;
-    out.push({ kind: 'agent', id: `${turn.turnId}-${turn.role}`, key: memberKey(turn.role), text: turn.text, status: turn.status, reason: turn.reason, createdAt: turn.createdAt,
+    out.push({ kind: 'agent', id: `${turn.turnId}-${turn.role}`, key: memberKey(turn.role), text: turn.text === null ? null : withoutHandoff(turn.text), status: turn.status, reason: turn.reason, createdAt: turn.createdAt,
       plan: turn.role === 'hon' && lastYou?.text === TEAM_PLAN_QUESTION });
   }
   return out;
@@ -131,5 +193,6 @@ export function teamCanPlan(messages: readonly TeamChatMessage[]): boolean {
 /** What is read aloud after a round: each answer with the teammate's name first, in their own (chosen) voice. */
 export function teamSpokenParts(answers: readonly { key: TeamTalker; reply: string | null }[], said: (name: string) => string,
   choices: Readonly<Partial<Record<string, number>>> = {}): HonSpokenPart[] {
-  return answers.filter((a) => a.reply && a.reply.trim()).map((a) => ({ text: `${said(TEAM_NAMES[a.key])} ${a.reply!.trim()}`, profile: honAgentVoice(a.key, choices[a.key]) }));
+  return answers.map((a) => ({ ...a, reply: a.reply === null ? null : withoutHandoff(a.reply) })).filter((a) => a.reply)
+    .map((a) => ({ text: `${said(TEAM_NAMES[a.key])} ${a.reply!}`, profile: honAgentVoice(a.key, choices[a.key]) }));
 }

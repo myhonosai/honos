@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { HonAnalystAgentKey, HonConversationReadiness, HonConversationThread, HonConversationTurn, HonTurnReceipt } from '@hon/contracts';
 import {
   TEAM_CHAT_TITLE_PREFIX, TEAM_PLAN_QUESTION, latestTeamChat, parseTeamAddress, teamCanPlan, teamChatMessages, teamChatTitle, teamMemberState, teamPlanRequest,
-  teamRoundTargets, teamSpokenParts, teamTalkers, teamTurnRequest,
+  teamRoundTargets, teamSpokenParts, teamTalkers, teamTurnRequest, routeTeamQuestion, teamHandoff,
 } from '../src/components/hon-command/hon-team-chat-model';
 import { newTeamRound, runTeamRound, type TeamRoundDeps } from '../src/components/hon-command/hon-team-chat-round';
 import { HonTeamChatView, type HonTeamChatViewProps } from '../src/components/hon-command/hon-team-chat';
@@ -77,6 +77,57 @@ describe('team chat: addressing', () => {
   });
 });
 
+describe('team chat: HON leads (owner 2026-12-18)', () => {
+  const all = teamTalkers(readiness());
+  it('sends a question to the one teammate whose area it is, else HON', () => {
+    expect(routeTeamQuestion('What did we do in revenue this month?', all)).toBe('claire');
+    expect(routeTeamQuestion('Which classes have no instructor?', all)).toBe('jordan');
+    expect(routeTeamQuestion('Any campaign ideas for the open house?', all)).toBe('lena');
+    expect(routeTeamQuestion('What should we focus on this week?', all)).toBe('alex');
+    expect(routeTeamQuestion('Is everyone here?', all)).toBe('hon');
+    expect(routeTeamQuestion('Who is in the chat?', all)).toBe('hon');
+    expect(routeTeamQuestion("What's today", all)).toBe('hon');
+    expect(routeTeamQuestion('Hello', all)).toBe('hon');
+    expect(teamRoundTargets('team', all, 'How was revenue?')).toEqual(['claire']);
+    expect(teamRoundTargets('team', all, 'Is everyone here?')).toEqual(['hon']);
+  });
+  it('moves a question to the nearest teammate who can chat, and never asks one who cannot', () => {
+    // Marcus is not in chat here: marketing goes to Lena; without Lena, to HON.
+    expect(routeTeamQuestion('How is our marketing doing?', all)).toBe('lena');
+    expect(routeTeamQuestion('How is our marketing doing?', ['hon', 'claire'])).toBe('hon');
+    expect(routeTeamQuestion('How was revenue?', ['hon', 'jordan'])).toBe('hon');
+    // Once Marcus can chat (four-agents work), marketing is his.
+    expect(routeTeamQuestion('How is our marketing doing?', [...all, 'marcus'] as never)).toBe('marcus');
+  });
+  it('matches short words whole: "add" is not "ad"', () => {
+    expect(routeTeamQuestion('Can you add a note?', all)).toBe('hon');
+  });
+  it('"team" means HON leads, "everyone" still asks everyone', () => {
+    expect(parseTeamAddress('Team, who is here?')).toEqual({ to: 'team', text: 'who is here?' });
+    expect(parseTeamAddress('Everyone, plan the open house')).toEqual({ to: 'everyone', text: 'plan the open house' });
+  });
+  it('reads HON\'s hand-off line only for a teammate in the chat who has not answered yet', () => {
+    expect(teamHandoff('HANDOFF: jordan\nJordan will take this one.', all)).toBe('jordan');
+    expect(teamHandoff('handoff: Claire\nClaire will answer.', all)).toBe('claire');
+    expect(teamHandoff('HANDOFF: marcus\nMarcus will answer.', all)).toBeNull();
+    expect(teamHandoff('HANDOFF: jordan\n...', all, ['hon', 'jordan'])).toBeNull();
+    expect(teamHandoff('HANDOFF: hon', all)).toBeNull();
+    expect(teamHandoff('Jordan can help. HANDOFF: jordan', all)).toBeNull();
+    expect(teamHandoff(null, all)).toBeNull();
+  });
+  it('never shows or reads the hand-off line', () => {
+    const t = thread([turn(1, 'HUMAN', 'Which classes are empty?'), turn(1, 'hon', 'HANDOFF: jordan\nJordan will take this one.')]);
+    expect(teamChatMessages(t)[1]).toMatchObject({ kind: 'agent', key: 'hon', text: 'Jordan will take this one.' });
+    expect(teamSpokenParts([{ key: 'hon', reply: 'HANDOFF: jordan\nJordan will take this one.' }], (n) => `${n} says:`)[0]!.text).toBe('HON says: Jordan will take this one.');
+    expect(teamSpokenParts([{ key: 'hon', reply: 'HANDOFF: jordan' }], (n) => `${n} says:`)).toEqual([]);
+  });
+  it('tells the server who is in the chat, only for rounds HON leads', () => {
+    const led = prepareTurn(SCHOOL, id(5), teamTurnRequest('hon', 'hi'), { team: ['jordan', 'hon', 'olivia'] });
+    expect(led.team).toBe('hon,jordan');
+    expect('team' in prepareTurn(SCHOOL, id(5), teamTurnRequest('hon', 'hi'))).toBe(false);
+  });
+});
+
 describe('team chat: messages', () => {
   it('shows one question asked of several teammates once, then each answer', () => {
     const m = teamChatMessages(ROUND);
@@ -119,6 +170,28 @@ describe('team chat: one round', () => {
   };
   const round = () => newTeamRound({ create: { path: '/x', key: id(7), body: '{}' }, conversationId: null, text: Q, request: (k) => teamTurnRequest(k, Q), targets: ['hon', 'claire', 'jordan'], spoken: false });
 
+  it('HON leads: asks HON alone, then the teammate HON handed to, each once, and a resume never adds a second', async () => {
+    const h = harness((who, n) => (who === 'jordan' && n === 1 ? new HonConversationError('UNKNOWN') : null));
+    const send = h.deps.sendTurn;
+    h.deps.sendTurn = async (p) => { const r = await send(p); return JSON.parse(p.body).delegation ? r : { ...r, reply: 'HANDOFF: jordan\nJordan will take this.' }; };
+    h.deps.handoff = (reply, inRound) => teamHandoff(reply, ['hon', 'claire', 'jordan'], inRound);
+    const r = newTeamRound({ create: null, conversationId: id(5), text: 'Which classes are empty?', request: (k) => teamTurnRequest(k, 'Which classes are empty?'), targets: ['hon'], spoken: false, lead: true });
+    expect(await runTeamRound(r, h.deps)).toEqual({ kind: 'STALLED', state: 'UNKNOWN', who: 'jordan' });
+    expect(r.steps.map((s) => s.key)).toEqual(['hon', 'jordan']);
+    const jordanKey = r.steps[1]!.prepared.key;
+    const out = await runTeamRound(r, h.deps);
+    expect(out).toEqual({ kind: 'DONE', answers: [{ key: 'hon', reply: 'HANDOFF: jordan\nJordan will take this.' }, { key: 'jordan', reply: 'jordan answer' }] });
+    expect(h.sent.map((s) => s.key)).toEqual([r.steps[0]!.prepared.key, jordanKey, jordanKey]);
+  });
+  it('a round HON does not lead never follows a hand-off line', async () => {
+    const h = harness();
+    const send = h.deps.sendTurn;
+    h.deps.sendTurn = async (p) => ({ ...(await send(p)), reply: 'HANDOFF: jordan\nJordan.' });
+    h.deps.handoff = (reply, inRound) => teamHandoff(reply, ['hon', 'jordan'], inRound);
+    const r = newTeamRound({ create: null, conversationId: id(5), text: 'hi', request: (k) => teamTurnRequest(k, 'hi'), targets: ['hon'], spoken: false });
+    expect((await runTeamRound(r, h.deps)).kind).toBe('DONE');
+    expect(h.sent).toHaveLength(1);
+  });
   it('creates the chat, asks HON first, then every other teammate at the same time, each once', async () => {
     const h = harness();
     let inFlight = 0, most = 0; const starts: string[] = []; const send = h.deps.sendTurn;
