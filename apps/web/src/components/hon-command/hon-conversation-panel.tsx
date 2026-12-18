@@ -25,6 +25,7 @@ import { HonVoiceControls, useHonVoice } from './hon-voice-controls';
 import { honAgentVoice, honVoiceLang, honVoiceLine, honVoiceReplyText } from './hon-voice';
 import { useAgentVoices } from './hon-voice-picker';
 import { AGENT_VOICE_API, type AgentVoiceApi } from './agent-voice-preference';
+import { withoutHandoff } from './hon-team-chat-model';
 
 // A 'claire' turn is Claire, Business Performance (K2); legacy claire teaching turns are already presented as 'kai' by the server.
 const AGENT_NAME: Record<string, string> = { hon: 'HON', marcus: 'Marcus', claire: 'Claire', kai: 'Kai', chad: 'Chad', alex: 'Alex', jordan: 'Jordan', lena: 'Lena', maya: 'Maya', HUMAN: 'You' };
@@ -274,7 +275,7 @@ function Turn({ turn, onContinue, locked, children }: { turn: HonConversationTur
   return <li className={styles.turn} data-role={human ? 'human' : turn.role} data-status={turn.status}>
     <div className={styles.turnHead}><strong>{AGENT_NAME[turn.role] ?? turn.role}</strong>{human ? null : <span className={styles.status} data-tone={status.tone}>{status.label}</span>}
       <time dateTime={turn.createdAt}>{when(turn.createdAt)}</time></div>
-    {turn.text !== null ? <p className={styles.text}>{turn.text}</p> : null}
+    {turn.text !== null ? <p className={styles.text}>{turn.role === 'hon' ? withoutHandoff(turn.text) : turn.text}</p> : null}
     {!human && turn.text === null && turn.status !== 'COMPLETED' ? <p className={styles.note}>{reasonText(turn.reason) ?? status.detail}</p> : null}
     {!human && turn.status === 'COMPLETED' && turn.reason !== null ? <p className={styles.note}>{reasonText(turn.reason)}</p> : null}
     {turn.role !== 'HUMAN' && turn.role !== 'hon' && turn.references.actionRequestId

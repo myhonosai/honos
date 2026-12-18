@@ -15,7 +15,7 @@ import { AGENT_VOICE_API, type AgentVoiceApi } from './agent-voice-preference';
 import { honVoiceLang } from './hon-voice';
 import { HON_CORE_SOURCE, aiTeamPortrait, defaultArtStyle, type HonArtStyle } from './roster';
 import {
-  TEAM_MEMBERS, TEAM_NAMES, latestTeamChat, parseTeamAddress, teamCanPlan, teamChatMessages, teamChatTitle, teamMemberState, teamPlanRequest, teamRoundTargets,
+  TEAM_MEMBERS, TEAM_NAMES, latestTeamChat, parseTeamAddress, teamCanPlan, teamChatMessages, teamChatTitle, teamHandoff, teamMemberState, teamPlanRequest, teamRoundTargets,
   teamSpokenParts, teamTalkers, teamTurnRequest, type TeamAddress, type TeamChatMessage, type TeamMemberKey, type TeamTalker,
 } from './hon-team-chat-model';
 import { teamChatText, type TeamChatKey } from './hon-team-chat-copy';
@@ -57,6 +57,10 @@ export function HonTeamChatView(props: HonTeamChatViewProps): React.ReactElement
     </header>
 
     <ul className={styles.members} aria-label={t('talkTo')}>
+      <li><button type="button" className={styles.member} data-member="team" aria-pressed={props.to === 'team'} disabled={!canTalk} onClick={() => props.onTo('team')}>
+        <img src={portrait('hon', props.artStyle)} alt="" width={44} height={44} />
+        <strong>{t('teamLead')}</strong><small>{t('teamLeadHelp')}</small>
+      </button></li>
       <li><button type="button" className={styles.member} data-member="everyone" aria-pressed={props.to === 'everyone'} disabled={!canTalk} onClick={() => props.onTo('everyone')}>
         <span className={styles.group} aria-hidden="true">{TEAM_MEMBERS.slice(0, 4).map((k) => <img key={k} src={portrait(k, props.artStyle)} alt="" width={28} height={28} />)}</span>
         <strong>{t('everyone')}</strong><small>{props.talkers.length > 0 ? props.talkers.map((k) => TEAM_NAMES[k]).join(' · ') : '—'}</small>
@@ -86,7 +90,7 @@ export function HonTeamChatView(props: HonTeamChatViewProps): React.ReactElement
       {props.messages.length === 0 && <li className={styles.empty}>{t('empty')}</li>}
       {props.messages.map((m) => m.kind === 'you'
         ? <li key={m.id} className={styles.you} data-message="you">
-          <p className={styles.byline}><strong>{t('you')}</strong> <span>{m.to.length > 1 ? t('toEveryone') : `${t('to')} ${TEAM_NAMES[m.to[0] ?? 'hon']}`}</span></p>
+          <p className={styles.byline}><strong>{t('you')}</strong> <span>{m.to.length > 2 ? t('toEveryone') : `${t('to')} ${m.to.map((k) => TEAM_NAMES[k]).join(' + ')}`}</span></p>
           <p className={styles.text}>{m.text}</p>
         </li>
         : <li key={m.id} className={styles.agent} data-message={m.key} data-plan={m.plan ? 'true' : undefined} style={{ '--member': COLOR[m.key] } as React.CSSProperties}>
@@ -117,7 +121,7 @@ export function HonTeamChatView(props: HonTeamChatViewProps): React.ReactElement
         onChange={(event) => props.onDraft(event.target.value)}
         onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); if (!locked && props.draft.trim()) props.onSend(); } }} />
       <div className={styles.actions}>
-        <button type="submit" disabled={locked || !props.draft.trim()}>{t('send')} · {props.to === 'everyone' ? t('everyone') : TEAM_NAMES[props.to]}</button>
+        <button type="submit" disabled={locked || !props.draft.trim()}>{t('send')} · {props.to === 'team' ? t('teamLead') : props.to === 'everyone' ? t('everyone') : TEAM_NAMES[props.to]}</button>
         <button type="button" className={styles.planButton} disabled={!canPlan} aria-describedby="team-plan-help" onClick={props.onPlan}>{t('plan')}</button>
       </div>
       <p id="team-plan-help" className={styles.meta}>{t('planHelp')} {t('tipAddress')}</p>
@@ -140,13 +144,15 @@ export function HonTeamChat({ school, mode, language, artStyle, api = HON_CONVER
   const [phase, setPhase] = useState<Phase>('LOADING');
   const [readiness, setReadiness] = useState<HonConversationReadiness | null>(null);
   const [thread, setThread] = useState<HonConversationThread | null>(null);
-  const [to, setTo] = useState<TeamAddress>('everyone');
+  // Owner 2026-12-18: HON listens first and brings in the teammate whose area the question is in.
+  const [to, setTo] = useState<TeamAddress>('team');
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState<TeamBusy>(null);
   const [stalled, setStalled] = useState<Stalled | null>(null);
   const generation = useRef(0), privacy = useRef(0), mounted = useRef(true), concealed = useRef(false), running = useRef(false);
   const conversationId = useRef<string | null>(null);
   const talkers = teamTalkers(readiness);
+  const talkersRef = useRef(talkers); talkersRef.current = talkers;
 
   const lang = honVoiceLang(language);
   const sendRef = useRef<(text: string, spoken: boolean) => boolean>(() => false);
@@ -199,7 +205,8 @@ export function HonTeamChat({ school, mode, language, artStyle, api = HON_CONVER
     try {
       const outcome = await runTeamRound(round, {
         create: (prepared) => api.create(prepared, owned(shown)), sendTurn: (prepared) => api.sendTurn(prepared, owned(shown)),
-        prepare: (id, request) => prepareTurn(school, id, request, { spoken: round.spoken === true }), refresh: (id) => readThread(id, shown), live,
+        prepare: (id, request) => prepareTurn(school, id, request, { spoken: round.spoken === true, ...(round.lead ? { team: talkersRef.current } : {}) }),
+        refresh: (id) => readThread(id, shown), live, handoff: (reply, inRound) => teamHandoff(reply, talkersRef.current, inRound),
         onBusy: (who) => { if (live()) setBusy(who); }, onConversation: (id) => { conversationId.current = id; },
       });
       if (outcome.kind === 'DONE') {
@@ -217,13 +224,13 @@ export function HonTeamChat({ school, mode, language, artStyle, api = HON_CONVER
     if (concealed.current || running.current || phase !== 'READY' || (stalled && stalled.state === 'UNKNOWN')) return false;
     const parsed = parseTeamAddress(raw);
     const who = parsed.to ?? to;
-    const targets = teamRoundTargets(who, talkers);
     const text = parsed.text.trim();
+    const targets = teamRoundTargets(who, talkers, text);
     if (!text || targets.length === 0) return false;
     if (parsed.to) setTo(parsed.to);
     let create: PreparedHonCommand | null = null;
     try { if (!conversationId.current) create = prepareConversation(school, teamChatTitle(text)); } catch { return false; }
-    void run(newTeamRound({ create, conversationId: conversationId.current, text, request: (key) => teamTurnRequest(key, text), targets, spoken }));
+    void run(newTeamRound({ create, conversationId: conversationId.current, text, request: (key) => teamTurnRequest(key, text), targets, spoken, lead: who === 'team' }));
     return true;
   };
   sendRef.current = send;
@@ -235,7 +242,7 @@ export function HonTeamChat({ school, mode, language, artStyle, api = HON_CONVER
   };
 
   return <HonTeamChatView language={language} mode={mode} artStyle={artStyle ?? defaultArtStyle(mode)} phase={phase} talkers={talkers} messages={teamChatMessages(thread)}
-    to={talkers.length > 0 && (to === 'everyone' || talkers.includes(to)) ? to : 'everyone'} draft={draft} busy={busy} stalled={stalled}
+    to={talkers.length > 0 && (to === 'team' || to === 'everyone' || talkers.includes(to)) ? to : 'team'} draft={draft} busy={busy} stalled={stalled}
     voice={<HonVoiceControls {...voice.controls(phase === 'READY' && talkers.length > 0 && busy === null && !(stalled && stalled.state === 'UNKNOWN'))} who="team" />}
     voicePicker={<HonVoicePicker language={language} lang={lang} mode={mode} voices={voices} />}
     onTo={setTo} onDraft={setDraft} onSend={() => { if (send(draft, false)) setDraft(''); }} onPlan={plan}

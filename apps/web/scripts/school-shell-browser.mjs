@@ -461,6 +461,18 @@ await check('a saved Classic view opens as Modern with the school in the top bar
   await page.waitForTimeout(250); await axeScan(page, 'legacy-classic-opens-modern'); await shot(page, 'l1-legacy-classic-opens-modern-desktop');
   await ctx.close();
 });
+for (const mode of ['modern', 'big-button']) for (const size of ['desktop', 'tablet', 'phone']) await check(`Sign out is visible in the top bar of the dashboard (${mode} ${size})`, async () => {
+  theme = mode; multi = false; const { ctx, page } = await open(viewports[size], '/staff/dashboard');
+  await page.waitForFunction(() => document.querySelector('[data-phase]')?.getAttribute('data-phase') === 'READY');
+  const button = page.locator('header form[data-shell-sign-out] button[type="submit"]');
+  assert.equal(await button.count(), 1);
+  assert.ok(await button.isVisible(), 'sign out button is not visible');
+  assert.equal(await button.getAttribute('title'), 'Sign out');
+  assert.equal((await button.innerText()).trim() === 'Sign out' || size === 'phone', true, 'sign out label missing');
+  const box = await button.boundingBox(); assert.ok(box && box.width >= 36 && box.height >= 36 && box.x + box.width <= viewports[size].width, JSON.stringify(box));
+  assert.equal(await page.locator('header form[data-shell-sign-out]').getAttribute('action'), '/auth/logout');
+  await noOverflow(page); await shot(page, `sign-out-topbar-${mode}-${size}`); await ctx.close();
+});
 await check('modern top bar shows the everyday pages and More', async () => {
   theme = 'modern'; multi = false; const { ctx, page } = await open(viewports.desktop, '/staff/crm/follow-ups');
   await page.waitForFunction(() => document.querySelector('[data-phase]')?.getAttribute('data-phase') === 'READY');

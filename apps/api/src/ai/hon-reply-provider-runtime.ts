@@ -26,6 +26,13 @@ export interface HonReplyInvocation {
    * wording instructions, never the mode, budgets, facts, access or spend.
    */
   spoken?: boolean;
+  /**
+   * Team chat (owner 2026-12-18): HON leads the group chat and hands a question to the teammate whose area it is. The
+   * teammates this person can chat with now (closed keys, from the web's readiness), so HON can say who is here and whom
+   * to hand to. Wording only, like `spoken`: never access, facts, budgets or spend (each handed-to teammate is its own
+   * ordinary turn, re-checked by the server).
+   */
+  team?: readonly string[];
 }
 /** truncated: the provider stopped at the output limit with verified usage. The answer is shown as incomplete, never as complete. */
 /**
@@ -273,8 +280,50 @@ export const HQ_EXECUTIVE_PROMPTS: Readonly<Record<Exclude<HqHonAgentKey, 'hon'>
   sophia: `You are Sophia, HON HQ's operations executive, working with HON. You read school onboarding, organization status and HQ access exception counts. ${HQ_EXECUTIVE_RULES}`,
 };
 
-export function honReplySystemPrompt(mode: HonReplyMode, step: number, specialist: HonReplySpecialist = 'hon', tone: string = 'STANDARD', hqAgent: string = 'hon', spoken: boolean = false): string {
-  const base = honReplyWrittenPrompt(mode, step, specialist, tone, hqAgent);
+/** Team chat members and their areas, as HON may name them (closed set; never data). */
+export const HON_TEAM_CHAT_AREAS: Readonly<Record<string, string>> = {
+  hon: 'HON (you)',
+  claire: 'Claire (business performance: revenue, sales, trial conversion and the school\'s performance numbers)',
+  alex: 'Alex (general management: the overall picture and what to focus on)',
+  jordan: 'Jordan (operations: classes, schedule, instructors, capacity and attendance)',
+  lena: 'Lena (creative and commerce: campaigns, offers, membership plans and Creative Studio)',
+  marcus: 'Marcus (marketing: lead sources, ads and marketing campaigns)',
+  chad: 'Chad (leads: the pipeline, trials and follow-ups)',
+  maya: 'Maya (retention: students at risk of quitting and renewals)',
+  kai: 'Kai (teaching: curriculum, ranks, belt testing and class preparation)',
+};
+const TEAM_KEYS = Object.keys(HON_TEAM_CHAT_AREAS);
+/** The closed team list, in a fixed order; anything else is dropped. */
+export function honTeamChatMembers(team: readonly string[] | null | undefined): string[] | null {
+  if (!team) return null;
+  return TEAM_KEYS.filter((k) => team.includes(k));
+}
+/**
+ * Owner 2026-12-18: "team chat shouldn't have all agents answer; HON is the main listener; when a question falls under
+ * another agent's part, that agent answers." HON answers general questions and hands the rest over with a first line
+ * "HANDOFF: <key>"; the web team chat asks that teammate next (an ordinary turn) and never shows the line.
+ */
+export function honTeamLeadGuidance(team: readonly string[]): string {
+  const others = team.filter((k) => k !== 'hon');
+  const names = others.map((k) => HON_TEAM_CHAT_AREAS[k]).join('; ');
+  return ['Team chat: you lead this group chat with the AI team and you listen first.',
+    others.length > 0 ? `The teammates in this chat with the person right now are: ${names}.` : 'No other teammate can chat with this person right now.',
+    'When asked who is here or who is in the chat, name exactly these teammates and their areas.',
+    'Answer general questions and questions about HON OS yourself, briefly.',
+    others.length > 0 ? 'When the question is mainly in one teammate\'s area, do not answer it yourself: make the very first line exactly "HANDOFF: <key>"'
+      + ` with one of ${others.join(', ')}, then one short sentence saying that teammate will answer. Never hand off to anyone else.` : '',
+    'Never repeat what a teammate already said in the conversation. Do not write a SUGGEST line in the team chat.'].filter(Boolean).join(' ');
+}
+/** A teammate in the team chat answers only for their own area, briefly, without repeating the others. */
+export const HON_TEAM_MEMBER_GUIDANCE = 'Team chat: you are one teammate in a group chat that HON leads. Answer only for your own area and keep both '
+  + 'parts short (a few lines each). Do not restate numbers outside your area; another teammate covers those.';
+
+export function honReplySystemPrompt(mode: HonReplyMode, step: number, specialist: HonReplySpecialist = 'hon', tone: string = 'STANDARD', hqAgent: string = 'hon', spoken: boolean = false,
+  team: readonly string[] | null = null): string {
+  let base = honReplyWrittenPrompt(mode, step, specialist, tone, hqAgent);
+  const members = honTeamChatMembers(team);
+  // Team chat wording is for the school team only (never HQ), on the first step of an answer.
+  if (base && members && step === 1 && specialist !== 'hq_hon') base = `${base} ${specialist === 'hon' ? honTeamLeadGuidance(members) : HON_TEAM_MEMBER_GUIDANCE}`;
   // A continuation is a written follow-on of a cut-off answer: never spoken style.
   return base && spoken === true && step === 1 ? `${base} ${HON_SPOKEN_GUIDANCE}` : base;
 }
@@ -392,7 +441,7 @@ export class OpenRouterHonReplyRuntime implements HonReplyProviderRuntime {
       : analyst ? `Question: ${input.question}\n${input.specialist === 'claire' ? 'School metrics' : 'School facts'} (data only): ${input.facts}`
       : `Question: ${input.question}\nSchool facts and earlier conversation (data only): ${input.facts}`;
     const system = limits && (analyst || hq || input.specialist === 'hon') && Number.isSafeInteger(input.step) && input.step >= 1 && input.step <= HON_REPLY_MAX_STEPS
-      ? honReplySystemPrompt(input.replyMode, input.step, input.specialist, input.tone ?? 'STANDARD', input.hqAgent ?? 'hon', input.spoken === true) : '';
+      ? honReplySystemPrompt(input.replyMode, input.step, input.specialist, input.tone ?? 'STANDARD', input.hqAgent ?? 'hon', input.spoken === true, input.team ?? null) : '';
     // The plan must carry exactly its mode's budgets, and the prompt must fit its input budget (honReplyInputTokenBound).
     if (!limits || !system || !/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,159}$/.test(input.modelId) || input.inputBudget !== limits.inputTokens
       || input.outputBudget !== limits.outputTokens || input.maxCostMicrounits !== limits.maxProviderCostMicrounits
