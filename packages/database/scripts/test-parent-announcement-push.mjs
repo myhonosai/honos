@@ -607,7 +607,9 @@ try {
     `four alerts, the student's family's phone only (${JSON.stringify(auto.map((r) => [r.expo_token === T4, r.body]))})`);
   ok(bodies['You have a new invoice in the app.'] === 'home' && bodies['Your payment was received. Thank you!'] === 'home'
     && bodies['A belt test result is ready in the app.'] === 'home' && bodies['Reminder: you have a class in the next 2 hours.'] === 'schedule', 'one fixed line per kind and the screen to open');
-  ok(!JSON.stringify(auto).includes('123') && !JSON.stringify(auto).includes('Kid') && !JSON.stringify(auto).includes('NOT_PASSED') && !JSON.stringify(auto).includes('Little Dragons'), 'no amount, name, result or class name');
+  // Only the text a phone shows is checked: random ids in the row can contain '123' by chance.
+  const shown = JSON.stringify(auto.map((r) => [r.title, r.body, r.alert_screen]));
+  ok(!shown.includes('123') && !shown.includes('Kid') && !shown.includes('NOT_PASSED') && !shown.includes('Little Dragons'), 'no amount, name, result or class name');
   const kinds = (await sql('SELECT kind, source_id FROM hon.parent_auto_alerts WHERE school_id=$1 ORDER BY kind', [ids.school])).rows;
   ok(JSON.stringify(kinds.map((k) => [k.kind, k.source_id])) === JSON.stringify([['BELT_RESULT', belt], ['CLASS_REMINDER', soonClass], ['INVOICE', inv], ['PAYMENT', pay]]), 'a later class, a cancelled class, a draft or a pending result is never alerted');
   ok((await autoRows()).length === 0, 'each alert is fanned out once');
