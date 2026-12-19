@@ -1,11 +1,12 @@
 'use client';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { shareCalendarLinks, type CalendarBlockOut, type CalendarSettings, type ShareCalendar, type ShareCalendarInput, type ShareCalendarKind } from '@hon/contracts';
+import { SCHOOL_ANNOUNCEMENT_LIMITS, shareCalendarLinks, type CalendarBlockOut, type CalendarBlockOutReceipt, type CalendarSettings, type ShareCalendar, type ShareCalendarInput, type ShareCalendarKind } from '@hon/contracts';
 import { useLocale } from '../localization/provider';
 import { useSchoolShell } from '../school-shell/context';
 import { onShellPrivacyEvent } from '../school-shell/privacy';
 import { HON_SCHOOL_CONTEXT_CHANGED_EVENT, HON_SESSION_INVALIDATED_EVENT } from '../session-invalidation';
 import { qrModules } from '../walk-in-kiosk/card';
+import { AnnouncementsAccessError, AnnouncementsRefusal, publishSchoolAnnouncement } from '../school-announcements/http';
 import { CardError, type CardScope } from './cards-http';
 import { calendarSettingsApi, type CalendarSettingsApi } from './settings-http';
 import { ProgramsManager } from './programs-manager';
@@ -92,8 +93,13 @@ export function CalendarSettingsPage({ api = calendarSettingsApi, programsApi, o
       programsPanel={scope && read.state === 'READY' ? <ProgramsManager key={school ?? ''} language={preferences.language} scope={scope} settings={read.settings}
         onChanged={() => setRefresh((n) => n + 1)} {...(programsApi ? { api: programsApi } : {})}/> : undefined}
       onSaveContact={(address, phone, version) => run((s, key, signal, owned) => api.saveProfile(s, { expectedVersion: version, address, phone }, key, signal, owned), () => t('contactSaved'))}
-      onAddBlockOut={(label, firstDate, lastDate) => run((s, key, signal, owned) => api.addBlockOut(s, { label, firstDate, lastDate }, key, signal, owned), () => t('blockAdded'))}
-      onRemoveBlockOut={(b) => run((s, key, signal, owned) => api.removeBlockOut(s, b.blockOutId, b.version, key, signal, owned), () => t('blockRemoved'))}
+      onAddBlockOut={(label, firstDate, lastDate, cancelClasses) => run((s, key, signal, owned) => api.addBlockOut(s, { label, firstDate, lastDate, ...(cancelClasses ? { cancelClasses: true } : {}) },
+        key, signal, owned), (r) => closureText(t, r))}
+      onRemoveBlockOut={(b) => run((s, key, signal, owned) => api.removeBlockOut(s, b.blockOutId, b.version, key, signal, owned),
+        (r) => r.restoredClasses ? t('blockRemovedRestored', { n: String(r.restoredClasses) }) : t('blockRemoved'))}
+      onTellFamilies={(title, body, key) => run(() => publishSchoolAnnouncement(scope!, title, body, key).catch((error: unknown) => {
+        throw new CardError(error instanceof AnnouncementsAccessError && error.status === 403 ? 'DENIED' : error instanceof AnnouncementsRefusal ? 'INVALID' : 'UNKNOWN');
+      }), () => t('tellSent'))}
       onSaveShare={(d) => { const input = shareInput(d); if (!input) return Promise.resolve(false);
         return run((s, key, signal, owned) => api.saveShare(s, d.shareCalendarId, input, key, signal, owned), (r) => t('shareSaved', { name: r.name })); }}
       onDeleteShare={(c) => run((s, key, signal, owned) => api.deleteShare(s, c.shareCalendarId, c.version, key, signal, owned), () => t('shareDeleted', { name: c.name }))}/>
@@ -106,8 +112,10 @@ export type CalendarSettingsViewProps = Readonly<{
   /** Calendar settings → Programs: add, edit, archive and restore (programs-manager.tsx). Without it the tab lists names only. */
   programsPanel?: React.ReactNode;
   onSaveContact?: (address: string, phone: string, version: number | null) => Promise<boolean>;
-  onAddBlockOut?: (label: string, firstDate: string, lastDate: string) => Promise<boolean>;
+  onAddBlockOut?: (label: string, firstDate: string, lastDate: string, cancelClasses: boolean) => Promise<boolean>;
   onRemoveBlockOut?: (b: CalendarBlockOut) => Promise<boolean>;
+  /** Posts a closure notice to families as a school announcement (the announcements API decides who may and who sees it). */
+  onTellFamilies?: (title: string, body: string, key: string) => Promise<boolean>;
   onSaveShare?: (d: ShareDraft) => Promise<boolean>;
   onDeleteShare?: (c: ShareCalendar) => Promise<boolean>;
   /** Tests open a form without clicking. */
@@ -131,7 +139,7 @@ export function CalendarSettingsView(p: CalendarSettingsViewProps): React.ReactE
     {p.message ? <p className={styles.notice} role={p.message.error ? 'alert' : 'status'} data-testid="settings-message">{p.message.text}</p> : null}
     <section id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${p.section}`} className={styles.settingsPanel}>
       {p.section === 'programs' ? (p.programsPanel ?? <ProgramsSection t={t} s={s}/>)
-        : p.section === 'blockOuts' ? <BlockOutsSection t={t} s={s} busy={p.busy} onAdd={p.onAddBlockOut} onRemove={p.onRemoveBlockOut}/>
+        : p.section === 'blockOuts' ? <BlockOutsSection t={t} s={s} busy={p.busy} onAdd={p.onAddBlockOut} onRemove={p.onRemoveBlockOut} onTell={p.onTellFamilies}/>
         : p.section === 'share' ? <ShareSection t={t} s={s} busy={p.busy} origin={p.origin} onSaveContact={p.onSaveContact} onSave={p.onSaveShare} onDelete={p.onDeleteShare}
           initialDraft={p.initialDraft ?? null}/>
         : <QrSection t={t} s={s} origin={p.origin}/>}
@@ -150,25 +158,55 @@ function ProgramsSection({ t, s }: { t: T; s: CalendarSettings }) {
   </div>;
 }
 
-function BlockOutsSection({ t, s, busy, onAdd, onRemove }: { t: T; s: CalendarSettings; busy: boolean;
-  onAdd?: ((label: string, first: string, last: string) => Promise<boolean>) | undefined; onRemove?: ((b: CalendarBlockOut) => Promise<boolean>) | undefined }) {
+/** What a saved block-out did: a closure says how many classes and bookings it cancelled and which classes it kept. */
+export function closureText(t: T, r: CalendarBlockOutReceipt): string {
+  if (!r.closure) return t('blockAdded');
+  const parts = [t('closureAdded', { classes: String(r.closure.cancelledClasses), bookings: String(r.closure.cancelledBookings) })];
+  if (r.closure.kept.length) parts.push(t('closureKept', { n: String(r.closure.kept.length), names: r.closure.kept.map((k) => `${k.name} (${t(`kept${k.reason}` as SettingsKey)})`).join(', ') }));
+  return parts.join(' ');
+}
+
+function BlockOutsSection({ t, s, busy, onAdd, onRemove, onTell }: { t: T; s: CalendarSettings; busy: boolean;
+  onAdd?: ((label: string, first: string, last: string, cancelClasses: boolean) => Promise<boolean>) | undefined; onRemove?: ((b: CalendarBlockOut) => Promise<boolean>) | undefined;
+  onTell?: ((title: string, body: string, key: string) => Promise<boolean>) | undefined }) {
   const [label, setLabel] = useState(''), [first, setFirst] = useState(s.localToday), [last, setLast] = useState(s.localToday);
+  const [cancel, setCancel] = useState(false);
+  const [telling, setTelling] = useState<{ blockOutId: string; title: string; body: string; key: string } | null>(null);
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!label.trim() || !first || !last) return;
-    void onAdd?.(label.trim(), first, last < first ? first : last).then((ok) => { if (ok) setLabel(''); });
+    void onAdd?.(label.trim(), first, last < first ? first : last, cancel).then((ok) => { if (ok) { setLabel(''); setCancel(false); } });
   };
+  const dates = (b: CalendarBlockOut) => b.firstDate === b.lastDate ? t('blockOneDay', { first: b.firstDate }) : t('blockRange', { first: b.firstDate, last: b.lastDate });
+  const tell = (b: CalendarBlockOut) => setTelling({ blockOutId: b.blockOutId, key: crypto.randomUUID(),
+    title: t('tellTitleDefault', { label: b.label }).slice(0, SCHOOL_ANNOUNCEMENT_LIMITS.title), body: t('tellBodyDefault', { dates: dates(b) }) });
+  // Changing the text is a new notice (new key); sending the same text again after an unknown outcome repeats the same one.
+  const edit = (patch: Partial<{ title: string; body: string }>) => setTelling((x) => x ? { ...x, ...patch, key: crypto.randomUUID() } : x);
   return <div className={styles.settingsSection} data-testid="settings-block-outs">
     <p className={styles.intro}>{t('blockIntro')}</p>
     <form className={styles.settingsForm} onSubmit={submit} data-testid="block-out-form">
       <label className={styles.field} data-wide="true">{t('blockLabel')}<input value={label} maxLength={80} required onChange={(e) => setLabel(e.target.value)} disabled={busy}/></label>
       <label className={styles.field}>{t('blockFirst')}<input type="date" value={first} min={s.localToday} required onChange={(e) => setFirst(e.target.value)} disabled={busy}/></label>
       <label className={styles.field}>{t('blockLast')}<input type="date" value={last} min={first} required onChange={(e) => setLast(e.target.value)} disabled={busy}/></label>
-      <div className={styles.actions}><button type="submit" className={styles.primary} disabled={busy || !label.trim()}>{busy ? t('saving') : t('blockAdd')}</button></div>
+      <label className={styles.closureCheck} data-wide="true"><input type="checkbox" checked={cancel} onChange={(e) => setCancel(e.target.checked)} disabled={busy} data-testid="block-out-cancel"/>
+        <span>{t('closureSwitch')}<small className={styles.meta}>{t('closureHelp')}</small></span></label>
+      <div className={styles.actions}><button type="submit" className={styles.primary} disabled={busy || !label.trim()}>{busy ? t('saving') : cancel ? t('closureAdd') : t('blockAdd')}</button></div>
     </form>
     {s.blockOuts.length ? <ul className={styles.settingsList}>{s.blockOuts.map((b) => <li key={b.blockOutId} className={styles.settingsRow} data-testid="block-out">
-      <div><strong>{b.label}</strong><p className={styles.meta}>{b.firstDate === b.lastDate ? t('blockOneDay', { first: b.firstDate }) : t('blockRange', { first: b.firstDate, last: b.lastDate })}</p></div>
-      <button type="button" className={styles.secondary} disabled={busy} onClick={() => void onRemove?.(b)} aria-label={`${t('blockRemove')}: ${b.label}`}>{t('blockRemove')}</button></li>)}</ul>
+      <div><strong>{b.label}</strong><p className={styles.meta}>{dates(b)}{b.cancelsClasses ? ` · ${t('closureRow', { n: String(b.cancelledClasses ?? 0) })}` : ''}</p>
+        {telling?.blockOutId === b.blockOutId ? <form className={styles.settingsForm} data-testid="tell-families-form" onSubmit={(e) => {
+          e.preventDefault(); void onTell?.(telling.title.trim(), telling.body.trim(), telling.key).then((ok) => { if (ok) setTelling(null); }); }}>
+          <p className={styles.meta}>{t('tellIntro')}</p>
+          <label className={styles.field} data-wide="true">{t('tellTitle')}<input value={telling.title} maxLength={SCHOOL_ANNOUNCEMENT_LIMITS.title} required disabled={busy}
+            onChange={(e) => edit({ title: e.target.value })}/></label>
+          <label className={styles.field} data-wide="true">{t('tellBody')}<textarea value={telling.body} maxLength={SCHOOL_ANNOUNCEMENT_LIMITS.body} required rows={3} disabled={busy}
+            onChange={(e) => edit({ body: e.target.value })}/></label>
+          <div className={styles.actions}><button type="submit" className={styles.primary} disabled={busy || !telling.title.trim() || !telling.body.trim()}>{busy ? t('saving') : t('tellSend')}</button>
+            <button type="button" className={styles.secondary} disabled={busy} onClick={() => setTelling(null)}>{t('tellCancel')}</button></div>
+        </form> : null}</div>
+      <span className={styles.actions}>
+        {onTell && telling?.blockOutId !== b.blockOutId ? <button type="button" className={styles.secondary} disabled={busy} onClick={() => tell(b)} data-testid="tell-families">{t('tellFamilies')}</button> : null}
+        <button type="button" className={styles.secondary} disabled={busy} onClick={() => void onRemove?.(b)} aria-label={`${t('blockRemove')}: ${b.label}`}>{t('blockRemove')}</button></span></li>)}</ul>
       : <p className={styles.meta}>{t('blockNone')}</p>}
   </div>;
 }

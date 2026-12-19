@@ -396,7 +396,7 @@ const expectedRlsTables = [
   'school_social_ads',
   'class_series',
   'class_series_occurrences',
-  'class_session_roster_detachments',
+  'class_session_roster_detachments', 'class_series_adoptions', 'calendar_closure_cancellations',
   'calendar_share_settings',
   'calendar_block_outs',
   'share_calendars',

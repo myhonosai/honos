@@ -2,7 +2,7 @@ import {
   validateCalendarBlockOutInput, validateCalendarBlockOutsQuery, validateCalendarShareSettingsInput, validateCalendarVersionInput, validateShareCalendarInput,
   verifyCalendarBlockOutReceipt, verifyCalendarBlockOutRemoveReceipt, verifyCalendarBlockOuts, verifyCalendarSettings, verifyCalendarShareSettingsReceipt,
   verifyPublicShareCalendar, verifyShareCalendarDeleteReceipt, verifyShareCalendarReceipt, SHARE_CALENDAR_PUBLIC_ID,
-  type CalendarBlockOut, type CalendarBlockOutInput, type CalendarBlockOuts, type CalendarSettings, type CalendarShareSettings,
+  type CalendarBlockOutInput, type CalendarBlockOutReceipt, type CalendarBlockOutRemoveReceipt, type CalendarBlockOuts, type CalendarSettings, type CalendarShareSettings,
   type CalendarShareSettingsInput, type PublicShareCalendar, type ShareCalendarInput, type ShareCalendarReceipt,
 } from '@hon/contracts';
 import { CardError, exchange, type CardScope, type Owned } from './cards-http';
@@ -24,8 +24,8 @@ export interface CalendarSettingsApi {
   read(scope: CardScope, signal: AbortSignal, owned: Owned): Promise<CalendarSettings>;
   blockOuts(scope: CardScope, from: string, to: string, signal: AbortSignal, owned: Owned): Promise<CalendarBlockOuts>;
   saveProfile(scope: CardScope, input: CalendarShareSettingsInput, key: string, signal: AbortSignal, owned: Owned): Promise<CalendarShareSettings>;
-  addBlockOut(scope: CardScope, input: CalendarBlockOutInput, key: string, signal: AbortSignal, owned: Owned): Promise<CalendarBlockOut>;
-  removeBlockOut(scope: CardScope, blockOutId: string, expectedVersion: number, key: string, signal: AbortSignal, owned: Owned): Promise<unknown>;
+  addBlockOut(scope: CardScope, input: CalendarBlockOutInput, key: string, signal: AbortSignal, owned: Owned): Promise<CalendarBlockOutReceipt>;
+  removeBlockOut(scope: CardScope, blockOutId: string, expectedVersion: number, key: string, signal: AbortSignal, owned: Owned): Promise<CalendarBlockOutRemoveReceipt>;
   saveShare(scope: CardScope, shareCalendarId: string | null, input: ShareCalendarInput, key: string, signal: AbortSignal, owned: Owned): Promise<ShareCalendarReceipt>;
   deleteShare(scope: CardScope, shareCalendarId: string, expectedVersion: number, key: string, signal: AbortSignal, owned: Owned): Promise<unknown>;
 }

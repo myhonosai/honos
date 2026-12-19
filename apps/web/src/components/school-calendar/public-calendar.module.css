@@ -32,3 +32,6 @@
 .note { margin: 8px 0 0; color: #64748b; font-size: 12px; }
 .choice:focus-visible, .back:focus-visible, .line a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 520px) { .time { grid-template-columns: minmax(0, 1fr) auto; } .timeName { grid-column: 1 / -1; grid-row: 2; } }
+/* 0796: closed days of the next four weeks. */
+.closed { border: 1px solid color-mix(in srgb, var(--accent, #c0392b) 40%, transparent); border-radius: 12px; padding: 12px 16px; }
+.closed ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
