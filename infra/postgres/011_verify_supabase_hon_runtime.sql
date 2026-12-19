@@ -6782,7 +6782,7 @@ DO $$ DECLARE f record; BEGIN
   FOR f IN SELECT * FROM (VALUES
     ('hon.begin_hon_turn(text,uuid,jsonb,uuid)',true,true,'v','1ccf93b0a84953331efad79fa730ecd1'),
     ('hon.read_ai_team_readiness(text)',true,true,'v','e68977ad91563e714fed294ce11865d3'),
-    ('hon.begin_hon_turn_0284(text,uuid,jsonb,uuid)',true,false,'v','6f3e382932fa0af594a42eb120f89049'),
+    ('hon.begin_hon_turn_0284(text,uuid,jsonb,uuid)',true,false,'v','ed56c3696fc609ee52cb674b8b54ddf8'),
     ('hon.read_ai_team_readiness_0284(text)',true,false,'v','be0673a8f5fcc45deb43213191033737'),
     ('hon.principal_has_ai_agent(uuid,uuid,uuid,text)',true,false,'s','d07f83decb97abe3683abf01120a475e'),
     ('hon.require_ai_agent_capability(text)',true,false,'s','47b468de5ef5c8fc4c6da3701b1d7470'),

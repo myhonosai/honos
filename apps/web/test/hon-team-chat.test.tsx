@@ -25,18 +25,21 @@ const ROUND = thread([turn(1, 'HUMAN', Q), turn(1, 'hon', 'HON view.'), turn(2, 
 
 describe('team chat: who can talk', () => {
   it('lists HON and each analyst readiness offers, in team order', () => {
-    expect(teamTalkers(readiness())).toEqual(['hon', 'claire', 'alex', 'jordan', 'lena']);
-    expect(teamTalkers(readiness({ businessPerformance: false, availableAnalystKeys: ['jordan'] }))).toEqual(['hon', 'jordan']);
+    expect(teamTalkers(readiness())).toEqual(['hon', 'claire', 'alex', 'jordan', 'lena', 'marcus']);
+    expect(teamTalkers(readiness({ businessPerformance: false, availableAnalystKeys: ['jordan'], availableAgentKeys: [] }))).toEqual(['hon', 'jordan']);
     expect(teamTalkers(readiness({ honReply: false }))).toEqual([]);
     expect(teamTalkers(null)).toEqual([]);
-    // Maya answers about one student only, so she is never a team chat talker even when offered.
-    expect(teamTalkers(readiness({ availableAnalystKeys: ['maya'] as HonAnalystAgentKey[] }))).toEqual(['hon', 'claire']);
+    // 0806: Maya (whole at-risk list), Marcus, Chad and Kai talk when readiness offers them; in team order.
+    expect(teamTalkers(readiness({ availableAnalystKeys: ['maya'] as HonAnalystAgentKey[], availableAgentKeys: ['kai', 'chad', 'marcus'] })))
+      .toEqual(['hon', 'claire', 'marcus', 'chad', 'maya', 'kai']);
   });
-  it('shows Marcus, Chad, Maya and Kai as working through HON, and others as not available', () => {
-    const talkers = teamTalkers(readiness({ businessPerformance: false, availableAnalystKeys: [] }));
-    expect(['marcus', 'chad', 'maya', 'kai'].map((k) => teamMemberState(k as never, talkers))).toEqual(['THROUGH_HON', 'THROUGH_HON', 'THROUGH_HON', 'THROUGH_HON']);
+  it('shows Marcus, Chad, Maya and Kai as able to chat when offered, and anyone not offered as not available', () => {
+    const talkers = teamTalkers(readiness({ businessPerformance: false, availableAnalystKeys: ['maya'] as HonAnalystAgentKey[], availableAgentKeys: ['marcus', 'chad', 'kai'] }));
+    expect(['marcus', 'chad', 'maya', 'kai'].map((k) => teamMemberState(k as never, talkers))).toEqual(['TALKS', 'TALKS', 'TALKS', 'TALKS']);
     expect(teamMemberState('jordan', talkers)).toBe('NOT_AVAILABLE');
     expect(teamMemberState('hon', talkers)).toBe('TALKS');
+    const none = teamTalkers(readiness({ availableAnalystKeys: [], availableAgentKeys: [] }));
+    expect(['marcus', 'chad', 'maya', 'kai'].map((k) => teamMemberState(k as never, none))).toEqual(Array(4).fill('NOT_AVAILABLE'));
   });
 });
 
@@ -48,16 +51,23 @@ describe('team chat: addressing', () => {
     expect(parseTeamAddress('Everyone: plan the open house')).toEqual({ to: 'everyone', text: 'plan the open house' });
     expect(parseTeamAddress('Todos, ¿qué hacemos?')).toEqual({ to: 'everyone', text: '¿qué hacemos?' });
     expect(parseTeamAddress('ask claire about revenue')).toEqual({ to: 'claire', text: 'about revenue' });
+    expect(parseTeamAddress('Marcus, which source brings leads?')).toEqual({ to: 'marcus', text: 'which source brings leads?' });
+    expect(parseTeamAddress('@Chad how many follow-ups are late?')).toEqual({ to: 'chad', text: 'how many follow-ups are late?' });
+    expect(parseTeamAddress('Maya: who might quit?')).toEqual({ to: 'maya', text: 'who might quit?' });
+    expect(parseTeamAddress('hey Kai what should we test next')).toEqual({ to: 'kai', text: 'what should we test next' });
   });
   it('leaves ordinary sentences, unknown names and bare names alone', () => {
     expect(parseTeamAddress('Jordan said classes are full')).toEqual({ to: null, text: 'Jordan said classes are full' });
-    expect(parseTeamAddress('Marcus, write a campaign')).toEqual({ to: null, text: 'Marcus, write a campaign' });
+    expect(parseTeamAddress('Bob, write a campaign')).toEqual({ to: null, text: 'Bob, write a campaign' });
+    expect(parseTeamAddress('Marcus said leads are up')).toEqual({ to: null, text: 'Marcus said leads are up' });
     expect(parseTeamAddress('@Jordan')).toEqual({ to: null, text: '@Jordan' });
     expect(parseTeamAddress('  What is new?  ')).toEqual({ to: null, text: 'What is new?' });
   });
   it('sends everyone to every talker in order and one teammate only when they can talk', () => {
     const talkers = teamTalkers(readiness({ availableAnalystKeys: ['jordan'] }));
-    expect(teamRoundTargets('everyone', talkers)).toEqual(['hon', 'claire', 'jordan']);
+    expect(teamRoundTargets('everyone', talkers)).toEqual(['hon', 'claire', 'jordan', 'marcus']);
+    expect(teamRoundTargets('marcus', talkers)).toEqual(['marcus']);
+    expect(teamRoundTargets('kai', talkers)).toEqual([]);
     expect(teamRoundTargets('jordan', talkers)).toEqual(['jordan']);
     expect(teamRoundTargets('lena', talkers)).toEqual([]);
   });
@@ -66,7 +76,9 @@ describe('team chat: addressing', () => {
     expect(teamTurnRequest('lena', 'Hi')).toEqual({ text: 'Hi', delegation: { agentKey: 'lena' } });
     expect(teamPlanRequest()).toEqual({ text: TEAM_PLAN_QUESTION, delegation: null, replyMode: 'DETAILED' });
     expect(() => prepareTurn(SCHOOL, id(5), teamPlanRequest())).not.toThrow();
-    for (const k of ['claire', 'alex', 'jordan', 'lena'] as const) expect(() => prepareTurn(SCHOOL, id(5), teamTurnRequest(k, Q))).not.toThrow();
+    for (const k of ['claire', 'alex', 'jordan', 'lena', 'marcus', 'chad', 'maya', 'kai'] as const) expect(() => prepareTurn(SCHOOL, id(5), teamTurnRequest(k, Q))).not.toThrow();
+    expect(teamTurnRequest('marcus', 'Hi')).toEqual({ text: 'Hi', delegation: { agentKey: 'marcus' } });
+    expect(teamTurnRequest('maya', 'Hi')).toEqual({ text: 'Hi', delegation: { agentKey: 'maya' } });
   });
   it('titles and finds team chats', () => {
     expect(teamChatTitle('  What   should we do  ')).toBe(`${TEAM_CHAT_TITLE_PREFIX}What should we do`);
@@ -92,12 +104,16 @@ describe('team chat: HON leads (owner 2026-12-18)', () => {
     expect(teamRoundTargets('team', all, 'Is everyone here?')).toEqual(['hon']);
   });
   it('moves a question to the nearest teammate who can chat, and never asks one who cannot', () => {
-    // Marcus is not in chat here: marketing goes to Lena; without Lena, to HON.
-    expect(routeTeamQuestion('How is our marketing doing?', all)).toBe('lena');
+    // Marcus is not in chat here (his switch is off): marketing goes to Lena; without Lena, to HON.
+    const noMarcus = all.filter((k) => k !== 'marcus');
+    expect(routeTeamQuestion('How is our marketing doing?', noMarcus)).toBe('lena');
     expect(routeTeamQuestion('How is our marketing doing?', ['hon', 'claire'])).toBe('hon');
     expect(routeTeamQuestion('How was revenue?', ['hon', 'jordan'])).toBe('hon');
-    // Once Marcus can chat (four-agents work), marketing is his.
-    expect(routeTeamQuestion('How is our marketing doing?', [...all, 'marcus'] as never)).toBe('marcus');
+    // When Marcus can chat (0806), marketing is his; leads go to Chad, at-risk students to Maya, curriculum to Kai.
+    expect(routeTeamQuestion('How is our marketing doing?', all)).toBe('marcus');
+    const nine = teamTalkers(readiness({ availableAnalystKeys: ['alex', 'jordan', 'lena', 'maya'] as HonAnalystAgentKey[], availableAgentKeys: ['marcus', 'kai', 'chad'] }));
+    expect(nine).toHaveLength(9);
+    expect([routeTeamQuestion('Which leads need a follow-up?', nine), routeTeamQuestion('Who is at risk of leaving?', nine), routeTeamQuestion('What is in the yellow belt curriculum?', nine)]).toEqual(['chad', 'maya', 'kai']);
   });
   it('review: ties go to HON, and without HON an unmatched question goes to the first teammate who can chat', () => {
     expect(routeTeamQuestion('Who made the schedule?', all)).toBe('jordan');
@@ -115,7 +131,8 @@ describe('team chat: HON leads (owner 2026-12-18)', () => {
   it('reads HON\'s hand-off line only for a teammate in the chat who has not answered yet', () => {
     expect(teamHandoff('HANDOFF: jordan\nJordan will take this one.', all)).toBe('jordan');
     expect(teamHandoff('handoff: Claire\nClaire will answer.', all)).toBe('claire');
-    expect(teamHandoff('HANDOFF: marcus\nMarcus will answer.', all)).toBeNull();
+    expect(teamHandoff('HANDOFF: marcus\nMarcus will answer.', all)).toBe('marcus');
+    expect(teamHandoff('HANDOFF: marcus\nMarcus will answer.', all.filter((k) => k !== 'marcus'))).toBeNull();
     expect(teamHandoff('HANDOFF: jordan\n...', all, ['hon', 'jordan'])).toBeNull();
     expect(teamHandoff('HANDOFF: hon', all)).toBeNull();
     expect(teamHandoff('Jordan can help. HANDOFF: jordan', all)).toBeNull();
@@ -280,7 +297,9 @@ describe('team chat view', () => {
     expect(html).toContain('id="team-chat"');
     for (const k of ['everyone', 'hon', 'claire', 'alex', 'jordan', 'lena', 'marcus', 'chad', 'maya', 'kai']) expect(html).toContain(`data-member="${k}"`);
     expect(html).toMatch(/data-member="jordan" data-member-state="TALKS"/);
-    expect(html).toMatch(/data-member="marcus" data-member-state="THROUGH_HON"[^>]*disabled=""/);
+    expect(html).toMatch(/data-member="marcus" data-member-state="TALKS"/);
+    expect(html).toMatch(/data-member="kai" data-member-state="NOT_AVAILABLE"[^>]*disabled=""/);
+    expect(html).not.toContain('Not in chat yet');
     expect(html).toContain('to everyone');
     expect(html).toContain('Claire view.');
     expect(html).toMatch(/<button type="button" class="[^"]*planButton[^"]*"[^>]*>Make a plan together/);

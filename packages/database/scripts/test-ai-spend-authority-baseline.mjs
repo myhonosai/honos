@@ -2139,7 +2139,7 @@ try {
   assert.deepEqual([resent.turnId, resent.delegatedAgentKeys, resent.status], [r2.turnId, ['kai'], 'AWAITING_APPROVAL'], 'a resend of the legacy turn matches it and is shown as Kai');
   // 4. Kai can only be planned for teaching; readiness and the HON delegate list name Kai, never 'claire'.
   const kaiOnly = await row("SELECT convalidated, pg_get_constraintdef(oid) d FROM pg_constraint WHERE conname='ai_invocation_plans_kai_teaching_only' AND conrelid='hon.ai_invocation_plans'::regclass");
-  assert.equal(kaiOnly?.convalidated, true); assert.match(kaiOnly.d, /agent_key <> 'kai'.*task_class = 'DRAFT_TEACHING'/, 'a Kai plan is teaching only');
+  assert.equal(kaiOnly?.convalidated, true); assert.match(kaiOnly.d, /agent_key <> 'kai'.*task_class = ANY \(ARRAY\['DRAFT_TEACHING'::text, 'ANALYZE'::text\]\)/, 'a Kai plan is teaching only, or a team-chat answer (0806)');
   const readiness = (await hon.readiness(scope)).data;
   assert.deepEqual(readiness.availableAgentKeys, ['marcus', 'kai', 'chad']);
   const team = (await new AiTeamReadinessService(db, fakes.marcus, fakes.claire, fakes.chad, fakes.hon).read(scope)).data;
@@ -3388,12 +3388,13 @@ try {
   try { assert.deepEqual([(await shown()).text, (await shown()).reason], [null, 'RESULT_CONCEALED'], 'Jordan lapse hides the plan'); }
   finally { await add('schedule.session.manage'); }
   assert.equal((await shown()).text, fakes.hon.reply, 'shown again once restored');
-  // 4. Maya's, Marcus's, Chad's and Kai's work never reaches HON as text; HON rows never carry Maya's permissions.
-  assert.equal((await settle(admin.query("UPDATE hon.hon_reply_invocations SET source_permissions='{retention.review.read}' WHERE turn_id=$1", [p1.receipt.turnId]))).error?.code ?? 'OK', '23514');
-  assert.equal((await settle(admin.query("UPDATE hon.hon_reply_invocations SET source_permissions='{billing.invoice.issue}' WHERE turn_id=$1", [p1.receipt.turnId]))).error?.code ?? 'OK', '23514');
+  // 4. Draft work never reaches HON as text; HON rows carry only the team's closed permission set (0806 adds the chat
+  // specialists' and Maya's whole-list permissions; INV-45 proves those answers).
+  assert.equal((await settle(admin.query("UPDATE hon.hon_reply_invocations SET source_permissions='{billing.membership.read}' WHERE turn_id=$1", [p1.receipt.turnId]))).error?.code ?? 'OK', '23514');
+  assert.equal((await settle(admin.query("UPDATE hon.hon_reply_invocations SET source_permissions='{crm.lead.write}' WHERE turn_id=$1", [p1.receipt.turnId]))).error?.code ?? 'OK', '23514');
   {
     const def = (await row("SELECT pg_get_functiondef('hon.prepare_hon_reply(text,uuid,uuid,boolean)'::regprocedure) d")).d;
-    assert.match(def, /x\.agent_key IN \('claire', 'alex', 'jordan', 'lena'\) AND r\.specialist = x\.agent_key AND hon\.hon_reply_source_allowed\(r\)/, 'only the four analysts, only while visible');
+    assert.match(def, /hon\.hon_team_answer\(r\.specialist, x\.delegation\) AND r\.specialist = x\.agent_key AND hon\.hon_reply_source_allowed\(r\)/, 'only team answers (0806), only while visible');
     assert.match(def, /x\.agent_key = 'hon' AND \(NOT r\.used_reporting OR has_reporting\) AND hon\.hon_reply_source_allowed\(r\)/, 'an earlier HON plan only while visible');
     assert.match(def, /unnest\(r\.source_permissions\) q\(p\)/, 'every row passes on its permissions');
   }
@@ -3401,7 +3402,139 @@ try {
   const solo = await hon.sendTurn(scope, conv.id, { text: 'Jordan, anything else?', delegation: { agentKey: 'jordan' } }, K());
   assert.equal(solo.status, 'COMPLETED');
   assert.deepEqual(Object.keys(JSON.parse(fakes.hon.inputs.at(-1).facts)), ['school']);
-  pass('INV-44', "0451 team chat: HON's history is the last 6 turns and includes each COMPLETED Claire, Alex, Jordan or Lena answer (first 900 characters, with who gave it) only while this human may see it, so HON can turn a team round into one plan (one call); the permissions behind those answers are stored on HON's invocation (a later lapse conceals the plan, restored it shows) and an answer no longer visible (a teammate's or an earlier HON plan) stays out with its permission, while a plan built on a visible earlier plan inherits that plan's permissions; 'specialistResults' marks the source; HON rows never carry Maya's retention or tuition permissions; Maya and draft specialists never reach HON as text; analysts' own turns still get no history");
+  pass('INV-44', "0451 team chat: HON's history is the last 6 turns and includes each COMPLETED Claire, Alex, Jordan or Lena answer (first 900 characters, with who gave it) only while this human may see it, so HON can turn a team round into one plan (one call); the permissions behind those answers are stored on HON's invocation (a later lapse conceals the plan, restored it shows) and an answer no longer visible (a teammate's or an earlier HON plan) stays out with its permission, while a plan built on a visible earlier plan inherits that plan's permissions; 'specialistResults' marks the source; HON rows carry only the team's closed permission set (0806 widens it, INV-45); one-student Maya answers and drafts never reach HON as text; analysts' own turns still get no history");
+  }
+
+  // ---- INV-45 (0806): Marcus, Chad and Kai answer in the team chat; Maya answers about the whole at-risk list ----
+  {
+  const o = await makeOrg('inv-45');
+  const scope = { organizationId: o.id, schoolId: o.school, principalId: o.principal, externalSubject: o.subject };
+  const hon = new HonConversationService(db, agents.marcus.service, agents.claire.service, agents.chad.service, new AiTeamReadinessService(db, fakes.marcus, fakes.claire, fakes.chad, fakes.hon), honReplies);
+  const code = async (p) => { const r = await settle(p); return r.error?.getResponse?.().code ?? r.error?.code ?? r.error?.message ?? 'OK'; };
+  const turnsOf = async (id) => (await row('SELECT count(*)::int n FROM hon.hon_conversation_turns WHERE conversation_id=$1', [id])).n;
+  const drop = (perm) => admin.query('DELETE FROM hon.role_permissions WHERE role_id=$1 AND permission_code=$2', [o.role, perm]);
+  const add = (perm) => admin.query('INSERT INTO hon.role_permissions(role_id,organization_id,permission_code) VALUES($1,$2,$3)', [o.role, o.id, perm]);
+  const CAP = { marcus: 'marketing.assistant.use', chad: 'crm.assistant.follow_up_draft', kai: 'teaching.assistant.use' };
+  const PERMS = { marcus: ['marketing.assistant.use', 'marketing.campaign.read'], chad: ['crm.assistant.follow_up_draft', 'crm.lead.read'], kai: ['teaching.assistant.use', 'schedule.session.manage'] };
+  // One synthetic at-risk student (joined 20 days ago, never attended) for Maya's whole-list answer (fixture rows, triggers off while seeding).
+  const person = K(), account = K(), membership = K();
+  await admin.query('BEGIN'); await admin.query('ALTER TABLE hon.memberships DISABLE TRIGGER USER');
+  await admin.query("INSERT INTO hon.people(id,organization_id,school_id,given_name,family_name,email) VALUES($1,$2,$3,'Quinn','Synthetic','maya-ai0-inv45@example.test')", [person, o.id, o.school]);
+  await admin.query('INSERT INTO hon.student_profiles(organization_id,school_id,person_id) VALUES($1,$2,$3)', [o.id, o.school, person]);
+  await admin.query('INSERT INTO hon.billing_accounts(id,organization_id,school_id,responsible_person_id) VALUES($1,$2,$3,$4)', [account, o.id, o.school, person]);
+  await admin.query(`INSERT INTO hon.memberships(id,organization_id,school_id,billing_account_id,participant_person_id,plan_code,state,term_started_at,term_ends_at)
+    VALUES($1,$2,$3,$4,$5,'MONTHLY','ACTIVE',clock_timestamp()-interval '480 hours',clock_timestamp()+interval '4800 hours')`, [membership, o.id, o.school, account, person]);
+  await admin.query('ALTER TABLE hon.memberships ENABLE TRIGGER USER'); await admin.query('COMMIT');
+  fakes.hon.mode = 'RESULT'; fakes.hon.ready = 'READY'; fakes.hon.suggestions = [];
+  const conv = await hon.create(scope, { title: 'Team chat with everyone' }, K());
+  const ask = (agentKey, text = 'What should we look at this week?', key = K()) => hon.sendTurn(scope, conv.id, { text, delegation: { agentKey } }, key);
+  const answered = {};
+  // 1. One call each, planned as <agent>/ANALYZE with the fixed DETAILED budgets, own facts and the question only; resend replays.
+  for (const agent of ['marcus', 'chad', 'kai', 'maya']) {
+    const before = { hon: fakes.hon.calls, drafts: fakes.marcus.calls + fakes.claire.calls + fakes.chad.calls };
+    const key = K();
+    const a = await ask(agent, `Question for ${agent}?`, key);
+    assert.deepEqual([a.status, a.delegatedAgentKeys, a.reply, a.replyDetail.mode, a.replyDetail.step, a.replyDetail.canContinue, a.replyDetail.suggestions, a.actionRequestIds],
+      ['COMPLETED', [agent], fakes.hon.reply, 'DETAILED', 1, false, [], []], `${agent}: ${JSON.stringify(a)}`);
+    assert.deepEqual([fakes.hon.calls - before.hon, fakes.marcus.calls + fakes.claire.calls + fakes.chad.calls - before.drafts], [1, 0], `${agent}: one answer call, no draft`);
+    const input = fakes.hon.inputs.at(-1);
+    assert.deepEqual([input.specialist, input.replyMode, input.step, input.question], [agent, 'DETAILED', 1, `Question for ${agent}?`]);
+    assert.deepEqual(Object.keys(JSON.parse(input.facts)), ['school'], `${agent}: own facts only, no history or notes`);
+    answered[agent] = { turn: a, facts: JSON.parse(input.facts).school, raw: input.facts };
+    const rec = await row(`SELECT r.specialist, r.source_permissions, p.agent_key, p.task_class, t.agent_key AS turn_agent, t.delegation FROM hon.hon_reply_invocations r
+      JOIN hon.ai_invocation_plans p ON p.id = r.plan_id JOIN hon.hon_conversation_turns t ON t.id = r.turn_id WHERE r.turn_id=$1`, [a.turnId]);
+    assert.deepEqual([rec.specialist, rec.agent_key, rec.task_class, rec.turn_agent, rec.delegation], [agent, agent, 'ANALYZE', agent, { question: `Question for ${agent}?` }], JSON.stringify(rec));
+    assert.deepEqual(rec.source_permissions, agent === 'maya' ? ['retention.review.read', 'billing.invoice.payment.record'] : PERMS[agent], agent);
+    assert.deepEqual(await ask(agent, `Question for ${agent}?`, key), a, `${agent}: resend replays`);
+    assert.equal(fakes.hon.calls - before.hon, 1, `${agent}: no second call`);
+  }
+  // The facts are counts (record names only where staff wrote them: stage, curriculum); no person, contact or record id.
+  const chad = answered.chad.facts;
+  assert.deepEqual([chad.openLeads, chad.newLast30Days, chad.openWithoutFollowUp, chad.followUpsOverdue, chad.openByStage, chad.newBySourceLast30Days],
+    [1, 1, 1, 0, [{ stage: 'New', open: 1 }], [{ source: 'AI0', leads: 1, won: 0 }]], JSON.stringify(chad));
+  const kai = answered.kai.facts;
+  assert.deepEqual([kai.curricula.length, kai.curricula[0].name, kai.curricula[0].activeStudents, kai.operations.availability], [1, 'AI-0 synthetic curriculum', 0, 'AVAILABLE'], JSON.stringify(kai));
+  assert.ok(!('brief' in answered.marcus.facts), JSON.stringify(answered.marcus.facts));
+  const maya = answered.maya.facts;
+  assert.deepEqual([maya.tuitionChecked, maya.atRisk.total, maya.atRisk.byFactor, maya.atRisk.bySuggestedNextStep, maya.atRisk.byMembershipState],
+    [true, 1, { LONG_ABSENCE: 1 }, { CALL_TO_CHECK_IN: 1 }, { ACTIVE: 1 }], JSON.stringify(maya));
+  for (const agent of ['marcus', 'chad', 'kai', 'maya']) {
+    assert.doesNotMatch(answered[agent].raw, new RegExp(['Quinn', 'Synthetic Lead', 'synthetic-lead@example', 'maya-ai0', o.lead, o.person, person, membership].join('|')), `${agent}: no person leaves the database`);
+  }
+  // 2. HON's next answer (Make a plan together) reads their visible answers with who gave them, and carries their permissions.
+  const plan = await hon.sendTurn(scope, conv.id, { text: 'Make one plan from what the team said.', delegation: null, replyMode: 'DETAILED' }, K());
+  assert.equal(plan.status, 'COMPLETED');
+  const hist = JSON.parse(fakes.hon.inputs.at(-1).facts).history;
+  assert.deepEqual(hist.map((h) => [h.delegatedTo, h.answer]), ['marcus', 'chad', 'kai', 'maya'].map((k) => [k, fakes.hon.reply.slice(0, 900)]), JSON.stringify(hist));
+  const planPerms = (await row('SELECT source_permissions FROM hon.hon_reply_invocations WHERE turn_id=$1', [plan.turnId])).source_permissions;
+  assert.deepEqual([...planPerms].sort(), [...new Set([...PERMS.marcus, ...PERMS.chad, ...PERMS.kai, 'retention.review.read', 'billing.invoice.payment.record'])].sort());
+  // 3. Without the capability or the staff switch (0635) each is refused at begin and nothing is recorded.
+  for (const agent of ['marcus', 'chad', 'kai', 'maya']) {
+    for (const perm of [agent === 'maya' ? 'retention.review.read' : CAP[agent], `ai.agent.${agent}.use`]) {
+      await drop(perm);
+      const n = await turnsOf(conv.id);
+      try { assert.notEqual(await code(ask(agent)), 'OK', `${agent} without ${perm}`); } finally { await add(perm); }
+      assert.equal(await turnsOf(conv.id), n, `${agent} without ${perm}: refused before any turn`);
+    }
+  }
+  // 4. The read permission behind the facts lapses between begin and prepare: BLOCKED, nothing reserved, no call.
+  for (const [agent, perm] of [['marcus', 'marketing.campaign.read'], ['chad', 'crm.lead.read']]) {
+    const begun = await tenant(context(o), (c) => c.query('SELECT hon.begin_hon_turn($1,$2,$3::jsonb,$4) d', [o.subject, conv.id, JSON.stringify({ text: 'Lapse?', delegation: { agentKey: agent } }), K()]));
+    const turnId = begun.rows[0].d.turnId;
+    const ref = (await tenant(context(o), (c) => c.query('SELECT hon.hon_reply_planning_reference($1,$2::uuid) d', [o.subject, turnId]))).rows[0].d;
+    assert.deepEqual([ref.agentKey, ref.limits.replyMode, ref.limits.taskClass], [agent, 'DETAILED', 'ANALYZE']);
+    const lim = ref.limits;
+    const planned = await plans.plan({ ...context(o), idempotencyKey: ref.invocationId }, ref.workItemId, { expectedVersion: ref.workVersion, expectedState: 'READY', agentKey: agent, modality: 'TEXT', taskClass: lim.taskClass, inputBudget: lim.inputBudget, outputBudget: lim.outputBudget, maxProviderCostMicrounits: lim.maxProviderCostMicrounits });
+    await drop(perm);
+    const calls = fakes.hon.calls;
+    let prepared;
+    try {
+      prepared = await tenant(context(o), async (c) => { await c.query("SELECT set_config('app.hon_external_subject',$1,true)", [o.subject]); return (await c.query('SELECT hon.prepare_hon_reply($1,$2::uuid,$3::uuid,true) d', [o.subject, turnId, planned.plan.id])).rows[0].d; });
+    } finally { await add(perm); }
+    const r = await row('SELECT status, reason, reserved_credits FROM hon.hon_reply_invocations WHERE turn_id=$1', [turnId]);
+    assert.deepEqual([prepared, r.status, r.reason, r.reserved_credits, fakes.hon.calls - calls], [null, 'BLOCKED', 'SOURCE_ACCESS_REFUSED', 0, 0], agent);
+  }
+  // 5. A lapse after completion conceals the answer (and HON's plan built on it); usage evidence stays; restored, it shows.
+  for (const [agent, perm] of [['marcus', 'marketing.campaign.read'], ['chad', 'crm.lead.read'], ['kai', 'schedule.session.manage'], ['maya', 'retention.review.read']]) {
+    await drop(perm);
+    try {
+      const turns = (await hon.read(scope, conv.id)).turns;
+      const hidden = turns.find((t) => t.turnId === answered[agent].turn.turnId && t.role === agent);
+      assert.deepEqual([hidden.text, hidden.reason], [null, 'RESULT_CONCEALED'], `${agent} without ${perm}`);
+      assert.equal(turns.find((t) => t.turnId === plan.turnId && t.role === 'hon').text, null, `HON's plan without ${perm}`);
+    } finally { await add(perm); }
+    assert.ok((await row('SELECT usage_id FROM hon.hon_reply_invocations WHERE turn_id=$1', [answered[agent].turn.turnId])).usage_id, 'usage evidence stays');
+  }
+  const shownNow = (await hon.read(scope, conv.id)).turns;
+  for (const agent of ['marcus', 'chad', 'kai', 'maya']) assert.equal(shownNow.find((t) => t.turnId === answered[agent].turn.turnId && t.role === agent).text, fakes.hon.reply, `${agent} shown again`);
+  // 6. Never confirmed from a suggestion, continued or empty; their typed delegations stay drafts (Marcus: a campaign draft).
+  for (const [bad, expected] of [[{ text: 'x', delegation: { agentKey: 'chad' }, fromSuggestionTurnId: plan.turnId }, 'HON_SUGGESTION_NOT_CONFIRMABLE'],
+    [{ text: 'x', delegation: { agentKey: 'maya' }, fromSuggestionTurnId: plan.turnId }, 'HON_SUGGESTION_NOT_CONFIRMABLE'],
+    [{ text: 'Continue', delegation: null, continueTurnId: answered.kai.turn.turnId }, 'HON_REPLY_NOT_CONTINUABLE'],
+    [{ text: '  ', delegation: { agentKey: 'marcus' } }, 'INVALID_HON_TURN']]) {
+    assert.equal((await settle(tenant(context(o), (c) => c.query('SELECT hon.begin_hon_turn($1,$2,$3::jsonb,$4)', [o.subject, conv.id, JSON.stringify(bad), K()])))).error?.message, expected, JSON.stringify(bad));
+  }
+  const draftCalls = fakes.marcus.calls, replyCalls = fakes.hon.calls;
+  const draft = await hon.sendTurn(scope, conv.id, { text: 'Spring push', delegation: { agentKey: 'marcus', campaignId: o.campaign } }, K());
+  assert.deepEqual([draft.reply, fakes.marcus.calls - draftCalls, fakes.hon.calls - replyCalls], [null, 1, 0], `Marcus draft unchanged: ${JSON.stringify(draft)}`);
+  assert.equal((await row('SELECT count(*)::int n FROM hon.hon_reply_invocations WHERE turn_id=$1', [draft.turnId])).n, 0, 'a draft has no reply row');
+  // 7. Table rules: chat rows are single DETAILED analyses with a closed permission set per specialist; Kai plans are teaching or ANALYZE.
+  assert.equal((await settle(admin.query("UPDATE hon.hon_reply_invocations SET reply_mode='STANDARD' WHERE turn_id=$1", [answered.chad.turn.turnId]))).error?.code ?? 'OK', '23514');
+  assert.equal((await settle(admin.query("UPDATE hon.hon_reply_invocations SET suggested_agents='{marcus}' WHERE turn_id=$1", [answered.kai.turn.turnId]))).error?.code ?? 'OK', '23514');
+  for (const [agent, perm] of [['marcus', 'crm.lead.read'], ['chad', 'marketing.campaign.read'], ['kai', 'reporting.view'], ['maya', 'crm.lead.read']]) {
+    assert.equal((await settle(admin.query('UPDATE hon.hon_reply_invocations SET source_permissions=$2 WHERE turn_id=$1', [answered[agent].turn.turnId, [perm]]))).error?.code ?? 'OK', '23514', `${agent} cannot carry ${perm}`);
+  }
+  for (const f of ['hon_chat_specialist(text)', 'hon_team_answer(text,jsonb)', 'hon_reply_source_permissions_ok(text,text[])', 'read_specialist_school_facts(text,text,uuid,uuid,jsonb)', 'begin_hon_turn_0284(text,uuid,jsonb,uuid)']) {
+    assert.equal((await row(`SELECT has_function_privilege($1, 'hon.${f}', 'EXECUTE') x`, [runtimeRole])).x, false, `${f} is internal`);
+  }
+  // 8. HQ usage (0328): chat answers count under MARKETING, CHAD_FOLLOW_UP, TEACHING and RETENTION, never HON_REPLY.
+  {
+    const { by, out } = await usageBySpecialist(o.id, o.school, [['marcus', 'MARKETING'], ['chad', 'CHAD_FOLLOW_UP'], ['kai', 'TEACHING'], ['maya', 'RETENTION'], ['hon', 'HON_REPLY']]);
+    for (const k of ['chad', 'kai', 'maya']) assert.ok(out[k][1] >= 1 && out[k][0] === out[k][1], `${k}: ${JSON.stringify(out)} ${JSON.stringify(by)}`);
+    assert.ok(out.marcus[1] >= 1 && out.marcus[0] >= out.marcus[1], `marcus (plus his draft): ${JSON.stringify(out)}`);
+    assert.equal(out.hon[0], out.hon[1], `HON_REPLY counts only HON's own rows: ${JSON.stringify(out)}`);
+  }
+  pass('INV-45', "0806 team chat: Marcus, Chad and Kai answer a plain question in text (planned as <agent>/ANALYZE with the fixed DETAILED budgets, one call, no draft, no history; resend replays) from their own counts (Marcus the 0641 marketing facts, Chad lead pipeline counts, Kai published curricula and testing plus operations with schedule.session.manage), and Maya answers about the whole at-risk list from counts only; no person, contact or record id leaves the database; each is refused at begin without its capability or staff switch (nothing recorded), blocked in prepare when the read permission lapses (nothing reserved or sent) and concealed (with HON's plan built on it) when a permission its facts used lapses; HON's plan reads their visible answers and carries their permissions; never confirmed from a suggestion or continued; Marcus's typed delegation is still a draft; source permissions are closed per specialist; the new helpers are internal; HQ usage counts them under their own agents, never HON_REPLY");
   }
 
   // ---- INV-32 (R1, 0287): routing by task class through the HQ task profile ----
@@ -4010,10 +4143,11 @@ try {
   assert.equal(JSON.parse(fakes.hon.inputs.at(-1).facts).school.student.score, 50, '55 students outrank Quinn (30), so Quinn is past the 50-row first page: ' + fakes.hon.inputs.at(-1).facts);
   await ask(quinn);
   assert.deepEqual([JSON.parse(fakes.hon.inputs.at(-1).facts).school.student.onAtRiskList, JSON.parse(fakes.hon.inputs.at(-1).facts).school.student.score], [true, 30], 'found on a later page');
-  // 3. Another organization's membership, a random id, no membershipId or an extra key are refused at begin; nothing recorded.
+  // 3. Another organization's membership, a random id, a non-string membershipId or an extra key are refused at begin; nothing
+  // recorded. (0806: no membershipId at all is a whole-list question, INV-45.)
   for (const [bad, expected] of [[{ text: 'x', delegation: { agentKey: 'maya', membershipId: foreign } }, 'INVALID_HON_TURN'],
     [{ text: 'x', delegation: { agentKey: 'maya', membershipId: K() } }, 'INVALID_HON_TURN'],
-    [{ text: 'x', delegation: { agentKey: 'maya' } }, 'HON_DELEGATION_REQUIRED'],
+    [{ text: 'x', delegation: { agentKey: 'maya', membershipId: 7 } }, 'HON_DELEGATION_REQUIRED'],
     [{ text: 'x', delegation: { agentKey: 'maya', membershipId: quinn, campaignId: K() } }, 'HON_DELEGATION_REQUIRED'],
     [{ text: '  ', delegation: { agentKey: 'maya', membershipId: quinn } }, 'INVALID_HON_TURN'],
     [{ text: 'x', delegation: { agentKey: 'maya', membershipId: quinn }, fromSuggestionTurnId: a.turnId }, 'HON_SUGGESTION_NOT_CONFIRMABLE']]) {

@@ -34,7 +34,7 @@ test('C1 contracts: one named specialist with its own target; receipts and threa
   assert.deepEqual(contracts.HON_DELEGATE_AGENTS, ['marcus', 'kai', 'chad'], 'clients see Kai, never claire, as the teaching delegate');
   assert.throws(() => contracts.validateHonTurnRequest({ text: 'x'.repeat(1201), delegation: { agentKey: 'kai', curriculumId } }));
   assert.throws(() => contracts.validateHonTurnRequest({ text: 'Outline', delegation: { agentKey: 'kai', curriculumId, campaignId: curriculumId } }));
-  assert.throws(() => contracts.validateHonTurnRequest({ text: 'Outline', delegation: { agentKey: 'maya' } }), 'profile-only specialists are not delegates');
+  assert.throws(() => contracts.validateHonTurnRequest({ text: 'Outline', delegation: { agentKey: 'eian' } }), 'profile-only specialists are not delegates');
   assert.throws(() => contracts.validateHonTurnRequest({ text: 'Outline', delegation: { agentKey: 'alex', campaignId: curriculumId } }), '0260: an analysis specialist takes no target');
   assert.equal(contracts.validateHonTurnRequest({ text: 'Note', delegation: { agentKey: 'chad', leadId, expectedLeadVersion: 2, purpose: 'CHECK_IN' } }).delegation.purpose, 'CHECK_IN');
   for (const bad of [{ text: 'hi' }, { text: 'hi', delegation: { agentKey: 'hon' } }, { text: 'hi', delegation: { agentKey: 'marcus', campaignId, extra: 1 } },
@@ -124,7 +124,7 @@ function harness({ begun, agentScope = { organizationId: ORG, schoolId: SCHOOL, 
   const calls = [];
   const turnId = begun?.turnId ?? ID();
   const receipt = { turnId, conversationId: ID(), status: 'DELEGATING', reason: null, delegatedAgentKeys: ['marcus'], actionRequestIds: [], workItemIds: [], invocationId: null, reply: null, replyDetail: null,
-    ...(['claire', 'alex', 'jordan', 'lena', 'maya'].includes(begun?.agentKey) ? { status: 'COMPLETED', delegatedAgentKeys: [begun.agentKey], workItemIds: [ID()], invocationId: ID(), reply: 'Recorded facts: 12 active students.',
+    ...(['claire', 'alex', 'jordan', 'lena', 'maya'].includes(begun?.agentKey) || (['marcus', 'chad', 'kai'].includes(begun?.agentKey) && begun?.delegation === null) ? { status: 'COMPLETED', delegatedAgentKeys: [begun.agentKey], workItemIds: [ID()], invocationId: ID(), reply: 'Recorded facts: 12 active students.',
       replyDetail: { mode: 'DETAILED', step: 1, maxSteps: 3, truncated: false, canContinue: false, continuesTurnId: null, suggestions: [], followUps: [], sources: [] } } : {}),
     ...(begun?.agentKey === 'hon' ? { status: 'COMPLETED', delegatedAgentKeys: [], workItemIds: [ID()], invocationId: ID(), reply: 'Two trials are booked tomorrow.',
       replyDetail: { mode: 'STANDARD', step: 1, maxSteps: 3, truncated: false, canContinue: false, continuesTurnId: null, suggestions: [], followUps: [], sources: [] } } : {}) };
@@ -341,7 +341,9 @@ test('0284 Maya: a question about one at-risk membership, answered like the othe
   const membershipId = ID();
   assert.deepEqual(contracts.validateHonTurnRequest({ text: 'Why is this student at risk?', delegation: { agentKey: 'maya', membershipId: membershipId.toUpperCase() } }),
     { text: 'Why is this student at risk?', delegation: { agentKey: 'maya', membershipId } });
-  for (const bad of [{ text: 'x', delegation: { agentKey: 'maya' } }, { text: 'x', delegation: { agentKey: 'maya', membershipId: 'nope' } },
+  // 0806: a bare Maya delegation is a whole at-risk list question (team chat).
+  assert.deepEqual(contracts.validateHonTurnRequest({ text: 'Who might quit?', delegation: { agentKey: 'maya' } }), { text: 'Who might quit?', delegation: { agentKey: 'maya' } });
+  for (const bad of [{ text: 'x', delegation: { agentKey: 'maya' }, fromSuggestionTurnId: ID() }, { text: 'x', delegation: { agentKey: 'maya', membershipId: 'nope' } },
     { text: 'x', delegation: { agentKey: 'maya', membershipId, leadId: ID() } }, { text: '  ', delegation: { agentKey: 'maya', membershipId } },
     { text: 'x', delegation: { agentKey: 'maya', membershipId }, fromSuggestionTurnId: ID() }, { text: 'x', delegation: { agentKey: 'maya', membershipId }, replyMode: 'DETAILED' },
     { text: 'x', delegation: { agentKey: 'alex', membershipId } }]) assert.throws(() => contracts.validateHonTurnRequest(bad), JSON.stringify(bad));
@@ -354,4 +356,33 @@ test('0284 Maya: a question about one at-risk membership, answered like the othe
   const ready = contracts.composeHonConversationReadiness({ completeEntitlement: true, asOf: T,
     agents: [{ agentKey: 'maya', authorized: true, spendDecision: 'ALLOWED', route: 'CONFIGURED', providerRuntime: 'READY', available: true }] });
   assert.deepEqual(ready.availableAnalystKeys, ['maya']);
+});
+
+test('0806 Marcus, Chad and Kai in the team chat: a bare delegation is a question answered like Alex; typed delegations stay drafts', async () => {
+  assert.deepEqual(contracts.HON_CHAT_SPECIALISTS, ['marcus', 'chad', 'kai']);
+  const detail = { mode: 'DETAILED', step: 1, maxSteps: 3, truncated: false, canContinue: false, continuesTurnId: null, suggestions: [], followUps: [], sources: [] };
+  for (const agentKey of ['marcus', 'chad', 'kai']) {
+    assert.deepEqual(contracts.validateHonTurnRequest({ text: 'What should we look at?', delegation: { agentKey } }), { text: 'What should we look at?', delegation: { agentKey } });
+    // Never confirmed from a suggestion (a suggestion of Marcus, Chad or Kai stays a draft), never a reply mode, never empty or too long.
+    for (const bad of [{ text: '  ', delegation: { agentKey } }, { text: 'x', delegation: { agentKey }, fromSuggestionTurnId: ID() },
+      { text: 'x', delegation: { agentKey }, replyMode: 'DETAILED' }, { text: 'x'.repeat(2001), delegation: { agentKey } }]) assert.throws(() => contracts.validateHonTurnRequest(bad), JSON.stringify(bad));
+    // An answered chat turn: reply and a fixed DETAILED detail, no approval.
+    const q = { turnId: ID(), conversationId: ID(), status: 'COMPLETED', reason: null, delegatedAgentKeys: [agentKey], actionRequestIds: [], workItemIds: [ID()], invocationId: ID(), reply: 'Recorded facts: 3.', replyDetail: detail };
+    assert.equal(contracts.validateHonTurnReceipt(q).reply, 'Recorded facts: 3.');
+    for (const bad of [{ ...q, replyDetail: { ...detail, mode: 'STANDARD' } }, { ...q, replyDetail: { ...detail, suggestions: ['chad'] } }, { ...q, actionRequestIds: [ID()] }, { ...q, reply: null }])
+      assert.throws(() => contracts.validateHonTurnReceipt(bad), /INVALID_HON_CONVERSATION_RESPONSE/);
+    // A draft receipt for the same agent (no replyDetail) is still a draft: no reply text.
+    const draft = { ...q, status: 'DELEGATING', reply: null, replyDetail: null };
+    assert.equal(contracts.validateHonTurnReceipt(draft).status, 'DELEGATING');
+    assert.throws(() => contracts.validateHonTurnReceipt({ ...draft, reply: 'x' }), /INVALID_HON_CONVERSATION_RESPONSE/);
+    const turnId = ID();
+    const h = harness({ begun: { turnId, agentKey, delegation: null, handOff: true } });
+    const out = await h.service.sendTurn(scope, ID(), { text: 'What should we look at?', delegation: { agentKey } }, ID());
+    assert.equal(h.calls.find((c) => c[0] === 'reply:run')[2], turnId, `${agentKey} chat question goes to the reply service`);
+    assert.ok(!h.calls.some((c) => c[0].startsWith('submit') || c[0].startsWith('scope:')), `${agentKey} chat question is not a draft`);
+    assert.equal(out.status, 'COMPLETED');
+  }
+  // Their typed delegations are unchanged drafts.
+  assert.equal(contracts.validateHonTurnRequest({ text: 'Spring push', delegation: { agentKey: 'marcus', campaignId: ID() } }).delegation.campaignId.length, 36);
+  assert.throws(() => contracts.validateHonTurnRequest({ text: 'x', delegation: { agentKey: 'marcus', leadId: ID() } }));
 });
