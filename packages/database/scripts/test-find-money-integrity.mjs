@@ -93,7 +93,8 @@ async function refused(actor, query, expectedStatus, expectedCode, label, option
   ok(!('data' in body), `${label}: a refusal returns no data`);
 }
 
-const FIXTURE_TABLES = ['memberships', 'attendance_records', 'class_sessions', 'invoices', 'crm_appointments', 'crm_leads'];
+const FIXTURE_TABLES = ['memberships', 'attendance_records', 'class_sessions', 'invoices', 'crm_appointments', 'crm_leads',
+  'families', 'family_members', 'crm_lead_registration_conversions', 'crm_guardian_child_enrolled_children'];
 const SUBJECT = `fm-${ids.organization}-%`;
 async function cleanup() {
   const tables = (await sql(`SELECT c.relname FROM pg_class c JOIN pg_attribute a ON a.attrelid=c.oid AND a.attname='organization_id' AND NOT a.attisdropped
@@ -230,6 +231,27 @@ async function seed() {
   s.kim = await lead('Kim', [['COMPLETED', 72]], { personId: (await member('Kim')).person }); // already joined
   s.lou = await lead('Lou', [['COMPLETED', 96], ['CANCELLED', 24]]); // a later cancelled trial does not hide the completed one
   s.con = await lead('Con', [['COMPLETED', 72, 'CONSULTATION']]); // not a trial
+  // A parent's trial lead is closed out when their child joined: through the family (Pam) or through a 0176
+  // guardian-child enrollment from that lead (Rex, who is deliberately not a family member here).
+  s.pam = await lead('Pam', [['COMPLETED', 72]]);
+  s.pip = await member('Pip');
+  const pamFamily = randomUUID();
+  await sql("INSERT INTO hon.families(id,organization_id,school_id,display_name) VALUES($1,$2,$3,'FM Pam family')", [pamFamily, ids.organization, ids.schoolA]);
+  await sql("INSERT INTO hon.family_members(organization_id,school_id,family_id,person_id,member_role) VALUES($1,$2,$3,$4,'GUARDIAN'),($1,$2,$3,$5,'STUDENT')",
+    [ids.organization, ids.schoolA, pamFamily, s.pam.person, s.pip.person]);
+  s.rex = await lead('Rex', [['COMPLETED', 72]]);
+  s.rae = await member('Rae');
+  const rexFamily = randomUUID(), raeMember = randomUUID(), conversion = randomUUID();
+  await sql("INSERT INTO hon.families(id,organization_id,school_id,display_name) VALUES($1,$2,$3,'FM Rex family')", [rexFamily, ids.organization, ids.schoolA]);
+  await sql("INSERT INTO hon.family_members(id,organization_id,school_id,family_id,person_id,member_role) VALUES($1,$2,$3,$4,$5,'STUDENT')", [raeMember, ids.organization, ids.schoolA, rexFamily, s.rae.person]);
+  await sql(`INSERT INTO hon.crm_lead_registration_conversions(id,organization_id,school_id,source_lead_id,original_contact_person_id,registration_path,
+      resulting_student_profile_id,family_id,actor_principal_id,idempotency_key,fingerprint,response)
+    VALUES($1,$2,$3,$4,$5,'GUARDIAN_CHILD',$6,$7,$8,$9,repeat('a',64),'{}'::jsonb)`,
+  [conversion, ids.organization, ids.schoolA, s.rex.id, s.rex.person, s.rae.profile, rexFamily, OWN.principal, randomUUID()]);
+  await sql(`INSERT INTO hon.crm_guardian_child_enrolled_children(student_profile_id,organization_id,school_id,conversion_id,source_lead_id,guardian_person_id,
+      family_id,child_person_id,child_member_id,origin,given_name,family_name,birth_date,actor_principal_id)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'CRM_REGISTRATION','Rae','Synthetic',date '2016-01-01',$10)`,
+  [s.rae.profile, ids.organization, ids.schoolA, conversion, s.rex.id, s.rex.person, rexFamily, s.rae.person, raeMember, OWN.principal]);
   s.bOwe = await member('Sage', { school: ids.schoolB }); await invoice(s.bOwe, { total: 2000, due: '-48 hours' });
   s.oOwe = await member('Tatum', { school: ids.otherSchool, org: ids.otherOrganization }); await invoice(s.oOwe, { total: 3000, due: '-48 hours' });
   for (const table of FIXTURE_TABLES) await sql(`ALTER TABLE hon.${table} ENABLE TRIGGER USER`);
@@ -259,6 +281,7 @@ try {
   ok(full.trials.available && full.trials.count === 3 && names(full.trials.items) === 'Finn,Lou,Gia' && full.trials.items[2].outcome === 'NO_SHOW' && full.trials.items[0].leadId === s.finn.id, `trials: completed then no-show (got ${names(full.trials.items)})`);
   ok(full.atRisk.available && full.atRisk.highCount === 1 && full.atRisk.mediumCount === 2 && names(full.atRisk.items) === 'Leo,Ben,Mia', `at risk HIGH and MEDIUM from Maya (got ${JSON.stringify(full.atRisk)})`);
   ok(full.atRisk.items[0].level === 'HIGH' && full.atRisk.items[0].personId === s.leo.person && full.atRisk.items[1].score === 40, 'at risk rows carry the person');
+  ok(!full.trials.items.some((x) => [s.pam.id, s.rex.id].includes(x.leadId)) && !full.callList.some((x) => [s.pam.person, s.rex.person].includes(x.personId)), 'a parent whose child joined (family or guardian-child enrollment) is not a trial to follow up');
   ok(names(full.callList) === 'Ben,Ann,Finn,Lou,Gia,Dan,Leo,Cara,Mia', `call list order (got ${names(full.callList)})`);
   const call = Object.fromEntries(full.callList.map((c) => [c.name.replace(' Synthetic', ''), c]));
   ok(call.Ben.reasons.map((r) => r.kind).join() === 'PAST_DUE,RENEWAL_DUE,AT_RISK' && call.Ben.opener === 'COLLECT_BALANCE', 'one row per person with every reason');

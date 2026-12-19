@@ -13,7 +13,7 @@ known) and a "Show" toggle listing the people:
 | --- | --- | --- |
 | Past due | billing accounts with an ISSUED invoice past its due time and an unpaid balance (0240 rule) | unpaid past-due balance per currency |
 | Renewals | memberships whose term ends in the next 30 days and has not renewed (0686 `school_renewals_due` OPEN), plus terms that ended in the last 30 days without renewing (LAPSED) | the plan price when the 0175 plan selection has one |
-| Trials not joined | OPEN leads whose last TRIAL appointment in the last 30 days was COMPLETED or NO_SHOW and who never won | none |
+| Trials not joined | OPEN leads whose last TRIAL appointment in the last 30 days was COMPLETED or NO_SHOW, where nobody joined: the lead's person, their family members and children enrolled from the lead hold no non-draft membership | none |
 | Students at risk | Maya's 0259 HIGH and MEDIUM students | none |
 
 **Power hour: today's call list**, below it. Up to 20 people, one row per person, ranked:

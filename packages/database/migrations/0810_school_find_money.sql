@@ -14,7 +14,8 @@ BEGIN;
 --      renewals   0686 hon.school_renewals_due over [at-30 days, at+30 days): OPEN (term ends in the next 30 days, not
 --                 renewed) and LAPSED (ended in the last 30 days, not renewed, not cancelled). Price from the plan selection.
 --      trials     OPEN leads whose latest TRIAL appointment started in the last 30 days and is COMPLETED or NO_SHOW, with no
---                 later SCHEDULED appointment, whose person holds no non-draft membership at the school.
+--                 later SCHEDULED appointment, and nobody joined: no non-draft membership for the lead's person, anyone in
+--                 that person's families, or a child enrolled from this lead (0176 guardian-child enrollment).
 --    Lists hold at most 25 rows; counts and totals are complete.
 -- 3. hon.school_briefing_daily_figures (0756, same signature) gains four figures after its eight (12 is the email limit):
 --    Past due, Renewals in 30 days, Trials to follow up, People to call (distinct people across those three). Counts and
@@ -137,8 +138,13 @@ BEGIN
       WHERE lt.status IN ('COMPLETED','NO_SHOW') AND lt.starts_at>=at-interval '30 days' AND lt.starts_at<=at
         AND NOT EXISTS(SELECT 1 FROM hon.crm_appointments n WHERE n.crm_lead_id=l.id AND n.organization_id=org AND n.school_id=school
           AND n.status='SCHEDULED' AND n.starts_at>lt.starts_at)
-        AND NOT EXISTS(SELECT 1 FROM hon.memberships m WHERE m.organization_id=org AND m.school_id=school
-          AND m.participant_person_id=l.primary_person_id AND m.state<>'DRAFT'))
+        AND NOT EXISTS(SELECT 1 FROM hon.memberships m WHERE m.organization_id=org AND m.school_id=school AND m.state<>'DRAFT'
+          AND (m.participant_person_id=l.primary_person_id
+            OR m.participant_person_id IN (SELECT f2.person_id FROM hon.family_members f1
+              JOIN hon.family_members f2 ON f2.family_id=f1.family_id AND f2.organization_id=org AND f2.school_id=school
+              WHERE f1.organization_id=org AND f1.school_id=school AND f1.person_id=l.primary_person_id)
+            OR m.participant_person_id IN (SELECT c.child_person_id FROM hon.crm_guardian_child_enrolled_children c
+              WHERE c.organization_id=org AND c.school_id=school AND c.source_lead_id=l.id))))
     SELECT jsonb_build_object('available',true,'count',(SELECT count(*) FROM t),
       'items',coalesce((SELECT jsonb_agg(jsonb_build_object('personId',r.person_id,'leadId',r.lead_id,'name',hon.find_money_person_name(r.person_id),
           'trialOn',to_char((r.starts_at AT TIME ZONE tz)::date,'YYYY-MM-DD'),'outcome',r.status)
@@ -170,8 +176,13 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
         AND lt.status IN ('COMPLETED','NO_SHOW') AND lt.starts_at>=at-interval '30 days' AND lt.starts_at<=at
         AND NOT EXISTS(SELECT 1 FROM hon.crm_appointments n WHERE n.crm_lead_id=l.id AND n.organization_id=org AND n.school_id=school
           AND n.status='SCHEDULED' AND n.starts_at>lt.starts_at)
-        AND NOT EXISTS(SELECT 1 FROM hon.memberships m WHERE m.organization_id=org AND m.school_id=school
-          AND m.participant_person_id=l.primary_person_id AND m.state<>'DRAFT')) z
+        AND NOT EXISTS(SELECT 1 FROM hon.memberships m WHERE m.organization_id=org AND m.school_id=school AND m.state<>'DRAFT'
+          AND (m.participant_person_id=l.primary_person_id
+            OR m.participant_person_id IN (SELECT f2.person_id FROM hon.family_members f1
+              JOIN hon.family_members f2 ON f2.family_id=f1.family_id AND f2.organization_id=org AND f2.school_id=school
+              WHERE f1.organization_id=org AND f1.school_id=school AND f1.person_id=l.primary_person_id)
+            OR m.participant_person_id IN (SELECT c.child_person_id FROM hon.crm_guardian_child_enrolled_children c
+              WHERE c.organization_id=org AND c.school_id=school AND c.source_lead_id=l.id)))) z
 $$;
 
 -- True when the reader may run Maya's at-risk read (0259 rule); never raises.

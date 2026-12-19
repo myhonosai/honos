@@ -10097,8 +10097,8 @@ BEGIN
     ('hon.find_money_staff(text,text)','9459ee39482b580ee3e99445f18f9ff9','s'),
     ('hon.find_money_sees_risk(text)','5d4fddb1ef9f84bfbf1773f3dc43a5f2','v'),
     ('hon.find_money_person_name(uuid)','11a4dae8e1024092edcd8b8c315c715c','s'),
-    ('hon.find_money_sections(uuid,uuid,timestamptz,boolean,boolean,boolean)','acf41ddbc412d9ed64836b839a9cd45c','s'),
-    ('hon.find_money_people_count(uuid,uuid,timestamptz)','8ab28e9bcfa87f335fc73ed082725cce','s')) x LOOP
+    ('hon.find_money_sections(uuid,uuid,timestamptz,boolean,boolean,boolean)','7f321a04f730e8f53af091e5ac95f331','s'),
+    ('hon.find_money_people_count(uuid,uuid,timestamptz)','346ff801aee4488430ecb358f99f96fa','s')) x LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c AND p.prosecdef
         AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon']) THEN
       RAISE EXCEPTION 'Find money function body/posture drift: %',f; END IF;
