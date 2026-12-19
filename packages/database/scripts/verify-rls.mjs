@@ -334,6 +334,7 @@ const expectedRlsTables = [
   'school_pay_card_links',
   'invoice_taxes',
   'invoice_deliveries',
+  'pos_tuition_payments',
   'shopify_connections',
   'shopify_credentials',
   'shopify_connect_intents',

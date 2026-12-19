@@ -6163,7 +6163,7 @@ BEGIN
         OR EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee<>p.proowner))) THEN
       RAISE EXCEPTION 'Unsafe point of sale helper: %',f; END IF;
   END LOOP;
-  -- Fixed bodies, search path and volatility for the entry points, the authority check and the evidence guard (0612; refund as replaced by 0613, read and sale by 0614).
+  -- Fixed bodies, search path and volatility for the entry points, the authority check and the evidence guard (0612; refund as replaced by 0613, read and sale by 0614, guard by 0803).
   FOR f,t,c IN SELECT * FROM (VALUES
     ('hon.read_pos(text,uuid)','30418353e3a643057806870656d8af10','s'),
     ('hon.read_pos_sales(text,uuid,date,date)','f7f313cf6f4426fd3acae2e94f137dd4','s'),
@@ -6176,7 +6176,7 @@ BEGIN
     ('hon.pos_actor(text,uuid,boolean)','4e4876137aa85838c796c676d3cf784f','s'),
     ('hon.pos_begin(text,text,jsonb,uuid,boolean)','4b4dc8ca1142e6c63b2b02a4ee7a4777','v'),
     ('hon.pos_finish(text,boolean,uuid,uuid,uuid,text,uuid,text,text,uuid,integer,jsonb,jsonb,jsonb)','b31626085f6ac12a5b2f4bbb30f33244','v'),
-    ('hon.guard_pos_evidence()','8de6f1c6547c3a2a67ccd35150776925','v')) x LOOP
+    ('hon.guard_pos_evidence()','16b47214e44ef3ac40b3e3e948e6137b','v')) x LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c
         AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon']
         AND (f<>'hon.guard_pos_evidence()' OR NOT p.prosecdef)) THEN
@@ -10031,3 +10031,49 @@ DO $$ DECLARE f record; safe boolean; t text; worker oid:=(SELECT oid FROM pg_ro
     RAISE EXCEPTION 'hon.school_meta_capi_events must carry exactly its two guards'; END IF;
 END $$;
 -- End Meta conversions exact verification.
+
+-- POS tuition and receipt assign exact verification (0803)
+DO $$ DECLARE f text; t text; c text;
+  entry text[]:=ARRAY['hon.read_pos_tuition(text,uuid,uuid)','hon.read_pos_tuition_payments(text,uuid,date,date)',
+    'hon.record_pos_tuition_payment(text,jsonb,uuid)','hon.assign_pos_sale_person(text,jsonb,uuid)'];
+BEGIN
+  FOREACH f IN ARRAY entry LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles o ON o.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef AND (o.rolsuper OR o.rolbypassrls)
+        AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')
+        AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee<>p.proowner
+          AND (a.is_grantable OR a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime')))) THEN
+      RAISE EXCEPTION 'Unsafe POS tuition entry point: %',f; END IF;
+  END LOOP;
+  FOR f IN SELECT p.oid::regprocedure::text FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+    WHERE n.nspname='hon' AND (p.proname LIKE 'pos\_tuition\_%' OR p.proname='guard_pos_tuition_payment') LOOP
+    IF EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND (p.prosecdef OR has_function_privilege('hon_runtime',p.oid,'EXECUTE')
+        OR EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee<>p.proowner))) THEN
+      RAISE EXCEPTION 'Unsafe POS tuition helper: %',f; END IF;
+  END LOOP;
+  FOR f,t,c IN SELECT * FROM (VALUES
+    ('hon.read_pos_tuition(text,uuid,uuid)','a6f79fc3955858f3d43a56f5a004a764','s'),
+    ('hon.read_pos_tuition_payments(text,uuid,date,date)','e702414a4af138d0328f6f5ae69adbcb','s'),
+    ('hon.record_pos_tuition_payment(text,jsonb,uuid)','fe247aa811a02a16ccd379a1dff4d2b3','v'),
+    ('hon.assign_pos_sale_person(text,jsonb,uuid)','74ae46f9c96e4a6df004b8897331fb47','v'),
+    ('hon.pos_tuition_bill_of(hon.invoices,uuid)','0856f7ecf8fc83970dc047cb7c11f5e8','s'),
+    ('hon.pos_tuition_actor(text,uuid)','a2bf9f21422d320bf6e28b8d4ef869e2','s'),
+    ('hon.guard_pos_tuition_payment()','f9c24f7eb949788b579600cf98cc946a','v')) x LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c
+        AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon']) THEN
+      RAISE EXCEPTION 'POS tuition function body/posture drift: %',f; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.pos_tuition_payments'::regclass AND tgname='pos_tuition_payments_guard'
+      AND tgfoid='hon.guard_pos_tuition_payment()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)
+    OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.pos_tuition_payments'::regclass AND tgname='pos_tuition_payments_no_truncate'
+      AND tgfoid='hon.guard_pos_tuition_payment()'::regprocedure AND tgenabled='O' AND NOT tgisinternal) THEN
+    RAISE EXCEPTION 'POS tuition evidence guard missing'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid='hon.pos_tuition_payments'::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid='hon.pos_tuition_payments'::regclass)
+    OR has_table_privilege('hon_runtime','hon.pos_tuition_payments','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege('hon_runtime','hon.pos_tuition_payments','SELECT,INSERT,UPDATE,REFERENCES') THEN
+    RAISE EXCEPTION 'Unsafe POS tuition table'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='hon.pos_requests'::regclass AND conname='pos_requests_operation_check'
+      AND pg_get_constraintdef(oid) LIKE '%tuition%assign%') THEN
+    RAISE EXCEPTION 'POS request operations missing tuition/assign'; END IF;
+END $$;
+-- End POS tuition and receipt assign exact verification.

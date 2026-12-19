@@ -537,6 +537,7 @@
     "0798_family_referral_progress.sql": "4f6541b1506bbad3158cf6f97883bc49c3dd6990349abf4d25a0cb16e5d4b2c2",
     "0799_school_announcements_v2.sql": "8e125c3355ffb853c61f4c97d37764054d6d5f254cb1469632d6abe266d19626",
     "0800_parent_auto_alerts.sql": "17bcfb15d5725788089d83d814a06b5b8fadd3421f7244f5b2a5cc13923e9f86",
-    "0801_school_meta_conversions.sql": "42b9eea4879d859a8f67087694114ee7f3b081b079e11bfaf783d8cd5ea308f0"
+    "0801_school_meta_conversions.sql": "42b9eea4879d859a8f67087694114ee7f3b081b079e11bfaf783d8cd5ea308f0",
+    "0803_pos_tuition_and_receipt_assign.sql": "fc6e12c4b8625a64cd0a193114ae5d2b154b21289f8859a3d19265a7824a1f14"
   }
 }

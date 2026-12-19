@@ -2017,9 +2017,14 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
   }
 
   /** 0612 Point of Sale: fixed definer functions; the subject comes only from the signed HON session. */
-  async callSchoolPos(operation: 'read'|'sales'|'sale'|'settings'|'item'|'stock'|'record'|'refund'|'shopifyStockBegin'|'shopifyStockRotate'|'shopifyStockFinish'|'shopifyOrderBegin'|'shopifyOrderFinish', params: readonly (string|null)[]): Promise<unknown> {
+  async callSchoolPos(operation: 'read'|'sales'|'sale'|'settings'|'item'|'stock'|'record'|'refund'|'shopifyStockBegin'|'shopifyStockRotate'|'shopifyStockFinish'|'shopifyOrderBegin'|'shopifyOrderFinish'|'tuition'|'tuitionPayments'|'tuitionRecord'|'assign', params: readonly (string|null)[]): Promise<unknown> {
     const calls = {
       read: {sql: 'SELECT hon.read_pos($1,$2::uuid) data',arity:2,readOnly:true},
+      // 0803: tuition at the register and assigning a contact to a receipt.
+      tuition: {sql: 'SELECT hon.read_pos_tuition($1,$2::uuid,$3::uuid) data',arity:3,readOnly:true},
+      tuitionPayments: {sql: 'SELECT hon.read_pos_tuition_payments($1,$2::uuid,$3::date,$4::date) data',arity:4,readOnly:true},
+      tuitionRecord: {sql: 'SELECT hon.record_pos_tuition_payment($1,$2::jsonb,$3::uuid) data',arity:3,readOnly:false},
+      assign: {sql: 'SELECT hon.assign_pos_sale_person($1,$2::jsonb,$3::uuid) data',arity:3,readOnly:false},
       sales: {sql: 'SELECT hon.read_pos_sales($1,$2::uuid,$3::date,$4::date) data',arity:4,readOnly:true},
       sale: {sql: 'SELECT hon.read_pos_sale($1,$2::uuid,$3::uuid) data',arity:3,readOnly:true},
       settings: {sql: 'SELECT hon.save_pos_settings($1,$2::jsonb,$3::uuid) data',arity:3,readOnly:false},

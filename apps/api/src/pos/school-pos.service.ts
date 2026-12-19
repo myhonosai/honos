@@ -2,7 +2,8 @@ import { BadRequestException, ConflictException, ForbiddenException, HttpExcepti
 import {
   accountUuid, validatePosDateRange, validatePosItemInput, validatePosItemResult, validatePosRead, validatePosRefundInput, validatePosSale,
   validatePosSaleInput, validatePosSaleResult, validatePosSales, validatePosSettingsInput, validatePosSettingsResult, validatePosShopifyStockInput, validatePosStockInput,
-  type PosItemResult, type PosRead, type PosSale, type PosSaleResult, type PosSales, type PosSettingsResult,
+  validatePosAssignSaleInput, validatePosAssignSaleResult, validatePosTuitionDue, validatePosTuitionPaymentInput, validatePosTuitionPaymentResult, validatePosTuitionPayments,
+  type PosAssignSaleResult, type PosTuitionDue, type PosTuitionPaymentResult, type PosTuitionPayments, type PosItemResult, type PosRead, type PosSale, type PosSaleResult, type PosSales, type PosSettingsResult,
 } from '@hon/contracts';
 import type { HonRequest } from '../foundation/hon-identity.service.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
@@ -26,19 +27,28 @@ const DETAIL: Record<string, string> = {
   POS_CURRENCY_LOCKED: 'The currency cannot change after the first sale.',
   POS_VERSION_CONFLICT: 'Someone else changed this. Reload and try again.',
   POS_SCHOOL_TIMEZONE_INVALID: 'Set the school time zone in Settings first.',
+  POS_BILL_CHANGED: 'This bill changed since it was shown (paid, voided or edited). Load it again.',
+  POS_BILL_CARD_PAYMENT_OPEN: 'A card payment for this bill is in progress. Wait for it to finish.',
+  POS_TUITION_TOO_MUCH: 'That is more than is left to pay on this bill.',
+  POS_SALE_ALREADY_ASSIGNED: 'This receipt already has a contact.',
 };
 const STATUS: Record<string, number> = {
   POS_INVALID: 400, POS_DISCOUNT_TOO_LARGE: 400, POS_REFUND_TOO_LARGE: 400, POS_RESTOCK_INVALID: 400, POS_STOCK_NOT_EMPTY: 400, POS_STOCK_NOT_TRACKED: 400, POS_SHIP_TO_REQUIRED: 400, POS_SCHOOL_ADDRESS_MISSING: 400,
   POS_STOCK_OUT_OF_RANGE: 400, POS_CURRENCY_LOCKED: 400, POS_SCHOOL_TIMEZONE_INVALID: 400, POS_OUT_OF_STOCK: 409,
   POS_FORBIDDEN: 403, POS_NOT_FOUND: 404, POS_ITEM_UNAVAILABLE: 409, POS_TOTAL_CHANGED: 409, POS_VERSION_CONFLICT: 409, POS_KEY_REUSED: 409, POS_SKU_TAKEN: 409,
   POS_BUSY: 503,
+  POS_BILL_CHANGED: 409, POS_BILL_CARD_PAYMENT_OPEN: 409,
+  POS_TUITION_TOO_MUCH: 400, POS_SALE_ALREADY_ASSIGNED: 409,
 };
-const STATES = ['22023', '42501', 'P0002', '40001', '23505', '55P03'];
+const STATES = ['22023', '42501', 'P0002', '40001', '23505', '55P03', '55000'];
+/** 0803: the 0337 autopay and 0530 family-payment guards refuse a desk payment that races a card payment; same answer as the pre-check. */
+const ALIAS: Record<string, string> = { SCHOOL_PAY_CHARGE_IN_PROGRESS: 'POS_BILL_CARD_PAYMENT_OPEN', PARENT_INVOICE_PAY_IN_PROGRESS: 'POS_BILL_CARD_PAYMENT_OPEN' };
 
 export function translatePosError(error: unknown): never {
   if (error instanceof HttpException) throw error;
   const sqlState = (error as { code?: string })?.code ?? '';
-  const message = (error as { message?: string })?.message ?? '';
+  const raw = (error as { message?: string })?.message ?? '';
+  const message = ALIAS[raw] ?? raw;
   const status = STATUS[message];
   if (status && STATES.includes(sqlState)) {
     const body: Record<string, string> = { code: message };
@@ -114,6 +124,36 @@ export class SchoolPosService {
     // 0613: the sale or refund is recorded. Lowering (or restoring) Shopify's count is a follow-up that never fails it.
     await this.sendShopifyStock(req.honIdentity!.externalSubject, input.schoolId, false);
     try { return { sale: await this.sale(req, input.schoolId, out.sale.saleId), replayed: out.replayed }; } catch { return out; }
+  }
+
+  /** 0803: one contact's open bills (payer or member) for the register. */
+  async tuition(req: HonRequest, schoolId: unknown, personId: unknown): Promise<PosTuitionDue> {
+    const school = this.school(schoolId), person = this.school(personId);
+    return this.checked(v => validatePosTuitionDue(v, person), await this.call('tuition', [req.honIdentity!.externalSubject, school, person]));
+  }
+
+  /** 0803: tuition receipts taken at the register in a school-local date range. */
+  async tuitionPayments(req: HonRequest, schoolId: unknown, from: unknown, to: unknown): Promise<PosTuitionPayments> {
+    const school = this.school(schoolId);
+    let range: { from: string; to: string };
+    try { range = validatePosDateRange(from, to); } catch { throw new BadRequestException({ code: 'POS_INVALID' }); }
+    return this.checked(validatePosTuitionPayments, await this.call('tuitionPayments', [req.honIdentity!.externalSubject, school, range.from, range.to]));
+  }
+
+  /** 0803: record tuition taken at the desk against one open bill (a 0240 payment record with a POS receipt number). */
+  async recordTuition(req: HonRequest, body: unknown, key: unknown): Promise<PosTuitionPaymentResult> {
+    let input: ReturnType<typeof validatePosTuitionPaymentInput>, k: string;
+    try { k = accountUuid(key).toLowerCase(); input = validatePosTuitionPaymentInput(body); } catch { throw new BadRequestException({ code: 'POS_INVALID' }); }
+    const raw = await this.call('tuitionRecord', [req.honIdentity!.externalSubject, JSON.stringify(input), k]);
+    return this.checked(v => validatePosTuitionPaymentResult(v, input), raw);
+  }
+
+  /** 0803: give a receipt with no contact its contact, once. */
+  async assign(req: HonRequest, body: unknown, key: unknown): Promise<PosAssignSaleResult> {
+    let input: ReturnType<typeof validatePosAssignSaleInput>, k: string;
+    try { k = accountUuid(key).toLowerCase(); input = validatePosAssignSaleInput(body); } catch { throw new BadRequestException({ code: 'POS_INVALID' }); }
+    const raw = await this.call('assign', [req.honIdentity!.externalSubject, JSON.stringify(input), k]);
+    return this.checked(v => validatePosAssignSaleResult(v, input), raw);
   }
 
   /**
