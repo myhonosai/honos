@@ -147,3 +147,28 @@ Placement change (David, 2026-12-06, with a phone screenshot: "Bring this above 
   12-month bar chart and new members a month. One button: Book a demo.
 - Nothing typed is sent or stored; no email capture (a later step would need David's consent wording). Tests:
   `test/calculator.test.mjs`. Spec: `/mnt/project-files/website-calculator/SPEC.md`.
+
+## Live demo page (2026-12-19)
+
+Owner request (David, 2026-12-19): "Make separate page for demo". Visitors try the school app, the parent app and HON chat on sample data, and nothing is saved. Idea from a competitor that embeds try-it apps on its site.
+
+**Spec**
+
+- A separate page at `/live-demo/` ("Try HON OS live"). The app already has a "Book a demo" page at `app/demo`, so this page uses a different name and both stay.
+- Three tabs, all running in the visitor's browser from one sample school ("Sample Martial Arts", made-up people, `555-01xx` phone numbers, `example.com` emails):
+  1. **School app**: Dashboard (counts, today's classes, HON's morning note), Contacts (search, open a contact card, add a note), Leads board (move a lead to the next stage), Calendar (this week's classes, open a roster) and Check-in (tap students in).
+  2. **Parent app**: a phone frame with Home (next class, belt progress), Book a class (book or cancel), Messages (send a message to the school) and Progress (stripes and attendance).
+  3. **Ask HON**: a chat with suggested questions (who is past due, who hasn't been seen in two weeks, trials this week, today's classes, write a follow-up text). Answers are worked out from the sample school by fixed rules in `live-demo.js`. No AI model is called, and the page says so.
+- Nothing is saved or sent: `live-demo.js` makes no network request and uses no storage (no `fetch`, `XMLHttpRequest`, `WebSocket`, `sendBeacon`, `localStorage`, `sessionStorage`, `indexedDB` or cookies). Reloading or "Reset demo" restores the sample school. There is no `<form>`: the text boxes are plain inputs handled by the script.
+- Only features that exist in HON OS today are shown, with the same banned-claims rules as the rest of the site. Messages from the "school" in the parent app are labelled as demo replies.
+- English only for now, like the legal pages. The Korean and Spanish home pages link to it with `hreflang="en"`.
+- Linked from the home page hero ("Try the live demo") and the final call to action. Same header, footer, robots rule and Content-Security-Policy as the other pages: every script is a file, no inline handlers, no new hosts.
+- Works with keyboard and screen readers (tabs use `role="tablist"`, live regions for chat and counts), on phones (390px) and desktops, and with reduced motion.
+
+**Plan**
+
+1. Tests first (`test/live-demo.test.mjs`): page builds with header/footer/robots/title, loads `live-demo.css`/`live-demo.js` with `?v=` hashes and no inline script, has the three tabs, the script has no network or storage calls, sample people use `555-01xx` and `example.com`, banned claims, home links (all three languages), sitemap entry, and the demo logic (`HONDemo` model: check-in, move lead, book class, add note, HON answers, reset) run in Node.
+2. `src/live-demo.js` (model + UI, UMD like `calc.js`), `src/live-demo.css`, `scripts/live-demo.mjs` (page body, wrapped by `page()` from `blog.mjs`), build wiring, `pageGraph` kind `live-demo`.
+3. Home page links plus KO/ES dictionary entries.
+4. Browser check at 1440px and 390px with the site's CSP, screenshots to `/mnt/project-files/live-demo/`.
+5. Independent review, PR. Deploying hon-website needs David's OK.

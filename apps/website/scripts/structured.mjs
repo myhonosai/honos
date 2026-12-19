@@ -96,7 +96,7 @@ export function pageGraph({ kind, origin, path, lang, html, post, homeName = 'HO
       author: { '@type': 'Organization', name: post.author, url: `${origin}/` }, publisher: { '@id': ids(origin).org },
     });
     graph.push(breadcrumbs([[homeName, `${origin}${root}`], [blogName, `${origin}${blogPath}`], [post.title, `${origin}${path}`]]));
-  } else if (kind === 'legal') {
+  } else if (kind === 'legal' || kind === 'live-demo') {
     graph.push(webPage({ origin, path, lang, title, description }));
     graph.push(breadcrumbs([[homeName, `${origin}/`], [title.replace(/ \| HON OS$/, ''), `${origin}${path}`]]));
   } else {
