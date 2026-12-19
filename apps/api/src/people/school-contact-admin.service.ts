@@ -2,6 +2,8 @@ import { BadRequestException, ConflictException, ForbiddenException, HttpExcepti
 import {
   validateSchoolContactArchiveInput, validateSchoolContactMergeInput, verifySchoolContactArchiveReceipt, verifySchoolContactArchiveState,
   verifySchoolContactMergePreview, verifySchoolContactMergeReceipt, SCHOOL_CONTACT_ARCHIVE_BLOCKERS, SCHOOL_CONTACT_MERGE_BLOCKERS, SCHOOL_CONTACT_RESTORE_BLOCKERS,
+  validateDismissSchoolContactDuplicate, verifyDismissSchoolContactDuplicateReceipt, verifySchoolContactDuplicates,
+  type DismissSchoolContactDuplicateReceipt, type SchoolContactDuplicates,
   type SchoolContactArchiveReceipt, type SchoolContactArchiveState, type SchoolContactMergePreview, type SchoolContactMergeReceipt,
 } from '@hon/contracts';
 import type { PoolClient } from 'pg';
@@ -81,6 +83,21 @@ export class SchoolContactAdminService {
     } catch { throw new BadRequestException({ code: 'VALIDATION_FAILED' }); }
     return this.write(context, subject, 'SELECT hon.merge_school_contacts($1,$2::jsonb,$3,$4::uuid,$5::uuid) AS data', input,
       receipt => verifySchoolContactMergeReceipt(receipt, input));
+  }
+
+  /** 0794: likely duplicates at the session school (people.merge). */
+  async duplicates(context: MembershipLifecycleContext): Promise<SchoolContactDuplicates> {
+    const subject = this.subject(context);
+    return this.read(context, subject, 'SELECT hon.read_school_contact_duplicates($1,$2::jsonb) AS data', {}, verifySchoolContactDuplicates);
+  }
+
+  /** 0794: mark two people as not duplicates (people.merge); the pair is hidden from the finder for good. */
+  async dismissDuplicate(context: MembershipLifecycleContext, body: unknown): Promise<{ receipt: DismissSchoolContactDuplicateReceipt; replayed: boolean }> {
+    const subject = this.subject(context);
+    let input;
+    try { input = validateDismissSchoolContactDuplicate(body); } catch { throw new BadRequestException({ code: 'VALIDATION_FAILED' }); }
+    return this.write(context, subject, 'SELECT hon.dismiss_school_contact_duplicate($1,$2::jsonb,$3,$4::uuid,$5::uuid) AS data', input,
+      receipt => verifyDismissSchoolContactDuplicateReceipt(receipt, input));
   }
 
   /** The body as an object with exactly these keys, else a validation failure. */

@@ -46,3 +46,43 @@ AI answering chats.
 4. Web: "Alert me by email" switches on the Texts page and Leads page.
 5. Tests: DB proof script (queue rules, defaults, throttle, rate limit, skip reasons, grants), API dispatcher + controller tests,
    web UI test.
+
+# 0795: more alert events (bookings, failed payments, expiring memberships, promotions)
+
+Owner approved item 5 of the Manus CRM gap list on 2026-12-15 (Manus Settings › Notifications lists New Booking, Membership
+Expiring, Payment Due, Rank Promotion; there they were saved in the browser only, here they really send).
+
+## Spec
+
+| Kind | When | Who gets it | Needs |
+|---|---|---|---|
+| `NEW_BOOKING` | A family books: a class from the parent app (`class_bookings` source `PARENT_APP`, `BOOKED`), a booking type time or an event slot (public link or parent app). Staff-made bookings never alert. | Everyone with the switch on | `schedule.session.read` |
+| `PAYMENT_FAILED` | An autopay or staff charge attempt ends `FAILED`. | Everyone with the switch on, except the person who made that charge | `school_pay.read` |
+| `MEMBERSHIP_EXPIRING` | An `ACTIVE` membership ends within 7 days (school-local end date) and nobody renewed it (no other `ACTIVE`/`DRAFT` membership for that person at the school that is open-ended or ends later). Once per membership, end date and person. | Everyone with the switch on | `billing.membership.read` |
+| `PROMOTION` | A promotion decision becomes `PROMOTED` (belt test page or Promotions page). | Everyone with the switch on, except the instructor who decided | `people.read` |
+
+- **Switches.** Four more per-person switches next to the 0780 two. A school OWNER is on for all of them until they turn one
+  off; everyone else is off. All six are on Settings › Staff alerts (`/staff/settings/staff-alerts`); Leads and Texts keep
+  showing their own two. Turning a switch on needs its permission; turning one off never does. The command still accepts the
+  0780 two-switch input (the other four stay as they are) so an older web keeps working during a deploy.
+- **Expiring memberships** have no event to hang a trigger on, so the communication worker's claim runs a sweep at most every
+  15 minutes (one row in `hon.staff_alert_sweeps` serializes it); 500 soonest memberships per sweep.
+- **Claim re-checks** (as 0780) plus `RESOLVED`: the booking was cancelled, the payment no longer FAILED or a later attempt
+  in the same cycle succeeded, the membership was renewed/ended/its end date moved, the promotion was reversed.
+- **Emails.** "New booking: Mia Lopez" (what and when, school time) → Open the schedule; "Payment failed: Dana Payer" (amount,
+  reason in plain words) → `/staff/billing/autopay`; "Membership ending soon: Ava" (plan, end date) → contact card;
+  "Promoted: Leo Kim" (new belt, previous belt) → contact card.
+- **Limits** as 0780: 60 per kind per school per hour, 2-hour expiry, nothing sends until `HON_STAFF_ALERT_EMAIL_APPROVED=true`.
+- **Deploy window.** The read now returns six switches and six permission flags; contracts are closed, so migration 0795,
+  hon-api and hon-web go out together (an old web shows "Alert settings could not be loaded" until the new web is live).
+
+## Plan (done in this PR)
+
+1. Migration 0795: four nullable preference columns, six-switch view/command, `staff_alert_emails` record columns and
+   constraints, record queue `staff_alert_queue_record` with ON CONFLICT dedupe, AFTER triggers on `class_bookings`,
+   `school_booking_type_bookings`, `school_event_bookings`, `school_pay_charge_attempts`, `promotion_decisions`, the expiring
+   sweep, claim rewrite. infra 010/011 blocks, verify-rls table list, 0177 memberships-reader allowlist.
+2. API: kind union widened, HTML card per kind, fixed paths `/staff/schedule` and `/staff/billing/autopay` added, scope
+   resolves on any of the five permissions.
+3. Web: six-switch contract, Settings › Staff alerts page and summary card.
+4. Tests: `test-staff-alert-events.mjs` (97 checks), 0780 proof adapted to six switches, API card/controller tests, web UI test.

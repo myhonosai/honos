@@ -1,7 +1,7 @@
 'use client';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ORGANIZATION_REGION_NAME_MAX, validateOrganizationRegionName, type OrganizationCrmStaff, type OrganizationCrmStaffCommand, type OrganizationRegion } from '@hon/contracts';
-import { OrganizationCrmError, organizationStaffApi, type OrganizationCrmScope, type OrganizationStaffApi } from './http';
+import { OrganizationCrmError, organizationStaffApi, type OrganizationGroupScope, type OrganizationStaffApi } from './http';
 import type { OrganizationCrmKey } from './copy';
 import styles from '../school-calendar/school-calendar.module.css';
 
@@ -127,7 +127,7 @@ const signalFor = (abort: AbortController) => AbortSignal.any([abort.signal, Abo
 
 /** Loads and changes staff for the Organization CRM page; hidden until the person is known to be a group owner. */
 export function OrganizationStaffSection({ t, scope, privacy, api = organizationStaffApi }: {
-  t: T; scope: OrganizationCrmScope; privacy: number; api?: OrganizationStaffApi;
+  t: T; scope: OrganizationGroupScope; privacy: number; api?: OrganizationStaffApi;
 }): React.ReactElement {
   const [read, setRead] = useState<StaffRead>({ state: 'LOADING' });
   const [busy, setBusy] = useState(false);

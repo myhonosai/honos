@@ -2,6 +2,8 @@ import {
   COMMUNICATION_MESSAGE_CHANNELS,
   type CreateCommunicationMessageInput,
   type QueueCommunicationMessageInput,
+  type RescheduleCommunicationMessageInput,
+  type CancelCommunicationMessageInput,
 } from '@hon/contracts';
 import {
   IsIn,
@@ -47,6 +49,23 @@ export class QueueCommunicationMessageDto implements QueueCommunicationMessageIn
   expectedVersion!: number;
 }
 
+/** Send later: move a waiting scheduled message to another time (the service checks the window). */
+export class RescheduleCommunicationMessageDto implements RescheduleCommunicationMessageInput {
+  @IsInt()
+  @Min(1)
+  expectedVersion!: number;
+
+  @IsISO8601({ strict: true, strictSeparator: true })
+  scheduledAt!: string;
+}
+
+/** Send later: cancel a waiting scheduled message. */
+export class CancelCommunicationMessageDto implements CancelCommunicationMessageInput {
+  @IsInt()
+  @Min(1)
+  expectedVersion!: number;
+}
+
 export class ListCommunicationMessagesDto {
   @IsOptional()
   @IsUUID()
@@ -60,8 +79,21 @@ export class ListCommunicationMessagesDto {
   @IsIn(['DRAFT', 'QUEUED', 'CANCELLED'])
   lifecycle?: 'DRAFT' | 'QUEUED' | 'CANCELLED';
 
+  /** Send later: WAITING lists only queued messages whose time is still ahead and that have not started sending, soonest first. */
+  @IsOptional()
+  @IsIn(['WAITING'])
+  scheduled?: 'WAITING';
+
   @IsOptional()
   @IsInt()
   @Min(1)
   limit?: number;
+}
+
+/** 0792: first opens of up to 50 of this school's emails, ids comma-separated. */
+export class ListCommunicationMessageOpensDto {
+  @IsString()
+  @MinLength(36)
+  @MaxLength(50 * 37)
+  messageIds!: string;
 }

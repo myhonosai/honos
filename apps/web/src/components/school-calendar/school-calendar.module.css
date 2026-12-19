@@ -198,3 +198,10 @@ fieldset.field > label { display: block; padding: 4px 0; color: #dbe7f2; font-si
   repeating-linear-gradient(135deg, rgba(240, 183, 95, .08) 0, rgba(240, 183, 95, .08) 8px, transparent 8px, transparent 16px); }
 .dayHead[data-closed="true"] { background: #2a1f14; }
 .closed { justify-self: start; padding: 1px 7px; border-radius: 999px; background: #4a3a17; color: #ffe2a8; font-size: 11px; font-weight: 800; overflow-wrap: anywhere; }
+/* 0796 closure switch on Block-out dates, and the Tell families notice form. */
+.closureCheck { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 10px; color: #eef6fc; font-size: 14px; font-weight: 700; }
+.closureCheck input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--hon-accent, #8de3d8); flex: none; }
+.closureCheck span { display: grid; gap: 2px; }
+.closureCheck small { font-weight: 400; }
+.field textarea { box-sizing: border-box; width: 100%; padding: 8px 10px; border: 1px solid var(--hon-line, #24405a); border-radius: 10px; background: #0b1828; color: #eef6fc; color-scheme: dark; font: inherit; font-weight: 400; resize: vertical; }
+.field textarea:focus-visible { outline: 3px solid var(--hon-accent, #8de3d8); outline-offset: 1px; }

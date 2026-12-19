@@ -58,6 +58,9 @@ export interface CommunicationWorkerStore {
   claim(channels: DeliverableChannel[], limit: number, leaseSeconds: number): Promise<ClaimedCommunicationDelivery[]>;
   recordResult(deliveryId: string, leaseToken: string, result: CommunicationSendResult): Promise<{ status: string; accepted: boolean }>;
   recordReceipt(receipt: VerifiedProviderReceipt): Promise<{ outcome: 'RECORDED' | 'REPLAYED' | 'UNMATCHED'; deliveryStatus: string | null }>;
+  /** 0792: the first open of a school email (signed SendGrid event); IGNORED when it is not a sent school email. */
+  recordEmailOpen?(open: { provider: 'SENDGRID' | 'FAKE'; providerEventId: string; providerMessageId: string; honDeliveryId: string; occurredAt: string }):
+    Promise<'RECORDED' | 'REPLAYED' | 'IGNORED'>;
   recordInboundKeyword?(keyword: { to: string; from: string; keyword: 'STOP' | 'START' | 'HELP'; providerMessageId: string; receivedAt: string }):
     Promise<{ outcome: 'RECORDED' | 'REPLAYED' | 'UNROUTED'; schoolName: string | null; consentsChanged: number }>;
   /** 0364: a non-keyword text to a school number becomes a message in that school's conversations inbox. */
@@ -209,6 +212,9 @@ export interface ClaimedContactTaskEmail {
   assistantLabel: string | null;
 }
 
+/** 0780/0795: the kinds of staff alert email. */
+export type StaffAlertKind = 'NEW_LEAD' | 'NEW_MESSAGE' | 'NEW_BOOKING' | 'PAYMENT_FAILED' | 'MEMBERSHIP_EXPIRING' | 'PROMOTION';
+
 /** 0780: one leased staff alert email to the staff member's own account address. */
 export interface ClaimedStaffAlertEmail {
   emailId: string;
@@ -220,7 +226,7 @@ export interface ClaimedStaffAlertEmail {
   subject: string;
   body: string;
   attempt: number;
-  kind: 'NEW_LEAD' | 'NEW_MESSAGE';
+  kind: StaffAlertKind;
   contactName: string;
   sourceLabel: string;
   preview: string | null;
@@ -302,6 +308,13 @@ export class CommunicationWorkerDatabase implements CommunicationWorkerStore, Tw
         result.segments ?? null, result.encoding ?? null, result.failureCode ?? null, result.retryAfterSeconds ?? null]))[0];
     if (!row) throw new Error('COMMUNICATION_RESULT_NOT_RECORDED');
     return row;
+  }
+
+  async recordEmailOpen(open: { provider: 'SENDGRID' | 'FAKE'; providerEventId: string; providerMessageId: string; honDeliveryId: string; occurredAt: string }) {
+    const row = (await this.query<{ outcome: 'RECORDED' | 'REPLAYED' | 'IGNORED' }>('SELECT * FROM hon.record_school_email_open($1, $2, $3, $4, $5)',
+      [open.provider, open.providerEventId, open.providerMessageId, open.honDeliveryId, open.occurredAt]))[0];
+    if (!row || !['RECORDED', 'REPLAYED', 'IGNORED'].includes(row.outcome)) throw new Error('COMMUNICATION_EMAIL_OPEN_NOT_RECORDED');
+    return row.outcome;
   }
 
   async recordReceipt(receipt: VerifiedProviderReceipt) {
@@ -537,11 +550,11 @@ export class CommunicationWorkerDatabase implements CommunicationWorkerStore, Tw
 
   async claimStaffAlertEmails(limit: number, leaseSeconds: number): Promise<ClaimedStaffAlertEmail[]> {
     const rows = await this.query<{ email_id: string; lease_token: string; organization_id: string; school_id: string; school_name: string;
-      recipient_address: string; subject: string; body: string; attempt: number; kind: 'NEW_LEAD' | 'NEW_MESSAGE'; contact_name: string;
-      source_label: string; preview: string | null; open_path: string }>('SELECT * FROM hon.claim_staff_alert_emails($1, $2)', [limit, leaseSeconds]);
+      recipient_address: string; subject: string; body: string; attempt: number; kind: StaffAlertKind; contact_name: string;
+      source_label: string | null; preview: string | null; open_path: string }>('SELECT * FROM hon.claim_staff_alert_emails($1, $2)', [limit, leaseSeconds]);
     return rows.map((row) => ({ emailId: row.email_id, leaseToken: row.lease_token, organizationId: row.organization_id, schoolId: row.school_id,
       schoolName: row.school_name, recipientAddress: row.recipient_address, subject: row.subject, body: row.body, attempt: row.attempt,
-      kind: row.kind, contactName: row.contact_name, sourceLabel: row.source_label, preview: row.preview, openPath: row.open_path }));
+      kind: row.kind, contactName: row.contact_name, sourceLabel: row.source_label ?? '', preview: row.preview, openPath: row.open_path }));
   }
 
   async recordStaffAlertEmailResult(emailId: string, leaseToken: string, outcome: 'ACCEPTED' | 'RETRYABLE' | 'FAILED' | 'UNKNOWN', providerMessageId: string | null) {

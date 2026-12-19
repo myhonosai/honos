@@ -5,7 +5,7 @@ const { BookingTypeService } = require('../dist/schedule/booking-type.service.js
 const { publicBookingTypeTransport } = require('../dist/schedule/public-booking-type-transport.js');
 
 // 0286 school booking types: the shared validators match the database rules, the service refuses before any database
-// call, public failures never leak detail, and the public transport accepts only the three canonical paths.
+// call, public failures never leak detail, and the public transport accepts only the canonical paths (0797 adds lookups and reschedules).
 
 const PUBLIC_ID = 'c'.repeat(48);
 const ID = '11111111-1111-4111-8111-111111111111';
@@ -100,5 +100,70 @@ test('0286 public transport: canonical paths only', async () => {
     { method: 'POST', path: `/v1/public/booking-types/${PUBLIC_ID}/bookings`, headers: { 'content-type': 'text/plain' } }]) {
     const out = await run(mw, req);
     assert.equal(out.status, 400, JSON.stringify(req)); assert.deepEqual(out.body, { result: 'INVALID' });
+  }
+});
+
+// 0797 booking page self-service: page sections, find my booking, change the time.
+test('0797 page sections: optional on save, exact shape, same limits as the database', () => {
+  const page = { whatToBring: 'Water bottle\nUniform', faq: [{ question: 'Parking?', answer: 'Behind the school.' }], mapAddress: '12 Main St, Springfield' };
+  assert.deepEqual(contracts.validateSaveBookingTypeInput({ ...good, page }), { ...good, page });
+  assert.equal('page' in contracts.validateSaveBookingTypeInput(good), false, 'absent page stays absent so an edit keeps the saved page');
+  for (const bad of [null, {}, { ...page, extra: 1 }, { ...page, whatToBring: 'x'.repeat(1001) }, { ...page, mapAddress: 'a\nb' }, { ...page, mapAddress: 'x'.repeat(201) },
+    { ...page, faq: Array(9).fill(page.faq[0]) }, { ...page, faq: [{ question: '', answer: 'a' }] }, { ...page, faq: [{ question: 'q', answer: '' }] },
+    { ...page, faq: [{ question: 'q', answer: 'a', more: 1 }] }]) {
+    assert.throws(() => contracts.validateSaveBookingTypeInput({ ...good, page: bad }), undefined, JSON.stringify(bad));
+  }
+  const view = {
+    publicId: PUBLIC_ID, schoolName: 'Apex Dojo', branding: { logoUrl: null, coverUrl: null, accentColor: '#1d4ed8', contactLine: null }, name: 'Belt test', description: '',
+    template: 'TEST_RESERVATION', durationMinutes: 30, audience: 'OPEN', questions: [], waiver: '', timezone: 'America/Los_Angeles', status: 'OPEN', times: [],
+  };
+  assert.deepEqual(contracts.verifyPublicBookingType({ ...view, page }, PUBLIC_ID), { ...view, page });
+  assert.deepEqual(contracts.verifyPublicBookingType(view, PUBLIC_ID), view, 'an older API without page still reads');
+  assert.throws(() => contracts.verifyPublicBookingType({ ...view, page: { ...page, faq: 'x' } }, PUBLIC_ID));
+});
+
+test('0797 find and reschedule: outcomes are exact and carry no names', () => {
+  const found = { result: 'FOUND', startsAt: T, endsAt: '2026-11-20T17:30:00.000Z', localDate: '2026-11-20', localStart: '09:00', durationMinutes: 30, status: 'BOOKED', rescheduleLeft: 5 };
+  const { result, ...booking } = found;
+  assert.deepEqual(contracts.verifyPublicBookingTypeFindOutcome(found), { result, booking });
+  assert.deepEqual(contracts.verifyPublicBookingTypeFindOutcome({ result: 'INVALID' }), { result: 'INVALID' });
+  assert.throws(() => contracts.verifyPublicBookingTypeFindOutcome({ ...found, name: 'Kim' }), undefined, 'no name');
+  assert.throws(() => contracts.verifyPublicBookingTypeFindOutcome({ ...found, rescheduleLeft: 6 }));
+  assert.throws(() => contracts.verifyPublicBookingTypeFindOutcome({ result: 'INVALID', startsAt: T }), undefined, 'a refusal carries nothing');
+  const moved = { result: 'RESCHEDULED', startsAt: T, localDate: '2026-11-20', localStart: '09:00' };
+  assert.deepEqual(contracts.verifyPublicBookingTypeRescheduleOutcome(moved), moved);
+  assert.deepEqual(contracts.verifyPublicBookingTypeRescheduleOutcome({ result: 'LIMIT' }), { result: 'LIMIT' });
+  assert.throws(() => contracts.verifyPublicBookingTypeRescheduleOutcome({ result: 'MOVED' }));
+  assert.deepEqual(contracts.validatePublicBookingTypeRescheduleInput({ code: 'abcd-ef01-2345', startsAt: T }), { code: 'ABCDEF012345', startsAt: T });
+  for (const bad of [{ code: 'nope', startsAt: T }, { code: 'ABCDEF012345', startsAt: '2026-11-20T17:00:30.000Z' }, { code: 'ABCDEF012345' }, { code: 'ABCDEF012345', startsAt: T, x: 1 }]) {
+    assert.throws(() => contracts.validatePublicBookingTypeRescheduleInput(bad), undefined, JSON.stringify(bad));
+  }
+});
+
+test('0797 service: find and reschedule refuse before the database and hide failures', async () => {
+  let calls = 0;
+  const service = new BookingTypeService(new Proxy({}, { get: () => () => { calls += 1; throw new Error('database must not be reached'); } }));
+  assert.deepEqual(await service.find('nope', { code: 'ABCDEF012345' }), { result: 'INVALID' });
+  assert.deepEqual(await service.find(PUBLIC_ID, { code: 'nope' }), { result: 'INVALID' });
+  assert.deepEqual(await service.find(PUBLIC_ID, { code: 'ABCDEF012345', more: 1 }), { result: 'INVALID' });
+  assert.deepEqual(await service.reschedule(PUBLIC_ID, { code: 'ABCDEF012345', startsAt: 'soon' }), { result: 'INVALID' });
+  assert.equal(calls, 0);
+  const seen = [];
+  const failing = new BookingTypeService({ runPublicEventCall: async (statement, values) => { seen.push([statement, values]); throw new Error('boom kim@example.test'); } });
+  assert.deepEqual(await failing.find(PUBLIC_ID, { code: 'abcd-ef01-2345' }), { result: 'UNAVAILABLE' });
+  assert.deepEqual(await failing.reschedule(PUBLIC_ID, { code: 'ABCDEF012345', startsAt: T }), { result: 'UNAVAILABLE' });
+  assert.deepEqual(seen.map(([s]) => s), ['SELECT hon.read_public_school_booking_type_booking($1,$2::jsonb) AS data', 'SELECT hon.reschedule_public_school_booking_type_booking($1,$2::jsonb) AS data']);
+  assert.equal(seen[0][1][1], JSON.stringify({ code: 'ABCDEF012345' }), 'normalized code only');
+  const bad = new BookingTypeService({ runPublicEventCall: async () => ({ result: 'FOUND', name: 'Kim' }) });
+  assert.deepEqual(await bad.find(PUBLIC_ID, { code: 'ABCDEF012345' }), { result: 'UNAVAILABLE' }, 'an unverified answer is never passed on');
+});
+
+test('0797 public transport: lookups and reschedules are canonical POST paths', async () => {
+  const mw = publicBookingTypeTransport();
+  for (const tail of ['lookups', 'reschedules']) {
+    const out = await run(mw, { method: 'POST', path: `/v1/public/booking-types/${PUBLIC_ID}/${tail}`, headers: { 'content-type': 'text/plain' } });
+    assert.equal(out.status, 400, `${tail}: JSON only`);
+    const get = await run(mw, { method: 'GET', path: `/v1/public/booking-types/${PUBLIC_ID}/${tail}` });
+    assert.equal(get.status, 400, `${tail}: POST only`);
   }
 });

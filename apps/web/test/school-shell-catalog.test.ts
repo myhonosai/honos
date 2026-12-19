@@ -37,15 +37,15 @@ describe('school shell navigation catalog', () => {
     expect(ORGANIZATION_SHELL_NAV.map(item => shellText('en', item.titleKey))).toEqual(['Dashboard', 'Calendar', 'Locations', 'Reports', 'Students', 'Leads', 'Staff', 'Programs & memberships', 'Policies & SOPs', 'Marketing', 'AI Team', 'Settings']);
     for (const item of ORGANIZATION_SHELL_NAV) for (const route of item.routes) {
       expect(pageExists(route.href), route.href).toBe(true);
-      expect(route.href.startsWith('/staff/organization'), route.href).toBe(true);
+      expect(route.href.startsWith('/org'), route.href).toBe(true);
       for (const language of SHELL_LANGUAGES) expect(shellText(language, route.titleKey)).toBeTruthy();
     }
-    expect(shellNavSet('/staff/organization').organization).toBe(true);
-    expect(shellNavSet('/staff/organization/programs').organization).toBe(true);
-    expect(shellNavSet('/staff/organizations').organization).toBe(false);
+    expect(shellNavSet('/org').organization).toBe(true);
+    expect(shellNavSet('/org/programs').organization).toBe(true);
+    expect(shellNavSet('/orgs').organization).toBe(false);
     expect(shellNavSet('/staff/dashboard').organization).toBe(false);
-    expect(schoolShellActiveItem('/staff/organization/marketing')?.key).toBe('marketing');
-    expect(schoolShellActiveItem('/staff/organization')?.titleKey).toBe('navOrgDashboard');
+    expect(schoolShellActiveItem('/org/marketing')?.key).toBe('marketing');
+    expect(schoolShellActiveItem('/org')?.titleKey).toBe('navOrgDashboard');
     expect(schoolShellActiveItem('/staff/marketing')?.titleKey).toBe('navMarketing');
   });
 

@@ -94,7 +94,9 @@ async function read<T>(path: string, verify: (value: unknown) => T, signal: Abor
 /** One frozen write: path, body and key never change between a send and its explicit retry. */
 export type PreparedHonCommand = Readonly<{ path: string; key: string; body: string;
   /** Voice conversation (owner 2026-12-04): a spoken question asks for a short spoken-style answer (X-HON-Reply-Style: SPOKEN). */
-  spoken?: true }>;
+  spoken?: true;
+  /** Team chat (owner 2026-12-18): who is in the chat with this person now, so HON can lead it (X-HON-Team-Chat). */
+  team?: string }>;
 
 export function prepareConversation(school: HonSchool, title: string): PreparedHonCommand {
   let checked: { title: string };
@@ -102,12 +104,14 @@ export function prepareConversation(school: HonSchool, title: string): PreparedH
   return Object.freeze({ path: `${honConversationBase(school)}/conversations`, key: crypto.randomUUID(), body: JSON.stringify(checked) });
 }
 
-export function prepareTurn(school: HonSchool, conversationId: string, request: HonTurnRequest, options: { spoken?: boolean } = {}): PreparedHonCommand {
+const TEAM_CHAT_KEYS = ['hon', 'claire', 'alex', 'jordan', 'lena', 'marcus', 'chad', 'maya', 'kai'];
+export function prepareTurn(school: HonSchool, conversationId: string, request: HonTurnRequest, options: { spoken?: boolean; team?: readonly string[] } = {}): PreparedHonCommand {
+  const team = options.team ? TEAM_CHAT_KEYS.filter((k) => options.team!.includes(k)) : null;
   if (!UUID.test(conversationId)) throw new HonConversationError('INVALID');
   let checked: HonTurnRequest;
   try { checked = validateHonTurnRequest(request); } catch { throw new HonConversationError('INVALID'); }
   return Object.freeze({ path: `${honConversationBase(school)}/conversations/${conversationId.toLowerCase()}/turns`, key: crypto.randomUUID(), body: JSON.stringify(checked),
-    ...(options.spoken === true ? { spoken: true as const } : {}) });
+    ...(options.spoken === true ? { spoken: true as const } : {}), ...(team && team.length > 0 ? { team: team.join(',') } : {}) });
 }
 
 async function send<T>(prepared: PreparedHonCommand, verify: (value: unknown) => T, owned: Owned = always): Promise<T> {
@@ -115,7 +119,7 @@ async function send<T>(prepared: PreparedHonCommand, verify: (value: unknown) =>
   try {
     response = await fetch(prepared.path, { method: 'POST', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-HON-Human-Command': HON_CONVERSATION_COMMAND, 'Idempotency-Key': prepared.key,
-        ...(prepared.spoken === true ? { 'X-HON-Reply-Style': 'SPOKEN' } : {}) },
+        ...(prepared.spoken === true ? { 'X-HON-Reply-Style': 'SPOKEN' } : {}), ...(prepared.team ? { 'X-HON-Team-Chat': prepared.team } : {}) },
       body: prepared.body, signal: AbortSignal.timeout(90000) });
   } catch { throw new HonConversationError('UNKNOWN'); }
   if (response.status === 401) { if (owned()) reportConfirmedSessionInvalidation(); throw new HonConversationError('SESSION'); }

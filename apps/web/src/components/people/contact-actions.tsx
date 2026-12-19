@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { SchoolContactArchiveState, SchoolContactCard, SchoolContactMergePreview, SchoolContactRow } from '@hon/contracts';
 import { actionText, type ActionKey } from './contact-actions-copy';
 import { contactsText } from './contacts-copy';
@@ -9,7 +9,8 @@ import { CallButton } from '../calls/call-button';
 
 /** What changed, so the page can read the list and the card again (and open the kept person after a merge). */
 export type ContactChange = Readonly<{ kind: 'ARCHIVED' | 'RESTORED' }> | Readonly<{ kind: 'MERGED'; keepPersonId: string }>;
-type T = (key: ActionKey, vars?: Readonly<Record<string, string | number>>) => string;
+export type ActionT = (key: ActionKey, vars?: Readonly<Record<string, string | number>>) => string;
+type T = ActionT;
 type Failure = ContactAdminFailure;
 const failureOf = (error: unknown): Failure => error instanceof ContactAdminError ? error.failure : { kind: 'UNKNOWN', blockers: [] };
 const nameOf = (p: { givenName: string; familyName: string }) => `${p.givenName} ${p.familyName}`;
@@ -24,7 +25,7 @@ type Mode =
   | Readonly<{ kind: 'IDLE' }>
   | Readonly<{ kind: 'ARCHIVE'; restore: boolean; phase: 'LOADING' | 'READY' | 'SENDING'; state?: SchoolContactArchiveState; failure?: Failure }>
   | Readonly<{ kind: 'FIND'; phase: 'IDLE' | 'LOADING' | 'READY'; query: string; rows: readonly SchoolContactRow[]; failure?: Failure }>
-  | Readonly<{ kind: 'MERGE'; phase: 'LOADING' | 'READY' | 'SENDING'; keep: string; merge: string; preview?: SchoolContactMergePreview; failure?: Failure }>;
+  | Readonly<{ kind: 'MERGE'; keep: string; merge: string }>;
 
 /**
  * Delete (archive), restore and merge for the open contact (C3, 0523). Every step reads first and shows what would happen and
@@ -65,20 +66,7 @@ export function ContactActions({ language, scope, card, onChanged, api = contact
       page => { if (live(n)) setMode({ kind: 'FIND', phase: 'READY', query, rows: page.rows.filter(r => r.personId !== me.personId).slice(0, 10) }); },
       () => { if (live(n)) setMode({ kind: 'FIND', phase: 'READY', query, rows: [], failure: { kind: 'UNKNOWN', blockers: [] } }); });
   };
-  const preview = (keep: string, merge: string) => {
-    const n = begin();
-    setMode({ kind: 'MERGE', phase: 'LOADING', keep, merge });
-    api.mergePreview(scope, keep, merge, AbortSignal.timeout(15000)).then(
-      p => { if (live(n)) setMode({ kind: 'MERGE', phase: 'READY', keep, merge, preview: p }); },
-      error => { if (live(n)) setMode({ kind: 'MERGE', phase: 'READY', keep, merge, failure: failureOf(error) }); });
-  };
-  const sendMerge = (p: SchoolContactMergePreview) => {
-    const n = begin(), keep = p.keep.personId, merge = p.merge.personId;
-    setMode({ kind: 'MERGE', phase: 'SENDING', keep, merge, preview: p });
-    api.merge(scope, p, AbortSignal.timeout(30000)).then(
-      () => { if (live(n)) setMode({ kind: 'IDLE' }); onChanged({ kind: 'MERGED', keepPersonId: keep }, t('merged', labels(p))); },
-      error => { if (live(n)) setMode({ kind: 'MERGE', phase: 'READY', keep, merge, preview: p, failure: failureOf(error) }); });
-  };
+  const preview = (keep: string, merge: string) => { begin(); setMode({ kind: 'MERGE', keep, merge }); };
   const cancel = () => { begin(); setMode({ kind: 'IDLE' }); };
 
   const cancelButton = <button type="button" className={styles.secondary} onClick={cancel}>{t('cancel')}</button>;
@@ -116,38 +104,8 @@ export function ContactActions({ language, scope, card, onChanged, api = contact
       <div className={styles.actions}>{cancelButton}</div>
     </div>;
   } else if (mode.kind === 'MERGE') {
-    const p = mode.preview, { keep: keepName, merge: mergeName } = p ? labels(p) : { keep: '', merge: '' };
-    const vars = { keep: keepName, merge: mergeName };
-    const moved = p ? (['leads', 'familyLinks', 'billingAccounts', 'consents', 'conversations'] as const).filter(k => p.moves[k] > 0) : [];
-    body = <div className={styles.subsection} data-testid="contact-merge-preview">
-      {p ? <h3>{t('mergeTitle', vars)}</h3> : null}
-      {mode.phase === 'LOADING' ? <p className={styles.meta} role="status">{t('previewing')}</p> : null}
-      {mode.failure ? <Problem t={t} failure={mode.failure} merge={mergeName} keep={keepName} title="cannotMerge" name=""/> : null}
-      {p ? <>
-        <dl className={styles.facts2}>
-          <div><dt>{t('keeps')}</dt><dd>{keepName}</dd></div>
-          <div><dt>{t('mergesAway')}</dt><dd>{mergeName}</dd></div>
-        </dl>
-        {p.blockers.length && !mode.failure ? <Blockers t={t} title={t('cannotMerge')} codes={p.blockers} merge={mergeName} keep={keepName}/> : null}
-        {!p.blockers.length ? <>
-          <p className={styles.meta}>{t('moves', vars)}</p>
-          {moved.length ? <ul className={styles.plain}>{moved.map(k => <li key={k}>{t(`m_${k}`, { n: p.moves[k] })}</li>)}</ul> : <p className={styles.meta}>{t('nothingMoves')}</p>}
-          {p.stays.consents || p.stays.messages ? <><p className={styles.meta}>{t('stays', vars)}</p><ul className={styles.plain}>
-            {p.stays.consents ? <li>{t('s_consents', { ...vars, n: p.stays.consents })}</li> : null}
-            {p.stays.messages ? <li>{t('s_messages', { n: p.stays.messages })}</li> : null}</ul></> : null}
-          <p className={styles.meta}>{t('mergeHelp')}</p>
-        </> : null}
-      </> : null}
-      <div className={styles.actions}>
-        {p && !p.blockers.length && !mode.failure ? <button type="button" className={styles.primary} disabled={mode.phase === 'SENDING'} data-testid="contact-merge-confirm"
-          onClick={() => sendMerge(p)}>{mode.phase === 'SENDING' ? t('sending') : t('mergeConfirm')}</button> : null}
-        {mode.phase === 'READY' && (!mode.failure || mode.failure.kind === 'BLOCKED' || mode.failure.kind === 'STALE')
-          ? <button type="button" className={styles.secondary} data-testid="contact-merge-swap" onClick={() => preview(mode.merge, mode.keep)}>{t('swap', { merge: mergeName || '…' })}</button> : null}
-        {mode.failure?.kind === 'STALE' || mode.failure?.kind === 'UNKNOWN'
-          ? <button type="button" className={styles.secondary} onClick={() => preview(mode.keep, mode.merge)}>{t('tryAgain')}</button> : null}
-        {mode.phase === 'SENDING' ? null : cancelButton}
-      </div>
-    </div>;
+    body = <MergeStep language={language} scope={scope} keepPersonId={mode.keep} mergePersonId={mode.merge} api={api} onCancel={cancel}
+      onMerged={(keep, notice) => { if (mounted.current) setMode({ kind: 'IDLE' }); onChanged({ kind: 'MERGED', keepPersonId: keep }, notice); }}/>;
   }
 
   return <section className={styles.contactActions} aria-label={t('actionsLabel')} data-testid="contact-actions">
@@ -161,6 +119,77 @@ export function ContactActions({ language, scope, card, onChanged, api = contact
         </>}
     </div> : body}
   </section>;
+}
+
+type MergeState = Readonly<{ phase: 'LOADING' | 'READY' | 'SENDING'; keep: string; merge: string; preview?: SchoolContactMergePreview; failure?: Failure }>;
+
+/**
+ * One merge (0523): reads the preview for keep + merge, shows what moves and what blocks it, and sends the exact versions and
+ * plan hash that read showed. "Keep {merge} instead" reads the swapped pair. Used on the contact card and on Duplicates (0794).
+ */
+export function MergeStep({ language, scope, keepPersonId, mergePersonId, api = contactAdminApi, onMerged, onCancel }: {
+  language: string; scope: PeopleScope; keepPersonId: string; mergePersonId: string; api?: ContactAdminApi;
+  onMerged: (keepPersonId: string, notice: string) => void; onCancel: () => void;
+}): React.ReactElement {
+  const t: T = (key, vars) => actionText(language, key, vars);
+  const [mode, setMode] = useState<MergeState>({ phase: 'LOADING', keep: keepPersonId, merge: mergePersonId });
+  const step = useRef(0), mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; step.current++; }; }, []);
+  const live = (n: number) => mounted.current && n === step.current;
+  const scopeNow = useRef(scope); scopeNow.current = scope;
+  const preview = useCallback((keep: string, merge: string) => {
+    const n = ++step.current;
+    setMode({ phase: 'LOADING', keep, merge });
+    api.mergePreview(scopeNow.current, keep, merge, AbortSignal.timeout(15000)).then(
+      p => { if (live(n)) setMode({ phase: 'READY', keep, merge, preview: p }); },
+      error => { if (live(n)) setMode({ phase: 'READY', keep, merge, failure: failureOf(error) }); });
+  }, [api, scope.organizationId, scope.schoolId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { preview(keepPersonId, mergePersonId); }, [preview, keepPersonId, mergePersonId]);
+  const sendMerge = (p: SchoolContactMergePreview) => {
+    const n = ++step.current, keep = p.keep.personId, merge = p.merge.personId;
+    setMode({ phase: 'SENDING', keep, merge, preview: p });
+    api.merge(scope, p, AbortSignal.timeout(30000)).then(
+      () => { if (live(n)) onMerged(keep, t('merged', labels(p))); },
+      error => { if (live(n)) setMode({ phase: 'READY', keep, merge, preview: p, failure: failureOf(error) }); });
+  };
+  const cancel = () => { step.current++; onCancel(); };
+  return <MergeStepView t={t} mode={mode} onConfirm={sendMerge} onPreview={preview} onCancel={cancel}/>;
+}
+
+export function MergeStepView({ t, mode, onConfirm, onPreview, onCancel }: {
+  t: T; mode: MergeState; onConfirm: (p: SchoolContactMergePreview) => void; onPreview: (keep: string, merge: string) => void; onCancel: () => void;
+}): React.ReactElement {
+  const p = mode.preview, { keep: keepName, merge: mergeName } = p ? labels(p) : { keep: '', merge: '' };
+  const vars = { keep: keepName, merge: mergeName };
+  const moved = p ? (['leads', 'familyLinks', 'billingAccounts', 'consents', 'conversations', 'messages', 'notes', 'tasks', 'tags', 'fieldValues'] as const).filter(k => p.moves[k] > 0) : [];
+  return <div className={styles.subsection} data-testid="contact-merge-preview">
+    {p ? <h3>{t('mergeTitle', vars)}</h3> : null}
+    {mode.phase === 'LOADING' ? <p className={styles.meta} role="status">{t('previewing')}</p> : null}
+    {mode.failure ? <Problem t={t} failure={mode.failure} merge={mergeName} keep={keepName} title="cannotMerge" name=""/> : null}
+    {p ? <>
+      <dl className={styles.facts2}>
+        <div><dt>{t('keeps')}</dt><dd>{keepName}</dd></div>
+        <div><dt>{t('mergesAway')}</dt><dd>{mergeName}</dd></div>
+      </dl>
+      {p.blockers.length && !mode.failure ? <Blockers t={t} title={t('cannotMerge')} codes={p.blockers} merge={mergeName} keep={keepName}/> : null}
+      {!p.blockers.length ? <>
+        <p className={styles.meta}>{t('moves', vars)}</p>
+        {moved.length ? <ul className={styles.plain}>{moved.map(k => <li key={k}>{t(`m_${k}`, { ...vars, n: p.moves[k] })}</li>)}</ul> : <p className={styles.meta}>{t('nothingMoves')}</p>}
+        {p.stays.consents ? <><p className={styles.meta}>{t('stays', vars)}</p><ul className={styles.plain}>
+          <li>{t('s_consents', { ...vars, n: p.stays.consents })}</li></ul></> : null}
+        <p className={styles.meta}>{t('mergeHelp')}</p>
+      </> : null}
+    </> : null}
+    <div className={styles.actions}>
+      {p && !p.blockers.length && !mode.failure ? <button type="button" className={styles.primary} disabled={mode.phase === 'SENDING'} data-testid="contact-merge-confirm"
+        onClick={() => onConfirm(p)}>{mode.phase === 'SENDING' ? t('sending') : t('mergeConfirm')}</button> : null}
+      {mode.phase === 'READY' && (!mode.failure || mode.failure.kind === 'BLOCKED' || mode.failure.kind === 'STALE')
+        ? <button type="button" className={styles.secondary} data-testid="contact-merge-swap" onClick={() => onPreview(mode.merge, mode.keep)}>{t('swap', { merge: mergeName || '…' })}</button> : null}
+      {mode.failure?.kind === 'STALE' || mode.failure?.kind === 'UNKNOWN'
+        ? <button type="button" className={styles.secondary} onClick={() => onPreview(mode.keep, mode.merge)}>{t('tryAgain')}</button> : null}
+      {mode.phase === 'SENDING' ? null : <button type="button" className={styles.secondary} onClick={onCancel}>{t('cancel')}</button>}
+    </div>
+  </div>;
 }
 
 function Blockers({ t, title, codes, merge, keep = '' }: { t: T; title: string; codes: readonly string[]; merge: string; keep?: string }): React.ReactElement {

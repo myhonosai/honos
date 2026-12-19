@@ -21,6 +21,8 @@ export type SchoolHomeViewProps = Readonly<{
   honAsk?: ReactNode;
   /** Monthly goals card (owner 2026-12-08, 0767), right under the KPI tiles; absent in pure renders. */
   goals?: ReactNode;
+  /** Money at a glance (gap list item 12, owner 2026-12-15): small cards right under the AI team; absent in pure renders. */
+  money?: ReactNode;
 }>;
 
 const LOCALES: Record<string, string> = { en: 'en-US', ko: 'ko-KR', es: 'es-US' };
@@ -35,7 +37,7 @@ function greetingKey(now: Date): HomeKey {
  * The school Home. Pure presentation of already verified reads: each panel shows its own
  * loading, denied or unverified state, and nothing is estimated or filled with samples.
  */
-export function SchoolHomeView({ language, mode, schoolName, selection, sources, now, timeZone, waiting = false, concealed = false, artStyle, onArtStyle, teamChat, honAsk, goals }: SchoolHomeViewProps): React.ReactElement {
+export function SchoolHomeView({ language, mode, schoolName, selection, sources, now, timeZone, waiting = false, concealed = false, artStyle, onArtStyle, teamChat, honAsk, goals, money }: SchoolHomeViewProps): React.ReactElement {
   const t = (key: HomeKey, values?: Record<string, string | number>) => homeText(language, key, values);
   const locale = LOCALES[language] ?? 'en-US';
   const number = (value: number) => new Intl.NumberFormat(locale).format(value);
@@ -85,6 +87,8 @@ export function SchoolHomeView({ language, mode, schoolName, selection, sources,
     </section>
 
     {teamChat}
+
+    {money}
 
     <nav className={styles.help} aria-labelledby="home-help">
       <a className={styles.helpAsk} href="/staff/hon"><span className={styles.helpMic} aria-hidden="true"><ShellIcon name="hon" /></span><strong id="home-help">{t('helpTitle')}</strong></a>

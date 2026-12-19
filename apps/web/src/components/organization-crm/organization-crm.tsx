@@ -6,6 +6,7 @@ import type {
   OrganizationCrmProgramItem, OrganizationProgramContent, OrganizationCrmMonthlyGoalsItem, OrganizationSopProgress,
 } from '@hon/contracts';
 import { useLocale } from '../localization/provider';
+import { useOrganizationLayer } from '../organization-shell/context';
 import { useSchoolShell } from '../school-shell/context';
 import { concealShellPrivateNow, onShellPrivacyEvent } from '../school-shell/privacy';
 import { HON_SCHOOL_CONTEXT_CHANGED_EVENT, HON_SESSION_INVALIDATED_EVENT } from '../session-invalidation';
@@ -391,14 +392,20 @@ export function OrganizationCrmView(p: OrganizationCrmViewProps): React.ReactEle
 
 const signalFor = (abort: AbortController) => AbortSignal.any([abort.signal, AbortSignal.timeout(30000)]);
 
-export function OrganizationCrmPage({ api = organizationCrmApi, reportsHref = '/staff/organization/reports', loadDesignsFn = loadDesigns, area, reportsApi = schoolReportsApi, sopApi = organizationSopApi }: {
+export function OrganizationCrmPage({ api = organizationCrmApi, reportsHref = '/org/reports', loadDesignsFn = loadDesigns, area, reportsApi = schoolReportsApi, sopApi = organizationSopApi }: {
   api?: OrganizationCrmApi; reportsHref?: string; loadDesignsFn?: typeof loadDesigns | null; area?: OrganizationArea; reportsApi?: Pick<SchoolReportsApi, 'locations'>; sopApi?: OrganizationSopApi;
 }): React.ReactElement {
   const { preferences } = useLocale();
   const t: T = (key, vars) => organizationCrmText(preferences.language, key, vars);
   const shell = useSchoolShell();
+  // At /org (0785) the group comes from the Organization CRM shell and group calls name no location; inside School CRM they go
+  // through the location in use. `schoolId` is only for per-location reads (reports, design sources, settings).
+  const layer = useOrganizationLayer();
   const selection = shell.phase === 'READY' ? shell.selection : null;
-  const orgId = selection?.organizationId ?? null, schoolId = selection?.schoolId ?? null;
+  const orgId = layer?.organizationId ?? selection?.organizationId ?? null;
+  const schoolId = layer ? layer.locations[0]?.schoolId ?? null : selection?.schoolId ?? null;
+  const groupSchoolId: string | null = layer ? null : schoolId;
+  const groupReady = !!orgId && (!!layer || !!schoolId);
   const [read, setRead] = useState<OrganizationCrmRead>({ state: 'LOADING' });
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -410,14 +417,14 @@ export function OrganizationCrmPage({ api = organizationCrmApi, reportsHref = '/
     [HON_SESSION_INVALIDATED_EVENT, HON_SCHOOL_CONTEXT_CHANGED_EVENT]), []);
   useEffect(() => {
     // CHOICE (no location chosen yet) is not loading: say so, the shell chooser is right above.
-    if (shell.phase !== 'READY') { setRead({ state: shell.phase === 'CHOICE' ? 'NO_SCHOOL' : 'LOADING' }); return; }
-    if (!orgId || !schoolId) { setRead({ state: 'NO_SCHOOL' }); return; }
+    if (!layer && shell.phase !== 'READY') { setRead({ state: shell.phase === 'CHOICE' ? 'NO_SCHOOL' : 'LOADING' }); return; }
+    if (!orgId || !groupReady) { setRead({ state: 'NO_SCHOOL' }); return; }
     const shown = privacy.current, abort = new AbortController();
     const owned = () => mounted.current && shown === privacy.current && !abort.signal.aborted;
-    api.read({ organizationId: orgId, schoolId }, signalFor(abort), owned).then((crm) => { if (owned()) setRead({ state: 'READY', crm }); },
+    api.read({ organizationId: orgId, schoolId: groupSchoolId }, signalFor(abort), owned).then((crm) => { if (owned()) setRead({ state: 'READY', crm }); },
       (error) => { if (owned()) setRead({ state: error instanceof OrganizationCrmError && error.kind === 'DENIED' ? 'DENIED' : 'UNAVAILABLE' }); });
     return () => abort.abort();
-  }, [api, orgId, schoolId, refresh, shell.phase]);
+  }, [api, orgId, schoolId, groupReady, groupSchoolId, refresh, shell.phase, layer]);
   // 0753: this location's active designs are the sources a design share copies from; read only once the group read proved a group owner.
   const ready = read.state === 'READY';
   const wants = (a: OrganizationArea) => !area || area === a;
@@ -431,7 +438,7 @@ export function OrganizationCrmPage({ api = organizationCrmApi, reportsHref = '/
     const owned = () => mounted.current && shown === privacy.current && !abort.signal.aborted;
     reportsApi.locations({ organizationId: orgId, schoolId }, 3, signalFor(abort), owned).then((r) => { if (owned()) setReport({ state: 'READY', read: r }); },
       (error) => { if (owned()) setReport({ state: error instanceof ReportsError && error.kind === 'DENIED' ? 'DENIED' : 'UNAVAILABLE' }); });
-    sopApi.progress({ organizationId: orgId, schoolId }, signalFor(abort), owned).then((r) => { if (owned()) setSops(r); }, () => { /* to-dos from the library only */ });
+    sopApi.progress({ organizationId: orgId, schoolId: groupSchoolId }, signalFor(abort), owned).then((r) => { if (owned()) setSops(r); }, () => { /* to-dos from the library only */ });
     return () => abort.abort();
   }, [ready, orgId, schoolId, refresh, area, sopApi, reportsApi]);
   useEffect(() => {
@@ -444,11 +451,11 @@ export function OrganizationCrmPage({ api = organizationCrmApi, reportsHref = '/
     return () => abort.abort();
   }, [ready, orgId, schoolId, refresh, loadDesignsFn, area]); // eslint-disable-line react-hooks/exhaustive-deps
   const onCommand = useCallback((input: OrganizationCrmCommand, label: string) => {
-    if (busy || !orgId || !schoolId || read.state !== 'READY') return Promise.resolve(false);
+    if (busy || !orgId || !groupReady || read.state !== 'READY') return Promise.resolve(false);
     const crm = read.crm, shown = privacy.current, abort = new AbortController();
     const owned = () => mounted.current && shown === privacy.current;
     setBusy(true); setMessage(null);
-    return api.command({ organizationId: orgId, schoolId }, input, crypto.randomUUID(), signalFor(abort), owned).then((result) => {
+    return api.command({ organizationId: orgId, schoolId: groupSchoolId }, input, crypto.randomUUID(), signalFor(abort), owned).then((result) => {
       if (!owned()) return false;
       setBusy(false);
       setMessage({ text: t(input.operation === 'STOP' ? 'doneStop' : 'done', { name: label }), lines: resultLines(t, crm, result) });
@@ -460,15 +467,15 @@ export function OrganizationCrmPage({ api = organizationCrmApi, reportsHref = '/
       if (['CHANGED', 'GONE', 'UNKNOWN', 'STOPPED'].includes(kind)) setRefresh((n) => n + 1);
       return false;
     });
-  }, [busy, orgId, schoolId, read, api, preferences.language]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [busy, orgId, groupReady, groupSchoolId, read, api, preferences.language]); // eslint-disable-line react-hooks/exhaustive-deps
   // Staff loads only once the group read proved a live group owner, and reloads after a privacy event.
-  const staffSlot = read.state === 'READY' && orgId && schoolId && wants('staff')
-    ? <OrganizationStaffSection t={t} scope={{ organizationId: orgId, schoolId }} privacy={privacy.current}/> : null;
-  const sopProgressSlot = read.state === 'READY' && orgId && schoolId && wants('policies')
-    ? <OrganizationSopProgressSection t={t} scope={{ organizationId: orgId, schoolId }} privacy={privacy.current} version={refresh}/> : null;
-  const transferSlot = read.state === 'READY' && orgId && schoolId && wants('people')
-    ? <OrganizationTransfersSection t={t} scope={{ organizationId: orgId, schoolId }} locations={read.crm.locations} privacy={privacy.current}/> : null;
-  const peopleScope = useMemo(() => orgId && schoolId ? { organizationId: orgId, schoolId } : null, [orgId, schoolId]);
+  const staffSlot = read.state === 'READY' && orgId && groupReady && wants('staff')
+    ? <OrganizationStaffSection t={t} scope={{ organizationId: orgId, schoolId: groupSchoolId }} privacy={privacy.current}/> : null;
+  const sopProgressSlot = read.state === 'READY' && orgId && groupReady && wants('policies')
+    ? <OrganizationSopProgressSection t={t} scope={{ organizationId: orgId, schoolId: groupSchoolId }} privacy={privacy.current} version={refresh}/> : null;
+  const transferSlot = read.state === 'READY' && orgId && groupReady && wants('people')
+    ? <OrganizationTransfersSection t={t} scope={{ organizationId: orgId, schoolId: groupSchoolId }} locations={read.crm.locations} privacy={privacy.current}/> : null;
+  const peopleScope = useMemo(() => orgId && groupReady ? { organizationId: orgId, schoolId: groupSchoolId } : null, [orgId, groupReady, groupSchoolId]);
   const peopleSlot = read.state === 'READY' && peopleScope && (area === 'people' || area === 'leads')
     ? <OrganizationPeopleSection t={t} scope={peopleScope} privacy={privacy.current} language={preferences.language} initialTab={area === 'leads' ? 'LEADS' : 'PEOPLE'}/> : null;
   const calendarSlot = read.state === 'READY' && peopleScope && area === 'calendar'

@@ -3,8 +3,8 @@
  * permission and the payer's account. Nothing here charges or sends: create saves (and, when asked, issues) one invoice.
  */
 import {
-  validateCreateSimpleInvoiceInput, verifyInvoiceDetail, verifySimpleInvoiceReceipt,
-  type CreateSimpleInvoiceInput, type InvoiceDetail,
+  INVOICE_DELIVERY_COMMAND, validateCreateSimpleInvoiceInput, verifyInvoiceDeliveries, verifyInvoiceDeliveryReceipt, verifyInvoiceDetail, verifySimpleInvoiceReceipt,
+  type CreateSimpleInvoiceInput, type InvoiceDeliveries, type InvoiceDeliveryReceipt, type InvoiceDetail,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
@@ -96,3 +96,21 @@ export const simpleInvoiceApi = {
   },
 };
 export type SimpleInvoiceApi = typeof simpleInvoiceApi;
+
+/** 0789: the recorded emails and texts that carried an invoice (the 0280 readers). A protected read: no key. */
+export async function readInvoiceDeliveries(scope: SimpleInvoiceScope, invoiceId: string): Promise<InvoiceDeliveries> {
+  if (!UUID.test(invoiceId)) throw new SimpleInvoiceError('INVALID');
+  const answer = await call(`${root(scope)}/invoices/${invoiceId.toLowerCase()}/deliveries`);
+  if (answer.status !== 200) throw simpleInvoiceErrorFor(answer.status, codeOf(answer.value));
+  try { return verifyInvoiceDeliveries(dataOf(answer.value), invoiceId); } catch { throw new SimpleInvoiceError('UNKNOWN'); }
+}
+/** 0789: record that the message just queued to the payer carried this invoice. Sends nothing; repeating it is harmless. */
+export async function recordInvoiceDelivery(scope: SimpleInvoiceScope, invoiceId: string, messageId: string, key: string): Promise<InvoiceDeliveryReceipt> {
+  if (!UUID.test(invoiceId) || !UUID.test(messageId) || !UUID.test(key)) throw new SimpleInvoiceError('INVALID');
+  const answer = await call(`${root(scope)}/invoices/${invoiceId.toLowerCase()}/deliveries`,
+    { marker: INVOICE_DELIVERY_COMMAND, key, body: { messageId: messageId.toLowerCase() } });
+  if (answer.status !== 200 && answer.status !== 201) throw simpleInvoiceErrorFor(answer.status, codeOf(answer.value));
+  try { return verifyInvoiceDeliveryReceipt(dataOf(answer.value), invoiceId, messageId); } catch { throw new SimpleInvoiceError('UNKNOWN'); }
+}
+export const invoiceDeliveryApi = { list: readInvoiceDeliveries, record: recordInvoiceDelivery };
+export type InvoiceDeliveryApi = typeof invoiceDeliveryApi;

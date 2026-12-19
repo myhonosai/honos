@@ -31,8 +31,12 @@ export class StaffAlertsService {
 
   /** The path is not authority: the live resolver derives principal and school from the verified identity. */
   async scope(externalSubject: string, organizationId: string, schoolId: string): Promise<Scope> {
-    const scope = await this.database.resolveAuthorizedScope(externalSubject, schoolId, 'conversation.read')
-      ?? await this.database.resolveAuthorizedScope(externalSubject, schoolId, 'people.read');
+    let scope: ResolvedPrincipalScope | undefined;
+    // Anyone who can see at least one kind of alert at this school; the database re-checks each switch's own permission.
+    for (const permission of ['conversation.read', 'people.read', 'schedule.session.read', 'school_pay.read', 'billing.membership.read']) {
+      scope = await this.database.resolveAuthorizedScope(externalSubject, schoolId, permission);
+      if (scope) break;
+    }
     if (!scope || scope.organizationId !== organizationId || scope.schoolId !== schoolId) throw new ForbiddenException({ code: 'STAFF_ALERT_FORBIDDEN' });
     return { ...scope, externalSubject };
   }
@@ -58,7 +62,7 @@ export class StaffAlertsService {
   async set(scope: Scope, input: unknown, key: string | undefined): Promise<StaffAlertReceipt> {
     if (typeof key !== 'string' || !UUID.test(key)) throw new BadRequestException({ code: 'IDEMPOTENCY_KEY_REQUIRED' });
     let body: unknown;
-    try { body = validateStaffAlertSettingsInput(input); } catch { throw new BadRequestException({ code: 'INVALID_STAFF_ALERTS', detail: 'Send newLeads and newMessages (true or false).' }); }
+    try { body = validateStaffAlertSettingsInput(input); } catch { throw new BadRequestException({ code: 'INVALID_STAFF_ALERTS', detail: 'Send newLeads, newMessages, newBookings, paymentFailures, expiringMemberships and promotions (true or false).' }); }
     const data = await this.transaction(scope, async (client) => (await client.query<{ data: unknown }>(
       "SELECT hon.set_my_staff_alerts($1,$2::jsonb,$3,current_setting('app.hon_request_id')::uuid,current_setting('app.hon_request_id')::uuid) data",
       [scope.externalSubject, JSON.stringify(body), key])).rows[0]!.data, false);

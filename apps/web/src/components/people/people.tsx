@@ -27,6 +27,9 @@ import { CardFamilyAccess } from './card-family-access';
 import { GuardianSuggestion } from './card-family-guardian';
 import { CardFamilyMessages } from './card-family-messages';
 import { CardTexts } from './card-texts';
+import { CardFamilyTools } from './card-family-tools';
+import { CardQuickSend } from './card-quick-send';
+import { CardAppointments } from './card-appointments';
 import { CardTags } from './card-tags';
 import { CardNotesView, CardWorkSummary, CardWorkTasksView, useContactWork, workFor } from './card-work';
 import { workApi, type WorkApi } from './card-work-http';
@@ -51,6 +54,7 @@ import { ContactHeadPhoto, PersonPhoto, initialsOf } from './photo';
 import { PersonProfileDetails } from './profile-details';
 import { detailsApi, type DetailsApi } from './profile-details-http';
 import { AgreementLinkPanel } from '../agreement-link/send-panel';
+import { ContactCustomFields } from '../contact-fields/contact-custom-fields';
 import { ContactMessageHistory } from '../contact-history/contact-history';
 import { photoApi, type PhotoApi } from './photo-http';
 import { membershipDetailsApi, type MembershipDetailsApi } from './membership-details-http';
@@ -91,6 +95,12 @@ export function birthDateInput(schoolId: string, record: PersonRecord, draft: Bi
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The person id in ?person=<uuid>, lower-cased, or null for anything else. */
+/** 0793: the card's More details panel. Its save raises the person's version, so `onSaved` must re-read the card. */
+export function contactDetailsPanel(school: Readonly<{ organizationId: string; schoolId: string }>, personId: string, language: string, onSaved: () => void): React.ReactElement {
+  return <ContactCustomFields key={`fields:${school.schoolId.toLowerCase()}:${personId}`} scope={{ organizationId: school.organizationId, schoolId: school.schoolId }}
+    personId={personId} language={language} onSaved={onSaved}/>;
+}
+
 export function contactDeepLink(search: string): string | null {
   try { const v = new URLSearchParams(search).getAll('person'); return v.length === 1 && UUID.test(v[0]!) ? v[0]!.toLowerCase() : null; } catch { return null; }
 }
@@ -326,22 +336,40 @@ export function People({ api = peopleApi, consents = consentApi, contacts = cont
     render={suggested => <CardFamilyAccess language={preferences.language} scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }}
       sessionSubject={sessionSubject} familyId={family.familyId} suggestedEmail={suggested}/>}/> : null,
   [selection?.organizationId, selection?.schoolId, preferences.language, sessionSubject, card, api]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Family tab: add someone or start a family (David, 2026-12-15). A save reads the card and the list again.
+  const onFamilyChanged = useCallback(() => { if (!mounted.current) return; quietCard.current = true; setCardRefresh(n => n + 1); setListRefresh(n => n + 1); }, []);
+  const familyToolsSlot = useCallback((c: SchoolContactCard, onNewPerson: (() => void) | undefined) => selection ? <CardFamilyTools
+    key={`family-tools:${lower(selection.schoolId)}:${c.person.personId}`} language={preferences.language}
+    scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} card={c} onChanged={onFamilyChanged} onNewPerson={onNewPerson}/> : null,
+  [selection?.organizationId, selection?.schoolId, preferences.language, onFamilyChanged]); // eslint-disable-line react-hooks/exhaustive-deps
+  const appointmentsSlot = useCallback((c: SchoolContactCard, fallback: React.ReactNode) => selection ? <CardAppointments
+    key={`appointments:${lower(selection.schoolId)}:${c.person.personId}`} language={preferences.language}
+    scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} personId={c.person.personId} name={c.person.givenName}
+    onChanged={onFamilyChanged} fallback={fallback}/> : fallback,
+  [selection?.organizationId, selection?.schoolId, preferences.language, onFamilyChanged]); // eslint-disable-line react-hooks/exhaustive-deps
   const messagesSlot = useCallback((c: SchoolContactCard) => selection ? <>
+    {/* David, 2026-12-15: send a quick text or email from the card, not only open the inbox. */}
+    <CardQuickSend key={`quick:${lower(selection.schoolId)}:${c.person.personId}`} language={preferences.language}
+      scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} card={c} schoolName={shell.schoolName}/>
     <CardTexts key={`${lower(selection.schoolId)}:${c.person.personId}`} language={preferences.language}
       scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} personId={c.person.personId}/>
     {c.family.allowed && c.family.families.length ? <CardFamilyMessages key={`${lower(selection.schoolId)}:${c.person.personId}`} language={preferences.language}
       scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} familyIds={c.family.families.map(f => f.familyId)}/> : null}
-  </> : null, [selection?.organizationId, selection?.schoolId, preferences.language]); // eslint-disable-line react-hooks/exhaustive-deps
+  </> : null, [selection?.organizationId, selection?.schoolId, preferences.language, shell.schoolName]); // eslint-disable-line react-hooks/exhaustive-deps
   // New membership and Renew (0624) at the top of the membership tab; the server decides who can have which plan.
   // 0499: send the family a link to sign the membership agreement, in the card's membership tab (students only; its own read decides access).
   const agreementRecord = record.state === 'READY' && selectedId && lower(record.record.personId) === lower(selectedId) && record.record.student ? record.record.personId : null;
   const agreementSlot = useCallback(() => selection && agreementRecord ? <AgreementLinkPanel key={`agreement:${lower(selection.schoolId)}:${agreementRecord}`}
     language={preferences.language} schoolId={selection.schoolId} personId={agreementRecord}/> : null,
   [selection?.schoolId, agreementRecord, preferences.language]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A prospect's Membership tab offers "Make … a student" (David, 2026-12-15); the card names them and says if they are in a family.
+  const membershipPerson = useMemo(() => card.state === 'READY' && selectedId && lower(card.card.person.personId) === lower(selectedId)
+    ? { givenName: card.card.person.givenName, familyName: card.card.person.familyName, inAFamily: card.card.family.allowed && card.card.family.families.length > 0 } : undefined,
+  [card, selectedId]);
   const membershipTools = useCallback((items: readonly MembershipItem[]) => selection && selectedId ? <NewMembershipTools key={`${lower(selection.schoolId)}:${selectedId}`}
     language={preferences.language} scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId, personId: selectedId }} items={items}
-    onChanged={onMembershipChanged}/> : null,
-  [selection?.organizationId, selection?.schoolId, selectedId, preferences.language, onMembershipChanged]); // eslint-disable-line react-hooks/exhaustive-deps
+    onChanged={onMembershipChanged} person={membershipPerson}/> : null,
+  [selection?.organizationId, selection?.schoolId, selectedId, preferences.language, onMembershipChanged, membershipPerson]); // eslint-disable-line react-hooks/exhaustive-deps
   // Deep link /staff/people?person=<id> (global search): open that contact's card once the school is verified. Read once per mount;
   // the id is never authority (the card and record reads re-check the person against the verified school).
   const deepLink = useRef<string | null | undefined>(undefined);
@@ -387,8 +415,13 @@ export function People({ api = peopleApi, consents = consentApi, contacts = cont
   const tagScope = useMemo(() => selection ? { scope: { organizationId: selection.organizationId, schoolId: selection.schoolId }, api: tags } : undefined,
     [selection?.organizationId, selection?.schoolId, tags]); // eslint-disable-line react-hooks/exhaustive-deps
   const onTagsChanged = useCallback(() => { if (mounted.current && filters.tag) setListRefresh(n => n + 1); }, [filters.tag]);
+  const exporter = useMemo(() => tagScope ? { scope: tagScope.scope, api: contacts, tags: tagScope.api } : undefined, [tagScope, contacts]);
   const tagsSlot = useCallback((c: SchoolContactCard) => tagScope ? <CardTags key={`tags:${lower(tagScope.scope.schoolId)}:${c.person.personId}`} language={preferences.language}
     scope={tagScope.scope} personId={c.person.personId} api={tagScope.api} onChanged={onTagsChanged}/> : null, [tagScope, preferences.language, onTagsChanged]);
+  // 0793: custom fields (More details) on the Overview; the panel does its own read and saves. A save raises the person's
+  // version, so the card reads itself again (onReload) and the next name/phone edit is sent at the new version.
+  const detailsSlot = useCallback((c: SchoolContactCard) => selection ? contactDetailsPanel(selection, c.person.personId, preferences.language, onReload) : null,
+    [selection, preferences.language, onReload]);
   // 0730 notes and tasks: one read for the open contact, shown on the Notes tab, the top of Follow-ups and the Overview.
   const work = useContactWork(selection ? selection.schoolId : null, selectedId, workClient);
   const notesSlot = useCallback((c: SchoolContactCard) => <CardNotesView key={`notes:${c.person.personId}`} language={preferences.language}
@@ -426,6 +459,6 @@ export function People({ api = peopleApi, consents = consentApi, contacts = cont
     <PeopleView language={preferences.language} waiting={shell.phase === 'IDLE' || shell.phase === 'LOADING'} concealed={shell.phase === 'CONCEALED'}
       hasSchool={selection !== null} list={list} record={record} selectedId={selectedId} outcome={outcome} locked={lock !== 'NONE'} canRetry={lock === 'KEPT'}
       filters={filters} options={options} card={card} cardTab={cardTab} membershipSlot={membershipSlot} membershipTools={membershipTools} agreementSlot={agreementSlot}
-      cardMode={cardMode} onCardMode={onCardMode} onClose={onClose} headPhotoSlot={headPhotoSlot} onCardTab={onCardTab} familySlot={familySlot} messagesSlot={messagesSlot} tags={tagScope} onTagsChanged={onTagsChanged} tagsSlot={tagsSlot} notesSlot={notesSlot} workTasksSlot={workTasksSlot} workSummarySlot={workSummarySlot} actionsSlot={actionsSlot} actionNotice={actionNotice} onFilters={onFilters} onMore={onMore} onOpen={onOpen} onReload={onReload} onSaveContact={onSaveContact} onSaveBirth={onSaveBirth} onTryAgain={onTryAgain} onDiscard={onDiscard} consentSlot={consentSlot} addSlot={addSlot} duplicateSlot={duplicateSlot}/>
+      cardMode={cardMode} onCardMode={onCardMode} onClose={onClose} headPhotoSlot={headPhotoSlot} onCardTab={onCardTab} familySlot={familySlot} familyToolsSlot={familyToolsSlot} appointmentsSlot={appointmentsSlot} messagesSlot={messagesSlot} tags={tagScope} exporter={exporter} onTagsChanged={onTagsChanged} tagsSlot={tagsSlot} detailsSlot={detailsSlot} notesSlot={notesSlot} workTasksSlot={workTasksSlot} workSummarySlot={workSummarySlot} actionsSlot={actionsSlot} actionNotice={actionNotice} onFilters={onFilters} onMore={onMore} onOpen={onOpen} onReload={onReload} onSaveContact={onSaveContact} onSaveBirth={onSaveBirth} onTryAgain={onTryAgain} onDiscard={onDiscard} consentSlot={consentSlot} addSlot={addSlot} duplicateSlot={duplicateSlot}/>
   </div>;
 }

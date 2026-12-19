@@ -32,3 +32,8 @@
 .tagX:hover:not(:disabled) { background: #2c3c66; }
 .tagX:focus-visible { outline: 3px solid var(--hon-accent, #8de3d8); outline-offset: 1px; }
 .tagForm { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.exportColumns { display: flex; flex-wrap: wrap; gap: 6px 14px; flex-basis: 100%; margin: 0; padding: 8px 10px; border: 1px solid #24405a; border-radius: 10px; }
+.exportColumns legend { padding: 0 4px; color: var(--hon-muted, #9fb4c8); font-size: 12px; font-weight: 800; }
+.exportColumns label { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; font-size: 14px; cursor: pointer; }
+.exportColumns input { width: 18px; height: 18px; margin: 0; accent-color: var(--hon-accent, #8de3d8); }
+.bulk > .result { flex-basis: 100%; }

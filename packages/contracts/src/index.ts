@@ -230,6 +230,27 @@ export interface RecordTrialAppointmentOutcomeInput {
   expectedVersion: number;
 }
 
+/**
+ * Moves one scheduled trial to a new time (contact card, 2026-12-15). Appointment identity, tenant, actor and source
+ * are server-derived; only the new times and the version the caller saw are accepted.
+ */
+export interface RescheduleTrialAppointmentInput {
+  startsAt: string;
+  endsAt: string;
+  expectedVersion: number;
+}
+
+/**
+ * One person's CRM appointments across every lead they are the main person of (newest first, at most 50), and the
+ * lead a new trial would be booked on: their newest open lead, else their newest lead, else null (add them as a lead).
+ */
+export interface CrmPersonAppointments {
+  bookingLeadId: string | null;
+  appointments: CrmAppointmentSummary[];
+  /** Trials the walk-in kiosk booked into a class (0537): they hold that class's seat, so they cannot be moved, only closed. */
+  inClassAppointmentIds: string[];
+}
+
 export interface CreatePersonInput {
   givenName: string;
   familyName: string;
@@ -946,6 +967,14 @@ export const COMMUNICATION_EMAIL_SUBJECT_MAX = 150;
 export interface QueueCommunicationMessageInput {
   expectedVersion: number;
 }
+/**
+ * Send later (Manus gap 8, owner 2026-12-15): a one-person message queued with a future scheduledAt waits until then.
+ * While it waits (no delivery started) staff may move it to another time or cancel it. Times are at least a minute
+ * ahead and at most 60 days ahead.
+ */
+export const COMMUNICATION_SCHEDULE_LIMITS = { minLeadSeconds: 60, maxDays: 60 } as const;
+export interface RescheduleCommunicationMessageInput { expectedVersion: number; scheduledAt: string }
+export interface CancelCommunicationMessageInput { expectedVersion: number }
 
 /** Narrow queue representation: it has no contact address or provider/delivery data. */
 export interface CommunicationMessageSummary {
@@ -1152,6 +1181,7 @@ export * from './simple-invoices.js';
 export * from './school-payments.js';
 export * from './school-checkout.js';
 export * from './school-pay-methods.js';
+export * from './school-pay-card-links.js';
 export * from './maya-at-risk.js';
 export * from './text-pieces.js';
 export * from './hq-hon.js';
@@ -1256,5 +1286,8 @@ export * from './contact-work.js';
 export * from './kai-journal.js';
 export * from './hq-ca-sales-tax.js';
 export * from './school-merge-tags.js';
+export * from './school-contact-fields.js';
+export * from './school-contact-duplicates.js';
 export * from './google-lead-forms.js';
 export * from './outside-assistants.js';
+export * from './school-family-change.js';

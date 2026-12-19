@@ -1,7 +1,7 @@
 import {
   validateCalendarCardsQuery, validateCreateCalendarCardInput, validateMoveCalendarCardInput, verifyCalendarCards, verifyCreateCalendarCardReceipt,
-  verifyMoveCalendarCardReceipt, type CalendarCards, type CreateCalendarCardInput, type CreateCalendarCardReceipt, type MoveCalendarCardInput,
-  type MoveCalendarCardReceipt,
+  verifyMoveCalendarCardReceipt, validateMoveCalendarRosterInput, verifyMoveCalendarRosterReceipt, type CalendarCards, type CreateCalendarCardInput,
+  type CreateCalendarCardReceipt, type MoveCalendarCardInput, type MoveCalendarCardReceipt, type MoveCalendarRosterInput, type MoveCalendarRosterReceipt,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
@@ -17,6 +17,8 @@ export type CardErrorKind =
   /** Someone else changed the class since it was read. Nothing changed. */ | 'CHANGED'
   /** The class has started, ended, been cancelled or has attendance. Nothing changed. */ | 'LOCKED'
   /** The new time is not in the future. Nothing changed. */ | 'PAST'
+  /** The class no longer follows an active roster, so only this class can move (0796). Nothing changed. */ | 'ROSTER'
+  /** The roster already has a class on that weekday (0796). Nothing changed. */ | 'DAYTAKEN'
   /** The request was not accepted as sent. Nothing changed. */ | 'INVALID'
   /** Too many requests. Nothing changed. */ | 'RATE'
   /** The school already has the most block-outs or shared calendars allowed. Nothing changed. */ | 'LIMIT'
@@ -24,7 +26,7 @@ export type CardErrorKind =
 export class CardError extends Error { constructor(readonly kind: CardErrorKind, readonly code: string | null = null) { super(kind); } }
 export type Owned = () => boolean;
 export type CardScope = Readonly<{ organizationId: string; schoolId: string }>;
-export const CARD_COMMANDS = { create: 'schedule.calendar.create', move: 'schedule.calendar.move' } as const;
+export const CARD_COMMANDS = { create: 'schedule.calendar.create', move: 'schedule.calendar.move', moveFuture: 'schedule.calendar.move_future' } as const;
 
 const RESPONSE_MAX = 2_000_000;
 const JSON_TYPE = /^application\/json(?:\s*;|$)/i;
@@ -47,6 +49,8 @@ export function cardErrorFor(status: number, code: string | null): CardError {
   if (status === 409) {
     if (code === 'VERSION_CONFLICT') return new CardError('CHANGED', code);
     if (code === 'CALENDAR_CARD_LOCKED') return new CardError('LOCKED', code);
+    if (code === 'CALENDAR_ROSTER_NOT_AVAILABLE') return new CardError('ROSTER', code);
+    if (code === 'CALENDAR_ROSTER_DAY_TAKEN') return new CardError('DAYTAKEN', code);
     if (code === 'IDEMPOTENCY_KEY_REUSED') return new CardError('INVALID', code);
     if (code === 'CALENDAR_SETTINGS_LIMIT') return new CardError('LIMIT', code);
   }
@@ -79,6 +83,7 @@ export interface CalendarCardsApi {
   read(scope: CardScope, from: string, to: string, signal: AbortSignal, owned: Owned): Promise<CalendarCards>;
   create(scope: CardScope, input: CreateCalendarCardInput, key: string, signal: AbortSignal, owned: Owned): Promise<CreateCalendarCardReceipt>;
   move(scope: CardScope, sessionId: string, input: MoveCalendarCardInput, key: string, signal: AbortSignal, owned: Owned): Promise<MoveCalendarCardReceipt>;
+  moveFuture(scope: CardScope, sessionId: string, input: MoveCalendarRosterInput, key: string, signal: AbortSignal, owned: Owned): Promise<MoveCalendarRosterReceipt>;
 }
 
 export const calendarCardsApi: CalendarCardsApi = {
@@ -100,6 +105,14 @@ export const calendarCardsApi: CalendarCardsApi = {
       const body = checked(() => validateMoveCalendarCardInput(input));
       return exchange(`${base(scope)}/${id(sessionId)}/move`, (v) => verifyMoveCalendarCardReceipt(v, { sessionId, input: body }), signal, owned,
         { name: CARD_COMMANDS.move, body, key });
+    });
+  },
+  /** This roster class and every later one to the new time, length and weekday (0796 roster split; schedule.session.manage). */
+  moveFuture(scope, sessionId, input, key, signal, owned) {
+    return Promise.resolve().then(() => {
+      const body = checked(() => validateMoveCalendarRosterInput(input));
+      return exchange(`${base(scope)}/${id(sessionId)}/move-future`, (v) => verifyMoveCalendarRosterReceipt(v, { sessionId, input: body }), signal, owned,
+        { name: CARD_COMMANDS.moveFuture, body, key });
     });
   },
 };

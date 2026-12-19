@@ -1,5 +1,5 @@
 import {
-  SCHOOL_BLAST_LIMITS, validateSaveSchoolBlast, type SchoolBlastAudienceFilters, type SchoolBlastMembershipFilter, schoolBlastBodyMax, schoolBlastBodyOk, schoolBlastNameOk, schoolBlastMediaCount, schoolBlastPictureIds, schoolBlastPictureLine, schoolBlastVideoIds, schoolBlastVideoLine, schoolBlastTextOk, type SaveSchoolBlastInput, type SchoolBlast,
+  SCHOOL_BLAST_LIMITS, validateSaveSchoolBlast, type SchoolBlastAudienceFilters, type SchoolBlastBeltTestGroup, type SchoolBlastMembershipFilter, schoolBlastBodyMax, schoolBlastBodyOk, schoolBlastNameOk, schoolBlastMediaCount, schoolBlastPictureIds, schoolBlastPictureLine, schoolBlastVideoIds, schoolBlastVideoLine, schoolBlastTextOk, type SaveSchoolBlastInput, type SchoolBlast,
   type SchoolBlastAudienceGroup, type SchoolBlastChannel, type SchoolBlastMergeField, type SchoolCheckoutLinks, type SchoolCheckoutPages,
   stripCheckoutContactMarkers,
 } from '@hon/contracts';
@@ -11,9 +11,12 @@ import {
 export type BlastFilterForm = Readonly<{
   rankId: string; programId: string; planId: string; membership: '' | SchoolBlastMembershipFilter; endsWithinDays: '' | '7' | '30' | '60' | '90';
   endsFrom: string; endsTo: string; ageMin: string; ageMax: string;
+  /** 0790: a lead pipeline stage, and a belt test with which of its students ('' = not set). */
+  stageId: string; beltTestId: string; beltTestGroup: '' | SchoolBlastBeltTestGroup;
 }>;
 export type BlastFilterField = keyof BlastFilterForm;
-export const NO_BLAST_FILTERS: BlastFilterForm = { rankId: '', programId: '', planId: '', membership: '', endsWithinDays: '', endsFrom: '', endsTo: '', ageMin: '', ageMax: '' };
+export const NO_BLAST_FILTERS: BlastFilterForm = { rankId: '', programId: '', planId: '', membership: '', endsWithinDays: '', endsFrom: '', endsTo: '', ageMin: '', ageMax: '',
+  stageId: '', beltTestId: '', beltTestGroup: '' };
 export const NO_BELT = 'NONE';
 /** BL4: a hand-picked contact. The name is known only for people picked (or seen) in this session; a reopened draft has ids only. */
 export type PickedPerson = Readonly<{ personId: string; name: string | null }>;
@@ -42,6 +45,7 @@ export function blastDraftOf(blast: SchoolBlast, names?: ReadonlyMap<string, str
       rankId: f.noBelt ? NO_BELT : f.rankId ?? '', programId: f.programId ?? '', planId: f.planId ?? '', membership: f.membership ?? '',
       endsWithinDays: f.endsWithinDays ? String(f.endsWithinDays) as BlastFilterForm['endsWithinDays'] : '',
       endsFrom: f.endsFrom ?? '', endsTo: f.endsTo ?? '', ageMin: f.ageMin !== undefined ? String(f.ageMin) : '', ageMax: f.ageMax !== undefined ? String(f.ageMax) : '',
+      stageId: f.stageId ?? '', beltTestId: f.beltTestId ?? '', beltTestGroup: f.beltTestGroup ?? '',
     },
     people: (blast.audience.people ?? []).map(personId => ({ personId, name: names?.get(personId) ?? null })) };
 }
@@ -69,10 +73,13 @@ export function blastFilters(f: BlastFilterForm): SchoolBlastAudienceFilters | u
   if (f.endsFrom) out.endsFrom = f.endsFrom;
   if (f.endsTo) out.endsTo = f.endsTo;
   for (const k of ['ageMin', 'ageMax'] as const) { const v = f[k].trim(); if (v) out[k] = AGE.test(v) ? Number(v) : v; }
+  if (f.stageId) out.stageId = f.stageId;
+  // 0790: a test without a group reaches the students marked Testing.
+  if (f.beltTestId) { out.beltTestId = f.beltTestId; out.beltTestGroup = f.beltTestGroup || 'TESTING'; }
   return Object.keys(out).length ? out as SchoolBlastAudienceFilters : undefined;
 }
 /** How many filters are set, for the summary line. */
-export function filterCount(f: BlastFilterForm): number { return Object.keys(blastFilters(f) ?? {}).length; }
+export function filterCount(f: BlastFilterForm): number { return Object.keys(blastFilters(f) ?? {}).filter(k => k !== 'beltTestGroup').length; }
 
 export function blastInput(d: BlastDraft): SaveSchoolBlastInput {
   const filters = blastFilters(d.filters), excludeTags = tagList(d.excludeTags);

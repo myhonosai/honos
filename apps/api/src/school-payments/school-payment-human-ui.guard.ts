@@ -120,3 +120,12 @@ export class SchoolPayChargeReviewReadHumanUiGuard extends MembershipActivationH
 export class SchoolPayChargeReviewResolveHumanUiGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = 'school_pay.charge_review.resolve';
 }
+/** 0788: the payer's card-update links, one browser command per call. */
+@Injectable()
+export class SchoolPayCardLinksReadHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = 'school_pay.card_links.read';
+}
+@Injectable()
+export class SchoolPayCardLinkSendHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = 'school_pay.card_link.send';
+}

@@ -2,23 +2,51 @@
  * SI1 (0558) form math and message text for the simple staff invoice (docs/architecture/SIMPLE_INVOICES.md). Pure: no
  * requests. The server computes and stores the same total again; this only shows it while staff type.
  */
-import { SIMPLE_INVOICE_MAX_ITEMS, simpleInvoiceTotal, validateCreateSimpleInvoiceInput, type CreateSimpleInvoiceInput, type InvoiceDetail } from '@hon/contracts';
-import { amountToMinor, formatMinor } from '../invoice-pickers';
+import { SIMPLE_INVOICE_MAX_ITEMS, SIMPLE_INVOICE_MAX_TAX_BP, simpleInvoiceTotal, simpleInvoiceTotals, validateCreateSimpleInvoiceInput, type CreateSimpleInvoiceInput, type InvoiceDetail } from '@hon/contracts';
+import { amountToMinor, formatMinor, minorToAmountText } from '../invoice-pickers';
 import { schoolDay } from '../invoice-list/invoice-list';
 
 /** One item row as typed: quantity and price are the text in the boxes. */
-export type ItemRow = Readonly<{ rowId: string; description: string; quantity: string; price: string }>;
+export type ItemRow = Readonly<{ rowId: string; description: string; quantity: string; price: string; taxable: boolean }>;
+/** taxRate is the percent as typed (e.g. 7.75); blank means no tax. 0789. */
 export type InvoiceForm = Readonly<{
   items: readonly ItemRow[]; dueDate: string; payToPhone: string; payToEmail: string; otherWaysToPay: string; note: string;
+  taxLabel: string; taxRate: string;
 }>;
 
 let rowSeq = 0;
-export function newItemRow(): ItemRow { rowSeq += 1; return { rowId: `item-${rowSeq}`, description: '', quantity: '1', price: '' }; }
+export function newItemRow(taxable = true): ItemRow { rowSeq += 1; return { rowId: `item-${rowSeq}`, description: '', quantity: '1', price: '', taxable }; }
 export function emptyForm(dueDate: string): InvoiceForm {
-  return { items: [newItemRow()], dueDate, payToPhone: '', payToEmail: '', otherWaysToPay: '', note: '' };
+  return { items: [newItemRow()], dueDate, payToPhone: '', payToEmail: '', otherWaysToPay: '', note: '', taxLabel: 'Sales tax', taxRate: '' };
 }
 export function addItemRow(form: InvoiceForm): InvoiceForm {
   return form.items.length >= SIMPLE_INVOICE_MAX_ITEMS ? form : { ...form, items: [...form.items, newItemRow()] };
+}
+/** The tax rate typed as a percent (up to two decimals, more than 0 and at most 50), in basis points, or null. */
+export function parseTaxRate(text: string): number | null {
+  const t = text.trim().replace(/%$/, '').trim();
+  if (!/^\d{1,2}(\.\d{1,2})?$/.test(t)) return null;
+  const [whole, frac = ''] = t.split('.');
+  const bp = Number(whole) * 100 + Number(frac.padEnd(2, '0'));
+  return bp >= 1 && bp <= SIMPLE_INVOICE_MAX_TAX_BP ? bp : null;
+}
+/** A rate in basis points as a percent for people: 775 -> "7.75%". */
+export function formatTaxRate(bp: number): string {
+  return `${(bp / 100).toFixed(2).replace(/\.?0+$/, '')}%`;
+}
+/**
+ * Duplicate (0789): a new form with the same items, tax, pay-to and note as an invoice, due on the given day. The payer
+ * is chosen again by the caller; nothing is saved until staff press Save.
+ */
+export function formFromDetail(detail: InvoiceDetail, dueDate: string): InvoiceForm {
+  const money = (minor: number) => minorToAmountText(minor, detail.invoice.currency);
+  const items = invoiceLines(detail).slice(0, SIMPLE_INVOICE_MAX_ITEMS).map((line) => {
+    rowSeq += 1;
+    return { rowId: `item-${rowSeq}`, description: line.description, quantity: String(line.quantity), price: money(line.unitAmountMinor),
+      taxable: 'taxable' in line && line.taxable === true };
+  });
+  return { items, dueDate, payToPhone: detail.from.phone ?? '', payToEmail: detail.from.email ?? '', otherWaysToPay: detail.howToPay.otherWays ?? '',
+    note: detail.note ?? '', taxLabel: detail.tax?.label ?? 'Sales tax', taxRate: detail.tax ? String(detail.tax.rateBp / 100) : '' };
 }
 export function removeItemRow(form: InvoiceForm, rowId: string): InvoiceForm {
   return form.items.length <= 1 ? form : { ...form, items: form.items.filter((row) => row.rowId !== rowId) };
@@ -51,14 +79,21 @@ export function lineTotal(row: ItemRow, currency: string): number | null {
   const q = parseQuantity(row.quantity), p = parsePrice(row.price, currency);
   return q === null || p === null ? null : q * p;
 }
-/** The invoice total from complete rows, or null when any row is incomplete or the sum is out of range. */
+/** The invoice total (items plus tax) from complete rows, or null when any row is incomplete or the sum is out of range. */
 export function formTotal(form: InvoiceForm, currency: string): number | null {
-  const items = form.items.map((row) => ({ quantity: parseQuantity(row.quantity), unitAmountMinor: parsePrice(row.price, currency) }));
+  return formTotals(form, currency)?.totalMinor ?? null;
+}
+/** 0789: the item sum, the tax and the total while staff type, or null while incomplete. A blank rate means no tax. */
+export function formTotals(form: InvoiceForm, currency: string): { itemsMinor: number; taxMinor: number; totalMinor: number; rateBp: number | null } | null {
+  const items = form.items.map((row) => ({ quantity: parseQuantity(row.quantity), unitAmountMinor: parsePrice(row.price, currency), taxable: row.taxable }));
   if (items.some((i) => i.quantity === null || i.unitAmountMinor === null)) return null;
-  return simpleInvoiceTotal(items as { quantity: number; unitAmountMinor: number }[]);
+  const rateBp = form.taxRate.trim() ? parseTaxRate(form.taxRate) : null;
+  if (form.taxRate.trim() && rateBp === null) return null;
+  const totals = simpleInvoiceTotals(items as { quantity: number; unitAmountMinor: number; taxable: boolean }[], rateBp === null ? null : { rateBp });
+  return totals ? { itemsMinor: totals.itemsMinor, taxMinor: totals.taxMinor, totalMinor: totals.totalMinor, rateBp } : null;
 }
 
-export type FormProblem = 'ITEM_DESCRIPTION' | 'ITEM_QUANTITY' | 'ITEM_PRICE' | 'TOTAL' | 'DUE_DATE' | 'PHONE' | 'EMAIL' | 'TEXT';
+export type FormProblem = 'ITEM_DESCRIPTION' | 'ITEM_QUANTITY' | 'ITEM_PRICE' | 'TOTAL' | 'DUE_DATE' | 'PHONE' | 'EMAIL' | 'TEXT' | 'TAX';
 export const FORM_PROBLEM_TEXT: Readonly<Record<FormProblem, string>> = {
   ITEM_DESCRIPTION: 'Every item needs a description (up to 200 characters).',
   ITEM_QUANTITY: 'Quantity must be a whole number from 1 to 1000.',
@@ -68,6 +103,7 @@ export const FORM_PROBLEM_TEXT: Readonly<Record<FormProblem, string>> = {
   PHONE: 'The pay-to phone can use digits, spaces, + ( ) - and dots.',
   EMAIL: 'The pay-to email does not look like an email address.',
   TEXT: 'Other ways to pay or the note is too long or has characters that cannot be saved.',
+  TAX: 'Enter the tax rate as a percent from 0.01 to 50 (for example 7.75), name the tax, and tick at least one taxable item.',
 };
 
 /** The create command for this form, or the first problem to fix. Blank optional boxes are left out. */
@@ -81,12 +117,18 @@ export function buildCreateInput(form: InvoiceForm, billingAccountId: string, cu
     if (quantity === null) return { ok: false, problem: 'ITEM_QUANTITY' };
     const unitAmountMinor = parsePrice(row.price, currency);
     if (unitAmountMinor === null) return { ok: false, problem: 'ITEM_PRICE' };
-    items.push({ description, quantity, unitAmountMinor });
+    items.push({ description, quantity, unitAmountMinor, taxable: row.taxable });
   }
+  const taxText = form.taxRate.trim(), label = form.taxLabel.trim();
+  const rateBp = taxText ? parseTaxRate(taxText) : null;
+  if (taxText && (rateBp === null || !label || label.length > 40 || !items.some((i) => i.taxable))) return { ok: false, problem: 'TAX' };
   const total = simpleInvoiceTotal(items);
-  if (total === null || total < 1) return { ok: false, problem: 'TOTAL' };
+  if (total === null || total < 1 || (rateBp !== null && simpleInvoiceTotals(items, { rateBp }) === null)) return { ok: false, problem: 'TOTAL' };
+  // Without tax the items carry no taxable flag (the 0558 shape); with tax every item says whether it is taxed.
+  const sent = rateBp === null ? items.map(({ taxable: _t, ...rest }) => rest) : items;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(form.dueDate)) return { ok: false, problem: 'DUE_DATE' };
-  const raw: Record<string, unknown> = { billingAccountId, dueDate: form.dueDate, items, issue };
+  const raw: Record<string, unknown> = { billingAccountId, dueDate: form.dueDate, items: sent, issue };
+  if (rateBp !== null) raw.tax = { label, rateBp };
   const phone = form.payToPhone.trim(), email = form.payToEmail.trim(), other = form.otherWaysToPay.trim(), note = form.note.trim();
   if (phone) raw.payToPhone = phone;
   if (email) raw.payToEmail = email;
@@ -97,7 +139,8 @@ export function buildCreateInput(form: InvoiceForm, billingAccountId: string, cu
     const passes = (value: Record<string, unknown>) => { try { validateCreateSimpleInvoiceInput(value); return true; } catch { return false; } };
     if (phone && passes(without('payToPhone'))) return { ok: false, problem: 'PHONE' };
     if (email && passes(without('payToEmail'))) return { ok: false, problem: 'EMAIL' };
-    if (!passes({ billingAccountId, dueDate: form.dueDate, items, issue })) return { ok: false, problem: 'DUE_DATE' };
+    if (rateBp !== null && !passes({ billingAccountId, dueDate: form.dueDate, items: sent, issue, tax: { label, rateBp } })) return { ok: false, problem: 'TAX' };
+    if (!passes({ billingAccountId, dueDate: form.dueDate, items: sent, issue, ...(rateBp !== null ? { tax: { label, rateBp } } : {}) })) return { ok: false, problem: 'DUE_DATE' };
     return { ok: false, problem: 'TEXT' };
   }
 }
@@ -117,7 +160,7 @@ export function addDays(date: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-export type InvoiceLine = Readonly<{ description: string; quantity: number; unitAmountMinor: number; amountMinor: number }>;
+export type InvoiceLine = Readonly<{ description: string; quantity: number; unitAmountMinor: number; amountMinor: number; taxable?: true }>;
 /** The lines to show: the saved items, or one "Invoice amount" line for an invoice made before 0558. */
 export function invoiceLines(detail: InvoiceDetail): readonly InvoiceLine[] {
   if (detail.items.length > 0) return detail.items;
@@ -143,7 +186,8 @@ export function invoiceMessage(detail: InvoiceDetail, channel: 'SMS' | 'EMAIL', 
       .filter(Boolean).join(' ').slice(0, 1000);
   }
   const lines = invoiceLines(detail).map((l) => `- ${l.description}${l.quantity > 1 ? ` (${l.quantity} x ${money(l.unitAmountMinor)})` : ''}: ${money(l.amountMinor)}`);
-  return [hello, '', `Here is invoice ${invoiceLabel(detail.number)} from ${from.schoolName}.`, '', ...lines, '',
+  const tax = detail.tax ? [`${detail.tax.label} (${formatTaxRate(detail.tax.rateBp)}): ${money(detail.tax.amountMinor)}`] : [];
+  return [hello, '', `Here is invoice ${invoiceLabel(detail.number)} from ${from.schoolName}.`, '', ...lines, ...tax, '',
     `Total: ${money(invoice.totalMinor)}`, ...(invoice.paidMinor > 0 ? [`Paid: ${money(invoice.paidMinor)}`] : []),
     `Balance due: ${money(invoice.balanceMinor)}${due ? ` by ${due}` : ''}`, '', ...(pay.length ? [...pay, ''] : []),
     ...(detail.note ? [detail.note, ''] : []), contact ? `Questions? ${contact}` : null, `Thank you,`, from.schoolName]

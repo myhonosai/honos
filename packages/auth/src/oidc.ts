@@ -44,7 +44,9 @@ export async function verifyIdToken(token: string, config: OidcConfig, nonce: st
     const sub = textClaim(payload.sub, 512)!;
     if (sub !== payload.sub) throw new Error();
     // Pairwise namespacing avoids mapping another issuer's coincidentally identical subject to HON IAM.
-    return normalizedIdentity({ externalSubject: `oidc:${encodeURIComponent(config.issuer)}:${encodeURIComponent(sub)}`, displayName: payload.name, email: payload.email, ...(payload.email_verified === true ? { emailVerified: true } : {}) });
+    // The token itself is always verified against config.issuer above. identityIssuer only keeps the stored key
+    // stable when the same provider tenant moves to a new issuer address (protected configuration, never input).
+    return normalizedIdentity({ externalSubject: `oidc:${encodeURIComponent(config.identityIssuer ?? config.issuer)}:${encodeURIComponent(sub)}`, displayName: payload.name, email: payload.email, ...(payload.email_verified === true ? { emailVerified: true } : {}) });
   } catch { throw new AuthValidationError(); }
 }
 

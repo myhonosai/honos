@@ -19,6 +19,8 @@ export type TeamStep = { key: TeamTalker; prepared: PreparedHonCommand; done: bo
 export type TeamRound = {
   create: PreparedHonCommand | null; conversationId: string | null; text: string; request: (key: TeamTalker) => HonTurnRequest;
   targets: readonly TeamTalker[]; steps: TeamStep[]; spoken: boolean;
+  /** HON leads (owner 2026-12-18): after HON answers, the teammate it handed the question to is asked next. */
+  lead?: boolean;
 };
 /** Who the round is waiting on: the conversation being made, the teammates still answering, or nobody. */
 export type TeamBusy = 'create' | readonly TeamTalker[] | null;
@@ -32,6 +34,8 @@ export type TeamRoundDeps = {
   live(): boolean;
   onBusy(who: TeamBusy): void;
   onConversation(id: string): void;
+  /** For a round HON leads: the teammate HON handed to (never one already in the round), or null. */
+  handoff?(honReply: string | null, inRound: readonly TeamTalker[]): TeamTalker | null;
 };
 export type TeamAnswer = { key: TeamTalker; reply: string | null };
 export type TeamRoundOutcome =
@@ -39,7 +43,7 @@ export type TeamRoundOutcome =
   | { kind: 'STALLED'; state: HonConversationFailure; who: TeamTalker | null }
   | { kind: 'RETIRED' };
 
-export function newTeamRound(input: Pick<TeamRound, 'create' | 'conversationId' | 'text' | 'request' | 'targets' | 'spoken'>): TeamRound {
+export function newTeamRound(input: Pick<TeamRound, 'create' | 'conversationId' | 'text' | 'request' | 'targets' | 'spoken'> & Partial<Pick<TeamRound, 'lead'>>): TeamRound {
   return { ...input, steps: [] };
 }
 
@@ -84,6 +88,18 @@ export async function runTeamRound(round: TeamRound, deps: TeamRoundDeps): Promi
   };
   const first = pending.filter((step) => step.key === 'hon'), rest = pending.filter((step) => step.key !== 'hon');
   await Promise.all(first.map(ask));
+  // HON leads: the teammate it handed the question to answers next. The step is kept on the round, so Retry resends the
+  // same command and a resume never adds a second hand-off.
+  const hon = round.steps.find((step) => step.key === 'hon' && step.done);
+  if (round.lead && hon && deps.handoff && !retired && deps.live()) {
+    const next = deps.handoff(hon.reply, round.steps.map((step) => step.key));
+    if (next) {
+      try {
+        const step: TeamStep = { key: next, prepared: deps.prepare(conversationId, round.request(next)), done: false, reply: null };
+        round.steps.push(step); rest.push(step); waiting.add(next); deps.onBusy(busyNow());
+      } catch { /* an invalid hand-off is simply not asked; HON's answer stands */ }
+    }
+  }
   if (!retired && deps.live()) await Promise.all(rest.map(ask));
   await reads;
   if (retired || !deps.live()) return { kind: 'RETIRED' };

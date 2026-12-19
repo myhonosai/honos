@@ -356,6 +356,15 @@ BEGIN
 END;
 $$;
 
+-- 0792: the worker records the first open of a school email from the signed SendGrid event webhook (when applied).
+DO $$
+BEGIN
+  IF to_regprocedure('hon.record_school_email_open(text,text,text,uuid,timestamptz)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION hon.record_school_email_open(text, text, text, uuid, timestamptz) TO hon_communication_worker;
+  END IF;
+END;
+$$;
+
 -- 0801 Meta conversions: the worker claims events and records each send (when applied). No table access.
 DO $$
 BEGIN

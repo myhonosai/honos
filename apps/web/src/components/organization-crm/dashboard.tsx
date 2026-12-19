@@ -11,9 +11,9 @@ import table from '../school-reports/school-reports.module.css';
 type T = (key: OrganizationCrmKey, vars?: Record<string, string | number>) => string;
 export type OrganizationArea = 'dashboard' | 'calendar' | 'locations' | 'people' | 'leads' | 'staff' | 'programs' | 'policies' | 'marketing' | 'ai' | 'settings';
 export const ORGANIZATION_AREA_PATH: Record<OrganizationArea, string> = {
-  dashboard: '/staff/organization', calendar: '/staff/organization/calendar', locations: '/staff/organization/locations', people: '/staff/organization/people', leads: '/staff/organization/leads', staff: '/staff/organization/staff',
-  programs: '/staff/organization/programs', policies: '/staff/organization/policies', marketing: '/staff/organization/marketing', ai: '/staff/organization/ai-team',
-  settings: '/staff/organization/settings',
+  dashboard: '/org', calendar: '/org/calendar', locations: '/org/locations', people: '/org/people', leads: '/org/leads', staff: '/org/staff',
+  programs: '/org/programs', policies: '/org/policies', marketing: '/org/marketing', ai: '/org/ai-team',
+  settings: '/org/settings',
 };
 /** Where each kind of group item is managed. */
 export const KIND_AREA: Record<OrganizationCrmKind, OrganizationArea> = {

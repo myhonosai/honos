@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { SchoolMembershipListItem, SchoolPayMethodKind, SchoolPayPayerMethodsView } from '@hon/contracts';
 import { loadInvoiceableMemberships } from '../invoice-pickers';
+import { CardLinkPanel } from '../card-link/send-panel';
 import { useLocale } from '../localization/provider';
 import { membershipListApi, type MembershipListApi } from '../membership-list/http';
 import { useSchoolShell } from '../school-shell/context';
@@ -201,5 +202,7 @@ export function SavedMethods({ api = savedMethodsApi, listApi = membershipListAp
       form={form} outcome={outcome} locked={lock !== 'NONE'} canRetry={lock === 'KEPT'}
       onPickPayer={onPickPayer} onRefresh={onRefresh} onOpen={onOpen} onClose={onClose} onStart={onStart} onFinish={onFinish}
       onDismissReturn={onDismissReturn} onDefault={onDefault} onRemove={onRemove} onTryAgain={onTryAgain}/>
+    {shell.phase === 'READY' && orgId && schoolId && read?.canManage
+      ? <CardLinkPanel scope={{ organizationId: orgId, schoolId }} payerId={read.billingAccountId} payerName={read.payerName}/> : null}
   </div>;
 }

@@ -17,7 +17,7 @@ const render = (props: Partial<SchoolShellFrameProps> = {}) => renderToStaticMar
 
 describe('school shell frame', () => {
   it('shows the Organization CRM its own menu, the organization name, and a way back to one location', () => {
-    const html = render({ path: '/staff/organization/programs', schoolName: 'Downtown',
+    const html = render({ path: '/org/programs', schoolName: 'Downtown',
       choices: [{ organizationId: A, schoolId: B, schoolName: 'Downtown', organizationName: 'Demo Group' }] as never });
     expect(html).toContain('>Setup for every location</p>');
     expect(html).toContain('data-nav="programs"');
@@ -28,7 +28,7 @@ describe('school shell frame', () => {
     expect(html).toContain('data-nav="open-location"');
     expect(html).toContain(`href="/staff/dashboard?organizationId=${A}&amp;schoolId=${B}"`);
     // Plan locks belong to one school's plan, never to the group menu.
-    expect(render({ path: '/staff/organization', lockedPages: new Set(['home'] as const) })).not.toContain('data-plan-locked="true"');
+    expect(render({ path: '/org', lockedPages: new Set(['home'] as const) })).not.toContain('data-plan-locked="true"');
   });
 
   it('wraps the exact page after a skip link and the primary navigation, leaving the main landmark to the page', () => {
@@ -286,5 +286,23 @@ describe('school shell frame', () => {
     expect(bar).toContain('aria-label="Contact list"'); expect(bar).toContain('aria-label="Lead pipeline"');
     for (const language of ['ko', 'es'] as const) for (const key of ['barHome', 'barStudents', 'barCrm', 'barClasses'] as const)
       expect(shellText(language, key).length).toBeLessThanOrEqual(10);
+  });
+});
+
+describe('school shell sign out (owner 2026-12-18: easy to find from the dashboard)', () => {
+  const topbar = (html: string) => html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+  it('puts a labelled Sign out button in the top bar on every page, posting to /auth/logout', () => {
+    for (const path of ['/staff/dashboard', '/staff/crm/follow-ups', '/org']) {
+      const bar = topbar(render({ path }));
+      const form = bar.match(/<form[^>]*data-shell-sign-out=""[^>]*>/)?.[0] ?? '';
+      expect(form, path).toContain('action="/auth/logout"');
+      expect(form, path).toContain('method="post"');
+      expect(bar, path).toMatch(/<button type="submit"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<span>Sign out<\/span><\/button>/);
+    }
+    expect(topbar(render({ language: 'ko' }))).toContain('<span>로그아웃</span>');
+  });
+
+  it('shows Sign in again instead once the session has ended', () => {
+    for (const phase of ['SESSION', 'IDENTITY'] as const) expect(topbar(render({ phase, selection: null })), phase).not.toContain('data-shell-sign-out');
   });
 });

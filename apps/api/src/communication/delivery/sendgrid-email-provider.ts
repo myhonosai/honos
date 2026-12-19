@@ -91,6 +91,10 @@ export class SendGridEmailProvider implements CommunicationProviderAdapter {
     // 0714: an account email (the family app invitation) brings its own HTML part with the button; so does a 0756 staff
     // briefing (INTERNAL), whose card is drawn and escaped by school-briefing-email.ts.
     if (!hq && (request.purpose === 'ACCOUNT' || request.purpose === 'INTERNAL') && request.html) content = [{ type: 'text/plain', value: request.content }, { type: 'text/html', value: request.html }];
+    // 0792: a school's own email to a contact (one-person or blast; not an account or staff email) has its first open
+    // counted (owner, 2026-12-15). An open can only be seen in an HTML part, so a text-only one gets the same words as HTML.
+    const schoolOpens = !hq && purpose === undefined;
+    if (schoolOpens && content.length === 1) content = [content[0]!, { type: 'text/html', value: hqBlastEmailHtml(request.content) }];
     if (blast) {
       // Never sent without HON's mailing address: a missing or malformed setting waits and retries.
       const address = this.environment().HON_MAILING_ADDRESS?.trim() ?? '';
@@ -118,8 +122,9 @@ export class SendGridEmailProvider implements CommunicationProviderAdapter {
       subject: request.subject && (blast || (hq && request.hqPurpose === 'ONBOARDING') ? BLAST_SUBJECT : !hq ? SUBJECT : null)?.test(request.subject) ? request.subject : `A message from ${name}`,
       content,
       mail_settings: { sandbox_mode: { enable: this.sandbox() }, ...(requiredNotice ? { bypass_unsubscribe_management: { enable: true } } : {}) },
-      // 0712: opens and clicks are tracked for HQ blasts only (owner, 2026-11-28); every other email stays untracked.
-      tracking_settings: { subscription_tracking: { enable: true }, open_tracking: { enable: blast },
+      // 0712: opens and clicks are tracked for HQ blasts (owner, 2026-11-28). 0792: opens (never clicks) of a school's own
+      // email to a contact too (owner, 2026-12-15). Every other email stays untracked.
+      tracking_settings: { subscription_tracking: { enable: true }, open_tracking: { enable: blast || schoolOpens },
         click_tracking: blast ? { enable: true, enable_text: false } : { enable: false } },
     };
   }
@@ -173,9 +178,13 @@ const EVENT_MAP: Readonly<Record<string, VerifiedProviderReceipt['eventType']>> 
   processed: 'SENT', delivered: 'DELIVERED', deferred: 'DEFERRED', bounce: 'BOUNCED', blocked: 'BOUNCED', dropped: 'DROPPED',
   spamreport: 'SPAM_REPORT', unsubscribe: 'UNSUBSCRIBED', group_unsubscribe: 'UNSUBSCRIBED',
 };
-/** 0712: an open or click of an HQ email, as SendGrid's signed webhook reported it. Kept only for blast emails. */
+/**
+ * 0712: an open or click of an HQ email, as SendGrid's signed webhook reported it. Kept only for blast emails.
+ * 0792: an open (never a click) of a school email comes back with scope SCHOOL and goes to the school store.
+ */
 export interface HqEmailEngagement {
   provider: 'SENDGRID'; providerEventId: string; providerMessageId: string; honDeliveryId: string; kind: 'OPENED' | 'CLICKED'; occurredAt: string;
+  scope?: 'SCHOOL' | undefined;
 }
 const ENGAGEMENT_MAP: Readonly<Record<string, HqEmailEngagement['kind']>> = { open: 'OPENED', click: 'CLICKED' };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -185,8 +194,9 @@ const TOLERANCE_SECONDS = 600;
 /**
  * SendGrid Signed Event Webhook: ECDSA P-256 / SHA-256 over timestamp header + exact raw body, verified with
  * SENDGRID_EVENT_WEBHOOK_PUBLIC_KEY (base64 DER SPKI, as SendGrid shows it). Returns only HON-sent events
- * (those carrying hon_delivery_id) mapped to the closed receipt vocabulary. Opens and clicks come back separately, and
- * only for HQ mail (0712: the database keeps them for blast emails only); a school's opens and clicks are dropped. Mail tagged
+ * (those carrying hon_delivery_id) mapped to the closed receipt vocabulary. Opens and clicks come back separately: HQ mail's
+ * (0712: the database keeps them for blast emails only), and since 0792 the opens of a school's own email (scope SCHOOL); a
+ * school email's clicks and an account or staff email's opens are dropped. Mail tagged
  * hon_purpose HQ comes back with scope HQ (an 0281 HQ delivery). Any other purpose (internal staff notices, or one this
  * build does not know) is acknowledged and ignored here, so it never makes SendGrid retry the whole batch.
  */
@@ -227,7 +237,8 @@ export class SendGridEventWebhookVerifier {
       const hq = event.hon_purpose === 'HQ';
       if (event.hon_purpose !== undefined && event.hon_purpose !== 'SCHOOL' && !hq) continue;
       const eventType = typeof event.event === 'string' && Object.hasOwn(EVENT_MAP, event.event) ? EVENT_MAP[event.event] : undefined;
-      const kind = hq && typeof event.event === 'string' && Object.hasOwn(ENGAGEMENT_MAP, event.event) ? ENGAGEMENT_MAP[event.event] : undefined;
+      const kind = typeof event.event !== 'string' || !Object.hasOwn(ENGAGEMENT_MAP, event.event) ? undefined
+        : hq ? ENGAGEMENT_MAP[event.event] : event.event === 'open' ? 'OPENED' as const : undefined;
       const delivery = typeof event.hon_delivery_id === 'string' && UUID.test(event.hon_delivery_id) ? event.hon_delivery_id.toLowerCase() : undefined;
       const eventId = typeof event.sg_event_id === 'string' && PROVIDER_ID.test(event.sg_event_id) ? event.sg_event_id : undefined;
       const messageId = typeof event.sg_message_id === 'string' ? event.sg_message_id.split('.')[0] : undefined;
@@ -235,7 +246,7 @@ export class SendGridEventWebhookVerifier {
       if ((!eventType && !kind) || !delivery || !eventId || !messageId || !PROVIDER_ID.test(messageId) || seconds === undefined) continue;
       if (kind) {
         engagements.push({ provider: 'SENDGRID', providerEventId: eventId, providerMessageId: messageId, honDeliveryId: delivery, kind,
-          occurredAt: new Date(seconds * 1000).toISOString() });
+          occurredAt: new Date(seconds * 1000).toISOString(), ...(hq ? {} : { scope: 'SCHOOL' as const }) });
         continue;
       }
       if (!eventType) continue;

@@ -94,5 +94,7 @@ test('SendGrid sends an ACCOUNT email as text plus the given HTML, tagged so sch
   assert.equal(account.personalizations[0].custom_args.hon_purpose, 'ACCOUNT'); assert.equal(account.subject, 'Dojo invited you');
   assert.equal(account.tracking_settings.click_tracking.enable, false);
   // A school delivery never gets an HTML part from this field.
-  assert.deepEqual(provider.requestBody({ ...base, html: '<p>html part</p>' }).content, [{ type: 'text/plain', value: 'text part' }]);
+  // (0792: it gets its own words as HTML so a first open can be counted.)
+  const school = provider.requestBody({ ...base, html: '<p>html part</p>' }).content;
+  assert.deepEqual(school.map((c) => c.type), ['text/plain', 'text/html']); assert.ok(!school[1].value.includes('html part'));
 });

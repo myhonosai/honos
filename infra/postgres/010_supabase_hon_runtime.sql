@@ -7124,6 +7124,207 @@ DO $$ DECLARE r text; BEGIN
   FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION hon.school_pay_program_mode() FROM %I',r); END LOOP;
 END $$;
+-- 0785 Organization CRM as its own layer: the group owner's organization scope and "my organizations", both run before any
+-- tenant context like hon.resolve_authorized_scope; the runtime runs both and nothing else is granted.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.resolve_organization_crm_scope(text,uuid,text)') IS NULL OR to_regprocedure('hon.read_my_organizations(text)') IS NULL
+    THEN RAISE EXCEPTION 'Apply migration 0785 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.resolve_organization_crm_scope(text,uuid,text)','hon.read_my_organizations(text)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END LOOP;
+    IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO hon_runtime', f); END IF;
+  END LOOP;
+END $$;
+-- 0787 Family edits on the contact card: one private forced-RLS request table with no grants; one runtime entry point
+-- (the family member change command), plus the walk-in class predicate the trial reschedule uses. The runtime role keeps only
+-- SELECT/INSERT on the family tables and no access to walk-in visits.
+DO $$ DECLARE r text; BEGIN
+  IF to_regprocedure('hon.change_school_family_member(text,jsonb,uuid,uuid,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0787 first'; END IF;
+  ALTER TABLE hon.school_family_change_requests ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.school_family_change_requests FORCE ROW LEVEL SECURITY;
+  REVOKE ALL ON TABLE hon.school_family_change_requests FROM PUBLIC;
+  REVOKE ALL ON FUNCTION hon.change_school_family_member(text,jsonb,uuid,uuid,uuid) FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.school_family_change_requests FROM %I', r);
+    EXECUTE format('REVOKE ALL ON FUNCTION hon.change_school_family_member(text,jsonb,uuid,uuid,uuid) FROM %I', r);
+    EXECUTE format('REVOKE ALL ON FUNCTION hon.crm_trial_booked_in_class(uuid) FROM %I', r);
+  END LOOP;
+  REVOKE ALL ON FUNCTION hon.crm_trial_booked_in_class(uuid) FROM PUBLIC;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.change_school_family_member(text,jsonb,uuid,uuid,uuid) TO hon_runtime;
+    GRANT EXECUTE ON FUNCTION hon.crm_trial_booked_in_class(uuid) TO hon_runtime;
+  END IF;
+END $$;
+
+-- 0788 family card-update link: one private table and private helpers, reached only through seven runtime entry points
+-- (staff read and send; public link read, processor target, setup start, setup read and finish).
+DO $$ DECLARE r text; f text;
+  entry text[]:=ARRAY['hon.read_school_pay_card_links(text,uuid)','hon.send_school_pay_card_link(text,uuid,jsonb,text,text,uuid,uuid)',
+    'hon.read_school_pay_card_link(text)','hon.read_school_pay_card_link_target(text)','hon.start_school_pay_card_link_setup(text,jsonb,uuid)',
+    'hon.read_school_pay_card_link_setup(text,uuid)','hon.finish_school_pay_card_link_setup(text,uuid,jsonb,uuid)'];
+  fns text[]:=ARRAY['hon.guard_school_pay_card_link()','hon.school_pay_card_link_json(hon.school_pay_card_links)','hon.school_pay_card_link_connection(uuid,uuid)',
+    'hon.school_pay_card_link_open(text,boolean)',
+    'hon.school_pay_card_link_record(hon.school_pay_card_links,text,uuid,integer,text,text,jsonb,jsonb,uuid)'];
+BEGIN
+  IF to_regclass('hon.school_pay_card_links') IS NULL THEN RAISE EXCEPTION 'Apply migration 0788 first'; END IF;
+  REVOKE ALL ON TABLE hon.school_pay_card_links FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.school_pay_card_links FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY fns||entry LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    FOREACH f IN ARRAY entry LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO hon_runtime',f); END LOOP;
+  END IF;
+END $$;
+
+-- 0789 invoice tax and delivery history: two private tables and private helpers, reached only through two new runtime entry
+-- points (delivery record, delivery read); the 0558 create and detail read keep their grants.
+DO $$ DECLARE r text; f text;
+  entry text[]:=ARRAY['hon.record_invoice_delivery(text,jsonb,uuid,uuid)','hon.read_school_invoice_deliveries(text,uuid)'];
+  fns text[]:=ARRAY['hon.guard_invoice_delivery()','hon.invoice_delivery_json(hon.invoice_deliveries)'];
+BEGIN
+  IF to_regclass('hon.invoice_deliveries') IS NULL THEN RAISE EXCEPTION 'Apply migration 0789 first'; END IF;
+  REVOKE ALL ON TABLE hon.invoice_taxes, hon.invoice_deliveries FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.invoice_taxes, hon.invoice_deliveries FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY fns||entry LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    FOREACH f IN ARRAY entry LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO hon_runtime',f); END LOOP;
+  END IF;
+END $$;
+-- 0792 school email opens: the runtime reads its own school's opens (tenant policy, SELECT only) and runs the blast opens
+-- read; the record function is the communication worker's (013 grants it, so it is not revoked from the worker here).
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regclass('hon.communication_email_opens') IS NULL THEN RAISE EXCEPTION 'Apply migration 0792 first'; END IF;
+  ALTER TABLE hon.communication_email_opens ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.communication_email_opens FORCE ROW LEVEL SECURITY;
+  REVOKE ALL ON TABLE hon.communication_email_opens FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.communication_email_opens FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_communication_email_open()','hon.read_school_blast_opens(text,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  REVOKE ALL ON FUNCTION hon.record_school_email_open(text,text,text,uuid,timestamptz) FROM PUBLIC, hon_runtime;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT SELECT ON TABLE hon.communication_email_opens TO hon_runtime;
+    GRANT EXECUTE ON FUNCTION hon.read_school_blast_opens(text,uuid) TO hon_runtime;
+  END IF;
+END $$;
+-- 0793 contact custom fields: both tables private; the runtime runs the four entry points only.
+DO $$ DECLARE r text; f text; t text; BEGIN
+  IF to_regclass('hon.school_contact_fields') IS NULL OR to_regclass('hon.school_contact_field_values') IS NULL THEN RAISE EXCEPTION 'Apply migration 0793 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['school_contact_fields','school_contact_field_values'] LOOP
+    EXECUTE format('ALTER TABLE hon.%I ENABLE ROW LEVEL SECURITY',t); EXECUTE format('ALTER TABLE hon.%I FORCE ROW LEVEL SECURITY',t);
+    EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM PUBLIC',t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE hon.%I FROM %I',t,r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.school_contact_field_line_ok(jsonb,integer)','hon.school_contact_field_value_ok(hon.school_contact_fields,text)',
+    'hon.require_school_contact_fields_writer(text)','hon.school_contact_field_json(hon.school_contact_fields)','hon.school_contact_fields_can_write(text)',
+    'hon.read_school_contact_fields(text)','hon.read_school_contact_field_values(text,jsonb)',
+    'hon.save_school_contact_field(text,jsonb,text,uuid,uuid)','hon.set_school_contact_field_values(text,jsonb,text,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_contact_fields(text), hon.read_school_contact_field_values(text,jsonb),
+      hon.save_school_contact_field(text,jsonb,text,uuid,uuid), hon.set_school_contact_field_values(text,jsonb,text,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;
+-- 0794 contact duplicates: the dismissal table stays private; the runtime runs the finder and the dismissal only.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regclass('hon.school_contact_duplicate_dismissals') IS NULL THEN RAISE EXCEPTION 'Apply migration 0794 first'; END IF;
+  ALTER TABLE hon.school_contact_duplicate_dismissals ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.school_contact_duplicate_dismissals FORCE ROW LEVEL SECURITY;
+  REVOKE ALL ON TABLE hon.school_contact_duplicate_dismissals FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.school_contact_duplicate_dismissals FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_school_contact_duplicate_dismissal()','hon.school_contact_duplicate_person(uuid,uuid,uuid)',
+    'hon.read_school_contact_duplicates(text,jsonb)','hon.dismiss_school_contact_duplicate(text,jsonb,text,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_contact_duplicates(text,jsonb), hon.dismiss_school_contact_duplicate(text,jsonb,text,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;
+-- 0795 staff alert events: the sweep table is private (no runtime or worker table privilege); the new queue, trigger, sweep and
+-- label helpers are internal (definer, called by triggers and by the worker's claim). Runtime and worker entry points are
+-- unchanged from 0780.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regclass('hon.staff_alert_sweeps') IS NULL THEN RAISE EXCEPTION 'Apply migration 0795 first'; END IF;
+  ALTER TABLE hon.staff_alert_sweeps ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.staff_alert_sweeps FORCE ROW LEVEL SECURITY;
+  REVOKE ALL ON TABLE hon.staff_alert_sweeps FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.staff_alert_sweeps FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.staff_alert_queue_record(uuid,uuid,text,text,uuid,date,uuid)','hon.staff_alert_on_booking()','hon.staff_alert_on_charge()',
+    'hon.staff_alert_on_promotion()','hon.staff_alert_membership_due(uuid)','hon.staff_alert_sweep_expiring()','hon.staff_alert_failure_label(text)',
+    'hon.staff_alert_money(bigint,text)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+END $$;
+
+-- 0796 calendar roster split and closures: the adoption and closure-cancellation tables are private (no runtime or worker
+-- table privilege), the block-out closure column has no column grant, the helpers are internal, and the runtime gains EXECUTE
+-- on hon.move_calendar_roster_from only.
+DO $$ DECLARE r text; t text; f text; BEGIN
+  IF to_regprocedure('hon.move_calendar_roster_from(text,uuid,jsonb,text,uuid,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0796 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['hon.class_series_adoptions','hon.calendar_closure_cancellations'] LOOP
+    EXECUTE format('ALTER TABLE %s ENABLE ROW LEVEL SECURITY',t); EXECUTE format('ALTER TABLE %s FORCE ROW LEVEL SECURITY',t);
+    EXECUTE format('REVOKE ALL ON TABLE %s FROM PUBLIC',t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE %s FROM %I',t,r); END LOOP;
+  END LOOP;
+  REVOKE ALL (cancels_classes) ON hon.calendar_block_outs FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL (cancels_classes) ON hon.calendar_block_outs FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.class_session_current_roster(uuid)','hon.class_series_current_sessions(uuid)','hon.calendar_closure_on(uuid,uuid,date)',
+    'hon.calendar_closure_cancel_session(hon.calendar_block_outs,uuid)','hon.calendar_closure_apply(hon.calendar_block_outs)',
+    'hon.class_series_occurrence_closure()','hon.calendar_closure_kept_reason(uuid,uuid,uuid)','hon.calendar_closure_recheck(uuid,text)',
+    'hon.move_calendar_roster_from(text,uuid,jsonb,text,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.move_calendar_roster_from(text,uuid,jsonb,text,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;
+-- End 0796 calendar roster split and closures grants.
+
+-- 0797 booking page self-service: the new page and reschedule columns have no column grant, the helpers are internal, and the
+-- runtime gains EXECUTE on the two public family functions only.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.reschedule_public_school_booking_type_booking(text,jsonb)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0797 first'; END IF;
+  REVOKE ALL (what_to_bring,faq,map_address) ON hon.school_booking_types FROM PUBLIC;
+  REVOKE ALL (reschedule_count,rescheduled_at) ON hon.school_booking_type_bookings FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL (what_to_bring,faq,map_address) ON hon.school_booking_types FROM %I',r);
+    EXECUTE format('REVOKE ALL (reschedule_count,rescheduled_at) ON hon.school_booking_type_bookings FROM %I',r);
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.school_booking_type_page_input(jsonb)','hon.school_booking_type_page_json(hon.school_booking_types)',
+    'hon.public_school_booking_type_code_booking(hon.school_booking_types,jsonb,text[])','hon.read_public_school_booking_type_booking(text,jsonb)',
+    'hon.reschedule_public_school_booking_type_booking(text,jsonb)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_public_school_booking_type_booking(text,jsonb),hon.reschedule_public_school_booking_type_booking(text,jsonb) TO hon_runtime;
+  END IF;
+END $$;
+-- End 0797 booking page self-service grants.
 -- 0798 family referral progress: the step helper stays private; the runtime may run the staff and family progress reads only.
 DO $$ DECLARE r text; f regprocedure; BEGIN
   IF to_regprocedure('hon.read_parent_referral_progress(text)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0798 first'; END IF;

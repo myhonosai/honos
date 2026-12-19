@@ -32,10 +32,11 @@ const signalFor = (abort: AbortController) => AbortSignal.any([abort.signal, Abo
  * which re-check the school and the person's permission on every read and write. Privacy events hide the page at once
  * and retire every read; reads start again only after the shell re-verifies the school.
  */
-type Pending = PendingMove & Readonly<{ startsAt: string; endsAt: string; version: number; name: string; booked: number; done?: boolean }>;
+type Pending = PendingMove & Readonly<{ startsAt: string; endsAt: string; version: number; name: string; booked: number; rosterVersion: number | null; done?: boolean }>;
 type Creating = Readonly<{ date: string; minutes: number; key: string; busy: boolean; error: string | null; serial: number }>;
-/** `confirm` asks about moving a booked class; `ask` asks before adding or moving onto a closed day (0583). */
-type Message = Readonly<{ text: string; confirm?: boolean; ask?: () => void }>;
+/** `confirm` asks about moving a booked class; `ask` asks before adding or moving onto a closed day (0583); `scope` asks
+ * whether a roster class moves alone or with every later class of its roster (0796). */
+type Message = Readonly<{ text: string; confirm?: boolean; ask?: () => void; scope?: boolean }>;
 const newKey = () => crypto.randomUUID();
 /** The next whole hour in school time, today; after 11 PM, 9 AM tomorrow. */
 export function nextWholeHour(localToday: string, nowMinutes: number): { date: string; minutes: number } {
@@ -248,26 +249,58 @@ export function SchoolCalendar({ api = rosterApi, events: eventsApi = schoolEven
       if (!(error instanceof CardError) || ['CHANGED', 'GONE', 'LOCKED', 'UNKNOWN'].includes(error.kind)) setRefresh((n) => n + 1);
     });
   };
+  /** This roster class and every later one (0796): one command; booked students keep their places, nobody is told. */
+  const sendMoveFuture = (move: Pending) => {
+    if (!scope || move.rosterVersion === null) return;
+    const write = ++writes.current, shown = privacy.current, abort = new AbortController();
+    const owned = () => mounted.current && shown === privacy.current && write === writes.current;
+    setPending({ ...move, saving: true }); setMessage({ text: t('moving') });
+    cardsApi.moveFuture(scope, move.sessionId, { expectedVersion: move.version, expectedRosterVersion: move.rosterVersion, startsAt: move.startsAt, endsAt: move.endsAt },
+      newKey(), signalFor(abort), owned).then((receipt) => {
+      if (!owned()) return;
+      const parts = [t('movedFuture', { n: String(receipt.moved), name: move.name, day: dayName(receipt.cutoverDate) })];
+      if (receipt.bookedMoved > 0) parts.push(t('movedFutureBooked', { n: String(receipt.bookedMoved) }));
+      if (receipt.kept > 0) parts.push(t('movedFutureKept', { n: String(receipt.kept) }));
+      if (receipt.created > 0) parts.push(t('movedFutureCreated', { n: String(receipt.created) }));
+      if (receipt.skippedDates.length > 0) parts.push(t('movedFutureSkipped', { n: String(receipt.skippedDates.length) }));
+      setMessage({ text: parts.join(' ') });
+      setPending({ ...move, saving: true, done: true }); setRefresh((n) => n + 1); detail.reload();
+    }, (error) => {
+      if (!owned()) return;
+      setPending(null); setMessage({ text: errorText(error) });
+      if (!(error instanceof CardError) || ['CHANGED', 'GONE', 'LOCKED', 'ROSTER', 'UNKNOWN'].includes(error.kind)) setRefresh((n) => n + 1);
+    });
+  };
+  /** Just this class: asks about booked students first, as before 0796. */
+  const moveOne = (move: Pending) => {
+    if (move.booked > 0) { setPending(move); setMessage({ text: t('moveConfirm', { n: String(move.booked), name: move.name }), confirm: true }); return; }
+    sendMove(move);
+  };
   const onDrop = useCallback((sessionId: string, date: string, start: number, end: number) => {
     if (classes.state !== 'READY' || cards.state !== 'READY' || pending) return;
     const session = classes.items.find((x) => x.sessionId === sessionId), card = cards.byId.get(sessionId);
     if (!session || !card) return;
     const startsAt = zonedInstant(date, start, classes.timezone), endsAt = zonedInstant(date, end, classes.timezone);
     if (!startsAt || !endsAt) { setMessage({ text: t('errGap') }); return; }
-    const move: Pending = { sessionId, date, start, end, saving: false, startsAt, endsAt, version: card.version, name: session.name, booked: card.booked };
+    const rosterVersion = card.rosterFuture === true && typeof card.rosterVersion === 'number' ? card.rosterVersion : null;
+    const move: Pending = { sessionId, date, start, end, saving: false, startsAt, endsAt, version: card.version, name: session.name, booked: card.booked, rosterVersion };
     const onto = () => {
-      if (card.booked > 0) { setPending(move); setMessage({ text: t('moveConfirm', { n: String(card.booked), name: session.name }), confirm: true }); return; }
-      sendMove(move);
+      if (rosterVersion !== null) { setPending(move); setMessage({ text: `${t('scopeAsk', { name: session.name })} ${t('scopeBooked')}`, scope: true }); return; }
+      moveOne(move);
     };
     // Moving within the same closed day asks nothing new.
     if (date !== localDateOf(session.startsAt, classes.timezone)) askIfClosed(date, onto); else onto();
   }, [classes, cards, pending, closed, preferences.language, scope]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const messageBar = message ? <div className={styles.message} role={message.confirm || message.ask ? 'alert' : 'status'} data-testid="calendar-message">
+  const messageBar = message ? <div className={styles.message} role={message.confirm || message.ask || message.scope ? 'alert' : 'status'} data-testid="calendar-message">
     <span>{message.text}</span>
     {message.ask ? <span className={styles.messageActions}>
       <button type="button" className={styles.primary} onClick={message.ask} data-testid="calendar-blocked-continue">{t('blockedContinue')}</button>
       <button type="button" className={styles.secondary} onClick={() => setMessage(null)}>{t('blockedBack')}</button>
+    </span> : message.scope && pending && !pending.saving ? <span className={styles.messageActions}>
+      <button type="button" className={styles.primary} onClick={() => moveOne(pending)} data-testid="calendar-scope-one">{t('scopeOne')}</button>
+      <button type="button" className={styles.primary} onClick={() => sendMoveFuture(pending)} data-testid="calendar-scope-all">{t('scopeAll')}</button>
+      <button type="button" className={styles.secondary} onClick={() => { setPending(null); setMessage(null); }}>{t('scopeBack')}</button>
     </span> : message.confirm && pending && !pending.saving ? <span className={styles.messageActions}>
       <button type="button" className={styles.primary} onClick={() => sendMove(pending)}>{t('moveYes')}</button>
       <button type="button" className={styles.secondary} onClick={() => { setPending(null); setMessage(null); }}>{t('moveNo')}</button>

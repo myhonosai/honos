@@ -4,8 +4,8 @@ import { HonIdentityGuard } from '../foundation/hon-identity.guard.js';
 import type { HonRequest } from '../foundation/hon-identity.service.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 import type { MembershipLifecycleContext } from '../billing/membership.service.js';
-import { CalendarCardCreateHumanUiGuard, CalendarCardMoveHumanUiGuard, CalendarCardsReadHumanUiGuard } from './calendar-cards-human-ui.guard.js';
-import { CreateCalendarCardDto, MoveCalendarCardDto } from './calendar-cards.dto.js';
+import { CalendarCardCreateHumanUiGuard, CalendarCardMoveFutureHumanUiGuard, CalendarCardMoveHumanUiGuard, CalendarCardsReadHumanUiGuard } from './calendar-cards-human-ui.guard.js';
+import { CreateCalendarCardDto, MoveCalendarCardDto, MoveCalendarRosterDto } from './calendar-cards.dto.js';
 import { CalendarCardsService } from './calendar-cards.service.js';
 
 const MANAGE = 'schedule.session.manage';
@@ -62,6 +62,19 @@ export class CalendarCardsController {
     this.noQuery(request);
     const context = await this.context(request, organizationId, schoolId, MANAGE, this.key(idempotencyKey));
     return this.receipt(context, await this.cards.move(context, sessionId, definedFields(input)));
+  }
+
+  /** 0796: move this class and every later class of its roster (the roster is split; families are not contacted). */
+  @Post('cards/:sessionId/move-future')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(CalendarCardMoveFutureHumanUiGuard)
+  async moveFuture(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Param('sessionId', new ParseUUIDPipe()) sessionId: string, @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body() input: MoveCalendarRosterDto, @Req() request: HonRequest) {
+    this.noQuery(request);
+    const context = await this.context(request, organizationId, schoolId, MANAGE, this.key(idempotencyKey));
+    return this.receipt(context, await this.cards.moveFuture(context, sessionId, definedFields(input)));
   }
 
   private receipt(context: MembershipLifecycleContext, result: { receipt: unknown; replayed: boolean }) {
