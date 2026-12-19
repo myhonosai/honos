@@ -94,6 +94,7 @@ const OPEN_BY_DESIGN={
  'hon.register_assistant_oauth_client(jsonb,text[])':'0768 public OAuth client registration (RFC 7591): stores an assistant name and return addresses only; no school data, no organization',
  'hon.read_my_organizations(text)':'0785 navigation list for the /org layer: names of the groups this person owns and their active locations only; every Organization CRM function it leads to checks paid access (0774) itself',
  'hon.demo_data_removal_allows(text,jsonb)':'0459 boolean guard predicate: true only for a registered demo row in a set the calling transaction is removing; returns no data and grants nothing',
+ 'hon.student_merge_allows(text,jsonb,jsonb)':'0805 boolean guard predicate: true only inside the transaction that wrote a student merge record, for a listed table, when the row changes only from the merged person or student record to the kept one; returns no data and grants nothing',
 };
 // Reviewed gaps: none open. The six staff scope resolvers recorded here before (achievements, staff reporting,
 // follow-ups, human work queue, teaching studio, testing registration review) are gated in 0172 and are now in

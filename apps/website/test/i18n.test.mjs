@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { buildSite, LANGUAGES } from '../scripts/build.mjs';
 import { phrases } from '../scripts/i18n.mjs';
 import { signupButtons } from '../scripts/signup.mjs';
-const withoutCalculator = (html) => html.replace(/<input type="number" [^>]*data-in="(?:students|trials|show|join|leave|tuition)"[^>]*>/g, ''); // the calculator's boxes never leave the page
+const withoutCalculator = (html) => html.replace(/<input type="number" [^>]*(?:data-in="(?:students|trials|show|join|leave|tuition)"|data-loc)[^>]*>/g, ''); // the calculators' boxes never leave the page
 
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -56,7 +56,10 @@ for (const lang of LANGUAGES) {
     for (const m of html.matchAll(/<article[^>]*data-status="(soon|launch)"[^>]*>[\s\S]*?<\/article>/g)) {
       assert.match(m[0], WORDS[lang][m[1]], `${lang} card labelled ${m[1]}`);
     }
-    for (const bad of [/\$149\b/, /\bCore\b/, /\bComplete\b/, /\bEssential\b/, ...WORDS[lang].banned]) assert.doesNotMatch(text, bad);
+    // $149 was the retired Core plan; it may appear only as an extra-location price inside the locations block.
+    const outsideLocations = visible(html.replace(/<div class="locs"[\s\S]*?<!-- \/locs -->/, ' '));
+    assert.ok(outsideLocations.length < text.length, 'the location block is on the page');
+    for (const bad of [/\$149\b/, /\bCore\b/, /\bComplete\b/, /\bEssential\b/, ...WORDS[lang].banned]) assert.doesNotMatch(outsideLocations, bad);
     assert.doesNotMatch(withoutCalculator(html), /<form\b|<input\b/i);
     assert.match(text, WORDS[lang].guarantee);
     assert.match(text, WORDS[lang].texting);

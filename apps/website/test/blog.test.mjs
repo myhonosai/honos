@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildSite } from '../scripts/build.mjs';
 import { markdown, parsePost, BLOG_LANGS } from '../scripts/blog.mjs';
-const withoutCalculator = (html) => html.replace(/<input type="number" [^>]*data-in="(?:students|trials|show|join|leave|tuition)"[^>]*>/g, ''); // the calculator's boxes never leave the page
+const withoutCalculator = (html) => html.replace(/<input type="number" [^>]*(?:data-in="(?:students|trials|show|join|leave|tuition)"|data-loc)[^>]*>/g, ''); // the calculators' boxes never leave the page
 
 
 const out = mkdtempSync(join(tmpdir(), 'hon-website-blog-'));

@@ -16,10 +16,10 @@
   // offer banner end
 
   // billing period switch: shows the yearly or monthly prices already on the page
-  var sw=document.querySelectorAll(".seg button[data-period]"),plans=document.querySelector(".plans[data-period]");
+  var sw=document.querySelectorAll(".seg button[data-period]"),plans=document.querySelectorAll(".plans[data-period],.locs[data-period]");
   sw.forEach(function(b){b.addEventListener("click",function(){
     sw.forEach(function(o){o.setAttribute("aria-pressed",o===b?"true":"false")});
-    if(plans)plans.setAttribute("data-period",b.getAttribute("data-period"))})});
+    plans.forEach(function(p){p.setAttribute("data-period",b.getAttribute("data-period"))})})});
 
   // promo or referral discount: replaces the founder line in the banner when switched on
   var shown=offerText(OFFER,document.documentElement.lang),slot=document.querySelector("[data-offer]");

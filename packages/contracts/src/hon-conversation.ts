@@ -28,6 +28,14 @@ export const HON_ANALYST_AGENT = 'claire' as const;
 export const HON_ANALYST_AGENTS = ['claire', 'alex', 'jordan', 'lena', 'maya'] as const;
 export type HonAnalystAgentKey = typeof HON_ANALYST_AGENTS[number];
 export const isHonAnalystAgent = (v: unknown): v is HonAnalystAgentKey => (HON_ANALYST_AGENTS as readonly unknown[]).includes(v);
+/**
+ * 0806 (team chat): Marcus, Chad and Kai also answer a plain question in text (a bare { agentKey }), from their own area's
+ * aggregate facts, like the analysis specialists. Their typed delegations (campaignId, curriculumId, leadId) stay drafts.
+ * A chat answer is told apart from a draft by its replyDetail (an answer always has one; a draft never does).
+ */
+export const HON_CHAT_SPECIALISTS = ['marcus', 'chad', 'kai'] as const;
+export type HonChatSpecialistKey = typeof HON_CHAT_SPECIALISTS[number];
+export const isHonChatSpecialist = (v: unknown): v is HonChatSpecialistKey => (HON_CHAT_SPECIALISTS as readonly unknown[]).includes(v);
 /** K2c: who a HON answer may suggest (closed set; capability-filtered by the server): the delegates, and Claire. */
 export const HON_SUGGESTED_AGENTS = ['marcus', 'kai', 'chad', HON_ANALYST_AGENT] as const;
 export type HonSuggestedAgentKey = typeof HON_SUGGESTED_AGENTS[number];
@@ -68,8 +76,11 @@ export const HON_TURN_TEXT_LIMITS: Readonly<Record<HonDelegateAgentKey, number>>
 export type HonDelegation =
   | { agentKey: 'marcus'; campaignId: string }
   | { agentKey: 'kai'; curriculumId: string }
-  /** An analysis specialist's question is the turn's text (at most HON_REPLY_LIMITS.questionCharacters); no target. */
-  | { agentKey: Exclude<HonAnalystAgentKey, 'maya'> }
+  /**
+   * An analysis specialist's question is the turn's text (at most HON_REPLY_LIMITS.questionCharacters); no target. 0806:
+   * also Maya (about the whole at-risk list, counts only) and the chat specialists Marcus, Chad and Kai.
+   */
+  | { agentKey: HonAnalystAgentKey | HonChatSpecialistKey }
   /** 0284: Maya answers about one at-risk membership of this school (the 0259 list); no other target. */
   | { agentKey: 'maya'; membershipId: string }
   | { agentKey: 'chad'; leadId: string; expectedLeadVersion: number; purpose: FollowUpDraftPurpose };
@@ -175,6 +186,8 @@ const isAnalystDetail = (v: unknown, completed: boolean): boolean => isReplyDeta
 export const HON_REPLY_CONCEALED_REASON = 'RESULT_CONCEALED';
 const CONCEALED = HON_REPLY_CONCEALED_REASON;
 const completedText = (text: unknown, reason: unknown): boolean => (reason === CONCEALED ? text === null : reason === null && isReply(text));
+/** A specialist answer (not a draft): an analysis specialist, or (0806) a chat specialist whose turn carries a replyDetail. */
+const isAnswerRole = (role: unknown, detail: unknown): boolean => isHonAnalystAgent(role) || (isHonChatSpecialist(role) && detail !== null);
 const isStatus = (v: unknown): v is HonTurnStatus => (HON_TURN_STATUSES as readonly unknown[]).includes(v);
 const isReason = (v: unknown): v is string | null => v === null || (typeof v === 'string' && /^[A-Z][A-Z0-9_]{1,63}$/.test(v));
 const uuidOrNull = (v: unknown): boolean => v === null || isUuid(v);
@@ -205,13 +218,19 @@ export function validateHonTurnRequest(value: unknown): HonTurnRequest {
   if (isHonAnalystAgent(d.agentKey)) {
     // An analysis specialist's question needs text. K2c: only Claire may confirm HON's suggestion (fromSuggestionTurnId);
     // the other specialists are not in HON's suggestion set. 0284: Maya names one membership.
-    exactKeys(d, d.agentKey === 'maya' ? ['agentKey', 'membershipId'] : ['agentKey'], invalid);
+    // 0806: a bare { agentKey: 'maya' } asks about the whole at-risk list.
+    exactKeys(d, d.agentKey === 'maya' && 'membershipId' in d ? ['agentKey', 'membershipId'] : ['agentKey'], invalid);
     if ((d.agentKey !== HON_ANALYST_AGENT && 'fromSuggestionTurnId' in r) || !marketingSafeText(r.text, HON_REPLY_LIMITS.questionCharacters) || (r.text as string).trim().length === 0) invalid();
-    if (d.agentKey === 'maya') {
+    if (d.agentKey === 'maya' && 'membershipId' in d) {
       if (!isUuid(d.membershipId)) invalid();
       return { text: r.text as string, delegation: { agentKey: 'maya', membershipId: (d.membershipId as string).toLowerCase() } };
     }
     return { text: r.text as string, delegation: { agentKey: d.agentKey }, ...(d.agentKey === HON_ANALYST_AGENT ? from : {}) };
+  }
+  // 0806: a bare chat specialist delegation is a question (never confirmed from a suggestion; that stays a draft).
+  if (isHonChatSpecialist(d.agentKey) && Object.keys(d).length === 1) {
+    if ('fromSuggestionTurnId' in r || !marketingSafeText(r.text, HON_REPLY_LIMITS.questionCharacters) || (r.text as string).trim().length === 0) invalid();
+    return { text: r.text as string, delegation: { agentKey: d.agentKey } };
   }
   if (!isAgent(d.agentKey) || !marketingSafeText(r.text, HON_TURN_TEXT_LIMITS[d.agentKey])) invalid();
   const text = r.text as string;
@@ -241,8 +260,8 @@ export function validateHonConversationThread(value: unknown): HonConversationTh
     if (human ? (t.role !== 'HUMAN' || typeof t.text !== 'string' || t.reason !== null || refs.workItemId !== null || refs.actionRequestId !== null || refs.invocationId !== null)
       : ((r.turns[i - 1] as HonConversationTurn).turnId !== t.turnId
         // A specialist's draft never appears here; HON's own reply appears only when COMPLETED, with no Action Center link.
-        || (t.role === HON_REPLY_ROLE || isHonAnalystAgent(t.role) ? (refs.actionRequestId !== null || (t.status === 'COMPLETED' ? !completedText(t.text, t.reason) : t.text !== null)
-            || !(isHonAnalystAgent(t.role) ? isAnalystDetail : isReplyDetail)(t.replyDetail, t.status === 'COMPLETED')
+        || (t.role === HON_REPLY_ROLE || isAnswerRole(t.role, t.replyDetail) ? (refs.actionRequestId !== null || (t.status === 'COMPLETED' ? !completedText(t.text, t.reason) : t.text !== null)
+            || !(t.role !== HON_REPLY_ROLE ? isAnalystDetail : isReplyDetail)(t.replyDetail, t.status === 'COMPLETED')
             || (t.reason === CONCEALED && ((t.replyDetail as HonReplyDetail).canContinue || (t.replyDetail as HonReplyDetail).suggestions.length > 0
               || (t.replyDetail as HonReplyDetail).followUps.length > 0 || (t.replyDetail as HonReplyDetail).sources.length > 0)))
           : (!isAgent(t.role) || t.text !== null || t.replyDetail !== null)))) drift();
@@ -262,7 +281,7 @@ export function validateHonTurnReceipt(value: unknown): HonTurnReceipt {
   if (r.status === 'AWAITING_APPROVAL' && (r.actionRequestIds as unknown[]).length !== 1) drift();
   // A question to HON (no delegate) or to Claire has no approval; its reply is present exactly when COMPLETED. A draft
   // delegation has no reply.
-  const analyst = isHonAnalystAgent((r.delegatedAgentKeys as unknown[])[0]);
+  const analyst = isAnswerRole((r.delegatedAgentKeys as unknown[])[0], r.replyDetail);
   if ((r.delegatedAgentKeys as unknown[]).length === 0 || analyst
     ? ((r.actionRequestIds as unknown[]).length !== 0 || r.status === 'AWAITING_APPROVAL' || (r.status === 'COMPLETED' ? !completedText(r.reply, r.reason) : r.reply !== null)
       || !(analyst ? isAnalystDetail : isReplyDetail)(r.replyDetail, r.status === 'COMPLETED')

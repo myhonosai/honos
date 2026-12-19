@@ -1,11 +1,12 @@
 'use client';
 import React, { useEffect, useRef, useState, type FormEvent } from 'react';
 import { PersonRecordError, peopleApi, type PersonSummary } from '../people/http';
-import { COMPOSE_MAX, COMPOSE_SUBJECT_MAX, ComposeRefusal, composeOk, createDraft, loadContactMergeValues, personalizeCheckoutLinks, queueDraft, sendLaterOk, type ComposeChannel, type ComposeDraft, type ComposeScope } from './compose-http';
+import { COMPOSE_MAX, COMPOSE_SUBJECT_MAX, ComposeRefusal, composeOk, createDraft, loadContactFieldTagValues, loadContactMergeValues, personalizeCheckoutLinks, queueDraft, sendLaterOk, type ComposeChannel, type ComposeDraft, type ComposeScope } from './compose-http';
 import { ScheduledMessages, fromLocalInput, localInputValue, whenText } from './scheduled-messages';
 import s from '../comms-kit/comms.module.css';
-import { CONTACT_TAG_KEYS, MERGE_TAGS, emptyContactTags, fillMergeTags, insertAt, mergeTagsIn, unknownMergeTags } from '../comms-kit/merge-tags';
-import type { SchoolContactMergeValues } from '@hon/contracts';
+import { CONTACT_TAG_KEYS, MERGE_TAGS, emptyContactTags, fieldTag, fieldTagKeys, fillMergeTags, insertAt, mergeTagsIn, unknownMergeTags, type FieldTagValues } from '../comms-kit/merge-tags';
+import type { SchoolContactField, SchoolContactMergeValues } from '@hon/contracts';
+import { contactFieldsApi } from '../contact-fields/http';
 import { smsSegments } from '../comms-kit/sms-segments';
 import { initials } from '../comms-kit/initials';
 import { InsertLinks } from '../comms-kit/insert-links';
@@ -14,7 +15,7 @@ import { insertLink } from '../school-blasts/format';
 type Step = Readonly<{ kind: 'create'; key: string } | { kind: 'queue'; draft: ComposeDraft; key: string }>;
 type Outcome = 'QUEUED' | 'SCHEDULED' | 'NOT_SCHEDULED' | 'CONSENT' | 'ACCESS' | 'INVALID' | 'CONFLICT' | 'NOT_DRAFT' | 'LINK' | 'UNCERTAIN';
 /** MT2: the picked contact's merge tag values, read only once the message uses one of those tags. */
-type ContactValues = Readonly<{ personId: string; state: 'LOADING' | 'FAILED' } | { personId: string; state: 'READY'; values: SchoolContactMergeValues }>;
+type ContactValues = Readonly<{ personId: string; state: 'LOADING' | 'FAILED' } | { personId: string; state: 'READY'; values: SchoolContactMergeValues; fields: FieldTagValues }>;
 type Search = Readonly<{ state: 'IDLE' | 'LOADING' | 'DENIED' | 'UNAVAILABLE' } | { state: 'READY'; items: readonly PersonSummary[] }>;
 const CHANNEL: Record<ComposeChannel, string> = { SMS: 'Text', EMAIL: 'Email' };
 const BY: Record<ComposeChannel, string> = { SMS: 'texts', EMAIL: 'emails' };
@@ -45,6 +46,8 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [sentTo, setSentTo] = useState('');
   const [contactValues, setContactValues] = useState<ContactValues | null>(null);
+  // 0804: the school's active custom fields, for the tag picker and to show each value as it is sent.
+  const [fieldList, setFieldList] = useState<readonly SchoolContactField[]>([]);
   // Send later (Manus gap 8): a time in this browser's local time; the message waits in HON's queue until then.
   const [later, setLater] = useState(false);
   const [laterAt, setLaterAt] = useState('');
@@ -60,6 +63,17 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const box = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; lookup.current?.abort(); if (searchTimer.current) clearTimeout(searchTimer.current); }; }, []);
+  // Read only when needed (the tag picker is opened, or the text uses a field tag), so a message without them reads nothing more.
+  // A failed list read answers null (and is tried again next time), so field tags are refused rather than filled empty.
+  const fieldRead = useRef<Promise<readonly SchoolContactField[] | null> | null>(null);
+  function loadFields(): Promise<readonly SchoolContactField[] | null> {
+    fieldRead.current ??= contactFieldsApi.list(scope, AbortSignal.timeout(15000)).then(list => {
+      const active = list.fields.filter(f => !f.archived);
+      if (mounted.current) setFieldList(active);
+      return active;
+    }, () => { fieldRead.current = null; return null; });
+    return fieldRead.current;
+  }
 
   // One-to-one sends fill tags in the browser: a tag we cannot fill here (staff name, or the school name before it loads) is refused, never sent empty.
   // An email's subject takes the same merge tags as its body and is checked the same way.
@@ -68,21 +82,30 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
   // MT3: a personal checkout link belongs in the message, never in the subject.
   const unknownTags = [...unknownMergeTags(tagged), ...(email && subject.includes('{{contact}}') ? ['{{contact}}'] : [])];
   const personalLinks = content.includes('?c={{contact}}');
-  const valuesFor = person && contactValues?.personId === person.personId && contactValues.state === 'READY' ? contactValues.values : null;
+  const readyFor = person && contactValues?.personId === person.personId && contactValues.state === 'READY' ? contactValues : null;
+  const valuesFor = readyFor ? readyFor.values : null;
+  const fieldsFor = readyFor ? readyFor.fields : undefined;
+  // 0804: custom field tags fill only once this contact's field values are read, like the contact tags.
+  const usedFieldTags = fieldTagKeys(tagged).map(fieldTag);
   // MT2: the contact tags fill only once this contact's values are read; until then (or if the read failed) they are refused, never sent empty.
-  const unfillable = mergeTagsIn(tagged, [...(schoolName?.trim() ? ['staff_name'] as const : ['staff_name', 'school_name'] as const), ...(valuesFor ? [] : CONTACT_TAG_KEYS)]);
-  const usesContactTags = mergeTagsIn(tagged, CONTACT_TAG_KEYS).length > 0;
-  const emptyTags = valuesFor ? emptyContactTags(tagged, valuesFor) : [];
-  const fill = (value: string) => person ? fillMergeTags(value, { first_name: person.givenName, last_name: person.familyName, school_name: schoolName ?? '', staff_name: '', ...(valuesFor ?? {}) }) : value;
+  const unfillable = mergeTagsIn(tagged, [...(schoolName?.trim() ? ['staff_name'] as const : ['staff_name', 'school_name'] as const), ...(valuesFor ? [] : CONTACT_TAG_KEYS)]).concat(readyFor ? [] : usedFieldTags);
+  const usesContactTags = mergeTagsIn(tagged, CONTACT_TAG_KEYS).length > 0 || usedFieldTags.length > 0;
+  const emptyTags = valuesFor ? emptyContactTags(tagged, valuesFor, fieldsFor) : [];
+  const fill = (value: string) => person ? fillMergeTags(value, { first_name: person.givenName, last_name: person.familyName, school_name: schoolName ?? '', staff_name: '', ...(valuesFor ?? {}) }, fieldsFor) : value;
+  const tagLabel = (name: string): string => MERGE_TAGS.find(tag => tag.key === name)?.label
+    ?? fieldList.find(f => `field.${f.key}` === name)?.label ?? name;
   /** Reads the contact's values the first time the message uses a contact tag (and again after a failed read). */
   function ensureValues(who: PersonSummary | null, text: string): void {
-    if (!who || mergeTagsIn(text, CONTACT_TAG_KEYS).length === 0) return;
+    if (!who || (mergeTagsIn(text, CONTACT_TAG_KEYS).length === 0 && fieldTagKeys(text).length === 0)) return;
     if (contactValues?.personId === who.personId && contactValues.state !== 'FAILED') return;
     const asked = who.personId;
     setContactValues({ personId: asked, state: 'LOADING' });
-    void loadContactMergeValues(scope, asked).then(values => {
+    const needFields = fieldTagKeys(text).length > 0;
+    void Promise.all([loadContactMergeValues(scope, asked),
+      needFields ? loadFields().then(list => (list ? loadContactFieldTagValues(scope, asked, list) : null)) : Promise.resolve({} as FieldTagValues)]).then(([values, fields]) => {
       if (!mounted.current) return;
-      setContactValues(current => current?.personId !== asked ? current : values ? { personId: asked, state: 'READY', values } : { personId: asked, state: 'FAILED' });
+      setContactValues(current => current?.personId !== asked ? current
+        : values && fields ? { personId: asked, state: 'READY', values, fields } : { personId: asked, state: 'FAILED' });
     });
   }
   const filled = fill(content);
@@ -203,8 +226,9 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
         <label className={s.label} htmlFor="compose-content">Message</label>
         <textarea id="compose-content" ref={box} className={s.field} name="composeContent" rows={6} maxLength={COMPOSE_MAX} value={content} onChange={event => edit(() => { setContent(event.target.value); ensureValues(person, email ? `${subject}\n${event.target.value}` : event.target.value); })} />
         <div className={s.composerBar}>
-          <span className={s.composerTools}><select aria-label="Insert a merge tag" value="" onChange={event => insertTag(event.target.value)}>
-            <option value="">Insert…</option>{ONE_TO_ONE_TAGS.map(tag => <option key={tag.key} value={tag.tag}>{tag.label}</option>)}</select>
+          <span className={s.composerTools}><select aria-label="Insert a merge tag" value="" onFocus={() => void loadFields()} onChange={event => insertTag(event.target.value)}>
+            <option value="">Insert…</option>{ONE_TO_ONE_TAGS.map(tag => <option key={tag.key} value={tag.tag}>{tag.label}</option>)}
+            {fieldList.length > 0 && <optgroup label="Custom fields">{fieldList.map(f => <option key={f.fieldId} value={fieldTag(f.key)}>{f.label}</option>)}</optgroup>}</select>
             <span>{filled.length} / {COMPOSE_MAX}{parts > 1 ? ` · ${parts} texts` : ''}</span></span>
         </div>
         <InsertLinks scope={scope} onInsert={insertUrl} disabled={locked} />
@@ -215,7 +239,7 @@ export function ComposeMessage({ scope, channel, schoolName, initialContent = ''
             ? `${person.givenName}’s details could not be loaded for ${unfillable.join(', ')}. Edit the message to try again, or remove those tags.`
             : `This tag can't be filled in here: ${unfillable.join(', ')}. Remove it or type the words.`}</p>)}
         {personalLinks && person && <p className={s.muted} data-personal-link="">{`The checkout link is made for ${person.givenName} when you send: it fills in their name and email on the page and puts the order on their contact. Without an email on file they get the plain link.`}</p>}
-        {emptyTags.length > 0 && person && <p className={s.muted} data-empty-tags="">{`${MERGE_TAGS.filter(tag => emptyTags.includes(tag.key)).map(tag => tag.label).join(', ')} ${emptyTags.length === 1 ? 'is' : 'are'} empty for ${person.givenName}, so ${emptyTags.length === 1 ? 'it is' : 'they are'} left out. Check the preview.`}</p>}
+        {emptyTags.length > 0 && person && <p className={s.muted} data-empty-tags="">{`${emptyTags.map(tagLabel).join(', ')} ${emptyTags.length === 1 ? 'is' : 'are'} empty for ${person.givenName}, so ${emptyTags.length === 1 ? 'it is' : 'they are'} left out. Check the preview.`}</p>}
         <fieldset className={s.stack} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }} data-send-when="">
           <legend className={s.label}>When</legend>
           <span className={s.actions}><label className={s.check}><input type="radio" name="composeWhen" checked={!later} onChange={() => edit(() => setLater(false))} /> Send now</label>

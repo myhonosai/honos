@@ -1,12 +1,12 @@
 import {
-  SAAS_COMMANDS, SAAS_LIVE_PAYMENTS_OFF_CONFIRMATION, SAAS_LIVE_PAYMENTS_ON_CONFIRMATION, SAAS_LIVE_TUITION_OFF_CONFIRMATION, SAAS_LIVE_TUITION_ON_CONFIRMATION,
+  SAAS_COMMANDS, SAAS_LIVE_PAYMENTS_OFF_CONFIRMATION, SAAS_PAID_ACCESS_OFF_CONFIRMATION, SAAS_PAID_ACCESS_ON_CONFIRMATION, SAAS_LIVE_PAYMENTS_ON_CONFIRMATION, SAAS_LIVE_TUITION_OFF_CONFIRMATION, SAAS_LIVE_TUITION_ON_CONFIRMATION,
   saasUuid, validateSaasLivePaymentProgramInput, validateSaasLivePaymentProgramReceipt, validateSaasLivePaymentProgramView,
   type SaasLivePaymentProgramInput, type SaasLivePaymentProgramReceipt, type SaasLivePaymentProgramView,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
 /**
- * HQ Payments (0783 plans, 0784 tuition): the HQ owner's live payment switches, which start OFF. Reads send only Accept;
+ * HQ Payments (0783 plans, 0784 tuition, 0809 paid access): the HQ owner's live payment switches, which start OFF. Reads send only Accept;
  * the database decides who may read and who may switch (a live HQ owner only), and the API refuses to turn a switch on
  * unless this server already runs with live Stripe keys. Nothing here charges, refunds or talks to Stripe.
  */
@@ -17,6 +17,7 @@ export type LivePaymentsErrorKind =
   /** A response or request that did not match the contract. */ | 'INVALID'
   /** The switch changed since it was read. Nothing changed. */ | 'CHANGED'
   /** The server is not set up with live keys for this switch. Nothing changed. */ | 'NOT_CONFIGURED'
+  /** 0809: paid access turns on only while plans take real payments. Nothing changed. */ | 'NEEDS_LIVE'
   /** The outcome is not known. Only the identical request with the same key may be sent again. */ | 'UNKNOWN';
 export class LivePaymentsError extends Error { constructor(readonly kind: LivePaymentsErrorKind, readonly code: string | null = null) { super(kind); } }
 export type Owned = () => boolean;
@@ -24,6 +25,7 @@ export type LiveSwitchAction = SaasLivePaymentProgramInput['action'];
 export const LIVE_SWITCH_PHRASE: Readonly<Record<LiveSwitchAction, string>> = Object.freeze({
   TURN_ON_LIVE: SAAS_LIVE_PAYMENTS_ON_CONFIRMATION, TURN_OFF: SAAS_LIVE_PAYMENTS_OFF_CONFIRMATION,
   TURN_ON_LIVE_TUITION: SAAS_LIVE_TUITION_ON_CONFIRMATION, TURN_OFF_TUITION: SAAS_LIVE_TUITION_OFF_CONFIRMATION,
+  TURN_ON_PAID_ACCESS: SAAS_PAID_ACCESS_ON_CONFIRMATION, TURN_OFF_PAID_ACCESS: SAAS_PAID_ACCESS_OFF_CONFIRMATION,
 });
 
 const PATH = '/api/v1/hq/saas/live-payments';
@@ -42,6 +44,7 @@ export function commandErrorFor(status: number, code: string | null): LivePaymen
   if (status === 400) return new LivePaymentsError('INVALID', code);
   if (status === 409 && (code === 'SAAS_VERSION_CONFLICT' || code === 'SAAS_TRANSITION_NOT_ALLOWED')) return new LivePaymentsError('CHANGED', code);
   if (status === 409 && code === 'IDEMPOTENCY_KEY_REUSED') return new LivePaymentsError('INVALID', code);
+  if (status === 422 && code === 'SAAS_PAID_ACCESS_NEEDS_LIVE') return new LivePaymentsError('NEEDS_LIVE', code);
   // Refused by this API before it reached the database: nothing changed.
   if (status === 503 && (code === 'SAAS_LIVE_PAYMENTS_NOT_CONFIGURED' || code === 'SAAS_LIVE_TUITION_NOT_CONFIGURED')) return new LivePaymentsError('NOT_CONFIGURED', code);
   return new LivePaymentsError('UNKNOWN', code);
@@ -90,7 +93,8 @@ export const livePaymentsApi = {
     try { receipt = envelope(text, validateSaasLivePaymentProgramReceipt); } catch { throw new LivePaymentsError('UNKNOWN'); }
     const p = receipt.program;
     const want = action === 'TURN_ON_LIVE' ? p.status === 'LIVE' : action === 'TURN_OFF' ? p.status === 'OFF'
-      : action === 'TURN_ON_LIVE_TUITION' ? p.tuitionStatus === 'LIVE' : p.tuitionStatus === 'OFF';
+      : action === 'TURN_ON_LIVE_TUITION' ? p.tuitionStatus === 'LIVE' : action === 'TURN_OFF_TUITION' ? p.tuitionStatus === 'OFF'
+      : action === 'TURN_ON_PAID_ACCESS' ? p.paidAccessStatus === 'ON' : p.paidAccessStatus === 'OFF';
     if (!want || p.version !== expectedVersion + 1) throw new LivePaymentsError('UNKNOWN');
     return receipt;
   },

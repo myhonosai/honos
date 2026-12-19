@@ -13,6 +13,8 @@ export type SchoolBlastAudienceGroup = typeof SCHOOL_BLAST_AUDIENCE_GROUPS[numbe
 /** 0732 added the contact tags (child_name, belt, next_class, plan_name), filled per recipient by the database. */
 export const SCHOOL_BLAST_MERGE_FIELDS = ['first_name', 'last_name', 'school_name', 'staff_name', 'child_name', 'belt', 'next_class', 'plan_name'] as const;
 export type SchoolBlastMergeField = typeof SCHOOL_BLAST_MERGE_FIELDS[number];
+/** 0804: a tag a blast may hold: a merge field, or a contact custom field {{field.<key>}}. */
+export type SchoolBlastTag = SchoolBlastMergeField | `field.${string}`;
 export const SCHOOL_BLAST_STATUSES = ['DRAFT', 'QUEUED', 'CANCELLED'] as const;
 export type SchoolBlastStatus = typeof SCHOOL_BLAST_STATUSES[number];
 export const SCHOOL_BLAST_OUTCOMES = ['QUEUED', 'NO_CONSENT', 'NO_ADDRESS', 'DUPLICATE_ADDRESS'] as const;
@@ -91,7 +93,7 @@ const TAG = /^[A-Za-z0-9](?:[A-Za-z0-9 _-]{0,38}[A-Za-z0-9])?$/;
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 /** The tags renderSchoolBlast fills; the 0732 contact tags are filled later, per recipient, when the message row is written. */
 const MERGE = /\{\{(first_name|last_name|school_name|staff_name)\}\}/g;
-const ALLOWED = /\{\{(first_name|last_name|school_name|staff_name|child_name|belt|next_class|plan_name)\}\}/g;
+const ALLOWED = /\{\{(first_name|last_name|school_name|staff_name|child_name|belt|next_class|plan_name|field\.[a-z][a-z0-9_]{0,29})\}\}/g;
 
 function invalid(): never { throw new Error('Invalid school blast data.'); }
 function record(value: unknown, keys: readonly string[]): Record<string, unknown> {

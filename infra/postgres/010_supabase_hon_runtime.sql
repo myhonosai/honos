@@ -7117,6 +7117,15 @@ DO $$ DECLARE r text; f regprocedure; BEGIN
       hon.read_saas_school_checkout_mode(text,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0809 paid access: the two helpers that decide whether a payment may turn access on stay private (no runtime or worker EXECUTE).
+DO $$ DECLARE r text; f regprocedure; BEGIN
+  IF to_regprocedure('hon.saas_paid_access_mode_allowed(text)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0809 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.saas_legacy_access_program_active()','hon.saas_paid_access_mode_allowed(text)']::regprocedure[] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+END $$;
 -- 0784 live tuition mode: the tuition-mode helper stays private; the functions 0784 replaced keep their grants.
 DO $$ DECLARE r text; BEGIN
   IF to_regprocedure('hon.school_pay_program_mode()') IS NULL THEN RAISE EXCEPTION 'Apply migration 0784 first'; END IF;
@@ -7426,6 +7435,25 @@ BEGIN
     FOREACH f IN ARRAY entry LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO hon_runtime',f); END LOOP;
   END IF;
 END $$;
+-- 0805 student merge: the merge record table stays private; the check inside the patched append-only guards is runnable by
+-- the roles that can fire those guards (the merge itself is the 0523 runtime entry point, already granted).
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regclass('hon.school_student_merges') IS NULL THEN RAISE EXCEPTION 'Apply migration 0805 first'; END IF;
+  ALTER TABLE hon.school_student_merges ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.school_student_merges FORCE ROW LEVEL SECURITY;
+  REVOKE ALL ON TABLE hon.school_student_merges FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.school_student_merges FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_school_student_merge()','hon.school_student_merge_rows(uuid,uuid,uuid,uuid,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  REVOKE ALL ON FUNCTION hon.student_merge_allows(text,jsonb,jsonb) FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION hon.student_merge_allows(text,jsonb,jsonb) FROM %I',r); END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN GRANT EXECUTE ON FUNCTION hon.student_merge_allows(text,jsonb,jsonb) TO hon_runtime; END IF;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('GRANT EXECUTE ON FUNCTION hon.student_merge_allows(text,jsonb,jsonb) TO %I',r); END LOOP;
 -- 0810 Find money and Power hour: private helpers (find_money_*), one runtime read; the 0756 daily figures stay private.
 DO $$ DECLARE r text; f text;
   fns text[]:=ARRAY['hon.find_money_staff(text,text)','hon.find_money_person_name(uuid)','hon.find_money_sees_risk(text)',

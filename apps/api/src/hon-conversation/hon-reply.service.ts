@@ -9,12 +9,13 @@ import { RuntimeDatabaseService, type ResolvedPrincipalScope } from '../foundati
 import { AiInvocationPlanService } from '../ai/ai-invocation-plan.service.js';
 import {
   HON_REPLY_PROVIDER_RUNTIME, HonReplyProviderRuntimeError, type HonReplyInvocation, type HonReplyProviderRuntime, type HonReplyResult, type HonReplySpecialist,
+  isHonReplyAnswerer, type HonReplyAnswerer,
 } from '../ai/hon-reply-provider-runtime.js';
 
 type Scope = ResolvedPrincipalScope & { externalSubject: string };
 type Limits = { replyMode: HonReplyMode; taskClass: string; inputBudget: number; outputBudget: number; maxProviderCostMicrounits: number };
 /** planKey (0336): the planning idempotency key, the invocation id first and the fallback attempt id after one reopen. */
-type Reference = { invocationId: string; planKey?: string; workItemId: string; workVersion: number; limits: Limits; agentKey: 'hon' | HonAnalystAgentKey };
+type Reference = { invocationId: string; planKey?: string; workItemId: string; workVersion: number; limits: Limits; agentKey: 'hon' | HonReplyAnswerer };
 
 /** The database names the mode; its budgets must be exactly the contract's (no caller or stored value can raise them). */
 function modeLimits(limits: Limits | undefined) {
@@ -102,7 +103,7 @@ export class HonReplyService {
     if (!ref) return 'DONE';
     const limits = modeLimits(ref.limits);
     // The database names the agent: HON, or an analysis specialist whose answer is always the DETAILED (ANALYZE) mode.
-    if ((ref.agentKey !== 'hon' && !isHonAnalystAgent(ref.agentKey)) || (ref.agentKey !== 'hon' && ref.limits.replyMode !== 'DETAILED')) throw new Error('HON_REPLY_AGENT_DRIFT');
+    if ((ref.agentKey !== 'hon' && !isHonReplyAnswerer(ref.agentKey)) || (ref.agentKey !== 'hon' && ref.limits.replyMode !== 'DETAILED')) throw new Error('HON_REPLY_AGENT_DRIFT');
     let planId: string | null = null;
     try {
       const planned = await this.plans.plan({ ...this.context(scope), idempotencyKey: ref.planKey ?? ref.invocationId }, ref.workItemId, {

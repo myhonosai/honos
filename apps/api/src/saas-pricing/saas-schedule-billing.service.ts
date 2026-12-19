@@ -83,12 +83,16 @@ export class SaasScheduleBillingService {
   }
   /**
    * 0783, live human HQ owner only (database-enforced): turn real payments on (confirmation TAKE_REAL_PAYMENTS_LIVE) or stop
-   * new live sign-ups. Turning on is refused here unless this API already runs the live adapter, so a school is never sent
+   * new live sign-ups; 0784 tuition; 0809 paid access (PAYMENTS_TURN_PLANS_ON / STOP_PAID_ACCESS, database refuses it unless
+   * live plans are on). Turning on is refused here unless this API already runs the live adapter, so a school is never sent
    * to a test payment page while HQ shows live, or the reverse.
    */
   async setLiveProgram(subject: string, body: unknown, key: unknown) {
     const [input,k] = parse(() => [validateSaasLivePaymentProgramInput(body), saasUuid(key)] as const);
     if (input.action === 'TURN_ON_LIVE' && this.apiMode() !== 'LIVE')
+      throw new ServiceUnavailableException({ code: 'SAAS_LIVE_PAYMENTS_NOT_CONFIGURED', detail: 'The server is not set up for live payments yet; nothing changed.' });
+    // 0809: paid access follows real money only, so it also needs this API to run the live plan adapter.
+    if (input.action === 'TURN_ON_PAID_ACCESS' && this.apiMode() !== 'LIVE')
       throw new ServiceUnavailableException({ code: 'SAAS_LIVE_PAYMENTS_NOT_CONFIGURED', detail: 'The server is not set up for live payments yet; nothing changed.' });
     if (input.action === 'TURN_ON_LIVE_TUITION' && this.tuitionApiMode() !== 'LIVE')
       throw new ServiceUnavailableException({ code: 'SAAS_LIVE_TUITION_NOT_CONFIGURED', detail: 'The server is not set up for live tuition yet; nothing changed.' });
