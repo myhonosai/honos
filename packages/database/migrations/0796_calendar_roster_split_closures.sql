@@ -112,7 +112,19 @@ BEGIN
   RETURN n;
 END $$;
 
--- C2: cancel a closure's classes. Kept classes (class-pass or checked-in booking, attendance) are listed, not cancelled.
+-- C2: why a closure keeps a class (the caller holds the class row lock): attendance taken, a class-pass booking, a checked-in
+-- booking, or a scheduled walk-in kiosk trial (0537: a CRM TRIAL appointment, not a class booking). NULL when it may be cancelled.
+CREATE FUNCTION hon.calendar_closure_kept_reason(p_session uuid,org uuid,school uuid) RETURNS text
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
+  SELECT CASE WHEN EXISTS(SELECT 1 FROM hon.attendance_records a WHERE a.class_session_id=p_session) THEN 'ATTENDANCE'
+    WHEN EXISTS(SELECT 1 FROM hon.class_bookings k WHERE k.class_session_id=p_session AND k.booking_kind='CLASS_PASS' AND k.status<>'CANCELLED') THEN 'CLASS_PASS'
+    WHEN EXISTS(SELECT 1 FROM hon.class_bookings k WHERE k.class_session_id=p_session AND k.status='CHECKED_IN') THEN 'CHECKED_IN'
+    WHEN EXISTS(SELECT 1 FROM hon.walkin_visits v JOIN hon.crm_appointments ap ON ap.id=v.trial_appointment_id
+      AND ap.organization_id=v.organization_id AND ap.school_id=v.school_id
+      WHERE v.trial_session_id=p_session AND v.organization_id=org AND v.school_id=school AND ap.status='SCHEDULED') THEN 'TRIAL' END
+$$;
+
+-- C2: cancel a closure's classes. Kept classes (see calendar_closure_kept_reason) are listed, not cancelled.
 CREATE FUNCTION hon.calendar_closure_apply(b hon.calendar_block_outs) RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 DECLARE tz text; s record; classes integer:=0; bookings integer:=0; kept jsonb:='[]'::jsonb; why text;
@@ -126,9 +138,7 @@ BEGIN
       AND cs.starts_at>=(b.first_day::timestamp AT TIME ZONE tz) AND cs.starts_at<((b.last_day+1)::timestamp AT TIME ZONE tz)
     ORDER BY cs.starts_at,cs.id FOR UPDATE OF cs LOOP
     -- Checked after the row lock in their own statements (bookings and attendance lock the class and insert without updating it).
-    why:=CASE WHEN EXISTS(SELECT 1 FROM hon.attendance_records a WHERE a.class_session_id=s.id) THEN 'ATTENDANCE'
-      WHEN EXISTS(SELECT 1 FROM hon.class_bookings k WHERE k.class_session_id=s.id AND k.booking_kind='CLASS_PASS' AND k.status<>'CANCELLED') THEN 'CLASS_PASS'
-      WHEN EXISTS(SELECT 1 FROM hon.class_bookings k WHERE k.class_session_id=s.id AND k.status='CHECKED_IN') THEN 'CHECKED_IN' END;
+    why:=hon.calendar_closure_kept_reason(s.id,b.organization_id,b.school_id);
     IF why IS NOT NULL THEN
       kept:=kept||jsonb_build_object('sessionId',s.id,'name',s.name,'startsAt',hon.saas_ts(s.starts_at),'reason',why);
       CONTINUE;
@@ -165,6 +175,35 @@ BEGIN
   RETURN NULL;
 END $$;
 CREATE TRIGGER class_series_occurrence_closure AFTER INSERT ON hon.class_series_occurrences FOR EACH ROW EXECUTE FUNCTION hon.class_series_occurrence_closure();
+
+-- C3 for a roster split (classes move by UPDATE, so the occurrence trigger does not run): after a class moves, a SCHEDULED
+-- class now on a closure day is cancelled like a closure would (unless a kept reason holds) and recorded by every covering
+-- closure; a class a still-active closure cancelled that now sits on an open day is scheduled again (its bookings stay
+-- cancelled, as when the closure is removed). The caller holds the class row lock.
+CREATE FUNCTION hon.calendar_closure_recheck(p_session uuid,tz text) RETURNS void
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
+DECLARE s hon.class_sessions%ROWTYPE; b hon.calendar_block_outs%ROWTYPE; d date; covered boolean:=false;
+BEGIN
+  SELECT * INTO s FROM hon.class_sessions cs WHERE cs.id=p_session;
+  IF NOT FOUND OR s.starts_at<=clock_timestamp() THEN RETURN; END IF;
+  d:=(s.starts_at AT TIME ZONE tz)::date;
+  FOR b IN SELECT * FROM hon.calendar_block_outs x WHERE x.organization_id=s.organization_id AND x.school_id=s.school_id AND x.status='ACTIVE'
+    AND x.cancels_classes AND d BETWEEN x.first_day AND x.last_day ORDER BY x.created_at,x.id LOOP
+    covered:=true;
+    IF s.status='SCHEDULED' THEN
+      IF hon.calendar_closure_kept_reason(s.id,s.organization_id,s.school_id) IS NOT NULL THEN RETURN; END IF;
+      PERFORM hon.calendar_closure_cancel_session(b,s.id); s.status:='CANCELLED';
+    ELSIF EXISTS(SELECT 1 FROM hon.calendar_closure_cancellations c JOIN hon.calendar_block_outs o ON o.id=c.block_out_id AND o.status='ACTIVE'
+        WHERE c.class_session_id=s.id) THEN
+      INSERT INTO hon.calendar_closure_cancellations(block_out_id,class_session_id,organization_id,school_id,cancelled_bookings)
+        VALUES(b.id,s.id,b.organization_id,b.school_id,0) ON CONFLICT DO NOTHING;
+    END IF;
+  END LOOP;
+  IF NOT covered AND s.status='CANCELLED' AND EXISTS(SELECT 1 FROM hon.calendar_closure_cancellations c
+      JOIN hon.calendar_block_outs o ON o.id=c.block_out_id AND o.status='ACTIVE' AND o.cancels_classes WHERE c.class_session_id=s.id) THEN
+    UPDATE hon.class_sessions SET status='SCHEDULED',cancellation_reason=NULL,version=version+1,updated_at=clock_timestamp() WHERE id=s.id;
+  END IF;
+END $$;
 
 -- ---------- F: roster reads and writes follow the current roster ----------
 
@@ -418,6 +457,7 @@ BEGIN
     INSERT INTO hon.class_series_adoptions(series_id,organization_id,school_id,local_date,class_session_id,from_series_id,actor_principal_id)
       VALUES(b.id,org,school,nd,o.session_id,a.id,actor);
     last_adopted:=greatest(last_adopted,nd);
+    PERFORM hon.calendar_closure_recheck(o.session_id,tz);
     IF o.status<>'SCHEDULED' THEN CONTINUE; END IF;
     moved:=moved+1;
     IF EXISTS(SELECT 1 FROM hon.class_bookings k WHERE k.class_session_id=o.session_id AND k.status<>'CANCELLED') THEN booked_moved:=booked_moved+1; END IF;
@@ -621,7 +661,8 @@ DO $$ DECLARE r text; t text; f text; BEGIN
     EXECUTE format('REVOKE ALL (cancels_classes) ON hon.calendar_block_outs FROM %I',r); END LOOP;
   FOREACH f IN ARRAY ARRAY['hon.class_session_current_roster(uuid)','hon.class_series_current_sessions(uuid)','hon.calendar_closure_on(uuid,uuid,date)',
     'hon.calendar_closure_cancel_session(hon.calendar_block_outs,uuid)','hon.calendar_closure_apply(hon.calendar_block_outs)',
-    'hon.class_series_occurrence_closure()','hon.move_calendar_roster_from(text,uuid,jsonb,text,uuid,uuid)'] LOOP
+    'hon.class_series_occurrence_closure()','hon.calendar_closure_kept_reason(uuid,uuid,uuid)','hon.calendar_closure_recheck(uuid,text)',
+    'hon.move_calendar_roster_from(text,uuid,jsonb,text,uuid,uuid)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
     FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
       EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;

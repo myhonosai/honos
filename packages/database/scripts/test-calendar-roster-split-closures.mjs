@@ -137,6 +137,7 @@ async function cleanup() {
     WHERE c.relnamespace='hon'::regnamespace AND c.relkind='r' ORDER BY 1`)).rows.map((row) => row.relname);
   await sql('BEGIN');
   try {
+    await sql('SET CONSTRAINTS ALL IMMEDIATE'); // the kiosk-trial lead's deferred checks must not block ALTER TABLE
     for (let pass = 0; pass < 8; pass += 1) {
       let failed = 0;
       for (const table of tables) {
@@ -211,6 +212,7 @@ const at = (iso, minutes) => new Date(Date.parse(iso) + minutes * 60000).toISOSt
 const sessionRow = async (id) => (await sql(`SELECT id, version, session_kind, status::text status, to_char(starts_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') starts_at,
   to_char(ends_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ends_at, to_char(starts_at AT TIME ZONE $2,'HH24:MI') local_start,
   (SELECT principal_id FROM hon.class_session_instructors i WHERE i.class_session_id=s.id AND i.assignment_role='LEAD') lead FROM hon.class_sessions s WHERE id=$1`, [id, LA])).rows[0];
+const dayOf = async (id) => (await sql('SELECT (starts_at AT TIME ZONE $2)::date::text d FROM hon.class_sessions WHERE id=$1', [id, LA])).rows[0].d;
 const rosterSessions = async (seriesId) => (await sql(`SELECT o.local_date::text local_date, s.id, s.session_kind, s.status::text status, to_char(s.starts_at AT TIME ZONE $2,'HH24:MI') local_start,
   (SELECT principal_id FROM hon.class_session_instructors i WHERE i.class_session_id=s.id AND i.assignment_role='LEAD') lead
   FROM hon.class_series_occurrences o JOIN hon.class_sessions s ON s.id=o.class_session_id WHERE o.series_id=$1 ORDER BY o.local_date`, [seriesId, LA])).rows;
@@ -393,6 +395,46 @@ try {
   ok(off3.restoredClasses === 0 && await status(overlapClass) === 'CANCELLED', 'another closure still covers the day');
   const off4 = (await success(() => removeBlockOut(MANAGER, C4.blockOutId, { expectedVersion: C4.version }), 'remove the second')).data;
   ok(off4.restoredClasses === C4.cancelledClasses && await status(overlapClass) === 'SCHEDULED', 'the class comes back when no closure is left');
+
+  // 8b. A walk-in kiosk trial (0537: a SCHEDULED CRM TRIAL appointment, not a class booking) keeps its class through a closure.
+  const trialDay = addDays(today, 15), trialClass = await oneOff('Kiosk trial class', trialDay, '16:00'), tRow = await sessionRow(trialClass);
+  const k = Object.fromEntries(['person', 'pipeline', 'stage', 'lead', 'appt', 'device', 'visit'].map((x) => [x, randomUUID()]));
+  await sql("INSERT INTO hon.people(id,organization_id,school_id,given_name,family_name) VALUES($1,$2,$3,'Tia','Trial')", [k.person, ids.organization, ids.schoolA]);
+  await sql("INSERT INTO hon.crm_pipelines(id,organization_id,school_id,name) VALUES($1,$2,$3,'Kiosk')", [k.pipeline, ids.organization, ids.schoolA]);
+  await sql("INSERT INTO hon.crm_pipeline_stages(id,organization_id,school_id,pipeline_id,name,position) VALUES($1,$2,$3,$4,'New',1)", [k.stage, ids.organization, ids.schoolA, k.pipeline]);
+  await sql("INSERT INTO hon.crm_leads(id,organization_id,school_id,primary_person_id,pipeline_id,pipeline_stage_id,status) VALUES($1,$2,$3,$4,$5,$6,'OPEN')", [k.lead, ids.organization, ids.schoolA, k.person, k.pipeline, k.stage]);
+  await sql(`INSERT INTO hon.crm_appointments(id,organization_id,school_id,crm_lead_id,appointment_type,status,starts_at,ends_at,created_by_principal_id)
+    VALUES($1,$2,$3,$4,'TRIAL','SCHEDULED',$5,$6,$7)`, [k.appt, ids.organization, ids.schoolA, k.lead, tRow.starts_at, tRow.ends_at, OWN.principal]);
+  await sql('BEGIN');
+  try { // The proof stands in for the kiosk: its guards are off only inside this transaction.
+    for (const table of ['walkin_kiosk_devices', 'walkin_visits']) await sql(`ALTER TABLE hon.${table} DISABLE TRIGGER USER`);
+    await sql(`INSERT INTO hon.walkin_kiosk_devices(id,organization_id,school_id,label,token_digest,started_by,ends_at)
+      VALUES($1,$2,$3,'Front desk',$4,$5,clock_timestamp()+interval '1 hour')`, [k.device, ids.organization, ids.schoolA, 'b'.repeat(64), OWN.principal]);
+    await sql(`INSERT INTO hon.walkin_visits(id,organization_id,school_id,device_id,lead_id,contact_person_id,language,settings_version,offer_key,offer_kind,offer_name,
+      price_minor,currency,emergency_name,emergency_phone,heard_from,marketing_opt_in,local_date,payment_state,key_hash,payload_hash,trial_session_id,trial_appointment_id)
+      VALUES($1,$2,$3,$4,$5,$6,'en',1,'trial','TRIAL','Trial class',2500,'USD','','','',false,current_date,'PAY_AT_DESK',$7,$7,$8,$9)`,
+      [k.visit, ids.organization, ids.schoolA, k.device, k.lead, k.person, 'a'.repeat(64), trialClass, k.appt]);
+    for (const table of ['walkin_kiosk_devices', 'walkin_visits']) await sql(`ALTER TABLE hon.${table} ENABLE TRIGGER USER`);
+    await sql('COMMIT');
+  } catch (error) { await sql('ROLLBACK'); throw error; }
+  const CT = (await success(() => addBlockOut(MANAGER, { label: 'Trial day closed', firstDate: trialDay, lastDate: trialDay, cancelClasses: true }), 'a closure over a kiosk trial')).data;
+  ok(CT.closure.kept.some((x) => x.sessionId === trialClass && x.reason === 'TRIAL') && await status(trialClass) === 'SCHEDULED', `the kiosk-trial class is kept and named ${JSON.stringify(CT.closure.kept)}`);
+  ok((await sql('SELECT status::text s FROM hon.crm_appointments WHERE id=$1', [k.appt])).rows[0].s === 'SCHEDULED', 'the trial stays scheduled');
+
+  // 8c. A roster split re-checks closures (classes move by UPDATE, so the occurrence trigger does not run): a class moved onto a
+  // closure day is cancelled and recorded; a class a still-active closure cancelled, moved onto an open day, is scheduled again.
+  const d5 = addDays(today, 16);
+  const A5 = (await success(() => create(MANAGER, { ...weekly, name: 'Closure split class', localDate: d5, repeatWeekdays: [isoDay(d5)] }), 'a roster for the closure split')).data.seriesId;
+  const S5 = await current(A5), A5row = await series(A5);
+  const onto = (await success(() => addBlockOut(MANAGER, { label: 'Move onto', firstDate: addDays(d5, 8), lastDate: addDays(d5, 8), cancelClasses: true }), 'a closure the day after the second class')).data;
+  const offC = (await success(() => addBlockOut(MANAGER, { label: 'Move off', firstDate: S5[2].local_date, lastDate: S5[2].local_date, cancelClasses: true }), 'a closure on the third class')).data;
+  ok(await status(S5[1].id) === 'SCHEDULED' && await status(S5[2].id) === 'CANCELLED', 'before the split: the second class open, the third closed');
+  const r5a = await sessionRow(S5[0].id), next5 = await localIso(addDays(d5, 1), '17:00');
+  await success(() => moveFuture(MANAGER, S5[0].id, { expectedVersion: r5a.version, expectedRosterVersion: A5row.version, startsAt: next5, endsAt: at(next5, 60) }), 'split a day later');
+  ok(await dayOf(S5[1].id) === addDays(d5, 8) && await status(S5[1].id) === 'CANCELLED', 'the class moved onto the closure day is cancelled');
+  ok((await sql('SELECT count(*)::int n FROM hon.calendar_closure_cancellations WHERE block_out_id=$1 AND class_session_id=$2', [onto.blockOutId, S5[1].id])).rows[0].n === 1, 'and recorded on that closure');
+  ok(await dayOf(S5[2].id) === addDays(S5[2].local_date, 1) && await status(S5[2].id) === 'SCHEDULED', 'the closed class moved off the closure day is open again');
+  ok(offC.closure.cancelledClasses >= 1, 'the third class had been closed');
 
   // 9. Booking-type times skip closure days (C5).
   const bt = (await sql(`INSERT INTO hon.school_booking_types(organization_id,school_id,name,template,duration_minutes,spots_per_time,weekly_hours,horizon_days,notice_hours,audience,status,actor_principal_id)

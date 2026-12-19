@@ -9842,9 +9842,11 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
 ('hon.class_series_current_sessions(uuid)',true,false,'search_path=pg_catalog, hon','656280a3e76b8806414b818f760bae1394a9f9df36831d88af71113a1fe74414'),
 ('hon.calendar_closure_on(uuid,uuid,date)',true,false,'search_path=pg_catalog, hon','d70d81a5276e518633fc1de195dec1aea067ec7b24b80effe7dd3d675e959e53'),
 ('hon.calendar_closure_cancel_session(hon.calendar_block_outs,uuid)',true,false,'search_path=pg_catalog, hon','7a04cd06adf95f119991aa67f0cf25d40fbcd38db3c30bb02a7fc66343b4b1ed'),
-('hon.calendar_closure_apply(hon.calendar_block_outs)',true,false,'search_path=pg_catalog, hon','252d6920298ab0ff98a71b74b020f0ab8547725b652a3b1a785dd22265ec0dba'),
+('hon.calendar_closure_apply(hon.calendar_block_outs)',true,false,'search_path=pg_catalog, hon','10dcdf65b198b07974b3dfeb0aa88634b28bcaee14d6051c4dd7542e7287f706'),
 ('hon.class_series_occurrence_closure()',true,false,'search_path=pg_catalog, hon','b59d7ad51b913d06474a32881277842ee4c43715d8b68bb1ea3744da6e734e79'),
-('hon.move_calendar_roster_from(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','90c4481dcc478c62af707997d692b9e0697c8e3a06f036ef13789993a5e56bc2')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
+('hon.calendar_closure_kept_reason(uuid,uuid,uuid)',true,false,'search_path=pg_catalog, hon','129af77acd8d5b85cb0d2a448d38054aff3d518165d48619976f5b17b60a67aa'),
+('hon.calendar_closure_recheck(uuid,text)',true,false,'search_path=pg_catalog, hon','15723412b880ca71e1f646f9441bac1d58f4b0c73b6746a6b4107ca910deb95b'),
+('hon.move_calendar_roster_from(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','5b866bf37f732ecd6f287d0b1668e39305bd30ae15d60f432ed5a18e499288d2')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
       AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
       AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash

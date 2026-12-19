@@ -7291,7 +7291,8 @@ DO $$ DECLARE r text; t text; f text; BEGIN
     EXECUTE format('REVOKE ALL (cancels_classes) ON hon.calendar_block_outs FROM %I',r); END LOOP;
   FOREACH f IN ARRAY ARRAY['hon.class_session_current_roster(uuid)','hon.class_series_current_sessions(uuid)','hon.calendar_closure_on(uuid,uuid,date)',
     'hon.calendar_closure_cancel_session(hon.calendar_block_outs,uuid)','hon.calendar_closure_apply(hon.calendar_block_outs)',
-    'hon.class_series_occurrence_closure()','hon.move_calendar_roster_from(text,uuid,jsonb,text,uuid,uuid)'] LOOP
+    'hon.class_series_occurrence_closure()','hon.calendar_closure_kept_reason(uuid,uuid,uuid)','hon.calendar_closure_recheck(uuid,text)',
+    'hon.move_calendar_roster_from(text,uuid,jsonb,text,uuid,uuid)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
     FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
       EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;

@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "f38d4f388816c0fb564a6bec2635f81106fe9fde2b847d854bc95d38afc265d0",
+  "chainSha256": "2b1aae70917133dd3df7a8af2f8a8684e3a8e5a07442e54f327686f848c86eae",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1440,7 +1440,7 @@
     },
     {
       "file": "0796_calendar_roster_split_closures.sql",
-      "sha256": "3ca90ad89fc02975fdb5efac92a5950194f1430d0e862ec6350fccd186590008"
+      "sha256": "f53a780839d4868774c0a69b2f7ffa6411360de04898cbf28c95744ed7f11639"
     }
   ]
 }

@@ -18,7 +18,7 @@ export interface CalendarBlockOut {
   /** 0796 (absent from an API before 0796): a closure, and how many of its cancelled classes are still cancelled. */
   cancelsClasses?: boolean; cancelledClasses?: number;
 }
-export const CALENDAR_CLOSURE_KEPT_REASONS = ['ATTENDANCE', 'CLASS_PASS', 'CHECKED_IN'] as const;
+export const CALENDAR_CLOSURE_KEPT_REASONS = ['ATTENDANCE', 'CLASS_PASS', 'CHECKED_IN', 'TRIAL'] as const;
 export type CalendarClosureKeptReason = (typeof CALENDAR_CLOSURE_KEPT_REASONS)[number];
 /** 0796 C2: what saving a closure did. Kept classes still run; staff handle them. */
 export interface CalendarClosureResult {
