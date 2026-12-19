@@ -1,0 +1,33 @@
+/* Find money and Power hour (0810), under Money at a glance on School Home. Uses the shell's tokens. */
+.section { display: grid; gap: var(--hon-space-3); }
+.section h2 { margin: 0; font-family: var(--hon-font-display); font-size: var(--hon-text-md); }
+.muted { margin: 0; color: var(--hon-text-subtle); font-size: var(--hon-text-xs); }
+.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--hon-space-4); }
+@media (max-width: 1100px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .grid { grid-template-columns: 1fr; } }
+.tile, .calls { display: flex; flex-direction: column; gap: var(--hon-space-2); min-width: 0; padding: var(--hon-space-4); border-radius: var(--hon-radius-lg);
+  background: var(--hon-surface); border: 1px solid var(--hon-border); box-shadow: var(--hon-shadow-1); }
+.tile h3, .calls h3 { margin: 0; font-size: var(--hon-text-sm); color: var(--hon-text-muted); font-weight: 600; }
+.big { font-family: var(--hon-font-display); font-size: var(--hon-text-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
+.toggle { margin-top: auto; align-self: flex-start; min-height: 36px; padding: 0 var(--hon-space-3); border-radius: var(--hon-radius-md);
+  border: 1px solid var(--hon-border); background: transparent; color: inherit; font-weight: 600; cursor: pointer; }
+.list { margin: 0; padding: var(--hon-space-3) var(--hon-space-4); list-style: none; display: grid; gap: var(--hon-space-2);
+  border-radius: var(--hon-radius-lg); background: var(--hon-surface); border: 1px solid var(--hon-border); }
+.list li { display: flex; flex-wrap: wrap; gap: var(--hon-space-2) var(--hon-space-3); align-items: baseline; }
+.list li span { color: var(--hon-text-muted); font-size: var(--hon-text-sm); flex: 1 1 12rem; }
+.list a, .actions a { font-size: var(--hon-text-sm); font-weight: 600; text-decoration: none; }
+.callsHead { display: flex; justify-content: space-between; align-items: baseline; gap: var(--hon-space-2); }
+.callList { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--hon-space-2); }
+.callList li { display: grid; grid-template-columns: auto 1fr auto; gap: var(--hon-space-3); align-items: start;
+  padding: var(--hon-space-3); border-radius: var(--hon-radius-md); border: 1px solid var(--hon-border); }
+@media (max-width: 600px) { .callList li { grid-template-columns: auto 1fr; } .actions { grid-column: 2; } }
+.done { opacity: 0.6; }
+.done .who strong { text-decoration: line-through; }
+.tick { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
+.tick input { width: 20px; height: 20px; }
+.who { display: grid; gap: 2px; min-width: 0; }
+.reasons { color: var(--hon-warning); font-size: var(--hon-text-sm); font-weight: 600; }
+.opener { color: var(--hon-text-muted); font-size: var(--hon-text-sm); }
+.actions { display: flex; flex-direction: column; gap: var(--hon-space-1); align-items: flex-end; }
+.call { white-space: nowrap; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
