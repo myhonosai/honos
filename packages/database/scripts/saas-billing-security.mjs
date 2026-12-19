@@ -3,7 +3,7 @@
 // HON-bills-schools records,
 // separate from school-to-family billing.
 // Private deny-all tables reachable only through fixed functions.
-export const saasBillingTables = ['saas_extra_location_prices','saas_live_payment_program','saas_lifetime_switches','saas_schedule_welcome_credits','saas_schedule_credit_uses','saas_founder_pool','saas_founder_allocations','saas_lifetime_sales','saas_subscription_generations','saas_billing_lifecycle_policy','saas_schedule_bindings','saas_schedule_provider_events','saas_schedule_paid_periods','saas_schedule_reconciliations','saas_paid_review_resolutions','saas_price_schedules','saas_price_acceptances','saas_policy_decisions','saas_catalog_versions','saas_catalog_plans','saas_catalog_offers','saas_founder_reservations',
+export const saasBillingTables = ['saas_schedule_location_changes','saas_extra_location_prices','saas_live_payment_program','saas_lifetime_switches','saas_schedule_welcome_credits','saas_schedule_credit_uses','saas_founder_pool','saas_founder_allocations','saas_lifetime_sales','saas_subscription_generations','saas_billing_lifecycle_policy','saas_schedule_bindings','saas_schedule_provider_events','saas_schedule_paid_periods','saas_schedule_reconciliations','saas_paid_review_resolutions','saas_price_schedules','saas_price_acceptances','saas_policy_decisions','saas_catalog_versions','saas_catalog_plans','saas_catalog_offers','saas_founder_reservations',
  'saas_subscriptions','saas_subscription_history','saas_requests','saas_audit','saas_outbox',
  'saas_policy_records','saas_invoice_sequences','saas_invoices','saas_invoice_lines','saas_payment_evidence',
  'saas_credit_program','saas_provider_cost_evidence','saas_pricing_versions','saas_operation_prices','saas_credit_allowances',
@@ -111,6 +111,18 @@ export const saasBillingFunctions = [
  ['hon.read_saas_school_location_pricing(text,uuid)',true,true],
  ['hon.saas_creative_schedule_window(uuid,timestamp with time zone)',false,false],
  ['hon.saas_creative_window_unopened(uuid,jsonb,timestamp with time zone)',false,false],
+ // 0812: the owner adds or closes a location after subscribing
+ ['hon.guard_saas_location_change()',false,false],
+ ['hon.saas_schedule_effective_locked_price(uuid,timestamp with time zone)',false,true],
+ ['hon.saas_binding_extra_location_price(uuid,timestamp with time zone)',false,true],
+ ['hon.saas_location_create_school(uuid,text,text,text,uuid,timestamp with time zone)',false,true],
+ ['hon.saas_location_change_json(hon.saas_schedule_location_changes)',false,false],
+ ['hon.saas_location_change_provider(hon.saas_schedule_location_changes)',false,true],
+ ['hon.request_saas_location_change(text,uuid,jsonb,uuid,uuid,uuid)',true,true],
+ ['hon.saas_apply_location_change(uuid,uuid,text,integer,uuid,uuid,timestamp with time zone)',false,true],
+ ['hon.complete_saas_location_change(text,uuid,uuid,jsonb,uuid,uuid)',true,true],
+ ['hon.saas_location_change_invoice_known(uuid,text)',true,true],
+ ['hon.read_saas_location_changes(text,uuid)',true,true],
  // 0237 HON OS schedule billing piece 3: HQ review queue for held payments and refunds; v1 founder/lifetime stop
  ['hon.guard_saas_hon_os_v1_offer_kind()',false,false],
  ['hon.guard_saas_paid_review_resolutions()',false,true],
@@ -531,6 +543,7 @@ export async function verifySaasBillingSecurity(client, runtime) {
    : table === 'saas_operation_prices' ? ['guard_saas_operation_prices','saas_operation_prices_rows',31]
    : table === 'saas_schedule_bindings' ? ['guard_saas_schedule_bindings','saas_guarded',27]
    : table === 'saas_live_payment_program' ? ['guard_saas_live_payment_program','saas_guarded',27]
+   : table === 'saas_schedule_location_changes' ? ['guard_saas_location_change','saas_guarded',27]
    : table === 'saas_paid_review_resolutions' ? ['guard_saas_paid_review_resolutions','saas_paid_review_rows',31]
    : paymentTables.includes(table) ? ['guard_saas_payments','saas_guarded',27]
    : table === 'saas_access_states' ? ['guard_saas_access','saas_guarded',27]

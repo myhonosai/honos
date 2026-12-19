@@ -24,6 +24,16 @@ export class SaasScheduleBindingSchoolController {
   locationPricing(@Req() r: HonRequest,@Param('schoolId') school: string) {
     return this.schedules.readLocationPricing(subject(r),school).then(data => ({data}));
   }
+  /** 0812: the organization's locations, the total after one more or one fewer, and recent changes; before ':bindingId'. */
+  @Get('locations') @UseGuards(SaasReadGuard)
+  locations(@Req() r: HonRequest,@Param('schoolId') school: string) {
+    return this.schedules.readLocationChanges(subject(r),school).then(data => ({data}));
+  }
+  /** 0812: the owner adds or closes a location after confirming the new total. */
+  @Post('locations') @HttpCode(200) @UseGuards(SaasCommandGuard) @SaasCommandName(SAAS_COMMANDS.changeLocations)
+  changeLocations(@Req() r: HonRequest,@Param('schoolId') school: string,@Body() body: unknown,@Headers('idempotency-key') key: string | undefined) {
+    return this.schedules.changeLocations(subject(r),school,body,key).then(data => ({data}));
+  }
   /** 0709: the switch-to-lifetime quote; declared before ':bindingId' so the literal path wins. */
   @Get('lifetime-switch-quote') @UseGuards(SaasReadGuard)
   lifetimeSwitchQuote(@Req() r: HonRequest,@Param('schoolId') school: string) {

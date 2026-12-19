@@ -545,6 +545,7 @@
     "0808_team_chat_teammates_read_chat.sql": "177dd2af8c6d2f3faa26d2c4be73cddfdf8cde6b8873b537de7647ed06e62dae",
     "0809_hon_os_paid_access_switch.sql": "ca8c624e8349cdd11ecfc6523c84ea20bfacf4a71252156a4c32190e3d06fcb9",
     "0810_school_find_money.sql": "4b6dd7f42e1e1137d2fde398fe657c3be6d7100ac4b6ec211fc2264f4828d1ea",
-    "0811_hon_os_location_billing.sql": "487a29f9717b140a323d1cf1b0e143d220ed150745c32c8088c9017acafd0f0d"
+    "0811_hon_os_location_billing.sql": "487a29f9717b140a323d1cf1b0e143d220ed150745c32c8088c9017acafd0f0d",
+    "0812_hon_os_location_changes.sql": "67dfccc6f71ff2b01a185f5f33708213df4c1e0bb4464994c59b30cc1c8e9bbf"
   }
 }

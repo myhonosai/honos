@@ -785,7 +785,7 @@ describe('Organization CRM as its own CRM (owner 2026-12-09)', () => {
   it('the Locations page opens each location in its School CRM', () => {
     const html = view({ area: 'locations' });
     expect(html).toContain(`href="/staff/dashboard?organizationId=${org}&amp;schoolId=${west}"`);
-    expect(html).toContain('HON HQ adds new locations');
+    expect(html).toContain('Add or close a location below');
   });
 
   it('lists what needs attention: locations behind or changed, and staff who have not read an SOP', () => {

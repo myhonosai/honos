@@ -1,4 +1,5 @@
 'use client';
+import { LocationChanges } from '../location-changes/location-changes';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   OrganizationCrm, OrganizationCrmAgreementItem, OrganizationCrmCommand, OrganizationCrmCommandResult, OrganizationCrmItem, OrganizationCrmMode, OrganizationCrmPlanItem, OrganizationCrmRankChartItem, OrganizationCrmSopItem,
@@ -489,7 +490,9 @@ export function OrganizationCrmPage({ api = organizationCrmApi, reportsHref = '/
       <LocationsSideBySide t={t} report={report} language={preferences.language}/>
       <p><a href={reportsHref}>{t('allReports')}</a></p></div>
   </> : null;
-  return <OrganizationCrmView t={t} read={read} busy={busy} message={message} onRetry={() => setRefresh((n) => n + 1)} onCommand={onCommand} reportsHref={area === 'dashboard' ? undefined : reportsHref} language={preferences.language}
+  // 0812 (owner 2026-12-19): the owner adds or closes a location here; the list above reloads once it is done.
+  const locationChanges = read.state === 'READY' && area === 'locations' ? <LocationChanges schoolId={schoolId} onChanged={() => setRefresh((n) => n + 1)}/> : null;
+  return <><OrganizationCrmView t={t} read={read} busy={busy} message={message} onRetry={() => setRefresh((n) => n + 1)} onCommand={onCommand} reportsHref={area === 'dashboard' ? undefined : reportsHref} language={preferences.language}
     {...(area ? { area } : {})} dashboardSlot={dashboardSlot} peopleSlot={peopleSlot} calendarSlot={calendarSlot} settingsSlot={settingsSlot}
-    staffSlot={staffSlot} sopProgressSlot={sopProgressSlot} transferSlot={transferSlot} sourceDesigns={sourceDesigns} sourceSchoolId={schoolId}/>;
+    staffSlot={staffSlot} sopProgressSlot={sopProgressSlot} transferSlot={transferSlot} sourceDesigns={sourceDesigns} sourceSchoolId={schoolId}/>{locationChanges}</>;
 }

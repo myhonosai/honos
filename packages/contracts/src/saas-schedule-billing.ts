@@ -568,3 +568,82 @@ export function validateSaasSchoolCheckoutMode(value: unknown): SaasSchoolChecko
   if (!uuid(r.schoolId) || !(r.mode === 'OFF' || r.mode === 'TEST' || r.mode === 'LIVE') || !timestamp(r.asOf)) drift();
   return r as unknown as SaasSchoolCheckoutMode;
 }
+
+/**
+ * 0812: the school's owner adds or closes a location after subscribing. A paying plan's change goes to the provider and
+ * is recorded when it answers; an organization that is not billed yet changes at once. `expectedRecurringTotalMinor` is
+ * the new monthly (or yearly) total the owner saw, or null when nothing is billed.
+ */
+export type SaasLocationChangeInput =
+  | { kind: 'ADD'; schoolName: string; schoolSlug: string; timezone: string; expectedRecurringTotalMinor: number | null }
+  | { kind: 'CLOSE'; schoolId: string; expectedRecurringTotalMinor: number | null };
+export interface SaasLocationChange {
+  changeId: string; organizationId: string; kind: 'ADD' | 'CLOSE'; status: 'PENDING_PROVIDER' | 'APPLIED' | 'FAILED';
+  schoolId: string | null; schoolName: string | null; fromCount: number; toCount: number; billed: boolean;
+  extraLocationPriceMinor: number | null; recurringTotalMinor: number | null; proratedAmountMinor: number | null;
+  failureReason: 'PROVIDER_REJECTED' | 'PAYMENT_FAILED' | 'CHANGED_BEFORE_PROVIDER' | null; requestedAt: string; completedAt: string | null;
+}
+export interface SaasLocationChangeReceipt { change: SaasLocationChange; replayed: boolean }
+export interface SaasLocationChangesView {
+  schoolId: string; organizationId: string; locations: Array<{ schoolId: string; name: string; closable: boolean }>;
+  billing: { billingInterval: 'MONTHLY' | 'ANNUAL' | 'ONE_TIME'; recurringTotalMinor: number; extraLocationPriceMinor: number | null;
+    totalAfterAddMinor: number | null; totalAfterCloseMinor: number | null } | null;
+  canChange: boolean; changes: SaasLocationChange[]; asOf: string;
+}
+const TZ = /^[A-Za-z][A-Za-z0-9_+\-]*(\/[A-Za-z0-9_+\-]+){0,2}$/;
+const totalOrNull = (v: unknown) => v === null || integer(v, 100, 10_000_000);
+export function validateSaasLocationChangeInput(value: unknown): SaasLocationChangeInput {
+  const r = record(value, drift);
+  if (r.kind === 'ADD') {
+    keys(r, ['kind','schoolName','schoolSlug','timezone','expectedRecurringTotalMinor'], drift);
+    if (typeof r.schoolName !== 'string' || r.schoolName.trim().length < 1 || r.schoolName.length > 120 || /[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/.test(r.schoolName)
+      || typeof r.schoolSlug !== 'string' || r.schoolSlug.length > 80 || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(r.schoolSlug)
+      || typeof r.timezone !== 'string' || r.timezone.length > 64 || !TZ.test(r.timezone) || !totalOrNull(r.expectedRecurringTotalMinor)) drift();
+  } else if (r.kind === 'CLOSE') {
+    keys(r, ['kind','schoolId','expectedRecurringTotalMinor'], drift);
+    if (!uuid(r.schoolId) || !totalOrNull(r.expectedRecurringTotalMinor)) drift();
+  } else drift();
+  return r as unknown as SaasLocationChangeInput;
+}
+const FAILURES: readonly string[] = ['PROVIDER_REJECTED','PAYMENT_FAILED','CHANGED_BEFORE_PROVIDER'];
+export function validateSaasLocationChange(value: unknown): SaasLocationChange {
+  const r = record(value, drift);
+  keys(r, ['changeId','organizationId','kind','status','schoolId','schoolName','fromCount','toCount','billed','extraLocationPriceMinor',
+    'recurringTotalMinor','proratedAmountMinor','failureReason','requestedAt','completedAt'], drift);
+  if (!uuid(r.changeId) || !uuid(r.organizationId) || !(r.kind === 'ADD' || r.kind === 'CLOSE')
+    || !['PENDING_PROVIDER','APPLIED','FAILED'].includes(r.status as string) || !nullable(r.schoolId, uuid)
+    || !(r.schoolName === null || (typeof r.schoolName === 'string' && r.schoolName.length >= 1 && r.schoolName.length <= 120))
+    || !integer(r.fromCount, 1, 20) || !integer(r.toCount, 1, 20) || r.toCount !== (r.fromCount as number) + (r.kind === 'ADD' ? 1 : -1)
+    || typeof r.billed !== 'boolean' || !(r.billed ? integer(r.extraLocationPriceMinor, 100, 1_000_000) && integer(r.recurringTotalMinor, 100, 10_000_000)
+      : r.extraLocationPriceMinor === null && r.recurringTotalMinor === null)
+    || !(r.proratedAmountMinor === null || integer(r.proratedAmountMinor, 0, 10_000_000))
+    || !(r.status === 'FAILED' ? FAILURES.includes(r.failureReason as string) : r.failureReason === null)
+    || (r.status === 'APPLIED' && r.schoolId === null)
+    || !timestamp(r.requestedAt) || !(r.status === 'PENDING_PROVIDER' ? r.completedAt === null : timestamp(r.completedAt))) drift();
+  return r as unknown as SaasLocationChange;
+}
+export function validateSaasLocationChangeReceipt(value: unknown): SaasLocationChangeReceipt {
+  const r = record(value, drift); keys(r, ['change','replayed'], drift);
+  if (typeof r.replayed !== 'boolean') drift();
+  return { change: validateSaasLocationChange(r.change), replayed: r.replayed as boolean };
+}
+export function validateSaasLocationChangesView(value: unknown): SaasLocationChangesView {
+  const r = record(value, drift);
+  keys(r, ['schoolId','organizationId','locations','billing','canChange','changes','asOf'], drift);
+  if (!uuid(r.schoolId) || !uuid(r.organizationId) || !Array.isArray(r.locations) || r.locations.length < 1 || r.locations.length > 20
+    || typeof r.canChange !== 'boolean' || !Array.isArray(r.changes) || r.changes.length > 20 || !timestamp(r.asOf)) drift();
+  for (const l of r.locations as unknown[]) {
+    const x = record(l, drift); keys(x, ['schoolId','name','closable'], drift);
+    if (!uuid(x.schoolId) || typeof x.name !== 'string' || x.name.length < 1 || x.name.length > 200 || typeof x.closable !== 'boolean') drift();
+  }
+  if (r.billing !== null) {
+    const b = record(r.billing, drift);
+    keys(b, ['billingInterval','recurringTotalMinor','extraLocationPriceMinor','totalAfterAddMinor','totalAfterCloseMinor'], drift);
+    if (!['MONTHLY','ANNUAL','ONE_TIME'].includes(b.billingInterval as string) || !integer(b.recurringTotalMinor, 0, 10_000_000)
+      || !(b.extraLocationPriceMinor === null || integer(b.extraLocationPriceMinor, 100, 1_000_000))
+      || !(b.totalAfterAddMinor === null || integer(b.totalAfterAddMinor, 0, 20_000_000))
+      || !(b.totalAfterCloseMinor === null || integer(b.totalAfterCloseMinor, -1_000_000, 10_000_000))) drift();
+  }
+  (r.changes as unknown[]).forEach(validateSaasLocationChange);
+  return r as unknown as SaasLocationChangesView;
+}

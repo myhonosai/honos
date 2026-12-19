@@ -289,3 +289,109 @@ test('0811: the start passes the group split to the provider and the location re
       await assert.rejects(()=>svc.start('verified-purchaser',b.schoolId,bad,K()),e=>e.getResponse().code==='INVALID_SAAS_INPUT');
   }finally{if(old===undefined)delete process.env.HON_PUBLIC_ORIGIN;else process.env.HON_PUBLIC_ORIGIN=old;}
 });
+
+// 0812: the owner adds or closes a location after subscribing.
+function stripeState(over={}){
+  const st={schedule:{id:'sub_sched_C1',status:'active',subscription:'sub_S1',end_behavior:'release',phases:[{}]},
+    items:[{id:'si_B',quantity:1,price:{unit_amount:24900}}],invoice:null,decline:false,...over};
+  const calls=[];
+  const transport=async(url,init)=>{const u=new URL(url),key=`${init.method} ${u.pathname}`,body=new URLSearchParams(init.body??'');
+    calls.push({key,body,idem:init.headers['Idempotency-Key']??null});
+    const ok=o=>new Response(JSON.stringify(o),{status:200,headers:{'content-type':'application/json'}});
+    const sub=()=>({id:'sub_S1',status:'active',customer:'cus_A1',metadata:{honBindingId:st.bindingId},items:{data:st.items},latest_invoice:st.invoice});
+    if(key==='GET /v1/subscription_schedules/sub_sched_C1')return ok(st.schedule);
+    if(key==='POST /v1/subscription_schedules/sub_sched_C1/release'){st.schedule={...st.schedule,status:'released',subscription:null};return ok(st.schedule);}
+    if(key==='GET /v1/subscriptions/sub_S1')return ok(sub());
+    if(key==='POST /v1/products')return ok({id:'prod_X1',name:body.get('name')});
+    if(key==='POST /v1/subscriptions/sub_S1'){
+      if(st.decline)return new Response('{"error":{"type":"card_error"}}',{status:402});
+      if(body.get('items[0][deleted]')==='true')st.items=st.items.filter(i=>i.id!==body.get('items[0][id]'));
+      else if(body.get('items[0][id]'))st.items=st.items.map(i=>i.id===body.get('items[0][id]')?{...i,quantity:Number(body.get('items[0][quantity]'))}:i);
+      else st.items=[...st.items,{id:'si_E',quantity:Number(body.get('items[0][quantity]')),price:{unit_amount:Number(body.get('items[0][price_data][unit_amount]'))}}];
+      if(body.get('proration_behavior')==='always_invoice')st.invoice={id:'in_P1',billing_reason:'subscription_update',status:'paid',amount_paid:9850};
+      return ok(sub());}
+    return new Response('{}',{status:404});};
+  return {st,calls,transport};
+}
+const changeReq=(bindingId,over={})=>({bindingId,changeKey:K(),accountReference:'cus_A1',subscriptionReference:'sub_S1',scheduleReference:'sub_sched_C1',
+  billingInterval:'MONTHLY',basePriceMinor:24900,extraCountBefore:0,extraCountAfter:1,extraLocationPriceMinor:19700,prorate:true,...over});
+
+test('0812: an added location is charged now for the rest of the period, declined charges change nothing, a replay is read back',async()=>{
+  const bindingId=K(),s=stripeState({bindingId});s.st.bindingId=bindingId;const a=adapter(s);
+  const r=changeReq(bindingId);
+  assert.deepEqual(await a.changeLocations(r),{outcome:'APPLIED',changeKey:r.changeKey,invoiceReference:'in_P1',proratedAmountMinor:9850});
+  // The checkout schedule is released first; a new "Extra locations" line at the plan's own extra price; charged now or refused.
+  assert.ok(s.calls.findIndex(x=>x.key.endsWith('/release'))<s.calls.findIndex(x=>x.key==='POST /v1/subscriptions/sub_S1'));
+  const upd=s.calls.find(x=>x.key==='POST /v1/subscriptions/sub_S1');
+  assert.deepEqual([upd.idem,upd.body.get('proration_behavior'),upd.body.get('payment_behavior'),upd.body.get('items[0][price_data][product]'),upd.body.get('items[0][price_data][unit_amount]'),upd.body.get('items[0][price_data][recurring][interval]'),upd.body.get('items[0][quantity]')],
+    ['hon-location-'+r.changeKey,'always_invoice','error_if_incomplete','prod_X1','19700','month','1']);
+  assert.equal(s.calls.find(x=>x.key==='POST /v1/products').idem,'hon-location-product-'+bindingId);
+  // Same change again: already in place, read back, nothing sent.
+  const n=s.calls.length;assert.equal((await a.changeLocations(r)).invoiceReference,'in_P1');assert.equal(s.calls.slice(n).some(x=>x.key.startsWith('POST')),false);
+  // A second extra location raises the quantity of the same line.
+  const r2=changeReq(bindingId,{extraCountBefore:1,extraCountAfter:2});await a.changeLocations(r2);
+  assert.equal(s.calls.at(-1).body.get('items[0][id]'),'si_E');assert.equal(s.calls.at(-1).body.get('items[0][quantity]'),'2');
+  // Declined: 402, nothing changed.
+  s.st.decline=true;await assert.rejects(()=>a.changeLocations(changeReq(bindingId,{extraCountBefore:2,extraCountAfter:3})),e=>e.outcome==='FAILED'&&e.reason==='PAYMENT_FAILED');
+  assert.equal(s.st.items.find(i=>i.id==='si_E').quantity,2);
+  // A count the provider does not have, a jump of two, a mismatched flag or another price: never sent.
+  for(const bad of [{extraCountBefore:0,extraCountAfter:2},{prorate:false},{billingInterval:'ONE_TIME'},{changeKey:'x'}])
+    await assert.rejects(()=>a.changeLocations(changeReq(bindingId,bad)),e=>e.outcome==='PRE_SEND');
+  s.st.decline=false;await assert.rejects(()=>a.changeLocations(changeReq(bindingId,{extraCountBefore:5,extraCountAfter:6})),e=>e.outcome==='UNKNOWN');
+  await assert.rejects(()=>a.changeLocations(changeReq(bindingId,{extraCountBefore:2,extraCountAfter:3,extraLocationPriceMinor:15760})),e=>e.outcome==='UNKNOWN');
+});
+
+test('0812: a closed location comes off the next bill with no proration and never a refund',async()=>{
+  const bindingId=K(),s=stripeState({schedule:{id:'sub_sched_C1',status:'released',subscription:null},items:[{id:'si_B',quantity:1,price:{unit_amount:24900}},{id:'si_E',quantity:2,price:{unit_amount:19700}}]});
+  s.st.bindingId=bindingId;const a=adapter(s);
+  const r=changeReq(bindingId,{extraCountBefore:2,extraCountAfter:1,prorate:false});
+  assert.deepEqual(await a.changeLocations(r),{outcome:'APPLIED',changeKey:r.changeKey,invoiceReference:null,proratedAmountMinor:null});
+  const upd=s.calls.find(x=>x.key==='POST /v1/subscriptions/sub_S1');
+  assert.deepEqual([upd.body.get('proration_behavior'),upd.body.get('payment_behavior'),upd.body.get('items[0][quantity]')],['none',null,'1']);
+  assert.equal(s.calls.some(x=>x.key.endsWith('/release')||/refund/.test(x.key)),false);
+  await a.changeLocations(changeReq(bindingId,{extraCountBefore:1,extraCountAfter:0,prorate:false}));
+  assert.equal(s.calls.at(-1).body.get('items[0][deleted]'),'true');assert.deepEqual(s.st.items.map(i=>i.id),['si_B']);
+  // A schedule with more than HON's one phase is never released or changed.
+  const t=stripeState({schedule:{id:'sub_sched_C1',status:'active',subscription:'sub_S1',end_behavior:'release',phases:[{},{}]}});t.st.bindingId=bindingId;
+  await assert.rejects(()=>adapter(t).changeLocations(changeReq(bindingId)),e=>e.outcome==='PRE_SEND');assert.equal(t.calls.some(x=>x.key.startsWith('POST')),false);
+});
+
+test('0812 service: confirmed total -> provider -> one definite record; unknown stays pending; proration invoices are not paid periods',async()=>{
+  const school=K(),org=K(),bindingId=K(),changeId=K();
+  const change=(status,over={})=>({changeId,organizationId:org,kind:'ADD',status,schoolId:status==='APPLIED'?K():null,schoolName:'Westside',fromCount:1,toCount:2,billed:true,
+    extraLocationPriceMinor:19700,recurringTotalMinor:44600,proratedAmountMinor:status==='APPLIED'?9850:null,failureReason:null,requestedAt:'2031-01-01T00:00:00.000Z',completedAt:status==='PENDING_PROVIDER'?null:'2031-01-01T00:00:01.000Z',...over});
+  const instruction={bindingId,changeKey:changeId,mode:'TEST',accountReference:'cus_A1',subscriptionReference:'sub_S1',scheduleReference:'sub_sched_C1',billingInterval:'MONTHLY',basePriceMinor:24900,extraCountBefore:0,extraCountAfter:1,extraLocationPriceMinor:19700,prorate:true};
+  let answer,known=false;const sent=[],asked=[];
+  const billing={async call(op,params,validate){sent.push([op,params]);
+    if(op==='requestLocationChange')return validate({change:change('PENDING_PROVIDER'),provider:instruction,replayed:false});
+    if(op==='completeLocationChange'){const o=JSON.parse(params[3]);return validate({change:change(o.status,o.status==='FAILED'?{failureReason:o.failureReason,proratedAmountMinor:null,schoolId:null}:{}),provider:null,replayed:false});}
+    if(op==='locationChangeInvoiceKnown')return validate({known});
+    if(op==='readScheduleBindingForProvider'){const b=binding('MONTHLY','BOUND_TEST_ONLY');b.bindingId=bindingId;return validate({binding:b,replayed:true});}
+    throw Error('unexpected '+op);}};
+  const provider={mode:'TEST',async changeLocations(r){asked.push(r);if(answer instanceof Error)throw answer;return answer;},verifyScheduleEvent:e=>JSON.parse(e.toString())};
+  const svc=new SaasScheduleBillingService(billing,provider);
+  const input={kind:'ADD',schoolName:'Westside',schoolSlug:'westside',timezone:'America/Los_Angeles',expectedRecurringTotalMinor:44600};
+  answer={outcome:'APPLIED',changeKey:changeId,invoiceReference:'in_P1',proratedAmountMinor:9850};
+  const done=await svc.changeLocations('verified-purchaser',school,input,K());
+  assert.equal(done.change.status,'APPLIED');assert.equal(asked[0].changeKey,changeId);assert.equal('mode' in asked[0],false);
+  assert.deepEqual(JSON.parse(sent.find(x=>x[0]==='completeLocationChange')[1][3]),{status:'APPLIED',invoiceReference:'in_P1',proratedAmountMinor:9850});
+  assert.equal(JSON.parse(sent[0][1][2]).expectedRecurringTotalMinor,44600);
+  const {PaymentProviderError}=require('../dist/payments/payment-provider.js');
+  answer=new PaymentProviderError('FAILED','PAYMENT_FAILED');sent.length=0;
+  assert.equal((await svc.changeLocations('verified-purchaser',school,input,K())).change.failureReason,'PAYMENT_FAILED');
+  // Unknown: nothing recorded, the same request retries.
+  answer=new PaymentProviderError('UNKNOWN','PROVIDER_UNKNOWN');sent.length=0;
+  await assert.rejects(()=>svc.changeLocations('verified-purchaser',school,input,K()),e=>e.getResponse().code==='SAAS_SCHEDULE_PROVIDER_UNAVAILABLE');
+  assert.equal(sent.some(x=>x[0]==='completeLocationChange'),false);
+  for(const bad of [{...input,expectedRecurringTotalMinor:'44600'},{...input,schoolSlug:'West Side'},{kind:'MOVE'}])
+    await assert.rejects(()=>svc.changeLocations('verified-purchaser',school,bad,K()),e=>e.getResponse().code==='INVALID_SAAS_INPUT');
+  // Another mode's API never sends it.
+  const live=new SaasScheduleBillingService(billing,{...provider,mode:'LIVE'});asked.length=0;
+  await assert.rejects(()=>live.changeLocations('verified-purchaser',school,input,K()),e=>e.getResponse().code==='SAAS_SCHEDULE_PROVIDER_MODE_MISMATCH');assert.equal(asked.length,0);
+  // Webhook: the ADD's proration invoice waits until its change records it, then is acknowledged without ingest.
+  const inv=event('invoice.paid',{id:'in_P1',object:'invoice',customer:'cus_A1',subscription:'sub_S1',currency:'usd',amount_paid:9850,billing_reason:'subscription_update',subscription_details:{metadata:{honBindingId:bindingId}},lines:{data:[{period:{start:NOW,end:NOW+86400}}]}});
+  await assert.rejects(()=>svc.handleStripeWebhook(Buffer.from(JSON.stringify(inv)),'sig'),e=>e.getStatus()===503);
+  known=true;assert.deepEqual(await svc.handleStripeWebhook(Buffer.from(JSON.stringify(inv)),'sig'),{outcome:'LOCATION_CHANGE_INVOICE',replayed:false});
+  assert.deepEqual(await svc.handleStripeWebhook(Buffer.from(JSON.stringify({...inv,type:'invoice.payment_failed'})),'sig'),{outcome:'LOCATION_CHANGE_NOT_CHARGED',replayed:false});
+  assert.equal(sent.some(x=>x[0]==='ingestScheduleEvidence'),false);
+});

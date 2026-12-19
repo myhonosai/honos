@@ -1,4 +1,5 @@
 'use client';
+import { LocationChanges } from '../location-changes/location-changes';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SaveSchoolLocationInput, SchoolLocationView } from '@hon/contracts';
 import { useLocale } from '../localization/provider';
@@ -107,5 +108,7 @@ export function SchoolLocationSettings({ api = locationApi }: { api?: LocationAp
       hasSchool={!!schoolId} read={read} draft={draft} dirty={dirty} problems={problems}
       outcome={outcome} locked={lock !== 'NONE'} canRetry={lock === 'KEPT'}
       onEdit={onEdit} onSave={onSave} onDiscard={onDiscard} onRefresh={onRefresh} onTryAgain={onTryAgain}/>
+    {/* 0812 (owner 2026-12-19): the school owner adds another location, or closes one, from here too. */}
+    {shell.phase === 'READY' ? <LocationChanges schoolId={schoolId}/> : null}
   </div>;
 }
