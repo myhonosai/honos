@@ -284,7 +284,32 @@ html:not(.story) .inside .stage{padding:100px 0}
 .per{display:flex;flex-direction:column;font-size:13px;color:var(--paper-muted);line-height:1.25;padding-bottom:8px}
 .price .mono{font-size:13px;color:var(--paper-muted);margin-top:8px}
 .plan.hot .per,.plan.hot .price .mono{color:#a3b4d6}
-.plans[data-period="y"] [data-show="m"],.plans[data-period="m"] [data-show="y"]{display:none}
+.plans[data-period="y"] [data-show="m"],.plans[data-period="m"] [data-show="y"],.locs[data-period="y"] [data-show="m"],.locs[data-period="m"] [data-show="y"]{display:none}
+/* More than one location: price ladder + cost calculator under the plan cards. */
+.locs{margin-top:40px;padding:28px;border:1px solid var(--paper-line);border-radius:20px;background:#fff}
+.locs-head{display:grid;grid-template-columns:1fr 2fr;gap:24px;align-items:start}
+.locs-head h3{margin:0;font-family:var(--serif);font-weight:400;font-size:28px;line-height:1.1;color:var(--ink)}
+.locs-head p{margin:0;color:var(--paper-muted);font-size:15px;max-width:60ch}
+.locs-grid{margin-top:24px;display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:start}
+.locs-ladder{width:100%;border-collapse:collapse;font-size:15px}
+.locs-ladder caption{text-align:left;font-size:12px;color:var(--paper-muted);padding-bottom:8px}
+.locs-ladder th,.locs-ladder td{text-align:left;padding:12px 8px 12px 0;border-bottom:1px solid var(--paper-line);vertical-align:top}
+.locs-ladder thead th{font-size:12px;font-weight:500;color:var(--paper-muted)}
+.locs-ladder tbody th{font-weight:500;color:var(--ink)}
+.locs-ladder td{color:var(--ink);font-variant-numeric:tabular-nums}
+.locs-ladder td span{white-space:nowrap}
+.locs-ladder td+td{color:#2c56c8}
+.locs-calc{display:grid;gap:14px}
+.locs-calc label{display:grid;gap:6px;font-size:14px;color:var(--ink)}
+.locs-calc input{font:inherit;font-size:18px;padding:10px 12px;border:1px solid var(--paper-line);border-radius:10px;background:var(--paper);color:var(--ink);width:100%;max-width:200px}
+.locs-calc input:focus-visible{outline:2px solid #2c56c8;outline-offset:1px}
+.locs-nums{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.locs-nums>div{padding:14px;border:1px solid var(--paper-line);border-radius:14px;display:grid;gap:4px}
+.locs-nums>div.hot{border-color:#7aa7ff;background:#eef3ff}
+.locs-nums span,.locs-nums small,.locs-calc p{font-size:12px;color:var(--paper-muted);margin:0}
+.locs-nums b{font-size:clamp(22px,2.4vw,32px);line-height:1.1;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.locs-nums .hot b{color:#2c56c8}
+@media (max-width:820px){.locs{padding:20px}.locs-head,.locs-grid{grid-template-columns:1fr;gap:20px}}
 .plan .cta{width:100%;margin-top:22px;padding:14px 20px;font-size:15px}
 .plan .btn.cta:not(.primary){background:var(--ink);color:#fff;border-color:transparent}
 .plan.hot .btn.cta.primary{background:#fff;color:var(--ink)}
