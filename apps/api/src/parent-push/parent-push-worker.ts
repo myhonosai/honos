@@ -1,6 +1,6 @@
 import { Inject, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Pool } from 'pg';
-import { isParentPushToken, type ParentPushData } from '@hon/contracts';
+import { isParentPushToken, PARENT_PUSH_SCREENS, type ParentPushData, type ParentPushScreen } from '@hon/contracts';
 import { runtimePoolOptions } from '../foundation/runtime-pool-options.js';
 import { emitTelemetry } from '../observability/telemetry.js';
 import {
@@ -8,11 +8,12 @@ import {
 } from './expo-push-client.js';
 
 /**
- * One leased delivery as claim_parent_push_deliveries (0601, 0658) returns it: a token, the school name and either the
- * announcement title (school_announcement) or a fixed "new message" line (school_message, never the message text).
+ * One leased delivery as claim_parent_push_deliveries (0601, 0658, 0800) returns it: a token, the school name and either the
+ * announcement title (school_announcement), a fixed "new message" line (school_message, never the message text) or a fixed
+ * line for an automatic alert (school_update, with only the app screen to open).
  */
 export type ClaimedParentPush = { deliveryId: string; leaseToken: string; expoToken: string; title: string; body: string; attempts: number }
-  & ({ kind: 'school_announcement'; announcementId: string } | { kind: 'school_message'; threadId: string });
+  & ({ kind: 'school_announcement'; announcementId: string } | { kind: 'school_message'; threadId: string } | { kind: 'school_update'; screen: string });
 export interface ClaimedParentPushReceipt { deliveryId: string; leaseToken: string; ticketId: string }
 
 export interface ParentPushWorkerStore {
@@ -25,9 +26,13 @@ export interface ParentPushWorkerStore {
 export const PARENT_PUSH_WORKER_STORE = Symbol('PARENT_PUSH_WORKER_STORE');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-function itemId(c: ClaimedParentPush): string { return c.kind === 'school_message' ? c.threadId : c.announcementId; }
-/** The notification's data: the kind and one id, exactly what the app's readParentPushData accepts. */
+function verifiedItem(c: ClaimedParentPush): boolean {
+  if (c.kind === 'school_update') return PARENT_PUSH_SCREENS.includes(c.screen as ParentPushScreen);
+  return UUID.test(c.kind === 'school_message' ? c.threadId : c.announcementId);
+}
+/** The notification's data: the kind and one id (or, for an automatic alert, the screen), exactly what readParentPushData accepts. */
 function pushData(c: ClaimedParentPush): ParentPushData {
+  if (c.kind === 'school_update') return { type: 'school_update', screen: c.screen as ParentPushScreen };
   return c.kind === 'school_message' ? { type: 'school_message', threadId: c.threadId } : { type: 'school_announcement', announcementId: c.announcementId };
 }
 
@@ -64,10 +69,11 @@ export class ParentPushWorkerDatabase implements ParentPushWorkerStore, OnModule
 
   async claim(limit: number, leaseSeconds: number): Promise<ClaimedParentPush[]> {
     const rows = await this.query<{ delivery_id: string; lease_token: string; expo_token: string; title: string; body: string; push_kind: string;
-      announcement_id: string | null; thread_id: string | null; attempts: number }>('SELECT * FROM hon.claim_parent_push_deliveries($1, $2)', [limit, leaseSeconds]);
+      announcement_id: string | null; thread_id: string | null; attempts: number; alert_screen: string | null }>('SELECT * FROM hon.claim_parent_push_deliveries($1, $2)', [limit, leaseSeconds]);
     // An unexpected kind is kept as an announcement with no id, so the worker records it FAILED (UNVERIFIED_CLAIM), never sends it.
     return rows.map(r => ({ deliveryId: r.delivery_id, leaseToken: r.lease_token, expoToken: r.expo_token, title: r.title, body: r.body, attempts: r.attempts,
       ...(r.push_kind === 'school_message' ? { kind: 'school_message' as const, threadId: r.thread_id ?? '' }
+        : r.push_kind === 'school_update' ? { kind: 'school_update' as const, screen: r.alert_screen ?? '' }
         : { kind: 'school_announcement' as const, announcementId: r.push_kind === 'school_announcement' ? r.announcement_id ?? '' : '' }) }));
   }
   async recordSend(deliveryId: string, leaseToken: string, outcome: ExpoSendOutcome): Promise<{ recorded: boolean }> {
@@ -109,7 +115,7 @@ export class ParentPushWorker {
     if (!this.store.isConfigured() || this.expo.readiness() !== 'READY' || Date.now() < this.pausedUntil) return summary;
     const claimed = await this.store.claim(Math.min(limit, EXPO_SEND_BATCH), leaseSeconds);
     summary.claimed = claimed.length;
-    const sendable = claimed.filter(c => UUID.test(c.deliveryId) && UUID.test(c.leaseToken) && UUID.test(itemId(c)) && isParentPushToken(c.expoToken)
+    const sendable = claimed.filter(c => UUID.test(c.deliveryId) && UUID.test(c.leaseToken) && verifiedItem(c) && isParentPushToken(c.expoToken)
       && typeof c.title === 'string' && c.title.length > 0 && typeof c.body === 'string' && c.body.length > 0);
     for (const bad of claimed.filter(c => !sendable.includes(c))) {
       await this.record(summary, bad, { outcome: 'FAILED', failureCode: 'UNVERIFIED_CLAIM' });

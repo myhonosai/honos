@@ -24,12 +24,12 @@ import {
   verifyParentInvoicePayResult, verifyParentInvoicePayStart, verifyParentInvoicePayments,
   type ParentInvoicePayResult, type ParentInvoicePayStart, type ParentInvoicePayments,
 } from '@hon/contracts/parent-invoice-pay';
-import { verifyParentSchoolAnnouncements, type ParentSchoolAnnouncements } from '@hon/contracts/school-announcements';
+import { verifyParentSchoolAnnouncements, verifyParentSchoolAnnouncementsV2, type ParentSchoolAnnouncements, type ParentSchoolAnnouncementsV2 } from '@hon/contracts/school-announcements';
 import { verifyParentAttendanceStreaks, type ParentAttendanceStreaks } from '@hon/contracts/parent-attendance-streaks';
 import { verifyParentProShop, type ParentProShop } from '@hon/contracts/parent-pro-shop';
 import { verifyParentJourneyRecommendations, verifyParentJourneyResponseReceipt, type ParentJourneyRecommendations, type ParentJourneyResponseInput,
   type ParentJourneyResponseReceipt } from '@hon/contracts/journey-recommendations';
-import { verifyParentReferralLink, verifyParentReferrals, type ParentReferralLink, type ParentReferrals } from '@hon/contracts/family-referrals';
+import { verifyParentReferralLink, verifyParentReferralProgress, verifyParentReferrals, type ParentReferralLink, type ParentReferralProgress, type ParentReferrals } from '@hon/contracts/family-referrals';
 import {
   validateRegisterParentPushDeviceInput, validateUnregisterParentPushDeviceInput, verifyParentPushDeviceReceipt, verifyParentPushStatus, verifyParentPushUnregisterReceipt,
   type ParentPushDeviceReceipt, type ParentPushPlatform, type ParentPushStatus, type ParentPushUnregisterReceipt,
@@ -197,6 +197,8 @@ export function createParentApi(options: ParentApiOptions) {
     /** 0530: the family's open invoices the parent may pay on the school's own processor page (test mode only). */
     /** The school's live announcements (0576) for the one family this sign-in belongs to. No school or family id is sent. */
     announcements: (): Promise<ParentRead<ParentSchoolAnnouncements>> => get('/v1/parent/announcements', dataOf(verifyParentSchoolAnnouncements)),
+    /** 0799: pinned first, with pictures. Older servers answer 404; the caller then falls back to announcements(). */
+    announcementsV2: (): Promise<ParentRead<ParentSchoolAnnouncementsV2>> => get('/v1/parent/announcements/v2', dataOf(verifyParentSchoolAnnouncementsV2)),
     /** Each child's weekly attendance streak (0602) for the one family this sign-in belongs to: name and number only. */
     attendanceStreaks: (): Promise<ParentRead<ParentAttendanceStreaks>> => get('/v1/parent/attendance-streaks', dataOf(verifyParentAttendanceStreaks)),
     /** 0603: what the school recommends for each child at the point they have reached on their journey. Read only. */
@@ -222,6 +224,8 @@ export function createParentApi(options: ParentApiOptions) {
     proShop: (): Promise<ParentRead<ParentProShop>> => get('/v1/parent/pro-shop', dataOf(verifyParentProShop)),
     /** 0604: the school's family referral program, the family's counts and referrals (never a friend's name). */
     referrals: (): Promise<ParentRead<ParentReferrals>> => get('/v1/parent/referrals', dataOf(verifyParentReferrals)),
+    /** 0798: the same, plus each friend's step (trial booked, trial done, joined) and a trials count. */
+    referralProgress: (): Promise<ParentRead<ParentReferralProgress>> => get('/v1/parent/referrals/progress', dataOf(verifyParentReferralProgress)),
     /** 0604: the family's personal link, created once per school; the same link every time. Needs a guardian. */
     referralLink: (idempotencyKey: string): Promise<ParentWrite<ParentReferralLink>> =>
       post('/v1/parent/referrals/link', 'parent.referrals.link', idempotencyKey, {}, verifyParentReferralLink, ['PARENT_REFERRALS_NOT_CONFIGURED']),

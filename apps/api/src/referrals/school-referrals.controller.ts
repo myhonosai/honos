@@ -39,6 +39,17 @@ export class SchoolReferralsController {
     return { data: await this.referrals.read(context), meta: { requestId: context.requestId } };
   }
 
+  /** 0798: each referral's step (trial booked, trial done, joined), the trial count and the leaderboard. */
+  @Get('progress')
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(SchoolReferralsReadGuard)
+  async progress(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined, @Req() request: HonRequest) {
+    if (idempotencyKey !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
+    const context = await this.context(request, organizationId, schoolId, '', 'crm.referral.read');
+    return { data: await this.referrals.progress(context), meta: { requestId: context.requestId } };
+  }
+
   @Post('program')
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'private, no-store')

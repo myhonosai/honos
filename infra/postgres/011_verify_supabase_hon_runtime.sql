@@ -5520,14 +5520,14 @@ END $$;
 DO $$ DECLARE f record; safe boolean; BEGIN
   FOR f IN SELECT * FROM (VALUES
 ('hon.school_announcement_title_ok(text)',false,false,'search_path=pg_catalog','5a743ed6ddbeb67d486c9678bea6fb7a4682da55484c6f719803e0c7cf1e199b'),
-('hon.guard_school_announcement()',false,false,'search_path=pg_catalog, hon','7f36851762b4848dda76943c0eca128c057db88801998cf0437a508ac6c13aee'),
+('hon.guard_school_announcement()',false,false,'search_path=pg_catalog, hon','b6788df11548430171bdf24123f3b69baf3a6ddae803c795c69be5bc57ff310f'),
 ('hon.school_announcement_parent_scope(text)',true,false,'search_path=pg_catalog, hon','782964087089c4feca334f5940294930b1c1586cffe228e75206416eab75480c'),
 ('hon.require_school_announcements_actor(text)',true,false,'search_path=pg_catalog, hon','c496bd74ed650a880b3735e82279c9934819b9df34332c09c4cee1e3f0bb467c'),
-('hon.school_announcement_family_json(hon.school_announcements)',true,false,'search_path=pg_catalog, hon','060b18bd1000ba92fc30ac843a3a3078c21674b8963e508deca6375a30ab61c8'),
+('hon.school_announcement_family_json(hon.school_announcements)',true,false,'search_path=pg_catalog, hon','f79467aa752594dca11b678e564cabac68d6cc3c052d4da0bd08242699ae6f68'),
 ('hon.school_announcement_staff_json(hon.school_announcements)',true,false,'search_path=pg_catalog, hon','e91a1110e8229f3cb6243554a745b9657e3a8c3d23a792aefed005405a945695'),
-('hon.read_parent_school_announcements(text)',true,true,'search_path=pg_catalog, hon','b42286f83b937b65ff94ac33149c3ab4dd2799338939d70d37db7fb597c63da6'),
+('hon.read_parent_school_announcements(text)',true,true,'search_path=pg_catalog, hon','0859909c25118f70b1aaf59e7fd3a9bc6c59a4e84980c5ed8691604c26cccd14'),
 ('hon.read_school_announcements(text)',true,true,'search_path=pg_catalog, hon','8e974dde8c79198e935240ed0f9270fb3fb99eee7c8cc17a60db1b75de64d696'),
-('hon.publish_school_announcement(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','7f50ec48b95451729488f8ca4a2198a011ee9999ed73c6acc2e5aa41f92549d0'),
+('hon.publish_school_announcement(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','c9078d2cd8876b0ccbf17bd0f3f00dd5d2add6b218a0eea3eea531f03c9aee00'),
 ('hon.withdraw_school_announcement(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','a0a798a755e39c3fba2c2f20a1fd4b1812e22cd917111ffd36f8e902b4d721d8')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
       AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
@@ -5896,12 +5896,12 @@ DO $$ DECLARE f record; safe boolean; t text; worker oid:=(SELECT oid FROM pg_ro
   FOR f IN SELECT * FROM (VALUES
 ('hon.parent_push_token_ok(text)',false,false,false,'search_path=pg_catalog','64cbc11052ab6aea74186b1cc9f1ddda87b6ce97d9687f2ac7aec64ba4cee53e'),
 ('hon.guard_parent_push_device()',false,false,false,'search_path=pg_catalog, hon','9e4b082ee1cd84b0e6c0d641f47262f202bac913b1ac8191668231dcadaec68f'),
-('hon.guard_parent_push_delivery()',false,false,false,'search_path=pg_catalog, hon','f5f0de8787da8e66af5eb4e605d7d1276412b89e8af891ab16a1383a2d82cb65'),
+('hon.guard_parent_push_delivery()',false,false,false,'search_path=pg_catalog, hon','7744bdb125e876ea38b02d2ef20a32131a6a397618721bbaadce20ff75c85a10'),
 ('hon.parent_push_principal_live_at(uuid,uuid,uuid)',true,false,false,'search_path=pg_catalog, hon','12522dac7d3a7f73efa11a8ffb18e62b05daa24e957fd2cf55aa466c9f39287c'),
 ('hon.parent_push_scope(text)',true,false,false,'search_path=pg_catalog, hon','cc23b80a7a54efa4359ef77b38469c30ca57e15d5e0959a456716b209f2db3da'),
 ('hon.register_parent_push_device(text,jsonb,text,uuid,uuid)',true,true,false,'search_path=pg_catalog, hon','8915741e9c7ef45d4ae8bc9ed811a5c1e08ba69a88f8abe8b726e785d07463e3'),
 ('hon.unregister_parent_push_device(text,jsonb,text,uuid,uuid)',true,true,false,'search_path=pg_catalog, hon','a6cdc2689ee4d07f94e7a6dd9d55ec756a8c542ad1be33d42116cf4fc63944bd'),
-('hon.claim_parent_push_deliveries(integer,integer)',true,false,true,'search_path=pg_catalog, hon','d78a85c7badb6b092ef16d496efa75c9bcbb2cff850d36f6abed9b5b41a8300f'),
+('hon.claim_parent_push_deliveries(integer,integer)',true,false,true,'search_path=pg_catalog, hon','431326be1f8bd4debaa3b2c0257c241a6937846b44344b6690c56f09cf01bc0c'),
 ('hon.record_parent_push_send(uuid,uuid,jsonb)',true,false,true,'search_path=pg_catalog, hon','8afe507bc68fbc6ffb10914d177b1dd1c9c3da5d75c722af68212afc6a53b10f'),
 ('hon.claim_parent_push_receipts(integer,integer)',true,false,true,'search_path=pg_catalog, hon','2e3117cf7b3871cc70474e3db0db52b46199050571971c53146ff74b09c8c4c5'),
 ('hon.record_parent_push_receipt(uuid,uuid,jsonb)',true,false,true,'search_path=pg_catalog, hon','01287d5d3efbe246579bc5b8e0fe56e7d3d9ef0eac886ae79990ecddc80fcccf')) e(signature,definer,runtime_allowed,worker_allowed,config,body_hash) LOOP
@@ -9887,3 +9887,147 @@ DO $$ DECLARE f record; safe boolean; BEGIN
   END LOOP;
 END $$;
 -- End booking page self-service exact verification.
+-- Family referral progress exact verification (0798): a private step helper and two runtime reads.
+DO $$ DECLARE f record; safe boolean; BEGIN
+  FOR f IN SELECT * FROM (VALUES
+('hon.family_referral_step(uuid,uuid,uuid)',true,false,'search_path=pg_catalog, hon','43146e6a6b6f0d9b40c5460158500f976ca66d4f2501348b6237989f75be636d'),
+('hon.read_school_referral_progress(text)',true,true,'search_path=pg_catalog, hon','ee72a858fb54e847370f9c133f1926f015c0e0ba24c5add347ef8970b311c1f2'),
+('hon.read_parent_referral_progress(text)',true,true,'search_path=pg_catalog, hon','a278ff4a979348525337fb23ab1e75fb5bf711fc00cb91d80a963c204f8b165b')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
+    SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
+      AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
+      AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR NOT f.runtime_allowed OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure;
+    IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe family referral progress function: %',f.signature; END IF;
+  END LOOP;
+END $$;
+-- End family referral progress exact verification.
+-- School announcements v2 exact verification (0799): pictures, audience, schedule and pin helpers stay private; the runtime may run
+-- the family v2 read, the staff v2 read and the pin command only. 0576/0601/0658 functions 0799 replaced are pinned above.
+DO $$ DECLARE f record; safe boolean; BEGIN
+  FOR f IN SELECT * FROM (VALUES
+('hon.school_announcement_visible_at(hon.school_announcements)',false,false,'search_path=pg_catalog, hon','f56adda16cab8771e61d8a23c98767e1389fe5042846ac638221c94df72c7719'),
+('hon.school_announcement_family_reached(uuid,uuid,uuid,jsonb)',true,false,'search_path=pg_catalog, hon','8f0bc9550ba19c266c62d13ccd3cc87c0256fe1f1d29539d3791d618290d41aa'),
+('hon.school_announcement_principal_reached(uuid,uuid,uuid,jsonb)',true,false,'search_path=pg_catalog, hon','b440160aa74bc5bcf1eb56ac9d4bf7b7a334f4fedc20a2a403a330adaddb7d84'),
+('hon.school_announcement_pictures_json(hon.school_announcements,boolean)',true,false,'search_path=pg_catalog, hon','4da04b9cbd03be0345317b49e264bf51af9db91a7776acdbf87504dd8ed0ad8b'),
+('hon.school_announcements_for_family(uuid,uuid,uuid)',true,false,'search_path=pg_catalog, hon','82b001821d7522d15ad05824b7f5ad729d1784473cb01bc4b847d64af8215278'),
+('hon.school_announcement_staff_v2_json(hon.school_announcements)',true,false,'search_path=pg_catalog, hon','7dfa217786dd155d893e022ce271af57f5c008fc9d0fef715eb648e9f7de3773'),
+('hon.school_announcement_audience(uuid,uuid,jsonb)',true,false,'search_path=pg_catalog, hon','5987ed14e1ebc2df31e111511e92382813237d5d8a484dc7dd29b10e3e207614'),
+('hon.read_parent_school_announcements_v2(text)',true,true,'search_path=pg_catalog, hon','0f2bc62a8476c332f7d97155e606e993722d32671126aa20a1afce138357f768'),
+('hon.read_school_announcements_v2(text)',true,true,'search_path=pg_catalog, hon','a1ea35bee08f5e95013f3db56c8ce3bd7a0ee84f16c8afb4335a2c8f9fc9239d'),
+('hon.pin_school_announcement(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','d84a6210a46ed98162919a3e67bde481a3dd6c3f4ce9d6d1102929fd4e86aea0')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
+    SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
+      AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
+      AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR NOT f.runtime_allowed OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure;
+    IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe school announcements v2 function: %',f.signature; END IF;
+  END LOOP;
+END $$;
+-- End school announcements v2 exact verification.
+-- Automatic parent app alerts exact verification (0800): two private forced-RLS tables with their guards, private discovery and
+-- skip helpers; the runtime may run the switch read and the switch command only. 0601 functions 0800 replaced are pinned above.
+DO $$ DECLARE f record; safe boolean; t text; worker oid:=(SELECT oid FROM pg_roles WHERE rolname='hon_communication_worker'); BEGIN
+  FOR f IN SELECT * FROM (VALUES
+('hon.parent_auto_alert_record_belt_result()',true,false,'search_path=pg_catalog, hon','418c74f425abd51d40d9acc5ef0da567332bb8d40192c344f804f5d11639af17'),
+('hon.guard_parent_auto_alert_settings()',false,false,'search_path=pg_catalog, hon','59564f10b5d2b606a497459abd9f6847e6f4af87441f290e6163db95bc0d5235'),
+('hon.guard_parent_auto_alert()',false,false,'search_path=pg_catalog, hon','2fcb05f16354ed032919897df0bc3c84907406dcbe675d6a0eb52bcb30d75d68'),
+('hon.parent_auto_alert_text(text)',false,false,'search_path=pg_catalog','079be1ec3a67631fda1fe54988bfc0d9ff708348cbfc312f9bb7b32c45a8d367'),
+('hon.parent_auto_alert_screen(text)',false,false,'search_path=pg_catalog','2a8a6b23e97fa775df769001800bed5a911e5f688e4ddbfa92b4afd5cca2fafb'),
+('hon.parent_auto_alert_membership_families(uuid,uuid,uuid)',true,false,'search_path=pg_catalog, hon','cd04b207f0d81ea46561c0f3a200921590b44340eff4dc8733b1a6f3453b2d28'),
+('hon.parent_auto_alert_student_families(uuid,uuid,uuid)',true,false,'search_path=pg_catalog, hon','6b3c3a349015d4c633f792fd128710c676a03acbf8552fdd11c537e3c309a136'),
+('hon.parent_auto_alert_discover(timestamp with time zone)',true,false,'search_path=pg_catalog, hon','6d5ff3feb36fef3c2f916d8a4a5c5e8290667618dee9e71f29d9054a14399854'),
+('hon.parent_auto_alert_skip(hon.parent_auto_alerts,timestamp with time zone)',true,false,'search_path=pg_catalog, hon','91a7a0b809c3c4e98d14c3fa464b0886e5a92d43bcfd40bac9004683f9dfb359'),
+('hon.require_parent_auto_alerts_actor(text)',true,false,'search_path=pg_catalog, hon','0a1e4e8d49f3d660a1b8c73ed5ed3ff214fd465c86809f2ee3fa774ad1c9fe4b'),
+('hon.parent_auto_alert_settings_json(uuid,uuid)',true,false,'search_path=pg_catalog, hon','bd5f08435c902e750ef27c8586705a8c841b5e2c7fcd9ca8b61ecb13871154d8'),
+('hon.read_parent_auto_alert_settings(text)',true,true,'search_path=pg_catalog, hon','42a253d72e7a1db5e5e813d84ce5f1e4408299940c02729949cf2e51b3232754'),
+('hon.set_parent_auto_alert_settings(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','26def93422b7b474e50c14b6ccdc898a2b81ed966b02c5eb0d35b94689a37acd')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
+    SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
+      AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
+      AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR NOT f.runtime_allowed OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure;
+    IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe automatic parent alert function: %',f.signature; END IF;
+  END LOOP;
+  FOREACH t IN ARRAY ARRAY['parent_auto_alert_settings','parent_auto_alerts','parent_auto_alert_belt_results'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=('hon.'||t)::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid=('hon.'||t)::regclass)
+      OR has_table_privilege('hon_runtime','hon.'||t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      OR has_any_column_privilege('hon_runtime','hon.'||t,'SELECT,INSERT,UPDATE,REFERENCES')
+      OR (worker IS NOT NULL AND (has_table_privilege(worker,'hon.'||t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(worker,'hon.'||t,'SELECT,INSERT,UPDATE,REFERENCES'))) THEN
+      RAISE EXCEPTION 'Unsafe automatic parent alert table: %',t; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.parent_auto_alert_settings'::regclass AND NOT tgisinternal AND tgenabled='O'
+      AND ((tgname='parent_auto_alert_settings_guard' AND tgfoid='hon.guard_parent_auto_alert_settings()'::regprocedure)
+        OR (tgname='parent_auto_alert_settings_no_truncate' AND tgfoid='hon.guard_membership_activation_evidence()'::regprocedure)))<>2
+    OR (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.parent_auto_alert_settings'::regclass AND NOT tgisinternal)<>2 THEN
+    RAISE EXCEPTION 'hon.parent_auto_alert_settings must carry exactly its two guards'; END IF;
+  IF (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.parent_auto_alerts'::regclass AND NOT tgisinternal AND tgenabled='O'
+      AND ((tgname='parent_auto_alerts_guard' AND tgfoid='hon.guard_parent_auto_alert()'::regprocedure)
+        OR (tgname='parent_auto_alerts_no_truncate' AND tgfoid='hon.guard_membership_activation_evidence()'::regprocedure)))<>2
+    OR (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.parent_auto_alerts'::regclass AND NOT tgisinternal)<>2 THEN
+    RAISE EXCEPTION 'hon.parent_auto_alerts must carry exactly its two guards'; END IF;
+  IF (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.parent_auto_alert_belt_results'::regclass AND NOT tgisinternal AND tgenabled='O'
+      AND tgname='parent_auto_alert_belt_results_no_truncate' AND tgfoid='hon.guard_membership_activation_evidence()'::regprocedure)<>1
+    OR (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.parent_auto_alert_belt_results'::regclass AND NOT tgisinternal)<>1
+    OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.testing_candidates'::regclass AND NOT tgisinternal AND tgenabled='O'
+      AND tgname='testing_candidates_parent_alert_result' AND tgfoid='hon.parent_auto_alert_record_belt_result()'::regprocedure) THEN
+    RAISE EXCEPTION 'Belt result times must be kept by their trigger'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='hon.parent_push_deliveries'::regclass AND conname='parent_push_deliveries_one_item'
+      AND pg_get_constraintdef(oid) LIKE '%num_nonnulls(announcement_id, message_id, auto_alert_id) = 1%') THEN
+    RAISE EXCEPTION 'hon.parent_push_deliveries must carry exactly one item'; END IF;
+END $$;
+-- End automatic parent app alerts exact verification.
+-- Meta conversions exact verification (0801): two private forced-RLS tables with their guards; the runtime may run the staff read
+-- and the settings command only; only the communication worker may claim and record events.
+DO $$ DECLARE f record; safe boolean; t text; worker oid:=(SELECT oid FROM pg_roles WHERE rolname='hon_communication_worker'); BEGIN
+  FOR f IN SELECT * FROM (VALUES
+('hon.guard_school_meta_capi_settings()',false,false,false,'search_path=pg_catalog, hon','077c01badc32f637b9552b5af64c24350a7cb5e90898a26255a1f84d7f922945'),
+('hon.guard_school_meta_capi_event()',false,false,false,'search_path=pg_catalog, hon','b03c1f5258ea58a7becc247c628719e20b5cc2efe2b66171c81d422322f8a363'),
+('hon.school_meta_capi_discover(timestamp with time zone)',true,false,false,'search_path=pg_catalog, hon','33fb3ff1265f2b734395c937cb00b48b663f96f78f7bfed1febde68adbd58708'),
+('hon.school_meta_capi_skip(hon.school_meta_capi_events,timestamp with time zone)',true,false,false,'search_path=pg_catalog, hon','6c586176e66cc953d849d8b1e43e7a8791d69c8d8a4299424341215b3858382a'),
+('hon.require_school_meta_capi_actor(text)',true,false,false,'search_path=pg_catalog, hon','4d4472e31624dfb61720cfb7ee62d32ba4a1afa3b88edcc327e470d37e32a320'),
+('hon.school_meta_capi_json(uuid,uuid)',true,false,false,'search_path=pg_catalog, hon','99291c5121c2ecc1704898adc9725aee7940eb8c2af8d76bfa1d923f0a074b3f'),
+('hon.claim_school_meta_capi_events(integer,integer)',true,false,true,'search_path=pg_catalog, hon','cb19f95e5d4821402b48f8afae85e9d126c055bca551db4d65036236f8139dd4'),
+('hon.record_school_meta_capi_send(uuid,uuid,jsonb)',true,false,true,'search_path=pg_catalog, hon','576b6d548eb36c8ee3f72f4a1c3d28c717d876c100b9d0c0e6c1e34a4f473bb2'),
+('hon.read_school_meta_capi(text)',true,true,false,'search_path=pg_catalog, hon','42a3a69098ff25e05f22656fc23b50ddba84b16ca6f7ac1cba6763f276cbda77'),
+('hon.set_school_meta_capi(text,jsonb,text,uuid,uuid)',true,true,false,'search_path=pg_catalog, hon','ba1a0b54c0f37264889fd1170b2ed742b9ef3e6d7f5da4bacea7917bf83804b8')) e(signature,definer,runtime_allowed,worker_allowed,config,body_hash) LOOP
+    SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
+      AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
+      AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND NOT (a.privilege_type='EXECUTE' AND NOT a.is_grantable
+          AND ((a.grantee=(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') AND f.runtime_allowed)
+            OR (a.grantee=worker AND f.worker_allowed))))
+    INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure;
+    IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe Meta conversions function: %',f.signature; END IF;
+  END LOOP;
+  FOREACH t IN ARRAY ARRAY['school_meta_capi_settings','school_meta_capi_events'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=('hon.'||t)::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid=('hon.'||t)::regclass)
+      OR has_table_privilege('hon_runtime','hon.'||t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      OR has_any_column_privilege('hon_runtime','hon.'||t,'SELECT,INSERT,UPDATE,REFERENCES')
+      OR (worker IS NOT NULL AND (has_table_privilege(worker,'hon.'||t,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR has_any_column_privilege(worker,'hon.'||t,'SELECT,INSERT,UPDATE,REFERENCES'))) THEN
+      RAISE EXCEPTION 'Unsafe Meta conversions table: %',t; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.school_meta_capi_settings'::regclass AND NOT tgisinternal AND tgenabled='O'
+      AND ((tgname='school_meta_capi_settings_guard' AND tgfoid='hon.guard_school_meta_capi_settings()'::regprocedure)
+        OR (tgname='school_meta_capi_settings_no_truncate' AND tgfoid='hon.guard_membership_activation_evidence()'::regprocedure)))<>2
+    OR (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.school_meta_capi_settings'::regclass AND NOT tgisinternal)<>2 THEN
+    RAISE EXCEPTION 'hon.school_meta_capi_settings must carry exactly its two guards'; END IF;
+  IF (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.school_meta_capi_events'::regclass AND NOT tgisinternal AND tgenabled='O'
+      AND ((tgname='school_meta_capi_events_guard' AND tgfoid='hon.guard_school_meta_capi_event()'::regprocedure)
+        OR (tgname='school_meta_capi_events_no_truncate' AND tgfoid='hon.guard_membership_activation_evidence()'::regprocedure)))<>2
+    OR (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.school_meta_capi_events'::regclass AND NOT tgisinternal)<>2 THEN
+    RAISE EXCEPTION 'hon.school_meta_capi_events must carry exactly its two guards'; END IF;
+END $$;
+-- End Meta conversions exact verification.

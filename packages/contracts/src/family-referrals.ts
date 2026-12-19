@@ -232,3 +232,83 @@ export function validateFamilyReferralRewardInput(value: unknown): FamilyReferra
   if (decision === 'PENDING' && note !== '') invalid();
   return { expectedVersion: row.expectedVersion, decision, note };
 }
+
+/**
+ * 0798 referral progress (docs/architecture/REFERRALS_ANNOUNCEMENTS_V2.md). One step per referral, worked out from the
+ * lead and its trial appointments: the friend showed interest, booked a trial, did the trial, joined, or did not join.
+ * Families see the step only; staff also see the trial time and a leaderboard of referring families.
+ */
+export type FamilyReferralStep = 'INTERESTED' | 'TRIAL_BOOKED' | 'TRIAL_DONE' | 'JOINED' | 'NOT_JOINED';
+export const FAMILY_REFERRAL_STEPS: readonly FamilyReferralStep[] = ['INTERESTED', 'TRIAL_BOOKED', 'TRIAL_DONE', 'JOINED', 'NOT_JOINED'];
+export const REFERRAL_LEADERBOARD_LIMIT = 10;
+/** The 0604 status a step must agree with. */
+export function referralStatusOfStep(step: FamilyReferralStep): FamilyReferralStatus {
+  return step === 'JOINED' ? 'JOINED' : step === 'NOT_JOINED' ? 'NOT_JOINED' : 'INTERESTED';
+}
+
+export interface SchoolReferralStep { referralId: string; step: FamilyReferralStep; trialAt: string | null; trialMissed: boolean }
+export interface ReferralLeader { rank: number; familyName: string; referred: number; trials: number; joined: number }
+export interface SchoolReferralProgress { trials: number; referrals: SchoolReferralStep[]; leaderboard: ReferralLeader[] }
+export function verifySchoolReferralProgress(value: unknown): SchoolReferralProgress {
+  const row = record(value, ['trials', 'referrals', 'leaderboard']);
+  if (!Array.isArray(row.referrals) || row.referrals.length > SCHOOL_REFERRALS_LIMIT) invalid();
+  if (!Array.isArray(row.leaderboard) || row.leaderboard.length > REFERRAL_LEADERBOARD_LIMIT) invalid();
+  const referrals = row.referrals.map(item => {
+    const r = record(item, ['referralId', 'step', 'trialAt', 'trialMissed']);
+    if (typeof r.referralId !== 'string' || !UUID.test(r.referralId) || typeof r.trialMissed !== 'boolean') invalid();
+    const step = oneOf(r.step, FAMILY_REFERRAL_STEPS);
+    const trialAt = r.trialAt === null ? null : instant(r.trialAt);
+    if ((step === 'TRIAL_BOOKED' || step === 'TRIAL_DONE') && trialAt === null) invalid();
+    if (r.trialMissed && (trialAt === null || step !== 'INTERESTED')) invalid();
+    return { referralId: r.referralId, step, trialAt, trialMissed: r.trialMissed };
+  });
+  if (new Set(referrals.map(r => r.referralId)).size !== referrals.length) invalid();
+  const leaderboard = row.leaderboard.map((item, index) => {
+    const l = record(item, ['rank', 'familyName', 'referred', 'trials', 'joined']);
+    const entry = { rank: count(l.rank), familyName: str(l.familyName, 200), referred: count(l.referred), trials: count(l.trials), joined: count(l.joined) };
+    if (entry.rank !== index + 1 || entry.referred < 1 || entry.trials > entry.referred || entry.joined > entry.trials) invalid();
+    return entry;
+  });
+  return { trials: count(row.trials), referrals, leaderboard };
+}
+
+export interface ParentReferralProgressItem extends ParentReferralItem { step: FamilyReferralStep }
+export interface ParentReferralProgress extends Omit<ParentReferrals, 'counts' | 'referrals'> {
+  counts: ParentReferralCounts & { trials: number };
+  referrals: ParentReferralProgressItem[];
+}
+export interface ParentReferralProgressRecord extends Omit<ParentReferralProgress, 'shareUrl'> { code: string | null }
+/** Checks the 0604 shape with the step and trials taken out, then the step against its status. */
+function progressParts(value: unknown): { base: Record<string, unknown>; steps: FamilyReferralStep[]; trials: number } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) invalid();
+  const base: Record<string, unknown> = Object.assign({}, value as Record<string, unknown>);
+  const c = record(base.counts, ['referred', 'joined', 'rewarded', 'trials']);
+  const trials = count(c.trials);
+  base.counts = { referred: c.referred, joined: c.joined, rewarded: c.rewarded };
+  if (!Array.isArray(base.referrals)) invalid();
+  const steps: FamilyReferralStep[] = [];
+  base.referrals = (base.referrals as unknown[]).map(item => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) invalid();
+    const r: Record<string, unknown> = Object.assign({}, item as Record<string, unknown>);
+    steps.push(oneOf(r.step, FAMILY_REFERRAL_STEPS)); delete r.step;
+    return r;
+  });
+  return { base, steps, trials };
+}
+function withSteps<T extends { counts: ParentReferralCounts; referrals: ParentReferralItem[] }>(checked: T, steps: FamilyReferralStep[], trials: number) {
+  const referrals = checked.referrals.map((r, i) => {
+    const step = steps[i]!;
+    if (referralStatusOfStep(step) !== r.status) invalid();
+    return { ...r, step };
+  });
+  if (trials > checked.counts.referred || checked.counts.joined > trials) invalid();
+  return { ...checked, counts: { ...checked.counts, trials }, referrals };
+}
+export function verifyParentReferralProgressRecord(value: unknown): ParentReferralProgressRecord {
+  const { base, steps, trials } = progressParts(value);
+  return withSteps(verifyParentReferralsRecord(base), steps, trials);
+}
+export function verifyParentReferralProgress(value: unknown): ParentReferralProgress {
+  const { base, steps, trials } = progressParts(value);
+  return withSteps(verifyParentReferrals(base), steps, trials);
+}

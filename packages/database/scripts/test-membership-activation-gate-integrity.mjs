@@ -711,14 +711,17 @@ try {
     'draft_crm_guardian_child_membership_from_plan', 'draft_owner_launch_membership', 'eian_facts_ok', 'evaluate_membership_activation', 'evaluate_membership_date_revision',
     'guard_membership_date_revision_insert', 'guard_membership_pause', 'guard_person_membership_overlap', 'list_retention_review_members', 'maya_check_in_recipient', 'maya_check_in_view', 'maya_renewal_facts', 'maya_renewal_fix_refs', 'maya_renewal_view',
     'membership_agreement_covered', 'membership_agreement_signed_starts', 'membership_start_on_signing', 'organization_crm_transfer_summary',
-    'parent_invoice_pay_invoices', 'pause_school_membership', 'person_membership_start_item', 'prepare_school_pay_autopay_cycle', 'prepare_school_pay_runner_cycle', 'read_crm_adult_membership_draft_confirmation',
+    'parent_auto_alert_membership_families', 'parent_invoice_pay_invoices', 'pause_school_membership', 'person_membership_start_item', 'prepare_school_pay_autopay_cycle', 'prepare_school_pay_runner_cycle', 'read_crm_adult_membership_draft_confirmation',
     'read_crm_adult_membership_preparation', 'read_crm_guardian_child_enrollment', 'read_crm_lead_memberships', 'read_crm_lead_registration_recovery', 'read_maya_at_risk_students',
     'read_membership_date_confirmation_queue', 'read_membership_date_history', 'read_membership_pauses_and_refunds', 'read_monthly_goal_plan', 'read_owner_launch_membership_draft', 'read_parent_billing_view',
     'read_parent_testing_status', 'read_person_membership_start', 'read_retention_review_signals', 'read_school_campaign_revenue', 'read_school_command_center', 'read_school_contact_card', 'read_school_contact_duplicates', 'read_school_contact_list',
     'read_school_contact_membership_details', 'read_school_health_score', 'read_school_membership_list', 'read_school_membership_status_summary', 'read_school_monthly_goals', 'read_school_reports', 'read_school_reports_locations',
     'read_specialist_school_facts', 'record_maya_renewal_prep', 'record_membership_refund', 'record_retention_attention_alert', 'renewal_membership_facts', 'resolve_retention_attention_alert',
-    'resume_school_membership', 'revenue_plan_snapshot', 'review_request_recipient', 'revise_membership_dates', 'save_school_onboarding', 'school_blast_resolve', 'school_briefing_daily_figures', 'school_contact_archive_plan', 'school_contact_duplicate_person', 'school_contact_facts',
+    'resume_school_membership', 'revenue_plan_snapshot', 'review_request_recipient', 'revise_membership_dates', 'save_school_onboarding', 'school_announcement_family_reached', 'school_blast_resolve', 'school_briefing_daily_figures', 'school_contact_archive_plan', 'school_contact_duplicate_person', 'school_contact_facts',
     'school_contact_merge_plan', 'school_dashboard_kpis', 'school_dashboard_members', 'school_demo_data_write', 'school_merge_values', 'school_pay_autopay_due', 'school_renewals_due', 'school_report_periods', 'staff_alert_membership_due', 'staff_alert_sweep_expiring', 'start_person_membership']);
+  // 0799 school_announcement_family_reached only checks whether a family has a live membership (or one in chosen programs)
+  // to decide who sees an announcement; 0800 parent_auto_alert_membership_families only finds the STUDENT family of an
+  // invoice's membership to address a phone alert. Both are read-only and grant no booking, attendance or check-in benefit.
   // 0739 review_request_recipient only reads the billing contact of a student's newest ACTIVE membership to address a Google
   // review request; it is read-only and grants no booking, attendance or check-in benefit.
   // 0659 read_school_contact_membership_details is a read-only staff view of each membership's payer, schedule and payments

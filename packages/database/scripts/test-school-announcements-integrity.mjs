@@ -55,7 +55,7 @@ async function startApp() {
   const module = await Test.createTestingModule({
     controllers: [M.ParentSchoolAnnouncementsController, M.SchoolAnnouncementsController],
     providers: [HonIdentityGuard, HonIdentityService, SchoolAnnouncementsService, M.ParentSchoolAnnouncementsReadGuard, M.SchoolAnnouncementsReadGuard,
-      M.SchoolAnnouncementsPublishGuard, M.SchoolAnnouncementsWithdrawGuard, { provide: RuntimeDatabaseService, useValue: database }],
+      M.SchoolAnnouncementsPublishGuard, M.SchoolAnnouncementsWithdrawGuard, M.SchoolAnnouncementsPinGuard, { provide: RuntimeDatabaseService, useValue: database }],
   }).compile();
   app = module.createNestApplication({ logger: false, bodyParser: false });
   app.use(json({ limit: '2mb', strict: true }));
@@ -94,6 +94,9 @@ const base = (actor) => `/organizations/${actor.org}/schools/${actor.school}/ann
 const list = (actor, options = {}) => call(actor, 'GET', base(actor), options);
 const publish = (actor, body, options = {}) => call(actor, 'POST', base(actor), { body, command: 'school_announcements.publish', ...options });
 const withdraw = (actor, id, body, options = {}) => call(actor, 'POST', `${base(actor)}/${id}/withdraw`, { body, command: 'school_announcements.withdraw', ...options });
+const parentReadV2 = (actor, options = {}) => call(actor, 'GET', '/parent/announcements/v2', options);
+const listV2 = (actor, options = {}) => call(actor, 'GET', `${base(actor)}/v2`, options);
+const pin = (actor, id, body, options = {}) => call(actor, 'POST', `${base(actor)}/${id}/pin`, { body, command: 'school_announcements.pin', ...options });
 
 async function success(read, label, expectedStatus = 200) {
   const { status, body, headers } = await read();
@@ -294,6 +297,170 @@ try {
   await sql('UPDATE hon.organization_entitlements SET effective_until=NULL WHERE organization_id=$1', [ids.organization]);
   ok((await success(() => parentRead(GUARDIAN), 'access returns')).data.announcements.length === 20, 'works again once access is live');
 
+  // 8c. 0799: pictures, who sees it, scheduling and pinning.
+  await sql('ALTER TABLE hon.school_announcements DISABLE TRIGGER school_announcements_guard');
+  await sql("UPDATE hon.school_announcements SET published_at=published_at-interval '1 day 1 minute' WHERE school_id=$1 AND published_at>clock_timestamp()-interval '1 day'", [ids.school]);
+  await sql('ALTER TABLE hon.school_announcements ENABLE TRIGGER school_announcements_guard');
+  const OTHER_G = await person('other-guardian');
+  await grant(OTHER_G, ids.otherFamily, 'PRIMARY_GUARDIAN');
+  const [P1, P2, PB] = [randomUUID(), randomUUID(), randomUUID()];
+  await sql("INSERT INTO hon.programs(id,organization_id,school_id,name,status) VALUES($1,$4,$5,'Little Dragons','SCHEDULED'),($2,$4,$5,'Adults','SCHEDULED'),($3,$4,$6,'B Kids','SCHEDULED')",
+    [P1, P2, PB, ids.organization, ids.school, ids.otherSchool]);
+  const fixture = async (statements) => {
+    for (const t of ['people', 'family_members', 'billing_accounts', 'memberships', 'membership_plans', 'membership_plan_versions', 'membership_plan_selections', 'school_media_assets']) await sql(`ALTER TABLE hon.${t} DISABLE TRIGGER USER`);
+    try { for (const [text, values] of statements) await sql(text, values); }
+    finally { for (const t of ['people', 'family_members', 'billing_accounts', 'memberships', 'membership_plans', 'membership_plan_versions', 'membership_plan_selections', 'school_media_assets']) await sql(`ALTER TABLE hon.${t} ENABLE TRIGGER USER`); }
+  };
+  const [kid, account, membership, plan] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  const tok = () => randomBytes(32).toString('base64url');
+  const [PIC1, PIC2, PENDING, PIC_B] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  const picToken = tok();
+  const media = (id, school, state, token) => [`INSERT INTO hon.school_media_assets(id,organization_id,school_id,kind,media_type,title,byte_size,sha256,width,height,object_key,link_token,state,created_by_principal_id,ready_at)
+    VALUES($1::uuid,$2,$3,'IMAGE','image/png','Poster',100,$4,640,480,'media/'||$1::text,$5,$6,$7,CASE WHEN $6='READY' THEN clock_timestamp() END)`, [id, ids.organization, school, 'a'.repeat(64), token, state, COACH.principal]];
+  await fixture([
+    ["INSERT INTO hon.people(id,organization_id,school_id,given_name,family_name) VALUES($1,$2,$3,'Kid','Kim')", [kid, ids.organization, ids.school]],
+    ["INSERT INTO hon.family_members(organization_id,school_id,family_id,person_id,member_role) VALUES($1,$2,$3,$4,'STUDENT')", [ids.organization, ids.school, ids.family, kid]],
+    ['INSERT INTO hon.billing_accounts(id,organization_id,school_id,responsible_person_id) VALUES($1,$2,$3,$4)', [account, ids.organization, ids.school, kid]],
+    ["INSERT INTO hon.membership_plans(id,organization_id,school_id,plan_code,current_version,created_by_principal_id) VALUES($1,$2,$3,'KIDS',1,$4)", [plan, ids.organization, ids.school, COACH.principal]],
+    ["INSERT INTO hon.membership_plan_versions(plan_id,version,organization_id,school_id,display_name,availability,currency,price_minor,billing_frequency,term_kind,actor_principal_id,program_id) VALUES($1,1,$2,$3,'Kids','AVAILABLE','USD',100,'MONTHLY','OPEN_ENDED',$4,$5)",
+      [plan, ids.organization, ids.school, COACH.principal, P1]],
+    ["INSERT INTO hon.memberships(id,organization_id,school_id,billing_account_id,participant_person_id,plan_code,state,term_started_at) VALUES($1,$2,$3,$4,$5,'KIDS','ACTIVE',clock_timestamp()-interval '10 days')",
+      [membership, ids.organization, ids.school, account, kid]],
+    ['INSERT INTO hon.membership_plan_selections(membership_id,organization_id,school_id,plan_id,plan_version,actor_principal_id) VALUES($1,$2,$3,$4,1,$5)', [membership, ids.organization, ids.school, plan, COACH.principal]],
+    media(PIC1, ids.school, 'READY', picToken), media(PIC2, ids.school, 'READY', tok()), media(PENDING, ids.school, 'PENDING', tok()), media(PIC_B, ids.otherSchool, 'READY', tok()),
+  ]);
+  let v2 = (await success(() => listV2(COACH), 'staff v2 list')).data;
+  ok(v2.pinnedLimit === 3 && v2.programs.map((x) => x.name).join() === 'Adults,Little Dragons', 'staff v2 lists this school\'s programs only');
+  ok(v2.announcements.every((x) => x.audience.kind === 'ALL' && x.pictures.length === 0 && !x.pinned) && v2.announcements.some((x) => x.state === 'TAKEN_DOWN') && v2.announcements.some((x) => x.state === 'EXPIRED'),
+    'earlier announcements read as everyone, no pictures, not pinned, with their state');
+  await refused(() => listV2(GUARDIAN), 403, 'SCHOOL_ANNOUNCEMENTS_FORBIDDEN', 'a parent cannot read the staff v2 list');
+  const inHours = (h) => new Date(Date.now() + h * 3600_000).toISOString();
+  const T = { title: 'Spring camp', body: 'Camp sign-up is open.' };
+  for (const [label, body, status, code] of [
+    ['past time', { ...T, visibleFrom: inHours(-1) }, 400, 'SCHOOL_ANNOUNCEMENTS_SCHEDULE_INVALID'],
+    ['over 60 days', { ...T, visibleFrom: inHours(24 * 61) }, 400, 'SCHOOL_ANNOUNCEMENTS_SCHEDULE_INVALID'],
+    ['bad time', { ...T, visibleFrom: 'tomorrow' }, 400, 'VALIDATION_FAILED'],
+    ['five pictures', { ...T, pictureIds: [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()] }, 400, 'VALIDATION_FAILED'],
+    ['repeated picture', { ...T, pictureIds: [PIC1, PIC1] }, 400, 'VALIDATION_FAILED'],
+    ['pending picture', { ...T, pictureIds: [PENDING] }, 400, 'SCHOOL_ANNOUNCEMENTS_PICTURE_NOT_READY'],
+    ['other school picture', { ...T, pictureIds: [PIC_B] }, 400, 'SCHOOL_ANNOUNCEMENTS_PICTURE_NOT_READY'],
+    ['other school program', { ...T, audience: { kind: 'PROGRAMS', programIds: [PB] } }, 400, 'VALIDATION_FAILED'],
+    ['no programs', { ...T, audience: { kind: 'PROGRAMS', programIds: [] } }, 400, 'VALIDATION_FAILED'],
+    ['unknown audience', { ...T, audience: { kind: 'STAFF' } }, 400, 'VALIDATION_FAILED'],
+    ['unknown key', { ...T, sticky: true }, 400, 'VALIDATION_FAILED'],
+  ]) await refused(() => publish(COACH, body), status, code, `v2 publish: ${label}`);
+  const pkey = randomUUID();
+  const M1 = (await success(() => publish(COACH, { ...T, audience: { kind: 'MEMBERS' }, pictureIds: [PIC2, PIC1], pinned: true }, { key: pkey }), 'members post, pinned, pictures', 201)).data.announcement;
+  ok(M1.status === 'PUBLISHED' && M1.version === 1, 'the v2 post keeps the 0576 receipt');
+  ok((await success(() => publish(COACH, { ...T, audience: { kind: 'MEMBERS' }, pictureIds: [PIC2, PIC1], pinned: true }, { key: pkey }), 'v2 replay')).meta.replayed, 'v2 post replays');
+  await refused(() => publish(COACH, { ...T, audience: { kind: 'MEMBERS' }, pictureIds: [PIC1, PIC2], pinned: true }, { key: pkey }), 409, 'IDEMPOTENCY_KEY_REUSED', 'picture order is part of the request');
+  await refused(() => publish(COACH, T, { key: pkey }), 409, 'IDEMPOTENCY_KEY_REUSED', 'the same key without the v2 keys is another request');
+  const G1 = (await success(() => publish(COACH, { title: 'Little Dragons party', body: 'Friday!', audience: { kind: 'PROGRAMS', programIds: [P1] } }), 'program post', 201)).data.announcement;
+  const G2 = (await success(() => publish(COACH, { title: 'Adults seminar', body: 'Sunday.', audience: { kind: 'PROGRAMS', programIds: [P2] } }), 'other program post', 201)).data.announcement;
+  const S1 = (await success(() => publish(COACH, { title: 'Next week', body: 'Later.', visibleFrom: inHours(1), phoneAlert: true }), 'scheduled post', 201)).data.announcement;
+  let fam = (await success(() => parentReadV2(GUARDIAN), 'family v2 read')).data;
+  ok(fam.announcements[0].announcementId === M1.announcementId && fam.announcements[0].pinned === true, 'pinned first for the family');
+  ok(JSON.stringify(fam.announcements[0].pictures.map((x) => x.url)) === JSON.stringify([fam.announcements[0].pictures[0].url, `${origin}/m/${picToken}`]) && fam.announcements[0].pictures.length === 2
+    && fam.announcements[0].pictures[0].width === 640, 'pictures in the chosen order as public /m/ links');
+  ok(fam.announcements.some((x) => x.announcementId === G1.announcementId) && !fam.announcements.some((x) => x.announcementId === G2.announcementId), 'a program audience reaches only that program\'s members');
+  ok(!fam.announcements.some((x) => x.announcementId === S1.announcementId), 'a scheduled announcement is hidden until its time');
+  const famV1 = (await success(() => parentRead(GUARDIAN), 'family v1 read')).data;
+  ok(famV1.announcements.every((x) => Object.keys(x).sort().join() === 'announcementId,body,publishedAt,title') && famV1.announcements.some((x) => x.announcementId === M1.announcementId)
+    && !famV1.announcements.some((x) => x.announcementId === G2.announcementId || x.announcementId === S1.announcementId), 'the 0576 family read keeps its shape and applies the same filters');
+  const other = (await success(() => parentReadV2(OTHER_G), 'family without membership')).data;
+  ok(!other.announcements.some((x) => [M1.announcementId, G1.announcementId, G2.announcementId].includes(x.announcementId)) && other.announcements.length > 0, 'a family without a membership sees only everyone-announcements');
+  // A membership with no plan selection (switching import, early records) counts by its plan code (review P3).
+  const [kid2, account2, membership2] = [randomUUID(), randomUUID(), randomUUID()];
+  await fixture([
+    ["INSERT INTO hon.people(id,organization_id,school_id,given_name,family_name) VALUES($1,$2,$3,'Kid','Lee')", [kid2, ids.organization, ids.school]],
+    ["INSERT INTO hon.family_members(organization_id,school_id,family_id,person_id,member_role) VALUES($1,$2,$3,$4,'STUDENT')", [ids.organization, ids.school, ids.otherFamily, kid2]],
+    ['INSERT INTO hon.billing_accounts(id,organization_id,school_id,responsible_person_id) VALUES($1,$2,$3,$4)', [account2, ids.organization, ids.school, kid2]],
+    ["INSERT INTO hon.memberships(id,organization_id,school_id,billing_account_id,participant_person_id,plan_code,state,term_started_at) VALUES($1,$2,$3,$4,$5,'KIDS','ACTIVE',clock_timestamp()-interval '10 days')",
+      [membership2, ids.organization, ids.school, account2, kid2]],
+  ]);
+  const imported = (await success(() => parentReadV2(OTHER_G), 'imported membership')).data;
+  ok(imported.announcements.some((x) => x.announcementId === G1.announcementId) && !imported.announcements.some((x) => x.announcementId === G2.announcementId),
+    'a membership without a plan selection reaches its plan code\'s program only');
+  await fixture([["UPDATE hon.memberships SET state='CANCELLED' WHERE id=$1", [membership2]]]);
+  // A retry of a program post still replays after the program is cancelled; a new post to it is refused (review P3).
+  const [P3, gkey] = [randomUUID(), randomUUID()];
+  await sql("INSERT INTO hon.programs(id,organization_id,school_id,name,status) VALUES($1,$2,$3,'Weapons','SCHEDULED')", [P3, ids.organization, ids.school]);
+  const G3body = { title: 'Weapons class', body: 'Bring a bo.', audience: { kind: 'PROGRAMS', programIds: [P3] } };
+  await success(() => publish(COACH, G3body, { key: gkey }), 'post to a running program', 201);
+  await sql('ALTER TABLE hon.programs DISABLE TRIGGER USER');
+  try { await sql("UPDATE hon.programs SET status='CANCELLED' WHERE id=$1", [P3]); } finally { await sql('ALTER TABLE hon.programs ENABLE TRIGGER USER'); }
+  ok((await success(() => publish(COACH, G3body, { key: gkey }), 'replay after cancel')).meta.replayed, 'a retry replays after its program is cancelled');
+  await refused(() => publish(COACH, G3body), 400, 'VALIDATION_FAILED', 'a new post to a cancelled program is refused');
+  v2 = (await success(() => listV2(COACH), 'staff v2 after posts')).data;
+  const sv = (id) => v2.announcements.find((x) => x.announcementId === id);
+  ok(sv(S1.announcementId).state === 'SCHEDULED' && sv(S1.announcementId).phoneAlert === true && sv(S1.announcementId).visibleFrom > sv(S1.announcementId).publishedAt, 'staff see the schedule and the alert choice');
+  ok(sv(M1.announcementId).pinned && sv(M1.announcementId).pictures.map((x) => x.mediaId).join() === `${PIC2},${PIC1}` && sv(G1.announcementId).audience.programIds.join() === P1, 'staff see pin, pictures and audience');
+  ok(!(await sql('SELECT 1 FROM hon.parent_push_fanouts WHERE announcement_id=$1', [S1.announcementId])).rowCount, 'no alert fans out before the scheduled time');
+  await runtime.query('SELECT 1'); // the worker claim is proved in the push proof
+  // The scheduled time passes: families see it, with its live time.
+  await sql('ALTER TABLE hon.school_announcements DISABLE TRIGGER school_announcements_guard');
+  await sql("UPDATE hon.school_announcements SET published_at=published_at-interval '2 hours', visible_from=visible_from-interval '2 hours' WHERE id=$1", [S1.announcementId]);
+  await sql('ALTER TABLE hon.school_announcements ENABLE TRIGGER school_announcements_guard');
+  const liveS1 = (await success(() => parentReadV2(GUARDIAN), 'after schedule')).data.announcements.find((x) => x.announcementId === S1.announcementId);
+  const storedS1 = (await sql('SELECT visible_from FROM hon.school_announcements WHERE id=$1', [S1.announcementId])).rows[0].visible_from;
+  ok(liveS1 && liveS1.publishedAt === storedS1.toISOString(), 'once its time comes the family sees it at its live time');
+  // Pins: at most 3; exact version; replay; never on a taken-down one; the 0576 staff list still verifies.
+  const P_A = (await success(() => pin(COACH, G1.announcementId, { expectedVersion: 1, pinned: true }), 'pin second')).data.announcement;
+  ok(P_A.pinned && P_A.version === 2, 'pinned at version 2');
+  ok((await success(() => pin(COACH, S1.announcementId, { expectedVersion: 1, pinned: true }), 'pin third')).data.announcement.pinned, 'third pin');
+  await refused(() => pin(COACH, G2.announcementId, { expectedVersion: 1, pinned: true }), 429, 'SCHOOL_ANNOUNCEMENTS_PIN_LIMIT', 'a fourth pin is refused');
+  await refused(() => pin(COACH, G1.announcementId, { expectedVersion: 1, pinned: false }), 409, 'VERSION_CONFLICT', 'unpin at a stale version');
+  await refused(() => pin(COACH, G1.announcementId, { expectedVersion: 2, pinned: true }), 409, 'VERSION_CONFLICT', 'pinning a pinned one');
+  await refused(() => pin(COACH, G1.announcementId, { expectedVersion: 2 }), 400, 'VALIDATION_FAILED', 'pin needs pinned');
+  await refused(() => pin(COACH, G1.announcementId, { expectedVersion: 2, pinned: false }, { command: 'school_announcements.publish' }), 403, 'HUMAN_UI_REQUIRED', 'pin under another command');
+  await refused(() => pin(NOPE, G1.announcementId, { expectedVersion: 2, pinned: false }), 403, 'SCHOOL_ANNOUNCEMENTS_FORBIDDEN', 'pin without permission');
+  await refused(() => pin(COACH_B, G1.announcementId, { expectedVersion: 2, pinned: false }), 404, 'SCHOOL_ANNOUNCEMENTS_NOT_FOUND', 'another school cannot pin it');
+  await refused(() => pin(COACH, A.announcementId, { expectedVersion: 2, pinned: true }), 409, 'VERSION_CONFLICT', 'a taken-down announcement cannot be pinned');
+  const ukey = randomUUID();
+  const un = await success(() => pin(COACH, G1.announcementId, { expectedVersion: 2, pinned: false }, { key: ukey }), 'unpin');
+  ok(!un.data.announcement.pinned && un.data.announcement.version === 3 && !un.meta.replayed, 'unpinned at version 3');
+  ok((await success(() => pin(COACH, G1.announcementId, { expectedVersion: 2, pinned: false }, { key: ukey }), 'unpin replay')).meta.replayed, 'unpin replays');
+  ok((await success(() => list(COACH), '0576 staff list with pinned items')).data.announcements.some((x) => x.announcementId === G1.announcementId && x.version === 3 && x.status === 'PUBLISHED'), 'the 0576 staff list still verifies');
+  ok((await sql("SELECT count(*)::int n FROM hon.audit_events WHERE entity_id=$1 AND action_code IN ('school_announcement.pin','school_announcement.unpin')", [G1.announcementId])).rows[0].n === 2
+    && (await sql("SELECT count(*)::int n FROM hon.outbox_events WHERE aggregate_id=$1 AND event_type IN ('school_announcement.pinned','school_announcement.unpinned')", [G1.announcementId])).rows[0].n === 2, 'pin and unpin audited with inert outbox events');
+  const downPinned = await success(() => withdraw(COACH, S1.announcementId, { expectedVersion: 2 }), 'take down a pinned one');
+  ok(downPinned.data.announcement.status === 'WITHDRAWN', 'a pinned announcement can be taken down');
+  ok((await success(() => pin(COACH, G2.announcementId, { expectedVersion: 1, pinned: true }), 'pin after a pinned one is taken down')).data.announcement.pinned, 'a taken-down pin frees its place');
+  // A deleted picture disappears for families; staff see it without a link. A lapsed membership stops a members-only post.
+  await fixture([["UPDATE hon.school_media_assets SET state='DELETED', deleted_at=clock_timestamp(), deleted_by_principal_id=created_by_principal_id WHERE id=$1", [PIC2]]]);
+  fam = (await success(() => parentReadV2(GUARDIAN), 'deleted picture')).data;
+  ok(fam.announcements.find((x) => x.announcementId === M1.announcementId).pictures.length === 1, 'a deleted picture is left out for families');
+  ok((await success(() => listV2(COACH), 'staff deleted picture')).data.announcements.find((x) => x.announcementId === M1.announcementId).pictures.find((x) => x.mediaId === PIC2).linkToken === null, 'staff see a deleted picture without its link');
+  await fixture([["UPDATE hon.memberships SET state='CANCELLED' WHERE id=$1", [membership]]]);
+  fam = (await success(() => parentReadV2(GUARDIAN), 'membership ended')).data;
+  ok(!fam.announcements.some((x) => [M1.announcementId, G1.announcementId].includes(x.announcementId)), 'a family whose membership ended no longer sees members-only posts');
+  await fixture([["UPDATE hon.memberships SET state='ACTIVE', term_ends_at=clock_timestamp()-interval '1 day' WHERE id=$1", [membership]]]);
+  ok(!(await success(() => parentReadV2(GUARDIAN), 'term ended')).data.announcements.some((x) => x.announcementId === M1.announcementId), 'a membership past its term does not count');
+  // Rows written without the v2 columns (as 0752 does) read as everyone; v2 columns never change after posting.
+  const legacy = (await sql("INSERT INTO hon.school_announcements(organization_id,school_id,title,body,author_principal_id) VALUES($1,$2,'Group news','x',$3) RETURNING audience, picture_ids, visible_from, pinned_at",
+    [ids.organization, ids.school, COACH.principal])).rows[0];
+  ok(JSON.stringify(legacy.audience) === '{"kind":"ALL"}' && legacy.picture_ids.length === 0 && legacy.visible_from === null && legacy.pinned_at === null, 'earlier writers get the defaults');
+  await assert.rejects(sql("UPDATE hon.school_announcements SET audience='{\"kind\":\"MEMBERS\"}', version=version+1 WHERE id=$1", [G2.announcementId])); checks += 1;
+  await assert.rejects(sql("UPDATE hon.school_announcements SET picture_ids='{}', version=version+1 WHERE id=$1", [M1.announcementId])); checks += 1;
+  await assert.rejects(sql("UPDATE hon.school_announcements SET visible_from=clock_timestamp()+interval '1 day', version=version+1 WHERE id=$1", [G2.announcementId])); checks += 1;
+  await assert.rejects(sql("UPDATE hon.school_announcements SET pinned_at=NULL WHERE id=$1", [G2.announcementId])); checks += 1;
+  await assert.rejects(sql("INSERT INTO hon.school_announcements(organization_id,school_id,title,body,author_principal_id,visible_from) VALUES($1,$2,'Far','x',$3,clock_timestamp()+interval '61 days')",
+    [ids.organization, ids.school, COACH.principal])); checks += 1;
+  await assert.rejects(sql("INSERT INTO hon.school_announcements(organization_id,school_id,title,body,author_principal_id,audience) VALUES($1,$2,'Bad','x',$3,'{\"kind\":\"PROGRAMS\",\"programIds\":[]}')",
+    [ids.organization, ids.school, COACH.principal])); checks += 1;
+  for (const fn of ['read_parent_school_announcements_v2(text)', 'read_school_announcements_v2(text)', 'pin_school_announcement(text,jsonb,text,uuid,uuid)']) {
+    ok((await sql("SELECT has_function_privilege($1,$2,'EXECUTE') r", [CRM_CLOSE_RUNTIME_ROLE, `hon.${fn}`])).rows[0].r, `runtime may execute ${fn}`);
+  }
+  for (const fn of ['school_announcement_visible_at(hon.school_announcements)', 'school_announcement_family_reached(uuid,uuid,uuid,jsonb)', 'school_announcement_principal_reached(uuid,uuid,uuid,jsonb)',
+    'school_announcement_pictures_json(hon.school_announcements,boolean)', 'school_announcements_for_family(uuid,uuid,uuid)', 'school_announcement_staff_v2_json(hon.school_announcements)',
+    'school_announcement_audience(uuid,uuid,jsonb)']) {
+    ok(!(await sql("SELECT has_function_privilege($1,$2,'EXECUTE') r", [CRM_CLOSE_RUNTIME_ROLE, `hon.${fn}`])).rows[0].r, `helper ${fn} is private`);
+  }
+  { const verify = await readFile(resolve(repo, 'infra/postgres/011_verify_supabase_hon_runtime.sql'), 'utf8');
+    const section = verify.split('-- School announcements v2 exact verification (0799)')[1]?.split('-- End school announcements v2 exact verification.')[0];
+    ok(section, '0799 verify section');
+    await sql(section.replace(/^[^\n]*\n[^\n]*\n/, '').replaceAll('hon_runtime', CRM_CLOSE_RUNTIME_ROLE)); checks += 1; }
+
   // 9. Database boundary: definer entry points only; helpers and the table private.
   const entry = ['read_parent_school_announcements(text)', 'read_school_announcements(text)', 'publish_school_announcement(text,jsonb,text,uuid,uuid)', 'withdraw_school_announcement(text,jsonb,text,uuid,uuid)'];
   const helpers = ['school_announcement_title_ok(text)', 'guard_school_announcement()', 'school_announcement_parent_scope(text)', 'require_school_announcements_actor(text)',
@@ -318,7 +485,7 @@ try {
     ok(section, startMark);
     await sql(section.replace(/^[^\n]*\n/, '').replaceAll('hon_runtime', CRM_CLOSE_RUNTIME_ROLE)); checks += 1; }
 
-  console.log(`PASS: school announcements (0576): ${checks} checks.`);
+  console.log(`PASS: school announcements (0576) and v2 (0799): ${checks} checks.`);
 } finally {
   if (app) await app.close();
   await cleanup().catch(() => {});

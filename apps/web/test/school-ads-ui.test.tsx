@@ -14,10 +14,10 @@ const list = (over: Partial<SocialAccountList> = {}): SocialAccountList => ({ pr
 const props = (over: Partial<AdsViewProps> = {}): AdsViewProps => ({ language: 'en', waiting: false, concealed: false, hasSchool: true,
   list: { state: 'READY', list: list() }, connecting: false, outcome: null, ...over });
 
-it('is its own page under the Marketing heading, between Marketing and Creative Studio', () => {
-  expect(schoolShellSectionItems('marketing').map(item => item.key)).toEqual(['website', 'marketing', 'ads', 'creative']);
+it('is its own page under the Marketing heading, after Marketing and Referrals, before Creative Studio', () => {
+  expect(schoolShellSectionItems('marketing').map(item => item.key)).toEqual(['website', 'marketing', 'referrals', 'ads', 'creative']);
   expect(schoolShellActiveItem('/staff/marketing/ads')?.key).toBe('ads');
-  expect(SCHOOL_SHELL_NAV.find(item => item.key === 'ads')?.routes.map(route => route.href)).toEqual(['/staff/marketing/ads']);
+  expect(SCHOOL_SHELL_NAV.find(item => item.key === 'ads')?.routes.map(route => route.href)).toEqual(['/staff/marketing/ads', '/staff/marketing/meta-conversions']);
 });
 
 it('works out the Meta Ads state only from the real connection read', () => {

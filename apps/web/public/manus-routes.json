@@ -189,6 +189,10 @@
       "title": "HON | Lead Sources & Intake Monitor"
     },
     {
+      "path": "/staff/marketing/meta-conversions",
+      "title": "HON | Meta conversions"
+    },
+    {
       "path": "/staff/marketing/ads",
       "title": "HON | Ads"
     },
@@ -527,6 +531,10 @@
     {
       "path": "/staff/family-messages/announcements",
       "title": "HON | Announcements"
+    },
+    {
+      "path": "/staff/family-messages/notifications",
+      "title": "HON | Parent app notifications"
     },
     {
       "path": "/staff/parent-app/curriculum",

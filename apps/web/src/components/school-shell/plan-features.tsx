@@ -18,7 +18,7 @@ export const PLAN_FEATURE_FOR_PAGE: Readonly<Partial<Record<SchoolShellIcon, str
   classes: 'operations.classes_scheduling_attendance', attendance: 'operations.classes_scheduling_attendance',
   billing: 'operations.memberships_payments', checkout: 'operations.memberships_payments', pos: 'operations.memberships_payments', invoices: 'operations.memberships_payments',
   ranks: 'progression.testing_curriculum', testing: 'progression.testing_curriculum', promotions: 'progression.testing_curriculum',
-  marketing: 'marketing.campaigns_manual_assisted', website: 'marketing.campaigns_manual_assisted', social: 'marketing.campaigns_manual_assisted',
+  marketing: 'marketing.campaigns_manual_assisted', website: 'marketing.campaigns_manual_assisted', referrals: 'marketing.campaigns_manual_assisted', social: 'marketing.campaigns_manual_assisted',
   ads: 'marketing.connections_reporting',
   creative: 'ai.premium_metered',
   community: 'champions.participation',

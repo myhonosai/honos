@@ -18,7 +18,11 @@ export interface ParentPushStatus { sending: boolean }
  * What the notification carries, in data: never a name, a body or a family. 0658: a staff reply in parent app messages
  * that staff chose to send as a phone alert carries only its thread.
  */
-export type ParentPushData = { type: 'school_announcement'; announcementId: string } | { type: 'school_message'; threadId: string };
+export type ParentPushData = { type: 'school_announcement'; announcementId: string } | { type: 'school_message'; threadId: string }
+  | { type: 'school_update'; screen: ParentPushScreen };
+/** 0800: an automatic alert (invoice, payment, belt result, class reminder) carries only the screen to open, never an id. */
+export const PARENT_PUSH_SCREENS = ['home', 'schedule'] as const;
+export type ParentPushScreen = typeof PARENT_PUSH_SCREENS[number];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 function invalid(): never { throw new Error('Invalid parent push data.'); }
@@ -61,6 +65,10 @@ export function verifyParentPushStatus(value: unknown): ParentPushStatus {
 export function readParentPushData(value: unknown): ParentPushData | null {
   try {
     const type = value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>).type : undefined;
+    if (type === 'school_update') {
+      const row = record(value, ['type', 'screen']);
+      return PARENT_PUSH_SCREENS.includes(row.screen as ParentPushScreen) ? { type: 'school_update', screen: row.screen as ParentPushScreen } : null;
+    }
     if (type === 'school_message') {
       const row = record(value, ['type', 'threadId']);
       return typeof row.threadId === 'string' && UUID.test(row.threadId) ? { type: 'school_message', threadId: row.threadId } : null;

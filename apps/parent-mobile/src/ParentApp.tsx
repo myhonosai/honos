@@ -62,9 +62,10 @@ export function ParentApp({ api, session, now = () => new Date(), version = '0.1
   const latest = useRef({ api, newKey });
   latest.current = { api, newKey };
   useEffect(() => { if (signedIn && push) void registerPhone(latest.current.api, push, latest.current.newKey); }, [signedIn, token, push]);
-  // Tapping an announcement alert opens Home, a school message alert opens Messages; both read the latest.
-  const [opened, setOpened] = useState<{ count: number; tab: 'Home' | 'Messages' }>({ count: 0, tab: 'Home' });
-  useEffect(() => (signedIn && push ? push.onOpenAlert(alert => setOpened(o => ({ count: o.count + 1, tab: alert === 'message' ? 'Messages' : 'Home' }))) : undefined), [signedIn, push]);
+  // Tapping an announcement alert opens Home, a school message alert opens Messages, a class reminder opens Schedule.
+  const [opened, setOpened] = useState<{ count: number; tab: 'Home' | 'Messages' | 'Schedule' }>({ count: 0, tab: 'Home' });
+  useEffect(() => (signedIn && push ? push.onOpenAlert(alert => setOpened(o => ({ count: o.count + 1,
+    tab: alert === 'message' ? 'Messages' : alert === 'schedule' ? 'Schedule' : 'Home' }))) : undefined), [signedIn, push]);
 
   // Eian's natural voice sits in front of the phone's own voice and talks to whichever family is on screen (the sample
   // family's API never reaches the speech service). Signed out, every request is refused and the phone's voice reads.
@@ -97,7 +98,7 @@ export function ParentApp({ api, session, now = () => new Date(), version = '0.1
   );
 }
 
-function Tabs({ onSignOut, version, opened = { count: 0, tab: 'Home' } }: { onSignOut: () => void; version: string; opened?: { count: number; tab: 'Home' | 'Messages' } }) {
+function Tabs({ onSignOut, version, opened = { count: 0, tab: 'Home' } }: { onSignOut: () => void; version: string; opened?: { count: number; tab: 'Home' | 'Messages' | 'Schedule' } }) {
   const navigation = useState(() => createNavigationContainerRef<Tabs>())[0];
   const { refresh } = useFamily();
   useEffect(() => {
