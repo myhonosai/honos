@@ -6,7 +6,8 @@ import {
 } from '@hon/contracts';
 import { MessagesAccessError, MessagesRefusal, loadTemplates, saveTemplate, setTemplateStatus, type MessagesScope } from './messages-http';
 import { onShellPrivacyEvent } from '../school-shell/privacy';
-import { MERGE_TAGS, insertAt } from '../comms-kit/merge-tags';
+import { MERGE_TAGS, fieldTag, insertAt } from '../comms-kit/merge-tags';
+import { contactFieldsApi } from '../contact-fields/http';
 import { smsSegments } from '../comms-kit/sms-segments';
 import { InsertLinks } from '../comms-kit/insert-links';
 import { insertLink } from '../school-blasts/format';
@@ -57,6 +58,15 @@ export function MessageTemplates({ scope, channel, when, useHref, organizationAp
   const [problem, setProblem] = useState('');
   const [uncertain, setUncertain] = useState(false);
   const [notice, setNotice] = useState('');
+  // 0804: the school's active contact custom fields, offered as {{field.<key>}} tags. A failed read just offers none.
+  const [contactFields, setContactFields] = useState<readonly Readonly<{ fieldId: string; key: string; label: string }>[]>([]);
+  const fieldsAsked = useRef(false);
+  /** Read when the tag picker is first opened, so the page reads nothing more until then. */
+  function loadFields(): void {
+    if (fieldsAsked.current) return;
+    fieldsAsked.current = true;
+    contactFieldsApi.list(scope, AbortSignal.timeout(15000)).then(list => setContactFields(list.fields.filter(f => !f.archived)), () => { fieldsAsked.current = false; });
+  }
   const generation = useRef(0);
   const pending = useRef<{ fingerprint: string; key: string } | null>(null);
   const box = useRef<HTMLTextAreaElement | null>(null);
@@ -191,8 +201,9 @@ export function MessageTemplates({ scope, channel, when, useHref, organizationAp
         <label className={s.label} htmlFor="template-body">Message</label>
         <textarea id="template-body" ref={box} className={s.field} name="templateBody" rows={6} value={draft.body} onChange={event => edit({ body: event.target.value })} />
         <div className={s.composerBar}>
-          <span className={s.composerTools}><select aria-label="Insert a merge tag" value="" onChange={event => insertTag(event.target.value)}>
-            <option value="">Insert…</option>{MERGE_TAGS.map(tag => <option key={tag.key} value={tag.tag}>{tag.label}</option>)}</select>
+          <span className={s.composerTools}><select aria-label="Insert a merge tag" value="" onFocus={loadFields} onChange={event => insertTag(event.target.value)}>
+            <option value="">Insert…</option>{MERGE_TAGS.map(tag => <option key={tag.key} value={tag.tag}>{tag.label}</option>)}
+            {contactFields.length > 0 && <optgroup label="Custom fields">{contactFields.map(f => <option key={f.fieldId} value={fieldTag(f.key)}>{f.label}</option>)}</optgroup>}</select>
             <span data-count="">{size(draft.body)} / {max}{parts > 1 ? ` · ${parts} texts` : ''}</span></span>
         </div>
         <InsertLinks scope={scope} onInsert={insertUrl} disabled={busy || uncertain} />

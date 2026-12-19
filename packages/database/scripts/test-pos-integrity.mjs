@@ -67,7 +67,8 @@ try{
  for(const t of posTables)assert.deepEqual((await q("SELECT relrowsecurity r,relforcerowsecurity f,(SELECT count(*) FROM pg_policy WHERE polrelid=c.oid)::int n FROM pg_class c WHERE oid=('hon.'||$1)::regclass",[t]))[0],{r:true,f:true,n:0});
  const entries=['read_pos','read_pos_sales','read_pos_sale','save_pos_settings','save_pos_item','adjust_pos_stock','record_pos_sale','refund_pos_sale',
   'begin_pos_shopify_stock','rotate_pos_shopify_credential','finish_pos_shopify_stock', // 0613 (test-pos-shopify-integrity.mjs)
-  'begin_pos_shopify_order','finish_pos_shopify_order']; // 0614 (test-pos-shopify-orders-integrity.mjs)
+  'begin_pos_shopify_order','finish_pos_shopify_order', // 0614 (test-pos-shopify-orders-integrity.mjs)
+  'read_pos_tuition','read_pos_tuition_payments','record_pos_tuition_payment','assign_pos_sale_person']; // 0803 (test-pos-tuition-integrity.mjs)
  const fns=await q("SELECT p.oid,p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hon' AND (p.proname LIKE 'pos\\_%' OR p.proname LIKE '%\\_pos' OR p.proname LIKE '%\\_pos\\_%')");
  for(const e of entries)assert(fns.some(f=>f.proname===e),e);
  for(const f of fns){assert.equal((await q("SELECT has_function_privilege($1,$2,'EXECUTE') ok",[runtime.username,f.oid]))[0].ok,entries.includes(f.proname),f.proname);

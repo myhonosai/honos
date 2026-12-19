@@ -13,9 +13,11 @@ export type ContactFilters = Readonly<{ segment: SchoolContactSegment; query: st
   // C4 (0623): order and the added filters, as form strings ('' = not set). rankId 'NONE' means "no belt yet".
   sort: SchoolContactSort; membership: '' | SchoolContactMembershipFilter; endsFrom: string; endsTo: string; ageMin: string; ageMax: string; tag: string;
   // C5 (0701): parents/guardians or children.
-  contactType: '' | SchoolContactType }>;
+  contactType: '' | SchoolContactType;
+  // 0804: a contact custom field ('' = none) and, optionally, the value it must have ('' = any value).
+  fieldId: string; fieldValue: string }>;
 export const NO_CONTACT_FILTERS: ContactFilters = { segment: 'ALL', query: '', rankId: '', programId: '', planId: '', endsWithinDays: '',
-  sort: 'NAME', membership: '', endsFrom: '', endsTo: '', ageMin: '', ageMax: '', tag: '', contactType: '' };
+  sort: 'NAME', membership: '', endsFrom: '', endsTo: '', ageMin: '', ageMax: '', tag: '', contactType: '', fieldId: '', fieldValue: '' };
 export const CONTACT_QUERY_MAX = 100;
 export const NO_BELT = 'NONE';
 
@@ -31,6 +33,7 @@ export function contactQuery(filters: ContactFilters, options: boolean): SchoolC
     ...(f.endsFrom ? { endsFrom: f.endsFrom } : {}), ...(f.endsTo ? { endsTo: f.endsTo } : {}),
     ...(f.ageMin !== '' ? { ageMin: f.ageMin } : {}), ...(f.ageMax !== '' ? { ageMax: f.ageMax } : {}), ...(f.tag ? { tag: f.tag } : {}),
     ...(f.contactType ? { contactType: f.contactType } : {}),
+    ...(f.fieldId ? { fieldId: f.fieldId, ...(f.fieldValue.trim() ? { fieldValue: f.fieldValue.trim() } : {}) } : {}),
     ...(options ? { options: true } : {}),
   });
 }

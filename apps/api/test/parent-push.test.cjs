@@ -74,6 +74,25 @@ test('0658 worker sends a message alert with the thread only and refuses a claim
   assert.deepEqual(s.recorded.map(r => r.outcome.outcome), ['FAILED', 'SENT']);
 });
 
+test('0800 automatic alert data carries only the screen to open', () => {
+  assert.deepEqual(contracts.readParentPushData({ type: 'school_update', screen: 'home' }), { type: 'school_update', screen: 'home' });
+  assert.deepEqual(contracts.readParentPushData({ type: 'school_update', screen: 'schedule' }), { type: 'school_update', screen: 'schedule' });
+  for (const value of [{ type: 'school_update' }, { type: 'school_update', screen: 'billing' }, { type: 'school_update', screen: 'home', invoiceId: A },
+    { type: 'school_update', threadId: A }]) {
+    assert.equal(contracts.readParentPushData(value), null, JSON.stringify(value));
+  }
+});
+
+test('0800 worker sends an automatic alert with the screen only and refuses an unknown screen', async () => {
+  const sent = [];
+  const auto = { deliveryId: D, leaseToken: L, expoToken: TOKEN, title: 'Dojo', body: 'Reminder: you have a class in the next 2 hours.', kind: 'school_update', screen: 'schedule', attempts: 1 };
+  const s = store([auto, { ...auto, deliveryId: A, screen: 'billing' }]);
+  await new ParentPushWorker(s, { readiness: () => 'READY', send: async (m) => { sent.push(...m); return m.map(() => ({ outcome: 'SENT', ticketId: 'tk' })); }, receipts: async () => new Map() }).runOnce();
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0], { to: TOKEN, title: 'Dojo', body: 'Reminder: you have a class in the next 2 hours.', data: { type: 'school_update', screen: 'schedule' } });
+  assert.deepEqual(s.recorded.map(r => r.outcome.outcome), ['FAILED', 'SENT']);
+});
+
 test('0601 Expo client sends nothing unless the owner approved sends', async () => {
   await withEnv({ HON_PARENT_PUSH_APPROVED: undefined }, async () => {
     const c = client({ status: 200, body: { data: [{ status: 'ok', id: 't1' }] } });

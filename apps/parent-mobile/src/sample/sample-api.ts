@@ -9,10 +9,10 @@ import { verifyParentCurriculumLibrary } from '@hon/contracts/curriculum-resourc
 import { verifyParentCurriculumApp } from '@hon/contracts/parent-app-curriculum';
 import { verifyParentSchoolBookingReceipt, verifyParentSchoolBookings, type ParentSchoolBooking } from '@hon/contracts/parent-school-bookings';
 import { verifyParentInvoicePayments } from '@hon/contracts/parent-invoice-pay';
-import { verifyParentSchoolAnnouncements } from '@hon/contracts/school-announcements';
+import { verifyParentSchoolAnnouncements, verifyParentSchoolAnnouncementsV2 } from '@hon/contracts/school-announcements';
 import { verifyParentAttendanceStreaks } from '@hon/contracts/parent-attendance-streaks';
 import { verifyParentProShop } from '@hon/contracts/parent-pro-shop';
-import { verifyParentReferrals } from '@hon/contracts/family-referrals';
+import { verifyParentReferralProgress, verifyParentReferrals } from '@hon/contracts/family-referrals';
 import { verifyParentCheckoutPages } from '@hon/contracts/family-checkout';
 import type { ParentApi } from '../api/client';
 import { verifyParentJourneyRecommendations, verifyParentJourneyResponseReceipt } from '@hon/contracts/journey-recommendations';
@@ -248,6 +248,11 @@ export function createSampleApi(now: () => Date = () => new Date()): ParentApi {
       { announcementId: id(900), title: 'Belt testing next Saturday', body: 'Testing starts at 10am. Please arrive 15 minutes early in a clean uniform.', publishedAt: ms(plus(start.toISOString(), -90)) },
       { announcementId: id(901), title: 'Closed Monday for the holiday', body: 'There are no classes on Monday. See you Tuesday!', publishedAt: ms(plus(start.toISOString(), -3 * 24 * 60)) },
     ] })),
+    announcementsV2: () => ok(verifyParentSchoolAnnouncementsV2({ schoolName: SAMPLE_SCHOOL, announcements: [
+      { announcementId: id(902), title: 'Summer camp sign-up is open', body: 'A week of forms, games and fun. Spots are limited.', publishedAt: ms(plus(start.toISOString(), -5 * 24 * 60)), pinned: true, pictures: [] },
+      { announcementId: id(900), title: 'Belt testing next Saturday', body: 'Testing starts at 10am. Please arrive 15 minutes early in a clean uniform.', publishedAt: ms(plus(start.toISOString(), -90)), pinned: false, pictures: [] },
+      { announcementId: id(901), title: 'Closed Monday for the holiday', body: 'There are no classes on Monday. See you Tuesday!', publishedAt: ms(plus(start.toISOString(), -3 * 24 * 60)), pinned: false, pictures: [] },
+    ] })),
     attendanceStreaks: () => ok(verifyParentAttendanceStreaks({ children: [{ name: 'Leo Sample', weeks: 2 }, { name: 'Mia Sample', weeks: 5 }] })),
     journeyRecommendations: () => ok(verifyParentJourneyRecommendations({ children: [
       { name: 'Leo Sample', recommendations: [
@@ -274,6 +279,13 @@ export function createSampleApi(now: () => Date = () => new Date()): ParentApi {
         { referredAt: '2026-11-12T17:00:00Z', status: 'INTERESTED', reward: 'PENDING' },
         { referredAt: '2026-10-28T17:00:00Z', status: 'JOINED', reward: 'GIVEN' },
         { referredAt: '2026-10-02T17:00:00Z', status: 'NOT_JOINED', reward: 'NOT_ELIGIBLE' },
+      ] })),
+    referralProgress: () => ok(verifyParentReferralProgress({ schoolName: SAMPLE_SCHOOL, on: true, referrerReward: 'One free month of classes', friendOffer: 'Free trial week',
+      rules: "Given after your friend's first paid month.", shareMessage: 'Come train with us!', canShare: true, shareUrl: null,
+      counts: { referred: 3, joined: 1, rewarded: 1, trials: 2 }, referrals: [
+        { referredAt: '2026-11-12T17:00:00Z', status: 'INTERESTED', step: 'TRIAL_BOOKED', reward: 'PENDING' },
+        { referredAt: '2026-10-28T17:00:00Z', status: 'JOINED', step: 'JOINED', reward: 'GIVEN' },
+        { referredAt: '2026-10-02T17:00:00Z', status: 'NOT_JOINED', step: 'NOT_JOINED', reward: 'NOT_ELIGIBLE' },
       ] })),
     referralLink: async () => ({ ok: false as const, state: 'refused' as const, code: 'PARENT_REFERRALS_NOT_CONFIGURED' }),
     // The sample family can fill in a sample page but never orders: the app hides the order button and a press would be refused.

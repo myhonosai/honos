@@ -1,6 +1,6 @@
 import React, { useId, useState } from 'react';
 import { SCHOOL_CONTACT_ENDS_WITHIN, SCHOOL_CONTACT_MEMBERSHIP_FILTERS, SCHOOL_CONTACT_SEGMENTS, SCHOOL_CONTACT_SORTS, SCHOOL_CONTACT_TYPES, type SchoolContactOptions,
-  type SchoolContactSort } from '@hon/contracts';
+  type SchoolContactField, type SchoolContactSort } from '@hon/contracts';
 import { CONTACT_QUERY_MAX, NO_BELT, NO_CONTACT_FILTERS, contactFiltersOk, type ContactFilters } from './contacts-http';
 import { contactsText, type ContactsKey } from './contacts-copy';
 import type { ListState } from './model';
@@ -12,6 +12,8 @@ import own from './contacts-list.module.css';
 type PeopleT = (key: 'searchLabel' | 'searchButton' | 'listLoading' | 'listDenied' | 'listUnavailable' | 'noEmail' | 'noPhone') => string;
 export type ContactsListProps = Readonly<{
   language: string; list: ListState; filters: ContactFilters; options: SchoolContactOptions | null; selectedId: string | null; pt: PeopleT;
+  /** 0804: the school's active custom fields, for the custom field filter (none: the filter is not shown). */
+  fields?: readonly SchoolContactField[] | undefined;
   onOpen?: ((personId: string) => void) | undefined; onFilters?: ((filters: ContactFilters) => void) | undefined; onMore?: (() => void) | undefined;
   /** Tags on the table and the select-many tag actions (0416); without it the table shows no tags column. */
   tags?: ContactTags | undefined; onTagsChanged?: (() => void) | undefined;
@@ -23,13 +25,13 @@ const DAY = 86_400_000;
 
 /** How many filters in the panel are set (search, segment and sort are shown on their own; a range counts once). */
 export function activeFilterCount(f: ContactFilters): number {
-  return [f.rankId, f.programId, f.planId, f.endsWithinDays || f.endsFrom || f.endsTo, f.membership, f.ageMin || f.ageMax, f.tag, f.contactType].filter(Boolean).length;
+  return [f.rankId, f.programId, f.planId, f.endsWithinDays || f.endsFrom || f.endsTo, f.membership, f.ageMin || f.ageMax, f.tag, f.contactType, f.fieldId].filter(Boolean).length;
 }
 /** C4: age groups for a martial arts school, as [min, max] ('' = open). */
 export const CONTACT_AGE_BANDS: readonly (readonly [string, string])[] = [['3', '5'], ['6', '8'], ['9', '12'], ['13', '17'], ['18', '']];
 const bandKey = (min: string, max: string) => `${min}-${max}`;
 const CLEAR_PANEL: Partial<ContactFilters> = { rankId: NO_CONTACT_FILTERS.rankId, programId: '', planId: '', endsWithinDays: '', membership: '', endsFrom: '', endsTo: '',
-  ageMin: '', ageMax: '', tag: '', contactType: '' };
+  ageMin: '', ageMax: '', tag: '', contactType: '', fieldId: '', fieldValue: '' };
 
 /** The end-date badge for a row: soon (within 30 days), later, or already ended. */
 export function endBadge(language: string, endsAt: string | null, now = Date.now()): Readonly<{ tone: 'soon' | 'later' | 'ended'; text: string }> | null {
@@ -55,6 +57,7 @@ export function ContactsList(props: ContactsListProps): React.ReactElement {
     setBad(false); onFilters?.(next);
   };
   const active = activeFilterCount(filters);
+  const field = props.fields?.find(f => f.fieldId === filters.fieldId) ?? null;
   const busy = list.state === 'LOADING';
   const band = filters.ageMin || filters.ageMax ? bandKey(filters.ageMin, filters.ageMax) : '';
   const [customAge, setCustomAge] = useState(false);
@@ -105,6 +108,14 @@ export function ContactsList(props: ContactsListProps): React.ReactElement {
           choices={[...CONTACT_AGE_BANDS.map(([a, b]) => [bandKey(a, b), b ? t('ageBand', { min: a, max: b }) : t('ageAdults')] as const), ['CUSTOM', t('ageCustom')]]}/>
         {(options?.tags?.length || filters.tag) ? <Select id={`${base}-tag`} label={t('tag')} value={filters.tag} any={t('any')} disabled={busy} onChange={tag => set({ tag })}
           choices={(options?.tags ?? []).map(tag => [tag, tag])}/> : null}
+        {(props.fields?.length || filters.fieldId) ? <Select id={`${base}-field`} label={t('customField')} value={filters.fieldId} any={t('any')} disabled={busy}
+          onChange={fieldId => set({ fieldId, fieldValue: '' })} choices={(props.fields ?? []).map(f => [f.fieldId, f.label])}/> : null}
+        {field ? (field.kind === 'CHOICE' || field.kind === 'YES_NO'
+          ? <Select id={`${base}-field-value`} label={t('fieldValue')} value={filters.fieldValue} any={t('fieldAnyValue')} disabled={busy}
+            onChange={fieldValue => set({ fieldValue })}
+            choices={field.kind === 'CHOICE' ? field.choices.map(c => [c, c]) : [['YES', t('fieldYes')], ['NO', t('fieldNo')]]}/>
+          : <FieldValue key={field.fieldId} id={`${base}-field-value`} label={t('fieldValue')} kind={field.kind} value={filters.fieldValue} placeholder={t('fieldAnyValue')}
+            disabled={busy} onCommit={fieldValue => set({ fieldValue })}/>) : null}
       </div>
       {endsValue === 'RANGE' ? <div className={styles.filterGrid} data-testid="contact-ends-range">
         <DateField id={`${base}-ends-from`} label={t('endsFrom')} value={filters.endsFrom} disabled={busy} onChange={endsFrom => set({ endsFrom })}/>
@@ -131,6 +142,18 @@ function Select({ id, label, value, any, choices, disabled, onChange }: { id: st
       <option value="">{any}</option>
       {choices.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
     </select>
+  </div>;
+}
+
+/** 0804: a TEXT, NUMBER or DATE custom field value, applied when the box is left or Enter is pressed. Empty = any value. */
+function FieldValue({ id, label, kind, value, placeholder, disabled, onCommit }: { id: string; label: string; kind: SchoolContactField['kind']; value: string;
+  placeholder: string; disabled: boolean; onCommit: (value: string) => void }) {
+  const commit = (v: string) => { if (v.trim() !== value) onCommit(v.trim()); };
+  return <div className={styles.filterField}>
+    <label htmlFor={id}>{label}</label>
+    <input id={id} type={kind === 'DATE' ? 'date' : kind === 'NUMBER' ? 'number' : 'text'} defaultValue={value} placeholder={placeholder} maxLength={200}
+      disabled={disabled} autoComplete="off" onBlur={e => commit(e.currentTarget.value)}
+      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commit(e.currentTarget.value); } }}/>
   </div>;
 }
 

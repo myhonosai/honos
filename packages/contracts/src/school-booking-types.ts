@@ -29,7 +29,12 @@ export interface SaveBookingTypeInput {
   expectedVersion: number; name: string; description: string; template: BookingTypeTemplate; durationMinutes: number; spotsPerTime: number;
   weeklyHours: BookingTypeWindow[]; horizonDays: number; noticeHours: number; audience: BookingTypeAudience; questions: BookingTypeQuestion[];
   waiver: string; thankYou: string;
+  /** 0797: optional page sections. Omitted on edit keeps the saved page. */
+  page?: BookingTypePage;
 }
+/** 0797 page sections shown on the public booking page. */
+export interface BookingTypeFaq { question: string; answer: string }
+export interface BookingTypePage { whatToBring: string; faq: BookingTypeFaq[]; mapAddress: string }
 export interface SetBookingTypeStatusInput { expectedVersion: number; status: 'ACTIVE' | 'PAUSED' | 'ARCHIVED' }
 export interface SetBookingTypeBookingStatusInput { expectedVersion: number; status: BookingTypeBookingStatus }
 
@@ -52,6 +57,8 @@ export interface PublicBookingType {
   publicId: string; schoolName: string; branding: SchoolBrandingInput; name: string; description: string; template: BookingTypeTemplate;
   durationMinutes: number; audience: BookingTypeAudience; questions: BookingTypeQuestion[]; waiver: string; timezone: string;
   status: 'OPEN' | 'PAUSED' | 'CLOSED'; times: PublicBookingTypeTime[];
+  /** 0797; absent from an older API. */
+  page?: BookingTypePage;
 }
 export interface PublicBookingTypeBookingInput {
   startsAt: string; name: string; email: string; mobile: string; answers: BookingTypeAnswer[]; waiverAccepted: boolean; website: string;
@@ -63,6 +70,19 @@ export interface PublicBookingTypeOutcome {
 }
 export const PUBLIC_BOOKING_TYPE_CANCEL_RESULTS = ['CANCELLED', 'INVALID', 'STARTED', 'RATE_LIMITED', 'UNAVAILABLE'] as const;
 export type PublicBookingTypeCancelResult = (typeof PUBLIC_BOOKING_TYPE_CANCEL_RESULTS)[number];
+/** 0797 P2: a family reads its own booking by code. Nothing about the person is returned. */
+export const PUBLIC_BOOKING_TYPE_FIND_RESULTS = ['FOUND', 'INVALID', 'RATE_LIMITED', 'UNAVAILABLE'] as const;
+export type PublicBookingTypeFindResult = (typeof PUBLIC_BOOKING_TYPE_FIND_RESULTS)[number];
+export interface PublicBookingTypeFound {
+  startsAt: string; endsAt: string; localDate: string; localStart: string; durationMinutes: number; status: BookingTypeBookingStatus; rescheduleLeft: number;
+}
+export interface PublicBookingTypeFindOutcome { result: PublicBookingTypeFindResult; booking?: PublicBookingTypeFound }
+/** 0797 P3: a family moves its own booking to another offered time. */
+export const PUBLIC_BOOKING_TYPE_RESCHEDULE_RESULTS = ['RESCHEDULED', 'INVALID', 'STARTED', 'CLOSED', 'TIME_NOT_OFFERED', 'FULL', 'LIMIT', 'RATE_LIMITED', 'UNAVAILABLE'] as const;
+export type PublicBookingTypeRescheduleResult = (typeof PUBLIC_BOOKING_TYPE_RESCHEDULE_RESULTS)[number];
+export interface PublicBookingTypeRescheduleOutcome { result: PublicBookingTypeRescheduleResult; startsAt?: string; localDate?: string; localStart?: string }
+export interface PublicBookingTypeRescheduleInput { code: string; startsAt: string }
+export const BOOKING_TYPE_PAGE_LIMITS = { whatToBring: 1000, faq: 8, question: 200, answer: 1000, mapAddress: 200 } as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
@@ -77,6 +97,14 @@ function record(value: unknown, keys: readonly string[]): Record<string, unknown
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid();
   const row = value as Record<string, unknown>;
   if (Object.keys(row).length !== keys.length || keys.some(key => !(key in row))) invalid();
+  return row;
+}
+/** Exact keys, plus optional keys that may be absent. */
+function recordWith(value: unknown, keys: readonly string[], optional: readonly string[]): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) invalid();
+  const row = value as Record<string, unknown>;
+  const extra = optional.filter(key => key in row).length;
+  if (Object.keys(row).length !== keys.length + extra || keys.some(key => !(key in row))) invalid();
   return row;
 }
 function count(value: unknown, minimum: number, maximum = 999_999_999): number {
@@ -97,6 +125,25 @@ export function isBookingTypeText(value: unknown, maximum: number): value is str
 function text(value: unknown, maximum: number): string { if (!isBookingTypeText(value, maximum)) invalid(); return value; }
 export function isPublicBookingTypeId(value: unknown): value is string { return isPublicEventId(value); }
 export { normalizeEventBookingCode as normalizeBookingTypeCode };
+
+/** 0797 page sections; same rules as hon.school_booking_type_page_input. */
+export function validateBookingTypePage(value: unknown): BookingTypePage {
+  const row = record(value, ['whatToBring', 'faq', 'mapAddress']);
+  if (!Array.isArray(row.faq) || row.faq.length > BOOKING_TYPE_PAGE_LIMITS.faq) invalid();
+  return {
+    whatToBring: text(row.whatToBring, BOOKING_TYPE_PAGE_LIMITS.whatToBring),
+    faq: row.faq.map(item => {
+      const f = record(item, ['question', 'answer']);
+      const answer = text(f.answer, BOOKING_TYPE_PAGE_LIMITS.answer);
+      if (answer === '') invalid();
+      return { question: line(f.question, 1, BOOKING_TYPE_PAGE_LIMITS.question), answer };
+    }),
+    mapAddress: line(row.mapAddress, 0, BOOKING_TYPE_PAGE_LIMITS.mapAddress),
+  };
+}
+function withPage<T extends object>(base: T, row: Record<string, unknown>): T & { page?: BookingTypePage } {
+  return 'page' in row ? { ...base, page: validateBookingTypePage(row.page) } : base;
+}
 
 function windows(value: unknown, duration: number): BookingTypeWindow[] {
   if (!Array.isArray(value) || value.length < 1 || value.length > BOOKING_TYPE_LIMITS.windows) invalid();
@@ -134,8 +181,8 @@ const BODY_KEYS = ['name', 'description', 'template', 'durationMinutes', 'spotsP
   'questions', 'waiver', 'thankYou'] as const;
 
 export function validateSaveBookingTypeInput(value: unknown): SaveBookingTypeInput {
-  const row = record(value, ['expectedVersion', ...BODY_KEYS]);
-  return { expectedVersion: count(row.expectedVersion, 0, 999_999_998), ...body(row) };
+  const row = recordWith(value, ['expectedVersion', ...BODY_KEYS], ['page']);
+  return withPage({ expectedVersion: count(row.expectedVersion, 0, 999_999_998), ...body(row) }, row);
 }
 export function validateSetBookingTypeStatusInput(value: unknown): SetBookingTypeStatusInput {
   const row = record(value, ['expectedVersion', 'status']);
@@ -173,12 +220,12 @@ export function validatePublicBookingTypeShape(value: unknown): PublicBookingTyp
 }
 
 export function verifyBookingType(value: unknown): BookingType {
-  const row = record(value, ['typeId', 'publicId', ...BODY_KEYS, 'status', 'version', 'upcomingCount', 'createdAt']);
+  const row = recordWith(value, ['typeId', 'publicId', ...BODY_KEYS, 'status', 'version', 'upcomingCount', 'createdAt'], ['page']);
   if (!isPublicEventId(row.publicId)) invalid();
-  return {
+  return withPage({
     typeId: uuid(row.typeId), publicId: row.publicId, ...body(row), status: oneOf(row.status, BOOKING_TYPE_STATUSES), version: count(row.version, 1),
     upcomingCount: count(row.upcomingCount, 0), createdAt: instant(row.createdAt),
-  };
+  }, row);
 }
 export function verifyBookingTypeBooking(value: unknown): BookingTypeBooking {
   const row = record(value, ['bookingId', 'startsAt', 'endsAt', 'localDate', 'localStart', 'name', 'email', 'mobile', 'questions', 'answers',
@@ -223,8 +270,8 @@ export function verifyBookingTypeBookingReceipt(value: unknown, expected: { book
   return { booking };
 }
 export function verifyPublicBookingType(value: unknown, publicId: string): PublicBookingType {
-  const row = record(value, ['publicId', 'schoolName', 'branding', 'name', 'description', 'template', 'durationMinutes', 'audience', 'questions', 'waiver',
-    'timezone', 'status', 'times']);
+  const row = recordWith(value, ['publicId', 'schoolName', 'branding', 'name', 'description', 'template', 'durationMinutes', 'audience', 'questions', 'waiver',
+    'timezone', 'status', 'times'], ['page']);
   if (row.publicId !== publicId || typeof row.schoolName !== 'string' || !row.schoolName || row.schoolName.length > 200 || typeof row.timezone !== 'string' || !row.timezone
     || !Array.isArray(row.times) || row.times.length > BOOKING_TYPE_LIMITS.maxPublicTimes) invalid();
   let branding: SchoolBrandingInput;
@@ -232,7 +279,7 @@ export function verifyPublicBookingType(value: unknown, publicId: string): Publi
   const status = oneOf(row.status, ['OPEN', 'PAUSED', 'CLOSED'] as const);
   const audience = oneOf(row.audience, BOOKING_TYPE_AUDIENCES);
   if (row.times.length > 0 && (status !== 'OPEN' || audience !== 'OPEN')) invalid();
-  return {
+  return withPage({
     publicId, schoolName: row.schoolName, branding, name: line(row.name, 1, BOOKING_TYPE_LIMITS.name), description: text(row.description, BOOKING_TYPE_LIMITS.description),
     template: oneOf(row.template, BOOKING_TYPE_TEMPLATES), durationMinutes: count(row.durationMinutes, BOOKING_TYPE_LIMITS.minDuration, BOOKING_TYPE_LIMITS.maxDuration),
     audience, questions: questions(row.questions), waiver: text(row.waiver, BOOKING_TYPE_LIMITS.waiver), timezone: row.timezone, status,
@@ -241,7 +288,7 @@ export function verifyPublicBookingType(value: unknown, publicId: string): Publi
       return { startsAt: instant(t.startsAt), localDate: schoolEventDate(t.localDate), localStart: clock(t.localStart), localEnd: clock(t.localEnd),
         spotsLeft: count(t.spotsLeft, 0, BOOKING_TYPE_LIMITS.maxSpots) };
     }),
-  };
+  }, row);
 }
 export function verifyPublicBookingTypeOutcome(value: unknown): PublicBookingTypeOutcome {
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid();
@@ -256,4 +303,32 @@ export function verifyPublicBookingTypeOutcome(value: unknown): PublicBookingTyp
 export function verifyPublicBookingTypeCancelOutcome(value: unknown): PublicBookingTypeCancelResult {
   const row = record(value, ['result']);
   return oneOf(row.result, PUBLIC_BOOKING_TYPE_CANCEL_RESULTS);
+}
+
+/** 0797 P3 input: the booking code (any case, dashes allowed) and a new start on the minute. */
+export function validatePublicBookingTypeRescheduleInput(value: unknown): PublicBookingTypeRescheduleInput {
+  const row = record(value, ['code', 'startsAt']);
+  const code = normalizeEventBookingCode(row.code);
+  if (!code || typeof row.startsAt !== 'string' || !MINUTE_INSTANT.test(row.startsAt) || new Date(row.startsAt).toISOString() !== row.startsAt) invalid();
+  return { code, startsAt: row.startsAt };
+}
+export function verifyPublicBookingTypeFindOutcome(value: unknown): PublicBookingTypeFindOutcome {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) invalid();
+  const row = value as Record<string, unknown>;
+  const result = oneOf(row.result, PUBLIC_BOOKING_TYPE_FIND_RESULTS);
+  if (result !== 'FOUND') { record(row, ['result']); return { result }; }
+  record(row, ['result', 'startsAt', 'endsAt', 'localDate', 'localStart', 'durationMinutes', 'status', 'rescheduleLeft']);
+  const startsAt = instant(row.startsAt), endsAt = instant(row.endsAt);
+  if (endsAt <= startsAt) invalid();
+  return { result, booking: { startsAt, endsAt, localDate: schoolEventDate(row.localDate), localStart: clock(row.localStart),
+    durationMinutes: count(row.durationMinutes, BOOKING_TYPE_LIMITS.minDuration, BOOKING_TYPE_LIMITS.maxDuration), status: oneOf(row.status, BOOKING_TYPE_BOOKING_STATUSES),
+    rescheduleLeft: count(row.rescheduleLeft, 0, 5) } };
+}
+export function verifyPublicBookingTypeRescheduleOutcome(value: unknown): PublicBookingTypeRescheduleOutcome {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) invalid();
+  const row = value as Record<string, unknown>;
+  const result = oneOf(row.result, PUBLIC_BOOKING_TYPE_RESCHEDULE_RESULTS);
+  if (result !== 'RESCHEDULED') { record(row, ['result']); return { result }; }
+  record(row, ['result', 'startsAt', 'localDate', 'localStart']);
+  return { result, startsAt: instant(row.startsAt), localDate: schoolEventDate(row.localDate), localStart: clock(row.localStart) };
 }

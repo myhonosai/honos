@@ -34,6 +34,15 @@ export class ParentReferralsController {
     return { data: await this.referrals.read(subjectOf(request, query)) };
   }
 
+  /** 0798: the same answer plus each referral's step (trial booked, trial done, joined) and a trials count. */
+  @Get('progress')
+  @UseGuards(ParentReferralsReadGuard)
+  @Header('Cache-Control', 'private, no-store')
+  @Header('Referrer-Policy', 'no-referrer')
+  async progress(@Query() query: Record<string, unknown>, @Req() request: HonRequest) {
+    return { data: await this.referrals.progress(subjectOf(request, query)) };
+  }
+
   /** The family's personal share link, created the first time (guardians only). Takes no body. */
   @Post('link')
   @HttpCode(200)

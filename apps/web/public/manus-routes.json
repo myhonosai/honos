@@ -189,6 +189,10 @@
       "title": "HON | Lead Sources & Intake Monitor"
     },
     {
+      "path": "/staff/marketing/meta-conversions",
+      "title": "HON | Meta conversions"
+    },
+    {
       "path": "/staff/marketing/ads",
       "title": "HON | Ads"
     },
@@ -529,6 +533,10 @@
       "title": "HON | Announcements"
     },
     {
+      "path": "/staff/family-messages/notifications",
+      "title": "HON | Parent app notifications"
+    },
+    {
       "path": "/staff/parent-app/curriculum",
       "title": "HON | Parent app curriculum"
     },
@@ -571,6 +579,10 @@
     {
       "path": "/staff/settings/demo-data",
       "title": "HON | Demo data"
+    },
+    {
+      "path": "/staff/settings/staff-alerts",
+      "title": "HON | Staff alerts"
     },
     {
       "path": "/staff/settings/ai-assistants",

@@ -36,6 +36,8 @@ const P = await load('parent-push/parent-push.controller.js');
 const { ParentPushService } = await load('parent-push/parent-push.service.js');
 const { ParentPushWorker } = await load('parent-push/parent-push-worker.js');
 const FM = await load('families/family-messages.controller.js');
+const AA = await load('announcements/parent-auto-alerts.controller.js');
+const { ParentAutoAlertsService } = await load('announcements/parent-auto-alerts.service.js');
 const { FamilyMessagesService } = await load('families/family-messages.service.js');
 
 const admin = new pg.Client(targets.owner);
@@ -59,10 +61,11 @@ const database = new RuntimeDatabaseService();
 
 async function startApp() {
   const module = await Test.createTestingModule({
-    controllers: [P.ParentPushController, M.SchoolAnnouncementsController, FM.ParentFamilyMessagesController, FM.FamilyMessagesInboxController],
+    controllers: [P.ParentPushController, M.SchoolAnnouncementsController, FM.ParentFamilyMessagesController, FM.FamilyMessagesInboxController, AA.ParentAutoAlertsController],
     providers: [HonIdentityGuard, HonIdentityService, SchoolAnnouncementsService, ParentPushService, P.ParentPushRegisterGuard, P.ParentPushUnregisterGuard, P.ParentPushStatusGuard,
       FamilyMessagesService, FM.ParentFamilyMessagesReadGuard, FM.ParentFamilyMessagesSendGuard, FM.FamilyMessagesInboxReadGuard, FM.FamilyMessagesMarkReadGuard, FM.FamilyMessagesReplyGuard,
-      M.SchoolAnnouncementsReadGuard, M.SchoolAnnouncementsPublishGuard, M.SchoolAnnouncementsWithdrawGuard, { provide: RuntimeDatabaseService, useValue: database }],
+      M.SchoolAnnouncementsReadGuard, M.SchoolAnnouncementsPublishGuard, M.SchoolAnnouncementsWithdrawGuard,
+      ParentAutoAlertsService, AA.ParentAutoAlertsReadGuard, AA.ParentAutoAlertsSetGuard, { provide: RuntimeDatabaseService, useValue: database }],
   }).compile();
   app = module.createNestApplication({ logger: false, bodyParser: false });
   app.use(json({ limit: '2mb', strict: true }));
@@ -396,7 +399,8 @@ try {
   const store = {
     isConfigured: () => true,
     claim: async (limit, lease) => (await claim(limit, lease)).filter((r) => r.title === 'Push Dojo').map((r) => ({ deliveryId: r.delivery_id, leaseToken: r.lease_token, expoToken: r.expo_token, title: r.title, body: r.body,
-      attempts: r.attempts, ...(r.push_kind === 'school_message' ? { kind: 'school_message', threadId: r.thread_id } : { kind: 'school_announcement', announcementId: r.announcement_id }) })),
+      attempts: r.attempts, ...(r.push_kind === 'school_message' ? { kind: 'school_message', threadId: r.thread_id }
+        : r.push_kind === 'school_update' ? { kind: 'school_update', screen: r.alert_screen } : { kind: 'school_announcement', announcementId: r.announcement_id }) })),
     recordSend: async (id, lease, outcome) => (await sql('SELECT hon.record_parent_push_send($1::uuid,$2::uuid,$3::jsonb) AS data', [id, lease, JSON.stringify(outcome)])).rows[0].data,
     claimReceipts: async () => [],
     recordReceipt: async () => ({ recorded: false }),
@@ -484,6 +488,213 @@ try {
   await assert.rejects(sql("INSERT INTO hon.parent_push_deliveries(organization_id,school_id,announcement_id,message_id,device_id) VALUES($1,$2,$3,$4,$5)", [ids.organization, ids.school, A.announcementId, third, t4Device])); checks += 1;
   await assert.rejects(runtime.query('SELECT * FROM hon.parent_push_requests')); checks += 1;
   await assert.rejects(runtime.query("SELECT hon.request_parent_push($1,$2,$3,'ANNOUNCEMENT',$4,NULL,NULL,NULL,$5,$5)", [ids.organization, ids.school, COACH.principal, A.announcementId, randomUUID()])); checks += 1;
+  // 13b. 0799: a ticked alert goes out when the announcement goes live (not before, and not after 24 hours of it), and only
+  // to phones whose family the audience reaches; the audience is checked again when the alert is leased.
+  await sql('ALTER TABLE hon.school_announcements DISABLE TRIGGER school_announcements_guard');
+  await sql("UPDATE hon.school_announcements SET published_at=published_at-interval '1 day 1 minute' WHERE school_id=$1 AND published_at>clock_timestamp()-interval '1 day'", [ids.school]);
+  await sql('ALTER TABLE hon.school_announcements ENABLE TRIGGER school_announcements_guard');
+  const shift = async (id, text) => {
+    await sql('ALTER TABLE hon.school_announcements DISABLE TRIGGER school_announcements_guard');
+    try { await sql(`UPDATE hon.school_announcements SET published_at=published_at-interval '${text}', visible_from=visible_from-interval '${text}' WHERE id=$1`, [id]); }
+    finally { await sql('ALTER TABLE hon.school_announcements ENABLE TRIGGER school_announcements_guard'); }
+  };
+  const tokensOf = (rows) => rows.map((r) => r.expo_token).filter((t) => t === T4 || t === TF2).sort();
+  const soon = new Date(Date.now() + 3600_000).toISOString();
+  const SCH = (await success(() => publish(COACH, { title: 'Scheduled news', body: 'x', visibleFrom: soon, phoneAlert: true }), 'scheduled ticked post', 201)).data.announcement;
+  ok(tokensOf(ours(await claim())).length === 0 && !(await sql('SELECT 1 FROM hon.parent_push_fanouts WHERE announcement_id=$1', [SCH.announcementId])).rowCount, 'no alert before the scheduled time');
+  await shift(SCH.announcementId, '2 hours');
+  { const got = ours(await claim()).filter((r) => r.announcement_id === SCH.announcementId);
+    ok(JSON.stringify(tokensOf(got)) === JSON.stringify([T4, TF2].sort()) && got.every((r) => r.body === 'Scheduled news'), `the alert goes out once it is live (${JSON.stringify(tokensOf(got))})`);
+    for (const r of got) await recordSend(r, { outcome: 'SENT', ticketId: 'ticket-s' }); }
+  const SCH2 = (await success(() => publish(COACH, { title: 'Old scheduled', body: 'x', visibleFrom: soon, phoneAlert: true }), 'second scheduled post', 201)).data.announcement;
+  await shift(SCH2.announcementId, '26 hours');
+  ok(!ours(await claim()).some((r) => r.announcement_id === SCH2.announcementId), 'an alert more than 24 hours after its live time is never sent');
+  // Only the family with a current membership gets a members-only alert.
+  const fixtureTables = ['people', 'family_members', 'billing_accounts', 'memberships'];
+  const [kid, account, membership] = [randomUUID(), randomUUID(), randomUUID()];
+  for (const t of fixtureTables) await sql(`ALTER TABLE hon.${t} DISABLE TRIGGER USER`);
+  try {
+    await sql("INSERT INTO hon.people(id,organization_id,school_id,given_name,family_name) VALUES($1,$2,$3,'Kid','Push')", [kid, ids.organization, ids.school]);
+    await sql("INSERT INTO hon.family_members(organization_id,school_id,family_id,person_id,member_role) VALUES($1,$2,$3,$4,'STUDENT')", [ids.organization, ids.school, ids.family, kid]);
+    await sql('INSERT INTO hon.billing_accounts(id,organization_id,school_id,responsible_person_id) VALUES($1,$2,$3,$4)', [account, ids.organization, ids.school, kid]);
+    await sql("INSERT INTO hon.memberships(id,organization_id,school_id,billing_account_id,participant_person_id,plan_code,state,term_started_at) VALUES($1,$2,$3,$4,$5,'KIDS','ACTIVE',clock_timestamp()-interval '5 days')",
+      [membership, ids.organization, ids.school, account, kid]);
+  } finally { for (const t of fixtureTables) await sql(`ALTER TABLE hon.${t} ENABLE TRIGGER USER`); }
+  const MEM = (await success(() => publish(COACH, { title: 'Members only', body: 'x', audience: { kind: 'MEMBERS' }, phoneAlert: true }), 'members ticked post', 201)).data.announcement;
+  { const got = ours(await claim()).filter((r) => r.announcement_id === MEM.announcementId);
+    ok(JSON.stringify(tokensOf(got)) === JSON.stringify([T4]), `a members-only alert reaches the member family only (${JSON.stringify(tokensOf(got))})`);
+    for (const r of got) await recordSend(r, { outcome: 'SENT', ticketId: 'ticket-m' }); }
+  // The membership ends after the fan-out but before the send: SKIPPED NOT_LIVE.
+  const MEM2 = (await success(() => publish(COACH, { title: 'Members again', body: 'x', audience: { kind: 'MEMBERS' }, phoneAlert: true }), 'second members post', 201)).data.announcement;
+  await sql("UPDATE hon.parent_push_requests SET fanned_out_at=clock_timestamp() WHERE announcement_id=$1", [MEM2.announcementId]);
+  await sql('INSERT INTO hon.parent_push_fanouts(announcement_id,organization_id,school_id) VALUES($1,$2,$3)', [MEM2.announcementId, ids.organization, ids.school]);
+  const memDelivery = (await sql('INSERT INTO hon.parent_push_deliveries(organization_id,school_id,announcement_id,device_id) VALUES($1,$2,$3,$4) RETURNING id', [ids.organization, ids.school, MEM2.announcementId, t4Device])).rows[0].id;
+  await sql('ALTER TABLE hon.memberships DISABLE TRIGGER USER');
+  await sql("UPDATE hon.memberships SET state='CANCELLED' WHERE id=$1", [membership]);
+  await sql('ALTER TABLE hon.memberships ENABLE TRIGGER USER');
+  ok(!ours(await claim()).some((r) => r.announcement_id === MEM2.announcementId), 'nothing leased once the family is outside the audience');
+  row = await delivery(memDelivery);
+  ok(row.status === 'SKIPPED' && row.failure_code === 'NOT_LIVE', 'members-only delivery SKIPPED NOT_LIVE');
+  // 13c. 0800: automatic alerts. Four switches, off until staff turn one on; only things after that, within 24 hours (a
+  // reminder: a booked class within 2 hours); only the student's family's live phones; fixed text, the screen only.
+  const alertsPath = (actor) => `/organizations/${actor.org}/schools/${actor.school}/parent-alerts`;
+  const readAlerts = (actor, options = {}) => call(actor, 'GET', alertsPath(actor), { command: 'parent_alerts.read', key: null, ...options });
+  const setAlerts = (actor, body, options = {}) => call(actor, 'POST', alertsPath(actor), { body, command: 'parent_alerts.set', ...options });
+  const allOff = { invoiceIssued: false, paymentReceived: false, beltResult: false, classReminder: false };
+  let settings = (await success(() => readAlerts(COACH), 'switches start off')).data;
+  ok(JSON.stringify(settings) === JSON.stringify({ ...allOff, version: 0, updatedAt: null, sentLast7Days: { invoiceIssued: 0, paymentReceived: 0, beltResult: 0, classReminder: 0 } }), 'all four switches start off');
+  await refused(() => readAlerts(GUARDIAN), 403, 'PARENT_ALERTS_FORBIDDEN', 'a parent cannot read the switches');
+  await refused(() => readAlerts(COACH, { headers: { 'X-Hon-Source': 'AI_AGENT' } }), 403, 'HUMAN_UI_REQUIRED', 'the read refuses a delegated source');
+  await refused(() => setAlerts(COACH, { ...allOff, expectedVersion: 0 }, { command: 'parent_alerts.read' }), 403, 'HUMAN_UI_REQUIRED', 'save under another command');
+  await refused(() => setAlerts(COACH, { ...allOff, classReminder: true }), 400, 'VALIDATION_FAILED', 'expectedVersion is required');
+  await refused(() => setAlerts(COACH, { ...allOff, classReminder: 'yes', expectedVersion: 0 }), 400, 'VALIDATION_FAILED', 'switches are booleans');
+  await refused(() => setAlerts(COACH, { ...allOff, expectedVersion: 3 }), 409, 'VERSION_CONFLICT', 'a stale version is refused');
+  await refused(() => setAlerts(GUARDIAN, { ...allOff, expectedVersion: 0 }), 403, 'PARENT_ALERTS_FORBIDDEN', 'a parent cannot set the switches');
+  await refused(() => call(COACH_B, 'POST', alertsPath(COACH), { body: { ...allOff, expectedVersion: 0 }, command: 'parent_alerts.set' }), 403, 'PARENT_ALERTS_FORBIDDEN', 'another school cannot set them');
+  // Fixtures: the family's student, a membership, a running program and class, a belt test. Things before the switch are never alerted.
+  const fixtureOwners = ['student_profiles', 'programs', 'curricula', 'curriculum_ranks', 'testing_events', 'student_curriculum_enrollments', 'testing_candidates',
+    'invoices', 'invoice_payment_records', 'class_sessions', 'class_bookings'];
+  const replica = async (statements) => {
+    for (const t of fixtureOwners) await sql(`ALTER TABLE hon.${t} DISABLE TRIGGER USER`);
+    try { for (const [text, values] of statements) await sql(text, values); } finally { for (const t of fixtureOwners) await sql(`ALTER TABLE hon.${t} ENABLE TRIGGER USER`); }
+  };
+  const [profile, program, enrollment, rank, curriculum] = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  await replica([
+    ["INSERT INTO hon.student_profiles(id,organization_id,school_id,person_id) VALUES($1,$2,$3,$4)", [profile, ids.organization, ids.school, kid]],
+    ["INSERT INTO hon.programs(id,organization_id,school_id,name,status) VALUES($1,$2,$3,'Kids','SCHEDULED')", [program, ids.organization, ids.school]],
+    ["INSERT INTO hon.curricula(id,organization_id,school_id,name,model_code) VALUES($1,$2,$3,'Kids belts','LINEAR')", [curriculum, ids.organization, ids.school]],
+    ["INSERT INTO hon.curriculum_ranks(id,organization_id,school_id,curriculum_id,name,progression_order) VALUES($1,$2,$3,$4,'Yellow',1)", [rank, ids.organization, ids.school, curriculum]],
+    ["INSERT INTO hon.student_curriculum_enrollments(id,organization_id,school_id,student_profile_id,curriculum_id) VALUES($1,$2,$3,$4,$5)", [enrollment, ids.organization, ids.school, profile, curriculum]],
+  ]);
+  const invoice = async (status = 'ISSUED') => { const id = randomUUID(); await replica([["INSERT INTO hon.invoices(id,organization_id,school_id,billing_account_id,membership_id,status,currency,subtotal_minor,total_minor) VALUES($1,$2,$3,$4,$5,$6,'USD',12345,12345)",
+    [id, ids.organization, ids.school, account, membership, status]]]); return id; };
+  const payment = async (inv) => { const id = randomUUID(); await replica([["INSERT INTO hon.invoice_payment_records(id,organization_id,school_id,invoice_id,amount_minor,currency,received_on,method,actor_principal_id) VALUES($1,$2,$3,$4,12345,'USD',current_date,'CASH',$5)",
+    [id, ids.organization, ids.school, inv, COACH.principal]]]); return id; };
+  const beltResult = async (result = 'PASSED') => { const [id, ev] = [randomUUID(), randomUUID()]; await replica([
+    ["INSERT INTO hon.testing_events(id,organization_id,school_id,curriculum_id,name,starts_at) VALUES($1,$2,$3,$4,'Belt test',clock_timestamp())", [ev, ids.organization, ids.school, curriculum]],
+    ["INSERT INTO hon.testing_candidates(id,organization_id,school_id,testing_event_id,student_curriculum_enrollment_id,target_rank_id,result) VALUES($1,$2,$3,$4,$5,$6,'PENDING')",
+      [id, ids.organization, ids.school, ev, enrollment, rank]]]);
+    // The result is given with triggers on, so 0800 records when it was given.
+    if (result !== 'PENDING') await sql('UPDATE hon.testing_candidates SET result=$2::hon.testing_candidate_result, version=version+1, updated_at=clock_timestamp() WHERE id=$1', [id, result]);
+    return id; };
+  const booking = async (inMinutes, sessionStatus = 'SCHEDULED') => {
+    const [session, id] = [randomUUID(), randomUUID()];
+    await replica([
+      ["INSERT INTO hon.class_sessions(id,organization_id,school_id,program_id,name,starts_at,ends_at,capacity,booking_policy,status,cancellation_reason) VALUES($1,$2,$3,$4,'Little Dragons',clock_timestamp()+make_interval(mins=>$5),clock_timestamp()+make_interval(mins=>$5+45),10,'OPTIONAL_BOOKING',$6::hon.schedule_item_status,CASE WHEN $6='CANCELLED' THEN 'Snow' END)",
+        [session, ids.organization, ids.school, program, inMinutes, sessionStatus]],
+      ["INSERT INTO hon.class_bookings(id,organization_id,school_id,class_session_id,student_profile_id,booking_kind,source) VALUES($1,$2,$3,$4,$5,'REGULAR','STAFF')", [id, ids.organization, ids.school, session, profile]],
+    ]);
+    return id;
+  };
+  const autoRows = async () => ours(await claim()).filter((r) => r.push_kind === 'school_update');
+  const beforeInvoice = await invoice(); await payment(beforeInvoice); const oldBelt = await beltResult();
+  ok((await autoRows()).length === 0 && !(await sql('SELECT 1 FROM hon.parent_auto_alerts WHERE school_id=$1', [ids.school])).rowCount, 'nothing is alerted while every switch is off');
+  const skey = randomUUID();
+  const on = { invoiceIssued: true, paymentReceived: true, beltResult: true, classReminder: true, expectedVersion: 0 };
+  const saved = await success(() => setAlerts(COACH, on, { key: skey }), 'turn all four on');
+  ok(saved.data.version === 1 && saved.data.invoiceIssued && saved.data.classReminder && !saved.meta.replayed, 'switches on at version 1');
+  ok((await success(() => setAlerts(COACH, on, { key: skey }), 'replay')).meta.replayed, 'the same save replays');
+  await refused(() => setAlerts(COACH, { ...on, beltResult: false }, { key: skey }), 409, 'IDEMPOTENCY_KEY_REUSED', 'the same key with other switches');
+  ok((await sql("SELECT count(*)::int n FROM hon.audit_events WHERE entity_id=$1 AND action_code='parent_auto_alerts.set'", [ids.school])).rows[0].n === 1
+    && (await sql("SELECT payload FROM hon.outbox_events WHERE aggregate_id=$1 AND event_type='parent_auto_alerts.updated'", [ids.school])).rows[0].payload.version === 1, 'audited once, with an ids-only outbox event');
+  ok((await autoRows()).length === 0, 'an invoice, payment or result from before the switch went on is never alerted');
+  // New things after the switch: one alert each, to the student's family's live phones only.
+  const inv = await invoice(); const pay = await payment(inv); const belt = await beltResult('NOT_PASSED'); const soonClass = await booking(60);
+  await booking(180); await booking(30, 'CANCELLED'); await invoice('DRAFT'); await beltResult('PENDING');
+  let auto = await autoRows();
+  const bodies = Object.fromEntries(auto.map((r) => [r.body, r.alert_screen]));
+  ok(auto.length === 4 && auto.every((r) => r.expo_token === T4 && r.title === 'Push Dojo' && r.announcement_id === null && r.thread_id === null),
+    `four alerts, the student's family's phone only (${JSON.stringify(auto.map((r) => [r.expo_token === T4, r.body]))})`);
+  ok(bodies['You have a new invoice in the app.'] === 'home' && bodies['Your payment was received. Thank you!'] === 'home'
+    && bodies['A belt test result is ready in the app.'] === 'home' && bodies['Reminder: you have a class in the next 2 hours.'] === 'schedule', 'one fixed line per kind and the screen to open');
+  // Only the text a phone shows is checked: random ids in the row can contain '123' by chance.
+  const shown = JSON.stringify(auto.map((r) => [r.title, r.body, r.alert_screen]));
+  ok(!shown.includes('123') && !shown.includes('Kid') && !shown.includes('NOT_PASSED') && !shown.includes('Little Dragons'), 'no amount, name, result or class name');
+  const kinds = (await sql('SELECT kind, source_id FROM hon.parent_auto_alerts WHERE school_id=$1 ORDER BY kind', [ids.school])).rows;
+  ok(JSON.stringify(kinds.map((k) => [k.kind, k.source_id])) === JSON.stringify([['BELT_RESULT', belt], ['CLASS_REMINDER', soonClass], ['INVOICE', inv], ['PAYMENT', pay]]), 'a later class, a cancelled class, a draft or a pending result is never alerted');
+  ok((await autoRows()).length === 0, 'each alert is fanned out once');
+  // A late edit to a result given before the switch went on is not a new result (reviewer P3-2: keyed on when the result was given).
+  await sql("UPDATE hon.testing_candidates SET version=version+1, updated_at=clock_timestamp() WHERE id=$1", [oldBelt]);
+  ok((await autoRows()).length === 0 && !(await sql("SELECT 1 FROM hon.parent_auto_alerts WHERE source_id=$1", [oldBelt])).rowCount, 'a late edit to an old result is never alerted');
+  ok((await sql('SELECT result FROM hon.parent_auto_alert_belt_results WHERE candidate_id=$1', [belt])).rows[0]?.result === 'NOT_PASSED', 'the time a result was given is kept');
+  for (const r of auto) await recordSend(r, { outcome: 'SENT', ticketId: `ticket-auto-${r.alert_screen}` });
+  settings = (await success(() => readAlerts(COACH), 'sent counts')).data;
+  ok(JSON.stringify(settings.sentLast7Days) === JSON.stringify({ invoiceIssued: 1, paymentReceived: 1, beltResult: 1, classReminder: 1 }), 'staff see what was sent in the last 7 days');
+  // The API worker sends an automatic alert with the screen only.
+  const autoSent = [];
+  const autoFake = { readiness: () => 'READY', send: async (messages) => { autoSent.push(...messages); return messages.map(() => ({ outcome: 'SENT', ticketId: 'fake-auto' })); }, receipts: async () => new Map() };
+  await booking(90);
+  const autoRun = await new ParentPushWorker(store, autoFake).runOnce();
+  ok(autoRun.sent === 1 && JSON.stringify(autoSent[0].data) === JSON.stringify({ type: 'school_update', screen: 'schedule' }), `worker: the screen only (${JSON.stringify(autoRun)})`);
+  // At lease: a voided payment, a result taken back, a cancelled booking are WITHDRAWN; a switch turned off is SWITCHED_OFF.
+  const queueAuto = async (kind, source) => {
+    const alert = (await sql("INSERT INTO hon.parent_auto_alerts(organization_id,school_id,kind,source_id,family_id,due_until) VALUES($1,$2,$3,$4,$5,clock_timestamp()+interval '1 hour') RETURNING id",
+      [ids.organization, ids.school, kind, source, ids.family])).rows[0].id;
+    await sql('UPDATE hon.parent_auto_alerts SET fanned_out_at=clock_timestamp() WHERE id=$1', [alert]);
+    return (await sql('INSERT INTO hon.parent_push_deliveries(organization_id,school_id,auto_alert_id,device_id) VALUES($1,$2,$3,$4) RETURNING id', [ids.organization, ids.school, alert, t4Device])).rows[0].id;
+  };
+  const inv2 = await invoice(); const pay2 = await payment(inv2); const belt2 = await beltResult(); const class2 = await booking(100);
+  const [dPay, dBelt, dClass, dInv] = [await queueAuto('PAYMENT', pay2), await queueAuto('BELT_RESULT', belt2), await queueAuto('CLASS_REMINDER', class2), await queueAuto('INVOICE', inv2)];
+  await replica([
+    ["UPDATE hon.invoice_payment_records SET voided_at=clock_timestamp(), voided_by_principal_id=$2, void_reason='Mistake' WHERE id=$1", [pay2, COACH.principal]],
+    ["UPDATE hon.testing_candidates SET result='WITHDRAWN' WHERE id=$1", [belt2]],
+    ["UPDATE hon.class_bookings SET status='CANCELLED', cancelled_at=clock_timestamp() WHERE id=$1", [class2]],
+  ]);
+  ok((await success(() => setAlerts(COACH, { ...on, invoiceIssued: false, expectedVersion: 1 }), 'turn invoices off')).data.version === 2, 'invoice alerts off at version 2');
+  ok((await autoRows()).length === 0, 'nothing withdrawn or switched off is leased');
+  const why = async (id) => { const d = await delivery(id); return `${d.status}:${d.failure_code}`; };
+  ok(await why(dPay) === 'SKIPPED:WITHDRAWN' && await why(dBelt) === 'SKIPPED:WITHDRAWN' && await why(dClass) === 'SKIPPED:WITHDRAWN' && await why(dInv) === 'SKIPPED:SWITCHED_OFF',
+    `re-checked at lease (${await why(dPay)} ${await why(dBelt)} ${await why(dClass)} ${await why(dInv)})`);
+  await invoice();
+  ok((await autoRows()).length === 0, 'a new invoice after the switch went off is not alerted');
+  // A family member whose grant ended is NOT_LIVE; an alert past its time is STALE.
+  const dLate = await queueAuto('PAYMENT', await payment(await invoice()));
+  await sql("UPDATE hon.family_access_grants SET effective_until=clock_timestamp()-interval '1 second' WHERE principal_id=$1", [GUARDIAN.principal]);
+  ok((await autoRows()).length === 0 && await why(dLate) === 'SKIPPED:NOT_LIVE', 'someone no longer in the family is never alerted');
+  await sql("UPDATE hon.family_access_grants SET effective_until=NULL WHERE principal_id=$1", [GUARDIAN.principal]);
+  const staleAlert = (await sql("INSERT INTO hon.parent_auto_alerts(organization_id,school_id,kind,source_id,family_id,due_until) VALUES($1,$2,'PAYMENT',$3,$4,clock_timestamp()+interval '1 second') RETURNING id",
+    [ids.organization, ids.school, await payment(await invoice()), ids.family])).rows[0].id;
+  await sql('UPDATE hon.parent_auto_alerts SET fanned_out_at=clock_timestamp() WHERE id=$1', [staleAlert]);
+  const dStale = (await sql('INSERT INTO hon.parent_push_deliveries(organization_id,school_id,auto_alert_id,device_id) VALUES($1,$2,$3,$4) RETURNING id', [ids.organization, ids.school, staleAlert, t4Device])).rows[0].id;
+  await new Promise((r) => setTimeout(r, 1200));
+  ok((await autoRows()).length === 0 && await why(dStale) === 'SKIPPED:STALE', 'an alert past its time is STALE');
+  // An alert whose time ran out before it was fanned out is closed with no delivery (reviewer P3-1).
+  const expired = (await sql("INSERT INTO hon.parent_auto_alerts(organization_id,school_id,kind,source_id,family_id,due_until) VALUES($1,$2,'PAYMENT',$3,$4,clock_timestamp()+interval '1 second') RETURNING id",
+    [ids.organization, ids.school, await payment(await invoice()), ids.family])).rows[0].id;
+  await new Promise((r) => setTimeout(r, 1200));
+  ok((await autoRows()).length === 0, 'an expired alert sends nothing');
+  const closed = (await sql('SELECT fanned_out_at FROM hon.parent_auto_alerts WHERE id=$1', [expired])).rows[0];
+  ok(closed.fanned_out_at !== null && !(await sql('SELECT 1 FROM hon.parent_push_deliveries WHERE auto_alert_id=$1', [expired])).rowCount, 'an expired alert is closed, never left open');
+  // Turning a switch on again starts from then; switching every switch off stops discovery.
+  ok((await success(() => setAlerts(COACH, { ...allOff, expectedVersion: 2 }), 'all off')).data.version === 3, 'all off at version 3');
+  await invoice(); await booking(45);
+  ok((await autoRows()).length === 0, 'nothing is alerted with every switch off');
+  // Tables and rows: never deleted, fanned out once, nothing for the runtime.
+  await assert.rejects(sql('DELETE FROM hon.parent_auto_alert_settings WHERE school_id=$1', [ids.school])); checks += 1;
+  await assert.rejects(sql('UPDATE hon.parent_auto_alert_settings SET version=version+2 WHERE school_id=$1', [ids.school])); checks += 1;
+  await assert.rejects(sql('DELETE FROM hon.parent_auto_alerts WHERE id=$1', [staleAlert])); checks += 1;
+  await assert.rejects(sql('UPDATE hon.parent_auto_alerts SET fanned_out_at=clock_timestamp() WHERE id=$1', [staleAlert])); checks += 1;
+  await assert.rejects(sql("INSERT INTO hon.parent_auto_alerts(organization_id,school_id,kind,source_id,family_id,due_until,fanned_out_at) VALUES($1,$2,'PAYMENT',$3,$4,clock_timestamp(),clock_timestamp())",
+    [ids.organization, ids.school, randomUUID(), ids.family])); checks += 1;
+  await assert.rejects(sql("INSERT INTO hon.parent_push_deliveries(organization_id,school_id,announcement_id,auto_alert_id,device_id) VALUES($1,$2,$3,$4,$5)", [ids.organization, ids.school, A.announcementId, staleAlert, t4Device])); checks += 1;
+  await assert.rejects(sql('UPDATE hon.parent_push_deliveries SET auto_alert_id=NULL WHERE id=$1', [dStale])); checks += 1;
+  for (const table of ['parent_auto_alert_settings', 'parent_auto_alerts']) {
+    const t = (await sql(`SELECT c.relrowsecurity, c.relforcerowsecurity, has_table_privilege($1,c.oid,'SELECT') sel FROM pg_class c WHERE c.oid=$2::regclass`, [CRM_CLOSE_RUNTIME_ROLE, `hon.${table}`])).rows[0];
+    ok(t.relrowsecurity && t.relforcerowsecurity && !t.sel, `${table}: forced RLS and no runtime table privilege`);
+    await assert.rejects(runtime.query(`SELECT * FROM hon.${table}`)); checks += 1;
+  }
+  for (const fn of ['read_parent_auto_alert_settings(text)', 'set_parent_auto_alert_settings(text,jsonb,text,uuid,uuid)']) {
+    ok((await sql("SELECT has_function_privilege($1,$2,'EXECUTE') r", [CRM_CLOSE_RUNTIME_ROLE, `hon.${fn}`])).rows[0].r, `runtime may execute ${fn}`);
+  }
+  for (const fn of ['parent_auto_alert_discover(timestamp with time zone)', 'parent_auto_alert_skip(hon.parent_auto_alerts,timestamp with time zone)', 'parent_auto_alert_settings_json(uuid,uuid)',
+    'parent_auto_alert_membership_families(uuid,uuid,uuid)', 'parent_auto_alert_student_families(uuid,uuid,uuid)', 'require_parent_auto_alerts_actor(text)', 'parent_auto_alert_text(text)']) {
+    ok(!(await sql("SELECT has_function_privilege($1,$2,'EXECUTE') r", [CRM_CLOSE_RUNTIME_ROLE, `hon.${fn}`])).rows[0].r, `helper ${fn} is private`);
+  }
+  { const verify = await readFile(resolve(repo, 'infra/postgres/011_verify_supabase_hon_runtime.sql'), 'utf8');
+    const startMark = '-- Automatic parent app alerts exact verification (0800)', endMark = '-- End automatic parent app alerts exact verification.';
+    const section = verify.split(startMark)[1]?.split(endMark)[0];
+    ok(section, startMark);
+    await sql(section.replace(/^[^\n]*\n[^\n]*\n/, '').replaceAll('hon_runtime', CRM_CLOSE_RUNTIME_ROLE)); checks += 1; }
   { const verify = await readFile(resolve(repo, 'infra/postgres/011_verify_supabase_hon_runtime.sql'), 'utf8');
     const startMark = '-- Staff-chosen phone alerts exact verification (0658)', endMark = '-- End staff-chosen phone alerts exact verification.';
     const section = verify.split(startMark)[1]?.split(endMark)[0];
@@ -532,7 +743,7 @@ try {
     ok(section, startMark);
     await sql(section.replace(/^[^\n]*\n/, '').replaceAll('hon_runtime', CRM_CLOSE_RUNTIME_ROLE)); checks += 1; }
 
-  console.log(`PASS: parent announcement push (0601) with staff-chosen alerts (0658): ${checks} checks.`);
+  console.log(`PASS: parent announcement push (0601) with staff-chosen alerts (0658), scheduled, audience-checked alerts (0799) and automatic alerts (0800): ${checks} checks.`);
 } finally {
   if (app) await app.close();
   await cleanup().catch(() => {});

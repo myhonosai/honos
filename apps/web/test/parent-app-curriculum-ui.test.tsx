@@ -51,7 +51,7 @@ describe('parent app curriculum view helpers', () => {
 describe('Parent app > Curriculum page', () => {
   it('lives in the Parent app menu next to messages and is in the route manifest', () => {
     const item = SCHOOL_SHELL_NAV.find((i) => i.key === 'parentApp')!;
-    expect(item.routes.map((r) => r.href)).toEqual(['/staff/family-messages', '/staff/family-messages/announcements', '/staff/parent-app/curriculum']);
+    expect(item.routes.map((r) => r.href)).toEqual(['/staff/family-messages', '/staff/family-messages/announcements', '/staff/family-messages/notifications', '/staff/parent-app/curriculum']);
     expect(schoolShellActiveItem('/staff/parent-app/curriculum')?.key).toBe('parentApp');
     const manifest = JSON.parse(readFileSync('public/manus-routes.json', 'utf8')) as { routes: { path: string }[] };
     expect(manifest.routes.some((r) => r.path === '/staff/parent-app/curriculum')).toBe(true);

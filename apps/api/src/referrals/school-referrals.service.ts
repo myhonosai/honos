@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, HttpExcepti
 import type { PoolClient } from 'pg';
 import {
   validateFamilyReferralRewardInput, validateSchoolReferralProgramInput, verifyFamilyReferralRewardReceipt, verifySchoolReferralProgramReceipt,
-  verifySchoolReferrals, type SchoolReferral, type SchoolReferralProgram, type SchoolReferrals,
+  verifySchoolReferralProgress, verifySchoolReferrals, type SchoolReferral, type SchoolReferralProgress, type SchoolReferralProgram, type SchoolReferrals,
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 import type { MembershipLifecycleContext } from '../billing/membership.service.js';
@@ -44,6 +44,12 @@ export class SchoolReferralsService {
   async read(context: MembershipLifecycleContext): Promise<SchoolReferrals> {
     this.assertHuman(context, false);
     return this.verified(verifySchoolReferrals, await this.run(context, false, 'SELECT hon.read_school_referrals($1) AS data', [context.externalSubject]));
+  }
+
+  /** 0798: referral steps, trial count and leaderboard (crm.referral.read). */
+  async progress(context: MembershipLifecycleContext): Promise<SchoolReferralProgress> {
+    this.assertHuman(context, false);
+    return this.verified(verifySchoolReferralProgress, await this.run(context, false, 'SELECT hon.read_school_referral_progress($1) AS data', [context.externalSubject]));
   }
 
   async configure(context: MembershipLifecycleContext, value: unknown): Promise<{ program: SchoolReferralProgram; replayed: boolean }> {

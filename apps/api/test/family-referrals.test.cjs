@@ -129,3 +129,61 @@ test('0604 review fixes: viewer link, pending note, staff counts', () => {
     assert.throws(() => contracts.verifySchoolReferrals(staff(bad)));
   }
 });
+
+// 0798 referral progress: steps agree with the 0604 status, trials stay within referred, the family never gets a trial time.
+const progressRecord = (patch = {}) => record({ counts: { referred: 2, joined: 1, rewarded: 0, trials: 2 }, referrals: [
+  { referredAt: '2026-11-21T18:00:00Z', status: 'INTERESTED', step: 'TRIAL_BOOKED', reward: 'PENDING' },
+  { referredAt: '2026-11-20T18:00:00Z', status: 'JOINED', step: 'JOINED', reward: 'PENDING' }], ...patch });
+test('0798 family progress record is verified exactly', () => {
+  assert.deepEqual(contracts.verifyParentReferralProgressRecord(progressRecord()), progressRecord());
+  assert.deepEqual(contracts.verifyParentReferralProgressRecord({ ...off, counts: { ...off.counts, trials: 0 } }), { ...off, counts: { ...off.counts, trials: 0 } });
+  for (const [label, bad] of [
+    ['step disagrees with status', progressRecord({ referrals: [{ referredAt: '2026-11-21T18:00:00Z', status: 'INTERESTED', step: 'JOINED', reward: 'PENDING' }] })],
+    ['unknown step', progressRecord({ referrals: [{ referredAt: '2026-11-21T18:00:00Z', status: 'INTERESTED', step: 'BOOKED', reward: 'PENDING' }] })],
+    ['missing step', progressRecord({ referrals: [{ referredAt: '2026-11-21T18:00:00Z', status: 'INTERESTED', reward: 'PENDING' }] })],
+    ['trial time leaks', progressRecord({ referrals: [{ referredAt: '2026-11-21T18:00:00Z', status: 'INTERESTED', step: 'TRIAL_BOOKED', reward: 'PENDING', trialAt: '2026-11-22T18:00:00Z' }] })],
+    ['missing trials', record({ counts: { referred: 1, joined: 0, rewarded: 0 } })],
+    ['trials above referred', progressRecord({ counts: { referred: 2, joined: 1, rewarded: 0, trials: 3 } })],
+    ['joined above trials', progressRecord({ counts: { referred: 2, joined: 1, rewarded: 0, trials: 0 } })],
+  ]) assert.throws(() => contracts.verifyParentReferralProgressRecord(bad), undefined, label);
+});
+
+const staffProgress = (patch = {}) => ({ trials: 1, referrals: [
+  { referralId: '00000000-0000-4000-8000-000000000001', step: 'TRIAL_BOOKED', trialAt: '2026-11-22T18:00:00.5+00:00', trialMissed: false },
+  { referralId: '00000000-0000-4000-8000-000000000002', step: 'INTERESTED', trialAt: '2026-11-21T18:00:00Z', trialMissed: true },
+  { referralId: '00000000-0000-4000-8000-000000000003', step: 'INTERESTED', trialAt: null, trialMissed: false }],
+  leaderboard: [{ rank: 1, familyName: 'Kim Family', referred: 3, trials: 1, joined: 0 }, { rank: 2, familyName: '', referred: 1, trials: 0, joined: 0 }], ...patch });
+test('0798 staff progress is verified exactly', () => {
+  assert.deepEqual(contracts.verifySchoolReferralProgress(staffProgress()), staffProgress());
+  const one = staffProgress().referrals[0];
+  for (const [label, bad] of [
+    ['booked without time', staffProgress({ referrals: [{ ...one, trialAt: null }] })],
+    ['missed but booked', staffProgress({ referrals: [{ ...one, trialMissed: true }] })],
+    ['duplicate referral', staffProgress({ referrals: [one, one] })],
+    ['rank gap', staffProgress({ leaderboard: [{ rank: 2, familyName: 'A', referred: 1, trials: 0, joined: 0 }] })],
+    ['joined above trials', staffProgress({ leaderboard: [{ rank: 1, familyName: 'A', referred: 2, trials: 0, joined: 1 }] })],
+    ['empty family on board', staffProgress({ leaderboard: [{ rank: 1, familyName: 'A', referred: 0, trials: 0, joined: 0 }] })],
+    ['friend name on board', staffProgress({ leaderboard: [{ rank: 1, familyName: 'A', referred: 1, trials: 0, joined: 0, friendName: 'X' }] })],
+    ['eleven leaders', staffProgress({ leaderboard: Array.from({ length: 11 }, (_, i) => ({ rank: i + 1, familyName: 'A', referred: 1, trials: 0, joined: 0 })) })],
+  ]) assert.throws(() => contracts.verifySchoolReferralProgress(bad), undefined, label);
+});
+
+test('0798 progress services read the new functions and build the link the same way', async () => {
+  const seen = [];
+  const database = {
+    resolveParentJourneyScopes: async () => [{ organizationId: 'o', schoolId: 's', principalId: 'p' }],
+    withTenantReadOnlyTransaction: async (_c, work) => work({ query: async (sql) => { seen.push(sql); return /read_parent_referral_progress/.test(sql) ? { rows: [{ data: progressRecord() }] } : { rows: [] }; } }),
+  };
+  const saved = process.env.HON_PUBLIC_ORIGIN;
+  try {
+    process.env.HON_PUBLIC_ORIGIN = 'https://app.hon.example';
+    const view = await new ParentReferralsService(database).progress('subject-1');
+    assert.equal(view.shareUrl, 'https://app.hon.example/refer/0123456789abcdef');
+    assert.equal('code' in view, false);
+    assert.deepEqual(view.referrals.map((r) => r.step), ['TRIAL_BOOKED', 'JOINED']);
+    assert.equal(view.counts.trials, 2);
+  } finally { if (saved === undefined) delete process.env.HON_PUBLIC_ORIGIN; else process.env.HON_PUBLIC_ORIGIN = saved; }
+  assert.ok(seen.some((s) => /hon\.read_parent_referral_progress\(\$1\)/.test(s)));
+  const bad = { ...database, withTenantReadOnlyTransaction: async (_c, work) => work({ query: async (sql) => (/read_parent_referral_progress/.test(sql) ? { rows: [{ data: { ...progressRecord(), friendName: 'X' } }] } : { rows: [] }) }) };
+  await assert.rejects(() => new ParentReferralsService(bad).progress('subject-1'), (e) => e.response.code === 'PARENT_REFERRALS_UNAVAILABLE');
+});

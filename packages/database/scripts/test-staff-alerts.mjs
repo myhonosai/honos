@@ -178,11 +178,14 @@ try {
     set_config('app.hon_principal_type','HUMAN_USER',true),set_config('app.hon_request_id',$4,true),set_config('app.hon_source','HUMAN_UI',true),
     set_config('app.hon_external_subject',$5,true),set_config('app.hon_action_request_id','',true),set_config('app.hon_delegated_by_principal_id','',true)`,
     [orgs[k], sch[k], P(who), randomUUID(), humans[who].subject]);
-  const readMine = async (who, k) => { await ctx(who, k); return (await one(admin, 'SELECT hon.read_my_staff_alerts($1) d', [humans[who].subject])).d; };
+  // 0795 added four more switches; this proof checks the 0780 two (test-staff-alert-events.mjs covers the rest).
+  const legacy = (v) => (v && typeof v === 'object' && 'newLeads' in v ? Object.fromEntries(['newLeads', 'newMessages', 'canLeads', 'canMessages', 'version'].map((x) => [x, v[x]])) : v);
+  const readMine = async (who, k) => { await ctx(who, k); return legacy((await one(admin, 'SELECT hon.read_my_staff_alerts($1) d', [humans[who].subject])).d); };
   const setMine = async (who, k, input, key = randomUUID()) => {
     await ctx(who, k);
     const request = (await one(admin, "SELECT current_setting('app.hon_request_id') r")).r;
-    return (await one(admin, 'SELECT hon.set_my_staff_alerts($1,$2::jsonb,$3,$4,$4) d', [humans[who].subject, JSON.stringify(input), key, request])).d;
+    const d = (await one(admin, 'SELECT hon.set_my_staff_alerts($1,$2::jsonb,$3,$4,$4) d', [humans[who].subject, JSON.stringify(input), key, request])).d;
+    return { ...d, record: legacy(d.record) };
   };
   eq(await readMine('ownerA', 'A'), { newLeads: true, newMessages: true, canLeads: true, canMessages: true, version: 0 }, 'owner reads defaults (on)');
   eq(await readMine('coachA', 'A'), { newLeads: false, newMessages: false, canLeads: true, canMessages: false, version: 0 }, 'coach reads defaults (off)');

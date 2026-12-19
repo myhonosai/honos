@@ -142,4 +142,24 @@ export class PublicBookingTypeController {
     const status = { CANCELLED: 200, INVALID: 400, STARTED: 409, RATE_LIMITED: 429, UNAVAILABLE: 503 }[result];
     return res.status(status).json({ result });
   }
+
+  /** 0797: find my booking by code. The code is in the body, never the path. */
+  @Post(':publicId/lookups')
+  @Header('Cache-Control', 'no-store')
+  async find(@Param('publicId') publicId: string, @Body() input: unknown, @Res() res: Response) {
+    const outcome = await this.types.find(publicId, input);
+    if (outcome.result === 'RATE_LIMITED') res.setHeader('Retry-After', '3600');
+    const status = { FOUND: 200, INVALID: 400, RATE_LIMITED: 429, UNAVAILABLE: 503 }[outcome.result];
+    return res.status(status).json(outcome);
+  }
+
+  /** 0797: change the time of my booking. */
+  @Post(':publicId/reschedules')
+  @Header('Cache-Control', 'no-store')
+  async reschedule(@Param('publicId') publicId: string, @Body() input: unknown, @Res() res: Response) {
+    const outcome = await this.types.reschedule(publicId, input);
+    if (outcome.result === 'RATE_LIMITED') res.setHeader('Retry-After', '3600');
+    const status = { RESCHEDULED: 200, INVALID: 400, STARTED: 409, CLOSED: 409, TIME_NOT_OFFERED: 409, FULL: 409, LIMIT: 409, RATE_LIMITED: 429, UNAVAILABLE: 503 }[outcome.result];
+    return res.status(status).json(outcome);
+  }
 }

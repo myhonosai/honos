@@ -531,6 +531,16 @@
     "0792_school_email_opens.sql": "4eed1bb873e1ffd583c4c65262d33dc8ed0e3201b93625a6bcf635d1e3d559e3",
     "0793_school_contact_custom_fields.sql": "e3cfc49000f70c956bde35b7b7266d7b3d6c44e7a5c8aaf5ed6ecb19f37734dc",
     "0794_school_contact_duplicates.sql": "5db701539fd398e6fba5b577c57b1fa3a0ed82f629cce3f0ad9d1c8be6c6a4b4",
+    "0795_staff_alert_events.sql": "d3875c9fdd8dd846e1d992bb7fafdbef27c1de8d957136ff2ffbe25821b569aa",
+    "0796_calendar_roster_split_closures.sql": "f53a780839d4868774c0a69b2f7ffa6411360de04898cbf28c95744ed7f11639",
+    "0797_booking_page_self_service.sql": "787c16e182a01a1eb3b8469073ba7d51cd54c86513be386b15668ac09d07e577",
+    "0798_family_referral_progress.sql": "4f6541b1506bbad3158cf6f97883bc49c3dd6990349abf4d25a0cb16e5d4b2c2",
+    "0799_school_announcements_v2.sql": "8e125c3355ffb853c61f4c97d37764054d6d5f254cb1469632d6abe266d19626",
+    "0800_parent_auto_alerts.sql": "17bcfb15d5725788089d83d814a06b5b8fadd3421f7244f5b2a5cc13923e9f86",
+    "0801_school_meta_conversions.sql": "42b9eea4879d859a8f67087694114ee7f3b081b079e11bfaf783d8cd5ea308f0",
+    "0803_pos_tuition_and_receipt_assign.sql": "fc6e12c4b8625a64cd0a193114ae5d2b154b21289f8859a3d19265a7824a1f14",
+    "0804_school_contact_field_tags_filters.sql": "e903e43fa960f21709e186b81a430173051b919b807889ad3e7b162df867f06b",
+    "0805_school_student_merge.sql": "f314fd4ff643965246e8c04a3ed490a3142a656ad12709e82038b23979cd4e6b",
     "0806_team_chat_specialists.sql": "c50333d0519df2fd095deaa30f26eeff099764ff6785e3914ac8a21aaa063161"
   }
 }

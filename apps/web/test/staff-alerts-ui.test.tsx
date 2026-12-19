@@ -2,16 +2,19 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { STAFF_ALERTS_API, STAFF_ALERTS_COMMAND, StaffAlertError, prepareStaffAlerts } from '../src/components/staff-alerts/http';
-import { StaffAlertSwitchesView } from '../src/components/staff-alerts/staff-alert-switches';
+import { StaffAlertSwitchesView, withSwitch } from '../src/components/staff-alerts/staff-alert-switches';
+import { STAFF_ALERT_SWITCHES } from '@hon/contracts';
 import { conversationDeepLink } from '../src/components/conversations/staff-conversations';
 
-// 0780 instant staff alerts: each person's own "Email me when" switches on Leads and Texts. Nothing is sent from here.
+// 0780/0795 staff alerts: each person's own "Email me when" switches on Leads, Texts and Settings › Staff alerts. Nothing is sent from here.
 
 const id = (n: number) => `${String(n).repeat(8)}-${String(n).repeat(4)}-4${String(n).repeat(3)}-8${String(n).repeat(3)}-${String(n).repeat(12)}`;
 const SCOPE = { organizationId: id(1), schoolId: id(2) };
 const PATH = `/api/v1/organizations/${id(1)}/schools/${id(2)}/staff-alerts/me`;
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-const SETTINGS = { newLeads: true, newMessages: false, canLeads: true, canMessages: true, version: 0 };
+const SETTINGS = { newLeads: true, newMessages: false, newBookings: true, paymentFailures: false, expiringMemberships: false, promotions: true,
+  canLeads: true, canMessages: true, canBookings: true, canPaymentFailures: false, canExpiringMemberships: true, canPromotions: true, version: 0 };
+const SIX = { newLeads: true, newMessages: false, newBookings: true, paymentFailures: false, expiringMemberships: false, promotions: true };
 const noop = () => {};
 const input = (html: string, name: string) => html.match(new RegExp(`<input[^>]*name="${name}"[^>]*>`))?.[0] ?? '';
 const view = (over: Partial<React.ComponentProps<typeof StaffAlertSwitchesView>> = {}) => renderToStaticMarkup(<StaffAlertSwitchesView
@@ -20,11 +23,16 @@ const view = (over: Partial<React.ComponentProps<typeof StaffAlertSwitchesView>>
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('Staff alert transport (0780)', () => {
-  it('freezes exactly the two switches with a fresh key for one verified school', () => {
-    const a = prepareStaffAlerts(SCOPE, true, false), b = prepareStaffAlerts(SCOPE, true, false);
+  it('freezes exactly the six switches with a fresh key for one verified school', () => {
+    const a = prepareStaffAlerts(SCOPE, SIX), b = prepareStaffAlerts(SCOPE, SIX);
     expect(Object.isFrozen(a)).toBe(true); expect(a.key).not.toBe(b.key);
-    expect(a.path).toBe(PATH); expect(JSON.parse(a.body)).toEqual({ newLeads: true, newMessages: false });
-    expect(() => prepareStaffAlerts({ organizationId: 'x', schoolId: id(2) }, true, true)).toThrow(StaffAlertError);
+    expect(a.path).toBe(PATH); expect(JSON.parse(a.body)).toEqual(SIX);
+    expect(() => prepareStaffAlerts({ organizationId: 'x', schoolId: id(2) }, SIX)).toThrow(StaffAlertError);
+    expect(() => prepareStaffAlerts(SCOPE, { newLeads: true, newMessages: true } as typeof SIX)).toThrow(StaffAlertError);
+  });
+  it('changing one switch sends the other five as shown', () => {
+    expect(withSwitch(SETTINGS, 'paymentFailures', true)).toEqual({ ...SIX, paymentFailures: true });
+    expect(withSwitch(SETTINGS, 'newLeads', false)).toEqual({ ...SIX, newLeads: false });
   });
   it('reads the exact envelope and treats drift as unavailable', async () => {
     const fetchMock = vi.fn(async () => json(200, { data: SETTINGS }));
@@ -39,7 +47,7 @@ describe('Staff alert transport (0780)', () => {
   it('sends the human-command header and key; an unanswered save is UNKNOWN, never saved', async () => {
     const fetchMock = vi.fn(async (_path: string, _init: RequestInit) => json(200, { data: { record: { ...SETTINGS, newMessages: true, version: 1 }, replayed: false } }));
     vi.stubGlobal('fetch', fetchMock);
-    const prepared = prepareStaffAlerts(SCOPE, true, true);
+    const prepared = prepareStaffAlerts(SCOPE, { ...SIX, newMessages: true });
     await expect(STAFF_ALERTS_API.send(prepared)).resolves.toEqual({ record: { ...SETTINGS, newMessages: true, version: 1 }, replayed: false });
     const init = fetchMock.mock.calls[0]![1] as RequestInit & { headers: Record<string, string> };
     expect(init.method).toBe('POST');
@@ -82,6 +90,19 @@ describe('Staff alert switches (0780)', () => {
     expect(view({ phase: 'HIDDEN' })).toBe('');
     expect(view({ phase: 'LOADING' })).toBe('');
     expect(view({ phase: 'UNAVAILABLE', settings: null })).toContain('could not be loaded');
+  });
+  it('Settings shows all six switches in plain words, each locked when the role cannot turn it on', () => {
+    const html = view({ kinds: STAFF_ALERT_SWITCHES });
+    for (const name of ['leads', 'messages', 'bookings', 'payments', 'memberships', 'promotions']) expect(input(html, `staff-alert-${name}`)).not.toBe('');
+    expect(html).toContain('a family books a class, appointment or event');
+    expect(html).toContain('a payment fails');
+    expect(html).toContain('a membership ends within a week and is not renewed');
+    expect(html).toContain('a student is promoted to a new belt');
+    expect(input(html, 'staff-alert-payments')).toContain('disabled=""');
+    expect(html).toContain('Payment alerts need access to Payments.');
+    expect(input(html, 'staff-alert-memberships')).not.toContain('disabled');
+    expect(input(html, 'staff-alert-promotions')).toContain('checked=""');
+    expect(view()).not.toContain('staff-alert-bookings');
   });
   it('speaks Korean and Spanish', () => {
     expect(view({ language: 'ko' })).toContain('이메일 알림');
