@@ -9574,10 +9574,34 @@ DO $$ DECLARE f text; d boolean; r boolean; BEGIN
       'set_saas_live_payment_program','read_saas_live_payment_program','read_saas_school_checkout_mode'))<>9 THEN
     RAISE EXCEPTION 'Unexpected live payment program overload'; END IF;
   IF EXISTS(SELECT 1 FROM hon.saas_live_payment_program WHERE program_id<>1)
-    OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='hon.saas_live_payment_program'::regclass AND conname='saas_live_payment_program_tuition_authorized' AND convalidated) THEN
+    OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='hon.saas_live_payment_program'::regclass AND conname='saas_live_payment_program_tuition_authorized' AND convalidated)
+    OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='hon.saas_live_payment_program'::regclass AND conname='saas_live_payment_program_paid_access_authorized' AND convalidated) THEN
     RAISE EXCEPTION 'Live payment program row drift'; END IF;
 END $$;
 -- End live payment program exact verification.
+-- Paid access switch exact verification (0809): the HQ paid-access setting lives on the live payment program row (checked above);
+-- the two helpers that decide whether access may turn on stay private (no runtime or worker EXECUTE), the old 0170 program row
+-- is untouched (INACTIVE, mutations off, its CHECK intact), and the old hosted checkout activation still reads only that row.
+DO $$ DECLARE f text; BEGIN
+  FOREACH f IN ARRAY ARRAY['hon.saas_legacy_access_program_active()','hon.saas_paid_access_mode_allowed(text)','hon.saas_access_program_active()'] LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND NOT p.prosecdef AND p.provolatile='s'
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'])
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE') THEN
+      RAISE EXCEPTION 'Paid access helper posture drift: %',f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('saas_legacy_access_program_active','saas_paid_access_mode_allowed'))<>2 THEN
+    RAISE EXCEPTION 'Unexpected paid access helper overload'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='hon.saas_access_program'::regclass AND conname='saas_access_program_status_check'
+      AND pg_get_constraintdef(oid)='CHECK ((status = ''INACTIVE''::text))')
+    OR position('hon.saas_legacy_access_program_active()' IN (SELECT prosrc FROM pg_proc WHERE oid='hon.saas_apply_first_payment_access(uuid,uuid,uuid,jsonb,timestamptz)'::regprocedure))=0
+    OR position('hon.saas_access_program_active()' IN (SELECT prosrc FROM pg_proc WHERE oid='hon.saas_apply_first_payment_access(uuid,uuid,uuid,jsonb,timestamptz)'::regprocedure))<>0
+    OR position('saas_paid_access_mode_allowed(b.provider_mode)' IN (SELECT prosrc FROM pg_proc WHERE oid='hon.saas_schedule_activate_access(uuid,uuid,timestamptz)'::regprocedure))=0
+    -- The 0230 lifecycle guard admits only a schedule-backed PAYMENT_ACTIVE state for the organization's own ACTIVE binding.
+    OR position('b.id=NEW.binding_id AND b.organization_id=v_org AND b.status=''ACTIVE''' IN (SELECT prosrc FROM pg_proc WHERE oid='hon.guard_saas_schedule_lifecycle_exclusion()'::regprocedure))=0
+    OR NOT (SELECT prosecdef FROM pg_proc WHERE oid='hon.guard_saas_schedule_lifecycle_exclusion()'::regprocedure) THEN
+    RAISE EXCEPTION 'Paid access program drift'; END IF;
+END $$;
+-- End paid access switch exact verification.
 -- Organization CRM scope exact verification (0785): two pre-tenant runtime entry points pinned by body.
 DO $$ DECLARE f text; m text; BEGIN
   FOR f,m IN SELECT * FROM (VALUES
