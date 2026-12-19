@@ -18,23 +18,24 @@ test('the first location is the plan price: $249 / $2,097, Founder $199.20 / $1,
   assert.deepEqual({ ...L.location(0) }, { month: 24900, year: 209700, founderMonth: 19920, founderYear: 149400 });
 });
 
-test('Founder 50 pricing covers the first location only; yearly keeps the first location ratio', () => {
-  for (let i = 1; i < L.TIERS.length + 2; i++) {
-    const p = L.location(i);
-    assert.equal(p.founderMonth, p.month, `founder month = standard, location ${i + 1}`);
-    assert.equal(p.founderYear, p.year, `founder year = standard, location ${i + 1}`);
-  }
+test('Founder pays 20% less a month on every location; yearly keeps the first location ratios', () => {
   for (let i = 0; i < L.TIERS.length + 2; i++) {
     const p = L.location(i);
+    assert.equal(p.founderMonth, p.month * 0.8, `founder month, location ${i + 1}`);
+    assert.equal(p.founderYear, p.month * 6, `founder year, location ${i + 1}`);
     assert.equal(p.year, Math.round((p.month / 100) * 12 * 2097 / 2988) * 100, `year, location ${i + 1}`);
     assert.equal(p.year % 100, 0, 'yearly prices are whole dollars');
   }
 });
 
-test('owner price 2026-12-19: $197 a month ($1,659 a year) for every extra location', () => {
+test('owner price 2026-12-19: $197 a month ($1,659 a year) for every extra location; Founder $157.60 ($1,182)', () => {
   assert.deepEqual([...L.TIERS], [249, 197]);
-  assert.deepEqual({ ...L.location(1) }, { month: 19700, year: 165900, founderMonth: 19700, founderYear: 165900 });
+  assert.deepEqual({ ...L.location(1) }, { month: 19700, year: 165900, founderMonth: 15760, founderYear: 118200 });
   assert.deepEqual({ ...L.location(9) }, { ...L.location(1) });
+});
+
+test('owner 2026-12-19: every location gets its own 12,000 credits a month', () => {
+  assert.match(block, /its own 12,000 Creative Studio credits a month/);
 });
 
 test('every location after the first costs less, and the last price repeats', () => {
@@ -83,7 +84,7 @@ test('the calculator starts at 3 locations and its printed totals match (works w
   assert.equal(out('founder-month'), usd(q.founderMonth));
   assert.equal(out('founder-year'), usd(q.founderYear));
   assert.match(block, /aria-live="polite"/);
-  assert.match(block, /Founder 50 pricing covers the first location\. Nothing you type leaves this page\./);
+  assert.match(block, /Nothing you type leaves this page\./);
 });
 
 test('the calculator sends and stores nothing', () => {
