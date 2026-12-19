@@ -348,5 +348,21 @@
  "Today's way": "Como hoy",
  "With HON OS": "Con HON OS",
  "New members a month: <span data-out=\"joins-now\">0</span> today, <span data-out=\"joins-hon\">0</span> with HON OS.": "Nuevos miembros al mes: <span data-out=\"joins-now\">0</span> como hoy, <span data-out=\"joins-hon\">0</span> con HON OS.",
- "Estimate, not a promise. Each month, students who leave are taken away and new members are added: trial appointments x show-up rate x join rate. With HON OS we use the same assumptions as the estimate above: trial reminders add 10 points to the show-up rate, and absence alerts cut the leaving rate by about a fifth (3.7% becomes 2.9%). Join rate stays the same. The starting numbers are the averages of the real school above. Your results will differ.": "Estimación, no una promesa. Cada mes se restan los alumnos que se van y se suman los nuevos miembros: clases de prueba x tasa de asistencia x tasa de inscripción. Con HON OS usamos los mismos supuestos que la estimación de arriba: los recordatorios de prueba suben la asistencia 10 puntos y los avisos de ausencia bajan las salidas en aproximadamente una quinta parte (de 3.7% a 2.9%). La tasa de inscripción no cambia. Los números iniciales son los promedios de la escuela real de arriba. Tus resultados serán distintos."
+ "Estimate, not a promise. Each month, students who leave are taken away and new members are added: trial appointments x show-up rate x join rate. With HON OS we use the same assumptions as the estimate above: trial reminders add 10 points to the show-up rate, and absence alerts cut the leaving rate by about a fifth (3.7% becomes 2.9%). Join rate stays the same. The starting numbers are the averages of the real school above. Your results will differ.": "Estimación, no una promesa. Cada mes se restan los alumnos que se van y se suman los nuevos miembros: clases de prueba x tasa de asistencia x tasa de inscripción. Con HON OS usamos los mismos supuestos que la estimación de arriba: los recordatorios de prueba suben la asistencia 10 puntos y los avisos de ausencia bajan las salidas en aproximadamente una quinta parte (de 3.7% a 2.9%). La tasa de inscripción no cambia. Los números iniciales son los promedios de la escuela real de arriba. Tus resultados serán distintos.",
+ "More than one location?": "¿Más de una sede?",
+ "Location cost calculator": "Calculadora de costo por sede",
+ "Every location gets the whole plan: the AI team, 12,000 Creative Studio credits a month and texting. Each location after the first costs less, and one owner login sees every location.": "Cada sede recibe el plan completo: el equipo de IA, 12,000 créditos de Creative Studio al mes y mensajes de texto. Cada sede después de la primera cuesta menos, y un solo inicio de sesión del dueño ve todas las sedes.",
+ "Price for each location": "Precio por sede",
+ "Location": "Sede",
+ "First location": "Primera sede",
+ "Second location": "Segunda sede",
+ "Third location and up, each": "Tercera sede en adelante, cada una",
+ "a year": "al año",
+ "a month": "al mes",
+ "How many locations?": "¿Cuántas sedes?",
+ "HON OS, monthly": "HON OS, mensual",
+ "HON OS, yearly": "HON OS, anual",
+ "Founder 50, monthly": "Founder 50, mensual",
+ "Founder 50, yearly": "Founder 50, anual",
+ "Nothing you type leaves this page.": "Nada de lo que escribes sale de esta página."
 }
