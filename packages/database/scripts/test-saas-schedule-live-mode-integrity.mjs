@@ -76,7 +76,7 @@ async function cleanup(){
     await admin.query("UPDATE hon.saas_payment_program SET status='DISABLED',provider=NULL,live_mode=false,test_tax_reference=NULL,authorization_reference=NULL,version=1,changed_by_principal_id=NULL,changed_at=clock_timestamp() WHERE program_id=1");
     await admin.query('ALTER TABLE hon.saas_payment_program ENABLE TRIGGER USER');
     await admin.query('ALTER TABLE hon.saas_live_payment_program DISABLE TRIGGER USER');
-    await admin.query("UPDATE hon.saas_live_payment_program SET status='OFF',tuition_status='OFF',authorization_reference=NULL,version=1,changed_by_principal_id=NULL,changed_at=clock_timestamp() WHERE program_id=1");
+    await admin.query("UPDATE hon.saas_live_payment_program SET status='OFF',tuition_status='OFF',paid_access_status='OFF',authorization_reference=NULL,version=1,changed_by_principal_id=NULL,changed_at=clock_timestamp() WHERE program_id=1");
     await admin.query('ALTER TABLE hon.saas_live_payment_program ENABLE TRIGGER USER');
     await admin.query('COMMIT');
   } catch(e){await admin.query('ROLLBACK');throw e;}

@@ -285,6 +285,8 @@ export const saasBillingFunctions = [
  // 0172 B6A first-payment activation (inactive program)
  ['hon.guard_saas_access()',false,false],
  ['hon.saas_access_program_active()',false,false],
+ ['hon.saas_legacy_access_program_active()',false,false],
+ ['hon.saas_paid_access_mode_allowed(text)',false,false],
  ['hon.saas_organization_access(uuid)',false,false],
  ['hon.saas_capability_allowed(uuid,text)',false,false],
  ['hon.saas_awaiting_first_payment(uuid)',false,false],

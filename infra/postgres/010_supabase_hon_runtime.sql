@@ -7117,6 +7117,15 @@ DO $$ DECLARE r text; f regprocedure; BEGIN
       hon.read_saas_school_checkout_mode(text,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0809 paid access: the two helpers that decide whether a payment may turn access on stay private (no runtime or worker EXECUTE).
+DO $$ DECLARE r text; f regprocedure; BEGIN
+  IF to_regprocedure('hon.saas_paid_access_mode_allowed(text)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0809 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.saas_legacy_access_program_active()','hon.saas_paid_access_mode_allowed(text)']::regprocedure[] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+END $$;
 -- 0784 live tuition mode: the tuition-mode helper stays private; the functions 0784 replaced keep their grants.
 DO $$ DECLARE r text; BEGIN
   IF to_regprocedure('hon.school_pay_program_mode()') IS NULL THEN RAISE EXCEPTION 'Apply migration 0784 first'; END IF;
@@ -7445,6 +7454,22 @@ DO $$ DECLARE r text; f text; BEGIN
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN GRANT EXECUTE ON FUNCTION hon.student_merge_allows(text,jsonb,jsonb) TO hon_runtime; END IF;
   FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
     EXECUTE format('GRANT EXECUTE ON FUNCTION hon.student_merge_allows(text,jsonb,jsonb) TO %I',r); END LOOP;
+END $$;
+-- 0810 Find money and Power hour: private helpers (find_money_*), one runtime read; the 0756 daily figures stay private.
+DO $$ DECLARE r text; f text;
+  fns text[]:=ARRAY['hon.find_money_staff(text,text)','hon.find_money_person_name(uuid)','hon.find_money_sees_risk(text)',
+    'hon.find_money_sections(uuid,uuid,timestamptz,boolean,boolean,boolean)','hon.find_money_people_count(uuid,uuid,timestamptz)',
+    'hon.read_school_find_money(text,jsonb)'];
+BEGIN
+  IF to_regprocedure('hon.read_school_find_money(text,jsonb)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0810 first'; END IF;
+  FOREACH f IN ARRAY fns LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_find_money(text,jsonb) TO hon_runtime;
+  END IF;
 END $$;
 -- 0811 extra-location billing: the price table and the location helpers stay private; the runtime may only run the school
 -- purchaser's location-pricing read (the replaced schedule functions keep their 0230/0783 posture).
