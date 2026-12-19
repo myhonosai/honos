@@ -9460,20 +9460,20 @@ DO $$ DECLARE f text; t text; c text; d boolean; s text; r boolean; w boolean; t
 BEGIN
   IF to_regprocedure('hon.claim_staff_alert_emails(integer,integer)') IS NULL THEN RETURN; END IF;
   FOR f,t,c,d,s,r,w IN SELECT * FROM (VALUES
-    ('hon.claim_staff_alert_emails(integer,integer)','bbca0932d037d981a0b24ffb580b3b1c','v',true,'search_path=pg_catalog, hon',false,true),
-    ('hon.guard_staff_alert_email()','c35102b612219f9de482d40371eb37f5','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.claim_staff_alert_emails(integer,integer)','dc252b9c219efe05deaa63466a31aa8b','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.guard_staff_alert_email()','72cbf901e786acb89760575ea78a2fe3','v',false,'search_path=pg_catalog, hon',false,false),
     ('hon.guard_staff_alert_preference()','39969495ee6c4dde9ed34c0dc451de33','v',false,'search_path=pg_catalog, hon',false,false),
     ('hon.read_my_staff_alerts(text)','a5aa0f004fcf05433a2b7262be29e91d','v',true,'search_path=pg_catalog, hon',true,false),
     ('hon.record_staff_alert_email_result(uuid,uuid,text,text)','9d86b9e80fd3f7a939ce4c91e151267c','v',true,'search_path=pg_catalog, hon',false,true),
-    ('hon.require_staff_alert_actor(text)','4516e18ee7ad8b20165e4c44eac258ef','v',true,'search_path=pg_catalog, hon',false,false),
-    ('hon.set_my_staff_alerts(text,jsonb,text,uuid,uuid)','b07ad8be17f49b4bb26e5923940cf1d8','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.require_staff_alert_actor(text)','d8ae9d91c85216403321905f795ca431','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.set_my_staff_alerts(text,jsonb,text,uuid,uuid)','797a1d484f5a7501cf31519ac01fa67e','v',true,'search_path=pg_catalog, hon',true,false),
     ('hon.staff_alert_on_lead()','2a5adf8396db1ed1baa1e84f5e7b1c97','v',true,'search_path=pg_catalog, hon',false,false),
     ('hon.staff_alert_on_message()','b545f9f0894d18daee16a2b018fb6a34','v',true,'search_path=pg_catalog, hon',false,false),
-    ('hon.staff_alert_permission(text)','f56aef7eeb8b2a5fa71c73ba678c7d05','i',false,'search_path=pg_catalog',false,false),
+    ('hon.staff_alert_permission(text)','d365bc4cb87d4b38e862a3d3921626b7','i',false,'search_path=pg_catalog',false,false),
     ('hon.staff_alert_queue(uuid,uuid,text,uuid,uuid,uuid,uuid)','5d50b294015ae73c4d4017f7a8f2a920','v',true,'search_path=pg_catalog, hon',false,false),
     ('hon.staff_alert_source_label(text)','7c83aa917638f5ce5f33741a05b7ac0e','i',false,'search_path=pg_catalog',false,false),
-    ('hon.staff_alert_view(uuid)','91196e6ef79fb277530f12c1630ced9d','s',true,'search_path=pg_catalog, hon',false,false),
-    ('hon.staff_alert_wants(uuid,uuid,uuid,text)','5b258c7c6b66eae7ef15684472999e69','s',true,'search_path=pg_catalog, hon',false,false)) x(f,t,c,d,s,r,w) LOOP
+    ('hon.staff_alert_view(uuid)','4649168338146479888af47d45383967','s',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_wants(uuid,uuid,uuid,text)','73282dcc8f4d2dc32b7bf5b7d8e9da17','s',true,'search_path=pg_catalog, hon',false,false)) x(f,t,c,d,s,r,w) LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c AND p.prosecdef=d
         AND p.proconfig IS NOT DISTINCT FROM ARRAY[s])
       OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
@@ -9486,7 +9486,7 @@ BEGIN
       'staff_alert_on_message','staff_alert_source_label','claim_staff_alert_emails','record_staff_alert_email_result'))<>14 THEN
     RAISE EXCEPTION 'Unexpected staff alert overload'; END IF;
   FOR tb,f,m IN SELECT * FROM (VALUES ('hon.staff_alert_preferences','hon.guard_staff_alert_preference()','3e5843bf80ef107834bb748fbe091642'),
-      ('hon.staff_alert_emails','hon.guard_staff_alert_email()','2136bad31daf68cb6f26b688e3943592')) x(tb,f,m) LOOP
+      ('hon.staff_alert_emails','hon.guard_staff_alert_email()','60a92f27baa6b7e01d40bdc3fdcf1c1c')) x(tb,f,m) LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=tb::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
       OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=tb::regclass)
       OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid=tb::regclass AND a.grantee<>c.relowner)
@@ -9777,3 +9777,44 @@ DO $$ DECLARE rt oid:=(SELECT oid FROM pg_roles WHERE rolname='hon_runtime'); f 
   END LOOP;
 END $$;
 -- End contact duplicates exact verification.
+
+-- Staff alert events exact verification (0795): the eight new helpers are internal (no runtime or worker EXECUTE), the sweep table
+-- is forced-RLS, policy-free and grant-free with one row, and the booking, failed-payment and promotion triggers are on.
+DO $$ DECLARE f text; t text; c text; tb text; tg text; fn text; n integer;
+BEGIN
+  IF to_regprocedure('hon.staff_alert_sweep_expiring()') IS NULL THEN RETURN; END IF;
+  FOR f,t,c IN SELECT * FROM (VALUES
+    ('hon.staff_alert_failure_label(text)','fe714cb18042b805b31f49212f8d18a8','i'),
+    ('hon.staff_alert_membership_due(uuid)','e74d782a85a481a1d81f47991c786d4b','s'),
+    ('hon.staff_alert_money(bigint,text)','b850c8d0e4bc7e645098980b797c9290','i'),
+    ('hon.staff_alert_on_booking()','6b1f810410447d5bd2248ca51aeb81e0','v'),
+    ('hon.staff_alert_on_charge()','7955db623b4932d897c4414835fe0a87','v'),
+    ('hon.staff_alert_on_promotion()','8979887b31cced3c1f52fe6d6f2693be','v'),
+    ('hon.staff_alert_queue_record(uuid,uuid,text,text,uuid,date,uuid)','03ad6f809d90b6543547b6a42bd6f55d','v'),
+    ('hon.staff_alert_sweep_expiring()','b12b12ee1c945b9495900639036e9968','v')) x(f,t,c) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c
+        AND p.proconfig IS NOT DISTINCT FROM CASE WHEN c='i' THEN ARRAY['search_path=pg_catalog'] ELSE ARRAY['search_path=pg_catalog, hon'] END
+        AND p.prosecdef=(c<>'i'))
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')
+      OR (EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_communication_worker') AND has_function_privilege('hon_communication_worker',f::regprocedure,'EXECUTE'))
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee=0) THEN
+      RAISE EXCEPTION 'Staff alert event function body/posture drift: %',f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('staff_alert_failure_label','staff_alert_membership_due','staff_alert_money',
+      'staff_alert_on_booking','staff_alert_on_charge','staff_alert_on_promotion','staff_alert_queue_record','staff_alert_sweep_expiring'))<>8 THEN
+    RAISE EXCEPTION 'Unexpected staff alert event overload'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid='hon.staff_alert_sweeps'::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid='hon.staff_alert_sweeps'::regclass)
+    OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid='hon.staff_alert_sweeps'::regclass AND a.grantee<>c.relowner)
+    OR (SELECT count(*) FROM hon.staff_alert_sweeps)<>1 THEN
+    RAISE EXCEPTION 'Unsafe staff alert table hon.staff_alert_sweeps'; END IF;
+  FOR tb,tg,fn,n IN SELECT * FROM (VALUES ('hon.class_bookings','staff_alert','hon.staff_alert_on_booking()',1),
+      ('hon.class_bookings','staff_alert_rebook','hon.staff_alert_on_booking()',1),
+      ('hon.school_booking_type_bookings','staff_alert','hon.staff_alert_on_booking()',1),('hon.school_event_bookings','staff_alert','hon.staff_alert_on_booking()',1),
+      ('hon.school_pay_charge_attempts','staff_alert_insert','hon.staff_alert_on_charge()',1),('hon.school_pay_charge_attempts','staff_alert_update','hon.staff_alert_on_charge()',1),
+      ('hon.promotion_decisions','staff_alert_insert','hon.staff_alert_on_promotion()',1),('hon.promotion_decisions','staff_alert_update','hon.staff_alert_on_promotion()',1)) x(tb,tg,fn,n) LOOP
+    IF (SELECT count(*) FROM pg_trigger WHERE tgrelid=tb::regclass AND tgname=tg AND tgfoid=fn::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>n THEN
+      RAISE EXCEPTION 'Staff alert event trigger missing on %',tb; END IF;
+  END LOOP;
+END $$;
+-- End staff alert events exact verification.

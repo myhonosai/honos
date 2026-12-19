@@ -1,15 +1,33 @@
-// 0780 instant staff alerts: a staff member's own "Email me" switches for new leads and new texts or website chats at
-// one school. The server decides who may turn each on (people.read for leads, conversation.read for messages); a
-// school OWNER is on until they turn it off. Nothing here is authority.
+// 0780/0795 staff alerts: a staff member's own "Email me" switches at one school for new leads, new texts or website
+// chats, new bookings, failed payments, expiring memberships and promotions. The server decides who may turn each on
+// (people.read, conversation.read, schedule.session.read, school_pay.read, billing.membership.read, people.read); a school
+// OWNER is on until they turn one off. Nothing here is authority.
+
+export const STAFF_ALERT_SWITCHES = ['newLeads', 'newMessages', 'newBookings', 'paymentFailures', 'expiringMemberships', 'promotions'] as const;
+export type StaffAlertSwitch = typeof STAFF_ALERT_SWITCHES[number];
+/** The permission flag that goes with each switch. */
+export const STAFF_ALERT_PERMISSION_FLAGS: Readonly<Record<StaffAlertSwitch, string>> = {
+  newLeads: 'canLeads', newMessages: 'canMessages', newBookings: 'canBookings', paymentFailures: 'canPaymentFailures',
+  expiringMemberships: 'canExpiringMemberships', promotions: 'canPromotions',
+};
 
 export interface StaffAlertSettings {
   newLeads: boolean;
   newMessages: boolean;
+  newBookings: boolean;
+  paymentFailures: boolean;
+  expiringMemberships: boolean;
+  promotions: boolean;
   canLeads: boolean;
   canMessages: boolean;
+  canBookings: boolean;
+  canPaymentFailures: boolean;
+  canExpiringMemberships: boolean;
+  canPromotions: boolean;
   version: number;
 }
-export interface StaffAlertSettingsInput { newLeads: boolean; newMessages: boolean }
+/** All six switches (the database still accepts the 0780 two-switch form, which this client never sends). */
+export type StaffAlertSettingsInput = Record<StaffAlertSwitch, boolean>;
 export interface StaffAlertReceipt { record: StaffAlertSettings; replayed: boolean }
 
 const invalid = (): never => { throw new Error('INVALID_STAFF_ALERTS'); };
@@ -22,16 +40,16 @@ function closed(value: unknown, keys: readonly string[], fail: () => never): Rec
 }
 
 export function validateStaffAlertSettingsInput(value: unknown): StaffAlertSettingsInput {
-  const r = closed(value, ['newLeads', 'newMessages'], invalid);
-  if (typeof r.newLeads !== 'boolean' || typeof r.newMessages !== 'boolean') invalid();
-  return { newLeads: r.newLeads as boolean, newMessages: r.newMessages as boolean };
+  const r = closed(value, STAFF_ALERT_SWITCHES, invalid);
+  if (STAFF_ALERT_SWITCHES.some((key) => typeof r[key] !== 'boolean')) invalid();
+  return Object.fromEntries(STAFF_ALERT_SWITCHES.map((key) => [key, r[key]])) as StaffAlertSettingsInput;
 }
 
 export function validateStaffAlertSettings(value: unknown): StaffAlertSettings {
-  const r = closed(value, ['newLeads', 'newMessages', 'canLeads', 'canMessages', 'version'], drift);
-  if (typeof r.newLeads !== 'boolean' || typeof r.newMessages !== 'boolean' || typeof r.canLeads !== 'boolean' || typeof r.canMessages !== 'boolean'
-    || !Number.isSafeInteger(r.version) || (r.version as number) < 0) drift();
-  return { newLeads: r.newLeads as boolean, newMessages: r.newMessages as boolean, canLeads: r.canLeads as boolean, canMessages: r.canMessages as boolean, version: r.version as number };
+  const flags = Object.values(STAFF_ALERT_PERMISSION_FLAGS);
+  const r = closed(value, [...STAFF_ALERT_SWITCHES, ...flags, 'version'], drift);
+  if ([...STAFF_ALERT_SWITCHES, ...flags].some((key) => typeof r[key] !== 'boolean') || !Number.isSafeInteger(r.version) || (r.version as number) < 0) drift();
+  return Object.fromEntries([...STAFF_ALERT_SWITCHES, ...flags, 'version'].map((key) => [key, r[key]])) as unknown as StaffAlertSettings;
 }
 
 export function validateStaffAlertReceipt(value: unknown): StaffAlertReceipt {

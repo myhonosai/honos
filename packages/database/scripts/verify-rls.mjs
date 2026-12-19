@@ -551,6 +551,7 @@ const expectedRlsTables = [
   'school_design_tv_links',
   'staff_alert_preferences',
   'staff_alert_emails',
+  'staff_alert_sweeps',
   'school_chat_widgets',
   'hq_prospect_consents',
   'hq_prospect_pipeline',
