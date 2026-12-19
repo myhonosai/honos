@@ -85,7 +85,11 @@ try{
  const migration=await readFile(new URL('../migrations/0201_saas_billing_utc_calendar_periods.sql',import.meta.url),'utf8');
  const statements=migration.split('\n').filter(l=>l.trim()&&!l.startsWith('--'));
  assert.equal(statements[0],'BEGIN;');assert.equal(statements.at(-1),'COMMIT;');
- assert.equal(statements.length,saasUtcCalendarFunctions.length+2);
+ // 0201 is frozen: it pinned the functions that existed then. Later migrations pin their own (0811 saas_creative_schedule_window
+ // sets TimeZone=UTC in its CREATE), and `pinned()` below checks the whole list in the live database.
+ const pinnedBy0201=saasUtcCalendarFunctions.filter(f=>!f.startsWith('saas_creative_schedule_window('));
+ assert.equal(statements.length,pinnedBy0201.length+2);
+ assert.deepEqual(statements.slice(1,-1).map(s=>s.match(/^ALTER FUNCTION hon\.([a-z_]+)\(/)?.[1]).sort(),pinnedBy0201.map(f=>f.slice(0,f.indexOf('('))).sort());
  assert.ok(statements.slice(1,-1).every(s=>/^ALTER FUNCTION hon\.[a-z_]+\([^)]*\) SET TimeZone = 'UTC';$/.test(s)),'0201 only changes function settings; no data, body or grant change');
  assert.deepEqual(await pinned(),{ok:[...saasUtcCalendarFunctions].sort(),n:saasUtcCalendarFunctions.length});
  await verifySaasBillingSecurity(admin,runtime.username);
