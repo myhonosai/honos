@@ -538,6 +538,6 @@
     "0799_school_announcements_v2.sql": "8e125c3355ffb853c61f4c97d37764054d6d5f254cb1469632d6abe266d19626",
     "0800_parent_auto_alerts.sql": "17bcfb15d5725788089d83d814a06b5b8fadd3421f7244f5b2a5cc13923e9f86",
     "0801_school_meta_conversions.sql": "42b9eea4879d859a8f67087694114ee7f3b081b079e11bfaf783d8cd5ea308f0",
-    "0809_hon_os_paid_access_switch.sql": "1494dd52743eb0fee325f10911008dfb0d8ee445d345ce0b8c75068e5476a526"
+    "0809_hon_os_paid_access_switch.sql": "ca8c624e8349cdd11ecfc6523c84ea20bfacf4a71252156a4c32190e3d06fcb9"
   }
 }

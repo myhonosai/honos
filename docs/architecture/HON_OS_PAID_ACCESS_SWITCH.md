@@ -14,8 +14,9 @@ owner step in HQ > Revenue > Payments.
 - Turning it on is refused unless plans take real payments (`SAAS_PAID_ACCESS_NEEDS_LIVE`, 422), and the API refuses unless
   it runs the live Stripe plan keys (`SAAS_LIVE_PAYMENTS_NOT_CONFIGURED`, 503). Turning it off needs neither.
 - The 0170 `hon.saas_access_program` row, its `CHECK (status = 'INACTIVE')` and its callers are untouched.
-  `hon.saas_access_program_active()` is now "0170 row ACTIVE **or** this setting ON", so the whole schedule access path
-  (activation, renewal extension, HQ retry, restore, lifetime switch) follows the setting.
+  `hon.saas_access_program_active()` is now "0170 row ACTIVE **or** this setting ON", so the schedule access path
+  (activation, renewal extension, HQ retry, restore) follows the setting. The 0709 lifetime switch does not check the program,
+  so a school already on a paid plan can still switch to lifetime while the setting is OFF (real live money, same as today).
 
 ## Behaviour while ON
 
@@ -39,7 +40,11 @@ The old hosted checkout (0172/0183, always test mode) activates only under the 0
 ## Turning it OFF (emergency stop)
 
 Payments keep settling, but none turns a plan on or extends one; each is held for HQ review. Schools keep the window they
-already paid for. Turning it on again lets HQ retry the held activations (`access-retry`).
+already paid for. Turning it on again lets HQ retry the held first activations (`access-retry`).
+
+**Runbook: keep an OFF window shorter than the 7-day grace.** A renewal held while OFF does not move `paid_through`, so a
+paying school's access ends at its last applied period end plus 7 days. After turning it back on, the next renewal lands as a
+`PAID_PERIOD_GAP` review, and the HQ retry covers only first activations (an HQ re-apply for renewals is a follow-up).
 
 ## HQ screen
 
@@ -53,6 +58,7 @@ for review (`accessReviewsOpen`), and the switch (blocked until plans take real 
   `read_saas_exception_policy` (0222). Display only; no decision depends on them.
 - No web button yet for the HQ access retry (the API route exists).
 - The past-due suspension worker (0324) has no caller; lapse works by the clock.
+- 011 checks the replaced money-path bodies by substring, not by md5 body pin (follow-up).
 - Schools with an open access exception must have it ended by HQ before a payment can turn their plan on.
 
 ## Proof

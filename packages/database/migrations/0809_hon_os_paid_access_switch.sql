@@ -7,8 +7,9 @@ BEGIN;
 --     and an authorization reference; audited like the plans and tuition settings. One setting changes per version. Turning it on
 --     is refused unless live plan payments are on (SAAS_PAID_ACCESS_NEEDS_LIVE), and the API also refuses unless it runs live keys.
 --   * hon.saas_access_program_active() is now true while the 0170 row is ACTIVE (unchanged: a reviewed owner migration, used by the
---     disposable proofs) OR this setting is ON. The 0170 row, its CHECK and every caller stay as they are, so the whole 0235/0279/
---     0306/0324/0709 schedule access path (activation, renewal extension, HQ retry, restore, lifetime switch) follows the setting.
+--     disposable proofs) OR this setting is ON. The 0170 row, its CHECK and every caller stay as they are, so the 0235/0279/0306/
+--     0324 schedule access path (activation, renewal extension, HQ retry, restore) follows the setting. The 0709 lifetime switch
+--     does not check the program: a school already on a paid plan can still switch to lifetime while the setting is OFF.
 --   * Only LIVE money turns access on through this setting: a schedule binding in TEST mode is held for HQ review
 --     (TEST_PAYMENT_NO_ACCESS), and the old 0172/0183 hosted checkout (always test mode) still activates only under the 0170 row.
 --   * Existing schools: activation also accepts an organization with no access-state row (a school HQ set up, a trial, or a
