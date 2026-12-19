@@ -88,7 +88,8 @@ async function cleanup(){
     await admin.query('DELETE FROM hon.schools WHERE organization_id=ANY($1::uuid[])',[orgs.map(o=>o.id)]);
     await admin.query('DELETE FROM hon.organizations WHERE id=ANY($1::uuid[])',[orgs.map(o=>o.id)]);
     await admin.query('DELETE FROM hon.principals WHERE id=ANY($1::uuid[])',[principals()]);
-    await admin.query('DELETE FROM hon.users WHERE external_subject LIKE $1',['st-%']);
+    // Only this proof's own users: other proofs on the shared fixture use the same 'st-' subject prefix.
+    await admin.query('DELETE FROM hon.users WHERE id=ANY($1::uuid[])',[[hq.user,...orgs.map(o=>o.user)]]);
     await admin.query('COMMIT');
   } catch(e){await admin.query('ROLLBACK');console.error('identity cleanup skipped:',e.message);}
 }
