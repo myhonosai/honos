@@ -3768,23 +3768,23 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
   FOR f IN SELECT * FROM (VALUES
 ('hon.school_booking_text_ok(text,integer)',false,false,'search_path=pg_catalog, hon','0d6e88ab130348536766d9d478a269481d62f313a13c8d610e707aafb168c90e'),
 ('hon.guard_school_booking_type()',true,false,'search_path=pg_catalog, hon','15a94d96ce5192ae45d9b69f5a4ff1161701bdb2c4b75d3b9e40f0a10c8b30e8'),
-('hon.guard_school_booking_type_booking()',true,false,'search_path=pg_catalog, hon','a40ee1d67f60ac9d94bd2019e702f17e61aae3e6809193919f0a2c7649b006b1'),
+('hon.guard_school_booking_type_booking()',true,false,'search_path=pg_catalog, hon','3c4a1c18ce25395875faaefc98c118a4063d50a08bd8f1687913fbcea525f346'),
 ('hon.school_booking_type_utc(timestamp with time zone)',false,false,'search_path=pg_catalog','ee207cea42ebf3e328b051bda6eae4cb6b246e589d7fe99e6e0da208f148377d'),
 ('hon.school_booking_type_taken(uuid,timestamp with time zone)',true,false,'search_path=pg_catalog, hon','1b22d9be44c388792205ec2f4c60b777cd6a96c8ff057cfe246c80ffdf107ecd'),
 ('hon.school_booking_type_times(hon.school_booking_types,text,integer)',true,false,'search_path=pg_catalog, hon','2b8297b8b49cadca887c10aefcac6469b3585186ca507e133558948ddb79b938'),
 ('hon.school_booking_type_time_ok(hon.school_booking_types,text,timestamp with time zone)',true,false,'search_path=pg_catalog, hon','2ae062ebb9036edaf2592cce5857ed132f6ce99aaddc8de3322a2d87695adbb2'),
-('hon.school_booking_type_json(hon.school_booking_types)',true,false,'search_path=pg_catalog, hon','631cac50109ccca513e97cd339dac22fe1ddb05f8f7d180f1336b90dec2897f5'),
+('hon.school_booking_type_json(hon.school_booking_types)',true,false,'search_path=pg_catalog, hon','92b0cfa5e38e30f1afa4f56942ab394d971db9b6c233fef90ecbf9556b71ece1'),
 ('hon.school_booking_type_booking_json(hon.school_booking_type_bookings)',true,false,'search_path=pg_catalog, hon','36ea3927ac1f750830aabe316270f45f7abcca18fdcadfccce140a0d0e46a318'),
-('hon.school_booking_type_input(jsonb)',false,false,'search_path=pg_catalog, hon','a1895d42966ddf39845a87f62afe675226ee014bb87c9847d63c6e27017230b1'),
+('hon.school_booking_type_input(jsonb)',false,false,'search_path=pg_catalog, hon','28197c0a986fb517ce63e443c39c120999f713431828f4fccc26dfd20f1205d5'),
 ('hon.school_booking_type_command_finish(text,text,uuid,jsonb,text,text,uuid,jsonb,jsonb,text,integer,uuid,uuid)',true,false,'search_path=pg_catalog, hon','963bd4d5683dfb0034c9d9ac1e4dc85360d1f8b1d3e6813f1091e953508c8249'),
-('hon.save_school_booking_type(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','0257aa0164d3f928f9a7d210aed57c8b7209c7b5f007e95de13ec93f84de7c52'),
+('hon.save_school_booking_type(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','dc31922532e8418f0ca318e94832f76ff598091b9f9725e89fd8787a26b185af'),
 ('hon.set_school_booking_type_status(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','e1c48d3f8c7be64d7411761ec6a0423eed8bc6d97075962930fffb255f0fba4a'),
 ('hon.set_school_booking_type_booking_status(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','3cac890784545b0a15070ecdc337c4ad300007c30b705e6013c812736376e5bb'),
 ('hon.read_school_booking_types(text)',true,true,'search_path=pg_catalog, hon','22965831c550b3532fd87805d8c7cc2edcf24845f800949d59eeaeb20f8acd4e'),
 ('hon.read_school_booking_type(text,uuid)',true,true,'search_path=pg_catalog, hon','27b3d4290eae5edb032ed7cf666203e51a64bf51c29e68f1b2bfb0125de9cd60'),
 ('hon.take_school_booking_type_rate(uuid,text,integer)',true,false,'search_path=pg_catalog, hon','d479fe0eb90801226320d450325c4696f86813da7a761ad42c9849dae857217a'),
 ('hon.public_school_booking_type(text)',true,false,'search_path=pg_catalog, hon','987bb22bcbb535ba7247d91f3458ae0616f42a97e991eb1a82cba2cc509eedf6'),
-('hon.read_public_school_booking_type(text)',true,true,'search_path=pg_catalog, hon','2e3694f46c07519104fe9cfcf2d1979e1e139a51202a3a6f37287c5646adb1fb'),
+('hon.read_public_school_booking_type(text)',true,true,'search_path=pg_catalog, hon','f6e38e18233b07711a8bc4a2b6e4716ad4115de9021a21f5573663772d0eb112'),
 ('hon.school_booking_type_booking_input(hon.school_booking_types,jsonb)',false,false,'search_path=pg_catalog, hon','32942ec9fcbf16a1ce973e3b983f4b1723197b9c7c1e5988b6eccb19f5a7bb1c'),
 ('hon.book_public_school_booking_type(text,jsonb,text)',true,true,'search_path=pg_catalog, hon','540e84332911f853dffe21523d1620f80bcb305778aa3d7afefae0a52879a364'),
 ('hon.cancel_public_school_booking_type_booking(text,jsonb)',true,true,'search_path=pg_catalog, hon','3425646e00b723373cc76a5a7883f5281456e2830d60d43fcf18b5512c1059ca')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
@@ -9859,3 +9859,31 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
   IF has_any_column_privilege('hon_runtime','hon.class_sessions','UPDATE') THEN RAISE EXCEPTION 'Runtime must not update class sessions'; END IF;
 END $$;
 -- End calendar roster split and closures exact verification.
+
+-- Booking page self-service exact verification (0797): the page and reschedule columns have no grant, the booking guard
+-- allows a time change only as a counted reschedule, private helpers, and two public runtime entry points.
+DO $$ DECLARE f record; safe boolean; BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='hon.school_booking_types'::regclass AND attname='faq' AND atttypid='jsonb'::regtype AND attnotnull)
+    OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='hon.school_booking_type_bookings'::regclass AND attname='reschedule_count' AND atttypid='integer'::regtype AND attnotnull)
+    OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='hon.school_booking_type_bookings'::regclass AND conname='school_booking_type_bookings_rescheduled_check')
+    OR EXISTS(SELECT 1 FROM pg_attribute x CROSS JOIN LATERAL aclexplode(x.attacl) a JOIN pg_class c ON c.oid=x.attrelid
+      WHERE (x.attrelid='hon.school_booking_types'::regclass AND x.attname IN ('what_to_bring','faq','map_address'))
+        OR (x.attrelid='hon.school_booking_type_bookings'::regclass AND x.attname IN ('reschedule_count','rescheduled_at')) AND a.grantee<>c.relowner) THEN
+    RAISE EXCEPTION 'Unsafe booking page or reschedule columns'; END IF;
+  FOR f IN SELECT * FROM (VALUES
+('hon.school_booking_type_page_input(jsonb)',false,false,'search_path=pg_catalog, hon','907378d1148044cb196b9f3290719a62473ceaaaf789d0d34c2a9b6de8d6ad51'),
+('hon.school_booking_type_page_json(hon.school_booking_types)',false,false,'search_path=pg_catalog, hon','3a4eb745897715de2d434459a43d30ff825837a46d2e952c19ee7e9ece6c742f'),
+('hon.public_school_booking_type_code_booking(hon.school_booking_types,jsonb,text[])',true,false,'search_path=pg_catalog, hon','88e75a8bf26b84cd5b1b4219f9311471446c522c69a03576a79d42c7e3decb54'),
+('hon.read_public_school_booking_type_booking(text,jsonb)',true,true,'search_path=pg_catalog, hon','52b8cb7b85e2477b9601350325427fad3f532018b97fcf5a509de6a18d5917b0'),
+('hon.reschedule_public_school_booking_type_booking(text,jsonb)',true,true,'search_path=pg_catalog, hon','7adf891261c1c2d19be1cb13e7091ac2167b1762797b213e8910b59678cceca9')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
+    SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
+      AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
+      AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR NOT f.runtime_allowed OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure;
+    IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe booking page function: %',f.signature; END IF;
+  END LOOP;
+END $$;
+-- End booking page self-service exact verification.
