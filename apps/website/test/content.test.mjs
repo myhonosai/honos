@@ -31,8 +31,11 @@ test('shows the owner-approved prices', () => {
 });
 
 test('never shows retired plans or prices', () => {
+  // $149 was the retired Core plan; it may appear only as an extra-location price in the "More than one location?" block.
+  const outsideLocations = text.replace(/More than one location\?[\s\S]*?Nothing you type leaves this page\./, ' ');
+  assert.ok(outsideLocations.length < text.length, 'the location block is on the page');
   for (const bad of [/\$149\b/, /\bCore\b/, /\bComplete\b/, /\bEssential\b/, /lifetime/i]) {
-    assert.doesNotMatch(text, bad);
+    assert.doesNotMatch(outsideLocations, bad);
   }
 });
 
@@ -80,10 +83,10 @@ test('shows built features without a soon tag', () => {
 
 test('collects no data: no forms and no email boxes', () => {
   assert.doesNotMatch(html, /<form\b/i);
-  // The only inputs are the calculator's number boxes, which never leave the page (calc.js sends and stores nothing).
+  // The only inputs are the two calculators' number boxes, which never leave the page (calc.js and locations.js send and store nothing).
   const inputs = [...html.matchAll(/<input\b[^>]*>/gi)].map((m) => m[0]);
-  assert.equal(inputs.length, 6);
-  for (const input of inputs) assert.match(input, /^<input type="number" [^>]*data-in="(students|trials|show|join|leave|tuition)"[^>]*>$/);
+  assert.equal(inputs.length, 7);
+  for (const input of inputs) assert.match(input, /^<input type="number" [^>]*(data-in="(students|trials|show|join|leave|tuition)"|data-loc)[^>]*>$/);
   assert.doesNotMatch(html, /type="(email|tel|text|password)"/i);
 });
 

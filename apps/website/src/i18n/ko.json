@@ -348,5 +348,21 @@
  "Today's way": "지금 방식",
  "With HON OS": "HON OS 사용",
  "New members a month: <span data-out=\"joins-now\">0</span> today, <span data-out=\"joins-hon\">0</span> with HON OS.": "한 달 신규 등록: 지금 방식 <span data-out=\"joins-now\">0</span>명, HON OS 사용 시 <span data-out=\"joins-hon\">0</span>명.",
- "Estimate, not a promise. Each month, students who leave are taken away and new members are added: trial appointments x show-up rate x join rate. With HON OS we use the same assumptions as the estimate above: trial reminders add 10 points to the show-up rate, and absence alerts cut the leaving rate by about a fifth (3.7% becomes 2.9%). Join rate stays the same. The starting numbers are the averages of the real school above. Your results will differ.": "약속이 아닌 추정입니다. 매달 그만두는 수련생을 빼고 신규 등록을 더합니다: 체험 예약 x 참석률 x 등록률. HON OS 사용 시에는 위의 추정과 같은 가정을 씁니다: 체험 알림으로 참석률이 10%포인트 오르고, 결석 알림으로 그만두는 비율이 약 5분의 1 줄어듭니다(3.7%에서 2.9%로). 등록률은 그대로입니다. 처음 숫자는 위 실제 도장의 평균입니다. 결과는 도장마다 다릅니다."
+ "Estimate, not a promise. Each month, students who leave are taken away and new members are added: trial appointments x show-up rate x join rate. With HON OS we use the same assumptions as the estimate above: trial reminders add 10 points to the show-up rate, and absence alerts cut the leaving rate by about a fifth (3.7% becomes 2.9%). Join rate stays the same. The starting numbers are the averages of the real school above. Your results will differ.": "약속이 아닌 추정입니다. 매달 그만두는 수련생을 빼고 신규 등록을 더합니다: 체험 예약 x 참석률 x 등록률. HON OS 사용 시에는 위의 추정과 같은 가정을 씁니다: 체험 알림으로 참석률이 10%포인트 오르고, 결석 알림으로 그만두는 비율이 약 5분의 1 줄어듭니다(3.7%에서 2.9%로). 등록률은 그대로입니다. 처음 숫자는 위 실제 도장의 평균입니다. 결과는 도장마다 다릅니다.",
+ "More than one location?": "지점이 여러 곳인가요?",
+ "Location cost calculator": "지점별 비용 계산기",
+ "Every location gets the whole plan: the AI team, 12,000 Creative Studio credits a month and texting. Each location after the first costs less, and one owner login sees every location.": "모든 지점이 플랜 전체를 받습니다: AI 팀, 매월 Creative Studio 크레딧 12,000개, 문자. 첫 지점 이후의 지점은 더 저렴하고, 원장님 로그인 하나로 모든 지점을 봅니다.",
+ "Price for each location": "지점별 가격",
+ "Location": "지점",
+ "First location": "첫 번째 지점",
+ "Second location": "두 번째 지점",
+ "Third location and up, each": "세 번째 지점부터, 지점당",
+ "a year": "연간",
+ "a month": "월",
+ "How many locations?": "지점이 몇 곳인가요?",
+ "HON OS, monthly": "HON OS, 월 결제",
+ "HON OS, yearly": "HON OS, 연 결제",
+ "Founder 50, monthly": "Founder 50, 월 결제",
+ "Founder 50, yearly": "Founder 50, 연 결제",
+ "Nothing you type leaves this page.": "입력한 내용은 이 페이지 밖으로 나가지 않습니다."
 }
