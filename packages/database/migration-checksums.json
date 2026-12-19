@@ -539,6 +539,7 @@
     "0800_parent_auto_alerts.sql": "17bcfb15d5725788089d83d814a06b5b8fadd3421f7244f5b2a5cc13923e9f86",
     "0801_school_meta_conversions.sql": "42b9eea4879d859a8f67087694114ee7f3b081b079e11bfaf783d8cd5ea308f0",
     "0803_pos_tuition_and_receipt_assign.sql": "fc6e12c4b8625a64cd0a193114ae5d2b154b21289f8859a3d19265a7824a1f14",
-    "0804_school_contact_field_tags_filters.sql": "e903e43fa960f21709e186b81a430173051b919b807889ad3e7b162df867f06b"
+    "0804_school_contact_field_tags_filters.sql": "e903e43fa960f21709e186b81a430173051b919b807889ad3e7b162df867f06b",
+    "0805_school_student_merge.sql": "f314fd4ff643965246e8c04a3ed490a3142a656ad12709e82038b23979cd4e6b"
   }
 }

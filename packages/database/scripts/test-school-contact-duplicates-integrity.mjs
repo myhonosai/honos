@@ -267,8 +267,8 @@ try {
   const wrong = (await success(() => preview(OWN, kimNew, kim), 'preview keep the inquiry')).data;
   ok(wrong.blockers.includes('MERGED_HAS_STUDENT_RECORD'), 'keeping the inquiry is blocked: the student record would have to move');
   const p = (await success(() => preview(OWN, kim, kimNew), 'preview keep the student')).data;
-  ok(json(p.moves) === json({ leads: 0, familyLinks: 0, billingAccounts: 0, consents: 0, conversations: 0, messages: 1, notes: 2, tasks: 1, tags: 1, fieldValues: 1 })
-    && json(p.stays) === json({ consents: 0 }) && json(p.blockers) === '[]', `the plan ${JSON.stringify(p.moves)} ${JSON.stringify(p.stays)}`);
+  ok(json(p.moves) === json({ leads: 0, familyLinks: 0, billingAccounts: 0, consents: 0, conversations: 0, messages: 1, notes: 2, tasks: 1, tags: 1, fieldValues: 1, memberships: 0, attendance: 0, classes: 0, belts: 0, agreements: 0, activity: 0 })
+    && json(p.stays) === json({ consents: 0, studentHistory: 0 }) && json(p.blockers) === '[]', `the plan ${JSON.stringify(p.moves)} ${JSON.stringify(p.stays)}`);
   const merged = await success(() => merge(OWN, kim, { keepVersion: p.keep.version, mergePersonId: kimNew, mergeVersion: p.merge.version, planHash: p.planHash }), 'merge');
   ok(json(merged.data.moved) === json(p.moves), 'the receipt repeats the moves');
   ok((await one('SELECT count(*)::int n FROM hon.contact_notes WHERE person_id=$1', [kim])).n === 2 && (await one('SELECT count(*)::int n FROM hon.contact_notes WHERE person_id=$1', [kimNew])).n === 0, 'notes moved');
