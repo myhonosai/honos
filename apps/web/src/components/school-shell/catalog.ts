@@ -7,7 +7,7 @@ import type { ShellKey } from './copy';
  * prefill, which the destination re-verifies server-side.
  */
 export type SchoolShellIcon = 'home' | 'hon' | 'aiTeam' | 'conversationAi' | 'classes' | 'attendance' | 'students' | 'staff' | 'crm' | 'automation' | 'messages' | 'email' | 'parentApp'
-  | 'calls' | 'social' | 'checkout' | 'pos' | 'shopify' | 'invoices' | 'website' | 'marketing' | 'ads' | 'creative' | 'ranks' | 'testing' | 'promotions' | 'billing' | 'analytics' | 'community' | 'settings'
+  | 'calls' | 'social' | 'checkout' | 'pos' | 'shopify' | 'invoices' | 'website' | 'marketing' | 'referrals' | 'ads' | 'creative' | 'ranks' | 'testing' | 'promotions' | 'billing' | 'analytics' | 'community' | 'settings'
   | 'locations' | 'programs' | 'policies';
 /** Owner menu (David, 2026-11-16 07:52Z): eleven headings, each with its few pages under it. */
 export type SchoolShellSection = 'dashboard' | 'ai' | 'calendar' | 'contacts' | 'leads' | 'communication' | 'finance' | 'marketing' | 'ranks' | 'business' | 'community';
@@ -69,7 +69,7 @@ export const SCHOOL_SHELL_NAV: readonly SchoolShellItem[] = [
     r('/staff/texts/history', 'routeTextsHistory'), r('/staff/texts/templates', 'routeTextsTemplates'), r('/staff/texts/opted-out', 'routeTextsOptedOut')] },
   { key: 'email', titleKey: 'navEmail', section: 'communication', routes: [r('/staff/email', 'routeTextsSend'), r('/staff/email/history', 'routeTextsHistory'),
     r('/staff/email/templates', 'routeTextsTemplates'), r('/staff/email/opted-out', 'routeTextsOptedOut')] },
-  { key: 'parentApp', titleKey: 'navParentApp', section: 'communication', routes: [r('/staff/family-messages', 'routeFamilyMessages'), r('/staff/family-messages/announcements', 'routeAnnouncements'), r('/staff/parent-app/curriculum', 'routeParentAppCurriculum')] },
+  { key: 'parentApp', titleKey: 'navParentApp', section: 'communication', routes: [r('/staff/family-messages', 'routeFamilyMessages'), r('/staff/family-messages/announcements', 'routeAnnouncements'), r('/staff/family-messages/notifications', 'routeParentAlerts'), r('/staff/parent-app/curriculum', 'routeParentAppCurriculum')] },
   // Calls on the school texting number (0556): call log, voicemail and calling settings; the browser phone sits in the top bar.
   { key: 'calls', titleKey: 'navCalls', section: 'communication', routes: [r('/staff/calls', 'routeCalls')] },
   { key: 'social', titleKey: 'navSocial', section: 'communication', routes: [r('/staff/marketing/social', 'routeSocial'), r('/staff/marketing/social/posts', 'routeSocialPosts'), r('/staff/marketing/reviews', 'routeReviews')] },
@@ -79,9 +79,11 @@ export const SCHOOL_SHELL_NAV: readonly SchoolShellItem[] = [
   { key: 'shopify', titleKey: 'navShopify', section: 'finance', routes: [r('/staff/billing/shopify', 'routeShopify')] },
   { key: 'invoices', titleKey: 'navInvoices', section: 'finance', routes: [r('/staff/billing/invoices', 'routeInvoices'), r('/staff/billing/receivables', 'routeReceivables')] },
   { key: 'website', titleKey: 'navWebsite', section: 'marketing', routes: [r('/staff/marketing/website', 'routeWebsite'), r('/staff/marketing/forms', 'routeForms'), h('/staff/marketing/intake', 'routeIntake')] },
-  { key: 'marketing', titleKey: 'navMarketing', section: 'marketing', routes: [r('/staff/marketing', 'routeMarketingHome'), r('/staff/marketing/campaigns', 'routeCampaigns'), r('/staff/marketing/referrals', 'routeReferrals'), r('/staff/marketing/blasts', 'routeBlasts'), r('/staff/marketing/media', 'routeMedia'), r('/staff/champions-club', 'routeChampions')] },
+  { key: 'marketing', titleKey: 'navMarketing', section: 'marketing', routes: [r('/staff/marketing', 'routeMarketingHome'), r('/staff/marketing/campaigns', 'routeCampaigns'), r('/staff/marketing/blasts', 'routeBlasts'), r('/staff/marketing/media', 'routeMedia'), r('/staff/champions-club', 'routeChampions')] },
+  // Owner ask (2026-12-15): "there isn't a page for referral". Family referrals get their own menu page (0604, 0798 progress).
+  { key: 'referrals', titleKey: 'navReferrals', section: 'marketing', routes: [r('/staff/marketing/referrals', 'routeReferrals')] },
   // Owner ask (2026-11-17): Meta Ads and Google Ads are connected and set up from Marketing, with Marcus drafting each ad.
-  { key: 'ads', titleKey: 'navAds', section: 'marketing', routes: [r('/staff/marketing/ads', 'routeAds')] },
+  { key: 'ads', titleKey: 'navAds', section: 'marketing', routes: [r('/staff/marketing/ads', 'routeAds'), r('/staff/marketing/meta-conversions', 'routeMetaConversions')] },
   { key: 'creative', titleKey: 'navCreative', section: 'marketing', routes: [r('/staff/creative-studio', 'routeCreativeStudio'), r('/staff/creative-studio/designs', 'routeDesigns')] },
   { key: 'ranks', titleKey: 'navRanks', section: 'ranks', routes: [r('/staff/curriculum/ranks', 'routeRankSetup'), r('/staff/curriculum/progress', 'routeProgress'), r('/staff/curriculum/library', 'routeCurriculumLibrary'),
     r('/staff/teaching-studio', 'routeTeachingStudio'), r('/staff/students/achievements', 'routeAchievements')] },
@@ -100,7 +102,7 @@ export const SCHOOL_SHELL_NAV: readonly SchoolShellItem[] = [
     r('/staff/planning/revenue', 'routeRevenuePlanning'), r('/staff/retention/review', 'routeRetention') ] },
   { key: 'community', titleKey: 'navCommunity', section: 'community', routes: [r('/community', 'routeCommunity'), r('/community/marketplace', 'routeMarketplace')] },
   { key: 'settings', titleKey: 'navSettings', routes: [r('/staff/settings', 'routeSettingsSummary'), r('/staff/settings/location', 'routeLocation'), r('/staff/settings/face-check-in', 'routeFaceCheckIn'), r('/staff/settings/membership-agreement', 'routeMembershipAgreement'), r('/staff/settings/branding', 'routeBranding'),
-    r('/staff/settings/booking-types', 'routeBookingTypes'), r('/staff/settings/contact-fields', 'routeContactFields'), r('/staff/settings/texting-number', 'routeTextingNumber'), r('/staff/settings/demo-data', 'routeDemoData'), r('/staff/settings/ai-assistants', 'routeAiAssistants'), r('/staff/billing/payment-processors', 'routePaymentProcessors'),
+    r('/staff/settings/booking-types', 'routeBookingTypes'), r('/staff/settings/contact-fields', 'routeContactFields'), r('/staff/settings/texting-number', 'routeTextingNumber'), r('/staff/settings/demo-data', 'routeDemoData'), r('/staff/settings/ai-assistants', 'routeAiAssistants'), r('/staff/settings/staff-alerts', 'routeStaffAlerts'), r('/staff/billing/payment-processors', 'routePaymentProcessors'),
     r('/staff/billing/saved-payment-methods', 'routeSavedMethods'), r('/staff/billing/autopay', 'routeAutopay'), r('/staff/settings/language-region', 'routeLanguage'), r('/staff/settings/texts-from-hon', 'routeTextsFromHon'),
     r('/staff/account-status', 'routeAccount'), r('/staff/owners', 'routeOwners'), r('/staff/subscription', 'routeSubscription'), r('/staff/tool-maker', 'routeToolMaker'), r('/staff/help', 'routeHelp')] },
 ];

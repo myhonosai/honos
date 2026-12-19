@@ -98,3 +98,26 @@ test('0780 staff alert card: escapes every value, links only the two fixed paths
   assert.equal(staffAlertUrl('https://app.myhonos.com', `https://evil.test/staff/people?person=${PERSON}`), null);
   assert.equal(staffAlertOrigin('javascript:alert(1)'), null);
 });
+
+test('0795 staff alert cards: booking, failed payment, expiring membership and promotion say what happened and link only fixed paths', () => {
+  const origin = 'https://app.myhonos.com';
+  const booking = staffAlertHtml({ kind: 'NEW_BOOKING', schoolName: 'Alpha', contactName: 'Mia Lopez', sourceLabel: 'Kids <Karate>', preview: 'Monday, December 21 at 5:00 PM', openPath: '/staff/schedule' }, origin);
+  assert.match(booking, /New booking: Mia Lopez/);
+  assert.match(booking, /Kids &lt;Karate&gt;/);
+  assert.match(booking, /href="https:\/\/app\.myhonos\.com\/staff\/schedule"/);
+  assert.match(booking, /Open the schedule/);
+  assert.match(booking, /new booking alerts are on/);
+  const payment = staffAlertHtml({ kind: 'PAYMENT_FAILED', schoolName: 'Alpha', contactName: 'Dana Payer', sourceLabel: 'Card declined', preview: '$120.00', openPath: '/staff/billing/autopay' }, origin);
+  assert.match(payment, /Payment failed: Dana Payer/);
+  assert.match(payment, /\$120\.00/);
+  assert.match(payment, /href="https:\/\/app\.myhonos\.com\/staff\/billing\/autopay"/);
+  const expiring = staffAlertHtml({ kind: 'MEMBERSHIP_EXPIRING', schoolName: 'Alpha', contactName: 'Ava', sourceLabel: 'Black Belt Club', preview: 'Ends Friday, December 18', openPath: `/staff/people?person=${PERSON}` }, origin);
+  assert.match(expiring, /Membership ending soon: Ava/);
+  assert.match(expiring, />Friday, December 18</);
+  const promo = staffAlertHtml({ kind: 'PROMOTION', schoolName: 'Alpha', contactName: 'Leo Kim', sourceLabel: 'Yellow', preview: 'Was White', openPath: `/staff/people?person=${PERSON}` }, origin);
+  assert.match(promo, /Promoted: Leo Kim/);
+  assert.match(promo, />White</);
+  assert.match(promo, /promotion alerts are on/);
+  for (const bad of ['/staff/schedule/../hq', '/staff/schedule?x=1', '/staff/billing/autopay/x', '/staff/billing'])
+    assert.equal(staffAlertUrl(origin, bad), null, bad);
+});

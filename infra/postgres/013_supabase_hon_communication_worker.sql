@@ -365,4 +365,13 @@ BEGIN
 END;
 $$;
 
+-- 0801 Meta conversions: the worker claims events and records each send (when applied). No table access.
+DO $$
+BEGIN
+  IF to_regprocedure('hon.record_school_meta_capi_send(uuid,uuid,jsonb)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION hon.claim_school_meta_capi_events(integer, integer), hon.record_school_meta_capi_send(uuid, uuid, jsonb) TO hon_communication_worker;
+  END IF;
+END;
+$$;
+
 COMMIT;

@@ -79,3 +79,13 @@ The share link is `HON_PUBLIC_ORIGIN + "/refer/" + code`, built by the API on ea
 | C | App: More > Refer a friend (playful style, current menus kept), sample family data. |
 
 Not deployed. Deploys together with the rest of the HON Family work on the owner's OK.
+
+## Progress (0798)
+
+Owner ask (2026-12-15): families and staff see when a friend books a trial and whether they sign up. Each referral has one
+step worked out when read (`hon.family_referral_step`): JOINED (lead WON), NOT_JOINED (lead LOST/ARCHIVED), TRIAL_DONE (a TRIAL
+appointment COMPLETED), TRIAL_BOOKED (a TRIAL appointment SCHEDULED), else INTERESTED. Staff read
+`GET .../marketing/referrals/progress` (steps, trial time, missed trial, trial count, top 10 families); families read
+`GET /v1/parent/referrals/progress` (the 0604 answer plus each step and a trials count, never a friend's name or trial time).
+The 0604 reads are unchanged so app builds already installed keep working; the app falls back to them. Read only.
+See [REFERRALS_ANNOUNCEMENTS_V2.md](REFERRALS_ANNOUNCEMENTS_V2.md).

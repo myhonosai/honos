@@ -79,6 +79,14 @@
 .signOut { margin: 0 0 0 auto; }
 .signOut button { padding: 0; border: 0; background: none; font: inherit; color: var(--hon-text-subtle); cursor: pointer; text-decoration: underline; }
 .signOut button:hover, .signOut button:focus-visible { color: var(--hon-text); }
+.topSignOut { margin: 0; flex: none; }
+.topSignOut button {
+  position: relative; display: inline-flex; align-items: center; gap: 8px; height: var(--hon-control-h); padding: 0 14px; cursor: pointer;
+  border-radius: 999px; border: 1px solid var(--hon-border-strong); background: var(--hon-surface); color: var(--hon-text);
+  font: inherit; font-size: var(--hon-text-sm); font-weight: 600; white-space: nowrap;
+}
+.topSignOut button:hover, .topSignOut button:focus-visible { background: var(--hon-surface-2); border-color: var(--hon-accent); }
+.topSignOut svg { flex: none; }
 .menuFoot { display: flex; margin-top: var(--hon-space-4); padding-top: var(--hon-space-3); border-top: 1px solid var(--hon-border); font-size: var(--hon-text-sm); }
 
 /* Workspace */
@@ -186,6 +194,8 @@
   .views button { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .locale select { max-width: 104px; }
   .views small, .iconButton { display: none; }
+  .topSignOut button { width: var(--hon-control-h); padding: 0; justify-content: center; }
+  .topSignOut button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .views button { padding: 0 6px; font-size: 12px; }
   .askHon span:last-child { display: none; }
   .askHon { padding: 0 6px; }

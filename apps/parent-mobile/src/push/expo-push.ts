@@ -26,7 +26,7 @@ export function createExpoPhonePush(projectId: string): PhonePush | null {
     onOpenAlert(listener) {
       const open = (response: Notifications.NotificationResponse | null) => {
         const data = response ? readParentPushData(response.notification.request.content.data) : null;
-        if (data) listener(data.type === 'school_message' ? 'message' : 'announcement');
+        if (data) listener(data.type === 'school_message' ? 'message' : data.type === 'school_update' && data.screen === 'schedule' ? 'schedule' : 'announcement');
       };
       // A tap that opened the app from closed, then every tap while it runs.
       void Notifications.getLastNotificationResponseAsync().then(open).catch(() => undefined);

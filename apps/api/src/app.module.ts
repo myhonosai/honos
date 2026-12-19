@@ -370,12 +370,18 @@ import { ParentSchoolBookingBookGuard, ParentSchoolBookingCancelGuard, ParentSch
 import { ParentSchoolBookingService } from './families/parent-school-bookings.service.js';
 import { FamilyMessagesInboxController, FamilyMessagesInboxReadGuard, FamilyMessagesMarkReadGuard, FamilyMessagesReplyGuard, ParentFamilyMessagesController, ParentFamilyMessagesReadGuard, ParentFamilyMessagesSendGuard } from './families/family-messages.controller.js';
 import { FamilyMessagesService } from './families/family-messages.service.js';
-import { ParentSchoolAnnouncementsController, ParentSchoolAnnouncementsReadGuard, SchoolAnnouncementsController, SchoolAnnouncementsPublishGuard, SchoolAnnouncementsReadGuard, SchoolAnnouncementsWithdrawGuard } from './announcements/school-announcements.controller.js';
+import { ParentSchoolAnnouncementsController, ParentSchoolAnnouncementsReadGuard, SchoolAnnouncementsController, SchoolAnnouncementsPinGuard, SchoolAnnouncementsPublishGuard, SchoolAnnouncementsReadGuard, SchoolAnnouncementsWithdrawGuard } from './announcements/school-announcements.controller.js';
 import { SchoolAnnouncementsService } from './announcements/school-announcements.service.js';
+import { ParentAutoAlertsController, ParentAutoAlertsReadGuard, ParentAutoAlertsSetGuard } from './announcements/parent-auto-alerts.controller.js';
+import { ParentAutoAlertsService } from './announcements/parent-auto-alerts.service.js';
 import { ParentPushController, ParentPushRegisterGuard, ParentPushStatusGuard, ParentPushUnregisterGuard } from './parent-push/parent-push.controller.js';
 import { ParentPushService } from './parent-push/parent-push.service.js';
 import { EXPO_PUSH_TRANSPORT, ExpoPushClient } from './parent-push/expo-push-client.js';
 import { PARENT_PUSH_WORKER_STORE, ParentPushScheduler, ParentPushWorker, ParentPushWorkerDatabase } from './parent-push/parent-push-worker.js';
+import { MetaCapiController, MetaCapiReadGuard, MetaCapiSaveGuard } from './marketing/meta-capi/meta-capi.controller.js';
+import { MetaCapiService } from './marketing/meta-capi/meta-capi.service.js';
+import { META_CAPI_TRANSPORT, MetaCapiClient } from './marketing/meta-capi/meta-capi-transport.js';
+import { META_CAPI_WORKER_STORE, MetaCapiScheduler, MetaCapiWorker, MetaCapiWorkerDatabase } from './marketing/meta-capi/meta-capi-worker.js';
 import { ParentProShopController, ParentProShopReadGuard } from './pro-shop/parent-pro-shop.controller.js';
 import { ParentProShopService } from './pro-shop/parent-pro-shop.service.js';
 import { ParentAttendanceStreaksController, ParentAttendanceStreaksReadGuard } from './attendance-streaks/parent-attendance-streaks.controller.js';
@@ -711,6 +717,8 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     FamilyMessagesInboxController,
     ParentSchoolAnnouncementsController,
     SchoolAnnouncementsController,
+    ParentAutoAlertsController,
+    MetaCapiController,
     ParentPushController,
     ParentProShopController,
     ParentAttendanceStreaksController,
@@ -997,6 +1005,10 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolAnnouncementsReadGuard,
     SchoolAnnouncementsPublishGuard,
     SchoolAnnouncementsWithdrawGuard,
+    SchoolAnnouncementsPinGuard,
+    ParentAutoAlertsService,
+    ParentAutoAlertsReadGuard,
+    ParentAutoAlertsSetGuard,
     ParentPushService,
     ParentPushRegisterGuard,
     ParentPushUnregisterGuard,
@@ -1007,6 +1019,15 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     { provide: PARENT_PUSH_WORKER_STORE, useExisting: ParentPushWorkerDatabase },
     ParentPushWorker,
     ParentPushScheduler,
+    MetaCapiService,
+    MetaCapiReadGuard,
+    MetaCapiSaveGuard,
+    MetaCapiClient,
+    { provide: META_CAPI_TRANSPORT, useExisting: MetaCapiClient },
+    MetaCapiWorkerDatabase,
+    { provide: META_CAPI_WORKER_STORE, useExisting: MetaCapiWorkerDatabase },
+    MetaCapiWorker,
+    MetaCapiScheduler,
     ParentProShopService,
     ParentProShopReadGuard,
     ParentAttendanceStreaksService,

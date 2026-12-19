@@ -5,8 +5,9 @@ import {
   isPublicBookingTypeId, normalizeBookingTypeCode, validatePublicBookingTypeShape, validateSaveBookingTypeInput, validateSetBookingTypeBookingStatusInput,
   validateSetBookingTypeStatusInput, verifyBookingTypeBookingReceipt, verifyBookingTypeDetail, verifyBookingTypeReceipt, verifyBookingTypes,
   verifyPublicBookingType, verifyPublicBookingTypeCancelOutcome, verifyPublicBookingTypeOutcome,
+  validatePublicBookingTypeRescheduleInput, verifyPublicBookingTypeFindOutcome, verifyPublicBookingTypeRescheduleOutcome,
   type BookingTypeBookingReceipt, type BookingTypeDetail, type BookingTypeReceipt, type BookingTypes, type PublicBookingType,
-  type PublicBookingTypeCancelResult, type PublicBookingTypeOutcome,
+  type PublicBookingTypeCancelResult, type PublicBookingTypeOutcome, type PublicBookingTypeFindOutcome, type PublicBookingTypeRescheduleOutcome,
 } from '@hon/contracts';
 import type { PoolClient } from 'pg';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
@@ -121,6 +122,26 @@ export class BookingTypeService {
     try {
       return verifyPublicBookingTypeCancelOutcome(await this.database.runPublicEventCall('SELECT hon.cancel_public_school_booking_type_booking($1,$2::jsonb) AS data', [publicId, JSON.stringify({ code })]));
     } catch { return 'UNAVAILABLE'; }
+  }
+
+  /** 0797 P2: a family reads its own booking by code (time and status only). */
+  async find(publicId: string, value: unknown): Promise<PublicBookingTypeFindOutcome> {
+    if (!isPublicBookingTypeId(publicId) || !value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).join() !== 'code') return { result: 'INVALID' };
+    let code: string;
+    try { code = normalizeBookingTypeCode((value as { code: unknown }).code); } catch { return { result: 'INVALID' }; }
+    try {
+      return verifyPublicBookingTypeFindOutcome(await this.database.runPublicEventCall('SELECT hon.read_public_school_booking_type_booking($1,$2::jsonb) AS data', [publicId, JSON.stringify({ code })]));
+    } catch { return { result: 'UNAVAILABLE' }; }
+  }
+
+  /** 0797 P3: a family moves its own booking to another offered time. */
+  async reschedule(publicId: string, value: unknown): Promise<PublicBookingTypeRescheduleOutcome> {
+    if (!isPublicBookingTypeId(publicId)) return { result: 'INVALID' };
+    let input;
+    try { input = validatePublicBookingTypeRescheduleInput(value); } catch { return { result: 'INVALID' }; }
+    try {
+      return verifyPublicBookingTypeRescheduleOutcome(await this.database.runPublicEventCall('SELECT hon.reschedule_public_school_booking_type_booking($1,$2::jsonb) AS data', [publicId, JSON.stringify(input)]));
+    } catch { return { result: 'UNAVAILABLE' }; }
   }
 
   private async one(client: PoolClient, statement: string, values: unknown[]): Promise<unknown> {

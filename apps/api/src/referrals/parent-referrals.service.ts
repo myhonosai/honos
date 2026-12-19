@@ -1,7 +1,10 @@
 import { ConflictException, ForbiddenException, HttpException, Injectable, ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { familyReferralShareUrl, verifyParentReferralLink, verifyParentReferrals, verifyParentReferralsRecord, type ParentReferralLink, type ParentReferrals } from '@hon/contracts';
+import {
+  familyReferralShareUrl, verifyParentReferralLink, verifyParentReferralProgress, verifyParentReferralProgressRecord, verifyParentReferrals, verifyParentReferralsRecord,
+  type ParentReferralLink, type ParentReferralProgress, type ParentReferrals,
+} from '@hon/contracts';
 import { RuntimeDatabaseService, type ResolvedParentFamilyScope } from '../foundation/runtime-database.service.js';
 
 const HUMAN_SETTINGS = "SELECT set_config('app.hon_source','HUMAN_UI',true),set_config('app.hon_external_subject',$1,true),set_config('app.hon_action_request_id','',true),set_config('app.hon_delegated_by_principal_id','',true)";
@@ -40,6 +43,17 @@ export class ParentReferralsService {
       const origin = this.origin();
       const { code, ...rest } = record;
       return verifyParentReferrals({ ...rest, shareUrl: code && origin ? familyReferralShareUrl(origin, code) : null });
+    } catch { throw new ServiceUnavailableException({ code: 'PARENT_REFERRALS_UNAVAILABLE', detail: 'No verified referral answer is available.' }); }
+  }
+
+  /** 0798: the read with each referral's step and a trials count; never a friend's name or trial time. */
+  async progress(subject: string): Promise<ParentReferralProgress> {
+    const raw = await this.call(subject, false, 'SELECT hon.read_parent_referral_progress($1) AS data');
+    try {
+      const record = verifyParentReferralProgressRecord(raw);
+      const origin = this.origin();
+      const { code, ...rest } = record;
+      return verifyParentReferralProgress({ ...rest, shareUrl: code && origin ? familyReferralShareUrl(origin, code) : null });
     } catch { throw new ServiceUnavailableException({ code: 'PARENT_REFERRALS_UNAVAILABLE', detail: 'No verified referral answer is available.' }); }
   }
 

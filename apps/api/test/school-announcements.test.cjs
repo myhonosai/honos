@@ -31,7 +31,8 @@ test('0576 projections are verified exactly', () => {
   assert.throws(() => contracts.verifyParentSchoolAnnouncements({ schoolName: 'Dojo', announcements: Array.from({ length: 21 }, (_, i) => family({ announcementId: `${A.slice(0, -2)}${String(i).padStart(2, '0')}` })) }), undefined, 'at most 20');
   assert.deepEqual(contracts.verifySchoolAnnouncements({ announcements: [staffRow()] }), { announcements: [staffRow()] });
   assert.throws(() => contracts.verifySchoolAnnouncement(staffRow({ status: 'WITHDRAWN' })), undefined, 'withdrawn needs a time');
-  assert.throws(() => contracts.verifySchoolAnnouncement(staffRow({ version: 2 })), undefined, 'a live announcement is version 1');
+  assert.equal(contracts.verifySchoolAnnouncement(staffRow({ version: 2 })).version, 2, '0799: a pinned live announcement is past version 1');
+  assert.throws(() => contracts.verifySchoolAnnouncement(staffRow({ status: 'WITHDRAWN', withdrawnAt: T2, version: 1 })), undefined, 'a taken-down announcement is past version 1');
   const down = staffRow({ status: 'WITHDRAWN', withdrawnAt: T2, version: 2 });
   assert.equal(contracts.verifySchoolAnnouncementReceipt({ announcement: down }, { announcementId: A, status: 'WITHDRAWN' }).announcement.version, 2);
   assert.throws(() => contracts.verifySchoolAnnouncementReceipt({ announcement: down }, { announcementId: B, status: 'WITHDRAWN' }), undefined, 'bound to the announcement');
@@ -61,4 +62,60 @@ test('0576 database errors map to closed codes', () => {
   assert.deepEqual(code('SCHOOL_ANNOUNCEMENTS_NOT_FOUND', 'P0002'), [404, 'SCHOOL_ANNOUNCEMENTS_NOT_FOUND']);
   assert.deepEqual(code('anything', '42501'), [403, 'SCHOOL_ANNOUNCEMENTS_FORBIDDEN']);
   assert.deepEqual(code('connection lost', '08006'), [503, 'SCHOOL_ANNOUNCEMENTS_UNAVAILABLE']);
+});
+
+// 0799: pictures, audience, scheduling and pinning.
+const P1 = '44444444-4444-4444-8444-444444444444', TOKEN = 'a'.repeat(43);
+const v2Row = (patch = {}) => ({ ...staffRow(), visibleFrom: T1, audience: { kind: 'ALL' }, pictures: [], pinned: false, state: 'LIVE', phoneAlert: false, ...patch });
+
+test('0799 publish input: optional schedule, audience, pictures and pin', () => {
+  assert.deepEqual(contracts.validatePublishSchoolAnnouncementInput({ title: 'T', body: 'x', visibleFrom: T2, audience: { kind: 'PROGRAMS', programIds: [P1] }, pictureIds: [A, B], pinned: true, phoneAlert: true }),
+    { title: 'T', body: 'x', phoneAlert: true, visibleFrom: T2, audience: { kind: 'PROGRAMS', programIds: [P1] }, pictureIds: [A, B], pinned: true });
+  assert.deepEqual(contracts.validatePublishSchoolAnnouncementInput({ title: 'T', body: 'x', audience: { kind: 'ALL' }, pictureIds: [], pinned: false }), { title: 'T', body: 'x' },
+    'defaults are dropped so the request matches a 0576 post');
+  for (const extra of [{ visibleFrom: 'tomorrow' }, { audience: { kind: 'STAFF' } }, { audience: { kind: 'PROGRAMS', programIds: [] } }, { audience: { kind: 'MEMBERS', programIds: [P1] } },
+    { audience: { kind: 'PROGRAMS', programIds: [P1, P1] } }, { pictureIds: [A, B, C, P1, '55555555-5555-4555-8555-555555555555'] }, { pictureIds: [A, A] }, { pictureIds: ['x'] }, { pinned: 'yes' }, { sticky: true }]) {
+    assert.throws(() => contracts.validatePublishSchoolAnnouncementInput({ title: 'T', body: 'x', ...extra }), undefined, JSON.stringify(extra));
+  }
+  assert.deepEqual(contracts.validatePinSchoolAnnouncementInput({ announcementId: A, expectedVersion: 2, pinned: false }), { announcementId: A, expectedVersion: 2, pinned: false });
+  for (const value of [{ announcementId: A, expectedVersion: 1 }, { announcementId: A, expectedVersion: 1, pinned: 1 }, { announcementId: 'x', expectedVersion: 1, pinned: true }]) {
+    assert.throws(() => contracts.validatePinSchoolAnnouncementInput(value), undefined, JSON.stringify(value));
+  }
+});
+
+test('0799 staff and family reads are verified exactly', () => {
+  const staff = { announcements: [v2Row({ pinned: true, version: 2, pictures: [{ mediaId: B, title: 'Poster', linkToken: TOKEN }, { mediaId: C, title: 'Gone', linkToken: null }],
+    audience: { kind: 'PROGRAMS', programIds: [P1] } })], programs: [{ programId: P1, name: 'Kids' }], pinnedLimit: 3 };
+  assert.deepEqual(contracts.verifySchoolAnnouncementsV2(staff), staff);
+  assert.throws(() => contracts.verifySchoolAnnouncementsV2({ ...staff, pinnedLimit: 4 }), undefined, 'pin limit is 3');
+  assert.throws(() => contracts.verifySchoolAnnouncementV2(v2Row({ state: 'TAKEN_DOWN' })), undefined, 'state agrees with status');
+  assert.throws(() => contracts.verifySchoolAnnouncementV2(v2Row({ visibleFrom: '2026-11-20T16:00:00.000Z' })), undefined, 'never visible before posting');
+  assert.throws(() => contracts.verifySchoolAnnouncementV2(v2Row({ author: 'x' })), undefined, 'closed');
+  const fam = (patch = {}) => ({ ...family(), pinned: false, pictures: [], ...patch });
+  const record = { schoolName: 'Dojo', announcements: [fam({ announcementId: C, pinned: true, publishedAt: '2026-11-19T10:00:00.000Z', pictures: [{ linkToken: TOKEN, width: 10, height: 20 }] }),
+    fam({ announcementId: B, publishedAt: T2 }), fam()] };
+  assert.deepEqual(contracts.verifyParentSchoolAnnouncementsV2Record(record), record);
+  assert.throws(() => contracts.verifyParentSchoolAnnouncementsV2Record({ ...record, announcements: [...record.announcements].reverse() }), undefined, 'pinned first, then newest');
+  const app = contracts.parentAnnouncementsWithPictureUrls(record, 'https://app.example.test/');
+  assert.equal(app.announcements[0].pictures[0].url, `https://app.example.test/m/${TOKEN}`);
+  assert.deepEqual(contracts.verifyParentSchoolAnnouncementsV2(app), app);
+  assert.throws(() => contracts.verifyParentSchoolAnnouncementsV2({ ...app, announcements: [fam({ pictures: [{ url: 'javascript:alert(1)', width: 1, height: 1 }] })] }), undefined, 'picture links are /m/ links only');
+});
+
+test('0799 service refuses before any database call', async () => {
+  let calls = 0;
+  const database = new Proxy({}, { get: () => () => { calls += 1; throw new Error('database must not be reached'); } });
+  const service = new SchoolAnnouncementsService(database);
+  const staff = { organizationId: A, schoolId: B, principalId: C, principalType: 'HUMAN_USER', source: 'HUMAN_UI', externalSubject: 'subject', requestId: A, correlationId: A, idempotencyKey: 'k' };
+  await assert.rejects(() => service.parentReadV2(''), (e) => e.response.code === 'SCHOOL_ANNOUNCEMENTS_FORBIDDEN');
+  await assert.rejects(() => service.listV2({ ...staff }), (e) => e.response.code === 'IDEMPOTENCY_KEY_NOT_ACCEPTED');
+  await assert.rejects(() => service.pin({ ...staff, idempotencyKey: '' }, A, { expectedVersion: 1, pinned: true }), (e) => e.response.code === 'IDEMPOTENCY_KEY_REQUIRED');
+  await assert.rejects(() => service.pin(staff, A, { expectedVersion: 1 }), (e) => e.response.code === 'VALIDATION_FAILED');
+  await assert.rejects(() => service.pin(staff, 'nope', { expectedVersion: 1, pinned: true }), (e) => e.response.code === 'VALIDATION_FAILED');
+  await assert.rejects(() => service.pin({ ...staff, source: 'AI_AGENT' }, A, { expectedVersion: 1, pinned: true }), (e) => e.response.code === 'HUMAN_COMMAND_REQUIRED');
+  assert.equal(calls, 0);
+  const code = (message, sqlState) => { try { translateSchoolAnnouncementError(Object.assign(new Error(message), { code: sqlState })); } catch (e) { return [e.getStatus(), e.response.code]; } };
+  assert.deepEqual(code('SCHOOL_ANNOUNCEMENTS_PIN_LIMIT', '53400'), [429, 'SCHOOL_ANNOUNCEMENTS_PIN_LIMIT']);
+  assert.deepEqual(code('SCHOOL_ANNOUNCEMENTS_SCHEDULE_INVALID', '22023'), [400, 'SCHOOL_ANNOUNCEMENTS_SCHEDULE_INVALID']);
+  assert.deepEqual(code('SCHOOL_ANNOUNCEMENTS_PICTURE_NOT_READY', '22023'), [400, 'SCHOOL_ANNOUNCEMENTS_PICTURE_NOT_READY']);
 });

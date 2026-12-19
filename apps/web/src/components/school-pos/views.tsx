@@ -280,8 +280,10 @@ export function Receipt({ read, sale }: { read: PosRead; sale: PosSale }): React
 }
 
 // ---------------- History ----------------
-export function PosHistory({ read, range, sales, selected, outcome, locked, canRetry, onRange, onOpen, onClose, onRun, onTryAgain }: {
+export function PosHistory({ read, range, sales, selected, outcome, locked, canRetry, onRange, onOpen, onClose, onRun, onTryAgain, assign = null }: {
   read: PosRead; range: { from: string; to: string } | null; sales: SalesState; selected: PosSale | null; outcome: Outcome; locked: boolean; canRetry: boolean;
+  /** 0803: the "Assign to a contact" control for the open receipt, when it has none. */
+  assign?: React.ReactNode;
   onRange: (r: { from: string; to: string }) => void; onOpen: (id: string) => void; onClose: () => void; onRun: (c: PosCommand) => void; onTryAgain: () => void;
 }): React.ReactElement {
   const [refund, setRefund] = useState<{ amount: string; method: PosMethod; reason: string; restock: Record<string, number> } | null>(null);
@@ -336,6 +338,7 @@ export function PosHistory({ read, range, sales, selected, outcome, locked, canR
           {read.canManage && left > 0 && !refund ? <button type="button" className={styles.secondary} disabled={locked} onClick={() => startRefund(selected)}>Refund</button> : null}
           <button type="button" className={styles.link} onClick={() => { setRefund(null); onClose(); }}>Close</button>
         </div>
+        {assign}
         {refund ? <div className={styles.form}>
           <h3>Refund (you pay it back yourself; HON moves no money)</h3>
           <label className={styles.label}>Amount (up to {money(read, left)})<input className={styles.input} inputMode="decimal" value={refund.amount} onChange={e => setRefund({ ...refund, amount: e.target.value })}/></label>

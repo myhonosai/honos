@@ -1,6 +1,7 @@
 import {
-  validatePublishSchoolAnnouncementInput, validateWithdrawSchoolAnnouncementInput, verifySchoolAnnouncementReceipt, verifySchoolAnnouncements,
-  type SchoolAnnouncementReceipt, type SchoolAnnouncements,
+  validatePinSchoolAnnouncementInput, validatePublishSchoolAnnouncementInput, validateWithdrawSchoolAnnouncementInput, verifyPinSchoolAnnouncementReceipt,
+  verifySchoolAnnouncementReceipt, verifySchoolAnnouncements, verifySchoolAnnouncementsV2, type AnnouncementAudience, type PinSchoolAnnouncementReceipt,
+  type SchoolAnnouncementReceipt, type SchoolAnnouncements, type SchoolAnnouncementsV2,
 } from '@hon/contracts';
 
 /**
@@ -20,6 +21,9 @@ const MESSAGES: Record<string, string> = {
   VERSION_CONFLICT: 'This announcement changed. Refresh to see the latest.',
   VALIDATION_FAILED: 'A title is 1 to 120 characters on one line; the message is plain text of 1 to 2,000 characters.',
   IDEMPOTENCY_KEY_REUSED: 'This post could not be matched to the earlier one. Refresh and post it again.',
+  SCHOOL_ANNOUNCEMENTS_SCHEDULE_INVALID: 'Pick a time from now up to 60 days ahead.',
+  SCHOOL_ANNOUNCEMENTS_PICTURE_NOT_READY: 'A picture is no longer ready in your media library. Choose the pictures again.',
+  SCHOOL_ANNOUNCEMENTS_PIN_LIMIT: 'Up to 3 announcements can be pinned. Unpin one first.',
 };
 
 async function call(url: string, method: 'GET' | 'POST', command?: string, body?: unknown, key?: string): Promise<{ data: unknown; meta?: unknown }> {
@@ -55,6 +59,23 @@ export async function withdrawSchoolAnnouncement(scope: AnnouncementsScope, anno
   const input = validateWithdrawSchoolAnnouncementInput({ announcementId: announcementId.toLowerCase(), expectedVersion });
   const out = await call(`${base(scope)}/${input.announcementId}/withdraw`, 'POST', 'school_announcements.withdraw', { expectedVersion: input.expectedVersion }, key);
   return verifySchoolAnnouncementReceipt(out.data, { announcementId: input.announcementId, status: 'WITHDRAWN' });
+}
+/** 0799: the staff list with schedule, audience, pictures, pin and state, plus the school's programs. */
+export async function loadSchoolAnnouncementsV2(scope: AnnouncementsScope): Promise<SchoolAnnouncementsV2> {
+  return verifySchoolAnnouncementsV2((await call(`${base(scope)}/v2`, 'GET')).data);
+}
+export type AnnouncementOptions = Readonly<{ phoneAlert?: boolean; visibleFrom?: string; audience?: AnnouncementAudience; pictureIds?: string[]; pinned?: boolean }>;
+/** 0799 post: the optional keys are sent only when they differ from a plain 0576 post. */
+export async function publishSchoolAnnouncementV2(scope: AnnouncementsScope, title: string, body: string, key: string, options: AnnouncementOptions): Promise<SchoolAnnouncementReceipt> {
+  const input = validatePublishSchoolAnnouncementInput({ title, body, ...(options.phoneAlert ? { phoneAlert: true } : {}),
+    ...(options.visibleFrom ? { visibleFrom: options.visibleFrom } : {}), ...(options.audience && options.audience.kind !== 'ALL' ? { audience: options.audience } : {}),
+    ...(options.pictureIds?.length ? { pictureIds: options.pictureIds.map(id => id.toLowerCase()) } : {}), ...(options.pinned ? { pinned: true } : {}) });
+  return verifySchoolAnnouncementReceipt((await call(base(scope), 'POST', 'school_announcements.publish', input, key)).data, { title: input.title, body: input.body, status: 'PUBLISHED' });
+}
+export async function pinSchoolAnnouncement(scope: AnnouncementsScope, announcementId: string, expectedVersion: number, pinned: boolean, key: string): Promise<PinSchoolAnnouncementReceipt> {
+  const input = validatePinSchoolAnnouncementInput({ announcementId: announcementId.toLowerCase(), expectedVersion, pinned });
+  const out = await call(`${base(scope)}/${input.announcementId}/pin`, 'POST', 'school_announcements.pin', { expectedVersion: input.expectedVersion, pinned: input.pinned }, key);
+  return verifyPinSchoolAnnouncementReceipt(out.data, input);
 }
 /** An unknown outcome keeps its key so Try again repeats the same command; changing the text starts a new one. */
 export function attemptFor(identity: string, previous: { identity: string; key: string } | null, key: () => string) {

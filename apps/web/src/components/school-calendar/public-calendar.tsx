@@ -56,6 +56,11 @@ export function PublicCalendarView({ language, read, group, onOpen, onBack }: {
       {ages ? <span className={styles.ages}>{ages}</span> : null}
       {read.description ? <p className={styles.description}>{read.description}</p> : null}
     </section>
+    {read.closures?.length ? <section aria-labelledby="public-calendar-closed" className={styles.closed} data-testid="public-calendar-closed">
+      <h2 id="public-calendar-closed" className={styles.heading}>{t('pubClosed')}</h2>
+      <ul>{read.closures.map((c) => <li key={`${c.firstDate}${c.label}`}><strong>{c.label}</strong>{' · '}
+        {c.firstDate === c.lastDate ? dayLabel(language, c.firstDate) : t('pubClosedRange', { first: dayLabel(language, c.firstDate), last: dayLabel(language, c.lastDate) })}</li>)}</ul>
+    </section> : null}
     {read.kind === 'GROUP' ? <section aria-labelledby="public-calendar-choose">
       <h2 id="public-calendar-choose" className={styles.heading}>{t('pubChoose')}</h2>
       {read.calendars.length ? <ul className={styles.cards}>{read.calendars.map((c) => {

@@ -14,3 +14,7 @@ export class CalendarCardCreateHumanUiGuard extends MembershipActivationHumanUiG
 export class CalendarCardMoveHumanUiGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = 'schedule.calendar.move';
 }
+@Injectable()
+export class CalendarCardMoveFutureHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = 'schedule.calendar.move_future';
+}

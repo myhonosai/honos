@@ -49,6 +49,20 @@ const en = {
   cCANCELLED: 'Your booking is cancelled.', cINVALID: 'That code was not found here.', cSTARTED: 'Your time has already started, so it cannot be cancelled here.',
   cRATE_LIMITED: 'Too many tries. Please wait and try again later.', cUNAVAILABLE: 'We could not confirm the cancellation. Please try again.',
   poweredBy: 'Booking by HON OS',
+  // 0797 booking page self-service.
+  bringTitle: 'What to bring', faqTitle: 'Questions families ask', whereTitle: 'Where', openMaps: 'Open in Maps',
+  manageTitle: 'Find, change or cancel my booking', findMine: 'Find my booking', manageLink: 'Your private link to change or cancel (keep it to yourself):',
+  copyManage: 'Copy my link', addCalendar: 'Add to calendar', googleCal: 'Google Calendar', outlookCal: 'Outlook', icsCal: 'Apple or other (.ics)',
+  invite: 'Invite a friend', inviteLine: 'Book a spot at {school}: {name}', inviteCopied: 'Link copied. Paste it to a friend.', inviteFailed: 'Could not share. Copy this link: {link}',
+  foundBOOKED: 'Booked for {date} at {start} ({m} minutes).', foundARRIVED: 'Checked in for {date} at {start}.', foundCANCELLED: 'This booking for {date} at {start} was cancelled.',
+  fINVALID: 'That code was not found here.', fRATE_LIMITED: 'Too many tries. Please wait and try again later.', fUNAVAILABLE: 'We could not look up your booking. Please try again.',
+  changeTitle: 'Change the time', newTime: 'New time', noOtherTimes: 'No other open times right now.', changeTo: 'Change to this time', changesLeft: '{n} changes left.',
+  mRESCHEDULED: 'Done. You are now booked for {date} at {start}.', mINVALID: 'That booking cannot be changed here.', mSTARTED: 'Your time has already started, so it cannot be changed.',
+  mCLOSED: 'This is not taking changes right now.', mTIME_NOT_OFFERED: 'That time is no longer offered. Please pick another.', mFULL: 'That time just filled up. Please pick another.',
+  mLIMIT: 'This booking has been changed the most times allowed. Cancel and book again, or call the school.',
+  mRATE_LIMITED: 'Too many tries. Please wait and try again later.', mUNAVAILABLE: 'We could not confirm the change. Try again; asking for the same time twice is safe.',
+  fPage: 'Booking page (optional)', fBring: 'What to bring', fFaq: 'Questions and answers (up to 8)', fFaqQ: 'Question', fFaqA: 'Answer', addFaq: 'Add a question and answer',
+  fMap: 'Address for the map link', fMapHelp: 'Families see an Open in Maps link. Nothing loads from a map service until they tap it.',
 };
 type BookingTypesKey = keyof typeof en;
 
@@ -101,6 +115,19 @@ const ko: Record<BookingTypesKey, string> = {
   cCANCELLED: '예약이 취소되었습니다.', cINVALID: '이 코드를 찾을 수 없습니다.', cSTARTED: '예약 시간이 이미 시작되어 여기서 취소할 수 없습니다.',
   cRATE_LIMITED: '시도가 너무 많습니다. 잠시 후 다시 시도하세요.', cUNAVAILABLE: '취소를 확인하지 못했습니다. 다시 시도하세요.',
   poweredBy: 'HON OS 예약',
+  bringTitle: '준비물', faqTitle: '자주 묻는 질문', whereTitle: '장소', openMaps: '지도에서 열기',
+  manageTitle: '내 예약 찾기, 변경 또는 취소', findMine: '내 예약 찾기', manageLink: '변경하거나 취소할 수 있는 개인 링크입니다 (다른 사람과 공유하지 마세요):',
+  copyManage: '내 링크 복사', addCalendar: '캘린더에 추가', googleCal: 'Google 캘린더', outlookCal: 'Outlook', icsCal: 'Apple 또는 기타 (.ics)',
+  invite: '친구 초대', inviteLine: '{school}에서 예약하세요: {name}', inviteCopied: '링크를 복사했습니다. 친구에게 붙여넣으세요.', inviteFailed: '공유하지 못했습니다. 이 링크를 복사하세요: {link}',
+  foundBOOKED: '{date} {start}에 예약되어 있습니다 ({m}분).', foundARRIVED: '{date} {start}에 체크인했습니다.', foundCANCELLED: '{date} {start} 예약은 취소되었습니다.',
+  fINVALID: '이 코드를 찾을 수 없습니다.', fRATE_LIMITED: '시도가 너무 많습니다. 잠시 후 다시 시도하세요.', fUNAVAILABLE: '예약을 찾지 못했습니다. 다시 시도하세요.',
+  changeTitle: '시간 변경', newTime: '새 시간', noOtherTimes: '지금은 다른 빈 시간이 없습니다.', changeTo: '이 시간으로 변경', changesLeft: '변경 가능 횟수 {n}회.',
+  mRESCHEDULED: '완료되었습니다. 이제 {date} {start}에 예약되어 있습니다.', mINVALID: '이 예약은 여기서 변경할 수 없습니다.', mSTARTED: '예약 시간이 이미 시작되어 변경할 수 없습니다.',
+  mCLOSED: '지금은 변경을 받지 않습니다.', mTIME_NOT_OFFERED: '그 시간은 더 이상 제공되지 않습니다. 다른 시간을 선택하세요.', mFULL: '그 시간이 방금 마감되었습니다. 다른 시간을 선택하세요.',
+  mLIMIT: '이 예약은 허용된 최대 횟수만큼 변경되었습니다. 취소 후 다시 예약하거나 학교에 연락하세요.',
+  mRATE_LIMITED: '시도가 너무 많습니다. 잠시 후 다시 시도하세요.', mUNAVAILABLE: '변경을 확인하지 못했습니다. 다시 시도하세요. 같은 시간을 두 번 요청해도 안전합니다.',
+  fPage: '예약 페이지 (선택)', fBring: '준비물', fFaq: '질문과 답변 (최대 8개)', fFaqQ: '질문', fFaqA: '답변', addFaq: '질문과 답변 추가',
+  fMap: '지도 링크용 주소', fMapHelp: '가족에게 지도에서 열기 링크가 보입니다. 누르기 전에는 지도 서비스에서 아무것도 불러오지 않습니다.',
 };
 
 const es: Record<BookingTypesKey, string> = {
@@ -152,6 +179,19 @@ const es: Record<BookingTypesKey, string> = {
   cCANCELLED: 'Tu reserva está cancelada.', cINVALID: 'No se encontró ese código aquí.', cSTARTED: 'Tu horario ya empezó, así que no se puede cancelar aquí.',
   cRATE_LIMITED: 'Demasiados intentos. Espera e inténtalo más tarde.', cUNAVAILABLE: 'No pudimos confirmar la cancelación. Inténtalo de nuevo.',
   poweredBy: 'Reservas con HON OS',
+  bringTitle: 'Qué traer', faqTitle: 'Preguntas frecuentes', whereTitle: 'Dónde', openMaps: 'Abrir en Mapas',
+  manageTitle: 'Buscar, cambiar o cancelar mi reserva', findMine: 'Buscar mi reserva', manageLink: 'Tu enlace privado para cambiar o cancelar (guárdalo para ti):',
+  copyManage: 'Copiar mi enlace', addCalendar: 'Agregar al calendario', googleCal: 'Google Calendar', outlookCal: 'Outlook', icsCal: 'Apple u otro (.ics)',
+  invite: 'Invitar a un amigo', inviteLine: 'Reserva un lugar en {school}: {name}', inviteCopied: 'Enlace copiado. Pégalo para un amigo.', inviteFailed: 'No se pudo compartir. Copia este enlace: {link}',
+  foundBOOKED: 'Reservado para {date} a las {start} ({m} minutos).', foundARRIVED: 'Registrado para {date} a las {start}.', foundCANCELLED: 'Esta reserva para {date} a las {start} fue cancelada.',
+  fINVALID: 'No se encontró ese código aquí.', fRATE_LIMITED: 'Demasiados intentos. Espera e inténtalo más tarde.', fUNAVAILABLE: 'No pudimos buscar tu reserva. Inténtalo de nuevo.',
+  changeTitle: 'Cambiar el horario', newTime: 'Nuevo horario', noOtherTimes: 'No hay otros horarios libres ahora.', changeTo: 'Cambiar a este horario', changesLeft: 'Quedan {n} cambios.',
+  mRESCHEDULED: 'Listo. Ahora tienes reserva para {date} a las {start}.', mINVALID: 'Esa reserva no se puede cambiar aquí.', mSTARTED: 'Tu horario ya empezó, así que no se puede cambiar.',
+  mCLOSED: 'Ahora no se aceptan cambios.', mTIME_NOT_OFFERED: 'Ese horario ya no se ofrece. Elige otro.', mFULL: 'Ese horario se acaba de llenar. Elige otro.',
+  mLIMIT: 'Esta reserva ya se cambió el máximo de veces. Cancela y reserva de nuevo, o llama a la escuela.',
+  mRATE_LIMITED: 'Demasiados intentos. Espera e inténtalo más tarde.', mUNAVAILABLE: 'No pudimos confirmar el cambio. Inténtalo de nuevo; pedir el mismo horario dos veces es seguro.',
+  fPage: 'Página de reserva (opcional)', fBring: 'Qué traer', fFaq: 'Preguntas y respuestas (hasta 8)', fFaqQ: 'Pregunta', fFaqA: 'Respuesta', addFaq: 'Agregar pregunta y respuesta',
+  fMap: 'Dirección para el enlace del mapa', fMapHelp: 'Las familias ven un enlace Abrir en Mapas. No se carga nada de un servicio de mapas hasta que lo tocan.',
 };
 
 export type { BookingTypesKey };

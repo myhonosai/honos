@@ -168,6 +168,22 @@ describe('verified generic OIDC and private token exchange', () => {
   it('validates a JWKS-signed id_token and returns only an issuer-namespaced profile', async () => {
     expect(await verifyIdToken(await idToken(), config, tx.nonce, key)).toEqual({ ...identity, externalSubject: `oidc:${encodeURIComponent(config.issuer)}:provider-account` });
   });
+  it('keeps the earlier identity namespace when the same provider moves to a new issuer address', async () => {
+    const moved = oidcConfig({ ...env, HON_OIDC_ISSUER: 'https://login.hon.example/', HON_OIDC_IDENTITY_ISSUER: env.HON_OIDC_ISSUER });
+    expect(moved.identityIssuer).toBe(config.issuer);
+    // A token from the new address maps to the same stored key as before the move.
+    expect((await verifyIdToken(await idToken({ iss: 'https://login.hon.example/' }), moved, tx.nonce, key)).externalSubject).toBe(`oidc:${encodeURIComponent(config.issuer)}:provider-account`);
+    // The namespace is not a second accepted issuer: a token still issued under the earlier address is refused.
+    await expect(verifyIdToken(await idToken(), moved, tx.nonce, key)).rejects.toThrow(AuthValidationError);
+    await expect(verifyIdToken(await idToken({ iss: 'https://other-issuer.example' }), moved, tx.nonce, key)).rejects.toThrow(AuthValidationError);
+  });
+  it('treats an empty or identical identity namespace as not set and refuses an unsafe one', () => {
+    expect(oidcConfig({ ...env, HON_OIDC_IDENTITY_ISSUER: '' }).identityIssuer).toBeUndefined();
+    expect(oidcConfig({ ...env, HON_OIDC_IDENTITY_ISSUER: env.HON_OIDC_ISSUER }).identityIssuer).toBeUndefined();
+    for (const bad of ['http://issuer.example/tenant', 'https://user:password@issuer.example/', 'https://issuer.example/#x', 'https://issuer.example/?a=1', ' https://issuer.example/', 'not a url']) {
+      expect(() => oidcConfig({ ...env, HON_OIDC_IDENTITY_ISSUER: bad })).toThrow(AuthConfigurationError);
+    }
+  });
   it.each([
     { iss: 'https://other-issuer.example' }, { aud: 'other-client' }, { nonce: 'other-nonce' }, { nonce: undefined }, { sub: undefined },
     { sub: '' }, { sub: ' padded' }, { exp: now - 1 }, { exp: undefined }, { iat: undefined }, { iat: now + 120 }, { iat: now - 601 },

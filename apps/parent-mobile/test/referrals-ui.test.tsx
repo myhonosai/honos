@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { ParentApp } from '../src/ParentApp';
 import { createParentApi, type ParentApi } from '../src/api/client';
 import { createSampleApi } from '../src/sample/sample-api';
-import { verifyParentReferrals } from '@hon/contracts/family-referrals';
+import { verifyParentReferralProgress, verifyParentReferrals } from '@hon/contracts/family-referrals';
 import { shareText } from '../src/more/ReferArea';
 import { NOW } from './fixtures';
 
@@ -26,14 +26,33 @@ async function openRefer(api: ParentApi) {
   await fireEvent.press(screen.getByRole('tab', { name: 'More' }));
   await fireEvent.press(await screen.findByRole('button', { name: 'Open Refer a friend' }));
 }
+// These cases run against a server without the 0798 progress route: the screen falls back to the 0604 read.
+const oldServer = async () => ({ ok: false as const, state: 'unavailable' as const });
 let shareSpy: jest.SpyInstance;
 beforeEach(() => { shareSpy = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction' } as never); });
 afterEach(() => shareSpy.mockRestore());
 
 describe('refer a friend', () => {
+  it('0798: shows where each friend is (trial booked, signed up) and counts trials', async () => {
+    const progress = verifyParentReferralProgress({ ...view(), counts: { referred: 2, joined: 1, rewarded: 1, trials: 2 }, referrals: [
+      { referredAt: '2026-11-12T17:00:00Z', status: 'JOINED', step: 'JOINED', reward: 'GIVEN' }, { referredAt: '2026-11-01T17:00:00Z', status: 'INTERESTED', step: 'TRIAL_BOOKED', reward: 'PENDING' }] });
+    const referrals = jest.fn();
+    await openRefer({ ...createSampleApi(now), sampleMode: false, referralProgress: async () => ({ ok: true as const, data: progress }), referrals } as unknown as ParentApi);
+    expect(await screen.findByLabelText(/Friend referred .*: Trial booked, Reward not decided yet/)).toBeTruthy();
+    expect(screen.getByLabelText(/Friend referred .*: Signed up, Reward given/)).toBeTruthy();
+    expect(screen.getByLabelText('2 Trials')).toBeTruthy();
+    expect(referrals).not.toHaveBeenCalled();
+  });
+
+  it('0798: an older server without steps still shows the 0604 status', async () => {
+    await openRefer({ ...createSampleApi(now), sampleMode: false, referralProgress: oldServer, referrals: async () => ({ ok: true as const, data: view() }) } as ParentApi);
+    expect(await screen.findByLabelText(/Friend referred .*: Signed up, Reward given/)).toBeTruthy();
+    expect(screen.getByLabelText(/Friend referred .*: Referred, Reward not decided yet/)).toBeTruthy();
+  });
+
   it('shows the reward, counts and referrals, then gets the link once and opens the share sheet', async () => {
     const referralLink = jest.fn(async () => ({ ok: true as const, data: { shareUrl: URL }, replayed: false }));
-    const api = { ...createSampleApi(now), sampleMode: false, referrals: async () => ({ ok: true as const, data: view() }), referralLink } as ParentApi;
+    const api = { ...createSampleApi(now), sampleMode: false, referralProgress: oldServer, referrals: async () => ({ ok: true as const, data: view() }), referralLink } as ParentApi;
     await openRefer(api);
     expect(await screen.findByText('One free month')).toBeTruthy();
     expect(screen.getByText('Your friend gets: Free trial week')).toBeTruthy();
@@ -48,7 +67,7 @@ describe('refer a friend', () => {
   });
 
   it('a viewer sees the program but cannot share; a school without a program says so', async () => {
-    await openRefer({ ...createSampleApi(now), sampleMode: false, referrals: async () => ({ ok: true as const, data: view({ canShare: false }) }) } as ParentApi);
+    await openRefer({ ...createSampleApi(now), sampleMode: false, referralProgress: oldServer, referrals: async () => ({ ok: true as const, data: view({ canShare: false }) }) } as ParentApi);
     expect(await screen.findByText(/Only a parent or guardian/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Share my referral link' })).toBeNull();
   });
@@ -56,7 +75,7 @@ describe('refer a friend', () => {
   it('a school without a program says so', async () => {
     const off = verifyParentReferrals({ schoolName: 'Dojo', on: false, referrerReward: null, friendOffer: null, rules: null, shareMessage: null, canShare: false, shareUrl: null,
       counts: { referred: 0, joined: 0, rewarded: 0 }, referrals: [] });
-    await openRefer({ ...createSampleApi(now), sampleMode: false, referrals: async () => ({ ok: true as const, data: off }) } as ParentApi);
+    await openRefer({ ...createSampleApi(now), sampleMode: false, referralProgress: oldServer, referrals: async () => ({ ok: true as const, data: off }) } as ParentApi);
     expect(await screen.findByText(/doesn't have a referral program right now/)).toBeTruthy();
   });
 
@@ -68,7 +87,7 @@ describe('refer a friend', () => {
   });
 
   it('a failed read shows an error, never old data', async () => {
-    await openRefer({ ...createSampleApi(now), sampleMode: false, referrals: async () => ({ ok: false as const, state: 'unavailable' as const }) } as ParentApi);
+    await openRefer({ ...createSampleApi(now), sampleMode: false, referralProgress: oldServer, referrals: async () => ({ ok: false as const, state: 'unavailable' as const }) } as ParentApi);
     expect(await screen.findByText('Referrals are unavailable')).toBeTruthy();
   });
 
@@ -84,5 +103,17 @@ describe('refer a friend', () => {
     expect(init.headers).toMatchObject({ 'x-hon-human-command': 'parent.referrals.link' });
     expect(init.body).toBe('{}');
     expect(shareText(null, URL)).toBe(URL);
+  });
+
+  it('client: 0798 progress is its own GET and refuses a trial time', async () => {
+    const good = { ...view({ shareUrl: URL }), counts: { referred: 2, joined: 1, rewarded: 1, trials: 1 },
+      referrals: [{ referredAt: '2026-11-12T17:00:00Z', status: 'JOINED', step: 'JOINED', reward: 'GIVEN' }, { referredAt: '2026-11-01T17:00:00Z', status: 'INTERESTED', step: 'INTERESTED', reward: 'PENDING' }] };
+    let body: unknown = { data: good };
+    const fetchImpl = jest.fn(async () => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    const api = createParentApi({ baseUrl: 'https://api.example.test', getToken: async () => 'tok', fetchImpl: fetchImpl as never });
+    expect((await api.referralProgress()).ok).toBe(true);
+    expect((fetchImpl.mock.calls[0] as unknown as [string])[0]).toBe('https://api.example.test/v1/parent/referrals/progress');
+    body = { data: { ...good, referrals: [{ ...good.referrals[0], trialAt: '2026-11-13T17:00:00Z' }, good.referrals[1]] } };
+    expect((await api.referralProgress()).ok).toBe(false);
   });
 });

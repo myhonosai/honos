@@ -3,6 +3,8 @@ import {
   validatePosSale, validatePosSaleInput, validatePosSaleResult, validatePosSales, validatePosSettingsInput, validatePosSettingsResult, validatePosShopifyStockInput, validatePosStockInput,
   type PosItemInput, type PosItemResult, type PosRead, type PosRefundInput, type PosSale, type PosSaleInput, type PosSaleResult, type PosSales,
   type PosSettingsInput, type PosSettingsResult, type PosStockInput,
+  validatePosAssignSaleInput, validatePosAssignSaleResult, validatePosTuitionDue, validatePosTuitionPaymentInput, validatePosTuitionPaymentResult, validatePosTuitionPayments,
+  type PosAssignSaleInput, type PosAssignSaleResult, type PosTuitionDue, type PosTuitionPaymentInput, type PosTuitionPaymentResult, type PosTuitionPayments,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
@@ -103,6 +105,33 @@ export const posApi = {
     const read = data(status, value, validatePosRead);
     if (read.schoolId !== s) throw new PosError('UNKNOWN');
     return read;
+  },
+  /** 0803: one contact's open bills (payer or member) for the register. */
+  async tuition(schoolId: string, personId: string, signal: AbortSignal, owned: Owned): Promise<PosTuitionDue> {
+    const s = school(schoolId), p = school(personId);
+    const { status, value } = await exchange(`/api/v1/school/schools/${s}/pos/tuition/${p}`, signal, owned);
+    return data(status, value, v => validatePosTuitionDue(v, p));
+  },
+  /** 0803: tuition receipts taken at the register for school-local days. */
+  async tuitionPayments(schoolId: string, from: string, to: string, signal: AbortSignal, owned: Owned): Promise<PosTuitionPayments> {
+    const s = school(schoolId);
+    try { validatePosDateRange(from, to); } catch { throw new PosError('INVALID'); }
+    const { status, value } = await exchange(`/api/v1/school/schools/${s}/pos/tuition-payments/${from}/${to}`, signal, owned);
+    return data(status, value, validatePosTuitionPayments);
+  },
+  /** 0803: record tuition taken at the desk against one bill. The same key and body replay the saved answer. */
+  async recordTuition(input: PosTuitionPaymentInput, key: string, signal: AbortSignal, owned: Owned): Promise<PosTuitionPaymentResult> {
+    let body: string, k: string, checked: PosTuitionPaymentInput;
+    try { checked = validatePosTuitionPaymentInput(input); body = JSON.stringify(checked); k = accountUuid(key); } catch { throw new PosError('INVALID'); }
+    const { status, value } = await exchange('/api/v1/school/pos/tuition-payments', signal, owned, { body, key: k });
+    return data(status, value, v => validatePosTuitionPaymentResult(v, checked));
+  },
+  /** 0803: give a receipt with no contact its contact, once. */
+  async assign(input: PosAssignSaleInput, key: string, signal: AbortSignal, owned: Owned): Promise<PosAssignSaleResult> {
+    let body: string, k: string, checked: PosAssignSaleInput;
+    try { checked = validatePosAssignSaleInput(input); body = JSON.stringify(checked); k = accountUuid(key); } catch { throw new PosError('INVALID'); }
+    const { status, value } = await exchange('/api/v1/school/pos/assign', signal, owned, { body, key: k });
+    return data(status, value, v => validatePosAssignSaleResult(v, checked));
   },
 };
 export type PosApi = typeof posApi;

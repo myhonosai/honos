@@ -104,3 +104,29 @@ it('review fixes: a failed read still offers Refresh; a missing current form sta
   expect(keepForRetry(new ReferralError('PENDING'))).toBe(true);
   expect(referralProblem(new ReferralError('PENDING'))).toMatch(/Try again first/);
 });
+
+// 0798 progress: the staff page reads steps and the leaderboard on their own route and shows them next to each referral.
+const progress = { trials: 1, referrals: [{ referralId: referral, step: 'TRIAL_BOOKED', trialAt: '2026-11-22T18:00:00Z', trialMissed: false }],
+  leaderboard: [{ rank: 1, familyName: 'Kim Family', referred: 1, trials: 1, joined: 0 }] };
+it('reads progress with a plain GET on its own route and refuses anything but the exact answer', async () => {
+  const f = stub(json({ data: progress, meta: { requestId: id(5) } }));
+  expect((await schoolReferralsApi.progress(scope, signal(), () => true)).leaderboard[0]?.familyName).toBe('Kim Family');
+  const [path, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+  expect(path).toBe(`${BASE}/progress`); expect(init).toMatchObject({ method: 'GET', credentials: 'same-origin' });
+  stub(json({ data: { ...progress, leaderboard: [{ ...progress.leaderboard[0], friendName: 'X' }] }, meta: { requestId: id(5) } }));
+  expect((await fails(schoolReferralsApi.progress(scope, signal(), () => true))).kind).toBe('UNKNOWN');
+  stub(json({ code: 'SCHOOL_REFERRAL_FORBIDDEN' }, 403));
+  expect((await fails(schoolReferralsApi.progress(scope, signal(), () => true))).kind).toBe('DENIED');
+});
+it('shows each friend\'s step, the trial time, the leaderboard and what families send', () => {
+  const html = renderToStaticMarkup(<SchoolReferralsView data={read as never} progress={progress as never} draft={draftOf(read as never)} busy={false} error="" notice="" canRetry={false} notes={{}} />);
+  expect(html).toContain('data-step="TRIAL_BOOKED"'); expect(html).toContain('aria-current="step">Trial booked');
+  expect(html).toContain('Trial booked for '); expect(html).toContain('data-testid="referral-leaderboard"');
+  expect(html).toContain('Top referring families'); expect(html).toContain('booked a trial or joined');
+  expect(html).toContain('data-testid="referral-share-preview"'); expect(html).toContain('Come train!'); expect(html).toContain('Free trial week');
+  const missed = renderToStaticMarkup(<SchoolReferralsView data={read as never} progress={{ ...progress, referrals: [{ ...progress.referrals[0], step: 'INTERESTED', trialMissed: true }] } as never}
+    draft={draftOf(read as never)} busy={false} error="" notice="" canRetry={false} notes={{}} />);
+  expect(missed).toContain('Missed the trial on ');
+  const noProgress = renderToStaticMarkup(<SchoolReferralsView data={read as never} draft={draftOf(read as never)} busy={false} error="" notice="" canRetry={false} notes={{}} />);
+  expect(noProgress).not.toContain('referral-steps'); expect(noProgress).not.toContain('Top referring families'); expect(noProgress).toContain('Alex Lee');
+});
