@@ -238,3 +238,46 @@ test('0783: HQ can turn live on only when this API runs live; the school sees OF
   assert.equal((await liveApi.readCheckoutMode('p',school)).mode,'OFF');
   assert.equal((await offApi.readCheckoutMode('p',school)).mode,'OFF');
 });
+
+// ---------- 0811: a group plan charges the first location plus each extra location ----------
+test('0811: a group plan opens one page with the first location and each extra location as separate lines totalling the locked price',async()=>{
+  const b=binding(),locations={count:3,extraCount:2,basePriceMinor:24900,extraLocationPriceMinor:19700},total=24900+2*19700;
+  const requirements={...b.requirements,lockedPriceMinor:total,locations};
+  const s=sim({'POST /v1/checkout/sessions':({body})=>({id:'cs_test_G1',object:'checkout.session',livemode:false,status:'open',url:'https://checkout.stripe.com/c/pay/cs_test_G1',client_reference_id:body.get('client_reference_id'),metadata:{honBindingId:body.get('metadata[honBindingId]')}})});
+  const a=adapter(s),req={bindingId:b.bindingId,bindingKey:b.bindingKey,requirementsDigest:b.requirementsDigest,amountMinor:total,productName:'HON OS (monthly)',successUrl:'https://hon.example/s?r=1',cancelUrl:'https://hon.example/s?r=0',reopen:false};
+  // Through the service's provider requirements (initialAmountMinor), exactly as production sends it.
+  const provider={...requirements,initialAmountMinor:total,renewalAmountMinor:total};
+  assert.equal((await a.openCheckout({...req,requirements:provider})).outcome,'OPENED');
+  const body=s.calls[0].body;
+  assert.deepEqual([body.get('line_items[0][quantity]'),body.get('line_items[0][price_data][unit_amount]'),body.get('line_items[0][price_data][product_data][name]')],['1','24900','HON OS (monthly)']);
+  assert.deepEqual([body.get('line_items[1][quantity]'),body.get('line_items[1][price_data][unit_amount]'),body.get('line_items[1][price_data][product_data][name]')],['2','19700','Extra locations']);
+  assert.equal(body.get('line_items[1][price_data][recurring][interval]'),'month');assert.equal(body.get('line_items[2][quantity]'),null);
+  // Annual founder: one extra location, yearly lines.
+  const annual={...provider,billingInterval:'ANNUAL',locations:{count:2,extraCount:1,basePriceMinor:149400,extraLocationPriceMinor:118200},initialAmountMinor:267600,renewalAmountMinor:267600};
+  await a.openCheckout({...req,bindingId:K(),bindingKey:K(),requirements:annual,amountMinor:267600,productName:'HON OS (annual)'}).catch(()=>{});
+  const yb=s.calls.at(-1).body;assert.deepEqual([yb.get('line_items[1][quantity]'),yb.get('line_items[1][price_data][unit_amount]'),yb.get('line_items[1][price_data][product_data][name]'),yb.get('line_items[1][price_data][recurring][interval]')],['1','118200','Extra location','year']);
+  // Anything that does not add up, or a lifetime group, is refused before any call.
+  const n=s.calls.length;
+  for(const bad of [{amountMinor:total+1,requirements:provider},{requirements:{...provider,initialAmountMinor:total-1}},{requirements:{...provider,locations:{...locations,count:4}}},
+    {requirements:{...provider,locations:{...locations,extraLocationPriceMinor:19600}}},{requirements:{...provider,billingInterval:'ONE_TIME'}}])
+    await assert.rejects(()=>a.openCheckout({...req,...bad}),e=>e.outcome==='PRE_SEND');
+  assert.equal(s.calls.length,n);
+});
+
+test('0811: the start passes the group split to the provider and the location read checks its school',async()=>{
+  const b=binding(),total=24900+19700;b.requirements={...b.requirements,lockedPriceMinor:total,locations:{count:2,extraCount:1,basePriceMinor:24900,extraLocationPriceMinor:19700}};
+  const opened=[],provider={mode:'TEST',async openCheckout(r){opened.push(r);return {outcome:'OPENED',bindingId:r.bindingId,sessionReference:'cs_test_A1',checkoutUrl:'https://checkout.stripe.com/c/pay/cs_test_A1'};}};
+  const pricing={schoolId:b.schoolId,locationCount:2,extraLocationCount:1,extraLocationPrices:[{offerKind:'REGULAR_MONTHLY',priceMinor:19700}],asOf:'2031-01-01T00:00:00.000Z'};
+  const sent=[],billing={async call(op,params,validate){sent.push([op,params]);if(op==='startScheduleBinding')return {binding:b,replayed:false};if(op==='readSchoolLocationPricing')return validate(pricing);throw Error('unexpected '+op);}};
+  const old=process.env.HON_PUBLIC_ORIGIN;process.env.HON_PUBLIC_ORIGIN='https://hon.example';
+  try{const svc=new SaasScheduleBillingService(billing,provider);
+    const input={generationId:b.generationId,generationDigest:b.generationDigest,confirmation:c.SAAS_SCHEDULE_BINDING_CONFIRMATION,expectedLockedPriceMinor:total};
+    await svc.start('verified-purchaser',b.schoolId,input,K());
+    assert.equal(opened[0].amountMinor,total);assert.deepEqual(opened[0].requirements.locations,b.requirements.locations);assert.equal(opened[0].requirements.initialAmountMinor,total);
+    assert.equal(JSON.parse(sent[0][1][2]).expectedLockedPriceMinor,total);
+    assert.deepEqual(await svc.readLocationPricing('verified-purchaser',b.schoolId),pricing);
+    await assert.rejects(()=>svc.readLocationPricing('verified-purchaser',K()),e=>e.getResponse().code==='SAAS_UNAVAILABLE');
+    for(const bad of [{...input,expectedLockedPriceMinor:'44600'},{...input,expectedLockedPriceMinor:50},{...input,extra:1}])
+      await assert.rejects(()=>svc.start('verified-purchaser',b.schoolId,bad,K()),e=>e.getResponse().code==='INVALID_SAAS_INPUT');
+  }finally{if(old===undefined)delete process.env.HON_PUBLIC_ORIGIN;else process.env.HON_PUBLIC_ORIGIN=old;}
+});

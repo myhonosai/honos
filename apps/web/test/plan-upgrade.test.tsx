@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { randomUUID as K } from 'node:crypto';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SAAS_COMMANDS, honOsLaunchScheduleTerms } from '@hon/contracts';
-import { prepareCheckoutTerms, readScheduleBinding, readSchoolPriceSchedules, subscribe, UpgradeError } from '../src/components/plan-upgrade/http';
+import { SAAS_COMMANDS, honOsLaunchScheduleTerms, saasLocationTotalMinor } from '@hon/contracts';
+import { prepareCheckoutTerms, readLocationPricing, readScheduleBinding, readSchoolPriceSchedules, subscribe, UpgradeError } from '../src/components/plan-upgrade/http';
 import { classifyBinding } from '../src/components/school-subscription/checkout-return';
 import { SubscribeToPlan } from '../src/components/school-subscription/subscribe';
 import { PLAN_UPGRADE_HREF } from '../src/components/school-shell/plan-features';
@@ -143,5 +143,52 @@ describe('B0 P3: Subscribe goes to Stripe Checkout; the return re-reads the bind
     expect(src).toContain('window.location.assign(started.checkout.checkoutUrl)');
     expect(renderToStaticMarkup(<SubscribeToPlan account={null} offers={null}/>)).toContain('Verifying your school');
     expect(readFileSync('src/app/staff/subscription/page.tsx', 'utf8')).toContain('returnBinding={binding}');
+  });
+});
+
+describe('0811: a group pays per location and confirms the total it saw', () => {
+  const pricing = (schoolId: string, count: number) => ({ schoolId, locationCount: count, extraLocationCount: count - 1, asOf: '2031-01-01T00:00:00.000Z',
+    extraLocationPrices: [{ offerKind: 'REGULAR_MONTHLY', priceMinor: 19700 }, { offerKind: 'REGULAR_ANNUAL', priceMinor: 165900 },
+      { offerKind: 'FOUNDER_MONTHLY', priceMinor: 15760 }, { offerKind: 'FOUNDER_ANNUAL', priceMinor: 118200 }] });
+  it('reads the school\'s own location count and extra-location prices, and refuses another school\'s answer', async () => {
+    const school = K();
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => ok(pricing(school, 3)));
+    const p = await readLocationPricing(school);
+    expect(fetch.mock.calls[0]![0]).toBe(`/api/v1/schools/${school}/hon-os-subscription-schedule-bindings/location-pricing`);
+    expect(saasLocationTotalMinor(p, 'REGULAR_MONTHLY', 24900)).toBe(64300);
+    expect(saasLocationTotalMinor(p, 'FOUNDER_MONTHLY', 19920)).toBe(19920 + 2 * 15760);
+    expect(saasLocationTotalMinor(p, 'REGULAR_ANNUAL', 209700)).toBe(209700 + 2 * 165900);
+    expect(saasLocationTotalMinor(p, 'FOUNDER_LIFETIME', 149400)).toBeNull();
+    expect(saasLocationTotalMinor(pricing(school, 1) as never, 'FOUNDER_LIFETIME', 149400)).toBe(149400);
+    fetch.mockImplementation(async () => ok(pricing(K(), 3)));
+    await expect(readLocationPricing(school)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    fetch.mockImplementation(async () => ok({ ...pricing(school, 3), extraLocationCount: 1 }));
+    await expect(readLocationPricing(school)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  });
+  it('sends the confirmed total with the binding start, and a changed location count comes back as its own refusal', async () => {
+    const { g, binding, preview } = chain();
+    const keys = { accept: K(), generation: K(), binding: K() };
+    const bodies: unknown[] = [];
+    let refuse = false;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (path, init) => {
+      const p = String(path);
+      if (p.endsWith('hon-os-price-acceptances')) return ok({ acceptance: g.acceptance, replayed: false });
+      if (p.endsWith('hon-os-subscription-generations')) return ok({ generation: g, replayed: false });
+      bodies.push(JSON.parse(String(init!.body)));
+      return refuse ? fail(422, 'SAAS_LOCATION_PRICE_CONFIRMATION_REQUIRED') : ok({ binding, replayed: false });
+    });
+    await subscribe(g.schoolId, preview as never, keys, 64300);
+    expect(bodies[0]).toMatchObject({ generationId: g.generationId, expectedLockedPriceMinor: 64300 });
+    await subscribe(g.schoolId, preview as never, keys);
+    expect(Object.hasOwn(bodies[1] as object, 'expectedLockedPriceMinor')).toBe(false);
+    refuse = true;
+    await expect(subscribe(g.schoolId, preview as never, keys, 64300)).rejects.toMatchObject({ code: 'SAAS_LOCATION_PRICE_CONFIRMATION_REQUIRED', status: 422, uncertain: false });
+  });
+  it('the Subscribe page offers a price only once it knows the location count, and sends that total', () => {
+    const src = readFileSync('src/components/school-subscription/subscribe.tsx', 'utf8');
+    expect(src).toContain('Promise.all([readSchoolPriceSchedules(schoolId), readLocationPricing(schoolId)])');
+    expect(src).toContain('totalOf(o) !== null');
+    expect(src).toContain('subscribe(schoolId, preview, k, total)');
+    expect(src).toContain('data-subscribe-locations');
   });
 });

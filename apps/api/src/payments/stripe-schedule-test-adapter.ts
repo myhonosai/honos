@@ -109,11 +109,22 @@ export class StripeScheduleTestAdapter implements ProviderSubscriptionScheduleAd
       f.set(oneTime ? `payment_intent_data[metadata][${k}]` : `subscription_data[metadata][${k}]`, v);
     }
     if (oneTime) f.set('customer_creation', 'always');
-    f.set('line_items[0][quantity]', '1');
-    f.set('line_items[0][price_data][currency]', 'usd');
-    f.set('line_items[0][price_data][unit_amount]', String(request.amountMinor));
-    f.set('line_items[0][price_data][product_data][name]', request.productName);
-    if (!oneTime) f.set('line_items[0][price_data][recurring][interval]', r.billingInterval === 'ANNUAL' ? 'year' : 'month');
+    // 0811: a group plan shows the first location and each extra location as separate lines; together they are exactly the
+    // locked amount the database expects on every paid period, so a mismatch is refused before anything is sent.
+    const l = r.locations, lines: Array<[string, number, number]> = [];
+    if (l) {
+      if (oneTime || !Number.isSafeInteger(l.extraCount) || l.extraCount < 1 || l.count !== l.extraCount + 1
+        || l.basePriceMinor + l.extraCount * l.extraLocationPriceMinor !== request.amountMinor || request.amountMinor !== r.initialAmountMinor)
+        throw new PaymentProviderError('PRE_SEND', 'INVALID_REQUEST');
+      lines.push([request.productName, l.basePriceMinor, 1], [`Extra location${l.extraCount > 1 ? 's' : ''}`, l.extraLocationPriceMinor, l.extraCount]);
+    } else lines.push([request.productName, request.amountMinor, 1]);
+    lines.forEach(([name, unit, quantity], i) => {
+      f.set(`line_items[${i}][quantity]`, String(quantity));
+      f.set(`line_items[${i}][price_data][currency]`, 'usd');
+      f.set(`line_items[${i}][price_data][unit_amount]`, String(unit));
+      f.set(`line_items[${i}][price_data][product_data][name]`, name);
+      if (!oneTime) f.set(`line_items[${i}][price_data][recurring][interval]`, r.billingInterval === 'ANNUAL' ? 'year' : 'month');
+    });
     f.set('success_url', request.successUrl); f.set('cancel_url', request.cancelUrl);
     const session = await this.call('POST', '/checkout/sessions', f, `hon-schedule-checkout-${request.bindingKey}`);
     const id = must(str(session.id), this.csPattern), url = str(session.url);

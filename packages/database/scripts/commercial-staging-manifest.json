@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "755ec592151fe094fad251f84322876b761671ec32662bf0ac1a2b7f0d2dea03",
+  "chainSha256": "9c97e886c933668ca3bf7aaef89843f30337e9e1a15bf3b8d6e6a6ec53b6bf30",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1481,6 +1481,10 @@
     {
       "file": "0808_team_chat_teammates_read_chat.sql",
       "sha256": "177dd2af8c6d2f3faa26d2c4be73cddfdf8cde6b8873b537de7647ed06e62dae"
+    },
+    {
+      "file": "0811_hon_os_location_billing.sql",
+      "sha256": "487a29f9717b140a323d1cf1b0e143d220ed150745c32c8088c9017acafd0f0d"
     }
   ]
 }

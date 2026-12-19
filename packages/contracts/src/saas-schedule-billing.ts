@@ -20,7 +20,12 @@ export interface SaasScheduleBindingInput {
   generationId: string;
   generationDigest: string;
   confirmation: typeof SAAS_SCHEDULE_BINDING_CONFIRMATION;
+  /** 0811: the total the purchaser was shown. Required by the database when the organization has more than one location. */
+  expectedLockedPriceMinor?: number;
 }
+
+/** 0811: present only when the organization had more than one active location when the plan was bound. */
+export interface SaasScheduleLocations { count: number; extraCount: number; basePriceMinor: number; extraLocationPriceMinor: number }
 
 export interface SaasScheduleRequirements {
   generationId: string;
@@ -44,6 +49,8 @@ export interface SaasScheduleRequirements {
   /** The single price every qualifying payment must equal, locked at acceptance for as long as the school stays subscribed
    * (or, for ONE_TIME, the one lifetime payment). */
   lockedPriceMinor: number;
+  /** 0811: lockedPriceMinor = basePriceMinor + extraCount x extraLocationPriceMinor. Absent for one location. */
+  locations?: SaasScheduleLocations;
   currency: 'USD';
   billingInterval: 'MONTHLY' | 'ANNUAL' | 'ONE_TIME';
   priceRule: 'LOCKED_WHILE_SUBSCRIBED' | 'ONE_TIME_PURCHASE';
@@ -131,16 +138,26 @@ const status = (v: unknown): v is SaasScheduleBindingStatus => (SAAS_SCHEDULE_BI
 const reason = (v: unknown): v is SaasScheduleBindingReason => (SAAS_SCHEDULE_BINDING_REASONS as readonly unknown[]).includes(v);
 
 export function validateSaasScheduleBindingInput(value: unknown): SaasScheduleBindingInput {
-  const r = record(value, invalid); keys(r, ['generationId','generationDigest','confirmation'], invalid);
-  if (!uuid(r.generationId) || !digest(r.generationDigest) || r.confirmation !== SAAS_SCHEDULE_BINDING_CONFIRMATION) invalid();
-  return Object.freeze({ generationId: (r.generationId as string).toLowerCase(), generationDigest: r.generationDigest, confirmation: r.confirmation }) as SaasScheduleBindingInput;
+  const r = record(value, invalid), expected = 'expectedLockedPriceMinor' in r;
+  keys(r, ['generationId','generationDigest','confirmation',...(expected ? ['expectedLockedPriceMinor'] : [])], invalid);
+  if (!uuid(r.generationId) || !digest(r.generationDigest) || r.confirmation !== SAAS_SCHEDULE_BINDING_CONFIRMATION
+    || (expected && !integer(r.expectedLockedPriceMinor, 100, 10000000))) invalid();
+  return Object.freeze({ generationId: (r.generationId as string).toLowerCase(), generationDigest: r.generationDigest, confirmation: r.confirmation,
+    ...(expected ? { expectedLockedPriceMinor: r.expectedLockedPriceMinor } : {}) }) as SaasScheduleBindingInput;
 }
 
 export function validateSaasScheduleRequirements(value: unknown): SaasScheduleRequirements {
-  const r = record(value, drift);
+  const r = record(value, drift), grouped = 'locations' in r;
   keys(r, ['generationId','generationDigest','organizationId','schoolId','acceptanceId','acceptanceDigest','scheduleDigest','offerId','renewalOfferId',
     'offerSetId','offerSetVersion','acceptedOfferDigest','disclosureVersion','disclosureText','termsReference','refundTerms','cancellationTerms','lockedPriceMinor',
-    'currency','billingInterval','priceRule','periodCountingRule','automaticCalendarTransition','automaticCollectionEnabled'], drift);
+    'currency','billingInterval','priceRule','periodCountingRule','automaticCalendarTransition','automaticCollectionEnabled',...(grouped ? ['locations'] : [])], drift);
+  if (grouped) {
+    // 0811: a group plan is recurring and its locked price is exactly the first location plus each extra one.
+    const l = record(r.locations, drift); keys(l, ['count','extraCount','basePriceMinor','extraLocationPriceMinor'], drift);
+    if (!integer(l.count, 2, 1000) || l.extraCount !== (l.count as number) - 1 || !integer(l.basePriceMinor, 100, 10000000)
+      || !integer(l.extraLocationPriceMinor, 100, 1000000) || r.billingInterval === 'ONE_TIME'
+      || r.lockedPriceMinor !== (l.basePriceMinor as number) + (l.extraCount as number) * (l.extraLocationPriceMinor as number)) drift();
+  }
   const refund = record(r.refundTerms, drift), cancellation = record(r.cancellationTerms, drift);
   keys(refund, ['termsReference','windowDays'], drift); keys(cancellation, ['termsReference','timing'], drift);
   if (![r.generationId,r.organizationId,r.schoolId,r.acceptanceId,r.offerId,r.renewalOfferId,r.offerSetId].every(uuid)
@@ -505,6 +522,32 @@ export function validateSaasLivePaymentProgramView(value: unknown): SaasLivePaym
   if (!modes.includes(r.apiMode as string) || !modes.includes(r.tuitionApiMode as string)) drift();
   return { program: validateSaasLivePaymentProgram(r.program), apiMode: r.apiMode as SaasLivePaymentProgramView['apiMode'], tuitionApiMode: r.tuitionApiMode as SaasLivePaymentProgramView['tuitionApiMode'] };
 }
+/** 0811: the school purchaser's view of how many locations a new plan covers and what each extra one costs. */
+export interface SaasSchoolLocationPricing {
+  schoolId: string; locationCount: number; extraLocationCount: number;
+  extraLocationPrices: ReadonlyArray<{ offerKind: 'REGULAR_MONTHLY' | 'REGULAR_ANNUAL' | 'FOUNDER_MONTHLY' | 'FOUNDER_ANNUAL'; priceMinor: number }>;
+  asOf: string;
+}
+const LOCATION_OFFER_KINDS: readonly string[] = ['REGULAR_MONTHLY','REGULAR_ANNUAL','FOUNDER_MONTHLY','FOUNDER_ANNUAL'];
+export function validateSaasSchoolLocationPricing(value: unknown): SaasSchoolLocationPricing {
+  const r = record(value, drift); keys(r, ['schoolId','locationCount','extraLocationCount','extraLocationPrices','asOf'], drift);
+  if (!uuid(r.schoolId) || !integer(r.locationCount, 0, 1000) || r.extraLocationCount !== Math.max((r.locationCount as number) - 1, 0)
+    || !Array.isArray(r.extraLocationPrices) || r.extraLocationPrices.length > LOCATION_OFFER_KINDS.length || !timestamp(r.asOf)) drift();
+  const seen = new Set<string>();
+  for (const p of r.extraLocationPrices as unknown[]) {
+    const x = record(p, drift); keys(x, ['offerKind','priceMinor'], drift);
+    if (!LOCATION_OFFER_KINDS.includes(x.offerKind as string) || seen.has(x.offerKind as string) || !integer(x.priceMinor, 100, 1000000)) drift();
+    seen.add(x.offerKind as string);
+  }
+  return r as unknown as SaasSchoolLocationPricing;
+}
+/** 0811: what a new plan would charge for this offer (null: no extra-location price, so a group cannot buy it). */
+export function saasLocationTotalMinor(pricing: SaasSchoolLocationPricing, offerKind: string, basePriceMinor: number): number | null {
+  if (pricing.extraLocationCount === 0) return basePriceMinor;
+  const unit = pricing.extraLocationPrices.find(p => p.offerKind === offerKind)?.priceMinor;
+  return unit === undefined ? null : basePriceMinor + pricing.extraLocationCount * unit;
+}
+
 export function validateSaasSchoolCheckoutMode(value: unknown): SaasSchoolCheckoutMode {
   const r = record(value, drift); keys(r, ['schoolId','mode','asOf'], drift);
   if (!uuid(r.schoolId) || !(r.mode === 'OFF' || r.mode === 'TEST' || r.mode === 'LIVE') || !timestamp(r.asOf)) drift();

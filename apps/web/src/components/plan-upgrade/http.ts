@@ -1,9 +1,9 @@
 import {
   SAAS_COMMANDS, SAAS_GENERATION_CONFIRMATION, SAAS_PRICE_DISCLOSURE_VERSION, SAAS_PRICE_RECORD_CONFIRMATION, SAAS_PRICE_SCHEDULE_CONFIRMATION,
   SAAS_SCHEDULE_BINDING_CONFIRMATION, saasUuid, validateSaasPriceAcceptancePreview, validateSaasPriceAcceptanceReceipt,
-  validateSaasPriceScheduleReceipt, validateSaasScheduleBindingView, validateSaasScheduleStartReceipt, validateSaasSchoolPriceSchedules,
+  validateSaasPriceScheduleReceipt, validateSaasScheduleBindingView, validateSaasScheduleStartReceipt, validateSaasSchoolLocationPricing, validateSaasSchoolPriceSchedules,
   validateSaasSubscriptionGenerationReceipt, type SaasPriceAcceptancePreview, type SaasPriceSchedule,
-  type SaasSchoolPriceSchedules, type SaasScheduleBindingView, type SaasScheduleStartReceipt,
+  type SaasSchoolLocationPricing, type SaasSchoolPriceSchedules, type SaasScheduleBindingView, type SaasScheduleStartReceipt,
 } from '@hon/contracts';
 
 /**
@@ -17,7 +17,7 @@ export class UpgradeError extends Error {
 }
 const CODES = new Set(['SAAS_FORBIDDEN','SAAS_UNAVAILABLE','SAAS_VERSION_CONFLICT','SAAS_OFFER_NOT_AVAILABLE','SAAS_PRICE_TERMS_UNSUPPORTED',
   'SAAS_PRICE_ACCEPTANCE_BLOCKED','SAAS_SCHEDULE_PROVIDER_UNAVAILABLE','SAAS_SCHEDULE_BINDING_RECONCILIATION_REQUIRED','SAAS_SCHEDULE_BINDING_EXISTS',
-  'SAAS_SCHEDULE_BINDING_UNAVAILABLE','SAAS_OUTCOME_UNKNOWN','IDEMPOTENCY_KEY_REUSED','IDEMPOTENCY_IN_PROGRESS','INVALID_SAAS_INPUT']);
+  'SAAS_SCHEDULE_BINDING_UNAVAILABLE','SAAS_LOCATION_PRICE_CONFIRMATION_REQUIRED','SAAS_LOCATION_PRICE_UNAVAILABLE','SAAS_OUTCOME_UNKNOWN','IDEMPOTENCY_KEY_REUSED','IDEMPOTENCY_IN_PROGRESS','INVALID_SAAS_INPUT']);
 const options = { mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer' } as const;
 const MAX = 400_000;
 
@@ -71,12 +71,24 @@ export async function previewTerms(schoolId: string, scheduleId: string): Promis
   return p;
 }
 
+/**
+ * 0811: how many active locations the school's organization has and each extra-location price. A group pays the first
+ * location's price plus one extra-location price per other location; the page shows that total and sends it back so the
+ * server refuses if the location count changed since the owner read it.
+ */
+export async function readLocationPricing(schoolId: string): Promise<SaasSchoolLocationPricing> {
+  const school = saasUuid(schoolId);
+  const r = checked(validateSaasSchoolLocationPricing, await exchange(`/api/v1/schools/${school}/hon-os-subscription-schedule-bindings/location-pricing`));
+  if (r.schoolId.toLowerCase() !== school.toLowerCase()) throw new UpgradeError('INVALID_RESPONSE');
+  return r;
+}
+
 export type SubscribeKeys = Readonly<{ accept: string; generation: string; binding: string }>;
 /**
  * Accept the exact previewed terms, record the subscription intent and start the schedule binding. Each step keeps its own
  * key, so a retry after an unknown outcome replays the same command instead of creating a second one.
  */
-export async function subscribe(schoolId: string, preview: SaasPriceAcceptancePreview, keys: SubscribeKeys): Promise<SaasScheduleStartReceipt> {
+export async function subscribe(schoolId: string, preview: SaasPriceAcceptancePreview, keys: SubscribeKeys, expectedLockedPriceMinor?: number): Promise<SaasScheduleStartReceipt> {
   const school = saasUuid(schoolId);
   const accepted = checked(validateSaasPriceAcceptanceReceipt, await exchange(`/api/v1/schools/${school}/hon-os-price-acceptances`, { marker: SAAS_COMMANDS.acceptPriceSchedule, key: keys.accept,
     body: { scheduleId: preview.schedule.scheduleId, scheduleDigest: preview.schedule.scheduleDigest, acceptanceDigest: preview.acceptanceDigest, confirmation: SAAS_PRICE_SCHEDULE_CONFIRMATION } }), true).acceptance;
@@ -84,7 +96,8 @@ export async function subscribe(schoolId: string, preview: SaasPriceAcceptancePr
   const generation = checked(validateSaasSubscriptionGenerationReceipt, await exchange(`/api/v1/schools/${school}/hon-os-subscription-generations`, { marker: SAAS_COMMANDS.recordSubscriptionGeneration, key: keys.generation,
     body: { acceptanceId: accepted.acceptanceId, acceptanceDigest: accepted.acceptanceDigest, confirmation: SAAS_GENERATION_CONFIRMATION } }), true).generation;
   const started = checked(validateSaasScheduleStartReceipt, await exchange(`/api/v1/schools/${school}/hon-os-subscription-schedule-bindings`, { marker: SAAS_COMMANDS.startScheduleBinding, key: keys.binding,
-    body: { generationId: generation.generationId, generationDigest: generation.generationDigest, confirmation: SAAS_SCHEDULE_BINDING_CONFIRMATION } }), true);
+    body: { generationId: generation.generationId, generationDigest: generation.generationDigest, confirmation: SAAS_SCHEDULE_BINDING_CONFIRMATION,
+      ...(expectedLockedPriceMinor === undefined ? {} : { expectedLockedPriceMinor }) } }), true);
   if (started.binding.schoolId.toLowerCase() !== school.toLowerCase()) throw new UpgradeError('UNKNOWN', 0, true);
   return started;
 }

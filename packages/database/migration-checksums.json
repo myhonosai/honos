@@ -542,6 +542,7 @@
     "0804_school_contact_field_tags_filters.sql": "e903e43fa960f21709e186b81a430173051b919b807889ad3e7b162df867f06b",
     "0805_school_student_merge.sql": "f314fd4ff643965246e8c04a3ed490a3142a656ad12709e82038b23979cd4e6b",
     "0806_team_chat_specialists.sql": "c50333d0519df2fd095deaa30f26eeff099764ff6785e3914ac8a21aaa063161",
-    "0808_team_chat_teammates_read_chat.sql": "177dd2af8c6d2f3faa26d2c4be73cddfdf8cde6b8873b537de7647ed06e62dae"
+    "0808_team_chat_teammates_read_chat.sql": "177dd2af8c6d2f3faa26d2c4be73cddfdf8cde6b8873b537de7647ed06e62dae",
+    "0811_hon_os_location_billing.sql": "487a29f9717b140a323d1cf1b0e143d220ed150745c32c8088c9017acafd0f0d"
   }
 }

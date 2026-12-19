@@ -63,6 +63,8 @@ export interface ProviderScheduleRequirements {
   readonly acceptedOfferDigest: string; readonly disclosureVersion: string; readonly disclosureText: string;
   readonly currency: 'USD'; readonly initialAmountMinor: number; readonly renewalAmountMinor: number;
   readonly billingInterval: 'MONTHLY' | 'ANNUAL' | 'ONE_TIME'; readonly introductoryPaidPeriods: number;
+  /** 0811: present only for a group plan; initialAmountMinor = basePriceMinor + extraCount x extraLocationPriceMinor. */
+  readonly locations?: { readonly count: number; readonly extraCount: number; readonly basePriceMinor: number; readonly extraLocationPriceMinor: number };
   readonly periodCountingRule: 'DISTINCT_VERIFIED_PAID_PERIODS';
   readonly refundTerms: { readonly termsReference: string; readonly windowDays: number };
   readonly cancellationTerms: { readonly termsReference: string; readonly timing: 'END_OF_PAID_PERIOD' | null };
