@@ -287,6 +287,8 @@ import { SHOPIFY_WORKER_STORE, ShopifyBackgroundScheduler, ShopifyBackgroundSync
 import { SchoolCheckoutLinksHumanUiGuard, SchoolCheckoutOrdersReadHumanUiGuard, SchoolCheckoutReadHumanUiGuard, SchoolCheckoutSaveHumanUiGuard, SchoolCheckoutSettingsSaveHumanUiGuard } from './school-checkout/school-checkout-human-ui.guard.js';
 import { MayaAtRiskController, MayaAtRiskReadHumanUiGuard } from './maya/maya-at-risk.controller.js';
 import { MayaAtRiskService } from './maya/maya-at-risk.service.js';
+import { FindMoneyController, FindMoneyReadHumanUiGuard } from './find-money/find-money.controller.js';
+import { FindMoneyService } from './find-money/find-money.service.js';
 import { SchoolBrandingController } from './school-branding/school-branding.controller.js';
 import { SchoolBrandingService } from './school-branding/school-branding.service.js';
 import { SchoolBrandingReadHumanUiGuard, SchoolBrandingSaveHumanUiGuard } from './school-branding/school-branding-human-ui.guard.js';
@@ -861,6 +863,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     ShopifyController,
     ShopifyWebhookController,
     MayaAtRiskController,
+    FindMoneyController,
     SchoolBrandingController,
     SchoolLocationController,
     SchoolDemoDataController,
@@ -1355,6 +1358,8 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     ShopifyWorkerDatabase, { provide: SHOPIFY_WORKER_STORE, useExisting: ShopifyWorkerDatabase }, ShopifyBackgroundSync, ShopifyBackgroundScheduler,
     MayaAtRiskService,
     MayaAtRiskReadHumanUiGuard,
+    FindMoneyService,
+    FindMoneyReadHumanUiGuard,
     SchoolBrandingService, SchoolBrandingReadHumanUiGuard, SchoolBrandingSaveHumanUiGuard,
     SchoolLocationService, SchoolLocationReadHumanUiGuard, SchoolLocationSaveHumanUiGuard,
     SchoolDemoDataService, SchoolDemoDataReadHumanUiGuard, SchoolDemoDataLoadHumanUiGuard, SchoolDemoDataRemoveHumanUiGuard,

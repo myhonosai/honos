@@ -9119,7 +9119,7 @@ BEGIN
     ('hon.record_school_briefing_result(uuid,uuid,text,text)','1152f9d6a6a4a6a285804307c7e2de9b','v',true,'search_path=pg_catalog, hon',false,true),
     ('hon.school_briefing_address(uuid)','5b07db0a19d28e6e3897abe0ed48db2c','s',true,'search_path=pg_catalog, hon',false,false),
     ('hon.school_briefing_daily_email(jsonb,text,date)','0c3aae74944007be27616ee160829dc5','i',false,'search_path=pg_catalog',false,false),
-    ('hon.school_briefing_daily_figures(uuid,uuid,timestamp with time zone,timestamp with time zone,date,jsonb)','f737846a48e7e155df04991fef849c7e','s',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.school_briefing_daily_figures(uuid,uuid,timestamp with time zone,timestamp with time zone,date,jsonb)','44720d32c14642c17af53ca5efb73a82','s',true,'search_path=pg_catalog, hon',false,false),
     ('hon.school_briefing_figures_ok(jsonb)','d14c979c5bc93be914c57e10c432f95e','i',false,'search_path=pg_catalog',false,false),
     ('hon.school_briefing_money(jsonb)','9ce6fdabf584b96d37f3362b5e5fc461','i',false,'search_path=pg_catalog',false,false),
     ('hon.school_briefing_queue_at(integer,timestamp with time zone)','b64f50e37cb1edab6c191b629601f099','v',true,'search_path=pg_catalog, hon',false,false),
@@ -10077,3 +10077,31 @@ BEGIN
     RAISE EXCEPTION 'POS request operations missing tuition/assign'; END IF;
 END $$;
 -- End POS tuition and receipt assign exact verification.
+-- Find money exact verification (0810)
+DO $$ DECLARE f text; t text; c text;
+BEGIN
+  IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles o ON o.oid=p.proowner WHERE p.oid='hon.read_school_find_money(text,jsonb)'::regprocedure
+      AND p.prosecdef AND (o.rolsuper OR o.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee<>p.proowner
+        AND (a.is_grantable OR a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime')))) THEN
+    RAISE EXCEPTION 'Unsafe Find money entry point'; END IF;
+  FOR f IN SELECT p.oid::regprocedure::text FROM pg_proc p WHERE p.pronamespace='hon'::regnamespace AND p.proname LIKE 'find\_money\_%' LOOP
+    IF EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND (has_function_privilege('hon_runtime',p.oid,'EXECUTE')
+        OR EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee<>p.proowner))) THEN
+      RAISE EXCEPTION 'Unsafe Find money helper: %',f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND (proname LIKE 'find\_money\_%' OR proname='read_school_find_money'))<>6 THEN
+    RAISE EXCEPTION 'Unexpected Find money function set'; END IF;
+  FOR f,t,c IN SELECT * FROM (VALUES
+    ('hon.read_school_find_money(text,jsonb)','3b3f85bb7bb769f766eada3147d33848','v'),
+    ('hon.find_money_staff(text,text)','9459ee39482b580ee3e99445f18f9ff9','s'),
+    ('hon.find_money_sees_risk(text)','5d4fddb1ef9f84bfbf1773f3dc43a5f2','v'),
+    ('hon.find_money_person_name(uuid)','11a4dae8e1024092edcd8b8c315c715c','s'),
+    ('hon.find_money_sections(uuid,uuid,timestamptz,boolean,boolean,boolean)','7f321a04f730e8f53af091e5ac95f331','s'),
+    ('hon.find_money_people_count(uuid,uuid,timestamptz)','346ff801aee4488430ecb358f99f96fa','s')) x LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c AND p.prosecdef
+        AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon']) THEN
+      RAISE EXCEPTION 'Find money function body/posture drift: %',f; END IF;
+  END LOOP;
+END $$;
+-- End Find money exact verification.

@@ -287,12 +287,14 @@ try {
   const daily = await one(admin, "SELECT * FROM hon.school_briefing_issues WHERE principal_id=$1 AND kind='DAILY'", [P('ownerA')]);
   eq(String(daily.send_date.toISOString?.().slice(0, 10) ?? daily.send_date), '2027-01-05', 'sent on Tuesday');
   eq(daily.subject, 'Daily summary, Jan 4, 2027: Alpha Dojo', 'the subject names the day it covers and the school');
-  eq(daily.figures.map((f) => f.label), ['New leads', 'New sign-ups', 'Cancellations', 'Revenue', 'Appointments booked', 'Check-ins', 'New reviews', 'Open tasks'], 'the daily figures');
+  eq(daily.figures.map((f) => f.label), ['New leads', 'New sign-ups', 'Cancellations', 'Revenue', 'Appointments booked', 'Check-ins', 'New reviews', 'Open tasks',
+    'Past due', 'Renewals in 30 days', 'Trials to follow up', 'People to call'], 'the daily figures (0810 adds the Find money counts)');
   eq(daily.figures.slice(0, 7).map((f) => f.value), ['0', '0', '0', '$0.00', '0', '0', '0'], 'an empty day is zeros');
+  eq(daily.figures.slice(8).map((f) => f.value), ['none', '0', '0', '0'], 'nothing to collect or call about');
   ok(daily.body.includes('Revenue: $0.00') && daily.body.includes('Email me daily') && !daily.body.includes(SECRET_NAME), 'text part says the same, no names');
   eq((await queueAt('2027-01-05T10:00:00-08:00')).queued, 0, 'once per day');
   const [dc] = await claim();
-  eq([dc.kind, dc.issue_id, dc.figures.length], ['DAILY', daily.id, 8], 'the claim hands over the kind and figures');
+  eq([dc.kind, dc.issue_id, dc.figures.length], ['DAILY', daily.id, 12], 'the claim hands over the kind and figures');
   await record(dc.issue_id, dc.lease_token, 'ACCEPTED', 'sg-daily');
   await setDaily('ownerA', 'A', false);
   eq((await queueAt('2027-01-06T09:00:00-08:00')).queued, 0, 'daily off: nothing on Wednesday');
