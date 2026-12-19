@@ -29,8 +29,6 @@ type Stalled = Readonly<{ round: TeamRound; state: HonConversationFailure; who: 
 
 const ROLE_KEY: Record<TeamMemberKey, TeamChatKey> = { hon: 'roleHon', claire: 'roleClaire', alex: 'roleAlex', jordan: 'roleJordan', lena: 'roleLena',
   marcus: 'roleMarcus', chad: 'roleChad', maya: 'roleMaya', kai: 'roleKai' };
-const WHO_KEY: Partial<Record<TeamMemberKey, TeamChatKey>> = { marcus: 'whoMarcus', chad: 'whoChad', maya: 'whoMaya', kai: 'whoKai' };
-const WHO_HREF: Partial<Record<TeamMemberKey, string>> = { maya: '/staff/retention', kai: '/staff/teaching-assistant' };
 const COLOR: Record<TeamMemberKey, string> = { hon: '#8de3d8', claire: '#ffc65b', alex: '#37a7ff', jordan: '#41e2c1', lena: '#d881ff', marcus: '#9a71ff', chad: '#ff5876', maya: '#ff70c1', kai: '#34d6e8' };
 const portrait = (key: TeamMemberKey, style: HonArtStyle) => key === 'hon' ? HON_CORE_SOURCE : aiTeamPortrait(key, style) ?? HON_CORE_SOURCE;
 const HIDDEN_REASONS = new Set(['RESULT_CONCEALED', 'SOURCE_ACCESS_LAPSED', 'ACCESS_LAPSED', 'RESULT_HELD']);
@@ -77,8 +75,8 @@ export function HonTeamChatView(props: HonTeamChatViewProps): React.ReactElement
             <img src={portrait(key, props.artStyle)} alt="" width={44} height={44} />
             <strong>{TEAM_NAMES[key]}</strong><small>{t(ROLE_KEY[key])}</small>
           </button>
-          <p id={`team-member-${key}`} className={styles.memberState} data-tone={talks ? 'ready' : state === 'THROUGH_HON' ? 'neutral' : 'blocked'}>
-            {t(talks ? 'talks' : state === 'THROUGH_HON' ? 'throughHon' : 'notAvailable')}
+          <p id={`team-member-${key}`} className={styles.memberState} data-tone={talks ? 'ready' : 'blocked'}>
+            {t(talks ? 'talks' : 'notAvailable')}
           </p>
         </li>;
       })}
@@ -131,11 +129,6 @@ export function HonTeamChatView(props: HonTeamChatViewProps): React.ReactElement
     {canTalk && props.voice}
     {canTalk && props.voicePicker}
 
-    <details className={styles.whoElse}>
-      <summary>{t('throughHon')}: Marcus, Chad, Maya, Kai</summary>
-      <ul>{(['marcus', 'chad', 'maya', 'kai'] as const).map((k) => <li key={k}><strong>{TEAM_NAMES[k]}</strong> {t(WHO_KEY[k]!)}
-        {WHO_HREF[k] && <> <a href={WHO_HREF[k]}>{t('open')} →</a></>}</li>)}</ul>
-    </details>
     <p className={styles.meta}>{t('help')}</p>
   </section>;
 }

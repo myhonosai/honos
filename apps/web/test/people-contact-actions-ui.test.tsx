@@ -20,7 +20,7 @@ const base = `/api/v1/organizations/${scope.organizationId}/schools/${scope.scho
 const person = (personId: string, version = 3) => ({ personId, version, givenName: 'Kim', familyName: 'Lee', email: null, phoneE164: null });
 const state = (over: Record<string, unknown> = {}) => ({ person: person(keep), archived: false, mergedIntoPersonId: null, archiveBlockers: [], restoreBlockers: ['NOT_ARCHIVED'], ...over });
 const preview = (over: Record<string, unknown> = {}) => ({ keep: person(keep), merge: person(dup, 2), blockers: [],
-  moves: { leads: 1, familyLinks: 0, billingAccounts: 1, consents: 1, conversations: 0, messages: 2, notes: 0, tasks: 0, tags: 0, fieldValues: 0 }, stays: { consents: 1 }, planHash: hash, ...over });
+  moves: { leads: 1, familyLinks: 0, billingAccounts: 1, consents: 1, conversations: 0, messages: 2, notes: 0, tasks: 0, tags: 0, fieldValues: 0, memberships: 0, attendance: 0, classes: 0, belts: 0, agreements: 0, activity: 0 }, stays: { consents: 1, studentHistory: 0 }, planHash: hash, ...over });
 const sent = (f: ReturnType<typeof stub>, n = 0) => f.mock.calls[n] as unknown as [string, RequestInit];
 
 it('reads archive state with a plain GET and sends archive / restore with their own command header, a fresh key and the version read', async () => {

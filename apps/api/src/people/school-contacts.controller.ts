@@ -16,7 +16,9 @@ const KEYS = new Set(['segment', 'query', 'rankId', 'programId', 'planId', 'ends
   // C4 (0623): sort and the added filters.
   'sort', 'membership', 'noBelt', 'endsFrom', 'endsTo', 'ageMin', 'ageMax', 'tag',
   // C5 (0701): parents/guardians or children.
-  'contactType']);
+  'contactType',
+  // 0804: a contact custom field, and optionally the value it must have.
+  'fieldId', 'fieldValue']);
 
 /**
  * C1 (0521): contacts with segment counts and filters. Route identifiers are never authority: the scope is resolved from

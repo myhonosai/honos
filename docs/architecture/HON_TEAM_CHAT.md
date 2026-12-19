@@ -109,3 +109,50 @@ dashboard." The HQ Home dashboard now has **Talk to your team** under the comman
 - No "Make a plan together" in HQ yet: HQ HON does not read the executives' answers (that needs its own migration).
 
 Browser proof: `HON_ORB_ASK_BROWSER_LOCAL=1 HON_ORB_ASK_BROWSER_RESULTS=<dir> HON_ORB_ONLY="HQ team chat" node apps/web/scripts/hon-orb-ask-browser.mjs`.
+
+## Marcus, Chad, Maya and Kai (0806, owner ask 2026-12-18)
+
+David asked when Marcus, Chad, Maya and Kai could join the chat (they showed "Not in chat yet"). They could not: the
+team chat seats only teammates who answer a plain question in text, and those four only made drafts (Maya answered
+about one student). 0806 gives each a read-only text answer over their own area, built like Alex, Jordan and Lena
+(0260): one DETAILED single-step reply, task class ANALYZE, no history, never continued, suggested or confirmed from a
+suggestion, and nothing is drafted, sent or changed from the chat.
+
+| Teammate | Needs (begin) | Facts (re-checked in the reader, `sourcePermissions`) |
+| --- | --- | --- |
+| Marcus | marketing.assistant.use + staff switch | + marketing.campaign.read: the 0641 marketing facts for the last 30 days (counts; campaign/form names are staff text) |
+| Chad | crm.assistant.follow_up_draft + switch | + crm.lead.read: lead pipeline counts (open by stage and age, new, won/lost, overdue or due follow-ups, no activity 7 days, by source) |
+| Kai | teaching.assistant.use + switch | published curricula (ranks, required requirements, active students, students per rank, testing in the next 30 days) + Jordan's operations section with schedule.session.manage |
+| Maya | retention.review.read + switch | the whole at-risk list as counts (by level, factor, state, suggested step) + the tuition reader permission when tuition was checked |
+
+- The request shape is a bare delegation `{ agentKey }`; Marcus `campaignId`, Kai `curriculumId`, Chad `leadId` and
+  Maya `membershipId` stay what they were (drafts, or Maya's one-student answer). Maya's one-student answers still never
+  reach HON.
+- No person, contact, membership or lead id leaves the database. A lapse of any permission behind an answer conceals it
+  (and HON's plan built on it) until restored.
+- HON's "Make a plan together" reads their visible answers (0451 rule) and carries their permissions.
+- HQ usage counts them under MARKETING, CHAD_FOLLOW_UP, TEACHING and RETENTION. A Kai plan may now be ANALYZE.
+- Web: all nine are listed; a teammate is shown "Not available" only when readiness says so. Who answers a question
+  (HON as coordinator, routing to the right teammate) is the 0808 piece ("Fix team chat voice echo and crosstalk").
+- Proof: AI-0 INV-45 (test-ai-spend-authority-baseline.mjs).
+
+## Teammates read the earlier chat (0808, owner ask 2026-12-17/18)
+
+David's live test: "they not really seeing each other". HON leads and the teammate whose area a question is answers it
+(web routing, #877), but until 0808 only HON read the conversation (0451); every other teammate got its own facts and
+the question only, so a follow-up ("and those leads?") or a hand-off from HON reached someone who had not seen the chat.
+
+- `prepare_hon_reply` gives every teammate's chat answer (`hon.hon_reply_reads_chat`: HON plus each answer HON itself may
+  read, `hon.hon_team_answer`: Claire, Alex, Jordan, Lena, Marcus, Chad, Kai and Maya's whole-list answers) the same
+  history HON gets, under the same rules: the last 6 turns, each question (400 characters), HON's answers (600) only while
+  visible and, when reporting-derived, while reporting.view is held, a teammate's answer (900) only while
+  `hon_reply_source_allowed` shows it to this person now. Maya's one-student answers get no history and never enter one.
+  A teammate's first answer in a conversation has no `history` key.
+- The permissions behind what it read are stored after its own (`source_permissions`) and re-checked at the live clock;
+  a reporting-derived history needs reporting.view and marks the row `used_reporting`. So a later lapse of any of them
+  conceals the teammate's answer, exactly as it conceals HON's plan. Every team member's row may carry the team's closed
+  permission set (Claire's too), nothing outside it.
+- API: when the facts carry a non-empty history the teammate's prompt says so ("School facts and earlier team chat",
+  `HON_ANALYST_HISTORY_GUIDANCE`: use it to understand the question and build on it, do not repeat it, "Recorded facts"
+  still lists only its own values). HON's prompt and HQ are unchanged.
+- Proof: AI-0 INV-46 (INV-31, INV-32, INV-36, INV-44 and INV-45 updated where they said "no history").

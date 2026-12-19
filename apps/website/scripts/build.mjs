@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 import { localize, markLanguage } from './i18n.mjs';
 import { loadPosts, blogPages } from './blog.mjs';
 import { legalPages } from './legal.mjs';
+import { liveDemoPage } from './live-demo.mjs';
 import { siteOrigin, seoHead, urlPath, robotsTxt, sitemapXml } from './seo.mjs';
 import { pageGraph, llmsTxt } from './structured.mjs';
 import { STRINGS } from './blog.mjs';
@@ -89,6 +90,7 @@ export function buildSite({ outDir = join(root, 'dist'), env = process.env } = {
   for (const p of blogPages({ posts, homes, app, open })) pages.push(p);
   const legal = legalPages({ dir: join(root, 'src', 'legal'), home: homes.en });
   for (const { file, html } of legal) pages.push({ file, html: file.startsWith('privacy/') ? privacyWording(html, analytics) : html, kind: 'legal' });
+  pages.push(liveDemoPage({ home: homes.en, srcDir: join(root, 'src'), app }));
   const sitemap = [];
   for (const { file, html, kind, post } of pages) {
     const path = urlPath(file);

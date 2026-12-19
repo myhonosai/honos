@@ -144,6 +144,7 @@ const expectedRlsTables = [
   'school_contact_fields',
   'school_contact_field_values',
   'school_contact_duplicate_dismissals',
+  'school_student_merges',
   'school_text_senders',
   'inbound_text_keywords',
   'missed_calls',

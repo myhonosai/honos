@@ -4,7 +4,8 @@
  * the contact's current consent for the channel at queue time. Nothing here delivers; HON's delivery worker sends queued
  * messages only where delivery is turned on.
  */
-import { CHECKOUT_CONTACT_LINK, CHECKOUT_CONTACT_MARKER, CHECKOUT_CONTACT_MAX, verifySchoolCheckoutContactLink, verifySchoolContactMergeRead, type SchoolContactMergeValues } from '@hon/contracts';
+import { CHECKOUT_CONTACT_LINK, CHECKOUT_CONTACT_MARKER, CHECKOUT_CONTACT_MAX, schoolContactFieldDisplay, verifySchoolCheckoutContactLink, verifySchoolContactMergeRead, type SchoolContactField, type SchoolContactMergeValues } from '@hon/contracts';
+import { contactFieldsApi, type ContactFieldsApi } from '../contact-fields/http';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
 export type ComposeScope = Readonly<{ organizationId: string; schoolId: string }>;
@@ -179,4 +180,21 @@ export async function personalizeCheckoutLinks(scope: ComposeScope, personId: st
     out = out.replace(marker, token ? `/checkout/${publicId}?c=${token}` : `/checkout/${publicId}`);
   }
   return out;
+}
+
+/**
+ * 0804: the picked contact's custom field values as {{field.<key>}} writes them (display form, by key), from the 0793
+ * field-values read (people.read). Only active fields are returned by that read; a key with no value is left out, so it
+ * fills as nothing. null when the read fails: the composer then refuses field tags rather than send them empty.
+ */
+export async function loadContactFieldTagValues(scope: ComposeScope, personId: string, fields: readonly SchoolContactField[],
+  api: Pick<ContactFieldsApi, 'values'> = contactFieldsApi, signal: AbortSignal = AbortSignal.timeout(15000)): Promise<Readonly<Record<string, string>> | null> {
+  if (!UUID.test(personId)) return null;
+  try {
+    const read = await api.values(scope, personId, signal);
+    const kinds = new Map(fields.map(f => [f.key, f.kind] as const));
+    const out: Record<string, string> = {};
+    for (const v of read.values) { const kind = kinds.get(v.key); if (kind) out[v.key] = schoolContactFieldDisplay(kind, v.value); }
+    return Object.freeze(out);
+  } catch { return null; }
 }

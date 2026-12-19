@@ -90,7 +90,7 @@ const voicePuts = [];
 const json = (route, status, body) => route.fulfill({ status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' }, body: JSON.stringify(body) });
 /* ---------------- fake HON conversation API (synthetic) ---------------- */
 const ANALYSTS = ['claire', 'alex', 'jordan', 'lena'];
-let teamReadiness = { contract: true, providerRoute: true, entitlement: true, authorization: true, availableAgentKeys: ['marcus', 'chad'], honReply: true,
+let teamReadiness = { contract: true, providerRoute: true, entitlement: true, authorization: true, availableAgentKeys: [], honReply: true,
   businessPerformance: true, availableAnalystKeys: ['claire', 'alex', 'jordan', 'lena'], asOf: iso() };
 const conversations = []; let seq = 900; const seen = new Map(); let failNext = null;
 const turnBodies = [];
@@ -241,7 +241,8 @@ for (const mode of ['modern', 'classic', 'big-button']) {
     const { ctx, page } = await openChat(viewports.desktop, mode);
     assert.equal(await page.locator('a[href="#team-chat"]').count(), 1, 'Talk to the whole team link under Ask HON');
     for (const k of ['hon', 'claire', 'alex', 'jordan', 'lena']) assert.equal(await chat(page).locator(`[data-member="${k}"]`).getAttribute('data-member-state'), 'TALKS', k);
-    for (const k of ['marcus', 'chad', 'maya', 'kai']) assert.equal(await chat(page).locator(`[data-member="${k}"]`).getAttribute('data-member-state'), 'THROUGH_HON', k);
+    // 0806: Marcus, Chad, Maya and Kai chat only when readiness offers them (not in this fixture's readiness).
+    for (const k of ['marcus', 'chad', 'maya', 'kai']) assert.equal(await chat(page).locator(`[data-member="${k}"]`).getAttribute('data-member-state'), 'NOT_AVAILABLE', k);
     await shot(page.locator('#team-chat').page(), `team-chat-${mode}-desktop-empty`);
     await chat(page).locator('textarea').fill('How do we grow the kids program this month?');
     await chat(page).getByRole('button', { name: /^Send · Everyone/ }).click();

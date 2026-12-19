@@ -312,8 +312,8 @@ try {
   // 5. The merge: preview, stale hash, stale version, merge, replay.
   const p = (await success(() => preview(OWN, A.kim, A.dup), 'merge preview')).data;
   // 0794: messages move with the merge too (notes, tasks, tags and contact field values are proved in the 0794 proof).
-  ok(json(p.blockers) === '[]' && json(p.moves) === json({ leads: 1, familyLinks: 1, billingAccounts: 1, consents: 1, conversations: 1, messages: 1, notes: 0, tasks: 0, tags: 0, fieldValues: 0 })
-    && json(p.stays) === json({ consents: 1 }), `the plan ${JSON.stringify(p)}`);
+  ok(json(p.blockers) === '[]' && json(p.moves) === json({ leads: 1, familyLinks: 1, billingAccounts: 1, consents: 1, conversations: 1, messages: 1, notes: 0, tasks: 0, tags: 0, fieldValues: 0, memberships: 0, attendance: 0, classes: 0, belts: 0, agreements: 0, activity: 0 })
+    && json(p.stays) === json({ consents: 1, studentHistory: 0 }), `the plan ${JSON.stringify(p)}`);
   const body = { keepVersion: p.keep.version, mergePersonId: A.dup, mergeVersion: p.merge.version, planHash: p.planHash };
   await refused(() => merge(OWN, A.kim, { ...body, planHash: '0'.repeat(64) }), 409, 'SCHOOL_CONTACT_PREVIEW_STALE', 'a stale plan hash');
   await refused(() => merge(OWN, A.kim, { ...body, mergeVersion: body.mergeVersion + 1 }), 409, 'SCHOOL_CONTACT_VERSION_CONFLICT', 'a stale version');

@@ -161,7 +161,7 @@ export function MergeStepView({ t, mode, onConfirm, onPreview, onCancel }: {
 }): React.ReactElement {
   const p = mode.preview, { keep: keepName, merge: mergeName } = p ? labels(p) : { keep: '', merge: '' };
   const vars = { keep: keepName, merge: mergeName };
-  const moved = p ? (['leads', 'familyLinks', 'billingAccounts', 'consents', 'conversations', 'messages', 'notes', 'tasks', 'tags', 'fieldValues'] as const).filter(k => p.moves[k] > 0) : [];
+  const moved = p ? (['memberships', 'attendance', 'classes', 'belts', 'agreements', 'activity', 'leads', 'familyLinks', 'billingAccounts', 'consents', 'conversations', 'messages', 'notes', 'tasks', 'tags', 'fieldValues'] as const).filter(k => p.moves[k] > 0) : [];
   return <div className={styles.subsection} data-testid="contact-merge-preview">
     {p ? <h3>{t('mergeTitle', vars)}</h3> : null}
     {mode.phase === 'LOADING' ? <p className={styles.meta} role="status">{t('previewing')}</p> : null}
@@ -175,8 +175,9 @@ export function MergeStepView({ t, mode, onConfirm, onPreview, onCancel }: {
       {!p.blockers.length ? <>
         <p className={styles.meta}>{t('moves', vars)}</p>
         {moved.length ? <ul className={styles.plain}>{moved.map(k => <li key={k}>{t(`m_${k}`, { ...vars, n: p.moves[k] })}</li>)}</ul> : <p className={styles.meta}>{t('nothingMoves')}</p>}
-        {p.stays.consents ? <><p className={styles.meta}>{t('stays', vars)}</p><ul className={styles.plain}>
-          <li>{t('s_consents', { ...vars, n: p.stays.consents })}</li></ul></> : null}
+        {p.stays.consents || p.stays.studentHistory ? <><p className={styles.meta}>{t('stays', vars)}</p><ul className={styles.plain}>
+          {p.stays.consents ? <li>{t('s_consents', { ...vars, n: p.stays.consents })}</li> : null}
+          {p.stays.studentHistory ? <li>{t('s_studentHistory', { ...vars, n: p.stays.studentHistory })}</li> : null}</ul></> : null}
         <p className={styles.meta}>{t('mergeHelp')}</p>
       </> : null}
     </> : null}

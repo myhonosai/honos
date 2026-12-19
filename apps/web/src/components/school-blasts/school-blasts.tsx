@@ -1,6 +1,6 @@
 'use client';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CancelSchoolBlastInput, SaveSchoolBlastInput, SchoolBlast, SchoolBlastAudienceGroup, SchoolBlastChannel, SchoolBlastMergeField, SendSchoolBlastInput } from '@hon/contracts';
+import type { CancelSchoolBlastInput, SaveSchoolBlastInput, SchoolBlast, SchoolBlastAudienceGroup, SchoolBlastChannel, SchoolBlastMergeField, SchoolBlastTag, SendSchoolBlastInput } from '@hon/contracts';
 import { useLocale } from '../localization/provider';
 import { useSchoolShell } from '../school-shell/context';
 import { concealShellPrivateNow, onShellPrivacyEvent } from '../school-shell/privacy';
@@ -18,6 +18,7 @@ import { NO_BLAST_FILTERS, toggleBlastTag, type BlastTagList, pickPerson, unpick
 import { emailDraftApi } from '../email-designer/draft-http';
 import { audienceExtrasApi, readAudienceExtras, type AudienceExtras, type AudienceExtrasApi } from './audience-extras';
 import { SchoolBlastsView, type BlastOutcome, type BlastRead, type ListRead, type CheckoutsRead, type FilterOptionsRead, type PeopleSearchRead, type PersonMatch, type PicturesRead, type PreviewRead, type SendAsk } from './view';
+import { contactFieldsApi, type ContactFieldsApi } from '../contact-fields/http';
 
 /** Dates for an opened email (delivery events, resends) in the reader's language. */
 function recipientWhen(language: string): WhenFormat {
@@ -37,7 +38,7 @@ const same = (a: BlastDraft | null, b: BlastDraft | null) => JSON.stringify(a) =
  * draft, check its audience and send it now or schedule it. The draft stays in memory until saved; a school change or
  * session end drops it. Every command answer is followed by a fresh list read.
  */
-export function SchoolBlasts({ api = blastApi, media = mediaApi, checkout = checkoutApi, contacts = contactsApi, extrasApi = audienceExtrasApi, channel }: { channel?: SchoolBlastChannel; api?: BlastApi; media?: Pick<MediaApi, 'library'>; checkout?: Pick<CheckoutApi, 'pages' | 'links'>; contacts?: Pick<ContactsApi, 'list'>; extrasApi?: AudienceExtrasApi }): React.ReactElement {
+export function SchoolBlasts({ api = blastApi, media = mediaApi, checkout = checkoutApi, contacts = contactsApi, extrasApi = audienceExtrasApi, fieldsApi = contactFieldsApi, channel }: { channel?: SchoolBlastChannel; fieldsApi?: Pick<ContactFieldsApi, 'list'>; api?: BlastApi; media?: Pick<MediaApi, 'library'>; checkout?: Pick<CheckoutApi, 'pages' | 'links'>; contacts?: Pick<ContactsApi, 'list'>; extrasApi?: AudienceExtrasApi }): React.ReactElement {
   const { preferences } = useLocale();
   const shell = useSchoolShell();
   const selection = shell.phase === 'READY' ? shell.selection : null;
@@ -56,6 +57,8 @@ export function SchoolBlasts({ api = blastApi, media = mediaApi, checkout = chec
   const [refresh, setRefresh] = useState(0);
   // 0653: the school's ready pictures, read once a draft or blast with an email needs them.
   const [pictures, setPictures] = useState<PicturesRead>(null);
+  // 0804: the school's active contact custom fields, offered as {{field.<key>}} tags. A failed read just offers none.
+  const [contactFields, setContactFields] = useState<readonly Readonly<{ key: string; label: string }>[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   // 0654: the video picker (email video lines, or a text's plain video link) reads the same library.
   const [videoPickerOpen, setVideoPickerOpen] = useState(false);
@@ -108,6 +111,13 @@ export function SchoolBlasts({ api = blastApi, media = mediaApi, checkout = chec
     media.library(scope, AbortSignal.timeout(15000), owned).then((library) => { if (owned()) setPictures({ state: 'READY', assets: library.assets.filter(a => a.state === 'READY') }); },
       (error) => { if (owned()) setPictures({ state: error instanceof MediaError && error.kind === 'DENIED' ? 'DENIED' : 'UNAVAILABLE' }); });
   }, [needPictures, pictures, media, orgId, schoolId]);
+
+  useEffect(() => {
+    if (!orgId || !schoolId) return;
+    const shown = privacy.current, owned = () => mounted.current && shown === privacy.current;
+    fieldsApi.list({ organizationId: orgId, schoolId }, AbortSignal.timeout(15000))
+      .then(list => { if (owned()) setContactFields(list.fields.filter(f => !f.archived).map(f => ({ key: f.key, label: f.label }))); }, () => undefined);
+  }, [fieldsApi, orgId, schoolId]);
 
   useEffect(() => {
     if (!draft || !checkoutPickerOpen || checkouts !== null || !orgId || !schoolId) return;
@@ -211,7 +221,7 @@ export function SchoolBlasts({ api = blastApi, media = mediaApi, checkout = chec
   }, [lock]);
   const onEdit = useCallback((field: BlastField, value: string) => edit((d) => ({ ...d, [field]: value })), [edit]);
   const onToggleGroup = useCallback((g: SchoolBlastAudienceGroup) => edit((d) => ({ ...d, groups: d.groups.includes(g) ? d.groups.filter(x => x !== g) : [...d.groups, g] })), [edit]);
-  const onInsert = useCallback((target: 'subject' | 'body', field: SchoolBlastMergeField, start: number, end: number) =>
+  const onInsert = useCallback((target: 'subject' | 'body', field: SchoolBlastTag, start: number, end: number) =>
     edit((d) => ({ ...d, [target]: insertMergeTag(d[target], start, end, field).text })), [edit]);
   const onInsertPicture = useCallback((assetId: string, start: number, end: number) => {
     edit((d) => d.channel === 'EMAIL' ? { ...d, body: insertPicture(d.body, start, end, assetId).text } : d); setPickerOpen(false);
@@ -291,7 +301,7 @@ export function SchoolBlasts({ api = blastApi, media = mediaApi, checkout = chec
     <SchoolBlastsView language={preferences.language} waiting={shell.phase === 'IDLE' || shell.phase === 'LOADING'} concealed={shell.phase === 'CONCEALED'}
       hasSchool={!!schoolId} list={list} selected={selected} draft={draft} dirty={dirty} problems={problems} preview={preview}
       scheduleLocal={scheduleLocal} scheduleValid={scheduleValid} ask={ask} outcome={outcome} locked={lock !== 'NONE'} canRetry={lock === 'KEPT'}
-      onNew={onNew} onOpen={onOpen} onEdit={onEdit} onToggleGroup={onToggleGroup} onInsert={onInsert} onSave={onSave} onClose={onClose}
+      onNew={onNew} onOpen={onOpen} onEdit={onEdit} onToggleGroup={onToggleGroup} onInsert={onInsert} contactFields={contactFields} onSave={onSave} onClose={onClose}
       onPreview={onPreview} onScheduleLocal={(v) => { if (lock === 'NONE') { setScheduleLocal(v); setAsk(null); } }} onAsk={onAsk} onConfirm={onConfirm}
       onBack={() => setAsk(null)} onCancelBlast={onCancelBlast} onRefresh={() => { setRefresh((n) => n + 1); if (selected?.state === 'READY' && !dirty) load(selected.blast.blastId); }}
       onTryAgain={() => { void send(); }}
