@@ -51,3 +51,31 @@ tests `apps/api/test/school-contact-fields.test.cjs`; web tests `apps/web/test/c
   otherwise the next name/phone edit would be refused as stale.
 - A 0523 merge leaves custom values on the merged-away contact. 0794 (duplicates and the fuller merge) copies the values the
   kept contact has not filled.
+
+## Part 2 (0804): merge tags and list filters
+
+Owner (David, 2026-12-16 21:44Z): "make both" (custom fields as merge tags and in filters).
+
+### Merge tag `{{field.<key>}}`
+
+- Every active field can be written as `{{field.<key>}}` (key as in F1, e.g. `{{field.shirt_size}}`). It fills with that
+  contact's value: TEXT, NUMBER and CHOICE as saved, YES_NO as "Yes"/"No", DATE as "Jan 10, 2025". Braces and control
+  characters are removed from the value; at most 200 characters. No value, an unknown key or a retired field fills as
+  nothing, like the other contact tags.
+- **Where.** Everywhere the 0732 contact tags work: one-person texts and emails (the browser fills them from the 0793
+  field-values read, so the preview is the stored text), templates, blasts and automations (the 0732 fill trigger on
+  `hon.communication_messages` and on automation tasks/notes fills them in the database per recipient).
+- **Checks.** The tag lists stay closed. `{{field.<key>}}` is accepted when the key has the F1 shape; the database cannot
+  know the school in the immutable text checks, so a key that is not (or no longer) a field fills as nothing. The composer
+  lists the school's active fields in its tag picker and warns before a one-person send when a field tag is empty for that
+  contact, as for the other contact tags. A value is filled once; a value that looks like a tag is never filled again.
+- Consent, quiet hours, STOP, senders and the 0243 worker are unchanged.
+
+### Contacts list filter
+
+- `read_school_contact_list` takes `fieldId` (an active field of the session school) and optionally `fieldValue`.
+  Without a value: contacts that have any value for the field. With a value: contacts whose value equals it (case and
+  outer spaces ignored; CHOICE must be one of the choices, YES_NO `YES`/`NO`, DATE `YYYY-MM-DD`, NUMBER compared as a
+  number). `fieldValue` without `fieldId` is refused. Unknown or retired field: `VALIDATION_FAILED`.
+- The answer shape does not change. The screen gets the fields from the 0793 fields read. The CSV export reads the list
+  with the same filters, so it exports the filtered contacts.

@@ -102,10 +102,27 @@ it('the shared merge step lists every kind of history that moves', () => {
   const t = (k: Parameters<typeof actionText>[1], v?: Readonly<Record<string, string | number>>) => actionText('en', k, v);
   const p = { keep: { personId: kim, version: 2, givenName: 'Kim', familyName: 'Lee', email: 'a@example.test', phoneE164: null },
     merge: { personId: kim2, version: 1, givenName: 'Kim', familyName: 'Lee', email: 'b@example.test', phoneE164: null }, blockers: [],
-    moves: { leads: 1, familyLinks: 0, billingAccounts: 0, consents: 0, conversations: 1, messages: 3, notes: 2, tasks: 1, tags: 1, fieldValues: 2 }, stays: { consents: 0 }, planHash: 'c'.repeat(64) };
+    moves: { leads: 1, familyLinks: 0, billingAccounts: 0, consents: 0, conversations: 1, messages: 3, notes: 2, tasks: 1, tags: 1, fieldValues: 2, memberships: 0, attendance: 0, classes: 0, belts: 0, agreements: 0, activity: 0 }, stays: { consents: 0, studentHistory: 0 }, planHash: 'c'.repeat(64) };
   const out = renderToStaticMarkup(<MergeStepView t={t} mode={{ phase: 'READY', keep: kim, merge: kim2, preview: p }} onConfirm={() => {}} onPreview={() => {}} onCancel={() => {}}/>);
   for (const s of ['Merge Kim Lee (b@example.test) into Kim Lee (a@example.test)', 'Messages: 3', 'Notes: 2', 'Tasks: 1', 'Conversations: 1', 'Leads: 1']) expect(out).toContain(s);
   expect(out).toContain('contact-merge-confirm');
+});
+
+it('0805: a student-into-student merge lists the student record that moves and what stays, and the same-program refusal', () => {
+  const t = (k: Parameters<typeof actionText>[1], v?: Readonly<Record<string, string | number>>) => actionText('en', k, v);
+  const who = (personId: string, version: number, email: string) => ({ personId, version, givenName: 'Kim', familyName: 'Lee', email, phoneE164: null });
+  const zero = { leads: 0, familyLinks: 0, billingAccounts: 0, consents: 0, conversations: 0, messages: 0, notes: 0, tasks: 0, tags: 0, fieldValues: 0 };
+  const p = { keep: who(kim, 2, 'a@example.test'), merge: who(kim2, 1, 'b@example.test'), blockers: [] as never[],
+    moves: { ...zero, memberships: 2, attendance: 14, classes: 3, belts: 1, agreements: 1, activity: 2 }, stays: { consents: 0, studentHistory: 4 }, planHash: 'c'.repeat(64) };
+  const out = renderToStaticMarkup(<MergeStepView t={t} mode={{ phase: 'READY', keep: kim, merge: kim2, preview: p }} onConfirm={() => {}} onPreview={() => {}} onCancel={() => {}}/>);
+  for (const s of ['Memberships (with their invoices and payments): 2', 'Attendance: 14', 'Class bookings and absences: 3', 'Belts, awards and assessments: 1',
+    'Signed agreements and links: 1', 'Sales, calls, reviews, chats and cards: 2', 'would clash with Kim Lee (a@example.test)', ': 4']) expect(out).toContain(s);
+  expect(out.indexOf('Memberships')).toBeLessThan(out.indexOf('Attendance'));
+  expect(out).toContain('contact-merge-confirm');
+  const refused = renderToStaticMarkup(<MergeStepView t={t} mode={{ phase: 'READY', keep: kim, merge: kim2,
+    preview: { ...p, blockers: ['SAME_PROGRAM_MEMBERSHIPS'] } }} onConfirm={() => {}} onPreview={() => {}} onCancel={() => {}}/>);
+  expect(refused).toContain('Both have a current membership in the same program. End or cancel one first.');
+  expect(refused).not.toContain('contact-merge-confirm');
 });
 
 it('has every phrase in en, ko and es, and the page is in the menu and route list', () => {

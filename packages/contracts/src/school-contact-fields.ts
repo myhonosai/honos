@@ -110,3 +110,17 @@ export function schoolContactFieldKeyFrom(label: string): string {
   const base = label.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^[0-9_]+/, '').slice(0, 30).replace(/_+$/, '');
   return SCHOOL_CONTACT_FIELD_KEY.test(base) ? base : 'field';
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
+/**
+ * 0804: a value as {{field.<key>}} writes it in a message, the same as hon.school_contact_field_display: YES_NO as Yes/No,
+ * DATE as "Jan 10, 2025", anything else as saved (braces and control characters removed, at most 200 characters).
+ */
+export function schoolContactFieldDisplay(kind: SchoolContactFieldKind, value: string | null | undefined): string {
+  if (!value) return '';
+  if (kind === 'YES_NO') return value === 'YES' ? 'Yes' : value === 'NO' ? 'No' : '';
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (kind === 'DATE' && day) return `${MONTHS[Number(day[2]) - 1] ?? ''} ${Number(day[3])}, ${day[1]}`;
+  // eslint-disable-next-line no-control-regex
+  return value.replace(/[\x00-\x1f\x7f{}]+/g, ' ').trim().slice(0, 200);
+}

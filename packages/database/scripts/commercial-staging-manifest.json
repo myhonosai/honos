@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "68d45a119439ab3923e599c952af5eda389fe19225694baed7825ba7b9db8075",
+  "chainSha256": "457fae496f9f3a8f1baae48bb29e738ca608869314bb30ed0c08b6439c2f74a5",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1461,6 +1461,26 @@
     {
       "file": "0801_school_meta_conversions.sql",
       "sha256": "42b9eea4879d859a8f67087694114ee7f3b081b079e11bfaf783d8cd5ea308f0"
+    },
+    {
+      "file": "0803_pos_tuition_and_receipt_assign.sql",
+      "sha256": "fc6e12c4b8625a64cd0a193114ae5d2b154b21289f8859a3d19265a7824a1f14"
+    },
+    {
+      "file": "0804_school_contact_field_tags_filters.sql",
+      "sha256": "e903e43fa960f21709e186b81a430173051b919b807889ad3e7b162df867f06b"
+    },
+    {
+      "file": "0805_school_student_merge.sql",
+      "sha256": "f314fd4ff643965246e8c04a3ed490a3142a656ad12709e82038b23979cd4e6b"
+    },
+    {
+      "file": "0806_team_chat_specialists.sql",
+      "sha256": "c50333d0519df2fd095deaa30f26eeff099764ff6785e3914ac8a21aaa063161"
+    },
+    {
+      "file": "0808_team_chat_teammates_read_chat.sql",
+      "sha256": "177dd2af8c6d2f3faa26d2c4be73cddfdf8cde6b8873b537de7647ed06e62dae"
     },
     {
       "file": "0809_hon_os_paid_access_switch.sql",

@@ -1,6 +1,6 @@
 import {
   SCHOOL_BLAST_LIMITS, validateSaveSchoolBlast, type SchoolBlastAudienceFilters, type SchoolBlastBeltTestGroup, type SchoolBlastMembershipFilter, schoolBlastBodyMax, schoolBlastBodyOk, schoolBlastNameOk, schoolBlastMediaCount, schoolBlastPictureIds, schoolBlastPictureLine, schoolBlastVideoIds, schoolBlastVideoLine, schoolBlastTextOk, type SaveSchoolBlastInput, type SchoolBlast,
-  type SchoolBlastAudienceGroup, type SchoolBlastChannel, type SchoolBlastMergeField, type SchoolCheckoutLinks, type SchoolCheckoutPages,
+  type SchoolBlastAudienceGroup, type SchoolBlastChannel, type SchoolBlastMergeField, type SchoolBlastTag, type SchoolCheckoutLinks, type SchoolCheckoutPages,
   stripCheckoutContactMarkers,
 } from '@hon/contracts';
 
@@ -166,7 +166,7 @@ export function blastProblems(d: BlastDraft, ready?: ReadonlySet<string>, readyV
 }
 
 /** Puts {{field}} where the cursor was (or replaces the selection) and says where the cursor goes next. */
-export function insertMergeTag(text: string, start: number, end: number, field: SchoolBlastMergeField): { text: string; caret: number } {
+export function insertMergeTag(text: string, start: number, end: number, field: SchoolBlastTag): { text: string; caret: number } {
   const a = Math.max(0, Math.min(start, text.length)), b = Math.max(a, Math.min(end, text.length)), tag = `{{${field}}}`;
   return { text: text.slice(0, a) + tag + text.slice(b), caret: a + tag.length };
 }

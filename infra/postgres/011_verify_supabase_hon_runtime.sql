@@ -2605,7 +2605,7 @@ DO $$ DECLARE f record; safe boolean; t text; expected record; cols text[]; BEGI
   END LOOP;
   FOR f IN SELECT * FROM (VALUES
 ('hon.guard_membership_activation_evidence()',false,false,'search_path=pg_catalog, hon','a2c13dee64a2b6227bf4563a01ace4f1984b1576a2f82141329721ba907948c4'),
-('hon.guard_membership_state_transition()',false,false,'search_path=pg_catalog, hon','1e860ef88864ffe8e61ebe064cba7cf4458df30ef6189cef96e859239dbbd28e'),
+('hon.guard_membership_state_transition()',false,false,'search_path=pg_catalog, hon','7b1ab3f6f8fed7c109ae83a5a0744c699d2708bcecf27e5e8b13a3f695336879'),
 ('hon.membership_local_date(timestamptz,text)',false,false,'search_path=pg_catalog','60fb21bff4757c407e3acddc061c304629f0f035145d633924461e75090ad465'),
 ('hon.membership_local_day_start(date,text)',false,false,'search_path=pg_catalog, hon','7d311eb5b3ec550b13b360c747cc628fc8d13369e2984c01a12cbd2c3794e4ec'),
 ('hon.membership_effective_status_at(hon.membership_state,timestamptz,timestamptz,timestamptz)',false,false,'search_path=pg_catalog, hon','1430f67da4c27d157e9d520ac4b50e04c750391b22680ca21553fb7dfc33d613'),
@@ -3984,7 +3984,7 @@ DO $$ DECLARE f record; safe boolean; BEGIN
   FOR f IN SELECT * FROM (VALUES
 ('hon.require_school_contacts_actor(text)',true,false,'search_path=pg_catalog, hon','da51077efd0d9cf23610403472c6551e6f51d935b672b762b633974e5a300be0'),
 ('hon.school_contact_facts(uuid,uuid,timestamp with time zone)',true,false,'search_path=pg_catalog, hon','f481befbcea6c9e50078c3e0cddd8d26561814a339a7a8617152c109f0cd48dd'),
-('hon.read_school_contact_list(text,jsonb)',true,true,'search_path=pg_catalog, hon','7069a8096e4e851a7be049641aebf2379bd4c979ac5029f054d772f785117b85')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
+('hon.read_school_contact_list(text,jsonb)',true,true,'search_path=pg_catalog, hon','217a9ea25459964785dc18601a784b11a6d0fbd2a2c477dc93adda0f9b2cd4c1')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config] AND p.provolatile='s'
       AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
       AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
@@ -4022,14 +4022,14 @@ DO $$ DECLARE f record; safe boolean; BEGIN
 ('hon.require_school_contact_admin(text,text)',true,false,'search_path=pg_catalog, hon','v','80eb68f4b9b30e831ef80b99addf6d722a3ed032ff4f87635f9b2f15a3e52af0'),
 ('hon.school_contact_admin_begin(uuid,text,text)',true,false,'search_path=pg_catalog, hon','v','ab1a5d9b6f613a0882b3d242846da5cbaa3f5c5487410b76e0969d02494762d6'),
 ('hon.school_contact_archive_plan(uuid,uuid,uuid)',true,false,'search_path=pg_catalog, hon','s','be7c9a3e0cf0b99511fe49612d6e2a6423ab7af175db26c2cd327fd88e57b27d'),
-('hon.school_contact_merge_plan(uuid,uuid,uuid,uuid)',true,false,'search_path=pg_catalog, hon','s','a3800773ceb97fa1e28c3d3b92784cd810058282bb17aacffc836347a2d6a805'),
+('hon.school_contact_merge_plan(uuid,uuid,uuid,uuid)',true,false,'search_path=pg_catalog, hon','s','7e51fe59b153b9283affb03e40c60143003f4a4ebe74d18e7f1aeff194af32ef'),
 ('hon.school_contact_admin_person(uuid,uuid,uuid)',true,false,'search_path=pg_catalog, hon','s','ddf78a33ee8f8d7771b6c60fbaef4535d3f296f28a93dec6aef684c44e6f2cbe'),
 ('hon.read_school_contact_archive(text,jsonb)',true,true,'search_path=pg_catalog, hon','v','e76ccda135666363f12bfd010bdcb61c13b7652f5a9c1980b649526bdbecd0af'),
 ('hon.school_contact_archive_command(text,jsonb,text,uuid,uuid,boolean)',true,false,'search_path=pg_catalog, hon','v','43eb4068f3d0813ea045f60b38fe642ffbc3925c2dad921204dad94fdfd7c542'),
 ('hon.archive_school_contact(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','v','c723295a67b8cfa6741d94efeb228b3158990f15b6fa84c167cf2e5496f4f13b'),
 ('hon.restore_school_contact(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','v','8cfaeaf075de3d326f3d96bce295d7f0dc4ef61b30a922df631d194e1d464d96'),
 ('hon.read_school_contact_merge(text,jsonb)',true,true,'search_path=pg_catalog, hon','v','37f31569cf3f1b6656e0c8cb55645549b8b4f410bcfd23412099f1cafbb363ad'),
-('hon.merge_school_contacts(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','v','057499e26264062a5384d1bd9ce47ea8a3cd18173611f9d68893b9c061ee3ec3')) e(signature,definer,runtime_allowed,config,volatility,body_hash) LOOP
+('hon.merge_school_contacts(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','v','1974beabe5da3829e226e0cc5f10959c1fa2c475834d527cfd7a80b35e1dc2a5')) e(signature,definer,runtime_allowed,config,volatility,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config] AND p.provolatile=f.volatility
       AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
       AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
@@ -4048,7 +4048,7 @@ END $$;
 -- New membership and renew from the contact card exact verification (M-B 0624): two runtime entry points, private helpers, a private table.
 DO $$ DECLARE f record; safe boolean; BEGIN
   FOR f IN SELECT * FROM (VALUES
-('hon.guard_person_membership_start()',false,false,'search_path=pg_catalog, hon','v','778a1f0da886a102416515b7fddaf20f1fbd4442450a7bd598cfbc393f1d0a14'),
+('hon.guard_person_membership_start()',false,false,'search_path=pg_catalog, hon','v','9bbcb782679de0c219064503d599caafe076a5dd25593e9b59af5ca01c3cd0a1'),
 ('hon.membership_program_group(uuid)',true,false,'search_path=pg_catalog, hon','s','22bc641d28bcd4afaa522d080918b158ed1f2bc89eeae4a547a4279c0f3060f2'),
 ('hon.guard_person_membership_overlap()',false,false,'search_path=pg_catalog, hon','v','60249362e907a9e11fa91ebd837d3d1f8d86470b4414e7acd3e8a6ceec314457'),
 ('hon.require_person_membership_actor(text)',true,false,'search_path=pg_catalog, hon','v','1967748144cd348d56dc95abc5f0240c7ab1fba2c18ad6a051d544741751aa21'),
@@ -4539,7 +4539,7 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
 ('hon.automation_int(jsonb,integer,integer)',false,false,'search_path=pg_catalog, hon','764aedb78b2fed9116d90ad7dbc096dbde300580e5b95c6e1f128503dbc83a45'),
 ('hon.automation_uuid(jsonb)',false,false,'search_path=pg_catalog, hon','7a661b3976739abb58c7969252328431a554fd9e9ebcb0f7672d3f7f346df3ba'),
 ('hon.automation_enum(jsonb,text[])',false,false,'search_path=pg_catalog, hon','891c8038d1a890a45222528aafa9856eaa76b7c825d3fd5084d6f1bb74844e43'),
-('hon.automation_text(jsonb,integer,integer,boolean)',false,false,'search_path=pg_catalog, hon','20294809537bf122654c1fefebfd05551de6ae1d3a8c108d870271907ddcbbe0'),
+('hon.automation_text(jsonb,integer,integer,boolean)',false,false,'search_path=pg_catalog, hon','c5a8cd621353f498b1c46e76e7461b9e73f2db1942ef7ac6ece22e1255664316'),
 ('hon.automation_tag_ok(jsonb)',false,false,'search_path=pg_catalog, hon','985cf4e1bef08e166e5ba39d7e8fc3039b29d4c0e2e329f2fd71254d494171ed'),
 ('hon.automation_tool_key_ok(jsonb)',false,false,'search_path=pg_catalog, hon','4f50dcf44e8b3cdb72c7d7646682ef4341834c0b197e992d4634dadf1d899191'),
 ('hon.automation_local_time(jsonb)',false,false,'search_path=pg_catalog, hon','bdff9a57b7b35c3e473d96a5d07794441a3d8f268c29148bfe549c138aa46c0a'),
@@ -6163,7 +6163,7 @@ BEGIN
         OR EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee<>p.proowner))) THEN
       RAISE EXCEPTION 'Unsafe point of sale helper: %',f; END IF;
   END LOOP;
-  -- Fixed bodies, search path and volatility for the entry points, the authority check and the evidence guard (0612; refund as replaced by 0613, read and sale by 0614).
+  -- Fixed bodies, search path and volatility for the entry points, the authority check and the evidence guard (0612; refund as replaced by 0613, read and sale by 0614, guard by 0803).
   FOR f,t,c IN SELECT * FROM (VALUES
     ('hon.read_pos(text,uuid)','30418353e3a643057806870656d8af10','s'),
     ('hon.read_pos_sales(text,uuid,date,date)','f7f313cf6f4426fd3acae2e94f137dd4','s'),
@@ -6176,7 +6176,7 @@ BEGIN
     ('hon.pos_actor(text,uuid,boolean)','4e4876137aa85838c796c676d3cf784f','s'),
     ('hon.pos_begin(text,text,jsonb,uuid,boolean)','4b4dc8ca1142e6c63b2b02a4ee7a4777','v'),
     ('hon.pos_finish(text,boolean,uuid,uuid,uuid,text,uuid,text,text,uuid,integer,jsonb,jsonb,jsonb)','b31626085f6ac12a5b2f4bbb30f33244','v'),
-    ('hon.guard_pos_evidence()','8de6f1c6547c3a2a67ccd35150776925','v')) x LOOP
+    ('hon.guard_pos_evidence()','870e2e295df38667532013212f0fb11d','v')) x LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c
         AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon']
         AND (f<>'hon.guard_pos_evidence()' OR NOT p.prosecdef)) THEN
@@ -6782,7 +6782,7 @@ DO $$ DECLARE f record; BEGIN
   FOR f IN SELECT * FROM (VALUES
     ('hon.begin_hon_turn(text,uuid,jsonb,uuid)',true,true,'v','1ccf93b0a84953331efad79fa730ecd1'),
     ('hon.read_ai_team_readiness(text)',true,true,'v','e68977ad91563e714fed294ce11865d3'),
-    ('hon.begin_hon_turn_0284(text,uuid,jsonb,uuid)',true,false,'v','6f3e382932fa0af594a42eb120f89049'),
+    ('hon.begin_hon_turn_0284(text,uuid,jsonb,uuid)',true,false,'v','ed56c3696fc609ee52cb674b8b54ddf8'),
     ('hon.read_ai_team_readiness_0284(text)',true,false,'v','be0673a8f5fcc45deb43213191033737'),
     ('hon.principal_has_ai_agent(uuid,uuid,uuid,text)',true,false,'s','d07f83decb97abe3683abf01120a475e'),
     ('hon.require_ai_agent_capability(text)',true,false,'s','47b468de5ef5c8fc4c6da3701b1d7470'),
@@ -8614,13 +8614,13 @@ DO $$ DECLARE f text; t text; BEGIN
     ('hon.create_school_checkout_contact_link(text,jsonb)','4d6a5f71da0eb77579d3cee72aa4e798f3d4343ad23820b6e795e5c60eb405c5'),
     ('hon.open_public_checkout_order_contact(text,jsonb,text,boolean,text)','b84580d76315a60ac06cb9a23500725ccbf8a4cd488c917334b4eac480f9a4f6'),
     ('hon.read_public_school_checkout_contact(text,text)','0b4a917da15da9fc9d08f2fe88e5d24cba47e769d6643ee232af174ed338619a'),
-    ('hon.school_blast_text_ok(jsonb,integer,integer)','514b1bd6522c3a7138f0f9e50000dd72130f934d62c60b99271812eb0b2a4d9b'),
+    ('hon.school_blast_text_ok(jsonb,integer,integer)','bd2938ad2c335c1cc648dff149ba60674712b4925593ce05de94e4f990ade27f'),
     ('hon.school_checkout_contact_fill(text,uuid,uuid,uuid,text,uuid)','71b48391c32e3a0fdb21b09fd77c61d80969b99309262e20184f596fb570fb0e'),
     ('hon.school_checkout_contact_live(text,text)','58ab20008493e6d1055e96156f69580683daf06c458a54b8e816ea6723dbba1a'),
     ('hon.school_checkout_contact_mint(uuid,uuid,uuid,uuid,text,uuid)','a6b1129dada9c98b91ba1ef94b9a343ee61688e25c03c23c2d0a8fcd6f176b37'),
     ('hon.school_checkout_contact_ok(uuid,uuid,uuid)','cdb39f3f2de7aceef7cd06855765b9d8fb07ef07471fec759c261d4664746361'),
     ('hon.school_checkout_contact_strip(text)','bf914f3099d7e5746febd7f0acd3cae5a067b78515744c89fae7d34f2c9f95dd'),
-    ('hon.school_template_tags_ok(text)','ca12cea0c8f2d92f54854eaa8e716e8cd427b9cca4fb754093b3ff2a8ab16ac8')) e(sig,body) LOOP
+    ('hon.school_template_tags_ok(text)','17154cf25e8a4f57925a8e886d831a1a8af4e9bca8305a57d4b9c1cc66b7e4b1')) e(sig,body) LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=t) THEN
       RAISE EXCEPTION 'Personal checkout link function body changed: %',f; END IF;
   END LOOP;
@@ -8632,7 +8632,7 @@ END $$;
 -- The template and link checks carry their 0740 bodies (at most three of each placeholder; Google review or Maps links only).
 DO $$ DECLARE f record; safe boolean; t text; BEGIN
   FOR f IN SELECT * FROM (VALUES
-('hon.guard_school_review_requests()',true,false,'search_path=pg_catalog, hon','436946d5326f5856b4d6cdcca060952ce7afe0c364a7c53a41f89d4031627262'),
+('hon.guard_school_review_requests()',true,false,'search_path=pg_catalog, hon','29edeed392840ec5e9f7b55377f0e31da7a98be6b44d1bf9107055ec7ae57e0b'),
 ('hon.read_school_review_requests(text)',true,true,'search_path=pg_catalog, hon','fb51fbb3f4ab1c6a317a1925f96d6603ab33ada28d18c01608ee29226d35d5ca'),
 ('hon.review_request_channel(uuid,text)',true,false,'search_path=pg_catalog, hon','4e63daf8ed2ab18c403c675656dacb8ea4cd0230e051823a44f2d8fa2d5f69d7'),
 ('hon.review_request_link_ok(text)',false,false,'search_path=pg_catalog, hon','2ed5e6d0c27ca274b7dfd3395bd338901ed1f838bb26dff6ceda26bc7a9b9d3a'),
@@ -10055,3 +10055,77 @@ DO $$ DECLARE f record; safe boolean; t text; worker oid:=(SELECT oid FROM pg_ro
     RAISE EXCEPTION 'hon.school_meta_capi_events must carry exactly its two guards'; END IF;
 END $$;
 -- End Meta conversions exact verification.
+
+-- POS tuition and receipt assign exact verification (0803)
+DO $$ DECLARE f text; t text; c text;
+  entry text[]:=ARRAY['hon.read_pos_tuition(text,uuid,uuid)','hon.read_pos_tuition_payments(text,uuid,date,date)',
+    'hon.record_pos_tuition_payment(text,jsonb,uuid)','hon.assign_pos_sale_person(text,jsonb,uuid)'];
+BEGIN
+  FOREACH f IN ARRAY entry LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles o ON o.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef AND (o.rolsuper OR o.rolbypassrls)
+        AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')
+        AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee<>p.proowner
+          AND (a.is_grantable OR a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime')))) THEN
+      RAISE EXCEPTION 'Unsafe POS tuition entry point: %',f; END IF;
+  END LOOP;
+  FOR f IN SELECT p.oid::regprocedure::text FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+    WHERE n.nspname='hon' AND (p.proname LIKE 'pos\_tuition\_%' OR p.proname='guard_pos_tuition_payment') LOOP
+    IF EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND (p.prosecdef OR has_function_privilege('hon_runtime',p.oid,'EXECUTE')
+        OR EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee<>p.proowner))) THEN
+      RAISE EXCEPTION 'Unsafe POS tuition helper: %',f; END IF;
+  END LOOP;
+  FOR f,t,c IN SELECT * FROM (VALUES
+    ('hon.read_pos_tuition(text,uuid,uuid)','a6f79fc3955858f3d43a56f5a004a764','s'),
+    ('hon.read_pos_tuition_payments(text,uuid,date,date)','e702414a4af138d0328f6f5ae69adbcb','s'),
+    ('hon.record_pos_tuition_payment(text,jsonb,uuid)','fe247aa811a02a16ccd379a1dff4d2b3','v'),
+    ('hon.assign_pos_sale_person(text,jsonb,uuid)','74ae46f9c96e4a6df004b8897331fb47','v'),
+    ('hon.pos_tuition_bill_of(hon.invoices,uuid)','0856f7ecf8fc83970dc047cb7c11f5e8','s'),
+    ('hon.pos_tuition_actor(text,uuid)','a2bf9f21422d320bf6e28b8d4ef869e2','s'),
+    ('hon.guard_pos_tuition_payment()','a77b28cb124b1bd1641a594ba807e3f1','v')) x LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c
+        AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon']) THEN
+      RAISE EXCEPTION 'POS tuition function body/posture drift: %',f; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.pos_tuition_payments'::regclass AND tgname='pos_tuition_payments_guard'
+      AND tgfoid='hon.guard_pos_tuition_payment()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)
+    OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.pos_tuition_payments'::regclass AND tgname='pos_tuition_payments_no_truncate'
+      AND tgfoid='hon.guard_pos_tuition_payment()'::regprocedure AND tgenabled='O' AND NOT tgisinternal) THEN
+    RAISE EXCEPTION 'POS tuition evidence guard missing'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid='hon.pos_tuition_payments'::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid='hon.pos_tuition_payments'::regclass)
+    OR has_table_privilege('hon_runtime','hon.pos_tuition_payments','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+    OR has_any_column_privilege('hon_runtime','hon.pos_tuition_payments','SELECT,INSERT,UPDATE,REFERENCES') THEN
+    RAISE EXCEPTION 'Unsafe POS tuition table'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='hon.pos_requests'::regclass AND conname='pos_requests_operation_check'
+      AND pg_get_constraintdef(oid) LIKE '%tuition%assign%') THEN
+    RAISE EXCEPTION 'POS request operations missing tuition/assign'; END IF;
+END $$;
+-- End POS tuition and receipt assign exact verification.
+
+-- Student merge exact verification (0805)
+-- One private never-changed merge record table; the merge-transaction check is
+-- patched into exactly 20 append-only guards, once each; private helpers.
+DO $$ BEGIN
+  IF to_regclass('hon.school_student_merges') IS NULL
+    OR NOT EXISTS(SELECT 1 FROM pg_class WHERE oid='hon.school_student_merges'::regclass AND relrowsecurity AND relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid='hon.school_student_merges'::regclass)
+    OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid='hon.school_student_merges'::regclass AND a.grantee<>c.relowner)
+    OR (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.school_student_merges'::regclass AND NOT tgisinternal)<>2 THEN
+    RAISE EXCEPTION 'Unsafe student merge table'; END IF;
+  IF to_regprocedure('hon.student_merge_allows(text,jsonb,jsonb)') IS NULL
+    OR NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles o ON o.oid=p.proowner WHERE p.oid='hon.student_merge_allows(text,jsonb,jsonb)'::regprocedure
+      AND p.prosecdef AND (o.rolsuper OR o.rolbypassrls) AND p.provolatile='v' AND p.prosrc LIKE '%pg_current_xact_id_if_assigned()::text%')
+    OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+      WHERE p.oid='hon.student_merge_allows(text,jsonb,jsonb)'::regprocedure AND a.grantee<>p.proowner AND (a.is_grantable
+        OR a.grantee NOT IN (SELECT oid FROM pg_roles WHERE rolname IN ('hon_runtime','hon_outbox_worker','hon_communication_worker','hon_automation_worker'))))
+    OR (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hon'
+      AND p.prosrc LIKE E'%\n  IF TG_OP=''UPDATE'' AND hon.student_merge_allows(TG_TABLE_NAME,to_jsonb(OLD),to_jsonb(NEW)) THEN RETURN NEW; END IF; -- 0805 student merge\n%')<>20
+    OR EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hon' AND p.prosrc LIKE '%student_merge_allows%'
+      AND p.proname NOT IN ('student_merge_allows') AND array_length(string_to_array(p.prosrc,'student_merge_allows'),1)<>2) THEN
+    RAISE EXCEPTION 'Student merge guard drift'; END IF;
+  IF to_regprocedure('hon.school_student_merge_rows(uuid,uuid,uuid,uuid,uuid,uuid)') IS NULL OR to_regprocedure('hon.guard_school_student_merge()') IS NULL
+    OR has_function_privilege('hon_runtime','hon.school_student_merge_rows(uuid,uuid,uuid,uuid,uuid,uuid)','EXECUTE')
+    OR has_function_privilege('hon_runtime','hon.guard_school_student_merge()','EXECUTE') THEN
+    RAISE EXCEPTION 'Student merge helper drift'; END IF;
+END $$;
+-- End student merge exact verification.

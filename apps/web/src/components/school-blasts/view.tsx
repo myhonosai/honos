@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import {
   SCHOOL_BLAST_AUDIENCE_GROUPS, SCHOOL_BLAST_DELIVERY_STATES, SCHOOL_BLAST_MERGE_FIELDS, SCHOOL_BLAST_OUTCOMES, schoolBlastBodyMax,
-  type SchoolBlast, type SchoolBlastAudienceGroup, type SchoolBlastAudiencePreview, type SchoolBlastChannel, type SchoolBlastMergeField, type SchoolBlastSummary,
+  type SchoolBlast, type SchoolBlastAudienceGroup, type SchoolBlastAudiencePreview, type SchoolBlastChannel, type SchoolBlastMergeField, type SchoolBlastTag, type SchoolBlastSummary,
   type SchoolMediaAsset, SCHOOL_BLAST_ENDS_WITHIN_DAYS, SCHOOL_BLAST_MEMBERSHIP_FILTERS, SCHOOL_BLAST_LIMITS, type SchoolContactOptions,
   SCHOOL_BLAST_BELT_TEST_GROUPS, type SchoolBlastBeltTestGroup,
 } from '@hon/contracts';
@@ -34,6 +34,8 @@ export type SchoolBlastsViewProps = Readonly<{
   preview: PreviewRead; scheduleLocal: string; scheduleValid: boolean; ask: SendAsk;
   outcome: BlastOutcome; locked: boolean; canRetry: boolean; now?: number;
   pictures?: PicturesRead; pickerOpen?: boolean;
+  /** 0804: the school's active contact custom fields, inserted as {{field.<key>}} and filled per recipient. */
+  contactFields?: readonly Readonly<{ key: string; label: string }>[];
   onTogglePicker?: (() => void) | undefined;
   onInsertPicture?: ((assetId: string, start: number, end: number) => void) | undefined; onRemovePicture?: ((assetId: string) => void) | undefined;
   /** 0654: videos. An email takes a video line (its poster, linking to its page); a text takes the page's plain link. */
@@ -57,7 +59,7 @@ export type SchoolBlastsViewProps = Readonly<{
   emailAi?: EmailDesignerProps['ai'];
   onNew?: ((channel: SchoolBlastChannel) => void) | undefined; onOpen?: ((blastId: string) => void) | undefined;
   onEdit?: ((field: BlastField, value: string) => void) | undefined; onToggleGroup?: ((group: SchoolBlastAudienceGroup) => void) | undefined;
-  onInsert?: ((target: 'subject' | 'body', field: SchoolBlastMergeField, start: number, end: number) => void) | undefined;
+  onInsert?: ((target: 'subject' | 'body', field: SchoolBlastTag, start: number, end: number) => void) | undefined;
   onSave?: (() => void) | undefined; onClose?: (() => void) | undefined; onPreview?: (() => void) | undefined;
   onScheduleLocal?: ((value: string) => void) | undefined; onAsk?: ((mode: 'NOW' | 'AT') => void) | undefined;
   onConfirm?: (() => void) | undefined; onBack?: (() => void) | undefined; onCancelBlast?: (() => void) | undefined;
@@ -283,9 +285,9 @@ function Composer({ p, c, draft }: { p: SchoolBlastsViewProps; c: BlastCopy; dra
   // Email designer M1: an email is written as blocks by default; "Plain text" shows the body lines as before.
   const [design, setDesign] = useState(p.emailMode !== 'PLAIN');
   const designing = draft.channel === 'EMAIL' && design;
-  const tagSink = useRef<((field: SchoolBlastMergeField) => boolean) | null>(null);
+  const tagSink = useRef<((field: SchoolBlastTag) => boolean) | null>(null);
   const d = emailDesignerCopy(p.language);
-  const insert = (field: SchoolBlastMergeField) => {
+  const insert = (field: SchoolBlastTag) => {
     if (designing && target.current === 'body' && tagSink.current?.(field)) return;
     const el = target.current === 'subject' && draft.channel === 'EMAIL' ? subject.current : body.current;
     const text = target.current === 'subject' && draft.channel === 'EMAIL' ? draft.subject : draft.body;
@@ -305,7 +307,9 @@ function Composer({ p, c, draft }: { p: SchoolBlastsViewProps; c: BlastCopy; dra
     <div className={page.field} role="group" aria-label={c.insertTag}>
       <span className={styles.tags}>{c.insertTag}:
         {SCHOOL_BLAST_MERGE_FIELDS.map(f => <button key={f} type="button" className={styles.small} disabled={p.locked} onMouseDown={(e) => e.preventDefault()}
-          onClick={() => insert(f)} data-merge={f}>{c.mergeFields[f]}</button>)}</span>
+          onClick={() => insert(f)} data-merge={f}>{c.mergeFields[f]}</button>)}
+        {(p.contactFields ?? []).map(f => <button key={f.key} type="button" className={styles.small} disabled={p.locked} onMouseDown={(e) => e.preventDefault()}
+          onClick={() => insert(`field.${f.key}`)} data-merge={`field.${f.key}`}>{f.label}</button>)}</span>
       <span className={page.meta}>{c.mergeHint}</span>
     </div>
     {draft.channel === 'EMAIL' ? <div className={page.row} role="group" aria-label={d.modeLabel} data-email-modes="">

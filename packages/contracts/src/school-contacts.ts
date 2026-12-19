@@ -25,6 +25,8 @@ export interface SchoolContactQuery {
   endsWithinDays?: typeof SCHOOL_CONTACT_ENDS_WITHIN[number]; options?: boolean;
   sort?: SchoolContactSort; membership?: SchoolContactMembershipFilter; noBelt?: true; endsFrom?: string; endsTo?: string;
   ageMin?: number; ageMax?: number; tag?: string; contactType?: SchoolContactType;
+  /** 0804: contacts with a value for this custom field, or (with fieldValue) with exactly this value. */
+  fieldId?: string; fieldValue?: string;
 }
 export interface SchoolContactRow {
   personId: string; version: number; givenName: string; familyName: string; email: string | null; phoneE164: string | null;
@@ -73,7 +75,8 @@ export function validateSchoolContactQuery(value: unknown): SchoolContactQuery {
     if (raw === undefined) continue;
     if (key === 'segment' && typeof raw === 'string' && (SCHOOL_CONTACT_SEGMENTS as readonly string[]).includes(raw)) out.segment = raw as SchoolContactSegment;
     else if (key === 'query' && typeof raw === 'string' && raw.trim().length >= 1 && raw.length <= 100 && !UNSAFE.test(raw)) out.query = raw.trim();
-    else if ((key === 'rankId' || key === 'programId' || key === 'planId') && typeof raw === 'string' && UUID.test(raw)) out[key] = raw.toLowerCase();
+    else if ((key === 'rankId' || key === 'programId' || key === 'planId' || key === 'fieldId') && typeof raw === 'string' && UUID.test(raw)) out[key] = raw.toLowerCase();
+    else if (key === 'fieldValue' && typeof raw === 'string' && raw.length >= 1 && raw.length <= 200 && raw.trim() === raw && !/[\x00-\x1f\x7f{}]/.test(raw)) out.fieldValue = raw;
     else if (key === 'endsWithinDays' && (typeof raw === 'string' || typeof raw === 'number') && SCHOOL_CONTACT_ENDS_WITHIN.some(d => String(d) === String(raw))) out.endsWithinDays = Number(raw) as typeof SCHOOL_CONTACT_ENDS_WITHIN[number];
     else if (key === 'options' && (raw === true || raw === '1' || raw === 'true')) out.options = true;
     else if (key === 'sort' && typeof raw === 'string' && (SCHOOL_CONTACT_SORTS as readonly string[]).includes(raw)) { if (raw !== 'NAME') out.sort = raw as SchoolContactSort; }
@@ -88,7 +91,7 @@ export function validateSchoolContactQuery(value: unknown): SchoolContactQuery {
   }
   // C4-5: closed combinations.
   if ((out.noBelt && out.rankId) || ((out.endsFrom || out.endsTo) && out.endsWithinDays) || (out.endsFrom && out.endsTo && out.endsFrom > out.endsTo)
-    || (out.ageMin !== undefined && out.ageMax !== undefined && out.ageMin > out.ageMax)) throw new Error('VALIDATION_FAILED');
+    || (out.ageMin !== undefined && out.ageMax !== undefined && out.ageMin > out.ageMax) || (out.fieldValue !== undefined && !out.fieldId)) throw new Error('VALIDATION_FAILED');
   return out;
 }
 
