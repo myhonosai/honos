@@ -10051,11 +10051,12 @@ BEGIN
       RAISE EXCEPTION 'Unsafe POS tuition helper: %',f; END IF;
   END LOOP;
   FOR f,t,c IN SELECT * FROM (VALUES
-    ('hon.read_pos_tuition(text,uuid,uuid)','11e319ac2b6e29c7c428deae29b8fb4c','s'),
-    ('hon.read_pos_tuition_payments(text,uuid,date,date)','0f01626a3f65d6309ad6f150b7ac8428','s'),
-    ('hon.record_pos_tuition_payment(text,jsonb,uuid)','7fcbab68c27d0361af488fc1290f9ceb','v'),
+    ('hon.read_pos_tuition(text,uuid,uuid)','a6f79fc3955858f3d43a56f5a004a764','s'),
+    ('hon.read_pos_tuition_payments(text,uuid,date,date)','e702414a4af138d0328f6f5ae69adbcb','s'),
+    ('hon.record_pos_tuition_payment(text,jsonb,uuid)','fe247aa811a02a16ccd379a1dff4d2b3','v'),
     ('hon.assign_pos_sale_person(text,jsonb,uuid)','74ae46f9c96e4a6df004b8897331fb47','v'),
     ('hon.pos_tuition_bill_of(hon.invoices,uuid)','0856f7ecf8fc83970dc047cb7c11f5e8','s'),
+    ('hon.pos_tuition_actor(text,uuid)','a2bf9f21422d320bf6e28b8d4ef869e2','s'),
     ('hon.guard_pos_tuition_payment()','f9c24f7eb949788b579600cf98cc946a','v')) x LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c
         AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon']) THEN

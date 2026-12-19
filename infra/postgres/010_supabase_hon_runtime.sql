@@ -7411,7 +7411,7 @@ DO $$ DECLARE r text; f text;
   entry text[]:=ARRAY['hon.read_pos_tuition(text,uuid,uuid)','hon.read_pos_tuition_payments(text,uuid,date,date)',
     'hon.record_pos_tuition_payment(text,jsonb,uuid)','hon.assign_pos_sale_person(text,jsonb,uuid)'];
   fns text[]:=ARRAY['hon.guard_pos_tuition_payment()','hon.pos_tuition_bill_of(hon.invoices,uuid)','hon.pos_tuition_person_name(uuid)',
-    'hon.pos_tuition_bill_json(hon.invoices)','hon.pos_tuition_json(hon.pos_tuition_payments)'];
+    'hon.pos_tuition_bill_json(hon.invoices)','hon.pos_tuition_json(hon.pos_tuition_payments)','hon.pos_tuition_actor(text,uuid)'];
 BEGIN
   IF to_regclass('hon.pos_tuition_payments') IS NULL THEN RAISE EXCEPTION 'Apply migration 0803 first'; END IF;
   REVOKE ALL ON TABLE hon.pos_tuition_payments FROM PUBLIC;

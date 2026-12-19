@@ -69,22 +69,26 @@ try{
  assert.deepEqual((await q("SELECT relrowsecurity r,relforcerowsecurity f,(SELECT count(*) FROM pg_policy WHERE polrelid=c.oid)::int n FROM pg_class c WHERE oid='hon.pos_tuition_payments'::regclass"))[0],{r:true,f:true,n:0});
  const entries=['read_pos_tuition','read_pos_tuition_payments','record_pos_tuition_payment','assign_pos_sale_person'];
  const fns=await q("SELECT p.oid,p.proname,p.prosecdef FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hon' AND (p.proname LIKE 'pos\\_tuition\\_%' OR p.proname='guard_pos_tuition_payment' OR p.proname=ANY($1))",[entries]);
- assert.equal(fns.length,9);
+ assert.equal(fns.length,10); // 4 entry points, 5 helpers (pos_tuition_actor included), the guard
  for(const f of fns){assert.equal((await q("SELECT has_function_privilege($1,$2,'EXECUTE') ok",[runtime.username,f.oid]))[0].ok,entries.includes(f.proname),f.proname);
   assert.equal(f.prosecdef,entries.includes(f.proname),f.proname);assert.equal((await q("SELECT has_function_privilege('public',$1,'EXECUTE') ok",[f.oid]))[0].ok,false,f.proname);}
  await assert.rejects(()=>restricted.query('SELECT * FROM hon.pos_tuition_payments'),e=>e.code==='42501');
  assert.match((await q("SELECT pg_get_constraintdef(oid) d FROM pg_constraint WHERE conrelid='hon.pos_requests'::regclass AND conname='pos_requests_operation_check'"))[0].d,/'tuition'.*'assign'/);
  pass('the tuition receipt table is forced-RLS private; the runtime executes only the four entry points; helpers are owner-only');
 
- // Fixture: school A (cashier pos.sell, staff without POS), school B (manager); payer Pat, member Mina (Pat's account), stranger Sam.
+ // Fixture: school A (cashier pos.sell + a separate billing.invoice.payment.record grant, seller with pos.sell only, staff without POS),
+ // school B (manager); payer Pat, member Mina (Pat's account), stranger Sam.
  const hq={subject:'pos-tuition-hq-'+K()};const hqPrincipal=await human({externalSubject:hq.subject,email:K()+'@example.invalid'},'POS tuition HQ');
  await q("INSERT INTO hon.hq_operator_grants(principal_id,hq_role,permission_codes,effective_from) VALUES($1,'HON_HQ_OWNER',ARRAY['hq.onboarding.manage'],clock_timestamp()-interval '2 days')",[hqPrincipal]);
  const provision=async()=>(await q("SELECT organization_id AS \"organizationId\",school_id AS \"schoolId\" FROM hon.provision_school_from_hq($1,'POS tuition synthetic','POS tuition synthetic','POS tuition school',$2,'America/Los_Angeles','COMPLETE',$3,$3,$4,$4)",[hq.subject,'post-'+K(),K(),K()]))[0];
  const A=await provision(),B=await provision();
  for(const o of [A,B])await q("UPDATE hon.organization_entitlements SET status='ACTIVE',effective_from=clock_timestamp()-interval '1 day',effective_until=NULL WHERE organization_id=$1",[o.organizationId]);
  const cashier=person('cashier'),cashierPrincipal=await human(cashier,'Cashier');const cashierGrant=await grant(A,cashierPrincipal,await customRole(A,'CUSTOM_POS_SELL',['school.view','pos.sell']));
+ const payRole=await customRole(A,'CUSTOM_PAYMENT_RECORD',['billing.invoice.payment.record']);const payGrant=await grant(A,cashierPrincipal,payRole);
+ const seller=person('seller');await grant(A,await human(seller,'Seller'),await customRole(A,'CUSTOM_POS_SELL_ONLY',['school.view','pos.sell']));
+ const billing=person('billing');await grant(A,await human(billing,'Billing'),payRole); // payment.record without POS
  const staff=person('staff');await grant(A,await human(staff,'Staff'),await customRole(A,'CUSTOM_PEOPLE',['school.view','people.read']));
- const managerB=person('manager-b');await grant(B,await human(managerB,'Manager B'),await customRole(B,'CUSTOM_POS_MANAGE',['school.view','pos.manage']));
+ const managerB=person('manager-b');await grant(B,await human(managerB,'Manager B'),await customRole(B,'CUSTOM_POS_MANAGE',['school.view','pos.manage','billing.invoice.payment.record']));
  const pat=await addPerson(A,'Pat','Lee'),mina=await addPerson(A,'Mina','Lee'),sam=await addPerson(A,'Sam','Stone'),bob=await addPerson(B,'Bob','Other');
  const patAcct=await account(A,pat),samAcct=await account(A,sam),bobAcct=await account(B,bob);
  const minaMembership=K();
@@ -107,7 +111,8 @@ try{
  assert.equal(patDue.bills[1].forName,null);assert.equal(patDue.bills[1].overdue,false);
  assert.deepEqual(ok(await due(cashier,A.schoolId,mina)).bills.map(b=>b.invoiceId),[tuitionBill]);
  assert.deepEqual(ok(await due(cashier,A.schoolId,sam)).bills.map(b=>b.invoiceId),[samBill]);
- for(const who of [staff,managerB])await denied(()=>due(who,A.schoolId,pat),403,'POS_FORBIDDEN');
+ // pos.sell alone (non-sensitive) never shows bills; neither does payment.record without POS (P2 on #881).
+ for(const who of [staff,managerB,seller,billing])await denied(()=>due(who,A.schoolId,pat),403,'POS_FORBIDDEN');
  await denied(()=>due(cashier,A.schoolId,bob),404,'POS_NOT_FOUND');
  await denied(()=>due(managerB,B.schoolId,pat),404,'POS_NOT_FOUND');
  await denied(()=>due(cashier,A.schoolId,'not-a-uuid'),400,'POS_INVALID');
@@ -146,7 +151,7 @@ try{
  await denied(()=>pay(cashier,payBody(A.schoolId,pat,tuitionBill,{expectedInvoiceVersion:2,amountMinor:0})),400,'POS_INVALID');
  await denied(()=>pay(cashier,payBody(A.schoolId,pat,tuitionBill,{expectedInvoiceVersion:2}),{key:null}),400,'POS_INVALID');
  await denied(()=>pay(cashier,payBody(A.schoolId,pat,tuitionBill,{expectedInvoiceVersion:2}),{command:'school-person-photo'}),403,'HUMAN_UI_REQUIRED');
- for(const who of [staff,managerB])await denied(()=>pay(who,payBody(A.schoolId,pat,tuitionBill,{expectedInvoiceVersion:2})),403,'POS_FORBIDDEN');
+ for(const who of [staff,managerB,seller,billing])await denied(()=>pay(who,payBody(A.schoolId,pat,tuitionBill,{expectedInvoiceVersion:2})),403,'POS_FORBIDDEN');
  // The database refuses the same shapes when called directly by the runtime.
  await assert.rejects(()=>restricted.query("SELECT hon.record_pos_tuition_payment($1,$2::jsonb,$3::uuid)",[cashier.externalSubject,JSON.stringify({...payBody(A.schoolId,pat,tuitionBill,{expectedInvoiceVersion:2}),reference:' x'}),K()]),e=>e.message==='POS_INVALID');
  pass('stale or wrong bills, too much, another contact or school, a draft, another currency, bad shapes, non-human transport and non-POS staff are refused and write nothing');
@@ -177,7 +182,7 @@ try{
  const list=ok(await receipts(cashier,A.schoolId,today,today));
  assert.deepEqual(list.payments.map(p=>p.paymentId),[r2.payment.paymentId,r1.payment.paymentId]);
  assert.deepEqual(ok(await receipts(managerB,B.schoolId,today,today)).payments,[]);
- await denied(()=>receipts(staff,A.schoolId,today,today),403,'POS_FORBIDDEN');
+ for(const who of [staff,seller,billing])await denied(()=>receipts(who,A.schoolId,today,today),403,'POS_FORBIDDEN');
  await denied(()=>receipts(cashier,A.schoolId,'2026-01-01','2027-12-31'),400,'POS_INVALID');
  await q("UPDATE hon.invoice_payment_records SET voided_at=clock_timestamp(),voided_by_principal_id=$2,void_reason='Bounced check' WHERE id=(SELECT payment_record_id FROM hon.pos_tuition_payments WHERE id=$1)",[r2.payment.paymentId,cashierPrincipal]);
  assert.equal(ok(await receipts(cashier,A.schoolId,today,today)).payments[0].voided,true);
@@ -202,7 +207,8 @@ try{
  await denied(()=>assign(managerB,{schoolId:B.schoolId,saleId:noName.saleId,personId:bob}),404,'POS_NOT_FOUND');
  await denied(()=>assign(staff,{schoolId:A.schoolId,saleId:noName.saleId,personId:pat}),403,'POS_FORBIDDEN');
  await denied(()=>assign(cashier,{schoolId:A.schoolId,saleId:noName.saleId,personId:pat,walkInName:null}),400,'POS_INVALID');
- assert.deepEqual(ok(await assign(cashier,{schoolId:A.schoolId,saleId:noName.saleId,personId:pat})).sale.customer,{personId:pat,name:'Pat Lee'});
+ // Assign needs only POS authority: a seller with pos.sell alone may do it.
+ assert.deepEqual(ok(await assign(seller,{schoolId:A.schoolId,saleId:noName.saleId,personId:pat})).sale.customer,{personId:pat,name:'Pat Lee'});
  // The evidence guard allows only that one change: not with another column, not twice, not back to no one.
  const other=ok(await sell(cashier,{schoolId:A.schoolId,personId:null,walkInName:'Kim',lines:[{description:'Tape',unitPriceMinor:100,quantity:1}],discount:null,method:'CASH',reference:null,note:null,expectedTotalMinor:100})).sale;
  for(const [sql,args] of [["UPDATE hon.pos_sales SET person_id=$2,walk_in_name=NULL,note='x' WHERE id=$1",[other.saleId,pat]],["UPDATE hon.pos_sales SET person_id=$2 WHERE id=$1",[other.saleId,pat]],
@@ -219,11 +225,21 @@ try{
   try{await blocker.query('BEGIN');await blocker.query('SELECT 1 FROM hon.pos_settings WHERE school_id=$1 FOR UPDATE',[A.schoolId]);
    const c=await counts();const pending=pay(cashier,payBody(A.schoolId,pat,gearBill));
    for(let i=0;i<300;i++){if((await q("SELECT count(*) n FROM pg_locks WHERE locktype='transactionid' AND NOT granted"))[0].n!=='0')break;await new Promise(r=>setTimeout(r,10));}
+   await q("UPDATE hon.principal_role_grants SET revoked_at=clock_timestamp(),revoked_by_principal_id=principal_id WHERE id=$1",[payGrant]);
+   await blocker.query('ROLLBACK');const res=await pending;assert.equal(res.status,403,JSON.stringify(res.body));
+   const a2=await counts();assert.deepEqual(a2,c);}
+  finally{await blocker.end();}}
+ // POS authority itself revoked while waiting (payment.record given back first) also commits nothing.
+ await grant(A,cashierPrincipal,payRole);
+ {const blocker=new pg.Client({connectionString:owner.toString(),ssl:false});await blocker.connect();
+  try{await blocker.query('BEGIN');await blocker.query('SELECT 1 FROM hon.pos_settings WHERE school_id=$1 FOR UPDATE',[A.schoolId]);
+   const c=await counts();const pending=pay(cashier,payBody(A.schoolId,pat,gearBill));
+   for(let i=0;i<300;i++){if((await q("SELECT count(*) n FROM pg_locks WHERE locktype='transactionid' AND NOT granted"))[0].n!=='0')break;await new Promise(r=>setTimeout(r,10));}
    await q("UPDATE hon.principal_role_grants SET revoked_at=clock_timestamp(),revoked_by_principal_id=principal_id WHERE id=$1",[cashierGrant]);
    await blocker.query('ROLLBACK');const res=await pending;assert.equal(res.status,403,JSON.stringify(res.body));
    const a2=await counts();assert.deepEqual(a2,c);}
   finally{await blocker.end();}}
- pass('suspended paid access refuses; a grant revoked while the payment waited commits nothing');
+ pass('suspended paid access refuses; a payment-record or POS grant revoked while the payment waited commits nothing');
  console.log('POS tuition proof (0803): '+groups+' groups passed');
 }finally{
  await app?.close();

@@ -138,13 +138,30 @@ LANGUAGE sql STABLE SET search_path=pg_catalog,hon AS $$
   FROM hon.invoice_payment_records r WHERE r.id=t.payment_record_id
 $$;
 
+-- Tuition at the desk is a recorded payment, so on top of POS authority (pos_actor) the person must hold the sensitive
+-- 0240 permission billing.invoice.payment.record live at this exact school, on a staff role scoped like pos_actor's.
+-- pos.sell alone (non-sensitive, 0612) never shows bills, records a payment or lists tuition receipts. Returns the actor or NULL.
+CREATE FUNCTION hon.pos_tuition_actor(p_subject text,p_school uuid) RETURNS uuid
+LANGUAGE sql STABLE SET search_path=pg_catalog,hon AS $$
+  SELECT a FROM (SELECT hon.pos_actor(p_subject,p_school,false) a) x
+  WHERE a IS NOT NULL AND EXISTS(SELECT 1 FROM hon.schools s JOIN hon.principal_role_grants g ON g.organization_id=s.organization_id AND g.school_id=s.id
+      JOIN hon.roles r ON r.id=g.role_id AND r.organization_id=g.organization_id
+      JOIN hon.role_permissions rp ON rp.role_id=g.role_id AND rp.organization_id=s.organization_id
+      JOIN hon.permissions pm ON pm.code=rp.permission_code AND pm.is_staff_assignable
+    WHERE s.id=p_school AND g.principal_id=x.a AND g.revoked_at IS NULL
+      AND g.effective_from<=clock_timestamp() AND (g.effective_until IS NULL OR g.effective_until>clock_timestamp())
+      AND (r.management_school_id IS NULL OR r.management_school_id=s.id)
+      AND r.code !~* '^(PARENT|GUARDIAN|STUDENT|FAMILY|HQ|HON_|PLATFORM|SYSTEM)'
+      AND rp.permission_code='billing.invoice.payment.record')
+$$;
+
 -- One contact's open bills, oldest due first (at most 50).
 CREATE FUNCTION hon.read_pos_tuition(p_subject text,p_school uuid,p_person uuid) RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 DECLARE v_org uuid;
 BEGIN
   IF p_subject IS NULL OR p_school IS NULL OR p_person IS NULL THEN RAISE EXCEPTION 'POS_INVALID' USING ERRCODE='22023'; END IF;
-  IF hon.pos_actor(p_subject,p_school,false) IS NULL THEN RAISE EXCEPTION 'POS_FORBIDDEN' USING ERRCODE='42501'; END IF;
+  IF hon.pos_tuition_actor(p_subject,p_school) IS NULL THEN RAISE EXCEPTION 'POS_FORBIDDEN' USING ERRCODE='42501'; END IF;
   SELECT organization_id INTO v_org FROM hon.schools WHERE id=p_school;
   IF NOT EXISTS(SELECT 1 FROM hon.people WHERE id=p_person AND organization_id=v_org AND school_id=p_school) THEN
     RAISE EXCEPTION 'POS_NOT_FOUND' USING ERRCODE='P0002'; END IF;
@@ -163,7 +180,7 @@ DECLARE v_org uuid;
 BEGIN
   IF p_subject IS NULL OR p_school IS NULL OR p_from IS NULL OR p_to IS NULL OR p_to<p_from OR p_to-p_from>366 THEN
     RAISE EXCEPTION 'POS_INVALID' USING ERRCODE='22023'; END IF;
-  IF hon.pos_actor(p_subject,p_school,false) IS NULL THEN RAISE EXCEPTION 'POS_FORBIDDEN' USING ERRCODE='42501'; END IF;
+  IF hon.pos_tuition_actor(p_subject,p_school) IS NULL THEN RAISE EXCEPTION 'POS_FORBIDDEN' USING ERRCODE='42501'; END IF;
   SELECT organization_id INTO v_org FROM hon.schools WHERE id=p_school;
   RETURN jsonb_build_object('from',to_char(p_from,'YYYY-MM-DD'),'to',to_char(p_to,'YYYY-MM-DD'),
     'payments',(SELECT coalesce(jsonb_agg(hon.pos_tuition_json(t) ORDER BY t.created_at DESC,t.id),'[]'::jsonb) FROM (
@@ -187,6 +204,7 @@ BEGIN
     RAISE EXCEPTION 'POS_INVALID' USING ERRCODE='22023'; END IF;
   SELECT * INTO b FROM hon.pos_begin(p_subject,'tuition',p_input,p_key,false);
   IF b.replay IS NOT NULL THEN RETURN b.replay||jsonb_build_object('replayed',true); END IF;
+  IF hon.pos_tuition_actor(p_subject,b.school) IS DISTINCT FROM b.actor THEN RAISE EXCEPTION 'POS_FORBIDDEN' USING ERRCODE='42501'; END IF;
   tz:=hon.pos_school_tz(b.school); today:=(clock_timestamp() AT TIME ZONE tz)::date;
   -- Lock order as 0240: invoices ROW EXCLUSIVE and the bill row; then the register's settings row (receipt counter).
   LOCK TABLE hon.invoices IN ROW EXCLUSIVE MODE;
@@ -213,6 +231,8 @@ BEGIN
     VALUES(b.org,b.school,'POS-'||to_char(today,'YYYYMMDD')||'-'||lpad(v_seq::text,4,'0'),today,i.id,rec.id,(p_input->>'personId')::uuid,i.currency,
       rec.amount_minor,rec.method,b.actor)
     RETURNING * INTO t;
+  -- Decided again after the last write: a payment-record grant revoked while this waited commits nothing.
+  IF hon.pos_tuition_actor(p_subject,b.school) IS DISTINCT FROM b.actor THEN RAISE EXCEPTION 'POS_FORBIDDEN' USING ERRCODE='42501'; END IF;
   -- The same event the Billing page emits for a recorded payment (0240), so anything that follows paid bills sees it.
   INSERT INTO hon.outbox_events(organization_id,school_id,event_type,schema_version,aggregate_type,aggregate_id,aggregate_version,correlation_id,causation_id,payload)
     VALUES(b.org,b.school,'billing.invoice.payment_recorded',1,'INVOICE',i.id,i.version,v_request,v_request,
@@ -253,7 +273,7 @@ DO $$ DECLARE r text; f text;
   entry text[]:=ARRAY['hon.read_pos_tuition(text,uuid,uuid)','hon.read_pos_tuition_payments(text,uuid,date,date)',
     'hon.record_pos_tuition_payment(text,jsonb,uuid)','hon.assign_pos_sale_person(text,jsonb,uuid)'];
   fns text[]:=ARRAY['hon.guard_pos_tuition_payment()','hon.pos_tuition_bill_of(hon.invoices,uuid)','hon.pos_tuition_person_name(uuid)',
-    'hon.pos_tuition_bill_json(hon.invoices)','hon.pos_tuition_json(hon.pos_tuition_payments)'];
+    'hon.pos_tuition_bill_json(hon.invoices)','hon.pos_tuition_json(hon.pos_tuition_payments)','hon.pos_tuition_actor(text,uuid)'];
 BEGIN
   REVOKE ALL ON TABLE hon.pos_tuition_payments FROM PUBLIC;
   FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP

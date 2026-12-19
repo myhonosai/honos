@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { PosRead, PosSale, PosTuitionBill } from '@hon/contracts';
 import { PosError, posApi } from '../src/components/school-pos/http';
 import { AssignReceipt, PosTuition, billTitle, tuitionErrorText, tuitionInput } from '../src/components/school-pos/tuition';
+import { posTabs } from '../src/components/school-pos/school-pos';
 import { PosHistory } from '../src/components/school-pos/views';
 import { id } from './account-status-fixtures';
 
@@ -100,4 +101,9 @@ it('opens on finding the contact who pays, with no bills or money shown yet', ()
   expect(html).toContain('Find the parent or the student');
   expect(html).toContain('Pick a bill to take a payment against it.');
   expect(html).not.toContain('Take $');
+});
+
+it('shows the Tuition tab only when the server allows taking tuition (POS plus payment.record)', () => {
+  expect(posTabs(false)).toEqual(['REGISTER', 'HISTORY', 'INVENTORY']);
+  expect(posTabs(true)).toEqual(['REGISTER', 'TUITION', 'HISTORY', 'INVENTORY']);
 });

@@ -19,8 +19,12 @@ in progress is shown as held and cannot take a desk payment.
 
 ## Rules (database decides)
 
-- Authority: POS staff (pos.sell or pos.manage) at the exact school with paid access, the same rule as selling at the
-  register (`hon.pos_actor`). Voiding a payment stays a Billing action with the 0240 permission.
+- Authority (review P2 on #881): **taking tuition** (showing a contact's bills, recording a payment, listing tuition
+  receipts) needs POS authority (`hon.pos_actor`: pos.sell or pos.manage) **and** the sensitive 0240 permission
+  `billing.invoice.payment.record`, both live at the exact school with paid access (`hon.pos_tuition_actor`). pos.sell is
+  non-sensitive (0612), so on its own it never shows bills or marks them paid. Recording checks it again after the last
+  write. The Tuition tab shows only once the server allows it. **Assigning a receipt** needs POS authority only.
+  Voiding a payment stays a Billing action with the 0240 permission.
 - `hon.record_pos_tuition_payment(subject, input, key)`, input exactly
   `{schoolId, personId, invoiceId, expectedInvoiceVersion, amountMinor, currency, method, reference, note}`:
   - the bill must belong to this school and to this contact (payer or member), be ISSUED at the expected version, be in

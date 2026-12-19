@@ -15,6 +15,10 @@ export type ReadState = { state: 'LOADING' | 'DENIED' | 'UNAVAILABLE' } | { stat
 export type SalesState = { state: 'IDLE' | 'LOADING' | 'DENIED' | 'UNAVAILABLE' } | { state: 'READY'; sales: PosSales };
 type Tab = 'REGISTER' | 'TUITION' | 'HISTORY' | 'INVENTORY';
 const TAB_LABEL: Record<Tab, string> = { REGISTER: 'Register', TUITION: 'Tuition', HISTORY: 'History', INVENTORY: 'Inventory' };
+/** 0803: the Tuition tab shows only once the server lets this person take tuition (POS plus billing.invoice.payment.record). */
+export function posTabs(tuition: boolean): readonly Tab[] {
+  return tuition ? ['REGISTER', 'TUITION', 'HISTORY', 'INVENTORY'] : ['REGISTER', 'HISTORY', 'INVENTORY'];
+}
 /** A command whose outcome is not known: the exact request and key, in memory only, so Try again replays it. */
 type Pending = Readonly<{ key: string; command: PosCommand }>;
 
@@ -29,6 +33,7 @@ export function SchoolPos({ api = posApi, people = peopleApi }: { api?: PosApi; 
   const selection = shell.phase === 'READY' ? shell.selection : null;
   const orgId = selection?.organizationId ?? null, schoolId = selection?.schoolId?.toLowerCase() ?? null;
   const [tab, setTab] = useState<Tab>('REGISTER');
+  const [tuition, setTuition] = useState(false);
   const [read, setRead] = useState<ReadState>({ state: 'LOADING' });
   const [cart, setCart] = useState<Cart>(EMPTY_CART);
   const [receipt, setReceipt] = useState<PosSale | null>(null);
@@ -67,6 +72,19 @@ export function SchoolPos({ api = posApi, people = peopleApi }: { api?: PosApi; 
       (e) => { if (owned() && !abort.signal.aborted) setRead({ state: e instanceof PosError && e.kind === 'DENIED' ? 'DENIED' : 'UNAVAILABLE' }); });
     return () => abort.abort();
   }, [api, schoolId, refresh]);
+
+  // 0803: ask the server once per school and day whether this person may take tuition; any refusal or failure hides the tab.
+  const readySchool = read.state === 'READY' ? read.read.schoolId : null, readyToday = read.state === 'READY' ? read.read.today : null;
+  useEffect(() => {
+    setTuition(false);
+    if (!readySchool || !readyToday) return;
+    const shown = privacy.current, abort = new AbortController();
+    const owned = () => mounted.current && shown === privacy.current && !abort.signal.aborted;
+    api.tuitionPayments(readySchool, readyToday, readyToday, AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]), owned).then(
+      () => { if (owned()) setTuition(true); }, () => { if (owned()) setTuition(false); });
+    return () => abort.abort();
+  }, [api, readySchool, readyToday]);
+  useEffect(() => { if (!tuition && tab === 'TUITION') setTab('REGISTER'); }, [tuition, tab]);
 
   // History for the chosen days.
   useEffect(() => {
@@ -151,7 +169,7 @@ export function SchoolPos({ api = posApi, people = peopleApi }: { api?: PosApi; 
     if (read.state === 'LOADING' && !ready) return <p className={styles.notice}>Loading the register…</p>;
     if (read.state === 'DENIED') return <p className={styles.notice}>Your access does not include the Point of Sale at this school. The school owner can add it in Staff roles.</p>;
     if (!ready) return <p className={styles.notice}>The register could not be loaded. <button type="button" className={styles.link} onClick={() => setRefresh(n => n + 1)}>Try again</button></p>;
-    if (tab === 'TUITION') return <PosTuition key={ready.schoolId} read={ready} api={api} search={searchPeople}/>;
+    if (tab === 'TUITION' && tuition) return <PosTuition key={ready.schoolId} read={ready} api={api} search={searchPeople}/>;
     if (tab === 'HISTORY') return <PosHistory read={ready} range={range} sales={sales} selected={selected} outcome={outcome} locked={locked} canRetry={busy === 'KEPT'}
       assign={selected ? <AssignReceipt read={ready} sale={selected} api={api} search={searchPeople} onAssigned={onAssigned}/> : null}
       onRange={setRange} onOpen={onOpenSale} onClose={() => setSelected(null)} onRun={run} onTryAgain={() => void send()}/>;
@@ -164,7 +182,7 @@ export function SchoolPos({ api = posApi, people = peopleApi }: { api?: PosApi; 
   const lowCount = ready ? ready.items.filter((i: PosItem) => i.active && i.lowStock).length : 0;
   return <div key={shell.phase} data-shell-private="" className={styles.pos}>
     <nav className={styles.tabs} aria-label="Point of Sale">
-      {(['REGISTER', 'TUITION', 'HISTORY', 'INVENTORY'] as const).map(t => <button key={t} type="button" className={styles.tab} aria-current={tab === t ? 'page' : undefined} onClick={() => onTab(t)}>
+      {posTabs(tuition).map(t => <button key={t} type="button" className={styles.tab} aria-current={tab === t ? 'page' : undefined} onClick={() => onTab(t)}>
         {TAB_LABEL[t]}{t === 'INVENTORY' && lowCount > 0 ? <span className={styles.badge} aria-label={`${lowCount} low on stock`}>{lowCount}</span> : null}
       </button>)}
     </nav>
