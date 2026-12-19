@@ -454,20 +454,32 @@ export const SAAS_LIVE_PAYMENTS_OFF_CONFIRMATION = 'STOP_NEW_LIVE_SIGNUPS' as co
 /** 0784: tuition (schools' own Stripe accounts) is switched separately. Off stops every live tuition charge until it is on again. */
 export const SAAS_LIVE_TUITION_ON_CONFIRMATION = 'TAKE_REAL_TUITION_LIVE' as const;
 export const SAAS_LIVE_TUITION_OFF_CONFIRMATION = 'STOP_LIVE_TUITION' as const;
+/**
+ * 0809: paid access. On: a verified LIVE plan payment turns the school's plan on (to the paid period's end plus 7 days) and a
+ * renewal extends it; a lapse ends it by the clock. Off: payments still settle, but none turns a plan on or extends one.
+ */
+export const SAAS_PAID_ACCESS_ON_CONFIRMATION = 'PAYMENTS_TURN_PLANS_ON' as const;
+export const SAAS_PAID_ACCESS_OFF_CONFIRMATION = 'STOP_PAID_ACCESS' as const;
 const LIVE_CONFIRMATIONS: Readonly<Record<string, string>> = Object.freeze({ TURN_ON_LIVE: SAAS_LIVE_PAYMENTS_ON_CONFIRMATION,
-  TURN_OFF: SAAS_LIVE_PAYMENTS_OFF_CONFIRMATION, TURN_ON_LIVE_TUITION: SAAS_LIVE_TUITION_ON_CONFIRMATION, TURN_OFF_TUITION: SAAS_LIVE_TUITION_OFF_CONFIRMATION });
+  TURN_OFF: SAAS_LIVE_PAYMENTS_OFF_CONFIRMATION, TURN_ON_LIVE_TUITION: SAAS_LIVE_TUITION_ON_CONFIRMATION, TURN_OFF_TUITION: SAAS_LIVE_TUITION_OFF_CONFIRMATION,
+  TURN_ON_PAID_ACCESS: SAAS_PAID_ACCESS_ON_CONFIRMATION, TURN_OFF_PAID_ACCESS: SAAS_PAID_ACCESS_OFF_CONFIRMATION });
 export interface SaasLivePaymentProgram {
-  status: 'OFF' | 'LIVE'; tuitionStatus: 'OFF' | 'LIVE'; provider: 'STRIPE'; authorizationReference: string | null; version: number; changedAt: string;
+  status: 'OFF' | 'LIVE'; tuitionStatus: 'OFF' | 'LIVE'; paidAccessStatus: 'OFF' | 'ON'; provider: 'STRIPE'; authorizationReference: string | null; version: number; changedAt: string;
   cardDataStored: false;
-  /** Access still turns on only while the separate paid-access program is ACTIVE (its own owner decision). */
+  /** ACTIVE while paid access is on (0809 setting) or the old owner-migration program is. */
   paidAccessProgram: 'ACTIVE' | 'INACTIVE';
   openLiveBindings: number;
   liveTuitionConnections: number;
+  /** 0809: schools whose plan a verified payment turned on, and paid plans still waiting for HQ to review their access. */
+  paidAccessSchools: number;
+  accessReviewsOpen: number;
 }
 export interface SaasLivePaymentProgramInput {
-  action: 'TURN_ON_LIVE' | 'TURN_OFF' | 'TURN_ON_LIVE_TUITION' | 'TURN_OFF_TUITION'; expectedVersion: number; authorizationReference: string;
+  action: 'TURN_ON_LIVE' | 'TURN_OFF' | 'TURN_ON_LIVE_TUITION' | 'TURN_OFF_TUITION' | 'TURN_ON_PAID_ACCESS' | 'TURN_OFF_PAID_ACCESS';
+  expectedVersion: number; authorizationReference: string;
   confirmation: typeof SAAS_LIVE_PAYMENTS_ON_CONFIRMATION | typeof SAAS_LIVE_PAYMENTS_OFF_CONFIRMATION
-    | typeof SAAS_LIVE_TUITION_ON_CONFIRMATION | typeof SAAS_LIVE_TUITION_OFF_CONFIRMATION;
+    | typeof SAAS_LIVE_TUITION_ON_CONFIRMATION | typeof SAAS_LIVE_TUITION_OFF_CONFIRMATION
+    | typeof SAAS_PAID_ACCESS_ON_CONFIRMATION | typeof SAAS_PAID_ACCESS_OFF_CONFIRMATION;
 }
 export interface SaasLivePaymentProgramReceipt { program: SaasLivePaymentProgram; replayed: boolean }
 /** What a new subscription at this school would open: OFF (nothing), TEST (no real money) or LIVE (real money). */
@@ -482,10 +494,13 @@ export function validateSaasLivePaymentProgramInput(value: unknown): SaasLivePay
 }
 export function validateSaasLivePaymentProgram(value: unknown): SaasLivePaymentProgram {
   const r = record(value, drift);
-  keys(r, ['status','tuitionStatus','provider','authorizationReference','version','changedAt','cardDataStored','paidAccessProgram','openLiveBindings',
-    'liveTuitionConnections'], drift);
+  keys(r, ['status','tuitionStatus','paidAccessStatus','provider','authorizationReference','version','changedAt','cardDataStored','paidAccessProgram',
+    'openLiveBindings','liveTuitionConnections','paidAccessSchools','accessReviewsOpen'], drift);
   if (!(r.status === 'OFF' || r.status === 'LIVE') || !(r.tuitionStatus === 'OFF' || r.tuitionStatus === 'LIVE')
-    || ((r.status === 'LIVE' || r.tuitionStatus === 'LIVE') && r.authorizationReference === null) || !integer(r.liveTuitionConnections, 0, 1_000_000_000) || r.provider !== 'STRIPE' || !nullable(r.authorizationReference, v => text(v, 1, 200))
+    || !(r.paidAccessStatus === 'OFF' || r.paidAccessStatus === 'ON')
+    || (r.paidAccessStatus === 'ON' && r.paidAccessProgram !== 'ACTIVE')
+    || !integer(r.paidAccessSchools, 0, 1_000_000_000) || !integer(r.accessReviewsOpen, 0, 1_000_000_000)
+    || ((r.status === 'LIVE' || r.tuitionStatus === 'LIVE' || r.paidAccessStatus === 'ON') && r.authorizationReference === null) || !integer(r.liveTuitionConnections, 0, 1_000_000_000) || r.provider !== 'STRIPE' || !nullable(r.authorizationReference, v => text(v, 1, 200))
     || (r.status === 'LIVE' && r.authorizationReference === null) || !integer(r.version, 1, 999_999_999) || !timestamp(r.changedAt)
     || r.cardDataStored !== false || !(r.paidAccessProgram === 'ACTIVE' || r.paidAccessProgram === 'INACTIVE')
     || !integer(r.openLiveBindings, 0, 1_000_000_000)) drift();

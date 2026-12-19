@@ -14,6 +14,7 @@ const NOTICE: Record<Exclude<LivePaymentsRead['state'], 'READY'>, string> = {
   INVALID: 'The payment switches could not be verified. Nothing is shown.',
   CHANGED: 'The payment switches changed. Refresh to see the current state.',
   NOT_CONFIGURED: 'The payment switches are unavailable right now. Nothing is assumed.',
+  NEEDS_LIVE: 'The payment switches are unavailable right now. Nothing is assumed.',
   UNKNOWN: 'The payment switches are unavailable right now. Nothing is assumed.',
 };
 const COMMAND_ERROR: Record<LivePaymentsErrorKind, string> = {
@@ -22,6 +23,7 @@ const COMMAND_ERROR: Record<LivePaymentsErrorKind, string> = {
   INVALID: 'That request was not accepted as sent. Check the typed words and try again. Nothing changed.',
   CHANGED: 'The switch changed since this page loaded. Nothing changed; refresh and try again.',
   NOT_CONFIGURED: 'This server does not have the live Stripe keys for this switch yet, so nothing changed. Add them on the server first.',
+  NEEDS_LIVE: 'Paid access can be turned on only while HON OS plans take real payments. Nothing changed.',
   UNAVAILABLE: 'The outcome is not known. Send the same request again; it will not be applied twice.',
   UNKNOWN: 'The outcome is not known. Send the same request again; it will not be applied twice.',
 };
@@ -77,7 +79,7 @@ export function LivePaymentsScreen({ read, onRefresh, renderSwitch }: ScreenProp
   </div>;
   if (read.state !== 'READY') return <main className={styles.page} data-hq-live-payments={read.state}>{head}<p className={styles.notice} role="status">{NOTICE[read.state]}</p></main>;
   const { program: p, apiMode, tuitionApiMode } = read.view;
-  const plansLive = p.status === 'LIVE', tuitionLive = p.tuitionStatus === 'LIVE';
+  const plansLive = p.status === 'LIVE', tuitionLive = p.tuitionStatus === 'LIVE', paidOn = p.paidAccessStatus === 'ON';
   const chip = (live: boolean) => <span className={styles.chip} data-kind={live ? 'warn' : 'ok'}>{live ? 'Real money' : 'Off'}</span>;
   return <main className={styles.page} data-hq-live-payments="READY">
     {head}
@@ -85,16 +87,29 @@ export function LivePaymentsScreen({ read, onRefresh, renderSwitch }: ScreenProp
     <section className={styles.card} data-live-plans={p.status}>
       <div className={styles.cardHead}><h2>HON OS plans</h2>{chip(plansLive)}</div>
       <p className={styles.meta}>{SERVER[apiMode]}</p>
-      <dl className={styles.grid}>
-        <div><dt>Open live sign-ups</dt><dd>{p.openLiveBindings}</dd></div>
-        <div><dt>Paid access</dt><dd>{p.paidAccessProgram === 'ACTIVE' ? 'On' : 'Off'}</dd></div>
-      </dl>
-      <p className={styles.meta}>{p.paidAccessProgram === 'ACTIVE' ? 'A verified payment turns the school’s plan on.' : 'Paid access is a separate decision and is still off, so a payment is recorded but does not yet turn a school’s plan on.'}</p>
+      <dl className={styles.grid}><div><dt>Open live sign-ups</dt><dd>{p.openLiveBindings}</dd></div></dl>
       {renderSwitch?.(plansLive
         ? { action: 'TURN_OFF', version: p.version, danger: false, blocked: null, title: 'Stop new live sign-ups', button: 'Stop new live sign-ups',
           explain: 'New schools go back to test checkout. Schools already paying keep their plan and their renewals keep being charged.' }
         : { action: 'TURN_ON_LIVE', version: p.version, danger: true, blocked: apiMode === 'LIVE' ? null : SERVER[apiMode], title: 'Take real payments', button: 'Take real payments',
           explain: 'From now on a school that subscribes pays real money with a real card on Stripe. Test sign-ups already open stay test.' })}
+    </section>
+    <section className={styles.card} data-paid-access={p.paidAccessStatus}>
+      <div className={styles.cardHead}><h2>Paid access</h2><span className={styles.chip} data-kind={paidOn ? 'warn' : 'ok'}>{paidOn ? 'On' : 'Off'}</span></div>
+      <p className={styles.meta}>{paidOn
+        ? 'A verified live payment turns the school’s plan on until its paid period ends, plus 7 days. Each renewal extends it, and it ends by itself if the school stops paying.'
+        : 'A payment is recorded but does not turn a school’s plan on yet.'}</p>
+      <dl className={styles.grid}>
+        <div><dt>Schools on a paid plan</dt><dd>{p.paidAccessSchools}</dd></div>
+        <div><dt>Paid plans waiting for review</dt><dd>{p.accessReviewsOpen}</dd></div>
+      </dl>
+      {renderSwitch?.(paidOn
+        ? { action: 'TURN_OFF_PAID_ACCESS', version: p.version, danger: true, blocked: null, title: 'Stop paid access', button: 'Stop paid access',
+          explain: 'Emergency stop. Payments still settle, but none turns a plan on or extends one; those wait for review. Schools keep the time they already paid for.' }
+        : { action: 'TURN_ON_PAID_ACCESS', version: p.version, danger: true,
+          blocked: !plansLive ? 'Turn on real payments for HON OS plans first.' : apiMode === 'LIVE' ? null : SERVER[apiMode],
+          title: 'Turn plans on when paid', button: 'Turn on paid access',
+          explain: 'From now on a verified live payment turns the school’s plan on, and existing schools that subscribe move onto their paid plan. Test payments never turn a plan on.' })}
     </section>
     <section className={styles.card} data-live-tuition={p.tuitionStatus}>
       <div className={styles.cardHead}><h2>Tuition</h2>{chip(tuitionLive)}</div>
