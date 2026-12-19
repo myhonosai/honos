@@ -240,6 +240,9 @@ try{
    const a2=await counts();assert.deepEqual(a2,c);}
   finally{await blocker.end();}}
  pass('suspended paid access refuses; a payment-record or POS grant revoked while the payment waited commits nothing');
+ // The shared fixture is also read by the HQ needing-attention list (at most 200 schools with signals): archive this proof's two
+ // synthetic schools so they never push other proofs' schools off that list.
+ await q("UPDATE hon.schools SET status='ARCHIVED' WHERE id=ANY($1::uuid[])",[[A.schoolId,B.schoolId]]);
  console.log('POS tuition proof (0803): '+groups+' groups passed');
 }finally{
  await app?.close();
