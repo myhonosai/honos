@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "2dce92243b17e8086fe73e44eeaf07d6650ac691cb9c00d56ef7975448f7bb40",
+  "chainSha256": "d6f49a8ef2d60201474fcb1cf4158a85f01b648d5725894170f9fbb0f600688f",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1465,6 +1465,10 @@
     {
       "file": "0803_pos_tuition_and_receipt_assign.sql",
       "sha256": "fc6e12c4b8625a64cd0a193114ae5d2b154b21289f8859a3d19265a7824a1f14"
+    },
+    {
+      "file": "0804_school_contact_field_tags_filters.sql",
+      "sha256": "e903e43fa960f21709e186b81a430173051b919b807889ad3e7b162df867f06b"
     }
   ]
 }

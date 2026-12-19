@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import type { PersonRecord, SchoolContactCard, SchoolContactOptions } from '@hon/contracts';
+import type { PersonRecord, SchoolContactCard, SchoolContactField, SchoolContactOptions } from '@hon/contracts';
 import { accountValue } from '../account-status/copy';
 import { peopleText, type PeopleKey } from './copy';
 import { ContactsList } from './contacts-list';
@@ -38,6 +38,8 @@ export type PeopleViewProps = Readonly<{
   tags?: ContactTags | undefined; onTagsChanged?: (() => void) | undefined; tagsSlot?: CardSlots['tagsSlot']; detailsSlot?: CardSlots['detailsSlot'];
   /** Manus gap 3: export the whole filtered list as CSV. */
   exporter?: ContactExport | undefined;
+  /** 0804: the school's active custom fields, for the list's custom field filter. */
+  customFields?: readonly SchoolContactField[] | undefined;
   notesSlot?: CardSlots['notesSlot']; workTasksSlot?: CardSlots['workTasksSlot']; workSummarySlot?: CardSlots['workSummarySlot'];
   /** C3 (0523): delete, restore and merge for the open contact (its own reads and commands), and what the last one did. */
   actionsSlot?: ((card: SchoolContactCard) => React.ReactNode) | undefined;
@@ -98,7 +100,7 @@ export function PeopleView(props: PeopleViewProps): React.ReactElement {
       <article className={styles.card} aria-labelledby="people-list-title" data-testid="people-list" hidden={Boolean(selectedId) && props.cardMode === 'FULL'}>
         <h2 id="people-list-title">{t('listTitle')}</h2>
         <ContactsList language={language} list={list} filters={props.filters} options={props.options} selectedId={selectedId} pt={t}
-          onOpen={onOpen} onFilters={props.onFilters} onMore={props.onMore} tags={props.tags} exporter={props.exporter} onTagsChanged={props.onTagsChanged}/>
+          onOpen={onOpen} onFilters={props.onFilters} onMore={props.onMore} tags={props.tags} fields={props.customFields} exporter={props.exporter} onTagsChanged={props.onTagsChanged}/>
       </article>
       {selectedId ? <ContactPanel key={selectedId} {...props} t={t}/> : null}
     </div> : null}

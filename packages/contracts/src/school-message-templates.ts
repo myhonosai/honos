@@ -60,7 +60,7 @@ function version(value: unknown, min: number): number {
 export function schoolTemplateUnknownTags(text: string): string[] {
   const stripped = stripCheckoutContactMarkers(text);
   if (stripped === '{{') return ['{{contact}}'];
-  return [...stripped.matchAll(TAG)].filter(m => !(SCHOOL_TEMPLATE_MERGE_TAGS as readonly string[]).includes(m[1]!.replace(/^[ \t\n]+|[ \t\n]+$/g, ''))).map(m => m[0]);
+  return [...stripped.matchAll(TAG)].filter(m => { const name = m[1]!.replace(/^[ \t\n]+|[ \t\n]+$/g, ''); return !(SCHOOL_TEMPLATE_MERGE_TAGS as readonly string[]).includes(name) && !/^field\.[a-z][a-z0-9_]{0,29}$/.test(name); }).map(m => m[0]);
 }
 export function schoolTemplateLineOk(value: unknown, max: number): value is string {
   return typeof value === 'string' && value.length >= 1 && size(value) <= max && value.trim() === value && !LINE_REFUSED.test(value)

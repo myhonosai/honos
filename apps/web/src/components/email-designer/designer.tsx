@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   EMAIL_BLOCK_KINDS, EMAIL_DESIGN_LIMITS, emailButtonUrl, parseEmailBlocks, serializeEmailBlocks,
-  type EmailBlock, type EmailBlockKind, type EmailDraftOption, type SchoolBlastMergeField, type SchoolMediaAsset,
+  type EmailBlock, type EmailBlockKind, type EmailDraftOption, type SchoolBlastMergeField, type SchoolBlastTag, type SchoolMediaAsset,
 } from '@hon/contracts';
 import { EmailAiBox } from './ai-draft';
 import type { EmailDraftApi, EmailDraftScope } from './draft-http';
@@ -48,7 +48,7 @@ export type EmailDesignerProps = Readonly<{
   pictures: PicturesRead | undefined; checkouts: CheckoutsRead | undefined; checkoutsOpen: boolean;
   onBody: (body: string) => void; onOpenCheckouts: () => void; checkoutLink: (publicId: string) => string;
   /** The composer's "Insert tag" buttons call this; false when no block field was focused yet. */
-  tagSink?: React.MutableRefObject<((field: SchoolBlastMergeField) => boolean) | null>;
+  tagSink?: React.MutableRefObject<((field: SchoolBlastTag) => boolean) | null>;
   /** "Describe your email" (0731): shown only when given. Using an option also sets the subject through onSubject. */
   ai?: Readonly<{ api: EmailDraftApi; scope: EmailDraftScope }> | undefined;
   onSubject?: (subject: string) => void;
