@@ -135,3 +135,24 @@ suggestion, and nothing is drafted, sent or changed from the chat.
 - Web: all nine are listed; a teammate is shown "Not available" only when readiness says so. Who answers a question
   (HON as coordinator, routing to the right teammate) is the 0808 piece ("Fix team chat voice echo and crosstalk").
 - Proof: AI-0 INV-45 (test-ai-spend-authority-baseline.mjs).
+
+## Teammates read the earlier chat (0808, owner ask 2026-12-17/18)
+
+David's live test: "they not really seeing each other". HON leads and the teammate whose area a question is answers it
+(web routing, #877), but until 0808 only HON read the conversation (0451); every other teammate got its own facts and
+the question only, so a follow-up ("and those leads?") or a hand-off from HON reached someone who had not seen the chat.
+
+- `prepare_hon_reply` gives every teammate's chat answer (`hon.hon_reply_reads_chat`: HON plus each answer HON itself may
+  read, `hon.hon_team_answer`: Claire, Alex, Jordan, Lena, Marcus, Chad, Kai and Maya's whole-list answers) the same
+  history HON gets, under the same rules: the last 6 turns, each question (400 characters), HON's answers (600) only while
+  visible and, when reporting-derived, while reporting.view is held, a teammate's answer (900) only while
+  `hon_reply_source_allowed` shows it to this person now. Maya's one-student answers get no history and never enter one.
+  A teammate's first answer in a conversation has no `history` key.
+- The permissions behind what it read are stored after its own (`source_permissions`) and re-checked at the live clock;
+  a reporting-derived history needs reporting.view and marks the row `used_reporting`. So a later lapse of any of them
+  conceals the teammate's answer, exactly as it conceals HON's plan. Every team member's row may carry the team's closed
+  permission set (Claire's too), nothing outside it.
+- API: when the facts carry a non-empty history the teammate's prompt says so ("School facts and earlier team chat",
+  `HON_ANALYST_HISTORY_GUIDANCE`: use it to understand the question and build on it, do not repeat it, "Recorded facts"
+  still lists only its own values). HON's prompt and HQ are unchanged.
+- Proof: AI-0 INV-46 (INV-31, INV-32, INV-36, INV-44 and INV-45 updated where they said "no history").

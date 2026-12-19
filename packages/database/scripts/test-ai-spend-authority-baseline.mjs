@@ -2659,7 +2659,9 @@ try {
   assert.deepEqual([fakes.hon.calls - before.hon, fakes.marcus.calls + fakes.claire.calls + fakes.chad.calls - before.specialists], [1, 0], 'one analysis call, no draft specialist');
   const input = fakes.hon.inputs.at(-1);
   assert.deepEqual([input.specialist, input.replyMode, input.step, input.question], ['claire', 'DETAILED', 1, 'How is retention this month?']);
-  assert.deepEqual(Object.keys(JSON.parse(input.facts)), ['school'], 'metrics only: no conversation history');
+  // 0808 (INV-46): she also reads the earlier conversation, like HON.
+  assert.deepEqual(Object.keys(JSON.parse(input.facts)), ['school', 'history'], 'metrics and the earlier conversation');
+  assert.deepEqual(JSON.parse(input.facts).history.map((h) => [h.question, h.delegatedTo ?? 'hon']), [['Earlier question for HON.', 'hon']]);
   assert.notEqual(JSON.parse(input.facts).school.availability, 'NOT_AUTHORIZED');
   const rec = await row(`SELECT r.specialist, r.used_reporting, p.agent_key, p.task_class, t.agent_key AS turn_agent FROM hon.hon_reply_invocations r
     JOIN hon.ai_invocation_plans p ON p.id = r.plan_id JOIN hon.hon_conversation_turns t ON t.id = r.turn_id WHERE r.turn_id=$1`, [a.turnId]);
@@ -2772,7 +2774,7 @@ try {
     by = (await usageOf()).byClass.AGENT_INFERENCE.byAgent;
     assert.deepEqual([by.BUSINESS_PERFORMANCE?.entries, by.HON_REPLY?.entries], [claireLedger + 1, honLedger + 1], 'a HON answer stays HON_REPLY');
   }
-  pass('INV-31', "K2: Claire (Business Performance) answers a question in text from the school's aggregate metrics only (planned as claire/ANALYZE with the fixed DETAILED budgets, one call, no draft specialist, no history; resend replays); she needs reporting.view at begin (refused, nothing recorded, also when it lapses while the reply row write waits) and in prepare (a lapse reserves and calls nothing); her answer is concealed when reporting.view lapses while usage evidence stays; HON sees her turn as Claire's (0451: with her answer while visible to this human); the legacy 'claire' teaching alias is refused; Claire answers are never continued, summarized from or used as a suggestion source; rows are single DETAILED analyses without suggestions and 'claire' plans are ANALYZE only; readiness lists BUSINESS_PERFORMANCE gated on reporting.view; HQ usage counts her calls (and a late provider expense after an HQ write-off) under BUSINESS_PERFORMANCE, never HON_REPLY");
+  pass('INV-31', "K2: Claire (Business Performance) answers a question in text from the school's aggregate metrics only (planned as claire/ANALYZE with the fixed DETAILED budgets, one call, no draft specialist; 0808: with the earlier conversation; resend replays); she needs reporting.view at begin (refused, nothing recorded, also when it lapses while the reply row write waits) and in prepare (a lapse reserves and calls nothing); her answer is concealed when reporting.view lapses while usage evidence stays; HON sees her turn as Claire's (0451: with her answer while visible to this human); the legacy 'claire' teaching alias is refused; Claire answers are never continued, summarized from or used as a suggestion source; rows are single DETAILED analyses without suggestions and 'claire' plans are ANALYZE only; readiness lists BUSINESS_PERFORMANCE gated on reporting.view; HQ usage counts her calls (and a late provider expense after an HQ write-off) under BUSINESS_PERFORMANCE, never HON_REPLY");
   }
 
   // ---- INV-40 (K2c, 0266): HON may suggest Claire; confirming her is an ordinary K2 analysis grouped under the answer ----
@@ -2809,7 +2811,7 @@ try {
   try { c1 = await claireFrom(src.turnId, kc); } finally { fakes.hon.reply = honText; }
   assert.deepEqual([c1.status, c1.delegatedAgentKeys, c1.replyDetail.mode, c1.replyDetail.suggestions], ['COMPLETED', ['claire'], 'DETAILED', []], JSON.stringify(c1));
   assert.deepEqual([fakes.hon.calls - before.hon, fakes.marcus.calls + fakes.claire.calls + fakes.chad.calls - before.specialists], [1, 0]);
-  assert.deepEqual([fakes.hon.inputs.at(-1).specialist, Object.keys(JSON.parse(fakes.hon.inputs.at(-1).facts))], ['claire', ['school']], 'metrics only');
+  assert.deepEqual([fakes.hon.inputs.at(-1).specialist, Object.keys(JSON.parse(fakes.hon.inputs.at(-1).facts))], ['claire', ['school', 'history']], 'metrics and (0808) the earlier conversation');
   const plan = await row('SELECT p.agent_key, p.task_class FROM hon.hon_reply_invocations r JOIN hon.ai_invocation_plans p ON p.id = r.plan_id WHERE r.turn_id=$1', [c1.turnId]);
   assert.deepEqual(plan, { agent_key: 'claire', task_class: 'ANALYZE' });
   assert.deepEqual(await claireFrom(src.turnId, kc), c1, 'resend replays');
@@ -2963,10 +2965,10 @@ try {
   for (const bad of ['{"Hi"}', '{"Same?","Same?"}', `{"Next\u0085step?"}`]) {
     assert.equal((await settle(admin.query('UPDATE hon.hon_reply_invocations SET follow_up_questions=$2::text[] WHERE turn_id=$1', [sending, bad]))).error?.code, '23514', bad);
   }
-  // 6. Claire may give follow-ups and cite metrics (never the conversation she is not sent).
+  // 6. Claire may give follow-ups and cite metrics and (0808, INV-46: she is now sent it) the earlier conversation.
   set(['What changed this month?'], ['conversation', 'outstandingWorkItems']);
   const c1 = await hon.sendTurn(scope, conv.id, { text: 'How is the school doing?', delegation: { agentKey: 'claire' } }, K());
-  assert.deepEqual([c1.status, c1.replyDetail.followUps, c1.replyDetail.sources, c1.replyDetail.suggestions], ['COMPLETED', ['What changed this month?'], ['outstandingWorkItems'], []], JSON.stringify(c1));
+  assert.deepEqual([c1.status, c1.replyDetail.followUps, c1.replyDetail.sources, c1.replyDetail.suggestions], ['COMPLETED', ['What changed this month?'], ['conversation', 'outstandingWorkItems'], []], JSON.stringify(c1));
   set([], []);
   pass('INV-32', '0254: follow-up questions (at most three, bounded plain text, unique) and cited sources (closed set, at most five, only fact areas the server recorded as sent: AVAILABLE metrics, the earlier conversation, group results) are stored with a whole answer only, shown only on a visible COMPLETED answer (concealed and cut-off answers show none; the table refuses others), malformed values are refused before any write, Claire may give them (no suggestions), and they add no provider call or usage beyond the answer');
   }
@@ -3201,6 +3203,8 @@ try {
   fakes.hon.mode = 'RESULT'; fakes.hon.ready = 'READY'; fakes.hon.suggestions = [];
   await hon.sendTurn(scope, conv.id, { text: 'Earlier question for HON.', delegation: null }, K());
   const answered = {};
+  // 0808 (INV-46): each also reads the earlier conversation and inherits the permissions of the answers it read.
+  const earlierPerms = new Set();
   for (const agent of ['alex', 'jordan', 'lena']) {
     // 1. One call each, planned as <agent>/ANALYZE (DETAILED budgets), own facts and the question only; resend replays.
     const before = { hon: fakes.hon.calls, specialists: fakes.marcus.calls + fakes.claire.calls + fakes.chad.calls };
@@ -3212,12 +3216,16 @@ try {
     const input = fakes.hon.inputs.at(-1);
     assert.deepEqual([input.specialist, input.replyMode, input.step, input.question], [agent, 'DETAILED', 1, `Question for ${agent}?`]);
     const facts = JSON.parse(input.facts);
-    assert.deepEqual(Object.keys(facts), ['school'], `${agent}: own facts only, no conversation history or notes`);
+    assert.deepEqual(Object.keys(facts), ['school', 'history'], `${agent}: own facts and the earlier conversation, no notes`);
+    assert.deepEqual(facts.history.map((h) => h.delegatedTo ?? 'hon'), ['hon', ...['alex', 'jordan', 'lena'].slice(0, ['alex', 'jordan', 'lena'].indexOf(agent))], agent);
     answered[agent] = { turn: a, facts: facts.school };
     const rec = await row(`SELECT r.specialist, r.used_reporting, r.source_permissions, p.agent_key, p.task_class, t.agent_key AS turn_agent FROM hon.hon_reply_invocations r
       JOIN hon.ai_invocation_plans p ON p.id = r.plan_id JOIN hon.hon_conversation_turns t ON t.id = r.turn_id WHERE r.turn_id=$1`, [a.turnId]);
-    const perms = agent === 'alex' ? ['reporting.view', 'schedule.session.manage', 'marketing.campaign.read'] : [CAP[agent]];
-    assert.deepEqual(rec, { specialist: agent, used_reporting: agent === 'alex', source_permissions: perms, agent_key: agent, task_class: 'ANALYZE', turn_agent: agent });
+    const own = agent === 'alex' ? ['reporting.view', 'schedule.session.manage', 'marketing.campaign.read'] : [CAP[agent]];
+    const perms = [...own, ...[...earlierPerms].filter((q) => !own.includes(q)).sort()];
+    // HON's earlier answer used the school metrics, so every answer built on it depends on reporting.view.
+    assert.deepEqual(rec, { specialist: agent, used_reporting: true, source_permissions: perms, agent_key: agent, task_class: 'ANALYZE', turn_agent: agent });
+    for (const q of own) earlierPerms.add(q);
     assert.deepEqual(await ask(agent, `Question for ${agent}?`, key), a, `${agent}: resend replays`);
     assert.equal(fakes.hon.calls - before.hon, 1, `${agent}: no second call`);
   }
@@ -3310,7 +3318,7 @@ try {
     for (const k of ['alex', 'jordan', 'lena']) assert.ok(out[k][1] >= 1 && out[k][0] === out[k][1], `${k}: ${JSON.stringify(out)} ${JSON.stringify(by)}`);
     assert.equal(out.hon[0], out.hon[1], `HON_REPLY counts only HON's own rows: ${JSON.stringify(out)}`);
   }
-  pass('INV-36', "0260: Alex (general management, reporting.view), Jordan (operations, schedule.session.manage) and Lena (creative & commerce, marketing.campaign.read) each answer a question in text from their own aggregate school facts (planned as <agent>/ANALYZE with the fixed DETAILED budgets, one call, no draft specialist, no history; resend replays; no record names); Alex's operations and commerce sections follow those permissions; each is refused at begin without its capability (nothing recorded) and blocked in prepare on a lapse (nothing reserved or sent); answers are concealed when any permission their facts used lapses while usage evidence stays; HON sees their turns (0451: with their answers while visible to this human); never continued, confirmed from suggestions or given a target; rows are single DETAILED analyses, source permissions are a closed set, plans are ANALYZE only, the fact readers are internal; readiness lists GENERAL_MANAGEMENT, OPERATIONS and CREATIVE_COMMERCE gated on each capability; HQ usage (0328) counts their calls under those agents, never HON_REPLY");
+  pass('INV-36', "0260: Alex (general management, reporting.view), Jordan (operations, schedule.session.manage) and Lena (creative & commerce, marketing.campaign.read) each answer a question in text from their own aggregate school facts (planned as <agent>/ANALYZE with the fixed DETAILED budgets, one call, no draft specialist; 0808: with the earlier conversation and its permissions; resend replays; no record names); Alex's operations and commerce sections follow those permissions; each is refused at begin without its capability (nothing recorded) and blocked in prepare on a lapse (nothing reserved or sent); answers are concealed when any permission their facts used lapses while usage evidence stays; HON sees their turns (0451: with their answers while visible to this human); never continued, confirmed from suggestions or given a target; rows are single DETAILED analyses, source permissions are a closed set, plans are ANALYZE only, the fact readers are internal; readiness lists GENERAL_MANAGEMENT, OPERATIONS and CREATIVE_COMMERCE gated on each capability; HQ usage (0328) counts their calls under those agents, never HON_REPLY");
   }
 
   // ---- INV-44 (0451): team chat: HON reads the team's visible answers and turns them into one plan ----
@@ -3398,11 +3406,12 @@ try {
     assert.match(def, /x\.agent_key = 'hon' AND \(NOT r\.used_reporting OR has_reporting\) AND hon\.hon_reply_source_allowed\(r\)/, 'an earlier HON plan only while visible');
     assert.match(def, /unnest\(r\.source_permissions\) q\(p\)/, 'every row passes on its permissions');
   }
-  // 5. Analysts' own turns still get no history (unchanged).
+  // 5. 0808 (INV-46): a teammate's own turn now reads the same earlier conversation.
   const solo = await hon.sendTurn(scope, conv.id, { text: 'Jordan, anything else?', delegation: { agentKey: 'jordan' } }, K());
   assert.equal(solo.status, 'COMPLETED');
-  assert.deepEqual(Object.keys(JSON.parse(fakes.hon.inputs.at(-1).facts)), ['school']);
-  pass('INV-44', "0451 team chat: HON's history is the last 6 turns and includes each COMPLETED Claire, Alex, Jordan or Lena answer (first 900 characters, with who gave it) only while this human may see it, so HON can turn a team round into one plan (one call); the permissions behind those answers are stored on HON's invocation (a later lapse conceals the plan, restored it shows) and an answer no longer visible (a teammate's or an earlier HON plan) stays out with its permission, while a plan built on a visible earlier plan inherits that plan's permissions; 'specialistResults' marks the source; HON rows carry only the team's closed permission set (0806 widens it, INV-45); one-student Maya answers and drafts never reach HON as text; analysts' own turns still get no history");
+  assert.deepEqual(Object.keys(JSON.parse(fakes.hon.inputs.at(-1).facts)), ['school', 'history']);
+  assert.equal(JSON.parse(fakes.hon.inputs.at(-1).facts).history.length, 6);
+  pass('INV-44', "0451 team chat: HON's history is the last 6 turns and includes each COMPLETED Claire, Alex, Jordan or Lena answer (first 900 characters, with who gave it) only while this human may see it, so HON can turn a team round into one plan (one call); the permissions behind those answers are stored on HON's invocation (a later lapse conceals the plan, restored it shows) and an answer no longer visible (a teammate's or an earlier HON plan) stays out with its permission, while a plan built on a visible earlier plan inherits that plan's permissions; 'specialistResults' marks the source; HON rows carry only the team's closed permission set (0806 widens it, INV-45); one-student Maya answers and drafts never reach HON as text; 0808: teammates' own turns read the same history (INV-46)");
   }
 
   // ---- INV-45 (0806): Marcus, Chad and Kai answer in the team chat; Maya answers about the whole at-risk list ----
@@ -3439,12 +3448,14 @@ try {
     assert.deepEqual([fakes.hon.calls - before.hon, fakes.marcus.calls + fakes.claire.calls + fakes.chad.calls - before.drafts], [1, 0], `${agent}: one answer call, no draft`);
     const input = fakes.hon.inputs.at(-1);
     assert.deepEqual([input.specialist, input.replyMode, input.step, input.question], [agent, 'DETAILED', 1, `Question for ${agent}?`]);
-    assert.deepEqual(Object.keys(JSON.parse(input.facts)), ['school'], `${agent}: own facts only, no history or notes`);
+    // 0808 (INV-46): the first answer in the conversation has no history; later ones read the earlier answers.
+    assert.deepEqual(Object.keys(JSON.parse(input.facts)), agent === 'marcus' ? ['school'] : ['school', 'history'], `${agent}: own facts (and the earlier chat), no notes`);
     answered[agent] = { turn: a, facts: JSON.parse(input.facts).school, raw: input.facts };
     const rec = await row(`SELECT r.specialist, r.source_permissions, p.agent_key, p.task_class, t.agent_key AS turn_agent, t.delegation FROM hon.hon_reply_invocations r
       JOIN hon.ai_invocation_plans p ON p.id = r.plan_id JOIN hon.hon_conversation_turns t ON t.id = r.turn_id WHERE r.turn_id=$1`, [a.turnId]);
     assert.deepEqual([rec.specialist, rec.agent_key, rec.task_class, rec.turn_agent, rec.delegation], [agent, agent, 'ANALYZE', agent, { question: `Question for ${agent}?` }], JSON.stringify(rec));
-    assert.deepEqual(rec.source_permissions, agent === 'maya' ? ['retention.review.read', 'billing.invoice.payment.record'] : PERMS[agent], agent);
+    const own = agent === 'maya' ? ['retention.review.read', 'billing.invoice.payment.record'] : PERMS[agent];
+    assert.deepEqual(rec.source_permissions.slice(0, own.length), own, `${agent}: own permissions first (0808: then the earlier answers')`);
     assert.deepEqual(await ask(agent, `Question for ${agent}?`, key), a, `${agent}: resend replays`);
     assert.equal(fakes.hon.calls - before.hon, 1, `${agent}: no second call`);
   }
@@ -3521,7 +3532,8 @@ try {
   // 7. Table rules: chat rows are single DETAILED analyses with a closed permission set per specialist; Kai plans are teaching or ANALYZE.
   assert.equal((await settle(admin.query("UPDATE hon.hon_reply_invocations SET reply_mode='STANDARD' WHERE turn_id=$1", [answered.chad.turn.turnId]))).error?.code ?? 'OK', '23514');
   assert.equal((await settle(admin.query("UPDATE hon.hon_reply_invocations SET suggested_agents='{marcus}' WHERE turn_id=$1", [answered.kai.turn.turnId]))).error?.code ?? 'OK', '23514');
-  for (const [agent, perm] of [['marcus', 'crm.lead.read'], ['chad', 'marketing.campaign.read'], ['kai', 'reporting.view'], ['maya', 'crm.lead.read']]) {
+  // 0808: a row may inherit any of the team's permissions, never one outside that closed set.
+  for (const [agent, perm] of [['marcus', 'crm.lead.write'], ['chad', 'billing.membership.read'], ['kai', 'billing.membership.read'], ['maya', 'crm.lead.write']]) {
     assert.equal((await settle(admin.query('UPDATE hon.hon_reply_invocations SET source_permissions=$2 WHERE turn_id=$1', [answered[agent].turn.turnId, [perm]]))).error?.code ?? 'OK', '23514', `${agent} cannot carry ${perm}`);
   }
   for (const f of ['hon_chat_specialist(text)', 'hon_team_answer(text,jsonb)', 'hon_reply_source_permissions_ok(text,text[])', 'read_specialist_school_facts(text,text,uuid,uuid,jsonb)', 'begin_hon_turn_0284(text,uuid,jsonb,uuid)']) {
@@ -3534,7 +3546,100 @@ try {
     assert.ok(out.marcus[1] >= 1 && out.marcus[0] >= out.marcus[1], `marcus (plus his draft): ${JSON.stringify(out)}`);
     assert.equal(out.hon[0], out.hon[1], `HON_REPLY counts only HON's own rows: ${JSON.stringify(out)}`);
   }
-  pass('INV-45', "0806 team chat: Marcus, Chad and Kai answer a plain question in text (planned as <agent>/ANALYZE with the fixed DETAILED budgets, one call, no draft, no history; resend replays) from their own counts (Marcus the 0641 marketing facts, Chad lead pipeline counts, Kai published curricula and testing plus operations with schedule.session.manage), and Maya answers about the whole at-risk list from counts only; no person, contact or record id leaves the database; each is refused at begin without its capability or staff switch (nothing recorded), blocked in prepare when the read permission lapses (nothing reserved or sent) and concealed (with HON's plan built on it) when a permission its facts used lapses; HON's plan reads their visible answers and carries their permissions; never confirmed from a suggestion or continued; Marcus's typed delegation is still a draft; source permissions are closed per specialist; the new helpers are internal; HQ usage counts them under their own agents, never HON_REPLY");
+  pass('INV-45', "0806 team chat: Marcus, Chad and Kai answer a plain question in text (planned as <agent>/ANALYZE with the fixed DETAILED budgets, one call, no draft; 0808: with the earlier chat; resend replays) from their own counts (Marcus the 0641 marketing facts, Chad lead pipeline counts, Kai published curricula and testing plus operations with schedule.session.manage), and Maya answers about the whole at-risk list from counts only; no person, contact or record id leaves the database; each is refused at begin without its capability or staff switch (nothing recorded), blocked in prepare when the read permission lapses (nothing reserved or sent) and concealed (with HON's plan built on it) when a permission its facts used lapses; HON's plan reads their visible answers and carries their permissions; never confirmed from a suggestion or continued; Marcus's typed delegation is still a draft; source permissions are closed (0808: to the team's set); the new helpers are internal; HQ usage counts them under their own agents, never HON_REPLY");
+  }
+
+  // ---- INV-46 (0808): teammates read the earlier team chat (HON's history rules) and inherit its permissions ----
+  {
+  const o = await makeOrg('inv-46');
+  const scope = { organizationId: o.id, schoolId: o.school, principalId: o.principal, externalSubject: o.subject };
+  const hon = new HonConversationService(db, agents.marcus.service, agents.claire.service, agents.chad.service, new AiTeamReadinessService(db, fakes.marcus, fakes.claire, fakes.chad, fakes.hon), honReplies);
+  const drop = (perm) => admin.query('DELETE FROM hon.role_permissions WHERE role_id=$1 AND permission_code=$2', [o.role, perm]);
+  const add = (perm) => admin.query('INSERT INTO hon.role_permissions(role_id,organization_id,permission_code) VALUES($1,$2,$3)', [o.role, o.id, perm]);
+  // One synthetic at-risk student for Maya's one-student answer (fixture rows, triggers off while seeding).
+  const person = K(), account = K(), membership = K();
+  await admin.query('BEGIN'); await admin.query('ALTER TABLE hon.memberships DISABLE TRIGGER USER');
+  await admin.query("INSERT INTO hon.people(id,organization_id,school_id,given_name,family_name,email) VALUES($1,$2,$3,'Quinn','Synthetic','maya-ai0-inv46@example.test')", [person, o.id, o.school]);
+  await admin.query('INSERT INTO hon.student_profiles(organization_id,school_id,person_id) VALUES($1,$2,$3)', [o.id, o.school, person]);
+  await admin.query('INSERT INTO hon.billing_accounts(id,organization_id,school_id,responsible_person_id) VALUES($1,$2,$3,$4)', [account, o.id, o.school, person]);
+  await admin.query(`INSERT INTO hon.memberships(id,organization_id,school_id,billing_account_id,participant_person_id,plan_code,state,term_started_at,term_ends_at)
+    VALUES($1,$2,$3,$4,$5,'MONTHLY','ACTIVE',clock_timestamp()-interval '480 hours',clock_timestamp()+interval '4800 hours')`, [membership, o.id, o.school, account, person]);
+  await admin.query('ALTER TABLE hon.memberships ENABLE TRIGGER USER'); await admin.query('COMMIT');
+  fakes.hon.mode = 'RESULT'; fakes.hon.ready = 'READY'; fakes.hon.suggestions = [];
+  const conv = await hon.create(scope, { title: 'Team chat: who remembers what' }, K());
+  const ask = async (delegation, text) => {
+    const calls = fakes.hon.calls;
+    const receipt = await hon.sendTurn(scope, conv.id, { text, delegation, ...(delegation ? {} : { replyMode: 'STANDARD' }) }, K());
+    assert.equal(receipt.status, 'COMPLETED', `${text}: ${JSON.stringify(receipt)}`);
+    assert.equal(fakes.hon.calls - calls, 1, `${text}: one call`);
+    const input = fakes.hon.inputs.at(-1);
+    return { receipt, input, facts: JSON.parse(input.facts),
+      rec: await row('SELECT specialist, used_reporting, source_permissions, available_sources FROM hon.hon_reply_invocations WHERE turn_id=$1', [receipt.turnId]) };
+  };
+  // 1. HON answers first; Claire, asked next, reads HON's question and answer (HON's 600-character cap) like HON would.
+  const h1 = await ask(null, 'How did revenue go this month?');
+  assert.ok(h1.rec.used_reporting, 'HON used the school metrics');
+  const c1 = await ask({ agentKey: 'claire' }, 'Claire, what did we do in revenue?');
+  assert.deepEqual([c1.input.specialist, Object.keys(c1.facts)], ['claire', ['school', 'history']]);
+  assert.deepEqual(c1.facts.history, [{ question: 'How did revenue go this month?', answer: fakes.hon.reply.slice(0, 600) }]);
+  assert.deepEqual([c1.rec.used_reporting, c1.rec.source_permissions], [true, []], 'Claire: reporting only');
+  assert.ok(c1.rec.available_sources.includes('conversation'), JSON.stringify(c1.rec.available_sources));
+  // 2. Chad then Lena: Lena reads HON's, Claire's and Chad's answers with who gave them, and inherits their permissions.
+  const ch = await ask({ agentKey: 'chad' }, 'Chad, how are the new leads?');
+  assert.deepEqual(ch.facts.history.map((h) => [h.delegatedTo ?? 'hon', h.answer]), [['hon', fakes.hon.reply.slice(0, 600)], ['claire', fakes.hon.reply.slice(0, 900)]]);
+  assert.deepEqual(ch.rec.source_permissions, ['crm.assistant.follow_up_draft', 'crm.lead.read'], 'Chad: his own; Claire and HON added none');
+  assert.equal(ch.rec.used_reporting, true, 'built on reporting-derived answers');
+  const l1 = await ask({ agentKey: 'lena' }, 'Lena, which offer fits those leads?');
+  assert.deepEqual(l1.facts.history.map((h) => h.delegatedTo ?? 'hon'), ['hon', 'claire', 'chad']);
+  assert.ok(l1.facts.history.every((h) => typeof h.answer === 'string'), JSON.stringify(l1.facts.history));
+  assert.deepEqual([l1.rec.used_reporting, l1.rec.source_permissions], [true, ['marketing.campaign.read', 'crm.assistant.follow_up_draft', 'crm.lead.read']]);
+  assert.ok(l1.rec.available_sources.includes('conversation') && l1.rec.available_sources.includes('specialistResults'), JSON.stringify(l1.rec.available_sources));
+  // 3. A lapse of any permission behind what Lena read conceals her answer (not only her own); restored, it shows.
+  const lenaShown = async () => (await hon.read(scope, conv.id)).turns.find((t) => t.turnId === l1.receipt.turnId && t.role === 'lena');
+  for (const perm of ['crm.lead.read', 'reporting.view']) {
+    await drop(perm);
+    try { assert.deepEqual([(await lenaShown()).text, (await lenaShown()).reason], [null, 'RESULT_CONCEALED'], `Lena without ${perm}`); }
+    finally { await add(perm); }
+  }
+  assert.equal((await lenaShown()).text, fakes.hon.reply, 'shown again once restored');
+  // 4. An answer this human may no longer see stays out of a teammate's history (turn named, no text), with its permission.
+  await drop('crm.lead.read');
+  try {
+    const a1 = await ask({ agentKey: 'alex' }, 'Alex, what should we focus on?');
+    const chadTurn = a1.facts.history.find((h) => h.delegatedTo === 'chad');
+    assert.ok(chadTurn && !('answer' in chadTurn), JSON.stringify(a1.facts.history));
+    assert.ok(!a1.rec.source_permissions.includes('crm.lead.read'), JSON.stringify(a1.rec));
+    // Lena's answer (built on Chad's) is hidden now too.
+    assert.ok(!('answer' in a1.facts.history.find((h) => h.delegatedTo === 'lena')), JSON.stringify(a1.facts.history));
+  } finally { await add('crm.lead.read'); }
+  // 5. Maya: a one-student answer still gets its facts and the question only, and never enters anyone's history.
+  const m1 = await ask({ agentKey: 'maya', membershipId: membership }, 'Maya, why is this student at risk?');
+  assert.deepEqual([m1.input.specialist, Object.keys(m1.facts)], ['maya', ['school']], 'one student: no history');
+  assert.deepEqual(m1.rec.source_permissions.slice(0, 1), ['retention.review.read']);
+  const j1 = await ask({ agentKey: 'jordan' }, 'Jordan, anything for the classes?');
+  const mayaTurn = j1.facts.history.find((h) => h.delegatedTo === 'maya');
+  assert.ok(mayaTurn && !('answer' in mayaTurn), `one-student answer never reaches a teammate: ${JSON.stringify(j1.facts.history)}`);
+  assert.ok(!j1.rec.source_permissions.includes('retention.review.read'), JSON.stringify(j1.rec));
+  assert.doesNotMatch(JSON.stringify(j1.facts), /Quinn|maya-ai0-inv46/, 'no person leaves the database');
+  // Maya's whole-list answer reads the chat like the others.
+  const m2 = await ask({ agentKey: 'maya' }, 'Maya, how many are at risk?');
+  assert.deepEqual(Object.keys(m2.facts), ['school', 'history']);
+  assert.equal(m2.facts.history.length, 6, 'the same 6-turn window as HON');
+  // 6. Table rules: any team member's row may carry the team's closed set (Claire's too), nothing outside it.
+  assert.equal((await settle(admin.query("UPDATE hon.hon_reply_invocations SET source_permissions='{crm.lead.read}' WHERE turn_id=$1", [c1.receipt.turnId]))).error?.code ?? 'OK', 'OK');
+  await admin.query("UPDATE hon.hon_reply_invocations SET source_permissions='{}' WHERE turn_id=$1", [c1.receipt.turnId]);
+  for (const [turn, perm] of [[c1, 'billing.membership.read'], [l1, 'crm.lead.write'], [m1, 'contacts.manage']]) {
+    assert.equal((await settle(admin.query('UPDATE hon.hon_reply_invocations SET source_permissions=$2 WHERE turn_id=$1', [turn.receipt.turnId, [perm]]))).error?.code ?? 'OK', '23514', perm);
+  }
+  assert.equal((await row("SELECT count(*)::int n FROM pg_constraint WHERE conname='hon_reply_invocations_source_permissions_closed' AND convalidated")).n, 1);
+  assert.equal((await row(`SELECT has_function_privilege($1, 'hon.hon_reply_reads_chat(text,jsonb)', 'EXECUTE') x`, [runtimeRole])).x, false, 'the new helper is internal');
+  {
+    const def = (await row("SELECT pg_get_functiondef('hon.prepare_hon_reply(text,uuid,uuid,boolean)'::regprocedure) d")).d;
+    assert.match(def, /IF hon\.hon_reply_reads_chat\(i\.specialist, t\.delegation\) THEN/, 'history for HON and the team chat answers');
+    assert.match(def, /WHEN EXISTS \(SELECT 1 FROM unnest\(team_perms\) q/, 'every inherited permission re-checked at the live clock, teammates too');
+    assert.match(def, /\(\(NOT analyst AND school_facts IS NOT NULL\) OR derived\)/, 'a reporting-derived history needs reporting.view now');
+  }
+  pass('INV-46', "0808 team chat: every teammate's chat answer (Claire, Alex, Jordan, Lena, Marcus, Chad, Kai and Maya's whole-list answers) reads the same earlier conversation HON reads (last 6 turns: each question, and each answer only while this human may see it, with who gave it; HON's own answers only while visible and, when reporting-derived, while reporting.view is held); the permissions behind what it read are stored on its row after its own (and reporting-derived history marks it used_reporting), so a later lapse of any of them conceals the answer and restored it shows; a hidden answer stays out with its permission; Maya's one-student answers get no history and never enter anyone's; the first answer in a conversation has no history key; rows carry only the team's closed permission set (Claire's too); the reader helper is internal; one call per answer");
   }
 
   // ---- INV-32 (R1, 0287): routing by task class through the HQ task profile ----
