@@ -185,6 +185,14 @@ try {
     assert.deepEqual([t.status, t.reason], ['DRAFT', reason], body);
     assert.equal((await stateOf(c))?.needs_staff ?? false, ['HANDOFF_WORD', 'NEEDS_STAFF', 'GUARD_LINK', 'GUARD_MONEY', 'GUARD_PHONE'].includes(reason), body);
   }
+  // Money: whole amounts equal to a plan price or a number the school wrote; never digits inside another number.
+  const guard = async (reply, facts) => (await row('SELECT hon.chad_reply_guard($1,$2) g', [reply, JSON.stringify(facts)])).g;
+  assert.equal(await guard('It is $79 a month.', { plans: [{ price: 7900 }] }), null);
+  assert.equal(await guard('It is $79.00 a month.', { plans: [{ price: 7900 }] }), null);
+  assert.equal(await guard('It is $7 a month.', { plans: [{ price: 7900 }] }), 'MONEY');
+  assert.equal(await guard('Only $45!', { plans: [{ price: 7900 }], bookingTypes: [{ minutes: 45 }], replyMaxChars: 450 }), 'MONEY');
+  assert.equal(await guard('Siblings save 10%.', { rules: ['Siblings get 10% off.'] }), null);
+  assert.equal(await guard('The trial is $1,250.', { answers: [{ q: 'cost', a: 'Black belt program is $1,250.' }] }), null);
   assert.equal((await turn(await contact(a, { minor: true }), 'hi')).reason, 'MINOR');
   assert.equal((await turn(await contact(a, { consent: 'OPTED_OUT' }), 'hi')).reason, 'NO_CONSENT');
   pass('switch off, ASSIST mode, hand-off words, needsStaff, links, money, phone numbers, length, a minor and no consent all leave a suggested reply; hand-offs and guards mark needs staff');
@@ -231,6 +239,10 @@ try {
   const s5 = await turn(c5, 'question 5');
   assert.deepEqual([s5.status, s5.reason], ['DRAFT', 'STREAK']);
   assert.equal((await stateOf(c5)).needs_staff, true);
+  // Hand back restarts Chad: the streak counts from the hand-back, so the next text is answered again.
+  assert.equal((await command(c5, { action: 'HAND_BACK' })).receipt.needsStaff, false);
+  const s6 = await turn(c5, 'question 6');
+  assert.deepEqual([s6.status, s6.reason], ['SENT', null]);
   const c6 = await contact(a);
   await setAuto(a, false);
   for (let i = 0; i < 10; i += 1) assert.equal((await turn(c6, `ask ${i}`)).status, 'DRAFT');

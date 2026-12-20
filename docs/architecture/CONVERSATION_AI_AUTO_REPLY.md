@@ -96,8 +96,12 @@ replies need the program at LIVE, which is David's call (D5).
   so the existing `OpenRouterConversationTestRuntime` and its system prompt are reused. No new route profile.
 - Turns run only when the HQ program is LIVE. TEST_MODE gives no turns (no fake provider path in the worker).
 - No message history is sent: only the latest inbound text (first 500 characters) and the school facts.
+- Money and percent figures pass only when equal to a plan price or a number in the school's rules or answers.
+- A hand-back restarts the 5-in-a-row count. One message's unexpected claim error skips that message only (`CLAIM_ERROR`).
+- Staff take-over stops automatic sends only; Chad still leaves suggested replies.
 - The outbound guard holds every link, email address, phone number and money amount as a draft (no allow-list yet).
-- Minors: an SMS to a linked person whose `student_profiles.birth_date` is under 18 is always a draft.
+- Minors: an SMS to a linked person whose `student_profiles.birth_date` is under 18 is always a draft. A person with no birth date
+  counts as an adult, and web chat has no age check (the visitor is unverified and the reply shows only in their own chat window).
 - Worker: `ChadReplyDispatcher` runs inside the existing communication dispatch tick (its own catch), only while the
   provider is READY (`OPENROUTER_API_KEY` + `OPENROUTER_PAID_CALL_APPROVED=true`). No new env flag.
 - Staff API: `GET`/`POST organizations/:org/schools/:school/conversations/:id/chad` (commands

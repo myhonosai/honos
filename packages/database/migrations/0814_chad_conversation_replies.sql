@@ -146,16 +146,20 @@ CREATE FUNCTION hon.chad_reply_keyword(p text) RETURNS boolean LANGUAGE sql IMMU
   SELECT upper(regexp_replace(coalesce(p,''),'[^[:alpha:]]','','g')) IN ('STOP','STOPALL','UNSUBSCRIBE','CANCEL','END','QUIT','HELP','INFO','START','UNSTOP','YES')
 $$;
 
--- Outbound guard (R5): why a reply may not go out on its own, or NULL. Money and percent figures must appear in the facts.
+-- Outbound guard (R5): why a reply may not go out on its own, or NULL. Each money or percent figure must equal a plan
+-- price or a number the school wrote in its rules or answers (whole amounts, not digits inside other numbers).
 CREATE FUNCTION hon.chad_reply_guard(p_reply text, p_facts text) RETURNS text LANGUAGE plpgsql IMMUTABLE SET search_path=pg_catalog AS $$
-DECLARE m text[];
+DECLARE m text[]; f jsonb := coalesce(p_facts,'{}')::jsonb; allowed numeric[];
 BEGIN
   -- shortcut: every link is held, even the school's own; allow the school's domains once they are recorded per school.
   IF p_reply ~* '(https?://|www\.|[a-z0-9-]+\.(com|net|org|io|co|us|app|info|biz)(\M|/))' THEN RETURN 'LINK'; END IF;
   IF p_reply ~ '[^[:space:]]@[^[:space:]]+\.[[:alpha:]]' THEN RETURN 'EMAIL'; END IF;
   IF p_reply ~ '[0-9][0-9 ().-]{6,}[0-9]' THEN RETURN 'PHONE'; END IF;
+  allowed := ARRAY(SELECT (p->>'price')::numeric/100 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(f->'plans')='array' THEN f->'plans' ELSE '[]' END) p
+      WHERE jsonb_typeof(p->'price')='number'
+    UNION SELECT x[1]::numeric FROM regexp_matches(replace(coalesce(f->>'rules','')||' '||coalesce(f->>'answers',''),',',''),'([0-9]+(\.[0-9]+)?)','g') x);
   FOR m IN SELECT regexp_matches(p_reply,'(\$ ?[0-9][0-9,]*(\.[0-9]+)?|[0-9]+(\.[0-9]+)? ?%)','g') LOOP
-    IF position(regexp_replace(m[1],'[^0-9.]','','g') IN regexp_replace(coalesce(p_facts,''),'[,$ ]','','g'))=0 THEN RETURN 'MONEY'; END IF;
+    IF NOT (regexp_replace(m[1],'[^0-9.]','','g')::numeric = ANY(allowed)) THEN RETURN 'MONEY'; END IF;
   END LOOP;
   RETURN NULL;
 END $$;
@@ -235,6 +239,8 @@ BEGIN
       AND hon.chad_reply_mode(c.organization_id,c.school_id,c.channel) IS NOT NULL
     ORDER BY m.occurred_at, m.id LIMIT 200 LOOP
     EXIT WHEN n>=p_limit;
+    -- One message's unexpected error skips that message only; it never rolls back the claim for other schools.
+    BEGIN
     PERFORM hon.chad_reply_scope(r.organization_id,r.school_id);
     -- The conversation lock serializes this with staff replies and with record.
     PERFORM 1 FROM hon.school_conversations WHERE id=r.conversation_id FOR UPDATE;
@@ -269,9 +275,16 @@ BEGIN
       CONTINUE;
     END IF;
     PERFORM hon.chad_reply_audit(t,'chad.reply.started','SUCCEEDED');
-    n := n+1;
     v_out := v_out || jsonb_build_array(inv || jsonb_build_object('turnId',t.id,'request',
       jsonb_build_object('question',left(r.body,500),'school',hon.conversation_ai_test_facts(r.organization_id,r.school_id))::text));
+    n := n+1;
+    EXCEPTION WHEN OTHERS THEN
+      BEGIN
+        PERFORM hon.chad_reply_scope(r.organization_id,r.school_id);
+        PERFORM hon.chad_reply_skip(r.organization_id,r.school_id,r.conversation_id,r.message_id,r.channel,NULL,'CLAIM_ERROR');
+      EXCEPTION WHEN OTHERS THEN NULL; -- left unclaimed; tried again on the next tick while it is under 10 minutes old
+      END;
+    END;
   END LOOP;
   RETURN v_out;
 END $$;
@@ -338,7 +351,9 @@ BEGIN
     WHEN length(v_reply)>cap THEN 'TOO_LONG'
     WHEN hon.chad_reply_guard(v_reply,facts) IS NOT NULL THEN 'GUARD_'||hon.chad_reply_guard(v_reply,facts)
     WHEN (SELECT count(*) FROM hon.school_conversation_messages y WHERE y.conversation_id=c.id AND y.author_kind='AI'
-      AND y.occurred_at>coalesce((SELECT max(z.occurred_at) FROM hon.school_conversation_messages z WHERE z.conversation_id=c.id AND z.author_kind='STAFF'),'-infinity'::timestamptz))>=5 THEN 'STREAK'
+      -- Counted from the last staff message or the last hand-back, whichever is later, so a hand-back restarts Chad.
+      AND y.occurred_at>coalesce(greatest((SELECT max(z.occurred_at) FROM hon.school_conversation_messages z WHERE z.conversation_id=c.id AND z.author_kind='STAFF'),
+        (SELECT st.handed_back_at FROM hon.chad_reply_state st WHERE st.conversation_id=c.id)),'-infinity'::timestamptz))>=5 THEN 'STREAK'
   END;
   IF why IS NULL AND t.channel='SMS' THEN
     IF c.person_id IS NULL THEN why := 'NOT_LINKED';
