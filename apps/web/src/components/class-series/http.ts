@@ -4,7 +4,7 @@ import {
   type ClassSeriesReceipt, type ClassSeriesTopUpReceipt, type CreateClassSeriesInput, type EndClassSeriesInput, type FillClassSeriesInput, type ReviseClassSeriesInput,
   type SchoolClassSeries, type SetClassSeriesOngoingInput, type WeeklyTimetable,
 } from '@hon/contracts';
-import { reportConfirmedSessionInvalidation } from '../session-invalidation';
+import { exchangeJson } from '../http-exchange';
 
 /**
  * Recurring classes (B-SCH-1, 0239). Reads send no Idempotency-Key; each command sends its own X-HON-Human-Command and an
@@ -29,7 +29,6 @@ export type SeriesScope = Readonly<{ organizationId: string; schoolId: string }>
 export type SeriesAction = 'create' | 'revise' | 'end' | 'fill' | 'ongoing';
 
 const RESPONSE_MAX = 1_000_000;
-const JSON_TYPE = /^application\/json(?:\s*;|$)/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const SERIES_COMMANDS: Readonly<Record<SeriesAction, string>> = {
   create: 'schedule.series.create', revise: 'schedule.series.revise', end: 'schedule.series.end', fill: 'schedule.series.fill', ongoing: 'schedule.series.ongoing',
@@ -44,19 +43,8 @@ function data(value: unknown): unknown {
 function id(value: string): string { if (!UUID.test(value)) throw new SeriesError('INVALID'); return value.toLowerCase(); }
 function base(scope: SeriesScope): string { return `/api/v1/organizations/${id(scope.organizationId)}/schools/${id(scope.schoolId)}/schedule`; }
 
-async function exchange(path: string, signal: AbortSignal, owned: Owned, command?: Readonly<{ name: string; body: string; key: string }>): Promise<{ status: number; value: unknown }> {
-  const r = await fetch(path, { method: command ? 'POST' : 'GET', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error',
-    referrerPolicy: 'no-referrer', signal,
-    headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': command.name, 'Idempotency-Key': command.key } : {}) },
-    ...(command ? { body: command.body } : {}) });
-  // A retired request (aborted, or no longer the one shown) never ends a newer session.
-  signal.throwIfAborted();
-  if (r.status === 401) { if (owned()) reportConfirmedSessionInvalidation(); throw new SeriesError('SESSION'); }
-  if (r.redirected || !JSON_TYPE.test(r.headers.get('content-type') ?? '')) return { status: r.status, value: null };
-  const text = await r.text();
-  if (text.length > RESPONSE_MAX) throw new SeriesError('UNKNOWN');
-  try { return { status: r.status, value: JSON.parse(text) as unknown }; } catch { return { status: r.status, value: null }; }
-}
+const exchange = (path: string, signal: AbortSignal, owned: () => boolean, command?: Readonly<{ name: string; body: string; key: string }>) =>
+  exchangeJson(path, signal, owned, kind => new SeriesError(kind), command, RESPONSE_MAX);
 
 /** What a refused answer means. Only these exact answers are definitive; anything else (busy, 5xx, drift) is UNKNOWN. */
 export function seriesErrorFor(status: number, code: string | null): SeriesError {

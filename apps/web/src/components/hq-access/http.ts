@@ -2,7 +2,7 @@ import { SAAS_COMMANDS, encodeSaasAccessOverviewCursor, saasUuid, validateSaasAc
   validateSaasAccessExceptionRevokeInput, validateSaasAccessExceptionRevokeReceipt, validateSaasAccessOverview,
   type SaasAccessExceptionGrantInput, type SaasAccessExceptionGrantReceipt, type SaasAccessExceptionRevokeReceipt, type SaasAccessOverview,
   type SaasAccessOverviewCursor, type SaasAccessOverviewStatus } from '@hon/contracts';
-import { reportConfirmedSessionInvalidation } from '../session-invalidation';
+import { exchangeJson } from '../http-exchange';
 
 /**
  * HQ access overview (B-HQ-1) and the existing D9 exception commands. The overview is advisory; the database decides
@@ -19,7 +19,6 @@ export class AccessOverviewError extends Error {
   constructor(readonly kind: AccessErrorKind, readonly code: string | null = null) { super(kind); }
 }
 const RESPONSE_MAX = 2_000_000;
-const JSON_TYPE = /^application\/json(?:\s*;|$)/i;
 /** Answers that mean the row is no longer what was read. Nothing was changed by this request. */
 const CHANGED = new Set(['SAAS_VERSION_CONFLICT', 'SAAS_TRANSITION_NOT_ALLOWED', 'SAAS_ACCESS_EXCEPTION_ACTIVE', 'SAAS_ENTITLEMENT_IN_EFFECT',
   'SAAS_EXCEPTION_ENDED', 'SAAS_SUBSCRIPTION_EXISTS', 'SAAS_ENTITLEMENT_NOT_ACTIVE', 'SAAS_ENTITLEMENT_MISMATCH',
@@ -33,18 +32,8 @@ const REFUSED = new Set(['SAAS_EXCEPTION_WINDOW_INVALID', 'SAAS_EXCEPTION_TOO_LO
  * same kept request). A 401 for a request that was retired must not end the newer session that replaced it.
  */
 export type Owned = () => boolean;
-async function exchange(path: string, signal: AbortSignal, owned: Owned, command?: Readonly<{ marker: string; body: string; key: string }>): Promise<{ status: number; value: unknown }> {
-  const r = await fetch(path, { method: command ? 'POST' : 'GET', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error',
-    referrerPolicy: 'no-referrer', signal,
-    headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': command.marker, 'Idempotency-Key': command.key } : {}) },
-    ...(command ? { body: command.body } : {}) });
-  signal.throwIfAborted();
-  if (r.status === 401) { if (owned()) reportConfirmedSessionInvalidation(); throw new AccessOverviewError('SESSION'); }
-  if (r.redirected || !JSON_TYPE.test(r.headers.get('content-type') ?? '')) return { status: r.status, value: null };
-  const text = await r.text();
-  if (text.length > RESPONSE_MAX) throw new AccessOverviewError('UNKNOWN');
-  try { return { status: r.status, value: JSON.parse(text) as unknown }; } catch { return { status: r.status, value: null }; }
-}
+const exchange = (path: string, signal: AbortSignal, owned: () => boolean, command?: Readonly<{ marker: string; body: string; key: string }>) =>
+  exchangeJson(path, signal, owned, kind => new AccessOverviewError(kind), (command && { name: command.marker, body: command.body, key: command.key }), RESPONSE_MAX);
 const codeOf = (v: unknown): string | null => v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { code?: unknown }).code === 'string' ? (v as { code: string }).code : null;
 function data(value: unknown): unknown {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== 1 || !Object.hasOwn(value, 'data')) throw new Error('shape');

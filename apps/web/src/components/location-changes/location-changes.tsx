@@ -5,6 +5,7 @@ import { useLocale } from '../localization/provider';
 import { fill, locationChangesCopy, type LocationChangesCopy } from './copy';
 import { LocationChangeError, locationChangesApi, slugFrom, type LocationChangesApi } from './http';
 import styles from './location-changes.module.css';
+import { formatUsd } from '../money';
 
 /**
  * 0812 (owner, 2026-12-19): "Owner adds it, sees new total" and "add button on school and organization crm to add location".
@@ -17,7 +18,7 @@ type Read = { state: 'LOADING' } | { state: 'READY'; view: SaasLocationChangesVi
 type Draft = { kind: 'ADD'; name: string; slug: string; slugEdited: boolean; timezone: string } | { kind: 'CLOSE'; schoolId: string; name: string };
 
 const money = (minor: number, language: string) =>
-  new Intl.NumberFormat(language === 'ko' ? 'ko-KR' : language === 'es' ? 'es-US' : 'en-US', { style: 'currency', currency: 'USD' }).format(minor / 100);
+  formatUsd(minor, language === 'ko' ? 'ko-KR' : language === 'es' ? 'es-US' : 'en-US');
 const browserZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Los_Angeles'; } catch { return 'America/Los_Angeles'; } };
 
 export function LocationChangesView(p: {

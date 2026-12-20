@@ -4,9 +4,10 @@ import { SOCIAL_POST_ACCOUNTS_MAX, SOCIAL_POST_TEXT_MAX, type SocialAccount, typ
 import styles from '../school-social/social.module.css';
 import { postsText, type PostsKey } from './copy';
 import type { PostsErrorKind } from './http';
+import { formatUsd } from '../money';
 
 type T = (key: PostsKey, vars?: Record<string, string>) => string;
-const money = (cents: number) => `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
+const money = (cents: number) => formatUsd(cents, 'en-US', true);
 export type PostsReadState = { state: 'LOADING' | 'DENIED' | 'UNAVAILABLE' } | { state: 'READY'; accounts: readonly SocialAccount[]; posts: SocialPostList };
 export type PostForm = Readonly<{ editing: SocialPost | null; text: string; link: string; accountIds: readonly string[] }>;
 export type ApproveForm = Readonly<{ postId: string; mode: 'NOW' | 'LATER'; at: string }>;

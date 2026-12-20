@@ -4,7 +4,7 @@ import {
   verifySocialPost, verifySocialPostList,
   type SocialPost, type SocialPostApproveInput, type SocialPostDraftInput, type SocialPostEditInput, type SocialPostList, type SocialPostResolveInput,
 } from '@hon/contracts';
-import { reportConfirmedSessionInvalidation } from '../session-invalidation';
+import { exchangeJson } from '../http-exchange';
 
 /**
  * School posts (0348). The list is a plain same-origin GET; every write sends its own X-HON-Human-Command and an
@@ -28,7 +28,6 @@ export type PostsScope = Readonly<{ organizationId: string; schoolId: string }>;
 export type Owned = () => boolean;
 
 const RESPONSE_MAX = 4_000_000;
-const JSON_TYPE = /^application\/json(?:\s*;|$)/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY = 86_400_000;
 /** The page shows posts from this many days back; the rest of the 100-day read looks ahead. */
@@ -42,18 +41,8 @@ function data(value: unknown): unknown {
   if (!value || typeof value !== 'object' || Array.isArray(value) || !Object.hasOwn(value, 'data') || !Object.hasOwn(value, 'meta')) throw new Error('shape');
   return (value as { data: unknown }).data;
 }
-async function exchange(path: string, signal: AbortSignal, owned: Owned, command?: Readonly<{ name: string; body: string; key: string }>): Promise<{ status: number; value: unknown }> {
-  const r = await fetch(path, { method: command ? 'POST' : 'GET', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error',
-    referrerPolicy: 'no-referrer', signal,
-    headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': command.name, 'Idempotency-Key': command.key } : {}) },
-    ...(command ? { body: command.body } : {}) });
-  signal.throwIfAborted();
-  if (r.status === 401) { if (owned()) reportConfirmedSessionInvalidation(); throw new PostsError('SESSION'); }
-  if (r.redirected || !JSON_TYPE.test(r.headers.get('content-type') ?? '')) return { status: r.status, value: null };
-  const text = await r.text();
-  if (text.length > RESPONSE_MAX) throw new PostsError('UNKNOWN');
-  try { return { status: r.status, value: JSON.parse(text) as unknown }; } catch { return { status: r.status, value: null }; }
-}
+const exchange = (path: string, signal: AbortSignal, owned: () => boolean, command?: Readonly<{ name: string; body: string; key: string }>) =>
+  exchangeJson(path, signal, owned, kind => new PostsError(kind), command, RESPONSE_MAX);
 const CONFLICTS: Readonly<Record<string, PostsErrorKind>> = {
   SOCIAL_POST_STATE: 'STATE', SOCIAL_PUBLISH_OFF: 'PUBLISH_OFF', SOCIAL_ACCOUNT_DISCONNECTED: 'PUBLISH_OFF', SOCIAL_VERSION_CONFLICT: 'STALE',
   IDEMPOTENCY_KEY_REUSED: 'INVALID', IDEMPOTENCY_KEY_REQUIRED: 'INVALID',

@@ -4,7 +4,7 @@ import {
   type SchoolWebsite, type SchoolWebsiteRead,
 } from '@hon/contracts';
 import { formStaffRequest } from '../public-form-client';
-import { reportConfirmedSessionInvalidation } from '../session-invalidation';
+import { exchangeJson } from '../http-exchange';
 
 /**
  * School website workspace (WB2, 0361). The read is a plain same-origin GET; each command sends its own
@@ -26,7 +26,6 @@ export type Owned = () => boolean;
 export type WebsiteCommand = 'create' | 'save' | 'publish' | 'rollback' | 'unpublish';
 
 const RESPONSE_MAX = 3_000_000;
-const JSON_TYPE = /^application\/json(?:\s*;|$)/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PATHS: Record<WebsiteCommand, string> = { create: '', save: '/draft', publish: '/publish', rollback: '/rollback', unpublish: '/unpublish' };
 const VALIDATE: Record<WebsiteCommand, (v: unknown) => unknown> = {
@@ -39,18 +38,8 @@ export function websiteBase(scope: WebsiteScope): string {
   if (!UUID.test(scope.organizationId) || !UUID.test(scope.schoolId)) throw new WebsiteError('INVALID');
   return `/api/v1/organizations/${scope.organizationId.toLowerCase()}/schools/${scope.schoolId.toLowerCase()}/website`;
 }
-async function exchange(path: string, signal: AbortSignal, owned: Owned, command?: Readonly<{ name: string; body: string; key: string }>): Promise<{ status: number; value: unknown }> {
-  const r = await fetch(path, { method: command ? 'POST' : 'GET', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error',
-    referrerPolicy: 'no-referrer', signal,
-    headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': command.name, 'Idempotency-Key': command.key } : {}) },
-    ...(command ? { body: command.body } : {}) });
-  signal.throwIfAborted();
-  if (r.status === 401) { if (owned()) reportConfirmedSessionInvalidation(); throw new WebsiteError('SESSION'); }
-  if (r.redirected || !JSON_TYPE.test(r.headers.get('content-type') ?? '')) return { status: r.status, value: null };
-  const text = await r.text();
-  if (text.length > RESPONSE_MAX) throw new WebsiteError('UNKNOWN');
-  try { return { status: r.status, value: JSON.parse(text) as unknown }; } catch { return { status: r.status, value: null }; }
-}
+const exchange = (path: string, signal: AbortSignal, owned: () => boolean, command?: Readonly<{ name: string; body: string; key: string }>) =>
+  exchangeJson(path, signal, owned, kind => new WebsiteError(kind), command, RESPONSE_MAX);
 /** Only these exact answers are definitive; anything else (busy, 5xx, drift) is UNKNOWN and keeps the key. */
 export function websiteErrorFor(status: number, code: string | null): WebsiteError {
   if (status === 403) return new WebsiteError('DENIED', code);

@@ -3,7 +3,7 @@ import {
   verifyTimesheetDecisionReceipt, verifyTimesheetWeek, type MyTimeClock, type SaveTimeEntryInput, type TimeClockPunchInput, type TimeEntry,
   type TimesheetDecisionInput, type TimesheetWeek, type WeekApproval,
 } from '@hon/contracts';
-import { reportConfirmedSessionInvalidation } from '../session-invalidation';
+import { exchangeJson } from '../http-exchange';
 
 /**
  * Staff > Hours (0478). Reads send no Idempotency-Key; each command sends its own X-HON-Human-Command and an
@@ -29,7 +29,6 @@ export type HoursScope = Readonly<{ organizationId: string; schoolId: string }>;
 export const HOURS_COMMANDS = { punch: 'staff_time.punch', entry: 'staff_time.entry.save', decide: 'staff_timesheet.decide' } as const;
 
 const RESPONSE_MAX = 900_000;
-const JSON_TYPE = /^application\/json(?:\s*;|$)/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const codeOf = (v: unknown): string | null => v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { code?: unknown }).code === 'string' ? (v as { code: string }).code : null;
 function envelope(value: unknown): { data: unknown; meta: Record<string, unknown> } {
@@ -41,19 +40,8 @@ function envelope(value: unknown): { data: unknown; meta: Record<string, unknown
 function id(value: string): string { if (!UUID.test(value)) throw new HoursError('INVALID'); return value.toLowerCase(); }
 function base(scope: HoursScope): string { return `/api/v1/organizations/${id(scope.organizationId)}/schools/${id(scope.schoolId)}/staff/time`; }
 
-async function exchange(url: string, signal: AbortSignal, owned: Owned, command?: Readonly<{ name: string; body: string; key: string }>): Promise<{ status: number; value: unknown }> {
-  const r = await fetch(url, { method: command ? 'POST' : 'GET', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error',
-    referrerPolicy: 'no-referrer', signal,
-    headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': command.name, 'Idempotency-Key': command.key } : {}) },
-    ...(command ? { body: command.body } : {}) });
-  // A retired request (aborted, or no longer the one shown) never ends a newer session.
-  signal.throwIfAborted();
-  if (r.status === 401) { if (owned()) reportConfirmedSessionInvalidation(); throw new HoursError('SESSION'); }
-  if (r.redirected || !JSON_TYPE.test(r.headers.get('content-type') ?? '')) return { status: r.status, value: null };
-  const text = await r.text();
-  if (text.length > RESPONSE_MAX) throw new HoursError('UNKNOWN');
-  try { return { status: r.status, value: JSON.parse(text) as unknown }; } catch { return { status: r.status, value: null }; }
-}
+const exchange = (url: string, signal: AbortSignal, owned: () => boolean, command?: Readonly<{ name: string; body: string; key: string }>) =>
+  exchangeJson(url, signal, owned, kind => new HoursError(kind), command, RESPONSE_MAX);
 
 /** What a refused answer means. Only these exact answers are definitive; anything else (busy, 5xx, drift) is UNKNOWN. */
 export function hoursErrorFor(status: number, code: string | null): HoursError {

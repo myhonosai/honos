@@ -1,5 +1,6 @@
 import { PUBLIC_PLAN_CATALOG, type PublicPlanTier } from '@hon/config';
 import { HON_OS_LAUNCH_PRICING_REFERENCE, SAAS_OWNER_APPROVED_DRAFT, SAAS_PLAN_CAPABILITIES, SAAS_SCHEDULED_OFFER_KINDS, type SaasFounderSchoolAvailability, type SaasFounderUnavailableReason, type SaasHonOsSchoolOfferEligibility, type SaasHonOsSchoolOfferView, type SaasOfferKind } from '@hon/contracts';
+import { formatUsd } from '../money';
 
 /** Display metadata only. Never an available offer, price quote, entitlement or credit grant. */
 export const OFFER_CHOICES: readonly { kind: SaasOfferKind; label: string; description: string }[] = [
@@ -46,7 +47,7 @@ export const PLAN_COMPARISON = [...new Set([...SAAS_PLAN_CAPABILITIES.CORE, ...S
 });
 
 export function displayUsd(minor: number): string {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: minor % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 }).format(minor / 100);
+  return formatUsd(minor, 'en-US', true);
 }
 
 export type PlanSelection = { tier: PublicPlanTier; offer: SaasOfferKind; reviewing: boolean; acknowledged: boolean };

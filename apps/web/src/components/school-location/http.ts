@@ -2,7 +2,7 @@ import {
   validateSaveSchoolLocationInput, verifySchoolLocationView,
   type SaveSchoolLocationInput, type SchoolLocationView,
 } from '@hon/contracts';
-import { reportConfirmedSessionInvalidation } from '../session-invalidation';
+import { exchangeJson } from '../http-exchange';
 
 /**
  * The school's address (0392) and the face check-in notice it decides. The read sends no Idempotency-Key; the save sends its
@@ -21,7 +21,6 @@ export type LocationScope = Readonly<{ organizationId: string; schoolId: string 
 export const LOCATION_SAVE_COMMAND = 'school_location.save';
 
 const RESPONSE_MAX = 100_000;
-const JSON_TYPE = /^application\/json(?:\s*;|$)/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const codeOf = (v: unknown): string | null => v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { code?: unknown }).code === 'string' ? (v as { code: string }).code : null;
 function envelope(value: unknown): { data: unknown; meta: Record<string, unknown> } {
@@ -33,19 +32,8 @@ function envelope(value: unknown): { data: unknown; meta: Record<string, unknown
 function id(value: string): string { if (!UUID.test(value)) throw new LocationError('INVALID'); return value.toLowerCase(); }
 function path(scope: LocationScope): string { return `/api/v1/organizations/${id(scope.organizationId)}/schools/${id(scope.schoolId)}/settings/location`; }
 
-async function exchange(url: string, signal: AbortSignal, owned: Owned, command?: Readonly<{ body: string; key: string }>): Promise<{ status: number; value: unknown }> {
-  const r = await fetch(url, { method: command ? 'POST' : 'GET', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error',
-    referrerPolicy: 'no-referrer', signal,
-    headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': LOCATION_SAVE_COMMAND, 'Idempotency-Key': command.key } : {}) },
-    ...(command ? { body: command.body } : {}) });
-  // A retired request (aborted, or no longer the one shown) never ends a newer session.
-  signal.throwIfAborted();
-  if (r.status === 401) { if (owned()) reportConfirmedSessionInvalidation(); throw new LocationError('SESSION'); }
-  if (r.redirected || !JSON_TYPE.test(r.headers.get('content-type') ?? '')) return { status: r.status, value: null };
-  const text = await r.text();
-  if (text.length > RESPONSE_MAX) throw new LocationError('UNKNOWN');
-  try { return { status: r.status, value: JSON.parse(text) as unknown }; } catch { return { status: r.status, value: null }; }
-}
+const exchange = (url: string, signal: AbortSignal, owned: () => boolean, command?: Readonly<{ body: string; key: string }>) =>
+  exchangeJson(url, signal, owned, kind => new LocationError(kind), (command && { name: LOCATION_SAVE_COMMAND, ...command }), RESPONSE_MAX);
 
 /** What a refused answer means. Only these exact answers are definitive; anything else (busy, 5xx, drift) is UNKNOWN. */
 export function locationErrorFor(status: number, code: string | null): LocationError {

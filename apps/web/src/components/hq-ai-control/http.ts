@@ -6,7 +6,7 @@ import {
   type AiLateProviderExpenseInput, type AiLateProviderExpenseReceipt, type AiSchoolUsageReport, type AiSpendPauseInput, type AiSpendPauseList,
   type AiSpendPauseReceipt, type AiUnknownAgent, type AiUnknownQueue, type AiUnknownResolutionInput, type AiUnknownResolutionReceipt,
 } from '@hon/contracts';
-import { reportConfirmedSessionInvalidation } from '../session-invalidation';
+import { exchangeJson } from '../http-exchange';
 
 /**
  * HQ AI costs and safety (S4-c, S4-d, S4-e). Reads send only Accept (the usage read adds its from/to range, the only
@@ -25,24 +25,12 @@ export class AiControlError extends Error { constructor(readonly kind: AiControl
 export type Owned = () => boolean;
 
 const RESPONSE_MAX = 4_000_000;
-const JSON_TYPE = /^application\/json(?:\s*;|$)/i;
 /** Definite refusals raised before any write: the pause or call is not what was read. */
 const CHANGED = new Set(['AI_SPEND_PAUSE_ALREADY_ACTIVE', 'AI_SPEND_PAUSE_NOT_ACTIVE', 'AI_UNKNOWN_NOT_RESOLVABLE', 'AI_UNKNOWN_ORIGIN_UNAVAILABLE',
   'AI_LATE_EXPENSE_NOT_WRITTEN_OFF', 'AI_LATE_EXPENSE_ALREADY_RECORDED', 'AI_LATE_EXPENSE_DUPLICATE_GENERATION', 'SAAS_VERSION_CONFLICT', 'SAAS_TRANSITION_NOT_ALLOWED']);
 
-async function exchange(path: string, signal: AbortSignal, owned: Owned, command?: Readonly<{ marker: string; body: string; key: string }>): Promise<{ status: number; value: unknown }> {
-  const r = await fetch(path, { method: command ? 'POST' : 'GET', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error',
-    referrerPolicy: 'no-referrer', signal,
-    headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': command.marker, 'Idempotency-Key': command.key } : {}) },
-    ...(command ? { body: command.body } : {}) });
-  // A retired request never ends a newer session.
-  signal.throwIfAborted();
-  if (r.status === 401) { if (owned()) reportConfirmedSessionInvalidation(); throw new AiControlError('SESSION'); }
-  if (r.redirected || !JSON_TYPE.test(r.headers.get('content-type') ?? '')) return { status: r.status, value: null };
-  const text = await r.text();
-  if (text.length > RESPONSE_MAX) throw new AiControlError('UNKNOWN');
-  try { return { status: r.status, value: JSON.parse(text) as unknown }; } catch { return { status: r.status, value: null }; }
-}
+const exchange = (path: string, signal: AbortSignal, owned: () => boolean, command?: Readonly<{ marker: string; body: string; key: string }>) =>
+  exchangeJson(path, signal, owned, kind => new AiControlError(kind), (command && { name: command.marker, body: command.body, key: command.key }), RESPONSE_MAX);
 const codeOf = (v: unknown): string | null => v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { code?: unknown }).code === 'string' ? (v as { code: string }).code : null;
 function data(value: unknown): unknown {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== 1 || !Object.hasOwn(value, 'data')) throw new Error('shape');

@@ -1,6 +1,6 @@
 import { SCHOOL_DEMO_DATA_LOAD_COMMAND, SCHOOL_DEMO_DATA_REMOVE_COMMAND, validateRemoveSchoolDemoDataInput, verifySchoolDemoDataInUseTables,
   verifySchoolDemoDataView, type RemoveSchoolDemoDataInput, type SchoolDemoDataView } from '@hon/contracts';
-import { reportConfirmedSessionInvalidation } from '../session-invalidation';
+import { exchangeJson } from '../http-exchange';
 
 /**
  * Settings > Demo data (0459). The read sends no Idempotency-Key; load and remove each send their own X-HON-Human-Command
@@ -23,7 +23,6 @@ export type DemoScope = Readonly<{ organizationId: string; schoolId: string }>;
 export const HON_DEMO_DATA_CHANGED_EVENT = 'hon:demo-data-changed';
 
 const RESPONSE_MAX = 100_000;
-const JSON_TYPE = /^application\/json(?:\s*;|$)/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const record = (v: unknown): Record<string, unknown> | null => v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null;
 const codeOf = (v: unknown): string | null => typeof record(v)?.code === 'string' ? record(v)!.code as string : null;
@@ -35,19 +34,8 @@ function data(value: unknown): unknown {
 function id(value: string): string { if (!UUID.test(value)) throw new DemoError('INVALID'); return value.toLowerCase(); }
 function base(scope: DemoScope): string { return `/api/v1/organizations/${id(scope.organizationId)}/schools/${id(scope.schoolId)}/settings/demo-data`; }
 
-async function exchange(url: string, signal: AbortSignal, owned: Owned, command?: Readonly<{ name: string; body: string; key: string }>): Promise<{ status: number; value: unknown }> {
-  const r = await fetch(url, { method: command ? 'POST' : 'GET', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error',
-    referrerPolicy: 'no-referrer', signal,
-    headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': command.name, 'Idempotency-Key': command.key } : {}) },
-    ...(command ? { body: command.body } : {}) });
-  // A retired request (aborted, or no longer the one shown) never ends a newer session.
-  signal.throwIfAborted();
-  if (r.status === 401) { if (owned()) reportConfirmedSessionInvalidation(); throw new DemoError('SESSION'); }
-  if (r.redirected || !JSON_TYPE.test(r.headers.get('content-type') ?? '')) return { status: r.status, value: null };
-  const text = await r.text();
-  if (text.length > RESPONSE_MAX) throw new DemoError('UNKNOWN');
-  try { return { status: r.status, value: JSON.parse(text) as unknown }; } catch { return { status: r.status, value: null }; }
-}
+const exchange = (url: string, signal: AbortSignal, owned: () => boolean, command?: Readonly<{ name: string; body: string; key: string }>) =>
+  exchangeJson(url, signal, owned, kind => new DemoError(kind), command, RESPONSE_MAX);
 
 /** What a refused answer means. Only these exact answers are definitive; anything else (busy, 5xx, drift) is UNKNOWN. */
 export function demoErrorFor(status: number, value: unknown): DemoError {

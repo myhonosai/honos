@@ -6,6 +6,7 @@ import type { MarketingOutcome } from '../hq-marketing/model';
 import { promotionText, type PromotionKey } from './copy';
 import { draftFrom, type PromotionDraft } from './model';
 import styles from '../hq-access/hq-access.module.css';
+import { formatUsd } from '../money';
 
 export type PromotionListState = { state: 'LOADING' } | { state: 'DENIED' } | { state: 'UNAVAILABLE' }
   | { state: 'READY'; view: HqPlanPromotionList; promotions: readonly HqPlanPromotionListItem[]; loadingMore: boolean; moreFailed: boolean };
@@ -26,7 +27,7 @@ export type PromotionViewProps = Readonly<{ language: string; formattingLocale: 
 const FILTERS: readonly (HqPlanPromotionListFilter | null)[] = ['OPEN', ...HQ_PLAN_PROMOTION_STATUSES, null];
 const statusTone = (s: HqPlanPromotionStatus) => s === 'ACTIVE' ? 'ready' : s === 'ENDED' ? 'blocked' : 'waiting';
 const formatPrice = (locale: string, minor: number) =>
-  new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', minimumFractionDigits: minor % 100 === 0 ? 0 : 2 }).format(minor / 100);
+  formatUsd(minor, locale, true);
 const formatTime = (locale: string, iso: string) =>
   new Intl.DateTimeFormat(locale, { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 const formatDay = (locale: string, day: string) =>

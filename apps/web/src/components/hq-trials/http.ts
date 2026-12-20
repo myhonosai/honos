@@ -6,6 +6,7 @@ import {
   type TrialPolicyDecisionInput, type TrialPolicyProposalInput, type TrialPublicationPreview,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
+import { formatUsd } from '../money';
 
 /**
  * HQ free-trial governance (D11-A). Reads send only Accept; each command sends its own X-HON-Human-Command and an
@@ -166,4 +167,4 @@ export function utcDay(text: string): string | null {
 }
 
 /** Whole US dollars from minor units (cents). */
-export const dollars = (language: string, minor: number) => new Intl.NumberFormat(language, { style: 'currency', currency: 'USD' }).format(minor / 100);
+export const dollars = (language: string, minor: number) => formatUsd(minor, language);
