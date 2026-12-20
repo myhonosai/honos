@@ -8,6 +8,7 @@ import { RuntimeDatabaseService } from '../foundation/runtime-database.service.j
 import type { MembershipLifecycleContext } from '../billing/membership.service.js';
 import { MembershipActivationHumanUiGuard } from '../billing/membership-activation-human-ui.guard.js';
 import { CreativeDesignsService } from './creative-designs.service.js';
+import { definedFields } from '../foundation/fields.js';
 
 /** 0617: reads are GETs; save, archive/restore and photo upload are each their own same-origin browser command. */
 @Injectable()
@@ -50,10 +51,6 @@ export class SetDesignTvDto {
 export class AddCreativeDesignPhotoDto {
   @Allow() mediaType?: unknown;
   @Allow() data?: unknown;
-}
-
-function definedFields(input: object): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(input ?? {}).filter(([, value]) => value !== undefined));
 }
 
 /**

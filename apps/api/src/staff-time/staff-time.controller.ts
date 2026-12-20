@@ -8,13 +8,10 @@ import type { MembershipLifecycleContext } from '../billing/membership.service.j
 import { SaveTimeEntryDto, TimeClockPunchDto, TimesheetDecisionDto } from './staff-time.dto.js';
 import { StaffTimeEntrySaveHumanUiGuard, StaffTimePunchHumanUiGuard, StaffTimeReadHumanUiGuard, StaffTimesheetDecideHumanUiGuard } from './staff-time-human-ui.guard.js';
 import { StaffTimeService } from './staff-time.service.js';
+import { definedFields } from '../foundation/fields.js';
 
 const CLOCK = 'staff.time.clock';
 const MANAGE = 'staff.timesheet.manage';
-
-function definedFields(input: object): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(input ?? {}).filter(([, value]) => value !== undefined));
-}
 
 /**
  * 0478: the staff time clock and timesheets. Route identifiers are never authority: the boundary resolves the route scope

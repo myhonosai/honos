@@ -8,13 +8,10 @@ import type { MembershipLifecycleContext } from '../billing/membership.service.j
 import { SaveStaffShiftDto } from './staff-shifts.dto.js';
 import { StaffShiftReadHumanUiGuard, StaffShiftSaveHumanUiGuard } from './staff-shifts-human-ui.guard.js';
 import { StaffShiftService } from './staff-shifts.service.js';
+import { definedFields } from '../foundation/fields.js';
 
 const MANAGE = 'staff.shift.manage';
 const VIEW_OWN = 'staff.shift.view_own';
-
-function definedFields(input: object): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(input ?? {}).filter(([, value]) => value !== undefined));
-}
 
 /**
  * 0467: the staff shift schedule. Route identifiers are never authority: the boundary resolves the route scope from the

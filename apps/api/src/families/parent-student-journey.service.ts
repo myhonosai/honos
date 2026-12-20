@@ -13,6 +13,7 @@ import {
 } from '@hon/contracts';
 import type { ResolvedParentFamilyScope } from '../foundation/runtime-database.service.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
+import { asIso } from '../foundation/fields.js';
 
 interface StudentRow {
   familyMemberId: string;
@@ -59,10 +60,6 @@ const PARENT_PROMOTION_DECISION_STATUSES = [
   'DEFERRED',
   'NOT_PROMOTED',
 ] as const;
-
-function asIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : value;
-}
 
 function isTestingCandidateResult(value: string): value is TestingCandidateResult {
   return (TESTING_CANDIDATE_RESULTS as readonly string[]).includes(value);

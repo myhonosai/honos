@@ -18,6 +18,7 @@ import {
   type TestingCandidateResult,
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
+import { asIso } from '../foundation/fields.js';
 
 interface TestingCandidateRow {
   id: string;
@@ -76,10 +77,6 @@ function validationError(detail: string): BadRequestException {
 
 function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
-}
-
-function asIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : value;
 }
 
 function normalizeInput(input: DecidePromotionInput): NormalizedDecisionInput {

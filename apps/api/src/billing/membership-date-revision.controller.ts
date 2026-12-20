@@ -17,16 +17,13 @@ import {
   MembershipDateQueueHumanUiGuard,
   MembershipDateRevisionHumanUiGuard,
 } from './membership-activation-human-ui.guard.js';
+import { definedFields } from '../foundation/fields.js';
 
 const REVISE = 'billing.membership.dates.revise';
 /** Any one of these, live at the route school, admits the read-only history (the database re-checks the same set). */
 const HISTORY_PERMISSIONS = ['billing.membership.read', 'billing.membership.activate', REVISE] as const;
 
 /** DTO instances may carry declared-but-absent fields as undefined; JSON bodies never do. */
-function definedFields(input: object): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(input ?? {}).filter(([, value]) => value !== undefined));
-}
-
 /**
  * E1b-1 membership date management (0178). Route identifiers are never authority: the guarded boundary resolves the
  * route scope from the verified session, and each protected database function re-proves the direct human subject and

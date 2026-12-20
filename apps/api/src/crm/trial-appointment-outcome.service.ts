@@ -19,6 +19,7 @@ import {
 import { assertCurrentCrmAuthority, holdCrmTrialAuthority } from './crm-authority-recheck.js';
 import { assertCrmEntitlementInEffect } from './crm-entitlement.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
+import { asIso } from '../foundation/fields.js';
 
 const OUTCOME_REFUSAL = 'HON trial outcome recording is no longer authorized for this school.';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -52,10 +53,6 @@ interface NormalizedOutcomeInput {
 
 function validationError(detail: string): BadRequestException {
   return new BadRequestException({ code: 'VALIDATION_FAILED', detail });
-}
-
-function asIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : value;
 }
 
 /** Repeats transport validation so non-HTTP callers cannot bypass invariants. */

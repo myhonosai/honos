@@ -9,6 +9,7 @@ import type {
 import type { ResolvedParentFamilyScope } from '../foundation/runtime-database.service.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 import type { ParentFamilyScheduleRange } from './parent-family-schedule-query.dto.js';
+import { asIso } from '../foundation/fields.js';
 
 interface ParentFamilyScheduleRow {
   studentDisplayName: string;
@@ -20,10 +21,6 @@ interface ParentFamilyScheduleRow {
   sessionRoomName: string | null;
   sessionStatus: ScheduleItemStatus;
   programName: string;
-}
-
-function asIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : value;
 }
 
 /**

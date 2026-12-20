@@ -15,6 +15,7 @@ import type {
 } from '@hon/contracts';
 import type { ResolvedParentFamilyScope } from '../foundation/runtime-database.service.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
+import { asIso } from '../foundation/fields.js';
 
 const MAX_FUTURE_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -47,10 +48,6 @@ interface NormalizedPlannedAbsenceInput {
 
 function validationError(detail: string): BadRequestException {
   return new BadRequestException({ code: 'VALIDATION_FAILED', detail });
-}
-
-function asIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : value;
 }
 
 function parseStrictTimestamp(value: unknown, field: 'startsAt' | 'endsAt'): Date {

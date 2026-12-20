@@ -7,13 +7,10 @@ import type { MembershipLifecycleContext } from '../billing/membership.service.j
 import { ClassSeriesCreateHumanUiGuard, ClassSeriesEndHumanUiGuard, ClassSeriesFillHumanUiGuard, ClassSeriesOngoingHumanUiGuard, ClassSeriesReadHumanUiGuard, ClassSeriesReviseHumanUiGuard, ClassSeriesTopUpHumanUiGuard } from './class-series-human-ui.guard.js';
 import { CreateClassSeriesDto, EndClassSeriesDto, FillClassSeriesDto, ReviseClassSeriesDto, SetClassSeriesOngoingDto, TopUpClassSeriesDto } from './class-series.dto.js';
 import { ClassSeriesService } from './class-series.service.js';
+import { definedFields } from '../foundation/fields.js';
 
 const MANAGE = 'schedule.session.manage';
 const READ = 'schedule.session.read';
-
-function definedFields(input: object): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(input ?? {}).filter(([, value]) => value !== undefined));
-}
 
 /**
  * B-SCH-1 (0239): weekly class series and the weekly timetable. Route identifiers are never authority: the guarded boundary

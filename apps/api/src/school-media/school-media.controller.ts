@@ -12,13 +12,11 @@ import {
   SchoolMediaVideoFinishHumanUiGuard,
 } from './school-media-human-ui.guard.js';
 import { SchoolMediaService } from './school-media.service.js';
+import { definedFields } from '../foundation/fields.js';
 
 const READ = 'marketing.media.read';
 const MANAGE = 'marketing.media.manage';
 
-function definedFields(input: object): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(input ?? {}).filter(([, value]) => value !== undefined));
-}
 /** The title header is percent-encoded UTF-8; anything that does not decode is refused. */
 function decodeTitle(header: string | string[] | undefined): string {
   if (typeof header !== 'string' || header.length < 1 || header.length > 1000 || !/^[A-Za-z0-9%._~!*'()-]+$/.test(header)) throw new BadRequestException({ code: 'VALIDATION_FAILED' });

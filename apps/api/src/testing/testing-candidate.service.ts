@@ -19,6 +19,7 @@ import {
   type TestingCandidateSummary,
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
+import { asIso } from '../foundation/fields.js';
 
 interface CurriculumScopedRow {
   id: string;
@@ -98,10 +99,6 @@ function normalizeGradeInput(input: GradeTestingCandidateInput): NormalizedCandi
     instructorNotes: input.instructorNotes?.trim() || null,
     expectedVersion: input.expectedVersion,
   };
-}
-
-function asIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : value;
 }
 
 function toSummary(row: TestingCandidateRow): TestingCandidateSummary {

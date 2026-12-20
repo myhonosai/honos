@@ -10,12 +10,9 @@ import { CancelMembershipDto } from './cancel-membership.dto.js';
 import { CreateMembershipDto } from './create-membership.dto.js';
 import { MembershipService, type MembershipLifecycleContext } from './membership.service.js';
 import { MembershipActivationHumanUiGuard, MembershipActivationPreviewHumanUiGuard, MembershipCancelHumanUiGuard } from './membership-activation-human-ui.guard.js';
+import { definedFields } from '../foundation/fields.js';
 
 /** DTO instances may carry declared-but-absent fields as undefined; JSON bodies never do. */
-function definedFields(input: object): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(input ?? {}).filter(([, value]) => value !== undefined));
-}
-
 @Controller('organizations/:organizationId/schools/:schoolId/billing/memberships')
 @UseGuards(HonIdentityGuard)
 export class MembershipController {

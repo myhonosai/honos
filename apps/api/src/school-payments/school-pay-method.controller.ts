@@ -12,16 +12,13 @@ import {
   SchoolPayMethodSetupHumanUiGuard, SchoolPayMethodsReadHumanUiGuard,
 } from './school-payment-human-ui.guard.js';
 import { SchoolPayMethodService } from './school-pay-method.service.js';
+import { definedFields } from '../foundation/fields.js';
 
 const MANAGE = 'school_pay.method.manage';
 /** Either one, live at the route school, admits the reads (the database re-checks the same set). */
 const READ = [MANAGE, 'school_pay.read'] as const;
 /** The staff page the provider's hosted setup returns to. */
 export const SCHOOL_PAY_METHOD_RETURN_PATH = '/staff/billing/saved-payment-methods';
-
-function definedFields(input: object): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(input ?? {}).filter(([, value]) => value !== undefined));
-}
 
 /**
  * B-TUI-2 piece 3 (0321): a payer's saved cards and bank accounts at the school's own processor, test mode only. Route

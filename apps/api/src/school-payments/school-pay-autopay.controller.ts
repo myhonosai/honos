@@ -14,16 +14,13 @@ import {
   SchoolPayFailedPaymentsReadHumanUiGuard, SchoolPayRetryPolicyReadHumanUiGuard, SchoolPayRetryPolicySetHumanUiGuard,
 } from './school-payment-human-ui.guard.js';
 import { SchoolPayAutopayService } from './school-pay-autopay.service.js';
+import { definedFields } from '../foundation/fields.js';
 
 const AUTOPAY = 'school_pay.autopay.manage';
 const DISCOUNT = 'school_pay.discount.manage';
 /** Any one, live at the route school, admits the reads (the database re-checks the same set). */
 const AUTOPAY_READ = [AUTOPAY, 'school_pay.read'] as const;
 const DISCOUNT_READ = [DISCOUNT, AUTOPAY, 'school_pay.read'] as const;
-
-function definedFields(input: object): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(input ?? {}).filter(([, value]) => value !== undefined));
-}
 
 /**
  * B-TUI-2 piece 4 (0322): a payer's autopay plan and the school's sibling discount, test mode only. Route identifiers are

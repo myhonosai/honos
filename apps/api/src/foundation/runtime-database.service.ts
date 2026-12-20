@@ -519,7 +519,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       await client.query('SELECT hon.submit_kiosk_handoff($1,$2)', [terminalSession,claim]);
       await client.query('COMMIT');
     } catch {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => {});
       throw new Error('KIOSK_UNAVAILABLE');
     } finally { client.release(); }
   }
@@ -638,7 +638,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       await client.query('COMMIT');
       return schools;
     } catch (error) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => {});
       throw error;
     } finally { client.release(); }
   }
@@ -798,7 +798,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       const result = await client.query<{ data: unknown }>(sql, args);
       await client.query('COMMIT');
       return result.rows[0]!.data;
-    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
     finally { client.release(); }
   }
   async startSchoolWebChat(slug: string, input: object, tokenHash: Buffer): Promise<unknown> {
@@ -838,7 +838,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       const result = await client.query<{ result: string }>('SELECT hon.sign_membership_agreement_link($1,$2::jsonb,$3::uuid) result', [token, JSON.stringify(input), requestId]);
       await client.query('COMMIT');
       return result.rows[0]!.result;
-    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
     finally { client.release(); }
   }
   /**
@@ -861,7 +861,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       const result = await client.query<{ data: unknown }>(sql, values);
       await client.query('COMMIT');
       return result.rows[0]!.data;
-    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
     finally { client.release(); }
   }
   /** TX1 (0727): the submitter's IP address and browser travel only into the text consent proof (owner decision 2026-12-03). */
@@ -876,7 +876,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
         [JSON.stringify(input), key, submitter.ip, submitter.userAgent]);
       await client.query('COMMIT');
       return result.rows[0]!.result;
-    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
     finally { client.release(); }
   }
   /** 0775: the founder spots left (capacity and remaining only). */
@@ -889,7 +889,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       const result = await client.query<{ spots: unknown }>('SELECT hon.read_hon_founder_spots() spots');
       await client.query('COMMIT');
       return result.rows[0]!.spots;
-    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
     finally { client.release(); }
   }
   async submitPublishedLeadForm(publicId: string, input: object, key: string, submitter: { ip: string | null; userAgent: string | null } = { ip: null, userAgent: null }): Promise<string> {
@@ -902,7 +902,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
         [publicId, JSON.stringify(input), key, JSON.stringify({ ip: submitter.ip, userAgent: submitter.userAgent })]);
       await client.query('COMMIT');
       return result.rows[0]!.result;
-    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
     finally { client.release(); }
   }
 
@@ -1369,7 +1369,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       await client.query('COMMIT');
       if (!result.rows[0]) throw new Error('HON search projection did not return a result.');
       return result.rows[0].data;
-    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
     finally { client.release(); }
   }
 
@@ -1407,7 +1407,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       if (!result.rows[0]) throw new Error('HON HQ overview projection did not return a result.');
       return result.rows[0].data;
     } catch (error) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => {});
       throw error;
     } finally {
       client.release();
@@ -1434,7 +1434,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       if (!result.rows[0]) throw new Error('HON HQ school-directory projection did not return a result.');
       return result.rows[0].data;
     } catch (error) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => {});
       throw error;
     } finally {
       client.release();
@@ -1455,7 +1455,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       await client.query('COMMIT');
       if (!result.rows[0]) throw new Error('HQ_SCHOOL_LIFECYCLE_UNAVAILABLE');
       return result.rows[0].data;
-    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
     finally { client.release(); }
   }
 
@@ -1470,7 +1470,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       await client.query('COMMIT');
       if (!result.rows[0]) throw new Error('HQ_SCHOOLS_UNAVAILABLE');
       return result.rows[0].data;
-    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
     finally { client.release(); }
   }
 
@@ -1496,7 +1496,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       await client.query('COMMIT');
       if (!result.rows[0]) throw new Error('HQ_SCHOOL_VISIT_UNAVAILABLE');
       return result.rows[0].data;
-    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
     finally { client.release(); }
   }
 
@@ -1511,7 +1511,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       await client.query('COMMIT');
       if (!result.rows[0]) throw new Error('HQ_SCHOOL_VISIT_UNAVAILABLE');
       return result.rows[0].data;
-    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
     finally { client.release(); }
   }
 
@@ -1526,7 +1526,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       if (!result.rows[0]) throw new Error('HON parent absence context unavailable.');
       await client.query('COMMIT');
       return result.rows[0].data;
-    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
     finally { client.release(); }
   }
 
@@ -1541,7 +1541,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       if (result.rows.length !== 1) throw new Error('HON parent family choices unavailable.');
       await client.query('COMMIT');
       return result.rows[0]!.data;
-    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
     finally { client.release(); }
   }
 
@@ -1557,7 +1557,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       if (result.rows.length !== 1) throw new Error('HON parent family choice unavailable.');
       await client.query('COMMIT');
       return result.rows[0]!.data;
-    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
     finally { client.release(); }
   }
 
@@ -1589,7 +1589,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       if (!result.rows[0]) throw new Error('HON parent testing status projection did not return a result.');
       return result.rows[0].data;
     } catch (error) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => {});
       throw error;
     } finally {
       client.release();
@@ -1614,7 +1614,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       if (!result.rows[0]) throw new Error('HON parent planned-absence history projection did not return a result.');
       return result.rows[0].data;
     } catch (error) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => {});
       throw error;
     } finally {
       client.release();
@@ -1639,7 +1639,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       if (!result.rows[0]) throw new Error('HON parent message-history projection did not return a result.');
       return result.rows[0].data;
     } catch (error) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => {});
       throw error;
     } finally {
       client.release();
@@ -1664,7 +1664,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       if (!result.rows[0]) throw new Error('HON parent billing projection did not return a result.');
       return result.rows[0].data;
     } catch (error) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => {});
       throw error;
     } finally {
       client.release();
@@ -1685,7 +1685,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       if (!result.rows[0]) throw new Error('HON parent ClassPass projection did not return a result.');
       return result.rows[0].data;
     } catch (error) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => {});
       throw error;
     } finally {
       client.release();
@@ -1777,7 +1777,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       await client.query('COMMIT');
       if (!result.rows[0]) throw new Error('HQ_ENTITLEMENT_UNAVAILABLE');
       return result.rows[0].data;
-    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
     finally { client.release(); }
   }
 
@@ -1846,7 +1846,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       await client.query('COMMIT');
       return result;
     } catch (error) {
-      await client.query('ROLLBACK');
+      await client.query('ROLLBACK').catch(() => {});
       throw error;
     } finally {
       client.release();
@@ -1896,7 +1896,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       await client.query('COMMIT');
       if (result.rows.length !== 1) throw new Error('SCHOOL_PAY_RUNNER_UNAVAILABLE');
       return result.rows[0]!.data;
-    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
     finally { client.release(); }
   }
 
@@ -2118,7 +2118,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       await client.query('COMMIT');
       if (!result.rows[0]) throw new Error(unavailable);
       return result.rows[0].data;
-    } catch (error) { await client.query('ROLLBACK'); throw error; }
+    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
     finally { client.release(); }
   }
 

@@ -24,6 +24,7 @@ import {
   type UpdateAiTeamPresentationInput,
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
+import { asIso } from '../foundation/fields.js';
 
 interface PresentationPreferenceRow {
   id: string;
@@ -58,10 +59,6 @@ function validationError(detail: string): BadRequestException {
 
 function hasOwn(value: object, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(value, key);
-}
-
-function asIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : value;
 }
 
 function normalizeDisplayName(value: unknown): string {

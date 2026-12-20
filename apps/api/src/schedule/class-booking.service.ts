@@ -18,6 +18,7 @@ import {
   type ScheduleItemStatus,
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
+import { asIso } from '../foundation/fields.js';
 
 const STAFF_BOOKING_SOURCE = 'STAFF' as const;
 
@@ -60,10 +61,6 @@ interface NormalizedClassBookingInput {
 
 function validationError(detail: string): BadRequestException {
   return new BadRequestException({ code: 'VALIDATION_FAILED', detail });
-}
-
-function asIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : value;
 }
 
 function normalizeInput(input: CreateClassBookingInput): NormalizedClassBookingInput {
