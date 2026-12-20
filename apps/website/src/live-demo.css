@@ -96,7 +96,6 @@
 .d-kid .d-av{width:44px;height:44px;font-size:14px}
 .d-kid.on{border-color:#9be22b;background:rgba(155,226,43,.12)}
 .d-kid.on .d-av{background:#5d9a12}
-.d-kid.on small::after{content:" \00b7  In"}
 
 /* parent app */
 .demo-parent{background:radial-gradient(ellipse at top,#13265a,#081229 60%);padding:36px 16px;display:flex;justify-content:center}

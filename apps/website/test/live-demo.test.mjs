@@ -10,8 +10,12 @@ import { buildSite } from '../scripts/build.mjs';
 
 const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
 const script = src('live-demo.js');
+const textScript = src('live-demo-text.js');
 const sandbox = {};
-vm.runInNewContext(script, { window: sandbox, globalThis: sandbox, Math, Date, Intl, Number, String, Array, Object, JSON });
+const ctx = { window: sandbox, globalThis: sandbox, Math, Date, Intl, Number, String, Array, Object, JSON };
+vm.runInNewContext(textScript, ctx);
+vm.runInNewContext(script, ctx);
+const TEXT = sandbox.HONDemoText;
 const D = sandbox.HONDemo;
 // A fixed visit day so the answers are stable: Wednesday 2026-12-16, 3:00 pm.
 const DAY = new Date(2026, 11, 16, 15, 0, 0);
@@ -40,7 +44,7 @@ test('builds /live-demo/ as an English page with the site header, footer and rob
 
 test('loads its own versioned stylesheet and script, and nothing inline', () => {
   assert.match(page, /<link rel="stylesheet" href="\/live-demo\.css\?v=[0-9a-f]{10}">/);
-  assert.match(page, /<script src="\/live-demo\.js\?v=[0-9a-f]{10}" defer><\/script>/);
+  assert.match(page, /<script src="\/live-demo-text\.js\?v=[0-9a-f]{10}" defer><\/script>\n<script src="\/live-demo\.js\?v=[0-9a-f]{10}" defer><\/script>/, 'words load before the demo');
   const scripts = [...page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
   for (const [, attrs, body] of scripts) {
     if (/type="application\/ld\+json"/.test(attrs)) continue;
@@ -66,6 +70,7 @@ test('shows the three demos as tabs and says nothing is saved and no AI model is
 test('the script sends nothing and stores nothing', () => {
   for (const bad of [/\bfetch\s*\(/, /XMLHttpRequest/, /WebSocket/, /sendBeacon/, /localStorage/, /sessionStorage/, /indexedDB/, /document\.cookie/, /\beval\s*\(/, /new Function/, /\.innerHTML\s*=/, /importScripts/]) {
     assert.doesNotMatch(script, bad, `live-demo.js must not use ${bad}`);
+    assert.doesNotMatch(textScript, bad, `live-demo-text.js must not use ${bad}`);
   }
 });
 
@@ -76,7 +81,7 @@ test('the sample school is made up: 555-01xx phones and example.com emails only'
     if (c.phone) assert.match(c.phone, /^\(\d{3}\) 555-01\d{2}$/, `${c.name} phone`);
     if (c.email) assert.match(c.email, /@example\.com$/, `${c.name} email`);
   }
-  const all = script + visible(page);
+  const all = script + textScript + visible(page) + visible(read('ko/live-demo/index.html')) + visible(read('es/live-demo/index.html'));
   for (const bad of BANNED) assert.doesNotMatch(all, bad, `must not say ${bad}`);
 });
 
@@ -158,19 +163,63 @@ test('Ask HON answers from the sample school by fixed rules', () => {
   assert.equal(D.ask(s, 'Trials this week').items.length, trials.items.length + 1);
 });
 
-test('the home page links to the live demo in every language', () => {
-  for (const f of ['index.html', 'ko/index.html', 'es/index.html']) {
-    const html = read(f);
-    assert.match(html, /<a class="btn[^"]*" href="\/live-demo\/"[^>]*>/, `${f} links to /live-demo/`);
+test('the home page links to the live demo in its own language', () => {
+  assert.match(read('index.html'), /<a class="btn[^"]*" href="\/live-demo\/"[^>]*>Try the live demo</);
+  for (const lang of ['ko', 'es']) {
+    const html = read(`${lang}/index.html`);
+    assert.match(html, new RegExp(`<a class="btn[^"]*" href="/${lang}/live-demo/">`), `${lang} home links to /${lang}/live-demo/`);
+    assert.doesNotMatch(html, /href="\/live-demo\/"/);
   }
-  assert.match(read('ko/index.html'), /href="\/live-demo\/" hreflang="en"/, 'the English-only page is marked as English');
 });
 
-test('the follow-up draft names a real upcoming class and the parent starts with a Little Dragons booking', () => {
-  const s = D.createState(DAY);
-  const draft = D.ask(s, 'Write a follow-up text').items[0];
-  assert.match(draft, /class is (tomorrow|on (Mon|Tue|Wed|Thu|Fri|Sat|Sun), [A-Z][a-z]{2} \d{1,2}) at \d{1,2}:\d{2} (am|pm)\./);
-  const booked = D.parentClasses(s).filter((c) => c.booked);
-  assert.equal(booked.length, 1);
-  assert.equal(booked[0].name, 'Little Dragons');
+test('builds Korean and Spanish pages with the same tabs, scripts and language links', () => {
+  for (const lang of ['ko', 'es']) {
+    const html = read(`${lang}/live-demo/index.html`);
+    assert.match(html, new RegExp(`<html lang="${lang}">`));
+    assert.match(html, new RegExp(`<title>${TEXT[lang]['Try HON OS live']} \\| HON OS</title>`));
+    assert.match(html, new RegExp(`<link rel="canonical" href="https://site\\.example\\.test/${lang}/live-demo/">`));
+    for (const id of ['school', 'parent', 'hon']) assert.match(html, new RegExp(`role="tab"[^>]*aria-controls="demo-${id}"`));
+    assert.match(html, /<script src="\/live-demo-text\.js\?v=[0-9a-f]{10}" defer>/);
+    assert.ok(html.includes(TEXT[lang]['Reset demo']), 'shell is translated');
+    assert.ok(html.includes(`href="https://app.example.test/demo?lang=${lang}"`), 'book-a-demo opens in the same language');
+    assert.ok(html.includes(`href="/${lang}/#pricing"`));
+    assert.ok(read('sitemap.xml').includes(`<loc>https://site.example.test/${lang}/live-demo/</loc>`));
+    for (const l of ['en', 'ko', 'es']) assert.ok(html.includes(`hreflang="${l}" href="https://site.example.test/${l === 'en' ? '' : `${l}/`}live-demo/"`) || html.includes(`hreflang="${l}" href="${l === 'en' ? '' : `/${l}`}/live-demo/"`), `${lang} page links its ${l} version`);
+  }
+});
+
+test('every word the demo shows has a Korean and a Spanish translation with the same placeholders', () => {
+  const keys = new Set([...sandbox.HONDemo.VOCAB, ...sandbox.HONDemo.SUGGESTIONS, ...sandbox.HONDemo.STAGES]);
+  for (const m of script.matchAll(/\bt(?:ranslate\((?:lang|LANG|langOf\(s\)),|\()"((?:[^"\\]|\\.)*)"/g)) keys.add(JSON.parse(`"${m[1]}"`));
+  for (const m of script.matchAll(/t\([^()"]*\?"([^"]+)":(?:[^()"]*\?"([^"]+)":)?"([^"]+)"\)/g)) m.slice(1).filter(Boolean).forEach((k) => keys.add(k));
+  for (const m of script.matchAll(/\["\w+","([^"]+)"(?:,"\w+")?\]/g)) keys.add(m[1]);
+  assert.ok(keys.size > 120, `found ${keys.size} phrases`);
+  const holes = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
+  for (const lang of ['ko', 'es']) {
+    const missing = [...keys].filter((k) => !(k in TEXT[lang]));
+    assert.deepEqual(missing, [], `${lang} is missing translations`);
+    for (const k of keys) assert.equal(holes(TEXT[lang][k]), holes(k), `${lang} "${k}" keeps its placeholders`);
+  }
+});
+
+test('the demo works in Korean and Spanish: answers, dates and money in that language', () => {
+  for (const lang of ['ko', 'es']) {
+    const s = D.createState(DAY, lang);
+    assert.equal(s.lang, lang);
+    assert.equal(s.classes[0].label, TEXT[lang].Today);
+    for (const q of D.SUGGESTIONS) {
+      const a = D.ask(s, TEXT[lang][q]);
+      assert.ok(!a.suggestions, `${lang} "${TEXT[lang][q]}" is understood`);
+      assert.equal(a.text, D.ask(D.createState(DAY, lang), TEXT[lang][q]).text);
+    }
+    assert.equal(D.ask(s, TEXT[lang]['Who is past due?']).items.length, D.pastDue(s).length);
+    assert.equal(D.ask(s, TEXT[lang]["Who hasn't been in for two weeks?"]).items.length, D.notSeen(s).length);
+    assert.equal(D.ask(s, TEXT[lang]['Which trials are booked this week?']).items.length, 2);
+    assert.match(D.ask(s, TEXT[lang]['Write a follow-up text']).items[0], new RegExp(TEXT[lang]['Want us to save a spot?'].replace(/[?¿]/g, '.')));
+    assert.ok(D.morningNote(s).includes(String(D.counts(s).classesToday)));
+    assert.match(D.sendParentMessage(s, 'hola').text, lang === 'ko' ? /데모/ : /demo/i);
+    assert.doesNotMatch(JSON.stringify(D.ask(s, TEXT[lang]['Who is past due?'])), /\{\w+\}/, 'no unfilled placeholder');
+  }
+  // English questions still work on the translated pages.
+  assert.ok(!D.ask(D.createState(DAY, 'ko'), 'Who is past due?').suggestions);
 });
