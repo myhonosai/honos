@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   CONVERSATION_LIMITS, conversationBodyOk, conversationTagsOk,
-  type ConversationDetail, type ConversationList, type ConversationListQuery, type ConversationRow, type SocialConversation, type SocialConversationDetail,
+  type ChadReplyAction, type ChadReplyView, type ConversationDetail, type ConversationList, type ConversationListQuery, type ConversationRow, type SocialConversation, type SocialConversationDetail,
 } from '@hon/contracts';
 import { useSchoolShell } from '../school-shell/context';
 import { onShellPrivacyEvent } from '../school-shell/privacy';
@@ -13,7 +13,7 @@ import { StaffAlertSwitches } from '../staff-alerts/staff-alert-switches';
 import { ChatWidgetSettingsPanel } from '../chat-widget/chat-widget-settings';
 import { chatWidgetCopy } from '../chat-widget/copy';
 import {
-  ConversationsAccessError, ConversationsRefusal, commandAttempt, linkConversation, loadConversation, loadConversations, markConversationRead, replyConversation,
+  ConversationsAccessError, ConversationsRefusal, commandAttempt, linkConversation, loadChadReply, loadConversation, setChadReply, loadConversations, markConversationRead, replyConversation,
   updateConversation, type ConversationsScope,
 } from './http';
 import s from '../comms-kit/comms.module.css';
@@ -48,6 +48,11 @@ async function readSocial(scope: ConversationsScope, unreadOnly: boolean, before
 async function readSocialDetail(scope: ConversationsScope, id: string | undefined): Promise<SocialConversationDetail | null | 'ERROR'> {
   if (!id) return null;
   try { return await loadSocialConversation(scope, id); } catch { return 'ERROR'; }
+}
+/** 0814: Chad's state reads on its own; a failure (or a server without 0814) just hides the Chad panel. */
+async function readChad(scope: ConversationsScope, id: string | undefined): Promise<ChadReplyView | null> {
+  if (!id) return null;
+  try { return await loadChadReply(scope, id); } catch { return null; }
 }
 function name(row: ConversationRow, copy: ConversationsCopy): string { return row.contactName ?? `${copy.unknownContact} ${row.contactAddress}`; }
 function message(problem: unknown, copy: ConversationsCopy): string {
@@ -89,6 +94,7 @@ export function StaffConversations(): React.ReactElement {
   const selection = shell.phase === 'READY' ? shell.selection : null;
   const scopeKey = selection ? `${selection.organizationId}/${selection.schoolId}` : '';
   const [list, setList] = useState<ConversationList | null>(null), [open, setOpen] = useState<ConversationDetail | null>(null);
+  const [chad, setChad] = useState<ChadReplyView | null>(null);
   const [socialRead, setSocialRead] = useState<SocialRead>({ state: 'NONE' }), [openSocial, setOpenSocial] = useState<SocialConversationDetail | null>(null);
   const [channel, setChannel] = useState<InboxChannel>('ALL');
   const [filters, setFilters] = useState<Filters>(START), [draft, setDraft] = useState<Filters>(START);
@@ -98,6 +104,7 @@ export function StaffConversations(): React.ReactElement {
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const generation = useRef(0), polling = useRef(false), socialDenied = useRef(false);
   // One retry key per command kind, so an update never replaces the key an unconfirmed reply must retry with.
+  const chadAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
   const attempt = useRef<{ fingerprint: string; key: string } | null>(null), updateAttempt = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const scopeOf = useCallback((): ConversationsScope | null => {
@@ -107,7 +114,7 @@ export function StaffConversations(): React.ReactElement {
   const searchTimerStop = () => { if (searchTimer.current) { clearTimeout(searchTimer.current); searchTimer.current = null; } };
   // A pending search must never land after a privacy hide or a school change: clearing stops it.
   const clear = useCallback(() => {
-    searchTimerStop(); ++generation.current; socialDenied.current = false; setList(null); setOpen(null); setOpenSocial(null); setSocialRead({ state: 'NONE' });
+    searchTimerStop(); ++generation.current; socialDenied.current = false; setList(null); setOpen(null); setOpenSocial(null); setSocialRead({ state: 'NONE' }); setChad(null);
     setText(''); setTagText(''); attempt.current = null; updateAttempt.current = null;
   }, []);
   /** Reads the texts page, the social page and whichever conversation is open. `socialId` opens a social conversation instead. */
@@ -117,16 +124,17 @@ export function StaffConversations(): React.ReactElement {
     const token = ++generation.current, f = nextFilters ?? filters;
     setBusy(true); setDenied(false);
     try {
-      const [inbox, detail, socialPage, socialDetail] = await Promise.all([loadConversations(scope, query(f)),
-        conversationId ? loadConversation(scope, conversationId) : Promise.resolve(null), readSocial(scope, f.unreadOnly), readSocialDetail(scope, socialId)]);
+      const [inbox, detail, socialPage, socialDetail, chadView] = await Promise.all([loadConversations(scope, query(f)),
+        conversationId ? loadConversation(scope, conversationId) : Promise.resolve(null), readSocial(scope, f.unreadOnly), readSocialDetail(scope, socialId),
+        readChad(scope, conversationId)]);
       if (generation.current !== token) return;
-      setList(inbox); setOpen(detail); setTagText(detail ? detail.conversation.tags.join(', ') : ''); setError(''); setHidden(false);
+      setList(inbox); setOpen(detail); setChad(chadView); setTagText(detail ? detail.conversation.tags.join(', ') : ''); setError(''); setHidden(false);
       socialDenied.current = socialPage.state === 'NONE';
       setSocialRead(socialPage); setOpenSocial(socialDetail === 'ERROR' ? null : socialDetail);
       if (socialDetail === 'ERROR') setError(social.unavailable);
     } catch (problem) {
       if (generation.current !== token) return;
-      setList(null); setOpen(null); setOpenSocial(null); setError(message(problem, copy)); setDenied(problem instanceof ConversationsAccessError);
+      setList(null); setOpen(null); setOpenSocial(null); setChad(null); setError(message(problem, copy)); setDenied(problem instanceof ConversationsAccessError);
     } finally { if (generation.current === token) setBusy(false); }
   }, [scopeOf, filters, copy, social]);
   // Deep link /staff/texts?conversation=<id> (0780 alert emails): open that conversation on the first verified load only. The
@@ -150,10 +158,10 @@ export function StaffConversations(): React.ReactElement {
     const token = generation.current, f = filters, smsId = open?.conversation.conversationId, socialId = openSocial?.conversation.conversationId;
     polling.current = true;
     try {
-      const [inbox, detail, socialPage, socialDetail] = await Promise.all([loadConversations(scope, query(f)),
+      const [inbox, detail, socialPage, socialDetail, chadView] = await Promise.all([loadConversations(scope, query(f)),
         smsId ? loadConversation(scope, smsId) : Promise.resolve(null),
         // Someone without the social inbox permission is not asked again every 15 seconds; a full reload asks once more.
-        socialDenied.current ? Promise.resolve<SocialRead>({ state: 'NONE' }) : readSocial(scope, f.unreadOnly), readSocialDetail(scope, socialId)]);
+        socialDenied.current ? Promise.resolve<SocialRead>({ state: 'NONE' }) : readSocial(scope, f.unreadOnly), readSocialDetail(scope, socialId), readChad(scope, smsId)]);
       if (generation.current !== token) return;
       setList(prev => prev ? { ...inbox, nextCursor: prev.nextCursor && inbox.nextCursor ? prev.nextCursor : inbox.nextCursor,
         conversations: mergeLive(inbox.conversations, prev.conversations, r => r.conversationId, r => r.lastMessageAt, !inbox.nextCursor) } : inbox);
@@ -163,6 +171,7 @@ export function StaffConversations(): React.ReactElement {
         : prev);
       setSocialRead(prev => socialPage.state !== 'OK' || prev.state !== 'OK' ? socialPage
         : { ...socialPage, more: prev.more || socialPage.more, rows: mergeLive(socialPage.rows, prev.rows, r => r.conversationId, r => r.lastMessageAt, !socialPage.more) });
+      if (chadView) setChad(prev => prev && prev.conversationId === chadView.conversationId ? chadView : prev);
       if (socialDetail && socialDetail !== 'ERROR') setOpenSocial(prev => prev && prev.conversation.conversationId === socialDetail.conversation.conversationId ? socialDetail : prev);
     } catch (problem) {
       // A failed live read changes nothing on screen, except that an ended session or lost permission is shown at once.
@@ -235,6 +244,14 @@ export function StaffConversations(): React.ReactElement {
     if (result === true || result instanceof ConversationsRefusal) updateAttempt.current = null;
     else if (!(result instanceof ConversationsAccessError)) setError(copy.unknownLink);
   }
+  /** 0814: take over, hand back, or dismiss Chad's suggested reply. */
+  async function chadAction(c: ConversationRow, action: ChadReplyAction, turnId: string | null, done: string) {
+    chadAttempt.current = commandAttempt(`chad:${c.conversationId}:${action}:${turnId}:${chad?.version}`, chadAttempt.current, () => crypto.randomUUID());
+    const key = chadAttempt.current.key;
+    const result = await command(scope => setChadReply(scope, c.conversationId, action, turnId, key), done, c.conversationId);
+    if (result === true || result instanceof ConversationsRefusal) chadAttempt.current = null;
+    else if (!(result instanceof ConversationsAccessError)) setError(copy.chad.unknown);
+  }
   /** Filters apply at once; typing in search waits a moment so each keystroke is not a request. */
   function filter(next: Filters, wait = 0) {
     setDraft(next);
@@ -254,7 +271,7 @@ export function StaffConversations(): React.ReactElement {
     searchTimerStop();
     if (pending) setFilters(draft);
     const next = pending ? draft : undefined;
-    setText(''); attempt.current = null;
+    setText(''); attempt.current = null; chadAttempt.current = null; setChad(null);
     if (conversationId || socialId) void refresh(conversationId ?? undefined, next, socialId);
     else { ++generation.current; setOpen(null); setOpenSocial(null); void refresh(undefined, next); }
   }
@@ -352,6 +369,21 @@ export function StaffConversations(): React.ReactElement {
               {m.delivery && <span>{copy.delivery[m.delivery]}</span>}</span>
           </li>)}
         </ol>
+        {chad && chad.conversationId === open.conversation.conversationId && <section className={s.stack} aria-label={copy.chad.title} data-chad-reply="">
+          <p className={s.actions}><strong>{copy.chad.title}</strong>
+            {chad.needsStaff && <span className={s.badge} data-tone="warn">{copy.chad.needsStaff}</span>}</p>
+          <p className={s.muted}>{chad.mode === 'STAFF' ? copy.chad.staffMode : copy.chad.aiMode}</p>
+          {chad.draft && <div className={s.bubble} data-from="out" data-chad-draft="">
+            <p className={s.label}>{copy.chad.suggests}</p><p>{chad.draft.reply}</p>
+            <span className={s.bubbleMeta}><span>{copy.chad.reason[chad.draft.reason] ?? chad.draft.reason}</span><span>{date(chad.draft.at)}</span></span>
+            {canManage && <p className={s.actions}>
+              {canReply && <button type="button" className={s.button} disabled={acting} onClick={() => setText(chad.draft!.reply)}>{copy.chad.useReply}</button>}
+              <button type="button" className={s.ghost} disabled={acting} onClick={() => void chadAction(open.conversation, 'DISMISS_DRAFT', chad.draft!.turnId, copy.chad.dismissed)}>{copy.chad.dismiss}</button></p>}
+          </div>}
+          {canManage && <p className={s.actions}>{chad.mode === 'STAFF' || chad.needsStaff
+            ? <button type="button" className={s.button} disabled={acting} onClick={() => void chadAction(open.conversation, 'HAND_BACK', null, copy.chad.handedBack)}>{copy.chad.handBack}</button>
+            : <button type="button" className={s.button} disabled={acting} onClick={() => void chadAction(open.conversation, 'TAKE_OVER', null, copy.chad.tookOver)}>{copy.chad.takeOver}</button>}</p>}
+        </section>}
         {!canManage ? <p className={`${s.composer} ${s.muted}`}>{copy.readOnly}</p> : canReply ? <form className={s.composer} onSubmit={sendReply}>
           <label htmlFor="conversation-reply" className={s.label}>{copy.reply(name(open.conversation, copy))}</label>
           <textarea id="conversation-reply" className={s.field} rows={3} value={text} maxLength={CONVERSATION_LIMITS.bodyMax + 1} onChange={e => setText(e.target.value)} disabled={acting}

@@ -18,6 +18,9 @@ export type ConversationsCopy = {
   visitor: string; visitorEmail: string; visitorPhone: string; notGiven: string; visitorNote: string;
   possibleMatch: (name: string, by: 'EMAIL' | 'MOBILE') => string; linkMatch: string; linked: string; unknownLink: string;
   webChatOff: string; webChatSent: string; webChatHint: string;
+  /** 0814 Chad on this conversation. */
+  chad: { title: string; needsStaff: string; staffMode: string; aiMode: string; takeOver: string; handBack: string; tookOver: string; handedBack: string;
+    suggests: string; useReply: string; dismiss: string; dismissed: string; unknown: string; reason: Record<string, string> };
   delivery: Record<ConversationDeliveryState, string>;
   refusal: Record<string, string>;
 };
@@ -51,7 +54,18 @@ const en: ConversationsCopy = {
   webChatOff: 'Website chat is off (the Chat section was removed from the published website), so replies cannot reach the visitor.',
   webChatSent: 'Reply sent. It shows in the visitor’s chat window on your website.', webChatHint: 'Shows in the visitor’s chat window. No text or email is sent.',
   delivery: { QUEUED: 'Queued', CANCELLED: 'Cancelled', PENDING: 'Waiting to send', SENDING: 'Sending', ACCEPTED: 'Sent', DELIVERED: 'Delivered', BOUNCED: 'Not delivered', FAILED: 'Failed', SUPPRESSED: 'Not sent (opted out or quiet hours)', UNKNOWN: 'Unknown' },
+  chad: { title: 'Chad (AI)', needsStaff: 'Chad handed this conversation to staff.', staffMode: 'Staff have taken over. Chad stays quiet here until handed back.',
+    aiMode: 'Chad answers new messages here when Conversation AI is on for this channel.', takeOver: 'Take over', handBack: 'Hand back to Chad',
+    tookOver: 'You took over. Chad will not answer here.', handedBack: 'Handed back to Chad.', suggests: 'Chad suggests this reply',
+    useReply: 'Use this reply', dismiss: 'Dismiss', dismissed: 'Suggestion dismissed.', unknown: 'We could not confirm that change. Refresh to see the current state.',
+    reason: { NOT_AUTOMATIC: 'This channel is set to Assist.', AUTO_SEND_OFF: 'Automatic sending is off for this school.', NEEDS_STAFF: 'Chad thinks a person should answer.',
+      HANDOFF_WORD: 'The message used a hand-off word.', STAFF_TAKEOVER: 'Staff took over.', TOO_LONG: 'The reply was too long to send.',
+      GUARD_LINK: 'It has a link, so a person checks it first.', GUARD_EMAIL: 'It has an email address, so a person checks it first.',
+      GUARD_PHONE: 'It has a phone number, so a person checks it first.', GUARD_MONEY: 'It mentions money, so a person checks it first.',
+      STREAK: 'Chad has replied 5 times in a row.', NOT_LINKED: 'Not linked to a person yet.', ADDRESS_MISMATCH: 'The number does not match the linked person.',
+      MINOR: 'The person is under 18.', NO_SENDER: 'No active texting number.', NO_CONSENT: 'No texting consent.', CHAT_OFF: 'Website chat is off.' } },
   refusal: {
+    CHAD_REPLY_NOT_FOUND: 'That suggested reply is no longer waiting.',
     CONVERSATION_CHAT_OFF: 'Website chat is off, so the reply was not sent. Add the Chat section back to the website and publish to turn it on.',
     VALIDATION_FAILED: 'That was not accepted. Replies are plain text of 1 to 1,600 characters; tags are letters, numbers, spaces or dashes.',
     CONVERSATION_NOT_FOUND: 'That conversation is not available.', CONVERSATION_VERSION_CONFLICT: 'The conversation changed. It has been reloaded; try again.',
@@ -98,7 +112,18 @@ const ko: ConversationsCopy = {
   webChatOff: '웹사이트 채팅이 꺼져 있어(게시된 웹사이트에서 채팅 섹션이 삭제됨) 답장이 방문자에게 전달되지 않습니다.',
   webChatSent: '답장을 보냈습니다. 웹사이트의 방문자 채팅 창에 표시됩니다.', webChatHint: '방문자의 채팅 창에 표시됩니다. 문자나 이메일은 보내지 않습니다.',
   delivery: { QUEUED: '대기 중', CANCELLED: '취소됨', PENDING: '발송 대기', SENDING: '보내는 중', ACCEPTED: '보냄', DELIVERED: '전달됨', BOUNCED: '전달 안 됨', FAILED: '실패', SUPPRESSED: '보내지 않음 (수신 거부 또는 조용한 시간)', UNKNOWN: '알 수 없음' },
+  chad: { title: 'Chad (AI)', needsStaff: 'Chad가 이 대화를 직원에게 넘겼습니다.', staffMode: '직원이 맡았습니다. 다시 넘길 때까지 Chad는 답하지 않습니다.',
+    aiMode: '이 채널에 대화 AI가 켜져 있으면 Chad가 새 메시지에 답합니다.', takeOver: '직접 맡기', handBack: 'Chad에게 다시 넘기기',
+    tookOver: '직접 맡았습니다. Chad는 여기서 답하지 않습니다.', handedBack: 'Chad에게 다시 넘겼습니다.', suggests: 'Chad가 제안한 답장',
+    useReply: '이 답장 사용', dismiss: '닫기', dismissed: '제안을 닫았습니다.', unknown: '변경을 확인하지 못했습니다. 새로 고쳐 현재 상태를 확인하세요.',
+    reason: { NOT_AUTOMATIC: '이 채널은 보조 모드입니다.', AUTO_SEND_OFF: '이 학교의 자동 보내기가 꺼져 있습니다.', NEEDS_STAFF: 'Chad는 사람이 답해야 한다고 판단했습니다.',
+      HANDOFF_WORD: '메시지에 넘김 단어가 있습니다.', STAFF_TAKEOVER: '직원이 맡았습니다.', TOO_LONG: '답장이 너무 길어 보내지 않았습니다.',
+      GUARD_LINK: '링크가 있어 사람이 먼저 확인합니다.', GUARD_EMAIL: '이메일 주소가 있어 사람이 먼저 확인합니다.',
+      GUARD_PHONE: '전화번호가 있어 사람이 먼저 확인합니다.', GUARD_MONEY: '금액이 있어 사람이 먼저 확인합니다.',
+      STREAK: 'Chad가 연속 5번 답했습니다.', NOT_LINKED: '아직 사람과 연결되지 않았습니다.', ADDRESS_MISMATCH: '번호가 연결된 사람과 다릅니다.',
+      MINOR: '18세 미만입니다.', NO_SENDER: '사용 중인 문자 번호가 없습니다.', NO_CONSENT: '문자 수신 동의가 없습니다.', CHAT_OFF: '웹사이트 채팅이 꺼져 있습니다.' } },
   refusal: {
+    CHAD_REPLY_NOT_FOUND: '그 제안 답장은 더 이상 없습니다.',
     CONVERSATION_CHAT_OFF: '웹사이트 채팅이 꺼져 있어 답장을 보내지 않았습니다. 웹사이트에 채팅 섹션을 다시 추가하고 게시하면 켜집니다.',
     VALIDATION_FAILED: '받아들여지지 않았습니다. 답장은 1~1,600자의 일반 텍스트이고, 태그는 글자, 숫자, 공백, 하이픈만 쓸 수 있습니다.',
     CONVERSATION_NOT_FOUND: '이 대화를 사용할 수 없습니다.', CONVERSATION_VERSION_CONFLICT: '대화가 바뀌어 다시 불러왔습니다. 다시 시도하세요.',
@@ -145,7 +170,18 @@ const es: ConversationsCopy = {
   webChatOff: 'El chat del sitio web está apagado (se quitó la sección de chat del sitio publicado), así que las respuestas no llegan al visitante.',
   webChatSent: 'Respuesta enviada. Aparece en la ventana de chat del visitante en su sitio web.', webChatHint: 'Aparece en la ventana de chat del visitante. No se envía texto ni correo.',
   delivery: { QUEUED: 'En cola', CANCELLED: 'Cancelado', PENDING: 'Esperando envío', SENDING: 'Enviando', ACCEPTED: 'Enviado', DELIVERED: 'Entregado', BOUNCED: 'No entregado', FAILED: 'Falló', SUPPRESSED: 'No enviado (baja u horario de silencio)', UNKNOWN: 'Desconocido' },
+  chad: { title: 'Chad (IA)', needsStaff: 'Chad pasó esta conversación al personal.', staffMode: 'El personal tomó el control. Chad no responde aquí hasta que se la devuelvan.',
+    aiMode: 'Chad responde los mensajes nuevos aquí cuando la IA de conversaciones está activa en este canal.', takeOver: 'Tomar el control', handBack: 'Devolver a Chad',
+    tookOver: 'Tomó el control. Chad no responderá aquí.', handedBack: 'Devuelto a Chad.', suggests: 'Chad sugiere esta respuesta',
+    useReply: 'Usar esta respuesta', dismiss: 'Descartar', dismissed: 'Sugerencia descartada.', unknown: 'No pudimos confirmar el cambio. Actualice para ver el estado actual.',
+    reason: { NOT_AUTOMATIC: 'Este canal está en modo Asistente.', AUTO_SEND_OFF: 'El envío automático está apagado en esta escuela.', NEEDS_STAFF: 'Chad cree que debe responder una persona.',
+      HANDOFF_WORD: 'El mensaje usó una palabra de traspaso.', STAFF_TAKEOVER: 'El personal tomó el control.', TOO_LONG: 'La respuesta era demasiado larga para enviarla.',
+      GUARD_LINK: 'Tiene un enlace; una persona lo revisa primero.', GUARD_EMAIL: 'Tiene un correo; una persona lo revisa primero.',
+      GUARD_PHONE: 'Tiene un teléfono; una persona lo revisa primero.', GUARD_MONEY: 'Menciona dinero; una persona lo revisa primero.',
+      STREAK: 'Chad respondió 5 veces seguidas.', NOT_LINKED: 'Aún no está vinculada a una persona.', ADDRESS_MISMATCH: 'El número no coincide con la persona vinculada.',
+      MINOR: 'La persona es menor de 18 años.', NO_SENDER: 'No hay un número de texto activo.', NO_CONSENT: 'Sin consentimiento para textos.', CHAT_OFF: 'El chat del sitio web está apagado.' } },
   refusal: {
+    CHAD_REPLY_NOT_FOUND: 'Esa respuesta sugerida ya no está pendiente.',
     CONVERSATION_CHAT_OFF: 'El chat del sitio web está apagado, así que la respuesta no se envió. Vuelva a añadir la sección de chat al sitio y publíquelo para encenderlo.',
     VALIDATION_FAILED: 'No se aceptó. Las respuestas son texto simple de 1 a 1,600 caracteres; las etiquetas usan letras, números, espacios o guiones.',
     CONVERSATION_NOT_FOUND: 'Esa conversación no está disponible.', CONVERSATION_VERSION_CONFLICT: 'La conversación cambió y se volvió a cargar. Inténtalo otra vez.',
