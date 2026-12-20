@@ -7690,7 +7690,7 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
 ('hon.guard_ai_text_creative()',false,false,'search_path=pg_catalog, hon','7ab0272cdad7ca16d51de0e31f3909fe7068e98fc6698fa136cce5f364b0373e'),
 ('hon.guard_website_creative_reservation()',false,false,'search_path=pg_catalog, hon','ad6f745fb6ac071dc44ced7f1afc5150e9f54bb9f420ac16804f57475bbc28e9'),
 ('hon.publish_saas_creative_rates(text,jsonb,uuid,uuid,uuid)',true,true,'search_path=pg_catalog, hon','36ad727f1afee92526332e68db3559ab9d13033c5181dd182cec683b2fd4a20b'),
-('hon.read_school_website_ai_price(text)',true,true,'search_path=pg_catalog, hon','11438ba64fe18a67090d56dde7f9153210c549b41ae4b490e4201ef593b6a41b'),
+('hon.read_school_website_ai_price(text)',true,true,'search_path=pg_catalog, hon','e25577449b14147d4afc30956e5b3fb63e405d9d97880c0c068dccf308c400f3'),
 ('hon.saas_creative_record_usage(hon.saas_creative_reservations,uuid,bigint,integer)',true,false,'search_path=pg_catalog, hon','40161eb555fa2eea3e8169f54e85246bec47c32b0ce828314dea98a7b644304b'))
  e(signature,definer,runtime_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
@@ -7985,7 +7985,7 @@ END $$;
 DO $$ DECLARE safe boolean; BEGIN
   SELECT p.prosecdef AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)
     AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')
-    AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')='7593f5fa78cd56bdc64c2dedd1e4e07e7188bc6d10341f8381da9da5a5f88874'
+    AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')='8de4d7d17959dfe66c2073144bad49f52a55c44e3002bbe7f8106e71ea5597a6'
     AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
     AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
       WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
@@ -8351,7 +8351,7 @@ DO $$ DECLARE f record; safe boolean; BEGIN
 ('hon.fail_email_draft(text,uuid,text,text)',true,true,'search_path=pg_catalog, hon','bd61474224899e8f68c86340031ba4afec887300274ce4e00e7375997cc748cd'),
 ('hon.plan_email_draft(text,uuid)',true,true,'search_path=pg_catalog, hon','4e0d54293cd96eb475d83188859297b509a90e2af4991a123701baf3451648b7'),
 ('hon.prepare_email_draft(text,uuid,uuid,boolean)',true,true,'search_path=pg_catalog, hon','eb323af9738fc850b4d787da619ffc6d934219302ae778ced5a0f30cf6437c7a'),
-('hon.read_email_draft_price(text)',true,true,'search_path=pg_catalog, hon','d8abc8340673ff3d6e0bf59383f0bff39ad5e2d237ae8ab061a8b23e128f3784'),
+('hon.read_email_draft_price(text)',true,true,'search_path=pg_catalog, hon','fc8cff7ee7aba10c0412740eedb5514392856ed9c10eec840511a5765009deba'),
 ('hon.read_email_drafts(text,uuid)',true,true,'search_path=pg_catalog, hon','7593db7836c8a169a3595f0706405a76e521bf34e8e85ec322cb76b02497e003'),
 ('hon.record_email_draft(text,uuid,jsonb)',true,true,'search_path=pg_catalog, hon','8b43aae1b65f5ee4248cdbb2219755e11aebc94699aba5ce7a9058a66cf6dd28'))
  e(signature,definer,runtime_allowed,config,body_hash) LOOP
@@ -10157,3 +10157,34 @@ BEGIN
   END LOOP;
 END $$;
 -- End Find money exact verification.
+
+-- Extra-location billing exact verification (0811)
+-- One private never-changed price table (four seeded recurring kinds); private helpers; one runtime read.
+DO $$ DECLARE f text; d boolean; r boolean; BEGIN
+  IF to_regclass('hon.saas_extra_location_prices') IS NULL
+    OR NOT EXISTS(SELECT 1 FROM pg_class WHERE oid='hon.saas_extra_location_prices'::regclass AND relrowsecurity AND relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid='hon.saas_extra_location_prices'::regclass)
+    OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid='hon.saas_extra_location_prices'::regclass AND a.grantee<>c.relowner)
+    OR (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.saas_extra_location_prices'::regclass AND tgname IN ('saas_immutable','saas_no_truncate')
+      AND tgfoid='hon.guard_saas_evidence()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>2 THEN
+    RAISE EXCEPTION 'Unsafe extra-location price table'; END IF;
+  FOR f,d,r IN SELECT * FROM (VALUES
+    ('hon.saas_extra_location_price(text,timestamptz)',false,false),
+    ('hon.saas_location_count(uuid)',false,false),
+    ('hon.read_saas_school_location_pricing(text,uuid)',true,true),
+    ('hon.saas_creative_schedule_window(uuid,timestamptz)',false,false),
+    ('hon.saas_creative_window_unopened(uuid,jsonb,timestamptz)',false,false)) x(f,d,r) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef=d
+        AND p.proconfig=CASE WHEN f LIKE 'hon.saas_creative_schedule_window%' THEN ARRAY['search_path=pg_catalog, hon','TimeZone=UTC'] ELSE ARRAY['search_path=pg_catalog, hon'] END AND (NOT d OR owner.rolsuper OR owner.rolbypassrls))
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee<>p.proowner
+        AND (a.is_grantable OR a.privilege_type<>'EXECUTE' OR a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime'))) THEN
+      RAISE EXCEPTION 'Extra-location billing function posture drift: %',f; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid='hon.saas_schedule_requirements(hon.saas_subscription_generations)'::regprocedure AND prosrc LIKE '%hon.saas_location_count(g.organization_id)%')
+    OR NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid='hon.start_saas_schedule_binding(text,uuid,jsonb,uuid,uuid,uuid)'::regprocedure AND prosrc LIKE '%SAAS_LOCATION_PRICE_CONFIRMATION_REQUIRED%')
+    OR NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid='hon.saas_creative_open_window(uuid,uuid,timestamptz)'::regprocedure AND prosrc LIKE '%hon.saas_creative_schedule_window(p_school, p_at)%')
+    OR NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='hon' AND indexname='saas_creative_one_binding_window_grant') THEN
+    RAISE EXCEPTION 'Extra-location billing body drift'; END IF;
+END $$;
+-- End extra-location billing exact verification.

@@ -48,6 +48,10 @@ export const planUpgradeEn = {
   "Only someone allowed to buy for this school can see this payment.": "Only someone allowed to buy for this school can see this payment.",
   "HON could not check the payment right now. Refresh to try again; nothing is charged twice.": "HON could not check the payment right now. Refresh to try again; nothing is charged twice.",
   "Checking your payment with Stripe…": "Checking your payment with Stripe…",
+  "{base} first location + {count} × {unit} extra locations": "{base} first location + {count} × {unit} extra locations",
+  "Your number of locations changed. Refresh the page to see the new total. Nothing was charged.": "Your number of locations changed. Refresh the page to see the new total. Nothing was charged.",
+  "This price is not available for a group with several locations yet. Nothing was charged.": "This price is not available for a group with several locations yet. Nothing was charged.",
+  "Your organization has {count} locations, so you pay {total} {per}: {line}.": "Your organization has {count} locations, so you pay {total} {per}: {line}.",
 } as const;
 type PlanUpgradeCopy = Record<keyof typeof planUpgradeEn, string>;
 export const planUpgradeKo: PlanUpgradeCopy = {
@@ -99,6 +103,10 @@ export const planUpgradeKo: PlanUpgradeCopy = {
   "Only someone allowed to buy for this school can see this payment.": "이 학교를 대신해 구매할 수 있는 사람만 이 결제를 볼 수 있습니다.",
   "HON could not check the payment right now. Refresh to try again; nothing is charged twice.": "지금은 HON이 결제를 확인할 수 없습니다. 새로고침해서 다시 시도하세요. 두 번 청구되지 않습니다.",
   "Checking your payment with Stripe…": "Stripe에서 결제를 확인하는 중…",
+  "{base} first location + {count} × {unit} extra locations": "첫 지점 {base} + 추가 지점 {count}곳 × {unit}",
+  "Your number of locations changed. Refresh the page to see the new total. Nothing was charged.": "지점 수가 바뀌었습니다. 페이지를 새로 고쳐 새 합계를 확인하세요. 결제된 금액은 없습니다.",
+  "This price is not available for a group with several locations yet. Nothing was charged.": "이 가격은 아직 여러 지점이 있는 그룹에는 제공되지 않습니다. 결제된 금액은 없습니다.",
+  "Your organization has {count} locations, so you pay {total} {per}: {line}.": "조직에 지점이 {count}곳 있으므로 {total} {per}을 결제합니다: {line}.",
 };
 export const planUpgradeEs: PlanUpgradeCopy = {
   "Subscribe below in test mode. No card details are collected here, and a refund never returns a founder spot.": "Suscríbete abajo en modo de prueba. Aquí no se piden datos de tarjeta, y un reembolso nunca devuelve un lugar de fundador.",
@@ -149,4 +157,8 @@ export const planUpgradeEs: PlanUpgradeCopy = {
   "Only someone allowed to buy for this school can see this payment.": "Solo alguien autorizado a comprar para esta escuela puede ver este pago.",
   "HON could not check the payment right now. Refresh to try again; nothing is charged twice.": "HON no pudo revisar el pago ahora. Actualiza para intentarlo de nuevo; nada se cobra dos veces.",
   "Checking your payment with Stripe…": "Revisando tu pago con Stripe…",
+  "{base} first location + {count} × {unit} extra locations": "{base} la primera sede + {count} × {unit} por sede adicional",
+  "Your number of locations changed. Refresh the page to see the new total. Nothing was charged.": "Cambió su número de sedes. Actualice la página para ver el nuevo total. No se cobró nada.",
+  "This price is not available for a group with several locations yet. Nothing was charged.": "Este precio aún no está disponible para un grupo con varias sedes. No se cobró nada.",
+  "Your organization has {count} locations, so you pay {total} {per}: {line}.": "Su organización tiene {count} sedes, así que paga {total} {per}: {line}.",
 };

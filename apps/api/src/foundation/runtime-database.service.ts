@@ -121,6 +121,7 @@ const SAAS_BILLING_CALLS = {
   readLivePaymentProgram: { sql: 'SELECT hon.read_saas_live_payment_program($1) AS data', arity: 1, readOnly: true },
   setLivePaymentProgram: { sql: 'SELECT hon.set_saas_live_payment_program($1,$2::jsonb,$3::uuid,$4::uuid,$5::uuid) AS data', arity: 5, readOnly: false },
   readSchoolCheckoutMode: { sql: 'SELECT hon.read_saas_school_checkout_mode($1,$2::uuid) AS data', arity: 2, readOnly: true },
+  readSchoolLocationPricing: { sql: 'SELECT hon.read_saas_school_location_pricing($1,$2::uuid) AS data', arity: 2, readOnly: true },
   readLifetimeSwitchQuote: { sql: 'SELECT hon.read_saas_hon_os_lifetime_switch_quote($1,$2::uuid) AS data', arity: 2, readOnly: true },
   startLifetimeSwitch: { sql: 'SELECT hon.start_saas_schedule_lifetime_switch($1,$2::uuid,$3::jsonb,$4::uuid,$5::uuid,$6::uuid) AS data', arity: 6, readOnly: false },
   readHqLifetimeSwitches: { sql: 'SELECT hon.read_saas_hq_lifetime_switches($1,$2::integer) AS data', arity: 2, readOnly: true },

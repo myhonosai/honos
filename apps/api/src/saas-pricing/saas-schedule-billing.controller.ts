@@ -19,6 +19,11 @@ export class SaasScheduleBindingSchoolController {
   checkoutMode(@Req() r: HonRequest,@Param('schoolId') school: string) {
     return this.schedules.readCheckoutMode(subject(r),school).then(data => ({data}));
   }
+  /** 0811: locations a new plan covers and each extra location's price; declared before ':bindingId'. */
+  @Get('location-pricing') @UseGuards(SaasReadGuard)
+  locationPricing(@Req() r: HonRequest,@Param('schoolId') school: string) {
+    return this.schedules.readLocationPricing(subject(r),school).then(data => ({data}));
+  }
   /** 0709: the switch-to-lifetime quote; declared before ':bindingId' so the literal path wins. */
   @Get('lifetime-switch-quote') @UseGuards(SaasReadGuard)
   lifetimeSwitchQuote(@Req() r: HonRequest,@Param('schoolId') school: string) {

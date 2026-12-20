@@ -6,6 +6,7 @@ import { saasUuid, validateSaasScheduleAccessRetryInput, validateSaasScheduleAcc
   validateSaasSchedulePastDueSuspension, validateSaasScheduleWelcomeCreditInput, validateSaasScheduleWelcomeCreditReceipt,
   validateSaasLifetimeSwitchQuote, validateSaasLifetimeSwitchInput, validateSaasLifetimeSwitchReceipt, validateSaasHqLifetimeSwitchList,
   validateSaasLivePaymentProgram, validateSaasLivePaymentProgramInput, validateSaasLivePaymentProgramReceipt, validateSaasSchoolCheckoutMode,
+  validateSaasSchoolLocationPricing,
   type SaasScheduleRequirements } from '@hon/contracts';
 import { SaasBillingService } from '../saas-billing/saas-billing.service.js';
 import { SUBSCRIPTION_SCHEDULE_PROVIDER, type ProviderScheduleRequirements, type ProviderSubscriptionScheduleAdapter } from '../payments/subscription-schedule-provider.js';
@@ -28,7 +29,9 @@ function providerRequirements(r: SaasScheduleRequirements): ProviderScheduleRequ
     disclosureVersion:r.disclosureVersion, disclosureText:r.disclosureText, currency:r.currency,
     // One locked price for as long as the school stays subscribed: no introductory phase, renewal equals the first charge.
     initialAmountMinor:r.lockedPriceMinor, renewalAmountMinor:r.lockedPriceMinor, billingInterval:r.billingInterval, introductoryPaidPeriods:0,
-    periodCountingRule:r.periodCountingRule, refundTerms:Object.freeze({...r.refundTerms}), cancellationTerms:Object.freeze({...r.cancellationTerms}) });
+    periodCountingRule:r.periodCountingRule, refundTerms:Object.freeze({...r.refundTerms}), cancellationTerms:Object.freeze({...r.cancellationTerms}),
+    // 0811: a group plan's charge is split on the provider's page into the first location and each extra one.
+    ...(r.locations ? { locations:Object.freeze({...r.locations}) } : {}) });
 }
 
 /**
@@ -102,6 +105,14 @@ export class SaasScheduleBillingService {
   async readCheckoutMode(subject: string, school: unknown) {
     const r = await this.billing.call('readSchoolCheckoutMode',[subject,parse(() => saasUuid(school))],validateSaasSchoolCheckoutMode);
     return r.mode === this.apiMode() ? r : { ...r, mode: 'OFF' as const };
+  }
+  /** 0811, school purchaser: how many locations a new plan covers and each extra location's price. */
+  readLocationPricing(subject: string, school: unknown) {
+    const s = parse(() => saasUuid(school));
+    return this.billing.call('readSchoolLocationPricing',[subject,s],validateSaasSchoolLocationPricing).then(r => {
+      if (r.schoolId.toLowerCase() !== s.toLowerCase()) throw new ServiceUnavailableException({ code: 'SAAS_UNAVAILABLE' });
+      return r;
+    });
   }
   private tuitionApiMode(): 'OFF' | 'TEST' | 'LIVE' {
     const stripe = this.tuition?.get('STRIPE_CONNECT');

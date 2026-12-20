@@ -101,7 +101,7 @@ try {
     await admin.query("INSERT INTO hon.roles(id,organization_id,code,name,is_system_role) VALUES($1,$2,'OWNER','B2 synthetic owner',true)",[o.role,o.id]);
     await admin.query("INSERT INTO hon.role_permissions(role_id,organization_id,permission_code) VALUES($1,$2,'billing.hon.purchase')",[o.role,o.id]);
   }
-  await admin.query("INSERT INTO hon.schools(id,organization_id,name,slug,timezone) VALUES($1,$2,'B2 second',$3,'UTC')",[org.second,org.id,'b2-'+org.second]);
+  await admin.query("INSERT INTO hon.schools(id,organization_id,name,slug,timezone,status) VALUES($1,$2,'B2 second',$3,'UTC','ARCHIVED')",[org.second,org.id,'b2-'+org.second]);
   for(const[k,o]of [['school',org],['staff',org],['other',foreign]])await admin.query("INSERT INTO hon.principal_role_grants(organization_id,school_id,principal_id,role_id,granted_by_principal_id,effective_from) VALUES($1,$2,$3,$4,$3,clock_timestamp()-interval '1 day')",[o.id,o.school,humans[k].id,o.role]);
   await admin.query('COMMIT');
   const offerDraft=await billing.createOfferSetDraft(H('hq'),{basedOnSetId:null,termsReference:'SYNTHETIC_B2_TERMS_V1',founderTotalLimit:50,offers:pricingOffers()},K());

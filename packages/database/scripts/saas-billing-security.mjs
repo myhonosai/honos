@@ -3,7 +3,7 @@
 // HON-bills-schools records,
 // separate from school-to-family billing.
 // Private deny-all tables reachable only through fixed functions.
-export const saasBillingTables = ['saas_live_payment_program','saas_lifetime_switches','saas_schedule_welcome_credits','saas_schedule_credit_uses','saas_founder_pool','saas_founder_allocations','saas_lifetime_sales','saas_subscription_generations','saas_billing_lifecycle_policy','saas_schedule_bindings','saas_schedule_provider_events','saas_schedule_paid_periods','saas_schedule_reconciliations','saas_paid_review_resolutions','saas_price_schedules','saas_price_acceptances','saas_policy_decisions','saas_catalog_versions','saas_catalog_plans','saas_catalog_offers','saas_founder_reservations',
+export const saasBillingTables = ['saas_extra_location_prices','saas_live_payment_program','saas_lifetime_switches','saas_schedule_welcome_credits','saas_schedule_credit_uses','saas_founder_pool','saas_founder_allocations','saas_lifetime_sales','saas_subscription_generations','saas_billing_lifecycle_policy','saas_schedule_bindings','saas_schedule_provider_events','saas_schedule_paid_periods','saas_schedule_reconciliations','saas_paid_review_resolutions','saas_price_schedules','saas_price_acceptances','saas_policy_decisions','saas_catalog_versions','saas_catalog_plans','saas_catalog_offers','saas_founder_reservations',
  'saas_subscriptions','saas_subscription_history','saas_requests','saas_audit','saas_outbox',
  'saas_policy_records','saas_invoice_sequences','saas_invoices','saas_invoice_lines','saas_payment_evidence',
  'saas_credit_program','saas_provider_cost_evidence','saas_pricing_versions','saas_operation_prices','saas_credit_allowances',
@@ -15,7 +15,7 @@ export const saasBillingTables = ['saas_live_payment_program','saas_lifetime_swi
  'saas_offer_sets','saas_offer_set_offers','saas_offer_sales_stops','saas_new_sales_policy','saas_access_exceptions','saas_exception_policy_decisions','saas_trial_program','saas_trial_policy_versions','saas_trial_policy_decisions','saas_trial_campaign_versions','saas_trial_publications',
  'saas_creative_program','saas_creative_rate_versions','saas_creative_rates','saas_creative_topup_packages','saas_creative_wallets',
  'saas_creative_topup_purchases','saas_creative_adjustments','saas_creative_lots','saas_creative_reservations','saas_creative_ledger','saas_creative_cost_events'];
-const evidenceTables = ['saas_lifetime_switches','saas_schedule_welcome_credits','saas_schedule_credit_uses','saas_founder_pool','saas_founder_allocations','saas_lifetime_sales','saas_subscription_generations','saas_billing_lifecycle_policy','saas_schedule_provider_events','saas_schedule_paid_periods','saas_schedule_reconciliations','saas_price_schedules','saas_price_acceptances','saas_trial_program','saas_trial_policy_versions','saas_trial_policy_decisions','saas_trial_campaign_versions','saas_trial_publications','saas_policy_decisions','saas_subscription_history','saas_requests','saas_audit','saas_outbox','saas_policy_records','saas_payment_evidence',
+const evidenceTables = ['saas_extra_location_prices','saas_lifetime_switches','saas_schedule_welcome_credits','saas_schedule_credit_uses','saas_founder_pool','saas_founder_allocations','saas_lifetime_sales','saas_subscription_generations','saas_billing_lifecycle_policy','saas_schedule_provider_events','saas_schedule_paid_periods','saas_schedule_reconciliations','saas_price_schedules','saas_price_acceptances','saas_trial_program','saas_trial_policy_versions','saas_trial_policy_decisions','saas_trial_campaign_versions','saas_trial_publications','saas_policy_decisions','saas_subscription_history','saas_requests','saas_audit','saas_outbox','saas_policy_records','saas_payment_evidence',
  'saas_provider_cost_evidence','saas_credit_ledger','saas_credit_threshold_events',
  'saas_refund_history','saas_reward_applications','saas_account_credit_ledger','saas_free_periods','saas_provider_events','saas_provider_payment_refs',
  'saas_exception_policy_decisions','saas_access_program','saas_access_policy_terms','saas_access_transitions','saas_offer_sales_stops','saas_new_sales_policy',
@@ -105,6 +105,12 @@ export const saasBillingFunctions = [
  ['hon.set_saas_live_payment_program(text,jsonb,uuid,uuid,uuid)',true,true],
  ['hon.read_saas_live_payment_program(text)',true,true],
  ['hon.read_saas_school_checkout_mode(text,uuid)',true,true],
+ // 0811: extra-location prices; the group total is locked into the schedule requirements
+ ['hon.saas_extra_location_price(text,timestamp with time zone)',false,false],
+ ['hon.saas_location_count(uuid)',false,false],
+ ['hon.read_saas_school_location_pricing(text,uuid)',true,true],
+ ['hon.saas_creative_schedule_window(uuid,timestamp with time zone)',false,false],
+ ['hon.saas_creative_window_unopened(uuid,jsonb,timestamp with time zone)',false,false],
  // 0237 HON OS schedule billing piece 3: HQ review queue for held payments and refunds; v1 founder/lifetime stop
  ['hon.guard_saas_hon_os_v1_offer_kind()',false,false],
  ['hon.guard_saas_paid_review_resolutions()',false,true],
@@ -432,6 +438,7 @@ export const saasBillingFunctions = [
 // Issue #100 (0201): functions that add calendar months to timestamptz run with TimeZone=UTC so billing
 // periods never depend on the caller's session, role, database or pooler TimeZone.
 export const saasUtcCalendarFunctions = Object.freeze([
+  'saas_creative_schedule_window(uuid,timestamp with time zone)',
   'command_saas_subscription(text,uuid,jsonb,uuid,uuid,uuid)',
   'create_saas_invoice_draft(text,jsonb,uuid,uuid,uuid)',
   'saas_provider_invoice(hon.saas_subscriptions,integer,integer,timestamp with time zone,text,jsonb,timestamp with time zone)',
