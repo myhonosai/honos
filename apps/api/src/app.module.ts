@@ -190,6 +190,8 @@ import { ChadLeadPlanController } from './chad-lead-plan/chad-lead-plan.controll
 import { ChadLeadPlanService } from './chad-lead-plan/chad-lead-plan.service.js';
 import { CHAD_LEAD_PLAN_PROVIDER_RUNTIME, CHAD_LEAD_PLAN_TEXT_PROFILE } from './chad-lead-plan/chad-lead-plan-provider.js';
 import { MayaCheckInController } from './maya-check-in/maya-check-in.controller.js';
+import { AiAutoSendController } from './ai-auto-send/ai-auto-send.controller.js';
+import { AiAutoSendService } from './ai-auto-send/ai-auto-send.service.js';
 import { MayaCheckInService } from './maya-check-in/maya-check-in.service.js';
 import { MAYA_CHECK_IN_PROVIDER_RUNTIME, MAYA_CHECK_IN_TEXT_PROFILE } from './maya-check-in/maya-check-in-provider.js';
 import { PAPER_VISION_RUNTIME, OpenRouterPaperVisionRuntime } from './ai/paper-vision-runtime.js';
@@ -835,6 +837,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     AgentLiveController,
     ChadLeadPlanController,
     MayaCheckInController,
+    AiAutoSendController,
     PublishedSchoolWebsiteController,
     PublicSiteChatController, PublicChatWidgetController, ChatWidgetSettingsController,
     SchoolOnboardingController,
@@ -1250,6 +1253,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     MayaRenewalService,
     ChadLeadPlanService,
     MayaCheckInService,
+    AiAutoSendService,
     { provide: COMMERCE_REVIEW_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, COMMERCE_REVIEW_TEXT_PROFILE) },
     { provide: ALEX_PLAN_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, ALEX_PLAN_TEXT_PROFILE) },
     { provide: JORDAN_FOLLOW_UP_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, JORDAN_FOLLOW_UP_TEXT_PROFILE) },

@@ -7514,3 +7514,26 @@ DO $$ DECLARE r text; f text; BEGIN
       hon.resume_saas_location_change(text,uuid,uuid), hon.saas_location_change_invoice_known(uuid,text), hon.read_saas_location_changes(text,uuid) TO hon_runtime;
   END IF;
 END $$;
+
+-- 0813 automatic AI sending: the switch, its history and the auto-send requests stay private; the runtime may only read and set
+-- the switch (owner), choose "send automatically" when asking Chad or Maya, and queue the recorded draft through the two auto-send calls.
+DO $$ DECLARE r text; f text; t text; BEGIN
+  IF to_regclass('hon.school_ai_auto_send') IS NULL THEN RAISE EXCEPTION 'Apply migration 0813 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['hon.school_ai_auto_send','hon.school_ai_auto_send_changes','hon.ai_auto_send_requests'] LOOP
+    EXECUTE format('ALTER TABLE %s ENABLE ROW LEVEL SECURITY',t); EXECUTE format('ALTER TABLE %s FORCE ROW LEVEL SECURITY',t);
+    EXECUTE format('REVOKE ALL ON TABLE %s FROM PUBLIC',t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE %s FROM %I',t,r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_ai_auto_send_rows()','hon.ai_auto_send_on()','hon.ai_auto_send_actor(text,text[])','hon.ai_auto_send_view(uuid)',
+    'hon.ai_auto_send_time(jsonb)','hon.ai_auto_send_skipped(uuid,text,uuid,text)','hon.read_school_ai_auto_send(text)','hon.set_school_ai_auto_send(text,jsonb,text)',
+    'hon.request_chad_auto_send(text,uuid,jsonb)','hon.auto_send_chad_follow_up(text,uuid)','hon.request_maya_auto_send(text,uuid,jsonb)','hon.auto_send_maya_draft(text,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_ai_auto_send(text), hon.set_school_ai_auto_send(text,jsonb,text), hon.request_chad_auto_send(text,uuid,jsonb),
+      hon.auto_send_chad_follow_up(text,uuid), hon.request_maya_auto_send(text,uuid,jsonb), hon.auto_send_maya_draft(text,uuid) TO hon_runtime;
+  END IF;
+END $$;

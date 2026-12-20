@@ -589,6 +589,10 @@
       "title": "HON | AI assistants"
     },
     {
+      "path": "/staff/settings/ai-sending",
+      "title": "HON | Automatic AI sending"
+    },
+    {
       "path": "/staff/settings/ai-assistants/connect",
       "title": "HON | Connect an AI assistant"
     },

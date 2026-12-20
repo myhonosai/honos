@@ -15,6 +15,7 @@ import { settingsText, type SettingsKey } from './copy';
 import { demoCopy } from '../school-demo-data/copy';
 import { assistantCopy } from '../school-assistants/copy';
 import { staffAlertSettingsCopy } from '../staff-alerts/staff-alert-settings';
+import { aiAutoSendCopy } from '../ai-auto-send/ai-auto-send';
 import styles from './summary.module.css';
 
 /**
@@ -91,6 +92,7 @@ export function SettingsSummaryView({ language, preferences, sources }: { langua
       <Card id="help" title={t('help')} href="/staff/help" lines={[{ text: t('helpLine') }]} t={t} action="open" />
       <Card id="demo-data" title={demoCopy(language).summaryTitle} href="/staff/settings/demo-data" lines={[{ text: demoCopy(language).summaryLine }]} t={t} action="open" />
       <Card id="staff-alerts" title={staffAlertSettingsCopy(language).summaryTitle} href="/staff/settings/staff-alerts" lines={[{ text: staffAlertSettingsCopy(language).summaryLine }]} t={t} action="open" />
+      <Card id="ai-sending" title={aiAutoSendCopy(language).summaryTitle} href="/staff/settings/ai-sending" lines={[{ text: aiAutoSendCopy(language).summaryLine }]} t={t} action="open" />
       <Card id="ai-assistants" title={assistantCopy(language).summaryTitle} href="/staff/settings/ai-assistants" lines={[{ text: assistantCopy(language).summaryLine }]} t={t} action="open" />
       <Card id="tour" title={t('tour')} href="/staff/settings?tour=1" lines={[{ text: t('tourLine') }]} t={t} action="start" />
     </section>

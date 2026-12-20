@@ -11,7 +11,7 @@ export type ChadSendChannel = 'SMS' | 'EMAIL' | 'NONE';
 export type ChadSendPlan = { version: number; channel: ChadSendChannel; sendAt: string | null };
 export type ChadSendOutcome = 'QUEUED' | 'NO_CONSENT' | 'NO_ADDRESS' | 'DAILY_CAP';
 export type ChadSendRecord = { outcome: ChadSendOutcome; messageId: string | null; channel: 'SMS' | 'EMAIL'; scheduledAt: string; approvedBy: string;
-  approvedAt: string; approvalMethod: 'BUTTON' | 'VOICE'; cancelled: boolean; delivery: string | null };
+  approvedAt: string; approvalMethod: 'BUTTON' | 'VOICE' | 'AUTOMATIC'; cancelled: boolean; delivery: string | null };
 export type ChadSendView = { invocationId: string; plan: ChadSendPlan | null; send: ChadSendRecord | null };
 
 export const CHAD_SEND_ERROR: Readonly<Record<string, string>> = {
@@ -35,7 +35,7 @@ export function verifyChadSendView(value: unknown, invocationId: string): ChadSe
     || !(p.sendAt === null || (str(p.sendAt) && ISO.test(p.sendAt))))) bad();
   if (s !== null && (!s || typeof s !== 'object' || !['QUEUED', 'NO_CONSENT', 'NO_ADDRESS', 'DAILY_CAP'].includes(s.outcome as string)
     || !['SMS', 'EMAIL'].includes(s.channel as string) || !str(s.scheduledAt) || !ISO.test(s.scheduledAt) || !str(s.approvedAt) || !ISO.test(s.approvedAt)
-    || !str(s.approvedBy) || !UUID.test(s.approvedBy) || !['BUTTON', 'VOICE'].includes(s.approvalMethod as string) || typeof s.cancelled !== 'boolean'
+    || !str(s.approvedBy) || !UUID.test(s.approvedBy) || !['BUTTON', 'VOICE', 'AUTOMATIC'].includes(s.approvalMethod as string) || typeof s.cancelled !== 'boolean'
     || !(s.messageId === null || (str(s.messageId) && UUID.test(s.messageId))) || !(s.delivery === null || str(s.delivery)))) bad();
   return { invocationId, plan: p as ChadSendPlan | null, send: s as ChadSendRecord | null };
 }

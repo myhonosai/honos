@@ -10228,3 +10228,42 @@ DO $$ DECLARE f text; d boolean; r boolean; BEGIN
     RAISE EXCEPTION 'Location change body drift'; END IF;
 END $$;
 -- End location change exact verification.
+
+-- Automatic AI sending exact verification (0813)
+-- Three private tables (switch updated only by version+1, history and requests append-only); private helpers; six runtime entry points;
+-- both approval_method checks allow AUTOMATIC.
+DO $$ DECLARE t text; f text; d boolean; r boolean; BEGIN
+  FOREACH t IN ARRAY ARRAY['hon.school_ai_auto_send','hon.school_ai_auto_send_changes','hon.ai_auto_send_requests'] LOOP
+    IF to_regclass(t) IS NULL
+      OR NOT EXISTS(SELECT 1 FROM pg_class WHERE oid=t::regclass AND relrowsecurity AND relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=t::regclass)
+      OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid=t::regclass AND a.grantee<>c.relowner)
+      OR (SELECT count(*) FROM pg_trigger WHERE tgrelid=t::regclass AND tgfoid='hon.guard_ai_auto_send_rows()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>2 THEN
+      RAISE EXCEPTION 'Unsafe automatic AI sending table: %',t; END IF;
+  END LOOP;
+  FOR f,d,r IN SELECT * FROM (VALUES
+    ('hon.guard_ai_auto_send_rows()',false,false),
+    ('hon.ai_auto_send_on()',true,false),
+    ('hon.ai_auto_send_actor(text,text[])',true,false),
+    ('hon.ai_auto_send_view(uuid)',true,false),
+    ('hon.ai_auto_send_time(jsonb)',false,false),
+    ('hon.ai_auto_send_skipped(uuid,text,uuid,text)',true,false),
+    ('hon.read_school_ai_auto_send(text)',true,true),
+    ('hon.set_school_ai_auto_send(text,jsonb,text)',true,true),
+    ('hon.request_chad_auto_send(text,uuid,jsonb)',true,true),
+    ('hon.auto_send_chad_follow_up(text,uuid)',true,true),
+    ('hon.request_maya_auto_send(text,uuid,jsonb)',true,true),
+    ('hon.auto_send_maya_draft(text,uuid)',true,true)) x(f,d,r) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef=d
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (NOT d OR owner.rolsuper OR owner.rolbypassrls))
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee<>p.proowner
+        AND (a.is_grantable OR a.privilege_type<>'EXECUTE' OR a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime'))) THEN
+      RAISE EXCEPTION 'Automatic AI sending function posture drift: %',f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_constraint WHERE conname IN ('ai_draft_sends_approval_method_check','maya_check_in_sends_approval_method_check')
+      AND pg_get_constraintdef(oid) LIKE '%AUTOMATIC%')<>2
+    OR NOT EXISTS(SELECT 1 FROM hon.permissions WHERE code='ai.auto_send.configure' AND is_sensitive AND NOT is_staff_assignable) THEN
+    RAISE EXCEPTION 'Automatic AI sending check drift'; END IF;
+END $$;
+-- End automatic AI sending exact verification.

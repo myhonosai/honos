@@ -29,10 +29,10 @@ export function chadSendSummary(view: ChadSendView | null): string {
   const s = view.send;
   if (s) {
     if (s.outcome !== 'QUEUED') return CHAD_SEND_COPY.outcome[s.outcome];
-    const how = s.approvalMethod === 'VOICE' ? 'by voice' : 'with the button';
-    if (s.cancelled) return `Approved ${how}. The ${CHANNEL_LABEL[s.channel].toLowerCase()} was cancelled before it went out.`;
+    const done = s.approvalMethod === 'AUTOMATIC' ? 'Sent automatically (no staff approval)' : `Approved ${s.approvalMethod === 'VOICE' ? 'by voice' : 'with the button'}`;
+    if (s.cancelled) return `${done}. The ${CHANNEL_LABEL[s.channel].toLowerCase()} was cancelled before it went out.`;
     const state = s.delivery ? DELIVERY[s.delivery] ?? s.delivery : `Queued for ${when(s.scheduledAt)}`;
-    return `Approved ${how} at ${when(s.approvedAt)}. ${CHANNEL_LABEL[s.channel]}: ${state}.`;
+    return `${done} at ${when(s.approvedAt)}. ${CHANNEL_LABEL[s.channel]}: ${state}.`;
   }
   const p = view.plan;
   if (!p || p.channel === 'NONE') return CHAD_SEND_COPY.noPlan;

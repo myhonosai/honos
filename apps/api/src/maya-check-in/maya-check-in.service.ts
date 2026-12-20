@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, HttpException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { MAYA_CHECK_IN_LIMITS, mayaCheckInProblems, validateMayaCheckInApproval, validateMayaCheckInBrief, validateMayaCheckInProposal, verifyMayaCheckInList, verifyMayaCheckInView, type MayaCheckInChannel, type MayaCheckInView } from '@hon/contracts';
+import { MAYA_CHECK_IN_LIMITS, mayaCheckInProblems, splitAutoSend, validateMayaAutoSend, validateMayaCheckInApproval, validateMayaCheckInBrief, validateMayaCheckInProposal, verifyMayaCheckInList, verifyMayaCheckInView, type MayaCheckInChannel, type MayaCheckInView } from '@hon/contracts';
 import type { PoolClient } from 'pg';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 import { AiInvocationPlanService } from '../ai/ai-invocation-plan.service.js';
@@ -25,6 +25,11 @@ const ERRORS: Record<string, (code: string) => HttpException> = {
   AI_TEXT_PROPOSAL_NOT_OPEN: () => new ConflictException({ code: 'MAYA_CHECK_IN_NOT_OPEN', detail: 'This draft was already approved or dismissed.' }),
   AI_TEXT_PROPOSAL_REPLAY_SWAP: () => new ConflictException({ code: 'IDEMPOTENCY_KEY_REUSED', detail: 'The idempotency key was already used for a different request.' }),
   IDEMPOTENCY_KEY_REUSED: () => new ConflictException({ code: 'IDEMPOTENCY_KEY_REUSED', detail: 'The idempotency key was already used for a different request.' }),
+  AI_AUTO_SEND_INVALID: code => new BadRequestException({ code, detail: 'Pick who gets it, and now or a time up to 30 days ahead.' }),
+  AI_AUTO_SEND_OFF: code => new ForbiddenException({ code, detail: 'Automatic sending is off for this school. The owner can turn it on in Settings.' }),
+  AI_AUTO_SEND_NO_CONSENT: code => new ConflictException({ code, detail: 'This person has not agreed to messages on that channel. Nothing was asked or sent.' }),
+  AI_AUTO_SEND_NO_ADDRESS: code => new ConflictException({ code, detail: 'This person has no phone number or email for that channel. Nothing was asked or sent.' }),
+  AI_AUTO_SEND_TOO_LATE: code => new ConflictException({ code, detail: 'This draft is already written, so it waits for your approval.' }),
 };
 function translate(error: unknown): never {
   if (error instanceof HttpException) throw error;
@@ -69,10 +74,17 @@ export class MayaCheckInService {
   async request(context: MayaCheckInContext, input: unknown): Promise<MayaCheckInView> {
     this.assertHuman(context, true);
     if (!UUID.test(context.idempotencyKey)) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_REQUIRED', detail: 'The Idempotency-Key must be a UUID for this request.' });
-    let brief;
-    try { brief = validateMayaCheckInBrief(input); } catch { throw new BadRequestException({ code: 'MAYA_CHECK_IN_INVALID', detail: 'Pick a student, text or email, and an optional note of up to 300 characters.' }); }
-    const view = await this.tx(context, true, async c => verifyMayaCheckInView((await c.query<{ data: unknown }>('SELECT hon.begin_maya_check_in_draft($1,$2::jsonb,$3::uuid) data',
-      [context.externalSubject, JSON.stringify(brief), context.idempotencyKey])).rows[0]?.data));
+    let brief, autoSend;
+    const { rest, autoSend: rawAutoSend } = splitAutoSend(input);
+    try { brief = validateMayaCheckInBrief(rest); autoSend = rawAutoSend === undefined ? undefined : validateMayaAutoSend(rawAutoSend); }
+    catch { throw new BadRequestException({ code: 'MAYA_CHECK_IN_INVALID', detail: 'Pick a student, text or email, and an optional note of up to 300 characters.' }); }
+    const view = await this.tx(context, true, async c => {
+      const begun = verifyMayaCheckInView((await c.query<{ data: unknown }>('SELECT hon.begin_maya_check_in_draft($1,$2::jsonb,$3::uuid) data',
+        [context.externalSubject, JSON.stringify(brief), context.idempotencyKey])).rows[0]?.data);
+      // 0813: "send automatically" is fixed with the request, before Maya is asked; refused while the owner's switch is off.
+      if (autoSend) await c.query('SELECT hon.request_maya_auto_send($1,$2::uuid,$3::jsonb)', [context.externalSubject, begun.id, JSON.stringify(autoSend)]);
+      return begun;
+    });
     if (!['PENDING', 'CONFIGURATION_REQUIRED', 'BLOCKED'].includes(view.status)) return view;
     return this.generate(context, view);
   }
@@ -111,8 +123,9 @@ export class MayaCheckInService {
       problems = mayaCheckInProblems(valid);
     } catch { proposal = null; problems = []; }
     const evidence = { usage: { inputTokens: result.inputTokens, outputTokens: result.outputTokens, providerCostMicrounits: result.providerCostMicrounits }, proposal, problems };
+    let recorded: MayaCheckInView;
     try {
-      return await this.tx(context, true, async c => {
+      recorded = await this.tx(context, true, async c => {
         const data = (await c.query<{ data: Record<string, unknown> }>('SELECT hon.record_maya_check_in_draft($1,$2::uuid,$3::jsonb) data', [context.externalSubject, id, JSON.stringify(evidence)])).rows[0]?.data;
         const { recorded: _recorded, ...view } = data ?? {};
         return verifyMayaCheckInView(view);
@@ -122,6 +135,11 @@ export class MayaCheckInService {
       catch { /* The SENDING hold stays; it reads as UNKNOWN and the HQ owner resolves it. */ }
       throw new ServiceUnavailableException({ code: 'MAYA_CHECK_IN_PERSISTENCE_UNKNOWN', detail: 'The answer could not be saved. It is held for review and is never sent again.' });
     }
+    // 0813: asked with "send automatically" while the owner's switch is on: queued now, unedited. Any other outcome (switch off,
+    // problems in the answer, no consent, daily cap) leaves the draft waiting for the requester's approval.
+    if (recorded.status !== 'RESULT_RECORDED') return recorded;
+    const auto = await this.tx(context, true, async c => (await c.query<{ outcome: string }>('SELECT hon.auto_send_maya_draft($1,$2::uuid) outcome', [context.externalSubject, id])).rows[0]!.outcome);
+    return auto === 'SENT' ? this.view(context, id, true) : recorded;
   }
 
   /** Approve the requester's own draft and queue one message (button or voice). The school's delivery checks still run at send time. */
