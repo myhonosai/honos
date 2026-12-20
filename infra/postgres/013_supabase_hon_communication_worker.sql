@@ -374,4 +374,13 @@ BEGIN
 END;
 $$;
 
+-- 0814 Chad replies: the worker claims new turns, and records each answer or failure (when applied). No table access.
+DO $$
+BEGIN
+  IF to_regprocedure('hon.claim_chad_replies(integer)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION hon.claim_chad_replies(integer), hon.fail_chad_reply(uuid, text, text), hon.record_chad_reply(uuid, jsonb) TO hon_communication_worker;
+  END IF;
+END;
+$$;
+
 COMMIT;

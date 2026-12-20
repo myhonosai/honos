@@ -10267,3 +10267,57 @@ DO $$ DECLARE t text; f text; d boolean; r boolean; BEGIN
     RAISE EXCEPTION 'Automatic AI sending check drift'; END IF;
 END $$;
 -- End automatic AI sending exact verification.
+
+-- Chad conversation replies exact verification (0814)
+-- Two private tables (guarded, never deleted); private helpers; three worker entry points (013 grants them to
+-- hon_communication_worker only); two runtime entry points; Chad (AI) holds no role. The worker planner mirrors
+-- plan_ai_invocation and ai_select_text_route: their pinned bodies must not move without this planner being reviewed.
+DO $$ DECLARE t text; f text; d boolean; g text; BEGIN
+  FOREACH t IN ARRAY ARRAY['hon.chad_reply_state','hon.chad_reply_turns'] LOOP
+    IF to_regclass(t) IS NULL
+      OR NOT EXISTS(SELECT 1 FROM pg_class WHERE oid=t::regclass AND relrowsecurity AND relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=t::regclass)
+      OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid=t::regclass AND a.grantee<>c.relowner)
+      OR (SELECT count(*) FROM pg_trigger WHERE tgrelid=t::regclass AND tgfoid='hon.guard_chad_reply_rows()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>2 THEN
+      RAISE EXCEPTION 'Unsafe Chad reply table: %',t; END IF;
+  END LOOP;
+  FOR f,d,g IN SELECT * FROM (VALUES
+    ('hon.guard_chad_reply_rows()',false,'NONE'),
+    ('hon.chad_reply_actor()',false,'NONE'),
+    ('hon.chad_reply_scope(uuid,uuid)',false,'NONE'),
+    ('hon.chad_reply_mode(uuid,uuid,text)',true,'NONE'),
+    ('hon.chad_reply_staff_active(uuid)',true,'NONE'),
+    ('hon.chad_reply_mark_staff(uuid)',true,'NONE'),
+    ('hon.chad_reply_words(text)',false,'NONE'),
+    ('hon.chad_reply_keyword(text)',false,'NONE'),
+    ('hon.chad_reply_guard(text,text)',false,'NONE'),
+    ('hon.chad_reply_audit(hon.chad_reply_turns,text,text)',true,'NONE'),
+    ('hon.chad_reply_plan(uuid)',true,'NONE'),
+    ('hon.chad_reply_skip(uuid,uuid,uuid,uuid,text,text,text)',true,'NONE'),
+    ('hon.claim_chad_replies(integer)',true,'WORKER'),
+    ('hon.fail_chad_reply(uuid,text,text)',true,'WORKER'),
+    ('hon.record_chad_reply(uuid,jsonb)',true,'WORKER'),
+    ('hon.chad_reply_view(uuid)',true,'NONE'),
+    ('hon.read_chad_replies(text,uuid)',true,'RUNTIME'),
+    ('hon.set_chad_reply_state(text,jsonb,text,uuid,uuid)',true,'RUNTIME')) x(f,d,g) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef=d
+        AND p.proconfig=ARRAY[CASE WHEN f LIKE '%chad_reply_words%' OR f LIKE '%chad_reply_keyword%' OR f LIKE '%chad_reply_actor%' OR f LIKE '%chad_reply_guard%' THEN 'search_path=pg_catalog' ELSE 'search_path=pg_catalog, hon' END]
+        AND (NOT d OR owner.rolsuper OR owner.rolbypassrls))
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>(g='RUNTIME')
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee<>p.proowner
+        AND (a.is_grantable OR a.privilege_type<>'EXECUTE'
+          OR a.grantee<>(SELECT oid FROM pg_roles WHERE rolname=CASE g WHEN 'RUNTIME' THEN 'hon_runtime' WHEN 'WORKER' THEN 'hon_communication_worker' END))) THEN
+      RAISE EXCEPTION 'Chad reply function posture drift: %',f; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM hon.ai_text_kinds WHERE kind='CONVERSATION_REPLY' AND agent_key='chad' AND task_class='DRAFT_FOLLOW_UP' AND caller='WORKER'
+      AND input_budget=12000 AND output_budget=600 AND max_cost_microunits=20000)
+    OR NOT EXISTS(SELECT 1 FROM hon.principals WHERE id='00000000-0000-4000-8000-000000000814' AND principal_type='AI_EMPLOYEE' AND user_id IS NULL)
+    OR EXISTS(SELECT 1 FROM hon.principal_role_grants WHERE principal_id='00000000-0000-4000-8000-000000000814')
+    OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='school_conversation_messages_author_kind_check' AND pg_get_constraintdef(oid) LIKE '%''AI''%')
+    OR (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc WHERE oid='hon.plan_ai_invocation(uuid,jsonb,uuid,uuid,uuid)'::regprocedure)
+      <>'17675880148308085f1317d6a88561cdf86dd47d3fa9036d8100b4ceee155635'
+    OR (SELECT encode(sha256(convert_to(prosrc,'UTF8')),'hex') FROM pg_proc WHERE oid='hon.ai_select_text_route(uuid,uuid,uuid,text,text,integer,bigint)'::regprocedure)
+      <>'c89d83535415ee132d37c8a026d7dc80b51a154b83bc23e7d5f9fe7178662acb' THEN
+    RAISE EXCEPTION 'Chad reply check drift'; END IF;
+END $$;
+-- End Chad conversation replies exact verification.

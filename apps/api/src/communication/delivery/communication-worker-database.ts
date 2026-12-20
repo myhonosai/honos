@@ -53,6 +53,9 @@ export interface VerifiedProviderReceipt {
   scope?: 'HQ' | undefined;
 }
 
+/** 0814: one prepared Chad turn; the provider fields are the 0550 prepared invocation. */
+export interface ClaimedChadReply { turnId: string; providerId: string; modelId: string; providerRequestId: string; request: string; inputBudget: number; outputBudget: number; maxCostMicrounits: number }
+
 export interface CommunicationWorkerStore {
   isConfigured(): boolean;
   claim(channels: DeliverableChannel[], limit: number, leaseSeconds: number): Promise<ClaimedCommunicationDelivery[]>;
@@ -85,6 +88,10 @@ export interface CommunicationWorkerStore {
   claimStaffAlertEmails?(limit: number, leaseSeconds: number): Promise<ClaimedStaffAlertEmail[]>;
   recordStaffAlertEmailResult?(emailId: string, leaseToken: string, outcome: 'ACCEPTED' | 'RETRYABLE' | 'FAILED' | 'UNKNOWN', providerMessageId: string | null):
     Promise<{ status: string; accepted: boolean }>;
+  /** 0814 Chad replies to incoming texts and web chats: claim prepared turns, then record each answer or failure. */
+  claimChadReplies?(limit: number): Promise<ClaimedChadReply[]>;
+  failChadReply?(turnId: string, outcome: 'PRE_SEND' | 'FAILED' | 'UNKNOWN', reason: string): Promise<void>;
+  recordChadReply?(turnId: string, result: { usage: { inputTokens: number; outputTokens: number; providerCostMicrounits: number }; answer: unknown }): Promise<string>;
   recordMissedCallTextBackResult?(missedCallId: string, leaseToken: string, outcome: 'ACCEPTED' | 'RETRYABLE' | 'FAILED' | 'UNKNOWN',
     providerMessageId: string | null): Promise<{ textBackStatus: string; accepted: boolean }>;
   recordZernioLead?(lead: ZernioLeadRecord): Promise<{ outcome: ZernioLeadOutcome; leadId: string | null }>;
@@ -501,6 +508,22 @@ export class CommunicationWorkerDatabase implements CommunicationWorkerStore, Tw
       'SELECT * FROM hon.record_missed_call_text_back_result($1, $2, $3, $4)', [missedCallId, leaseToken, outcome, providerMessageId]))[0];
     if (!row) throw new Error('COMMUNICATION_MISSED_CALL_RESULT_NOT_RECORDED');
     return { textBackStatus: row.text_back_status, accepted: row.accepted };
+  }
+
+  async claimChadReplies(limit: number): Promise<ClaimedChadReply[]> {
+    const row = (await this.query<{ d: ClaimedChadReply[] }>('SELECT hon.claim_chad_replies($1) AS d', [limit]))[0];
+    if (!row || !Array.isArray(row.d)) throw new Error('COMMUNICATION_CHAD_REPLIES_NOT_CLAIMED');
+    return row.d;
+  }
+
+  async failChadReply(turnId: string, outcome: 'PRE_SEND' | 'FAILED' | 'UNKNOWN', reason: string): Promise<void> {
+    await this.query('SELECT hon.fail_chad_reply($1::uuid, $2, $3)', [turnId, outcome, reason]);
+  }
+
+  async recordChadReply(turnId: string, result: { usage: { inputTokens: number; outputTokens: number; providerCostMicrounits: number }; answer: unknown }): Promise<string> {
+    const row = (await this.query<{ d: string }>('SELECT hon.record_chad_reply($1::uuid, $2::jsonb) AS d', [turnId, JSON.stringify(result)]))[0];
+    if (!row || typeof row.d !== 'string') throw new Error('COMMUNICATION_CHAD_REPLY_NOT_RECORDED');
+    return row.d;
   }
 
   async queueSchoolBriefings(limit: number) {

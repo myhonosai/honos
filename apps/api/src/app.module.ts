@@ -399,7 +399,7 @@ import { SchoolReferralProgramGuard, SchoolReferralRewardGuard, SchoolReferralsC
 import { SchoolReferralsService } from './referrals/school-referrals.service.js';
 import { ParentCheckoutCancelGuard, ParentCheckoutConfirmGuard, ParentCheckoutController, ParentCheckoutOrderGuard, ParentCheckoutStartGuard } from './family-checkout/parent-checkout.controller.js';
 import { ParentCheckoutService } from './family-checkout/parent-checkout.service.js';
-import { ConversationCreateLeadGuard, ConversationLinkGuard, ConversationMarkReadGuard, ConversationReadGuard, ConversationReplyGuard, ConversationUpdateGuard, SchoolConversationsController } from './conversations/school-conversations.controller.js';
+import { ChadReplyReadGuard, ChadReplySetGuard, ConversationCreateLeadGuard, ConversationLinkGuard, ConversationMarkReadGuard, ConversationReadGuard, ConversationReplyGuard, ConversationUpdateGuard, SchoolConversationsController } from './conversations/school-conversations.controller.js';
 import { SchoolConversationsService } from './conversations/school-conversations.service.js';
 import { SchoolCallDoNotCallGuard, SchoolCallReadGuard, SchoolCallRingGuard, SchoolCallSettingsGuard, SchoolCallStartGuard, SchoolCallTokenGuard, SchoolCallUpdateGuard, SchoolCallsController } from './calls/school-calls.controller.js';
 import { SchoolCallsService, TWILIO_VOICE_KEY_VAULT } from './calls/school-calls.service.js';
@@ -544,6 +544,7 @@ import { TWILIO_SUBACCOUNT_DIRECTORY, TwilioRestProvisioningClient, twilioSubacc
 import { SchoolMissedCallHqController, SchoolMissedCallsController, SchoolTextSenderHqController, ZernioLeadFormHqController } from './communication/delivery/school-text-sender.controller.js';
 import { MissedCallTextBackDispatcher } from './communication/delivery/missed-call-text-back.js';
 import { SchoolBriefingDispatcher } from './communication/delivery/school-briefing-dispatcher.js';
+import { ChadReplyDispatcher } from './communication/delivery/chad-reply-dispatcher.js';
 import { ContactTaskEmailDispatcher } from './communication/delivery/contact-task-dispatcher.js';
 import { StaffAlertEmailDispatcher } from './communication/delivery/staff-alert-dispatcher.js';
 import { AssistantActivityPurge } from './communication/delivery/assistant-activity-purge.js';
@@ -1083,6 +1084,8 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     ConversationMarkReadGuard,
     ConversationLinkGuard,
     ConversationCreateLeadGuard,
+    ChadReplyReadGuard,
+    ChadReplySetGuard,
     ParentPlannedAbsenceRequestGuard,
     ParentMessageHistoryService,
     ParentMessageHistoryReadGuard,
@@ -1204,6 +1207,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     CommunicationDispatcher,
     MissedCallTextBackDispatcher,
     SchoolBriefingDispatcher,
+    ChadReplyDispatcher,
     ContactTaskEmailDispatcher,
     StaffAlertEmailDispatcher,
     AssistantActivityPurge,
