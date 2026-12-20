@@ -27,7 +27,7 @@ const generations=new SaasSubscriptionGenerationService(billing),schedules=new S
 const payments=new SaasPaymentsService(billing,database,{});
 const client=u=>new pg.Client({connectionString:u.toString(),ssl:false}),admin=client(owner),restricted=client(runtime);
 const hq={id:K(),user:K(),subject:'st-'+K()};
-const orgs=[];const principals=()=>[hq.id,...orgs.map(o=>o.principal)];
+const orgs=[];const people=[];const principals=()=>[hq.id,...orgs.map(o=>o.principal),...people.map(x=>x.principal)];
 const tables=['saas_schedule_location_changes','saas_lifetime_switches','saas_schedule_credit_uses','saas_schedule_welcome_credits','saas_lifetime_sales','saas_founder_allocations','saas_paid_review_resolutions','saas_access_transitions','saas_access_states','saas_schedule_reconciliations','saas_schedule_paid_periods','saas_schedule_provider_events','saas_schedule_bindings','saas_subscription_generations','saas_price_acceptances','saas_price_schedules'];
 const creativeTables=['saas_creative_ledger','saas_creative_reservations','saas_creative_lots','saas_creative_wallets'];
 const row=async(q,p)=>(await admin.query(q,p)).rows[0];let groups=0;const passed=s=>console.log('PASS 0812 '+(++groups)+': '+s);
@@ -82,6 +82,8 @@ async function cleanup(){
     await admin.query('ALTER TABLE hon.school_primary_owners DISABLE TRIGGER USER');
     await admin.query('DELETE FROM hon.school_primary_owners WHERE organization_id=ANY($1::uuid[])',[orgs.map(o=>o.id)]);
     await admin.query('ALTER TABLE hon.school_primary_owners ENABLE TRIGGER USER');
+    for(const t of ['organization_group_owner_grants','organization_group_owners','school_owner_invitations']){await admin.query(`ALTER TABLE hon.${t} DISABLE TRIGGER USER`);
+      await admin.query(`DELETE FROM hon.${t} WHERE organization_id=ANY($1::uuid[])`,[orgs.map(o=>o.id)]);await admin.query(`ALTER TABLE hon.${t} ENABLE TRIGGER USER`);}
     await admin.query('DELETE FROM hon.principal_role_grants WHERE principal_id=ANY($1::uuid[])',[principals()]);
     await admin.query('DELETE FROM hon.hq_operator_grants WHERE principal_id=$1',[hq.id]);
     await admin.query('DELETE FROM hon.role_permissions WHERE organization_id=ANY($1::uuid[])',[orgs.map(o=>o.id)]);
@@ -93,7 +95,7 @@ async function cleanup(){
     await admin.query('DELETE FROM hon.organizations WHERE id=ANY($1::uuid[])',[orgs.map(o=>o.id)]);
     await admin.query('DELETE FROM hon.principals WHERE id=ANY($1::uuid[])',[principals()]);
     // Only this proof's own users: other proofs on the shared fixture use the same 'st-' subject prefix.
-    await admin.query('DELETE FROM hon.users WHERE id=ANY($1::uuid[])',[[hq.user,...orgs.map(o=>o.user)]]);
+    await admin.query('DELETE FROM hon.users WHERE id=ANY($1::uuid[])',[[hq.user,...orgs.map(o=>o.user),...people.map(x=>x.user)]]);
     await admin.query('COMMIT');
   } catch(e){await admin.query('ROLLBACK');console.error('identity cleanup skipped:',e.message);}
 }
@@ -114,6 +116,21 @@ async function makeOrg(label,extra=0,extraStatus='ACTIVE'){
   await admin.query("INSERT INTO hon.principal_role_grants(organization_id,school_id,principal_id,role_id,granted_by_principal_id,effective_from) VALUES($1,$2,$3,$4,$3,clock_timestamp()-interval '1 day')",[o.id,o.school,o.principal,o.role]);
   await admin.query("INSERT INTO hon.saas_access_states(organization_id,state,reason,version,changed_by_principal_id,created_at,updated_at) VALUES($1,'AWAITING_FIRST_PAYMENT','AWAITING_INITIAL_PAYMENT',1,$2,clock_timestamp(),clock_timestamp())",[o.id,hq.id]);
   await admin.query('COMMIT');orgs.push(o);return o;
+}
+// One more person in an organization with the owner role at the given schools (purchaser there).
+async function makePerson(o,schools){
+  const x={principal:K(),user:K(),subject:'st-'+K(),school:schools[0]};people.push(x);
+  await admin.query("INSERT INTO hon.users(id,external_subject,email,display_name) VALUES($1,$2,$3,'ST SYNTHETIC')",[x.user,x.subject,x.user+'@example.test']);
+  await admin.query("INSERT INTO hon.principals(id,user_id,principal_type,display_name,is_active) VALUES($1,$2,'HUMAN_USER','ST SYNTHETIC',true)",[x.principal,x.user]);
+  await grant(o,x.principal,schools);return x;
+}
+const grant=async(o,principal,schools)=>{for(const s of schools)await admin.query("INSERT INTO hon.principal_role_grants(organization_id,school_id,principal_id,role_id,granted_by_principal_id,effective_from) VALUES($1,$2,$3,$4,$3,clock_timestamp()-interval '1 day')",[o.id,s,principal,o.role]);};
+// A live group owner (0745) of the organization; the invitation row is only the membership's required evidence.
+async function makeGroupOwner(o,principal){
+  const inv=K();
+  await admin.query("INSERT INTO hon.school_owner_invitations(id,organization_id,school_id,email,token_hash,created_by,created_at,expires_at,status,scope) VALUES($1,$2,$3,$4,$5,$6,clock_timestamp(),clock_timestamp()+interval '1 day','PENDING','GROUP')",
+    [inv,o.id,o.school,inv+'@example.test',(K()+K()).replaceAll('-','').slice(0,64),hq.id]);
+  await admin.query("INSERT INTO hon.organization_group_owners(organization_id,principal_id,invitation_id,started_at) VALUES($1,$2,$3,clock_timestamp())",[o.id,principal,inv]);
 }
 const addLocation=async o=>{const id=K();await admin.query("INSERT INTO hon.schools(id,organization_id,name,slug,timezone) VALUES($1,$2,'ST SYNTHETIC',$3,'UTC')",[id,o.id,'st-'+id]);o.schools.push(id);return id;};
 const evt=()=>'evt_'+K().replaceAll('-','_');
@@ -159,7 +176,9 @@ try {
 
   const R=(q,p)=>restricted.query(q,p).then(r=>r.rows[0]);
   const ask=(o,input,key=K(),school=o.school)=>R('SELECT hon.request_saas_location_change($1,$2,$3::jsonb,$4,$5,$6) r',[o.subject,school,JSON.stringify(input),key,K(),K()]).then(x=>x.r);
-  const done=(o,change,outcome,school=o.school)=>R('SELECT hon.complete_saas_location_change($1,$2,$3,$4::jsonb,$5,$6) r',[o.subject,school,change,JSON.stringify(outcome),K(),K()]).then(x=>x.r);
+  const done=(o,change,outcome,school=o.school)=>R('SELECT hon.complete_saas_location_change($1,$2,$3,$4::jsonb,$5,$6) r',
+    [o.subject,school,change,JSON.stringify(outcome.status==='APPLIED'&&!('changedAt' in outcome)?{changedAt:null,...outcome}:outcome),K(),K()]).then(x=>x.r);
+  const resume=(o,change,school=o.school)=>R('SELECT hon.resume_saas_location_change($1,$2,$3) r',[o.subject,school,change]).then(x=>x.r);
   const look=o=>R('SELECT hon.read_saas_location_changes($1,$2) r',[o.subject,o.school]).then(x=>x.r);
   const add=(name,total)=>({kind:'ADD',schoolName:name,schoolSlug:'st-'+K().slice(0,8),timezone:'America/Los_Angeles',expectedRecurringTotalMinor:total});
   const close=(id,total)=>({kind:'CLOSE',schoolId:id,expectedRecurringTotalMinor:total});
@@ -220,6 +239,10 @@ try {
 
   // ---------- 4. closing a location ----------
   const grp=await makeOrg('group',2),bGrp=await pay(grp,'REGULAR_MONTHLY',64300);
+  // Review P2-1: a purchaser at one location only cannot close another, add one, read or check again.
+  await sqlDeny(ask(grp,close(grp.schools[2],44600)),'42501');await sqlDeny(ask(grp,add('Annex',84000)),'42501');await sqlDeny(look(grp),'42501');
+  assert.equal(await count(grp),3);
+  await grant(grp,grp.principal,grp.schools.slice(1));
   await sqlDeny(ask(grp,close(grp.school,44600)),'23514');
   const c1=await ask(grp,close(grp.schools[2],44600));
   assert.deepEqual([c1.provider.prorate,c1.provider.extraCountBefore,c1.provider.extraCountAfter,c1.provider.basePriceMinor],[false,2,1,24900]);
@@ -227,7 +250,7 @@ try {
   await done(grp,c1.change.changeId,{status:'APPLIED',invoiceReference:null,proratedAmountMinor:null});
   assert.equal((await row('SELECT status FROM hon.schools WHERE id=$1',[grp.schools[2]])).status,'ARCHIVED');
   assert.equal((await ingest(renewal(bGrp,44600))).outcome,'APPLIED');
-  passed('closing a location (never the purchasing school) archives it once the provider answers and the next renewal is the lower total ($643 -> $446), no proration invoice');
+  passed('only a purchaser at every location may change them (one location only: refused for close, add and read); closing a location (never the purchasing school) archives it once the provider answers and the next renewal is the lower total ($643 -> $446), no proration invoice');
 
   // ---------- 5. a failed provider change creates nothing; only the requester completes ----------
   const fl=await makeOrg('failed'),bFl=await pay(fl,'FOUNDER_MONTHLY',undefined);
@@ -246,7 +269,43 @@ try {
   await sqlDeny(ask(rv,add('X',44600)),'23514');assert.equal((await look(rv)).canChange,false);
   passed('a checkout in progress or a plan in review keeps its location count');
 
-  // ---------- 7. evidence is fixed; the runtime has no table path ----------
+  // ---------- 7. review P2-1/P2-2: group owner, Check again by another person, count drift, provider time ----------
+  const go=await makeOrg('group-owner',1),bGo=await pay(go,'REGULAR_MONTHLY',44600);
+  await sqlDeny(look(go),'42501');
+  await makeGroupOwner(go,go.principal);
+  assert.equal((await look(go)).canChange,true,'a live group owner may change locations without a grant at each one');
+  assert.deepEqual((await look(go)).locations.map(l=>[l.activeMembershipCount,l.openAutopayCount]),[[0,0],[0,0]]);
+  const g1=await ask(go,add('Harbor',64300));assert.equal(g1.change.status,'PENDING_PROVIDER');
+  // The browser lost its key: a second purchaser (owner at every location) checks again by change id from another location.
+  const mate=await makePerson(go,go.schools);
+  const r1=await resume(mate,g1.change.changeId,go.schools[1]);
+  assert.deepEqual([r1.change.changeId,r1.provider.changeKey,r1.provider.extraCountBefore,r1.provider.extraCountAfter],[g1.change.changeId,g1.change.changeId,1,2]);
+  const onlyHere=await makePerson(go,[go.school]);
+  await sqlDeny(resume(onlyHere,g1.change.changeId),'42501');
+  await sqlDeny(resume(one,g1.change.changeId),'P0002');
+  const at=(await row('SELECT requested_at FROM hon.saas_schedule_location_changes WHERE id=$1',[g1.change.changeId])).requested_at;
+  const changedAt=new Date(at.getTime()+1).toISOString();
+  const g2=await done(mate,g1.change.changeId,{status:'APPLIED',changedAt,invoiceReference:null,proratedAmountMinor:null},go.schools[1]);
+  assert.deepEqual([g2.change.status,await count(go)],['APPLIED',3]);
+  assert.equal((await row('SELECT applied_at FROM hon.saas_schedule_location_changes WHERE id=$1',[g1.change.changeId])).applied_at.toISOString(),changedAt,'applied at the provider time');
+  assert.equal((await resume(mate,g1.change.changeId,go.schools[1])).provider,null,'nothing left to send');
+  await sqlDeny(done(mate,K(),{status:'APPLIED',changedAt:'not-a-time',invoiceReference:null,proratedAmountMinor:null},go.schools[1]),'22023');
+  assert.equal((await ingest(renewal(bGo,64300))).outcome,'APPLIED');
+  // HQ adds a location outside this path: billed 1, active 2 -> refused with a reason, never sent to the provider.
+  const dr=await makeOrg('drift'),bDr=await pay(dr,'REGULAR_MONTHLY',undefined);const hqAdded=await addLocation(dr);
+  await sqlDeny(ask(dr,add('Lake',44600)),'42501');await grant(dr,dr.principal,[hqAdded]);
+  await assert.rejects(ask(dr,add('Lake',64300)),e=>e.code==='23514'&&e.message==='SAAS_LOCATION_COUNT_MISMATCH');
+  assert.deepEqual([(await look(dr)).countMismatch,(await look(dr)).canChange],[true,false]);
+  await admin.query("UPDATE hon.schools SET status='ARCHIVED' WHERE id=$1",[hqAdded]);
+  assert.deepEqual([(await look(dr)).countMismatch,(await look(dr)).canChange],[false,true]);
+  // The provider's count was changed by someone else: recorded FAILED, nothing created, the organization is free again.
+  const d1=await ask(dr,add('Lake',44600));
+  const d2=await done(dr,d1.change.changeId,{status:'FAILED',failureReason:'CHANGED_BEFORE_PROVIDER'});
+  assert.deepEqual([d2.change.status,d2.change.failureReason,await count(dr),(await look(dr)).canChange],['FAILED','CHANGED_BEFORE_PROVIDER',1,true]);
+  assert.equal((await row('SELECT hon.saas_schedule_effective_locked_price($1,$2::timestamptz) p',[bDr.bindingId,'infinity'])).p,24900);
+  passed('a live group owner may change locations; Check again by a second purchaser (from another location) finishes a waiting change, a one-location person and another organization cannot; applied_at is the provider time; a count HQ changed is refused (SAAS_LOCATION_COUNT_MISMATCH) until settled; a count changed at the provider records FAILED CHANGED_BEFORE_PROVIDER');
+
+  // ---------- 8. evidence is fixed; the runtime has no table path ----------
   for(const q of ["UPDATE hon.saas_schedule_location_changes SET to_count=to_count","DELETE FROM hon.saas_schedule_location_changes","TRUNCATE hon.saas_schedule_location_changes"])
     await sqlDeny(admin.query(q),'55000');
   for(const q of ['SELECT * FROM hon.saas_schedule_location_changes',"SELECT hon.saas_schedule_effective_locked_price(gen_random_uuid(),now())"])

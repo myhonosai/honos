@@ -585,10 +585,13 @@ export interface SaasLocationChange {
 }
 export interface SaasLocationChangeReceipt { change: SaasLocationChange; replayed: boolean }
 export interface SaasLocationChangesView {
-  schoolId: string; organizationId: string; locations: Array<{ schoolId: string; name: string; closable: boolean }>;
+  schoolId: string; organizationId: string;
+  /** Per location: memberships still running (they stop with the location) and open tuition autopay plans (block closing). */
+  locations: Array<{ schoolId: string; name: string; closable: boolean; activeMembershipCount: number; openAutopayCount: number }>;
   billing: { billingInterval: 'MONTHLY' | 'ANNUAL' | 'ONE_TIME'; recurringTotalMinor: number; extraLocationPriceMinor: number | null;
     totalAfterAddMinor: number | null; totalAfterCloseMinor: number | null } | null;
-  canChange: boolean; changes: SaasLocationChange[]; asOf: string;
+  /** The plan bills a different count than the active locations (HQ changed one outside this path): HQ must settle it first. */
+  canChange: boolean; countMismatch: boolean; changes: SaasLocationChange[]; asOf: string;
 }
 const TZ = /^[A-Za-z][A-Za-z0-9_+\-]*(\/[A-Za-z0-9_+\-]+){0,2}$/;
 const totalOrNull = (v: unknown) => v === null || integer(v, 100, 10_000_000);
@@ -629,12 +632,13 @@ export function validateSaasLocationChangeReceipt(value: unknown): SaasLocationC
 }
 export function validateSaasLocationChangesView(value: unknown): SaasLocationChangesView {
   const r = record(value, drift);
-  keys(r, ['schoolId','organizationId','locations','billing','canChange','changes','asOf'], drift);
+  keys(r, ['schoolId','organizationId','locations','billing','canChange','countMismatch','changes','asOf'], drift);
   if (!uuid(r.schoolId) || !uuid(r.organizationId) || !Array.isArray(r.locations) || r.locations.length < 1 || r.locations.length > 20
-    || typeof r.canChange !== 'boolean' || !Array.isArray(r.changes) || r.changes.length > 20 || !timestamp(r.asOf)) drift();
+    || typeof r.canChange !== 'boolean' || typeof r.countMismatch !== 'boolean' || !Array.isArray(r.changes) || r.changes.length > 20 || !timestamp(r.asOf)) drift();
   for (const l of r.locations as unknown[]) {
-    const x = record(l, drift); keys(x, ['schoolId','name','closable'], drift);
-    if (!uuid(x.schoolId) || typeof x.name !== 'string' || x.name.length < 1 || x.name.length > 200 || typeof x.closable !== 'boolean') drift();
+    const x = record(l, drift); keys(x, ['schoolId','name','closable','activeMembershipCount','openAutopayCount'], drift);
+    if (!uuid(x.schoolId) || typeof x.name !== 'string' || x.name.length < 1 || x.name.length > 200 || typeof x.closable !== 'boolean'
+      || !integer(x.activeMembershipCount, 0, 10_000_000) || !integer(x.openAutopayCount, 0, 10_000_000)) drift();
   }
   if (r.billing !== null) {
     const b = record(r.billing, drift);

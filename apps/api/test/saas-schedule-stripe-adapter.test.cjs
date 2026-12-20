@@ -308,7 +308,7 @@ function stripeState(over={}){
       if(body.get('items[0][deleted]')==='true')st.items=st.items.filter(i=>i.id!==body.get('items[0][id]'));
       else if(body.get('items[0][id]'))st.items=st.items.map(i=>i.id===body.get('items[0][id]')?{...i,quantity:Number(body.get('items[0][quantity]'))}:i);
       else st.items=[...st.items,{id:'si_E',quantity:Number(body.get('items[0][quantity]')),price:{unit_amount:Number(body.get('items[0][price_data][unit_amount]'))}}];
-      if(body.get('proration_behavior')==='always_invoice')st.invoice={id:'in_P1',billing_reason:'subscription_update',status:'paid',amount_paid:9850};
+      if(body.get('proration_behavior')==='always_invoice')st.invoice={id:'in_P1',billing_reason:'subscription_update',status:'paid',amount_paid:9850,created:NOW-3};
       return ok(sub());}
     return new Response('{}',{status:404});};
   return {st,calls,transport};
@@ -319,7 +319,8 @@ const changeReq=(bindingId,over={})=>({bindingId,changeKey:K(),accountReference:
 test('0812: an added location is charged now for the rest of the period, declined charges change nothing, a replay is read back',async()=>{
   const bindingId=K(),s=stripeState({bindingId});s.st.bindingId=bindingId;const a=adapter(s);
   const r=changeReq(bindingId);
-  assert.deepEqual(await a.changeLocations(r),{outcome:'APPLIED',changeKey:r.changeKey,invoiceReference:'in_P1',proratedAmountMinor:9850});
+  // The change time is the proration invoice's own time (so a renewal after it is checked against the new total).
+  assert.deepEqual(await a.changeLocations(r),{outcome:'APPLIED',changeKey:r.changeKey,invoiceReference:'in_P1',proratedAmountMinor:9850,changedAt:new Date((NOW-3)*1000).toISOString()});
   // The checkout schedule is released first; a new "Extra locations" line at the plan's own extra price; charged now or refused.
   assert.ok(s.calls.findIndex(x=>x.key.endsWith('/release'))<s.calls.findIndex(x=>x.key==='POST /v1/subscriptions/sub_S1'));
   const upd=s.calls.find(x=>x.key==='POST /v1/subscriptions/sub_S1');
@@ -337,7 +338,10 @@ test('0812: an added location is charged now for the rest of the period, decline
   // A count the provider does not have, a jump of two, a mismatched flag or another price: never sent.
   for(const bad of [{extraCountBefore:0,extraCountAfter:2},{prorate:false},{billingInterval:'ONE_TIME'},{changeKey:'x'}])
     await assert.rejects(()=>a.changeLocations(changeReq(bindingId,bad)),e=>e.outcome==='PRE_SEND');
-  s.st.decline=false;await assert.rejects(()=>a.changeLocations(changeReq(bindingId,{extraCountBefore:5,extraCountAfter:6})),e=>e.outcome==='UNKNOWN');
+  // Someone else changed the count: nothing is sent and the change definitely failed (it never waits forever).
+  s.st.decline=false;const before=s.calls.length;
+  await assert.rejects(()=>a.changeLocations(changeReq(bindingId,{extraCountBefore:5,extraCountAfter:6})),e=>e.outcome==='FAILED'&&e.reason==='CHANGED_BEFORE_PROVIDER');
+  assert.equal(s.calls.slice(before).some(x=>x.key==='POST /v1/subscriptions/sub_S1'),false);
   await assert.rejects(()=>a.changeLocations(changeReq(bindingId,{extraCountBefore:2,extraCountAfter:3,extraLocationPriceMinor:15760})),e=>e.outcome==='UNKNOWN');
 });
 
@@ -345,7 +349,9 @@ test('0812: a closed location comes off the next bill with no proration and neve
   const bindingId=K(),s=stripeState({schedule:{id:'sub_sched_C1',status:'released',subscription:null},items:[{id:'si_B',quantity:1,price:{unit_amount:24900}},{id:'si_E',quantity:2,price:{unit_amount:19700}}]});
   s.st.bindingId=bindingId;const a=adapter(s);
   const r=changeReq(bindingId,{extraCountBefore:2,extraCountAfter:1,prorate:false});
-  assert.deepEqual(await a.changeLocations(r),{outcome:'APPLIED',changeKey:r.changeKey,invoiceReference:null,proratedAmountMinor:null});
+  assert.deepEqual(await a.changeLocations(r),{outcome:'APPLIED',changeKey:r.changeKey,invoiceReference:null,proratedAmountMinor:null,changedAt:new Date(NOW*1000).toISOString()});
+  // Read back later (already in place): the time is not known, so the database uses the request time.
+  assert.equal((await a.changeLocations(r)).changedAt,null);
   const upd=s.calls.find(x=>x.key==='POST /v1/subscriptions/sub_S1');
   assert.deepEqual([upd.body.get('proration_behavior'),upd.body.get('payment_behavior'),upd.body.get('items[0][quantity]')],['none',null,'1']);
   assert.equal(s.calls.some(x=>x.key.endsWith('/release')||/refund/.test(x.key)),false);
@@ -371,20 +377,33 @@ test('0812 service: confirmed total -> provider -> one definite record; unknown 
   const provider={mode:'TEST',async changeLocations(r){asked.push(r);if(answer instanceof Error)throw answer;return answer;},verifyScheduleEvent:e=>JSON.parse(e.toString())};
   const svc=new SaasScheduleBillingService(billing,provider);
   const input={kind:'ADD',schoolName:'Westside',schoolSlug:'westside',timezone:'America/Los_Angeles',expectedRecurringTotalMinor:44600};
-  answer={outcome:'APPLIED',changeKey:changeId,invoiceReference:'in_P1',proratedAmountMinor:9850};
+  answer={outcome:'APPLIED',changeKey:changeId,invoiceReference:'in_P1',proratedAmountMinor:9850,changedAt:'2031-01-01T00:00:00.500Z'};
   const done=await svc.changeLocations('verified-purchaser',school,input,K());
   assert.equal(done.change.status,'APPLIED');assert.equal(asked[0].changeKey,changeId);assert.equal('mode' in asked[0],false);
-  assert.deepEqual(JSON.parse(sent.find(x=>x[0]==='completeLocationChange')[1][3]),{status:'APPLIED',invoiceReference:'in_P1',proratedAmountMinor:9850});
+  assert.deepEqual(JSON.parse(sent.find(x=>x[0]==='completeLocationChange')[1][3]),{status:'APPLIED',changedAt:'2031-01-01T00:00:00.500Z',invoiceReference:'in_P1',proratedAmountMinor:9850});
   assert.equal(JSON.parse(sent[0][1][2]).expectedRecurringTotalMinor,44600);
   const {PaymentProviderError}=require('../dist/payments/payment-provider.js');
   answer=new PaymentProviderError('FAILED','PAYMENT_FAILED');sent.length=0;
   assert.equal((await svc.changeLocations('verified-purchaser',school,input,K())).change.failureReason,'PAYMENT_FAILED');
+  answer=new PaymentProviderError('FAILED','CHANGED_BEFORE_PROVIDER');sent.length=0;
+  assert.equal((await svc.changeLocations('verified-purchaser',school,input,K())).change.failureReason,'CHANGED_BEFORE_PROVIDER');
   // Unknown: nothing recorded, the same request retries.
   answer=new PaymentProviderError('UNKNOWN','PROVIDER_UNKNOWN');sent.length=0;
   await assert.rejects(()=>svc.changeLocations('verified-purchaser',school,input,K()),e=>e.getResponse().code==='SAAS_SCHEDULE_PROVIDER_UNAVAILABLE');
   assert.equal(sent.some(x=>x[0]==='completeLocationChange'),false);
   for(const bad of [{...input,expectedRecurringTotalMinor:'44600'},{...input,schoolSlug:'West Side'},{kind:'MOVE'}])
     await assert.rejects(()=>svc.changeLocations('verified-purchaser',school,bad,K()),e=>e.getResponse().code==='INVALID_SAAS_INPUT');
+  // "Check again": the stored instruction of the waiting change, sent again under its own change key, then one record.
+  billing.resume=true;const origCall=billing.call;
+  billing.call=async(op,params,validate)=>op==='resumeLocationChange'?(sent.push([op,params]),validate({change:change('PENDING_PROVIDER'),provider:instruction,replayed:true})):origCall(op,params,validate);
+  answer={outcome:'APPLIED',changeKey:changeId,invoiceReference:'in_P1',proratedAmountMinor:9850,changedAt:null};sent.length=0;asked.length=0;
+  const resumed=await svc.resumeLocationChange('second-owner',school,changeId);
+  assert.equal(resumed.change.status,'APPLIED');assert.equal(asked[0].changeKey,changeId);
+  assert.deepEqual(sent.map(x=>x[0]),['resumeLocationChange','completeLocationChange']);assert.deepEqual(sent[0][1],['second-owner',school,changeId]);
+  await assert.rejects(()=>svc.resumeLocationChange('second-owner',school,'not-a-uuid'),e=>e.getResponse().code==='INVALID_SAAS_INPUT');
+  // An answer about another change is refused.
+  await assert.rejects(()=>svc.resumeLocationChange('second-owner',school,K()),e=>e.getResponse().code==='SAAS_UNAVAILABLE');
+  billing.call=origCall;
   // Another mode's API never sends it.
   const live=new SaasScheduleBillingService(billing,{...provider,mode:'LIVE'});asked.length=0;
   await assert.rejects(()=>live.changeLocations('verified-purchaser',school,input,K()),e=>e.getResponse().code==='SAAS_SCHEDULE_PROVIDER_MODE_MISMATCH');assert.equal(asked.length,0);

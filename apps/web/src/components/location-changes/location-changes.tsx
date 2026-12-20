@@ -10,7 +10,8 @@ import styles from './location-changes.module.css';
  * 0812 (owner, 2026-12-19): "Owner adds it, sees new total" and "add button on school and organization crm to add location".
  * The same section sits in School CRM (Settings > Location) and in Organization CRM (Locations). It shows the plan's total,
  * the new total for one more or one fewer location, and sends that total so the server refuses if it changed meanwhile.
- * A retry after an unknown answer reuses the same key, so a location is never added (or charged) twice.
+ * A retry after an unknown answer reuses the same key, so a location is never added (or charged) twice. A change left waiting
+ * (lost key, other device, another owner) is finished with "Check again", which resumes it by its id on the server.
  */
 type Read = { state: 'LOADING' } | { state: 'READY'; view: SaasLocationChangesView } | { state: 'DENIED' } | { state: 'UNAVAILABLE' };
 type Draft = { kind: 'ADD'; name: string; slug: string; slugEdited: boolean; timezone: string } | { kind: 'CLOSE'; schoolId: string; name: string };
@@ -22,7 +23,7 @@ const browserZone = () => { try { return Intl.DateTimeFormat().resolvedOptions()
 export function LocationChangesView(p: {
   c: LocationChangesCopy; language: string; read: Read; draft: Draft | null; busy: boolean; message: { text: string; error: boolean } | null;
   onRetry(): void; onStartAdd(): void; onStartClose(schoolId: string, name: string): void; onEdit(field: 'name' | 'slug' | 'timezone', value: string): void;
-  onCancel(): void; onConfirm(): void;
+  onCancel(): void; onConfirm(): void; onResume(changeId: string): void;
 }): React.ReactElement {
   const { c, read, draft } = p;
   if (read.state !== 'READY') return <section className={styles.section} data-testid="location-changes" data-state={read.state}>
@@ -32,6 +33,7 @@ export function LocationChangesView(p: {
   </section>;
   const v = read.view, b = v.billing, per = (minor: number) => fill(b?.billingInterval === 'ANNUAL' ? c.perYear : c.perMonth, { amount: money(minor, p.language) });
   const pending = v.changes.some((x) => x.status === 'PENDING_PROVIDER');
+  const closing = draft?.kind === 'CLOSE' ? v.locations.find((l) => l.schoolId === draft.schoolId) ?? null : null;
   const ready = !!draft && (draft.kind === 'CLOSE' || (draft.name.trim().length > 0 && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(draft.slug) && draft.timezone.length > 0));
   return <section className={styles.section} data-testid="location-changes" data-state="READY">
     <h2>{c.title}</h2>
@@ -39,6 +41,7 @@ export function LocationChangesView(p: {
     {b ? <p className={styles.total} data-testid="location-changes-total">{fill(c.currentTotal, { total: per(b.recurringTotalMinor) })}</p> : null}
     {p.message ? <p className={styles.notice} role={p.message.error ? 'alert' : 'status'} data-testid="location-changes-message">{p.message.text}</p> : null}
     {pending ? <p className={styles.notice} role="status">{c.waiting}</p> : null}
+    {v.countMismatch ? <p className={styles.notice} role="alert" data-testid="location-count-mismatch">{c.countMismatch}</p> : null}
     <ul className={styles.list}>{v.locations.map((l) => <li key={l.schoolId} className={styles.row}><strong>{l.name}</strong>
       {l.closable ? <button type="button" className={styles.secondary} disabled={!v.canChange || p.busy || !!draft} data-testid="location-close" onClick={() => p.onStartClose(l.schoolId, l.name)}>{c.close}</button>
         : <small className={styles.meta}>{c.notClosable}</small>}</li>)}</ul>
@@ -54,14 +57,17 @@ export function LocationChangesView(p: {
         <button type="button" className={styles.secondary} disabled={p.busy} onClick={p.onCancel}>{c.cancel}</button></div>
     </div> : null}
     {draft?.kind === 'CLOSE' ? <div className={styles.form} data-testid="location-close-form">
+      {closing && closing.openAutopayCount > 0 ? <p className={styles.notice} role="alert" data-testid="location-close-autopay">{fill(c.closeAutopay, { name: draft.name, count: String(closing.openAutopayCount) })}</p> : null}
+      {closing && closing.activeMembershipCount > 0 ? <p className={styles.notice} data-testid="location-close-members">{fill(c.closeMembers, { name: draft.name, count: String(closing.activeMembershipCount) })}</p> : null}
       {b && b.totalAfterCloseMinor !== null ? <><p className={styles.total} data-testid="location-close-total">{fill(c.closeTotal, { total: per(b.totalAfterCloseMinor) })}</p>
         <p className={styles.meta}>{c.closeNoRefund}</p></> : <p className={styles.meta}>{c.closeFree}</p>}
-      <div className={styles.actions}><button type="button" className={styles.primary} disabled={p.busy} onClick={p.onConfirm} data-testid="location-close-confirm">{p.busy ? c.busy : fill(c.confirmClose, { name: draft.name })}</button>
+      <div className={styles.actions}><button type="button" className={styles.primary} disabled={p.busy || (closing?.openAutopayCount ?? 0) > 0} onClick={p.onConfirm} data-testid="location-close-confirm">{p.busy ? c.busy : fill(c.confirmClose, { name: draft.name })}</button>
         <button type="button" className={styles.secondary} disabled={p.busy} onClick={p.onCancel}>{c.cancel}</button></div>
     </div> : null}
     {v.changes.length ? <><h3>{c.history}</h3><ul className={styles.list}>{v.changes.map((x) => <li key={x.changeId} className={styles.row}>
       <span>{fill(x.kind === 'ADD' ? c.kindAdd : c.kindClose, { name: x.schoolName ?? '' })}</span>
-      <small className={styles.meta}>{x.status === 'APPLIED' ? c.statusApplied : x.status === 'PENDING_PROVIDER' ? c.statusPending : c.statusFailed}</small></li>)}</ul></> : null}
+      <small className={styles.meta}>{x.status === 'APPLIED' ? c.statusApplied : x.status === 'PENDING_PROVIDER' ? c.statusPending : c.statusFailed}</small>
+      {x.status === 'PENDING_PROVIDER' ? <button type="button" className={styles.secondary} disabled={p.busy} data-testid="location-check-again" onClick={() => p.onResume(x.changeId)}>{p.busy ? c.busy : c.checkAgain}</button> : null}</li>)}</ul></> : null}
   </section>;
 }
 
@@ -112,6 +118,19 @@ export function LocationChanges({ schoolId, api = locationChangesApi, onChanged 
       if (code === 'SAAS_LOCATION_PRICE_CONFIRMATION_REQUIRED' || code === 'SAAS_LOCATION_CHANGE_IN_PROGRESS') setRefresh((n) => n + 1);
     });
   }, [schoolId, draft, busy, read, api, c, onChanged]);
+  const onResume = useCallback((changeId: string) => {
+    if (!schoolId || busy) return;
+    setBusy(true); setMessage(null);
+    api.resume(schoolId, changeId).then((r) => {
+      if (!mounted.current) return;
+      pendingKey.current = null; setBusy(false); setDraft(null); setMessage(resultText(c, r.change)); setRefresh((n) => n + 1);
+      if (r.change.status === 'APPLIED') onChanged?.();
+    }, (e) => {
+      if (!mounted.current) return;
+      const code = e instanceof LocationChangeError ? e.code : 'UNKNOWN';
+      setBusy(false); setMessage({ text: c.errors[code] ?? c.errors.UNKNOWN!, error: true }); setRefresh((n) => n + 1);
+    });
+  }, [schoolId, busy, api, c, onChanged]);
   if (!schoolId) return null;
   return <LocationChangesView c={c} language={preferences.language} read={read} draft={draft} busy={busy} message={message}
     onRetry={() => setRefresh((n) => n + 1)}
@@ -123,5 +142,5 @@ export function LocationChanges({ schoolId, api = locationChangesApi, onChanged 
       if (field === 'slug') return { ...d, slug: value.toLowerCase(), slugEdited: true };
       return { ...d, timezone: value };
     })}
-    onCancel={() => { if (!busy) { setDraft(null); pendingKey.current = null; } }} onConfirm={onConfirm}/>;
+    onCancel={() => { if (!busy) { setDraft(null); pendingKey.current = null; } }} onConfirm={onConfirm} onResume={onResume}/>;
 }

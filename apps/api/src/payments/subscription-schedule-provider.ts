@@ -150,4 +150,6 @@ export interface ProviderLocationChangeRequest {
 }
 export interface ProviderLocationChangeObservation {
   outcome: 'APPLIED'; changeKey: string; invoiceReference: string | null; proratedAmountMinor: number | null;
+  /** When the provider changed (ISO, UTC): the ADD's proration invoice time, or the CLOSE just sent; null when not known. */
+  changedAt: string | null;
 }

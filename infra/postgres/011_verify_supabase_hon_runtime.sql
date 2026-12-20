@@ -10190,7 +10190,7 @@ END $$;
 -- End extra-location billing exact verification.
 
 -- Location change exact verification (0812)
--- One private change table (status moves once, PENDING_PROVIDER -> APPLIED/FAILED); private helpers; four runtime entry points;
+-- One private change table (status moves once, PENDING_PROVIDER -> APPLIED/FAILED); private helpers; five runtime entry points;
 -- the paid-period amount check and the commit-time consistency check use the effective locked price.
 DO $$ DECLARE f text; d boolean; r boolean; BEGIN
   IF to_regclass('hon.saas_schedule_location_changes') IS NULL
@@ -10209,8 +10209,11 @@ DO $$ DECLARE f text; d boolean; r boolean; BEGIN
     ('hon.saas_location_change_json(hon.saas_schedule_location_changes)',false,false),
     ('hon.saas_location_change_provider(hon.saas_schedule_location_changes)',true,false),
     ('hon.request_saas_location_change(text,uuid,jsonb,uuid,uuid,uuid)',true,true),
-    ('hon.saas_apply_location_change(uuid,uuid,text,integer,uuid,uuid,timestamptz)',true,false),
+    ('hon.saas_binding_billed_location_count(uuid)',true,false),
+    ('hon.saas_require_location_changer(text,uuid)',true,false),
+    ('hon.saas_apply_location_change(uuid,uuid,text,integer,timestamptz,uuid,uuid,timestamptz)',true,false),
     ('hon.complete_saas_location_change(text,uuid,uuid,jsonb,uuid,uuid)',true,true),
+    ('hon.resume_saas_location_change(text,uuid,uuid)',true,true),
     ('hon.saas_location_change_invoice_known(uuid,text)',true,true),
     ('hon.read_saas_location_changes(text,uuid)',true,true)) x(f,d,r) LOOP
     IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef=d

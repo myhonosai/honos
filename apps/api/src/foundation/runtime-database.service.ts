@@ -125,6 +125,7 @@ const SAAS_BILLING_CALLS = {
   requestLocationChange: { sql: 'SELECT hon.request_saas_location_change($1,$2::uuid,$3::jsonb,$4::uuid,$5::uuid,$6::uuid) AS data', arity: 6, readOnly: false },
   completeLocationChange: { sql: 'SELECT hon.complete_saas_location_change($1,$2::uuid,$3::uuid,$4::jsonb,$5::uuid,$6::uuid) AS data', arity: 6, readOnly: false },
   readLocationChanges: { sql: 'SELECT hon.read_saas_location_changes($1,$2::uuid) AS data', arity: 2, readOnly: true },
+  resumeLocationChange: { sql: 'SELECT hon.resume_saas_location_change($1,$2::uuid,$3::uuid) AS data', arity: 3, readOnly: true },
   locationChangeInvoiceKnown: { sql: 'SELECT jsonb_build_object(\'known\', hon.saas_location_change_invoice_known($1::uuid,$2)) AS data', arity: 2, readOnly: true },
   readLifetimeSwitchQuote: { sql: 'SELECT hon.read_saas_hon_os_lifetime_switch_quote($1,$2::uuid) AS data', arity: 2, readOnly: true },
   startLifetimeSwitch: { sql: 'SELECT hon.start_saas_schedule_lifetime_switch($1,$2::uuid,$3::jsonb,$4::uuid,$5::uuid,$6::uuid) AS data', arity: 6, readOnly: false },

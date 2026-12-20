@@ -58,7 +58,19 @@ location works in reverse as a **credit on the next bill**.
   "Extra locations" item (created with a product on the first extra). ADD: `proration_behavior=always_invoice` +
   `payment_behavior=error_if_incomplete` (a decline is a 402 and Stripe changes nothing, recorded FAILED PAYMENT_FAILED).
   CLOSE: `proration_behavior=none`, never a refund. Idempotency key `hon-location-<changeId>`; a count already at target is read back.
-- Unknown provider outcome: the change stays PENDING_PROVIDER (one per organization); the same request with the same key asks again.
+- Who: a live group owner of the organization (0745), or a person with `billing.hon.purchase` at every ACTIVE location
+  (`hon.saas_require_location_changer`). A purchaser at one location only is refused (independent review P2-1).
+- Unknown provider outcome: the change stays PENDING_PROVIDER (one per organization). "Check again"
+  (`POST .../locations/:changeId/resume`, `hon.resume_saas_location_change`) lets any allowed person, on any device, send the
+  stored instruction again under the same change key and record the answer; the same request with the same key also still works.
+- Count drift: a billed plan's count (checkout `locations.count` plus applied changes) must equal the ACTIVE count, else
+  `SAAS_LOCATION_COUNT_MISMATCH` (HQ settles it). A Stripe count that is neither the before nor the after count means the call
+  sent nothing: recorded FAILED `CHANGED_BEFORE_PROVIDER`, so nothing stays pending forever.
+- `applied_at` is the provider's change time (the ADD's proration invoice time, or the CLOSE just sent; the request time when a
+  change is only read back), clamped between the request and now, so the renewal after it is checked against the new total.
+- Close: refused while the location has open tuition autopay plans (`SAAS_LOCATION_CLOSE_AUTOPAY_ACTIVE`); the form shows how many
+  memberships stop with the location.
+- An unbilled organization in effect (trial, HQ exception) can now add locations itself (up to 20); before only HQ could.
 - Webhook: an `invoice.paid` with `billing_reason=subscription_update` is acknowledged only once its change records it (503 until then),
   never ingested as a paid period; a failed one is ignored (the ADD was refused).
 - Screens: School CRM Settings > Location and Organization CRM Locations both show "Add a location" and Close, the new total, and

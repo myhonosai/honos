@@ -119,8 +119,11 @@ export const saasBillingFunctions = [
  ['hon.saas_location_change_json(hon.saas_schedule_location_changes)',false,false],
  ['hon.saas_location_change_provider(hon.saas_schedule_location_changes)',false,true],
  ['hon.request_saas_location_change(text,uuid,jsonb,uuid,uuid,uuid)',true,true],
- ['hon.saas_apply_location_change(uuid,uuid,text,integer,uuid,uuid,timestamp with time zone)',false,true],
+ ['hon.saas_binding_billed_location_count(uuid)',false,true],
+ ['hon.saas_require_location_changer(text,uuid)',false,true],
+ ['hon.saas_apply_location_change(uuid,uuid,text,integer,timestamp with time zone,uuid,uuid,timestamp with time zone)',false,true],
  ['hon.complete_saas_location_change(text,uuid,uuid,jsonb,uuid,uuid)',true,true],
+ ['hon.resume_saas_location_change(text,uuid,uuid)',true,true],
  ['hon.saas_location_change_invoice_known(uuid,text)',true,true],
  ['hon.read_saas_location_changes(text,uuid)',true,true],
  // 0237 HON OS schedule billing piece 3: HQ review queue for held payments and refunds; v1 founder/lifetime stop

@@ -7490,8 +7490,8 @@ DO $$ DECLARE r text; f text; BEGIN
   END IF;
 END $$;
 
--- 0812 location changes after subscribing: the change table and helpers stay private; the runtime may only run the school
--- purchaser's request, completion and read, and the webhook's proration-invoice check.
+-- 0812 location changes after subscribing: the change table and helpers stay private; the runtime may only run the request,
+-- completion, "Check again" and read (group owner or purchaser at every location), and the webhook's proration-invoice check.
 DO $$ DECLARE r text; f text; BEGIN
   IF to_regclass('hon.saas_schedule_location_changes') IS NULL THEN RAISE EXCEPTION 'Apply migration 0812 first'; END IF;
   ALTER TABLE hon.saas_schedule_location_changes ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.saas_schedule_location_changes FORCE ROW LEVEL SECURITY;
@@ -7501,15 +7501,16 @@ DO $$ DECLARE r text; f text; BEGIN
   FOREACH f IN ARRAY ARRAY['hon.guard_saas_location_change()','hon.saas_schedule_effective_locked_price(uuid,timestamptz)',
     'hon.saas_binding_extra_location_price(uuid,timestamptz)','hon.saas_location_create_school(uuid,text,text,text,uuid,timestamptz)',
     'hon.saas_location_change_json(hon.saas_schedule_location_changes)','hon.saas_location_change_provider(hon.saas_schedule_location_changes)',
-    'hon.request_saas_location_change(text,uuid,jsonb,uuid,uuid,uuid)','hon.saas_apply_location_change(uuid,uuid,text,integer,uuid,uuid,timestamptz)',
-    'hon.complete_saas_location_change(text,uuid,uuid,jsonb,uuid,uuid)','hon.saas_location_change_invoice_known(uuid,text)',
-    'hon.read_saas_location_changes(text,uuid)'] LOOP
+    'hon.saas_binding_billed_location_count(uuid)','hon.saas_require_location_changer(text,uuid)',
+    'hon.request_saas_location_change(text,uuid,jsonb,uuid,uuid,uuid)','hon.saas_apply_location_change(uuid,uuid,text,integer,timestamptz,uuid,uuid,timestamptz)',
+    'hon.complete_saas_location_change(text,uuid,uuid,jsonb,uuid,uuid)','hon.resume_saas_location_change(text,uuid,uuid)',
+    'hon.saas_location_change_invoice_known(uuid,text)','hon.read_saas_location_changes(text,uuid)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
     FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
       EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
   END LOOP;
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
     GRANT EXECUTE ON FUNCTION hon.request_saas_location_change(text,uuid,jsonb,uuid,uuid,uuid), hon.complete_saas_location_change(text,uuid,uuid,jsonb,uuid,uuid),
-      hon.saas_location_change_invoice_known(uuid,text), hon.read_saas_location_changes(text,uuid) TO hon_runtime;
+      hon.resume_saas_location_change(text,uuid,uuid), hon.saas_location_change_invoice_known(uuid,text), hon.read_saas_location_changes(text,uuid) TO hon_runtime;
   END IF;
 END $$;

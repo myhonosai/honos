@@ -130,7 +130,7 @@ export class SaasScheduleBillingService {
       return r;
     });
   }
-  /** 0812, school purchaser: this organization's locations, the total after one more or one fewer, and recent changes. */
+  /** 0812, group owner or purchaser at every location: the organization's locations, the total after one more or one fewer, recent changes. */
   readLocationChanges(subject: string, school: unknown) {
     const s = parse(() => saasUuid(school));
     return this.billing.call('readLocationChanges',[subject,s],validateSaasLocationChangesView).then(r => {
@@ -140,16 +140,29 @@ export class SaasScheduleBillingService {
   }
 
   /**
-   * 0812, school purchaser (owner, David 2026-12-19: "Owner adds it, sees new total"): add or close a location. The database
-   * records the request after checking the confirmed new total. With nothing billed it happens at once. A paying plan's change
-   * goes to the provider (ADD charged now for the rest of the period; CLOSE off the next bill, never a refund) and is recorded
-   * only from a definite answer: a declined charge or a refusal records FAILED (nothing created); an unknown outcome leaves the
-   * change pending, and the same request with the same key asks the provider again (idempotent; a change already in place is
-   * read back, never sent twice).
+   * 0812, group owner or purchaser at every location (owner, David 2026-12-19: "Owner adds it, sees new total"): add or close
+   * a location. The database records the request after checking the confirmed new total. With nothing billed it happens at
+   * once. A paying plan's change goes to the provider (ADD charged now for the rest of the period; CLOSE off the next bill,
+   * never a refund) and is recorded only from a definite answer: a declined charge, a refusal or a count someone else changed
+   * records FAILED (nothing created); an unknown outcome leaves the change pending for "Check again" (resumeLocationChange) or
+   * the same request with the same key (idempotent; a change already in place is read back, never sent twice).
    */
   async changeLocations(subject: string, school: unknown, body: unknown, key: unknown): Promise<SaasLocationChangeReceipt> {
     const [s,input,k] = parse(() => [saasUuid(school), validateSaasLocationChangeInput(body), saasUuid(key)] as const);
     const raw = await this.billing.call('requestLocationChange',[subject,s,JSON.stringify(input),k,randomUUID(),randomUUID()], v => v);
+    return this.driveLocationChange(subject, s, raw);
+  }
+
+  /** 0812 "Check again": any person allowed to change this organization's locations finishes a change still in flight. */
+  async resumeLocationChange(subject: string, school: unknown, change: unknown): Promise<SaasLocationChangeReceipt> {
+    const [s,c] = parse(() => [saasUuid(school), saasUuid(change)] as const);
+    const raw = await this.billing.call('resumeLocationChange',[subject,s,c], v => v);
+    const r = await this.driveLocationChange(subject, s, raw);
+    if (r.change.changeId.toLowerCase() !== c.toLowerCase()) throw new ServiceUnavailableException({ code: 'SAAS_UNAVAILABLE' });
+    return r;
+  }
+
+  private async driveLocationChange(subject: string, s: string, raw: unknown): Promise<SaasLocationChangeReceipt> {
     const intent = validateSaasLocationChangeReceipt({ change: (raw as Record<string, unknown>)?.change, replayed: (raw as Record<string, unknown>)?.replayed });
     const instruction = locationInstruction((raw as Record<string, unknown>)?.provider ?? null);
     if (intent.change.status !== 'PENDING_PROVIDER' || !instruction) return intent;
@@ -161,13 +174,14 @@ export class SaasScheduleBillingService {
     try {
       const o = await this.provider.changeLocations(request);
       if (o.outcome !== 'APPLIED' || o.changeKey !== request.changeKey) throw new PaymentProviderError('UNKNOWN', 'PROVIDER_UNKNOWN');
-      outcome = { status: 'APPLIED', invoiceReference: o.invoiceReference, proratedAmountMinor: o.proratedAmountMinor };
+      outcome = { status: 'APPLIED', changedAt: o.changedAt, invoiceReference: o.invoiceReference, proratedAmountMinor: o.proratedAmountMinor };
     } catch (error) {
-      // Only a definite "nothing changed" is recorded as FAILED; anything else stays pending for the same request to retry.
+      // Only a definite "nothing changed" is recorded as FAILED; anything else stays pending for "Check again".
+      const reason = error instanceof PaymentProviderError ? error.reason : null;
       const definite = error instanceof PaymentProviderError && (error.outcome === 'PRE_SEND' || (error.outcome === 'FAILED'
-        && (error.reason === 'PAYMENT_FAILED' || error.reason === 'PROVIDER_REJECTED')));
-      if (!definite) throw new ServiceUnavailableException({ code: 'SAAS_SCHEDULE_PROVIDER_UNAVAILABLE', detail: 'The location change is saved; retry the same request with the same key. Do not assume it took effect.' });
-      outcome = { status: 'FAILED', failureReason: (error as PaymentProviderError).reason === 'PAYMENT_FAILED' ? 'PAYMENT_FAILED' : 'PROVIDER_REJECTED' };
+        && (reason === 'PAYMENT_FAILED' || reason === 'PROVIDER_REJECTED' || reason === 'CHANGED_BEFORE_PROVIDER')));
+      if (!definite) throw new ServiceUnavailableException({ code: 'SAAS_SCHEDULE_PROVIDER_UNAVAILABLE', detail: 'The location change is saved; use Check again. Do not assume it took effect.' });
+      outcome = { status: 'FAILED', failureReason: reason === 'PAYMENT_FAILED' || reason === 'CHANGED_BEFORE_PROVIDER' ? reason : 'PROVIDER_REJECTED' };
     }
     const done = await this.billing.call('completeLocationChange',[subject,s,intent.change.changeId,JSON.stringify(outcome),randomUUID(),randomUUID()],
       v => validateSaasLocationChangeReceipt({ change: (v as Record<string, unknown>)?.change, replayed: (v as Record<string, unknown>)?.replayed }));

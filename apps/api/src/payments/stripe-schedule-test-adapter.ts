@@ -270,16 +270,20 @@ export class StripeScheduleTestAdapter implements ProviderSubscriptionScheduleAd
     if (baseItems.length !== 1 || extras.length > 1 || (extras[0] && unit(extras[0]) !== r.extraLocationPriceMinor))
       throw new PaymentProviderError('UNKNOWN', 'PROVIDER_UNKNOWN');
     const extra = extras[0] ?? null, current = extra ? quantity(extra) : 0;
-    const done = (s: Obj): ProviderLocationChangeObservation => {
-      if (!r.prorate) return { outcome: 'APPLIED', changeKey: r.changeKey, invoiceReference: null, proratedAmountMinor: null };
+    const done = (s: Obj, sentAt: number | null): ProviderLocationChangeObservation => {
+      if (!r.prorate) return { outcome: 'APPLIED', changeKey: r.changeKey, invoiceReference: null, proratedAmountMinor: null,
+        changedAt: sentAt === null ? null : new Date(sentAt).toISOString() };
       const invoice = obj(s.latest_invoice), id = str(invoice.id);
       // The ADD's own proration invoice, paid now; anything else is not a definite answer.
       if (!id || !RE.in.test(id) || invoice.billing_reason !== 'subscription_update' || invoice.status !== 'paid' || !Number.isSafeInteger(invoice.amount_paid)
-        || (invoice.amount_paid as number) < 0 || (invoice.amount_paid as number) > r.extraLocationPriceMinor) throw new PaymentProviderError('UNKNOWN', 'PROVIDER_UNKNOWN');
-      return { outcome: 'APPLIED', changeKey: r.changeKey, invoiceReference: id, proratedAmountMinor: invoice.amount_paid as number };
+        || (invoice.amount_paid as number) < 0 || (invoice.amount_paid as number) > r.extraLocationPriceMinor
+        || !Number.isSafeInteger(invoice.created) || (invoice.created as number) <= 0) throw new PaymentProviderError('UNKNOWN', 'PROVIDER_UNKNOWN');
+      return { outcome: 'APPLIED', changeKey: r.changeKey, invoiceReference: id, proratedAmountMinor: invoice.amount_paid as number,
+        changedAt: new Date((invoice.created as number) * 1000).toISOString() };
     };
-    if (current === r.extraCountAfter) return done(sub);
-    if (current !== r.extraCountBefore) throw new PaymentProviderError('UNKNOWN', 'PROVIDER_UNKNOWN');
+    if (current === r.extraCountAfter) return done(sub, null);
+    // Someone else changed the count (HQ, the Stripe dashboard): this call sends nothing, so the change definitely failed.
+    if (current !== r.extraCountBefore) throw new PaymentProviderError('FAILED', 'CHANGED_BEFORE_PROVIDER');
     const f = new URLSearchParams();
     if (extra && r.extraCountAfter > 0) {
       f.set('items[0][id]', must(str(extra.id), /^si_[A-Za-z0-9]{1,100}$/)); f.set('items[0][quantity]', String(r.extraCountAfter));
@@ -296,7 +300,8 @@ export class StripeScheduleTestAdapter implements ProviderSubscriptionScheduleAd
     if (r.prorate) f.set('payment_behavior', 'error_if_incomplete');
     f.set('metadata[honLocationChangeKey]', r.changeKey);
     f.append('expand[]', 'latest_invoice');
-    return done(await this.call('POST', `/subscriptions/${r.subscriptionReference}`, f, `hon-location-${r.changeKey}`));
+    const sentAt = this.now();
+    return done(await this.call('POST', `/subscriptions/${r.subscriptionReference}`, f, `hon-location-${r.changeKey}`), sentAt);
   }
 
   verifyScheduleEvent(rawBody: Buffer, signatureHeader: string | undefined): Record<string, unknown> {

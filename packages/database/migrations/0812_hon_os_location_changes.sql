@@ -12,12 +12,20 @@ BEGIN;
 --    before that time. The paid-period amount check (ingest, 0783 body) and the commit-time credit consistency check (0709
 --    body) use it for the period's start, so a renewal after an ADD must equal the new total and one after a CLOSE the
 --    lower total. Proration invoices for an ADD are never paid periods: the API acknowledges them against the change.
--- 3. hon.request_saas_location_change(subject, school, input, key, request, correlation): the purchaser of a school of
---    the organization asks. The input carries the confirmed new total; a different total, a plan that is not ACTIVE and
+-- 3. hon.request_saas_location_change(subject, school, input, key, request, correlation): a live group owner of the
+--    organization (0745), or a person who holds billing.hon.purchase at EVERY active location, asks (independent review
+--    P2-1: a purchaser at one location must not close another or become OWNER of one it adds). A billed plan's billed
+--    location count (checkout count plus applied changes) must equal the active count, else SAAS_LOCATION_COUNT_MISMATCH
+--    (HQ added or archived a location outside this path; HQ fixes it). A location with open tuition autopay cannot close. The input carries the confirmed new total; a different total, a plan that is not ACTIVE and
 --    recurring, a pending change, or the 20-location limit refuse. An organization without a paying schedule plan gets
 --    the location (or closes it) at once: nothing is billed until it subscribes (0811 counts it then).
--- 4. hon.complete_saas_location_change(subject, change, outcome, ...): the same requester records the provider outcome.
--- 5. hon.read_saas_location_changes(subject, school): the purchaser reads the organization's locations and recent changes.
+-- 4. hon.complete_saas_location_change(subject, school, change, outcome, ...): any person allowed to change locations in
+--    that organization records the provider outcome, with the time the provider changed (applied_at), so a renewal that
+--    starts after the change is checked against the new total.
+-- 5. hon.resume_saas_location_change(subject, school, change): "Check again". Any such person gets the provider
+--    instruction of a change still PENDING_PROVIDER, so a lost browser key or another owner can finish it.
+-- 6. hon.read_saas_location_changes(subject, school): the same people read the organization's locations (with active
+--    memberships and open autopay plans per location) and recent changes.
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=current_user AND (rolsuper OR rolbypassrls)
     AND rolname NOT IN ('hon_runtime','anon','authenticated','service_role')) THEN
@@ -114,6 +122,35 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, hon AS $$
   WHERE b.id = p_binding AND b.requirements->>'billingInterval' IN ('MONTHLY','ANNUAL')
 $$;
 
+-- How many locations a plan bills now: the count locked at checkout (1 for a plan from before 0811) plus applied changes.
+CREATE FUNCTION hon.saas_binding_billed_location_count(p_binding uuid) RETURNS integer
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, hon AS $$
+  SELECT (coalesce((b.requirements->'locations'->>'count')::integer, 1)
+    + coalesce((SELECT sum(CASE c.kind WHEN 'ADD' THEN 1 ELSE -1 END) FROM hon.saas_schedule_location_changes c
+        WHERE c.binding_id = b.id AND c.status = 'APPLIED'), 0))::integer
+  FROM hon.saas_schedule_bindings b WHERE b.id = p_binding
+$$;
+
+-- Who may add, close or finish a location change: the purchaser at p_school who is also a live group owner of its
+-- organization (0745), or who holds billing.hon.purchase at every ACTIVE location of it. Anyone else: SAAS_FORBIDDEN.
+CREATE FUNCTION hon.saas_require_location_changer(p_subject text, p_school uuid)
+RETURNS TABLE (principal_id uuid, organization_id uuid, school_id uuid)
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, hon AS $$
+DECLARE actor record; s record;
+BEGIN
+  SELECT * INTO actor FROM hon.require_saas_school_purchaser(p_subject, p_school);
+  IF actor.principal_id IS NULL THEN RAISE EXCEPTION 'SAAS_FORBIDDEN' USING ERRCODE = '42501'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM hon.organization_group_owners g WHERE g.organization_id = actor.organization_id
+      AND g.principal_id = actor.principal_id AND g.ended_at IS NULL) THEN
+    -- Each call raises SAAS_FORBIDDEN where the person is not a purchaser.
+    FOR s IN SELECT x.id FROM hon.schools x WHERE x.organization_id = actor.organization_id AND x.status = 'ACTIVE' ORDER BY x.id LOOP
+      PERFORM hon.require_saas_school_purchaser(p_subject, s.id);
+    END LOOP;
+  END IF;
+  principal_id := actor.principal_id; organization_id := actor.organization_id; school_id := actor.school_id;
+  RETURN NEXT;
+END $$;
+
 -- ---------- create one location (the 0737/0745 creation, for an owner instead of HQ) ----------
 CREATE FUNCTION hon.saas_location_create_school(p_org uuid, p_name text, p_slug text, p_tz text, p_actor uuid, p_at timestamptz) RETURNS uuid
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, hon AS $$
@@ -176,7 +213,7 @@ DECLARE actor record; at timestamptz := clock_timestamp(); fp text; prior hon.sa
   c hon.saas_schedule_location_changes%ROWTYPE; b hon.saas_schedule_bindings%ROWTYPE; n integer; unit integer; total bigint;
   v_kind text; v_name text; v_slug text; v_tz text; v_close uuid; ks text[]; expected bigint;
 BEGIN
-  SELECT * INTO actor FROM hon.require_saas_school_purchaser(p_subject, p_school);
+  SELECT * INTO actor FROM hon.saas_require_location_changer(p_subject, p_school);
   IF actor.principal_id IS NULL THEN RAISE EXCEPTION 'SAAS_FORBIDDEN' USING ERRCODE = '42501'; END IF;
   IF p_key IS NULL OR p_request IS NULL OR p_correlation IS NULL OR p IS NULL OR jsonb_typeof(p) <> 'object' THEN
     RAISE EXCEPTION 'INVALID_SAAS_INPUT' USING ERRCODE = '22023'; END IF;
@@ -223,6 +260,10 @@ BEGIN
   IF v_kind = 'CLOSE' AND (n <= 1 OR v_close = p_school
       OR NOT EXISTS (SELECT 1 FROM hon.schools s WHERE s.id = v_close AND s.organization_id = actor.organization_id AND s.status = 'ACTIVE')) THEN
     RAISE EXCEPTION 'SAAS_LOCATION_CLOSE_NOT_ALLOWED' USING ERRCODE = '23514'; END IF;
+  -- Families still paying by autopay at that location keep it open until the school ends those plans.
+  IF v_kind = 'CLOSE' AND EXISTS (SELECT 1 FROM hon.school_pay_autopay_plans a WHERE a.school_id = v_close AND a.organization_id = actor.organization_id
+      AND a.state <> 'CANCELLED') THEN
+    RAISE EXCEPTION 'SAAS_LOCATION_CLOSE_AUTOPAY_ACTIVE' USING ERRCODE = '23514'; END IF;
 
   -- A checkout in progress or a plan under review keeps its count: the change waits until it settles.
   IF EXISTS (SELECT 1 FROM hon.saas_schedule_bindings x WHERE x.organization_id = actor.organization_id
@@ -232,6 +273,9 @@ BEGIN
     ORDER BY x.created_at DESC LIMIT 1 FOR UPDATE;
   IF b.id IS NOT NULL THEN
     IF v_kind = 'CLOSE' AND v_close = b.school_id THEN RAISE EXCEPTION 'SAAS_LOCATION_CLOSE_NOT_ALLOWED' USING ERRCODE = '23514'; END IF;
+    -- The provider bills the billed count; a location HQ added or archived outside this path must be settled by HQ first.
+    IF hon.saas_binding_billed_location_count(b.id) IS DISTINCT FROM n THEN
+      RAISE EXCEPTION 'SAAS_LOCATION_COUNT_MISMATCH' USING ERRCODE = '23514'; END IF;
     unit := hon.saas_binding_extra_location_price(b.id, at);
     IF unit IS NULL OR b.provider_account_reference IS NULL OR b.provider_subscription_reference IS NULL OR b.provider_schedule_reference IS NULL THEN
       RAISE EXCEPTION 'SAAS_LOCATION_PRICE_UNAVAILABLE' USING ERRCODE = '23514'; END IF;
@@ -254,15 +298,15 @@ BEGIN
       hon.saas_location_change_json(c), 'SUCCEEDED', p_request, p_correlation, at);
   -- Nothing to bill: the change happens now.
   IF b.id IS NULL THEN
-    RETURN hon.saas_apply_location_change(c.id, actor.principal_id, NULL, NULL, p_request, p_correlation, at)
+    RETURN hon.saas_apply_location_change(c.id, actor.principal_id, NULL, NULL, at, p_request, p_correlation, at)
       || jsonb_build_object('replayed', false);
   END IF;
   RETURN jsonb_build_object('change', hon.saas_location_change_json(c), 'provider', hon.saas_location_change_provider(c), 'replayed', false);
 END $$;
 
 -- ---------- apply (inside request for an unbilled organization, or inside complete after the provider changed) ----------
-CREATE FUNCTION hon.saas_apply_location_change(p_change uuid, p_actor uuid, p_invoice text, p_prorated integer, p_request uuid,
-  p_correlation uuid, p_at timestamptz) RETURNS jsonb
+CREATE FUNCTION hon.saas_apply_location_change(p_change uuid, p_actor uuid, p_invoice text, p_prorated integer, p_applied timestamptz,
+  p_request uuid, p_correlation uuid, p_at timestamptz) RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, hon AS $$
 DECLARE c hon.saas_schedule_location_changes%ROWTYPE; v_school uuid; v_slug text;
 BEGIN
@@ -277,7 +321,9 @@ BEGIN
     v_school := c.school_id;
     UPDATE hon.schools SET status = 'ARCHIVED', updated_at = p_at WHERE id = v_school AND organization_id = c.organization_id AND status = 'ACTIVE';
   END IF;
-  UPDATE hon.saas_schedule_location_changes SET status = 'APPLIED', school_id = v_school, applied_at = p_at, completed_at = p_at,
+  -- applied_at is when the provider changed (never before the request, never after now); completed_at is now.
+  UPDATE hon.saas_schedule_location_changes SET status = 'APPLIED', school_id = v_school,
+    applied_at = greatest(c.requested_at, least(p_at, coalesce(p_applied, c.requested_at))), completed_at = p_at,
     provider_invoice_reference = p_invoice, prorated_amount_minor = p_prorated WHERE id = c.id RETURNING * INTO c;
   INSERT INTO hon.audit_events(organization_id, school_id, actor_principal_id, source, action_code, entity_type, entity_id, prior_state, next_state,
       result, request_id, correlation_id, occurred_at)
@@ -290,26 +336,32 @@ BEGIN
   RETURN jsonb_build_object('change', hon.saas_location_change_json(c), 'provider', NULL);
 END $$;
 
--- ---------- the requester records the provider outcome ----------
+-- ---------- a person allowed to change locations records the provider outcome ----------
 CREATE FUNCTION hon.complete_saas_location_change(p_subject text, p_school uuid, p_change uuid, p jsonb, p_request uuid, p_correlation uuid)
 RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, hon AS $$
-DECLARE actor record; c hon.saas_schedule_location_changes%ROWTYPE; at timestamptz := clock_timestamp(); ks text[];
+DECLARE actor record; c hon.saas_schedule_location_changes%ROWTYPE; at timestamptz := clock_timestamp(); ks text[]; changed timestamptz;
 BEGIN
-  SELECT * INTO actor FROM hon.require_saas_school_purchaser(p_subject, p_school);
+  SELECT * INTO actor FROM hon.saas_require_location_changer(p_subject, p_school);
   IF actor.principal_id IS NULL THEN RAISE EXCEPTION 'SAAS_FORBIDDEN' USING ERRCODE = '42501'; END IF;
   IF p_change IS NULL OR p_request IS NULL OR p_correlation IS NULL OR p IS NULL OR jsonb_typeof(p) <> 'object' THEN
     RAISE EXCEPTION 'INVALID_SAAS_INPUT' USING ERRCODE = '22023'; END IF;
   ks := (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(p) k);
-  IF NOT ((p->>'status' = 'APPLIED' AND ks = ARRAY['invoiceReference','proratedAmountMinor','status']
+  IF NOT ((p->>'status' = 'APPLIED' AND ks = ARRAY['changedAt','invoiceReference','proratedAmountMinor','status']
+        AND (jsonb_typeof(p->'changedAt') = 'null' OR (jsonb_typeof(p->'changedAt') = 'string'
+          AND p->>'changedAt' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?Z$'))
         AND (jsonb_typeof(p->'invoiceReference') = 'null' OR (jsonb_typeof(p->'invoiceReference') = 'string' AND p->>'invoiceReference' ~ '^in_[A-Za-z0-9]{1,100}$'))
         AND (jsonb_typeof(p->'proratedAmountMinor') = 'null' OR (jsonb_typeof(p->'proratedAmountMinor') = 'number' AND p->>'proratedAmountMinor' ~ '^(0|[1-9][0-9]{0,7})$')))
-      OR (p->>'status' = 'FAILED' AND ks = ARRAY['failureReason','status'] AND p->>'failureReason' IN ('PROVIDER_REJECTED','PAYMENT_FAILED'))) THEN
+      OR (p->>'status' = 'FAILED' AND ks = ARRAY['failureReason','status']
+        AND p->>'failureReason' IN ('PROVIDER_REJECTED','PAYMENT_FAILED','CHANGED_BEFORE_PROVIDER'))) THEN
     RAISE EXCEPTION 'INVALID_SAAS_INPUT' USING ERRCODE = '22023'; END IF;
+  BEGIN changed := (p->>'changedAt')::timestamptz;
+  EXCEPTION WHEN datetime_field_overflow OR invalid_datetime_format THEN RAISE EXCEPTION 'INVALID_SAAS_INPUT' USING ERRCODE = '22023'; END;
   PERFORM 1 FROM hon.organizations o WHERE o.id = actor.organization_id FOR UPDATE;
   PERFORM 1 FROM hon.schools s WHERE s.organization_id = actor.organization_id FOR UPDATE;
   SELECT * INTO c FROM hon.saas_schedule_location_changes WHERE id = p_change FOR UPDATE;
-  IF c.id IS NULL OR c.requested_by_principal_id <> actor.principal_id OR c.requested_from_school_id <> p_school THEN
+  -- Any person allowed to change this organization's locations may finish its change (a second owner, another device).
+  IF c.id IS NULL OR c.organization_id <> actor.organization_id THEN
     RAISE EXCEPTION 'SAAS_UNAVAILABLE' USING ERRCODE = 'P0002'; END IF;
   -- A replay of the same outcome answers the stored result; a different outcome for a finished change is refused.
   IF c.status <> 'PENDING_PROVIDER' THEN
@@ -322,11 +374,23 @@ BEGIN
     IF c.kind = 'CLOSE' AND (p->>'invoiceReference' IS NOT NULL OR coalesce((p->>'proratedAmountMinor')::integer, 0) <> 0) THEN
       RAISE EXCEPTION 'INVALID_SAAS_INPUT' USING ERRCODE = '22023'; END IF;
     RETURN hon.saas_apply_location_change(c.id, actor.principal_id, p->>'invoiceReference', (p->>'proratedAmountMinor')::integer,
-      p_request, p_correlation, at) || jsonb_build_object('replayed', false);
+      changed, p_request, p_correlation, at) || jsonb_build_object('replayed', false);
   END IF;
   UPDATE hon.saas_schedule_location_changes SET status = 'FAILED', failure_reason = p->>'failureReason', completed_at = at
     WHERE id = c.id RETURNING * INTO c;
   RETURN jsonb_build_object('change', hon.saas_location_change_json(c), 'provider', NULL, 'replayed', false);
+END $$;
+
+-- ---------- "Check again": the provider instruction of a change still in flight ----------
+CREATE FUNCTION hon.resume_saas_location_change(p_subject text, p_school uuid, p_change uuid) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, hon AS $$
+DECLARE actor record; c hon.saas_schedule_location_changes%ROWTYPE;
+BEGIN
+  SELECT * INTO actor FROM hon.saas_require_location_changer(p_subject, p_school);
+  IF p_change IS NULL THEN RAISE EXCEPTION 'INVALID_SAAS_INPUT' USING ERRCODE = '22023'; END IF;
+  SELECT * INTO c FROM hon.saas_schedule_location_changes WHERE id = p_change;
+  IF c.id IS NULL OR c.organization_id <> actor.organization_id THEN RAISE EXCEPTION 'SAAS_UNAVAILABLE' USING ERRCODE = 'P0002'; END IF;
+  RETURN jsonb_build_object('change', hon.saas_location_change_json(c), 'provider', hon.saas_location_change_provider(c), 'replayed', true);
 END $$;
 
 -- Proration invoice of an applied ADD (webhook): acknowledged against the change, never a paid period.
@@ -342,7 +406,7 @@ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, hon AS 
 DECLARE actor record; b hon.saas_schedule_bindings%ROWTYPE; unit integer; cur integer; at timestamptz := clock_timestamp();
   settled boolean;
 BEGIN
-  SELECT * INTO actor FROM hon.require_saas_school_purchaser(p_subject, p_school);
+  SELECT * INTO actor FROM hon.saas_require_location_changer(p_subject, p_school);
   IF actor.principal_id IS NULL THEN RAISE EXCEPTION 'SAAS_FORBIDDEN' USING ERRCODE = '42501'; END IF;
   settled := NOT EXISTS (SELECT 1 FROM hon.saas_schedule_bindings x WHERE x.organization_id = actor.organization_id
     AND x.status IN ('PENDING_PROVIDER_BINDING','BOUND_TEST_ONLY','NEEDS_REVIEW'));
@@ -351,14 +415,20 @@ BEGIN
   IF b.id IS NOT NULL THEN unit := hon.saas_binding_extra_location_price(b.id, at); cur := hon.saas_schedule_effective_locked_price(b.id, 'infinity'); END IF;
   RETURN jsonb_build_object('schoolId', p_school, 'organizationId', actor.organization_id,
     'locations', (SELECT coalesce(jsonb_agg(jsonb_build_object('schoolId', s.id, 'name', s.name,
-        'closable', s.id <> p_school AND s.id IS DISTINCT FROM b.school_id) ORDER BY s.created_at, s.id), '[]'::jsonb)
+        'closable', s.id <> p_school AND s.id IS DISTINCT FROM b.school_id,
+        'activeMembershipCount', (SELECT count(*) FROM hon.memberships m WHERE m.school_id = s.id AND m.organization_id = s.organization_id
+          AND m.state IN ('ACTIVE','FROZEN','CANCELLATION_PENDING')),
+        'openAutopayCount', (SELECT count(*) FROM hon.school_pay_autopay_plans a WHERE a.school_id = s.id AND a.organization_id = s.organization_id
+          AND a.state <> 'CANCELLED')) ORDER BY s.created_at, s.id), '[]'::jsonb)
       FROM hon.schools s WHERE s.organization_id = actor.organization_id AND s.status = 'ACTIVE'),
     'billing', CASE WHEN b.id IS NULL THEN NULL ELSE jsonb_build_object('billingInterval', b.requirements->>'billingInterval',
       'recurringTotalMinor', cur, 'extraLocationPriceMinor', unit,
       'totalAfterAddMinor', CASE WHEN unit IS NOT NULL THEN cur + unit END,
       'totalAfterCloseMinor', CASE WHEN unit IS NOT NULL THEN cur - unit END) END,
     'canChange', settled AND (b.id IS NULL OR unit IS NOT NULL)
+      AND (b.id IS NULL OR hon.saas_binding_billed_location_count(b.id) = hon.saas_location_count(actor.organization_id))
       AND NOT EXISTS (SELECT 1 FROM hon.saas_schedule_location_changes x WHERE x.organization_id = actor.organization_id AND x.status = 'PENDING_PROVIDER'),
+    'countMismatch', b.id IS NOT NULL AND hon.saas_binding_billed_location_count(b.id) <> hon.saas_location_count(actor.organization_id),
     'changes', (SELECT coalesce(jsonb_agg(hon.saas_location_change_json(x) ORDER BY x.requested_at DESC, x.id), '[]'::jsonb)
       FROM (SELECT * FROM hon.saas_schedule_location_changes y WHERE y.organization_id = actor.organization_id
         ORDER BY y.requested_at DESC, y.id LIMIT 20) x),
@@ -598,7 +668,7 @@ BEGIN
   RETURN NULL;
 END $$;
 
--- ---------- ACL: the runtime reaches only the four entry points ----------
+-- ---------- ACL: the runtime reaches only the five entry points ----------
 DO $$ DECLARE r text; f text; BEGIN
   ALTER TABLE hon.saas_schedule_location_changes ENABLE ROW LEVEL SECURITY;
   ALTER TABLE hon.saas_schedule_location_changes FORCE ROW LEVEL SECURITY;
@@ -608,9 +678,10 @@ DO $$ DECLARE r text; f text; BEGIN
   FOREACH f IN ARRAY ARRAY['hon.guard_saas_location_change()','hon.saas_schedule_effective_locked_price(uuid,timestamptz)',
       'hon.saas_binding_extra_location_price(uuid,timestamptz)','hon.saas_location_create_school(uuid,text,text,text,uuid,timestamptz)',
       'hon.saas_location_change_json(hon.saas_schedule_location_changes)','hon.saas_location_change_provider(hon.saas_schedule_location_changes)',
-      'hon.request_saas_location_change(text,uuid,jsonb,uuid,uuid,uuid)','hon.saas_apply_location_change(uuid,uuid,text,integer,uuid,uuid,timestamptz)',
-      'hon.complete_saas_location_change(text,uuid,uuid,jsonb,uuid,uuid)','hon.saas_location_change_invoice_known(uuid,text)',
-      'hon.read_saas_location_changes(text,uuid)'] LOOP
+      'hon.saas_binding_billed_location_count(uuid)','hon.saas_require_location_changer(text,uuid)',
+      'hon.request_saas_location_change(text,uuid,jsonb,uuid,uuid,uuid)','hon.saas_apply_location_change(uuid,uuid,text,integer,timestamptz,uuid,uuid,timestamptz)',
+      'hon.complete_saas_location_change(text,uuid,uuid,jsonb,uuid,uuid)','hon.resume_saas_location_change(text,uuid,uuid)',
+      'hon.saas_location_change_invoice_known(uuid,text)','hon.read_saas_location_changes(text,uuid)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
     FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
       EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I', f, r); END LOOP;
@@ -618,6 +689,7 @@ DO $$ DECLARE r text; f text; BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'hon_runtime') THEN
     GRANT EXECUTE ON FUNCTION hon.request_saas_location_change(text,uuid,jsonb,uuid,uuid,uuid) TO hon_runtime;
     GRANT EXECUTE ON FUNCTION hon.complete_saas_location_change(text,uuid,uuid,jsonb,uuid,uuid) TO hon_runtime;
+    GRANT EXECUTE ON FUNCTION hon.resume_saas_location_change(text,uuid,uuid) TO hon_runtime;
     GRANT EXECUTE ON FUNCTION hon.saas_location_change_invoice_known(uuid,text) TO hon_runtime;
     GRANT EXECUTE ON FUNCTION hon.read_saas_location_changes(text,uuid) TO hon_runtime;
   END IF;

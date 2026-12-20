@@ -14,8 +14,9 @@ afterEach(() => vi.restoreAllMocks());
 
 const school = K(), org = K(), other = K();
 const view = (billing: unknown = { billingInterval: 'MONTHLY', recurringTotalMinor: 44600, extraLocationPriceMinor: 19700, totalAfterAddMinor: 64300, totalAfterCloseMinor: 24900 }, over = {}) => ({
-  schoolId: school, organizationId: org, locations: [{ schoolId: school, name: 'Main Dojo', closable: false }, { schoolId: other, name: 'Westside', closable: true }],
-  billing, canChange: true, changes: [], asOf: '2031-01-01T00:00:00.000Z', ...over });
+  schoolId: school, organizationId: org, locations: [{ schoolId: school, name: 'Main Dojo', closable: false, activeMembershipCount: 40, openAutopayCount: 0 },
+    { schoolId: other, name: 'Westside', closable: true, activeMembershipCount: 0, openAutopayCount: 0 }],
+  billing, canChange: true, countMismatch: false, changes: [], asOf: '2031-01-01T00:00:00.000Z', ...over });
 const change = (status: string, over = {}) => ({ changeId: K(), organizationId: org, kind: 'ADD', status, schoolId: status === 'APPLIED' ? K() : null, schoolName: 'Eastside',
   fromCount: 2, toCount: 3, billed: true, extraLocationPriceMinor: 19700, recurringTotalMinor: 64300, proratedAmountMinor: status === 'APPLIED' ? 9850 : null,
   failureReason: status === 'FAILED' ? 'PAYMENT_FAILED' : null, requestedAt: '2031-01-01T00:00:00.000Z', completedAt: status === 'PENDING_PROVIDER' ? null : '2031-01-01T00:00:01.000Z', ...over });
@@ -23,7 +24,7 @@ const c = locationChangesCopy('en');
 const button = (html: string, id: string) => html.match(new RegExp(`<button[^>]*data-testid="${id}"[^>]*>`))?.[0] ?? '';
 const render = (p: Partial<React.ComponentProps<typeof LocationChangesView>>) => renderToStaticMarkup(<LocationChangesView c={c} language="en"
   read={{ state: 'READY', view: view() as never }} draft={null} busy={false} message={null} onRetry={() => {}} onStartAdd={() => {}} onStartClose={() => {}}
-  onEdit={() => {}} onCancel={() => {}} onConfirm={() => {}} {...p}/>);
+  onEdit={() => {}} onCancel={() => {}} onConfirm={() => {}} onResume={() => {}} {...p}/>);
 
 describe('0812 location changes: http', () => {
   it('reads only its own school and sends the confirmed total with the command marker and one key', async () => {
@@ -46,6 +47,20 @@ describe('0812 location changes: http', () => {
     await expect(locationChangesApi.change(school, input, K())).rejects.toMatchObject({ code: 'SAAS_SCHEDULE_PROVIDER_UNAVAILABLE', uncertain: true });
     await expect(locationChangesApi.change(school, input, K())).rejects.toMatchObject({ code: 'SAAS_LOCATION_CHANGE_IN_PROGRESS', uncertain: false });
     expect(new LocationChangeError('X')).toBeInstanceOf(Error);
+  });
+  it('"Check again" resumes a waiting change by its id, with the command marker and no key', async () => {
+    const pending = change('APPLIED');
+    const f = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(ok({ change: pending, replayed: false }))
+      .mockResolvedValueOnce(ok({ change: change('APPLIED'), replayed: false }));
+    expect((await locationChangesApi.resume(school, pending.changeId)).change.changeId).toBe(pending.changeId);
+    const init = f.mock.calls[0]![1]! as RequestInit & { headers: Record<string, string> };
+    expect([String(f.mock.calls[0]![0]), init.method, init.headers['X-HON-Human-Command'], init.headers['Idempotency-Key'], init.body])
+      .toEqual([`/api/v1/schools/${school}/hon-os-subscription-schedule-bindings/locations/${pending.changeId}/resume`, 'POST', SAAS_COMMANDS.changeLocations, undefined, '{}']);
+    // An answer about another change is never shown as this one's result.
+    await expect(locationChangesApi.resume(school, pending.changeId)).rejects.toMatchObject({ code: 'UNKNOWN', uncertain: true });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(fail(422, 'SAAS_LOCATION_COUNT_MISMATCH'));
+    await expect(locationChangesApi.change(school, { kind: 'CLOSE', schoolId: other, expectedRecurringTotalMinor: 24900 }, K()))
+      .rejects.toMatchObject({ code: 'SAAS_LOCATION_COUNT_MISMATCH', uncertain: false });
   });
   it('makes a web address name from a location name', () => {
     expect(slugFrom('  Eastside Dojo #2 ')).toBe('eastside-dojo-2');
@@ -86,8 +101,28 @@ describe('0812 location changes: what the owner sees', () => {
     expect(waiting).toContain('A change is waiting for the payment provider.');
     expect(button(waiting, 'location-add')).toContain('disabled');
     expect(button(render({}), 'location-add')).not.toContain('disabled');
-    expect(render({ read: { state: 'DENIED' } })).toContain('Only the school owner who manages the plan');
+    expect(render({ read: { state: 'DENIED' } })).toContain('Only a group owner, or a person who manages the plan at every location');
     expect(render({ read: { state: 'UNAVAILABLE' } })).toContain('Try again');
+  });
+  it('a waiting change has Check again; a count HQ changed is explained and blocks changes', () => {
+    const waiting = render({ read: { state: 'READY', view: view(undefined, { canChange: false, changes: [change('PENDING_PROVIDER')] }) as never } });
+    expect(button(waiting, 'location-check-again')).not.toContain('disabled');
+    expect(waiting).toContain('>Check again<');
+    expect(button(render({ read: { state: 'READY', view: view(undefined, { changes: [change('APPLIED')] }) as never } }), 'location-check-again')).toBe('');
+    const drift = render({ read: { state: 'READY', view: view(undefined, { canChange: false, countMismatch: true }) as never } });
+    expect(drift).toContain('data-testid="location-count-mismatch"');
+    expect(button(drift, 'location-add')).toContain('disabled');
+  });
+  it('closing a location with members says they stop; open autopay blocks the confirm', () => {
+    const v = view(undefined, { locations: [{ schoolId: school, name: 'Main Dojo', closable: false, activeMembershipCount: 0, openAutopayCount: 0 },
+      { schoolId: other, name: 'Westside', closable: true, activeMembershipCount: 12, openAutopayCount: 3 }] });
+    const html = render({ read: { state: 'READY', view: v as never }, draft: { kind: 'CLOSE', schoolId: other, name: 'Westside' } });
+    expect(html).toContain('12 memberships at Westside stop with this location.');
+    expect(html).toContain('Westside still has 3 tuition autopay plans.');
+    expect(button(html, 'location-close-confirm')).toContain('disabled');
+    const quiet = render({ draft: { kind: 'CLOSE', schoolId: other, name: 'Westside' } });
+    expect(quiet).not.toContain('data-testid="location-close-members"');
+    expect(button(quiet, 'location-close-confirm')).not.toContain('disabled');
   });
   it('every language has every line', () => {
     const keys = (o: object): string[] => Object.entries(o).flatMap(([k, v]) => typeof v === 'object' ? keys(v).map((x) => `${k}.${x}`) : [k]).sort();

@@ -12,14 +12,15 @@ export class LocationChangeError extends Error {
 const CODES = new Set(['SAAS_FORBIDDEN','SAAS_UNAVAILABLE','SAAS_LOCATION_CHANGE_UNAVAILABLE','SAAS_LOCATION_CHANGE_IN_PROGRESS',
   'SAAS_LOCATION_CLOSE_NOT_ALLOWED','SAAS_LOCATION_LIMIT','SAAS_LOCATION_SLUG_TAKEN','SAAS_LOCATION_PRICE_CONFIRMATION_REQUIRED',
   'SAAS_LOCATION_PRICE_UNAVAILABLE','SAAS_SCHEDULE_PROVIDER_UNAVAILABLE','SAAS_SCHEDULE_PROVIDER_MODE_MISMATCH','SAAS_OUTCOME_UNKNOWN',
-  'IDEMPOTENCY_KEY_REUSED','IDEMPOTENCY_IN_PROGRESS','INVALID_SAAS_INPUT']);
+  'IDEMPOTENCY_KEY_REUSED','IDEMPOTENCY_IN_PROGRESS','INVALID_SAAS_INPUT','SAAS_LOCATION_COUNT_MISMATCH','SAAS_LOCATION_CLOSE_AUTOPAY_ACTIVE']);
 const options = { mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer' } as const;
 
-async function exchange(path: string, command?: { key: string; body: unknown }): Promise<unknown> {
+async function exchange(path: string, command?: { key: string | null; body: unknown }): Promise<unknown> {
   let response: Response;
   try {
     response = await fetch(path, { ...options, method: command ? 'POST' : 'GET', signal: AbortSignal.timeout(command ? 45_000 : 15_000),
-      headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': SAAS_COMMANDS.changeLocations, 'Idempotency-Key': command.key } : {}) },
+      headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': SAAS_COMMANDS.changeLocations,
+        ...(command.key ? { 'Idempotency-Key': command.key } : {}) } : {}) },
       ...(command ? { body: JSON.stringify(command.body) } : {}) });
   } catch { throw new LocationChangeError(command ? 'UNKNOWN' : 'UNAVAILABLE', 0, !!command); }
   if (!response.ok) {
@@ -44,6 +45,8 @@ const base = (schoolId: string) => `/api/v1/schools/${saasUuid(schoolId)}/hon-os
 export interface LocationChangesApi {
   read(schoolId: string): Promise<SaasLocationChangesView>;
   change(schoolId: string, input: SaasLocationChangeInput, key: string): Promise<SaasLocationChangeReceipt>;
+  /** "Check again": finish a change still waiting on the provider, from any device, by anyone allowed to change locations. */
+  resume(schoolId: string, changeId: string): Promise<SaasLocationChangeReceipt>;
 }
 export const locationChangesApi: LocationChangesApi = {
   async read(schoolId) {
@@ -55,6 +58,13 @@ export const locationChangesApi: LocationChangesApi = {
   async change(schoolId, input, key) {
     const data = await exchange(base(schoolId), { key, body: input });
     try { return validateSaasLocationChangeReceipt(data); } catch { throw new LocationChangeError('UNKNOWN', 0, true); }
+  },
+  async resume(schoolId, changeId) {
+    const data = await exchange(`${base(schoolId)}/${saasUuid(changeId)}/resume`, { key: null, body: {} });
+    let r: SaasLocationChangeReceipt;
+    try { r = validateSaasLocationChangeReceipt(data); } catch { throw new LocationChangeError('UNKNOWN', 0, true); }
+    if (r.change.changeId.toLowerCase() !== changeId.toLowerCase()) throw new LocationChangeError('UNKNOWN', 0, true);
+    return r;
   },
 };
 

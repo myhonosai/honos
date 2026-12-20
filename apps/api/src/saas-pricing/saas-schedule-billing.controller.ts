@@ -34,6 +34,11 @@ export class SaasScheduleBindingSchoolController {
   changeLocations(@Req() r: HonRequest,@Param('schoolId') school: string,@Body() body: unknown,@Headers('idempotency-key') key: string | undefined) {
     return this.schedules.changeLocations(subject(r),school,body,key).then(data => ({data}));
   }
+  /** 0812 "Check again": finish a location change still waiting on the provider (any person allowed to change locations). */
+  @Post('locations/:changeId/resume') @HttpCode(200) @UseGuards(SaasCommandGuard) @SaasCommandName(SAAS_COMMANDS.changeLocations)
+  resumeLocationChange(@Req() r: HonRequest,@Param('schoolId') school: string,@Param('changeId') change: string) {
+    return this.schedules.resumeLocationChange(subject(r),school,change).then(data => ({data}));
+  }
   /** 0709: the switch-to-lifetime quote; declared before ':bindingId' so the literal path wins. */
   @Get('lifetime-switch-quote') @UseGuards(SaasReadGuard)
   lifetimeSwitchQuote(@Req() r: HonRequest,@Param('schoolId') school: string) {
