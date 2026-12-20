@@ -15,6 +15,7 @@ import {
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 import { markAttendanceHuman, requireAttendanceHuman } from './attendance-policy.service.js';
 import { attendanceDatabaseError } from './attendance-database-error.js';
+import { asIso } from '../foundation/fields.js';
 
 interface AttendanceRecordRow {
   id: string;
@@ -81,10 +82,6 @@ function normalizeInput(input: RecordAttendanceInput): NormalizedAttendanceInput
     note,
     expectedVersion: input.expectedVersion,
   };
-}
-
-function asIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : value;
 }
 
 function toAttendanceSummary(row: AttendanceRecordRow): AttendanceRecordSummary {

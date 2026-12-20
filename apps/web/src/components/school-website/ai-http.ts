@@ -2,8 +2,8 @@ import {
   validateWebsiteAiApplyInput, validateWebsiteAiEditRequest, verifySchoolWebsite, verifyWebsiteAiEditList, verifyWebsiteAiEditView,
   verifyWebsiteAiPrice, type SchoolWebsite, type WebsiteAiEditView, type WebsiteAiPrice,
 } from '@hon/contracts';
-import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 import { websiteBase, type Owned, type WebsiteScope } from './http';
+import { exchangeJson } from '../http-exchange';
 
 /**
  * WB5 (0550): suggestions from Marcus for the website draft. The list is a plain same-origin GET; asking, applying and
@@ -21,7 +21,6 @@ export type WebsiteAiErrorKind =
 export class WebsiteAiError extends Error { constructor(readonly kind: WebsiteAiErrorKind) { super(kind); } }
 export type WebsiteAiCommand = 'request' | 'apply' | 'dismiss';
 
-const JSON_TYPE = /^application\/json(?:\s*;|$)/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const codeOf = (v: unknown): string | null => v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { code?: unknown }).code === 'string' ? (v as { code: string }).code : null;
 const data = (v: unknown): unknown => { if (!v || typeof v !== 'object' || Array.isArray(v) || !Object.hasOwn(v, 'data')) throw new Error('shape'); return (v as { data: unknown }).data; };
@@ -38,17 +37,8 @@ export function websiteAiErrorFor(status: number, code: string | null): WebsiteA
   return new WebsiteAiError('UNKNOWN');
 }
 
-async function exchange(path: string, signal: AbortSignal, owned: Owned, command?: Readonly<{ name: string; body: string; key: string }>): Promise<{ status: number; value: unknown }> {
-  const r = await fetch(path, { method: command ? 'POST' : 'GET', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal,
-    headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': command.name, 'Idempotency-Key': command.key } : {}) },
-    ...(command ? { body: command.body } : {}) });
-  signal.throwIfAborted();
-  if (r.status === 401) { if (owned()) reportConfirmedSessionInvalidation(); throw new WebsiteAiError('SESSION'); }
-  if (r.redirected || !JSON_TYPE.test(r.headers.get('content-type') ?? '')) return { status: r.status, value: null };
-  const text = await r.text();
-  if (text.length > 3_000_000) throw new WebsiteAiError('UNKNOWN');
-  try { return { status: r.status, value: JSON.parse(text) as unknown }; } catch { return { status: r.status, value: null }; }
-}
+const exchange = (path: string, signal: AbortSignal, owned: () => boolean, command?: Readonly<{ name: string; body: string; key: string }>) =>
+  exchangeJson(path, signal, owned, kind => new WebsiteAiError(kind), command, 3_000_000);
 async function post(scope: WebsiteScope, path: string, name: string, body: unknown, key: string, signal: AbortSignal, owned: Owned): Promise<unknown> {
   if (typeof key !== 'string' || !UUID.test(key)) throw new WebsiteAiError('INVALID');
   let answer: { status: number; value: unknown };

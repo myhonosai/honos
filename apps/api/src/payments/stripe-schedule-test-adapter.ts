@@ -1,9 +1,10 @@
 import { PaymentProviderError, WebhookVerificationError } from './payment-provider.js';
-import { boundedJson, STRIPE_API_VERSION, supportedEventApiVersion, verifyStripeSignature } from './stripe-test-mode-adapter.js';
+import { STRIPE_API_VERSION, supportedEventApiVersion, verifyStripeSignature } from './stripe-test-mode-adapter.js';
 import type { ProviderBalanceCreditObservation, ProviderBalanceCreditRequest, ProviderChargeBinding, ProviderScheduleBindingObservation,
   ProviderScheduleBindingRequest, ProviderScheduleCancelObservation, ProviderScheduleCancelRequest, ProviderScheduleCheckoutObservation,
   ProviderScheduleCheckoutRequest, ProviderLocationChangeObservation, ProviderLocationChangeRequest, ProviderScheduleLookupMiss, ProviderScheduleObservation, ProviderScheduleStopObservation,
   ProviderSubscriptionScheduleAdapter } from './subscription-schedule-provider.js';
+import { boundedJson } from '../foundation/bounded-json.js';
 
 /**
  * B0 P2: HON OS subscriptions on Stripe. 0783 (B1): one class, one fixed mode per instance. A TEST adapter takes only test

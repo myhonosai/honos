@@ -7,12 +7,9 @@ import type { MembershipLifecycleContext } from '../billing/membership.service.j
 import { SaveCheckoutPageDto, SaveCheckoutSettingsDto } from './school-checkout.dto.js';
 import { SchoolCheckoutLinksHumanUiGuard, SchoolCheckoutOrdersReadHumanUiGuard, SchoolCheckoutReadHumanUiGuard, SchoolCheckoutSaveHumanUiGuard, SchoolCheckoutSettingsSaveHumanUiGuard } from './school-checkout-human-ui.guard.js';
 import { SchoolCheckoutService } from './school-checkout.service.js';
+import { definedFields } from '../foundation/fields.js';
 
 const MANAGE = 'school_checkout.manage';
-
-function definedFields(input: object): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(input ?? {}).filter(([, value]) => value !== undefined));
-}
 
 /**
  * Checkout pages CP1 (0402): the school's named checkout pages, groups and staff order. Route identifiers are never authority: the guarded

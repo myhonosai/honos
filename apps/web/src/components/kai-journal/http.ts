@@ -2,7 +2,7 @@ import {
   isKaiJournalRange, validateSaveKaiJournalEntryInput, verifyKaiJournalRead, verifyKaiJournalReceipt, verifyKaiTeamJournalRead,
   type KaiJournalEntry, type KaiJournalRead, type KaiTeamJournalRead, type SaveKaiJournalEntryInput,
 } from '@hon/contracts';
-import { reportConfirmedSessionInvalidation } from '../session-invalidation';
+import { exchangeJson } from '../http-exchange';
 
 /**
  * Kai teaching journal (0685). A read sends no Idempotency-Key; a save sends its own X-HON-Human-Command and an
@@ -22,7 +22,6 @@ export type JournalScope = Readonly<{ organizationId: string; schoolId: string }
 export const JOURNAL_SAVE_COMMAND = 'kai_journal.save';
 
 const RESPONSE_MAX = 1_500_000;
-const JSON_TYPE = /^application\/json(?:\s*;|$)/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const codeOf = (v: unknown): string | null => v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { code?: unknown }).code === 'string' ? (v as { code: string }).code : null;
 function envelope(value: unknown): { data: unknown; meta: Record<string, unknown> } {
@@ -34,19 +33,8 @@ function envelope(value: unknown): { data: unknown; meta: Record<string, unknown
 function id(value: string): string { if (!UUID.test(value)) throw new JournalError('INVALID'); return value.toLowerCase(); }
 function base(scope: JournalScope, part: 'entries' | 'team' = 'entries'): string { return `/api/v1/organizations/${id(scope.organizationId)}/schools/${id(scope.schoolId)}/staff/kai/journal/${part}`; }
 
-async function exchange(url: string, signal: AbortSignal, owned: Owned, command?: Readonly<{ body: string; key: string }>): Promise<{ status: number; value: unknown }> {
-  const r = await fetch(url, { method: command ? 'POST' : 'GET', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error',
-    referrerPolicy: 'no-referrer', signal,
-    headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': JOURNAL_SAVE_COMMAND, 'Idempotency-Key': command.key } : {}) },
-    ...(command ? { body: command.body } : {}) });
-  // A retired request (aborted, or no longer the one shown) never ends a newer session.
-  signal.throwIfAborted();
-  if (r.status === 401) { if (owned()) reportConfirmedSessionInvalidation(); throw new JournalError('SESSION'); }
-  if (r.redirected || !JSON_TYPE.test(r.headers.get('content-type') ?? '')) return { status: r.status, value: null };
-  const text = await r.text();
-  if (text.length > RESPONSE_MAX) throw new JournalError('UNKNOWN');
-  try { return { status: r.status, value: JSON.parse(text) as unknown }; } catch { return { status: r.status, value: null }; }
-}
+const exchange = (url: string, signal: AbortSignal, owned: () => boolean, command?: Readonly<{ body: string; key: string }>) =>
+  exchangeJson(url, signal, owned, kind => new JournalError(kind), (command && { name: JOURNAL_SAVE_COMMAND, ...command }), RESPONSE_MAX);
 
 /** What a refused answer means. Only these exact answers are definitive; anything else (busy, 5xx, drift) is UNKNOWN. */
 export function journalErrorFor(status: number, code: string | null): JournalError {

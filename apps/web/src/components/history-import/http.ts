@@ -5,7 +5,7 @@ import {
   type HistoryImportBatch, type HistoryImportDecisionInput, type HistoryImportDetail, type HistoryImportFinalizeInput, type HistoryImportKind,
   type HistoryImportList, type HistoryImportMappingTarget,
 } from '@hon/contracts';
-import { reportConfirmedSessionInvalidation } from '../session-invalidation';
+import { exchangeJson } from '../http-exchange';
 
 /**
  * Class list and attendance-history CSV import (0333). Reads send no Idempotency-Key and no query string; each command sends
@@ -32,7 +32,6 @@ export type ImportScope = Readonly<{ organizationId: string; schoolId: string }>
 export type StagedUpload = Readonly<{ kind: HistoryImportKind; csv: string; mapping: Record<string, HistoryImportMappingTarget> }>;
 
 const RESPONSE_MAX = 4_000_000;
-const JSON_TYPE = /^application\/json(?:\s*;|$)/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const codeOf = (v: unknown): string | null => v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { code?: unknown }).code === 'string' ? (v as { code: string }).code : null;
@@ -49,19 +48,8 @@ function batchPath(scope: ImportScope, batchId: string): string {
   return `${base(scope)}/${batchId.toLowerCase()}`;
 }
 
-async function exchange(path: string, signal: AbortSignal, owned: Owned, command?: Readonly<{ name: string; body: string; key: string }>): Promise<{ status: number; value: unknown }> {
-  const r = await fetch(path, { method: command ? 'POST' : 'GET', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error',
-    referrerPolicy: 'no-referrer', signal,
-    headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': command.name, 'Idempotency-Key': command.key } : {}) },
-    ...(command ? { body: command.body } : {}) });
-  // A retired request (aborted, or no longer the one shown) never ends a newer session.
-  signal.throwIfAborted();
-  if (r.status === 401) { if (owned()) reportConfirmedSessionInvalidation(); throw new ImportError('SESSION'); }
-  if (r.redirected || !JSON_TYPE.test(r.headers.get('content-type') ?? '')) return { status: r.status, value: null };
-  const text = await r.text();
-  if (text.length > RESPONSE_MAX) throw new ImportError('UNKNOWN');
-  try { return { status: r.status, value: JSON.parse(text) as unknown }; } catch { return { status: r.status, value: null }; }
-}
+const exchange = (path: string, signal: AbortSignal, owned: () => boolean, command?: Readonly<{ name: string; body: string; key: string }>) =>
+  exchangeJson(path, signal, owned, kind => new ImportError(kind), command, RESPONSE_MAX);
 
 /** What a refused answer means. Only these exact answers are definitive; anything else (busy, a lock wait, 5xx, drift) is UNKNOWN. */
 export function importErrorFor(status: number, code: string | null): ImportError {

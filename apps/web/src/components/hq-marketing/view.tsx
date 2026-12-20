@@ -5,6 +5,7 @@ import { HQ_MARKETING_AD_ACCOUNTS, HQ_MARKETING_AUDIENCES, HQ_MARKETING_CHANNELS
 import { marketingText, type MarketingKey } from './copy';
 import { draftFrom, type MarketingOutcome, type PlanDraft } from './model';
 import styles from '../hq-access/hq-access.module.css';
+import { formatUsd as usd } from '../money';
 
 export type MarketingListState = { state: 'LOADING' } | { state: 'DENIED' } | { state: 'UNAVAILABLE' }
   | { state: 'READY'; view: HqMarketingCampaignList; campaigns: readonly HqMarketingCampaign[]; loadingMore: boolean; moreFailed: boolean };
@@ -23,7 +24,7 @@ const FILTERS: readonly (HqMarketingListFilter | null)[] = ['OPEN', ...HQ_MARKET
 const statusTone = (s: HqMarketingStatus) => s === 'ACTIVE' ? 'ready' : s === 'ARCHIVED' ? 'blocked' : 'waiting';
 const channelKey = (c: HqMarketingChannel): MarketingKey => c === 'OTHER' ? 'OTHER_CHANNEL' : c;
 export const formatUsd = (locale: string, minor: number) =>
-  new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', minimumFractionDigits: minor % 100 === 0 ? 0 : 2 }).format(minor / 100);
+  usd(minor, locale, true);
 const formatTime = (locale: string, iso: string) =>
   new Intl.DateTimeFormat(locale, { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 const formatDate = (locale: string, day: string) =>

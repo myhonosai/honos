@@ -7,6 +7,7 @@ import {
 } from '@hon/contracts';
 import type { OrganizationCrmKey } from './copy';
 import styles from '../school-calendar/school-calendar.module.css';
+import { formatUsd } from '../money';
 
 /**
  * Organization CRM social (0753): group social posts on each location's own Facebook Pages and Google Business Profiles (the
@@ -17,7 +18,7 @@ import styles from '../school-calendar/school-calendar.module.css';
 type T = (key: OrganizationCrmKey, vars?: Record<string, string | number>) => string;
 type OnCommand = ((input: OrganizationCrmCommand, label: string) => Promise<boolean>) | undefined;
 const all = (crm: OrganizationCrm, ids: readonly string[]) => ids.length === crm.locations.length ? 'ALL' as const : [...ids];
-export const money = (cents: number) => `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
+export const money = (cents: number) => formatUsd(cents, 'en-US', true);
 
 function Locations({ t, crm, busy, ids, setIds }: {
   t: T; crm: OrganizationCrm; busy: boolean; ids: readonly string[]; setIds: (f: (s: readonly string[]) => readonly string[]) => void;

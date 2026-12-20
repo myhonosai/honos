@@ -4,11 +4,12 @@ import type { SchoolPlanPromotion } from '@hon/contracts';
 import { schoolPromotionText, type SchoolPromotionKey } from './copy';
 import { promotionOfferHref, schoolPromotionsApi, type SchoolPromotionsApi } from './http';
 import styles from './banner.module.css';
+import { formatUsd } from '../money';
 
 const intervalKey = (p: SchoolPlanPromotion): SchoolPromotionKey =>
   p.offer.billingInterval === 'MONTHLY' ? 'perMonth' : p.offer.billingInterval === 'ANNUAL' ? 'perYear' : 'oneTime';
 const price = (locale: string, minor: number) =>
-  new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', minimumFractionDigits: minor % 100 === 0 ? 0 : 2 }).format(minor / 100);
+  formatUsd(minor, locale, true);
 const day = (locale: string, iso: string) =>
   new Intl.DateTimeFormat(locale, { timeZone: 'UTC', dateStyle: 'medium' }).format(new Date(Date.parse(iso) - 1));
 

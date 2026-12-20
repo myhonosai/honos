@@ -1,5 +1,6 @@
 import { validateChampionsContestCommand, type ChampionsContest, type ChampionsContestConfig, type ChampionsContestPrizeKind } from '@hon/contracts';
 import { contestText } from './copy';
+import { formatUsd } from '../money';
 
 /** What the person typed. Dates are whole UTC days; money is US dollars with at most two decimals. */
 export type PrizeDraft = { placeFrom: string; placeTo: string; kind: ChampionsContestPrizeKind; description: string; quantity: string; unitCost: string };
@@ -34,7 +35,7 @@ export function dollarsToMinor(value: string): number | null {
   return Number(whole) * 100 + Number(cents.padEnd(2, '0'));
 }
 export const minorToDollars = (minor: number) => (minor % 100 === 0 ? String(minor / 100) : (minor / 100).toFixed(2));
-export const formatMoney = (minor: number, locale: string) => new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD' }).format(minor / 100);
+export const formatMoney = (minor: number, locale: string) => formatUsd(minor, locale);
 
 /** The configuration a draft describes, or null when any field is not acceptable as typed. Checked by the same contract the server uses. */
 export function configFrom(d: ContestDraft): ChampionsContestConfig | null {

@@ -7,6 +7,7 @@ import {
   type SaasCreativeHqWallet, type SaasCreativeHqWalletList, type SaasCreativeResolveInput, type SaasCreativeResolveReceipt,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
+import { formatUsd } from '../money';
 
 /**
  * HQ creative credits (CW1). Every read is a plain same-origin GET that sends only Accept; the database decides who may
@@ -186,4 +187,4 @@ export function usd(language: string, micro: number): string {
   return new Intl.NumberFormat(language, { style: 'currency', currency: 'USD', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(micro / 1_000_000);
 }
 /** US dollars from minor units (cents). */
-export const dollars = (language: string, minor: number) => new Intl.NumberFormat(language, { style: 'currency', currency: 'USD' }).format(minor / 100);
+export const dollars = (language: string, minor: number) => formatUsd(minor, language);

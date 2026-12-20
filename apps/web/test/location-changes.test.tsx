@@ -27,6 +27,13 @@ const render = (p: Partial<React.ComponentProps<typeof LocationChangesView>>) =>
   onEdit={() => {}} onCancel={() => {}} onConfirm={() => {}} onResume={() => {}} {...p}/>);
 
 describe('0812 location changes: http', () => {
+  it('an expired sign-in (401) ends the session so the page asks to sign in again', async () => {
+    const { currentSessionGeneration } = await import('../src/components/session-invalidation');
+    const before = currentSessionGeneration();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(fail(401, 'UNAUTHORIZED'));
+    await expect(locationChangesApi.read(school)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    expect(currentSessionGeneration()).toBe(before + 1);
+  });
   it('reads only its own school and sends the confirmed total with the command marker and one key', async () => {
     const f = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(ok(view())).mockResolvedValueOnce(ok({ change: change('APPLIED'), replayed: false }));
     expect((await locationChangesApi.read(school)).locations).toHaveLength(2);

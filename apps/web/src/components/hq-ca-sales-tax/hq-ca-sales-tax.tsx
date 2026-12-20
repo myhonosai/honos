@@ -7,6 +7,7 @@ import { taxText, type TaxKey } from './copy';
 import { TaxError, taxApi, type TaxApi } from './http';
 import styles from '../hq-access/hq-access.module.css';
 import own from './hq-ca-sales-tax.module.css';
+import { formatUsd } from '../money';
 
 export type TaxState = { state: 'LOADING' } | { state: 'DENIED' } | { state: 'UNAVAILABLE' } | { state: 'READY'; view: HqCaSalesTaxReport };
 export type TaxPeriod = { from: string; months: number };
@@ -123,7 +124,7 @@ export function HqCaSalesTaxView(props: Readonly<{ language: string; formattingL
   const { language, formattingLocale, concealed, state, period } = props;
   const t = (k: TaxKey, vars?: Record<string, string>) => taxText(language, k, vars);
   const n = (value: number) => new Intl.NumberFormat(formattingLocale).format(value);
-  const money = (minor: number) => new Intl.NumberFormat(formattingLocale, { style: 'currency', currency: 'USD' }).format(minor / 100);
+  const money = (minor: number) => formatUsd(minor, formattingLocale);
   const time = (iso: string) => new Intl.DateTimeFormat(formattingLocale, { timeZone: 'America/Los_Angeles', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
   const day = (iso: string) => new Intl.DateTimeFormat(formattingLocale, { timeZone: 'America/Los_Angeles', dateStyle: 'medium' }).format(new Date(iso));
   const monthName = (k: string) => new Intl.DateTimeFormat(formattingLocale, { timeZone: 'UTC', year: 'numeric', month: 'short' }).format(new Date(`${k}-01T00:00:00Z`));

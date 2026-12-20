@@ -7,13 +7,10 @@ import type { MembershipLifecycleContext } from '../billing/membership.service.j
 import { CancelSchoolBlastDto, SaveSchoolBlastDto, SendSchoolBlastDto } from './school-blast.dto.js';
 import { SchoolBlastCancelHumanUiGuard, SchoolBlastReadHumanUiGuard, SchoolBlastSaveHumanUiGuard, SchoolBlastSendHumanUiGuard } from './school-blast-human-ui.guard.js';
 import { SchoolBlastService } from './school-blast.service.js';
+import { definedFields } from '../foundation/fields.js';
 
 const READ = 'marketing.blast.read';
 const SEND = 'marketing.blast.send';
-
-function definedFields(input: object): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(input ?? {}).filter(([, value]) => value !== undefined));
-}
 
 /**
  * 0621: school email and text blasts. Route identifiers are never authority: the boundary resolves the route scope from

@@ -1,5 +1,6 @@
 import { SAAS_COMMANDS, saasUuid, validateSaasLocationChangeReceipt, validateSaasLocationChangesView,
   type SaasLocationChangeInput, type SaasLocationChangeReceipt, type SaasLocationChangesView } from '@hon/contracts';
+import { currentSessionGeneration, reportSessionInvalidationIfCurrent } from '../session-invalidation';
 
 /**
  * 0812 (owner, 2026-12-19: "Owner adds it, sees new total"): the school owner adds or closes a location after subscribing.
@@ -17,12 +18,15 @@ const options = { mode: 'same-origin', credentials: 'same-origin', cache: 'no-st
 
 async function exchange(path: string, command?: { key: string | null; body: unknown }): Promise<unknown> {
   let response: Response;
+  const sentIn = currentSessionGeneration();
   try {
     response = await fetch(path, { ...options, method: command ? 'POST' : 'GET', signal: AbortSignal.timeout(command ? 45_000 : 15_000),
       headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': SAAS_COMMANDS.changeLocations,
         ...(command.key ? { 'Idempotency-Key': command.key } : {}) } : {}) },
       ...(command ? { body: JSON.stringify(command.body) } : {}) });
   } catch { throw new LocationChangeError(command ? 'UNKNOWN' : 'UNAVAILABLE', 0, !!command); }
+  // An expired sign-in ends the session (only the one this request was sent in), so the page asks to sign in again.
+  if (response.status === 401) reportSessionInvalidationIfCurrent(sentIn);
   if (!response.ok) {
     let code = '';
     try { const raw = await response.text(); if (raw.length < 4000) { const v = JSON.parse(raw) as { code?: unknown }; if (typeof v?.code === 'string' && CODES.has(v.code)) code = v.code; } } catch { /* never show private bodies */ }

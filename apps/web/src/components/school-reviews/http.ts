@@ -4,7 +4,7 @@ import {
   verifyReviewDraftView, verifyReviewList, verifyReviewReplyResult, verifyReviewSyncResult,
   type ReviewDraftInput, type ReviewDraftView, type ReviewFilter, type ReviewList, type ReviewReplyResolveInput, type ReviewReplyResult, type ReviewSyncResult,
 } from '@hon/contracts';
-import { reportConfirmedSessionInvalidation } from '../session-invalidation';
+import { exchangeJson } from '../http-exchange';
 
 /**
  * Google reviews (0734). The list and a draft read are plain same-origin GETs; every write sends its own
@@ -30,7 +30,6 @@ export type ReviewsScope = Readonly<{ organizationId: string; schoolId: string }
 export type Owned = () => boolean;
 
 const RESPONSE_MAX = 4_000_000;
-const JSON_TYPE = /^application\/json(?:\s*;|$)/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/;
 const codeOf = (v: unknown): string | null => v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { code?: unknown }).code === 'string' ? (v as { code: string }).code : null;
@@ -42,18 +41,8 @@ function data(value: unknown): unknown {
   if (!value || typeof value !== 'object' || Array.isArray(value) || !Object.hasOwn(value, 'data') || !Object.hasOwn(value, 'meta')) throw new Error('shape');
   return (value as { data: unknown }).data;
 }
-async function exchange(path: string, signal: AbortSignal, owned: Owned, command?: Readonly<{ name: string; body: string; key: string }>): Promise<{ status: number; value: unknown }> {
-  const r = await fetch(path, { method: command ? 'POST' : 'GET', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error',
-    referrerPolicy: 'no-referrer', signal,
-    headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': command.name, 'Idempotency-Key': command.key } : {}) },
-    ...(command ? { body: command.body } : {}) });
-  signal.throwIfAborted();
-  if (r.status === 401) { if (owned()) reportConfirmedSessionInvalidation(); throw new ReviewsError('SESSION'); }
-  if (r.redirected || !JSON_TYPE.test(r.headers.get('content-type') ?? '')) return { status: r.status, value: null };
-  const text = await r.text();
-  if (text.length > RESPONSE_MAX) throw new ReviewsError('UNKNOWN');
-  try { return { status: r.status, value: JSON.parse(text) as unknown }; } catch { return { status: r.status, value: null }; }
-}
+const exchange = (path: string, signal: AbortSignal, owned: () => boolean, command?: Readonly<{ name: string; body: string; key: string }>) =>
+  exchangeJson(path, signal, owned, kind => new ReviewsError(kind), command, RESPONSE_MAX);
 const CONFLICTS: Readonly<Record<string, ReviewsErrorKind>> = {
   REVIEW_REPLIES_OFF: 'OFF', REVIEW_BUSY: 'BUSY', REVIEW_REPLY_STATE: 'STATE', REVIEW_DRAFT_NOT_OPEN: 'STATE', REVIEW_VERSION_CONFLICT: 'STALE',
   IDEMPOTENCY_KEY_REUSED: 'INVALID', IDEMPOTENCY_KEY_REQUIRED: 'INVALID',

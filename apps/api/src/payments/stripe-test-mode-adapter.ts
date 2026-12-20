@@ -2,6 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { SaasProviderCode, SaasProviderEvent } from '@hon/contracts';
 import { PaymentProviderError, WebhookVerificationError, type HostedCheckoutRequest, type HostedCheckoutSession,
   type PaymentProviderAdapter, type VerifiedProviderEvent } from './payment-provider.js';
+import { boundedJson } from '../foundation/bounded-json.js';
 
 const API = 'https://api.stripe.com/v1';
 /** Webhook endpoints must be created with this API version so payload shapes match the normalizer. */
@@ -81,15 +82,6 @@ export function verifyStripeSignature(rawBody: Buffer, header: string | undefine
   if (Math.abs(nowSeconds - Number(t)) > SIGNATURE_TOLERANCE_SECONDS) throw new WebhookVerificationError('STALE_TIMESTAMP');
   const expected = createHmac('sha256', secret).update(`${t}.`).update(rawBody).digest();
   if (!signatures.some(s => s.length === expected.length && timingSafeEqual(s, expected))) throw new WebhookVerificationError('BAD_SIGNATURE');
-}
-
-export async function boundedJson(response: Response, limit: number): Promise<unknown> {
-  if (!response.body) throw new Error('MISSING_BODY');
-  const reader = response.body.getReader(); let bytes = 0; const chunks: Uint8Array[] = [];
-  try {
-    while (true) { const part = await reader.read(); if (part.done) break; bytes += part.value.length; if (bytes > limit) throw new Error('RESPONSE_TOO_LARGE'); chunks.push(part.value); }
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  } finally { await reader.cancel().catch(() => {}); }
 }
 
 export class StripeTestModeAdapter implements PaymentProviderAdapter {

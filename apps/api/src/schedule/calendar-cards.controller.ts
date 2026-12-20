@@ -7,13 +7,10 @@ import type { MembershipLifecycleContext } from '../billing/membership.service.j
 import { CalendarCardCreateHumanUiGuard, CalendarCardMoveFutureHumanUiGuard, CalendarCardMoveHumanUiGuard, CalendarCardsReadHumanUiGuard } from './calendar-cards-human-ui.guard.js';
 import { CreateCalendarCardDto, MoveCalendarCardDto, MoveCalendarRosterDto } from './calendar-cards.dto.js';
 import { CalendarCardsService } from './calendar-cards.service.js';
+import { definedFields } from '../foundation/fields.js';
 
 const MANAGE = 'schedule.session.manage';
 const READ = 'schedule.session.read';
-
-function definedFields(input: object): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(input ?? {}).filter(([, value]) => value !== undefined));
-}
 
 /**
  * 0567 calendar cards: create a class or a roster from the calendar, move or resize one class, and read each class's card

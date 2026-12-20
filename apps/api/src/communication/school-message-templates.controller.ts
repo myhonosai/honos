@@ -8,6 +8,7 @@ import { RuntimeDatabaseService } from '../foundation/runtime-database.service.j
 import type { MembershipLifecycleContext } from '../billing/membership.service.js';
 import { MembershipActivationHumanUiGuard } from '../billing/membership-activation-human-ui.guard.js';
 import { SchoolMessageTemplatesService } from './school-message-templates.service.js';
+import { definedFields } from '../foundation/fields.js';
 
 /** 0586: the list is a GET; save and archive/restore are their own same-origin browser commands. */
 @Injectable()
@@ -35,10 +36,6 @@ export class SaveSchoolTemplateDto {
 export class SetSchoolTemplateStatusDto {
   @Allow() expectedVersion?: unknown;
   @Allow() status?: unknown;
-}
-
-function definedFields(input: object): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(input ?? {}).filter(([, value]) => value !== undefined));
 }
 
 /**

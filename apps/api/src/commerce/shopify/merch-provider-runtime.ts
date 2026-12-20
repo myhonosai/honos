@@ -1,4 +1,5 @@
 import { COMMERCE_REVIEW_LIMITS, DESIGN_DRAFT_LIMITS, EMAIL_DRAFT_LIMITS, MERCH_AI_LIMITS, RANK_CHART_LIMITS, REVIEW_REPLY_AI_LIMITS } from '@hon/contracts';
+import { boundedJson } from '../../foundation/bounded-json.js';
 
 export const MERCH_PROVIDER_RUNTIME = Symbol('MERCH_PROVIDER_RUNTIME');
 /** CA1 (0615): the same runtime with the commerce review prompt and budgets. */
@@ -114,15 +115,6 @@ export const REVIEW_REPLY_SYSTEM_PROMPT = [
 ].join(' ');
 export const REVIEW_REPLY_TEXT_PROFILE: TextProfile = { prompt: REVIEW_REPLY_SYSTEM_PROMPT, limits: REVIEW_REPLY_AI_LIMITS, temperature: 0.5 };
 
-async function boundedJson(response: Response): Promise<unknown> {
-  if (!response.body) throw new Error('MISSING_BODY');
-  const reader = response.body.getReader(); let bytes = 0; const chunks: Uint8Array[] = [];
-  try {
-    while (true) { const part = await reader.read(); if (part.done) break; bytes += part.value.length; if (bytes > MAX_BODY_BYTES) throw new Error('RESPONSE_TOO_LARGE'); chunks.push(part.value); }
-    const merged = new Uint8Array(bytes); let offset = 0; for (const c of chunks) { merged.set(c, offset); offset += c.length; }
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(merged));
-  } finally { await reader.cancel().catch(() => {}); }
-}
 
 export class OpenRouterMerchRuntime implements MerchProviderRuntime {
   constructor(private readonly environment: () => Record<string, string | undefined> = () => process.env, private readonly transport: typeof fetch = fetch,
@@ -151,7 +143,7 @@ export class OpenRouterMerchRuntime implements MerchProviderRuntime {
           max_tokens: input.outputBudget, temperature: this.profile.temperature, stream: false, response_format: { type: 'json_object' }, provider: { allow_fallbacks: false } }) });
       if ([400, 401, 402, 403, 404, 422, 429].includes(response.status)) { await response.body?.cancel().catch(() => {}); throw new MerchProviderRuntimeError('FAILED', 'PROVIDER_REJECTED'); }
       if (!response.ok) throw new Error('UNCERTAIN_RESPONSE');
-      const data = await boundedJson(response) as { model?: string; choices?: { finish_reason?: string; message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number } };
+      const data = await boundedJson(response, MAX_BODY_BYTES) as { model?: string; choices?: { finish_reason?: string; message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number } };
       const usage = data.usage, choice = data.choices?.[0];
       if (data.model !== input.modelId || data.choices?.length !== 1 || typeof choice?.message?.content !== 'string' || !usage
         || !Number.isSafeInteger(usage.prompt_tokens) || !Number.isSafeInteger(usage.completion_tokens) || usage.prompt_tokens! < 1 || usage.completion_tokens! < 1

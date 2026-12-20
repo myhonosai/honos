@@ -7,12 +7,9 @@ import type { MembershipLifecycleContext } from '../billing/membership.service.j
 import { SaveSchoolBrandingDto } from './school-branding.dto.js';
 import { SchoolBrandingReadHumanUiGuard, SchoolBrandingSaveHumanUiGuard } from './school-branding-human-ui.guard.js';
 import { SchoolBrandingService } from './school-branding.service.js';
+import { definedFields } from '../foundation/fields.js';
 
 const MANAGE = 'school_branding.manage';
-
-function definedFields(input: object): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(input ?? {}).filter(([, value]) => value !== undefined));
-}
 
 /**
  * 0285: the school's shared page branding (logo, accent color, cover photo, contact line) shown on its booking and checkout

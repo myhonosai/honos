@@ -9,14 +9,11 @@ import {
   SchoolPayAutopayChargeHumanUiGuard, SchoolPayAutopayReadHumanUiGuard, SchoolPayAutopayReconcileHumanUiGuard,
 } from './school-payment-human-ui.guard.js';
 import { SchoolPayChargeService } from './school-pay-charge.service.js';
+import { definedFields } from '../foundation/fields.js';
 
 const AUTOPAY = 'school_pay.autopay.manage';
 /** Any one, live at the route school, admits the read (the database re-checks the same set). */
 const AUTOPAY_READ = [AUTOPAY, 'school_pay.read'] as const;
-
-function definedFields(input: object): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(input ?? {}).filter(([, value]) => value !== undefined));
-}
 
 /**
  * B-TUI-2 piece 5a (0337): a staff member charges one prepared autopay cycle with the plan's saved method at the school's
