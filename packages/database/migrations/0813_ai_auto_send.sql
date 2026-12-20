@@ -138,14 +138,14 @@ CREATE FUNCTION hon.ai_auto_send_view(p_actor uuid) RETURNS jsonb LANGUAGE sql S
 $$;
 
 -- Entry points (granted to hon_runtime).
-CREATE FUNCTION hon.read_school_ai_auto_send(p_subject text) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
+CREATE FUNCTION hon.read_ai_auto_send_switch(p_subject text) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 DECLARE actor uuid := hon.ai_auto_send_actor(p_subject, ARRAY['ai.auto_send.configure','crm.assistant.follow_up_draft','retention.review.read']);
 BEGIN
   RETURN hon.ai_auto_send_view(actor);
 END $$;
 
 -- A1. p = {enabled: boolean, expectedVersion: integer}.
-CREATE FUNCTION hon.set_school_ai_auto_send(p_subject text, p jsonb, p_key text) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
+CREATE FUNCTION hon.set_ai_auto_send_switch(p_subject text, p jsonb, p_key text) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
 DECLARE actor uuid := hon.ai_auto_send_actor(p_subject, ARRAY['ai.auto_send.configure']); org uuid:=hon.current_organization_id(); school uuid:=hon.current_school_id();
   cur hon.school_ai_auto_send%ROWTYPE; prior hon.school_ai_auto_send_changes%ROWTYPE; v integer;
 BEGIN
@@ -345,7 +345,7 @@ END $$;
 DO $$ DECLARE f text; r record; BEGIN
   FOREACH f IN ARRAY ARRAY['hon.guard_ai_auto_send_rows()','hon.ai_auto_send_on()','hon.ai_auto_send_actor(text,text[])','hon.ai_auto_send_view(uuid)',
     'hon.ai_auto_send_time(jsonb)','hon.ai_auto_send_skipped(uuid,text,uuid,text)',
-    'hon.read_school_ai_auto_send(text)','hon.set_school_ai_auto_send(text,jsonb,text)','hon.request_chad_auto_send(text,uuid,jsonb)',
+    'hon.read_ai_auto_send_switch(text)','hon.set_ai_auto_send_switch(text,jsonb,text)','hon.request_chad_auto_send(text,uuid,jsonb)',
     'hon.auto_send_chad_follow_up(text,uuid)','hon.request_maya_auto_send(text,uuid,jsonb)','hon.auto_send_maya_draft(text,uuid)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
     FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_communication_worker','hon_outbox_worker') LOOP
@@ -353,7 +353,7 @@ DO $$ DECLARE f text; r record; BEGIN
     END LOOP;
   END LOOP;
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
-    GRANT EXECUTE ON FUNCTION hon.read_school_ai_auto_send(text), hon.set_school_ai_auto_send(text,jsonb,text), hon.request_chad_auto_send(text,uuid,jsonb),
+    GRANT EXECUTE ON FUNCTION hon.read_ai_auto_send_switch(text), hon.set_ai_auto_send_switch(text,jsonb,text), hon.request_chad_auto_send(text,uuid,jsonb),
       hon.auto_send_chad_follow_up(text,uuid), hon.request_maya_auto_send(text,uuid,jsonb), hon.auto_send_maya_draft(text,uuid) TO hon_runtime;
   END IF;
 END $$;

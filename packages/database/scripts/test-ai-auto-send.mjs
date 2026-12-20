@@ -122,7 +122,7 @@ try {
     assert.deepEqual([c.r, c.f], [true, true], t);
     for (const priv of ['SELECT', 'INSERT', 'UPDATE', 'DELETE']) assert.equal((await row('SELECT has_table_privilege($1,$2,$3) ok', [runtimeRole, `hon.${t}`, priv])).ok, false, `${t} ${priv}`);
   }
-  const entry = { 'hon.read_school_ai_auto_send(text)': true, 'hon.set_school_ai_auto_send(text,jsonb,text)': true, 'hon.request_chad_auto_send(text,uuid,jsonb)': true,
+  const entry = { 'hon.read_ai_auto_send_switch(text)': true, 'hon.set_ai_auto_send_switch(text,jsonb,text)': true, 'hon.request_chad_auto_send(text,uuid,jsonb)': true,
     'hon.auto_send_chad_follow_up(text,uuid)': true, 'hon.request_maya_auto_send(text,uuid,jsonb)': true, 'hon.auto_send_maya_draft(text,uuid)': true,
     'hon.guard_ai_auto_send_rows()': false, 'hon.ai_auto_send_on()': false, 'hon.ai_auto_send_actor(text,text[])': false, 'hon.ai_auto_send_view(uuid)': false,
     'hon.ai_auto_send_time(jsonb)': false, 'hon.ai_auto_send_skipped(uuid,text,uuid,text)': false };

@@ -25,14 +25,14 @@ export class AiAutoSendService {
   constructor(private readonly database: RuntimeDatabaseService) {}
 
   read(context: MembershipLifecycleContext): Promise<AiAutoSendSettings> {
-    return this.tx(context, async c => verifyAiAutoSendSettings((await c.query<{ data: unknown }>('SELECT hon.read_school_ai_auto_send($1) data', [context.externalSubject])).rows[0]?.data));
+    return this.tx(context, async c => verifyAiAutoSendSettings((await c.query<{ data: unknown }>('SELECT hon.read_ai_auto_send_switch($1) data', [context.externalSubject])).rows[0]?.data));
   }
 
   async set(context: MembershipLifecycleContext, input: unknown): Promise<{ settings: AiAutoSendSettings; replayed: boolean }> {
     let change;
     try { change = validateAiAutoSendInput(input); } catch { throw new BadRequestException({ code: 'AI_AUTO_SEND_INVALID', detail: 'Send on or off with the version you read.' }); }
     return this.tx(context, async c => {
-      const data = (await c.query<{ data: Record<string, unknown> }>('SELECT hon.set_school_ai_auto_send($1,$2::jsonb,$3) data',
+      const data = (await c.query<{ data: Record<string, unknown> }>('SELECT hon.set_ai_auto_send_switch($1,$2::jsonb,$3) data',
         [context.externalSubject, JSON.stringify(change), context.idempotencyKey])).rows[0]?.data ?? {};
       const { replayed, ...settings } = data;
       return { settings: verifyAiAutoSendSettings(settings), replayed: replayed === true };

@@ -7526,14 +7526,14 @@ DO $$ DECLARE r text; f text; t text; BEGIN
       EXECUTE format('REVOKE ALL ON TABLE %s FROM %I',t,r); END LOOP;
   END LOOP;
   FOREACH f IN ARRAY ARRAY['hon.guard_ai_auto_send_rows()','hon.ai_auto_send_on()','hon.ai_auto_send_actor(text,text[])','hon.ai_auto_send_view(uuid)',
-    'hon.ai_auto_send_time(jsonb)','hon.ai_auto_send_skipped(uuid,text,uuid,text)','hon.read_school_ai_auto_send(text)','hon.set_school_ai_auto_send(text,jsonb,text)',
+    'hon.ai_auto_send_time(jsonb)','hon.ai_auto_send_skipped(uuid,text,uuid,text)','hon.read_ai_auto_send_switch(text)','hon.set_ai_auto_send_switch(text,jsonb,text)',
     'hon.request_chad_auto_send(text,uuid,jsonb)','hon.auto_send_chad_follow_up(text,uuid)','hon.request_maya_auto_send(text,uuid,jsonb)','hon.auto_send_maya_draft(text,uuid)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
     FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
       EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
   END LOOP;
   IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
-    GRANT EXECUTE ON FUNCTION hon.read_school_ai_auto_send(text), hon.set_school_ai_auto_send(text,jsonb,text), hon.request_chad_auto_send(text,uuid,jsonb),
+    GRANT EXECUTE ON FUNCTION hon.read_ai_auto_send_switch(text), hon.set_ai_auto_send_switch(text,jsonb,text), hon.request_chad_auto_send(text,uuid,jsonb),
       hon.auto_send_chad_follow_up(text,uuid), hon.request_maya_auto_send(text,uuid,jsonb), hon.auto_send_maya_draft(text,uuid) TO hon_runtime;
   END IF;
 END $$;
