@@ -138,7 +138,7 @@
     if(/text|follow|message|write|draft/.test(q)){
       var who=notSeen(s)[0]||students(s)[0],first=who.name.split(" ")[0],next=s.classes.filter(function(c){return c.dayIndex>0&&c.roster.indexOf(who.id)>=0;})[0];
       var draft="Hi "+(who.guardian?who.guardian.split(" ")[0]:first)+", we've missed "+(who.guardian?first:"you")+" on the mat! "+(next?"The next "+next.name+" class is "+(/^(Today|Tomorrow)$/.test(next.label)?next.label.toLowerCase():"on "+next.label)+" at "+next.time+". ":"")+"Want us to save a spot? - "+SCHOOL;
-      return {text:"Here's a draft for "+who.name+". In HON OS you review a draft before anything is sent.",items:[draft]};
+      return {text:"Here's a draft for "+who.name+". In HON OS your team reviews a draft before anything is sent, unless the owner turns on automatic sending.",items:[draft]};
     }
     if(/lead|new|inquir/.test(q)){
       var l=inStage(s,"New");

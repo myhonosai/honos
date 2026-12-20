@@ -168,6 +168,8 @@ try {
   const s1 = await row('SELECT * FROM hon.ai_draft_sends WHERE source_id=$1', [auto.id]);
   assert.deepEqual([s1.approval_method, s1.approved_by, s1.outcome, s1.voice_turn_id], ['AUTOMATIC', staff.principal, 'QUEUED', null]);
   assert.equal((await chad.readSend(ctx(staff), auto.id)).send.approvalMethod, 'AUTOMATIC');
+  assert.equal((await chad.generate(ctx(staff), auto.id)).status, 'APPROVED', 'a retry after the automatic send changes nothing');
+  assert.equal((await messagesFor(auto.id)).length, 1);
   pass('Chad on: asked with send automatically, the draft queues once as written (email to the lead), approved by AUTOMATIC as the requester, no Action Engine request');
 
   // 4. Chad refusals at ask time leave nothing behind.
@@ -186,6 +188,7 @@ try {
   fake.onCall = null;
   assert.equal(late.status, 'AWAITING_APPROVAL'); assert.deepEqual(await messagesFor(late.id), []);
   assert.equal((await row("SELECT next_state->>'reason' r FROM hon.audit_events WHERE entity_id=$1 AND action_code='ai.auto_send.skipped'", [late.id])).r, 'OFF');
+  assert.deepEqual(Object.values(await row('SELECT version, channel, send_at FROM hon.ai_draft_send_plans WHERE source_id=$1', [late.id])), [1, 'EMAIL', null], 'the choice stays as send plan v1 for the approver');
   assert.equal(code(await settle(chad.submit(ctx(staff), { leadId: lead.lead, expectedLeadVersion: 1, purpose: 'CHECK_IN', autoSend: { channel: 'EMAIL', sendAt: null } }))), 'AI_AUTO_SEND_OFF');
   pass('Chad off: turning the switch off while the draft is written sends nothing (audited OFF) and leaves it for approval; asking while off is refused');
 

@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "2b74a1a7f625b5fdfd3d4eabf8f0ff777b2ef43d04a8a461642ae8fe926355ab",
+  "chainSha256": "db0fb0316dc5cd800a062985f602d5d48e3f66fce865d67a9854e853d371be70",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1500,7 +1500,7 @@
     },
     {
       "file": "0813_ai_auto_send.sql",
-      "sha256": "d9b8ccfa061cd8647a320c6ec8a642f6a25f1d0f2213e400b68281430d88509f"
+      "sha256": "a9a50749db2ad8382a2329bcd77fb9bb7f43da32e408cb2b5b19cdbf9cc8e9d1"
     }
   ]
 }

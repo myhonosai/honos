@@ -237,19 +237,22 @@ BEGIN
   IF NOT FOUND OR i.requested_by<>actor THEN RAISE EXCEPTION 'CHAD_FOLLOW_UP_NOT_FOUND' USING ERRCODE='P0002'; END IF;
   SELECT * INTO q FROM hon.ai_auto_send_requests WHERE source='CHAD_FOLLOW_UP' AND source_id=i.id;
   IF NOT FOUND THEN RETURN 'NOT_REQUESTED'; END IF;
+  -- Already sent automatically (a retry after SENT): nothing more to do.
+  IF EXISTS(SELECT 1 FROM hon.ai_draft_sends s WHERE s.source='CHAD_FOLLOW_UP' AND s.source_id=i.id) THEN RETURN 'SENT'; END IF;
   SELECT * INTO d FROM hon.chad_follow_up_drafts WHERE invocation_id=i.id AND organization_id=i.organization_id AND school_id=i.school_id;
   -- A held result (access lapsed) or one already proposed goes the normal way; nothing is audited.
   IF i.status<>'RESULT_RECORDED' OR i.action_request_id IS NOT NULL OR d.invocation_id IS NULL THEN RETURN 'NOT_READY'; END IF;
-  IF NOT hon.ai_auto_send_on() THEN RETURN hon.ai_auto_send_skipped(actor,'CHAD_FOLLOW_UP',i.id,'OFF'); END IF;
   SELECT l.primary_person_id INTO person FROM hon.crm_leads l WHERE l.id=i.lead_id AND l.organization_id=i.organization_id AND l.school_id=i.school_id;
+  -- The chosen channel and time become send plan v1 first, so a draft that falls back to approval still goes out once approved.
+  INSERT INTO hon.ai_draft_send_plans(source,source_id,version,organization_id,school_id,recipient_person_id,channel,send_at,set_by,idempotency_key)
+    VALUES('CHAD_FOLLOW_UP',i.id,1,i.organization_id,i.school_id,person,q.channel,q.send_at,actor,'auto-send:'||i.id::text);
+  IF NOT hon.ai_auto_send_on() THEN RETURN hon.ai_auto_send_skipped(actor,'CHAD_FOLLOW_UP',i.id,'OFF'); END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('ai-draft-send-cap:'||person::text,0));
   reach := hon.ai_draft_reachable(person, q.channel);
   IF reach='OK' AND (SELECT count(*) FROM hon.communication_messages m WHERE m.organization_id=i.organization_id AND m.school_id=i.school_id
       AND m.recipient_person_id=person AND m.origin_kind='AI_APPROVED_DRAFT' AND m.created_at>clock_timestamp()-interval '1 day')>=3 THEN reach := 'DAILY_CAP'; END IF;
   IF reach<>'OK' THEN RETURN hon.ai_auto_send_skipped(actor,'CHAD_FOLLOW_UP',i.id,reach); END IF;
   at := greatest(coalesce(q.send_at, clock_timestamp()), clock_timestamp());
-  INSERT INTO hon.ai_draft_send_plans(source,source_id,version,organization_id,school_id,recipient_person_id,channel,send_at,set_by,idempotency_key)
-    VALUES('CHAD_FOLLOW_UP',i.id,1,i.organization_id,i.school_id,person,q.channel,q.send_at,actor,'auto-send:'||i.id::text);
   UPDATE hon.chad_follow_up_invocations SET status='APPROVED',updated_at=clock_timestamp() WHERE id=i.id;
   UPDATE hon.work_items SET status='COMPLETED',version=version+1,result=jsonb_build_object('invocationId',i.id,'leadId',i.lead_id,'contentProposalOnly',true,'delivery','NOT_CREATED_OR_SENT') WHERE id=i.work_item_id;
   PERFORM hon.chad_follow_up_event(i.id,'chad.follow_up_draft.approved');

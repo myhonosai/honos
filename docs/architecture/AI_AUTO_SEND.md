@@ -31,10 +31,14 @@ S3 **Send without approval.** When the AI's draft is recorded and the request ca
 the draft queues at once, unedited:
 - Chad: `hon.auto_send_chad_follow_up` moves the invocation RESULT_RECORDED -> APPROVED with no Action Engine request, writes plan v1 and
   the `ai_draft_sends` row with `approval_method = AUTOMATIC` and `approved_by` = the person who asked.
-- Maya: `hon.approve_maya_check_in_draft` now also takes `approvalMethod = AUTOMATIC`, allowed only when the switch is ON, the
-  draft has an auto-send request, and the message and subject equal the AI's text exactly.
+- Maya: `hon.auto_send_maya_draft` (0649's `approve_maya_check_in_draft` is unchanged) writes the `maya_check_in_sends` row with
+  `approval_method = AUTOMATIC`, `edited = false`, the AI's text exactly, and closes the draft APPLIED. A rejected answer never sends.
 If the switch was turned off, or consent, address or the shared daily cap (3 AI messages per person per 24 hours) fails, nothing is
-sent and the draft falls back to the normal approval path. The reason is recorded in the audit event.
+sent and the draft falls back to the normal approval path. The reason is recorded in the audit event. For Chad the chosen channel and
+time are kept as send plan v1, so the draft still goes out once a teammate approves it. A retry after an automatic send changes nothing.
+
+Owner decision 2026-12-20: an automatic Chad send skips 0647's two-person rule (a different staff member approves) on purpose; only
+a school whose owner turned the switch on is affected, and the audit names the person who asked.
 
 S4 **Unchanged.** Consent, STOP, quiet hours, sender readiness and the daily cap are the same checks as an approved draft. The
 person who asked can still cancel a queued message before the worker claims it. No new provider or spend.
