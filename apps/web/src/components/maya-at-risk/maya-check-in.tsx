@@ -12,6 +12,7 @@ import { sendAtFromLocal } from '../chad-draft-send-http';
  */
 export const MAYA_CHECK_IN_NOTICE: Readonly<Record<MayaCheckInErrorKind | 'FAILED' | 'BLOCKED' | 'CONFIGURATION_REQUIRED' | 'HELD' | 'REJECTED' | 'NOT_HEARD', string>> = {
   SESSION: 'Your session ended. Sign in again.',
+  AUTO_OFF: 'Automatic sending is off at this school. Only the school owner can turn it on in Settings. Nothing was sent.',
   NO_ACCESS: 'Check-in drafts need Maya switched on for you, message sending at this school and an active Complete plan. Nothing was sent.',
   NOT_AT_RISK: 'This student is not on the at-risk list now, so Maya did not write a draft.',
   NO_CONSENT: 'This person has not agreed to messages on that channel. Nothing was sent. Pick the other person or channel.',
@@ -39,10 +40,12 @@ const when = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday:
 export function mayaCheckInSummary(view: MayaCheckInView): string {
   const s = view.send;
   if (!s) return '';
-  const how = s.approvalMethod === 'VOICE' ? 'by voice' : 'with the button';
+  const auto = s.approvalMethod === 'AUTOMATIC';
+  const how = auto ? '' : s.approvalMethod === 'VOICE' ? ' by voice' : ' with the button';
   const what = s.channel === 'EMAIL' ? 'email' : 'text';
-  if (s.cancelled) return `Approved ${how}. The ${what} was cancelled before it went out.`;
-  return `Approved ${how} at ${when(s.approvedAt)}. The ${what} is ${s.delivery ? DELIVERY[s.delivery] ?? s.delivery.toLowerCase() : `queued for ${when(s.scheduledAt)}`}.`;
+  const done = auto ? 'Sent automatically (no staff approval)' : `Approved${how}`;
+  if (s.cancelled) return `${done}. The ${what} was cancelled before it went out.`;
+  return `${done} at ${when(s.approvedAt)}. The ${what} is ${s.delivery ? DELIVERY[s.delivery] ?? s.delivery.toLowerCase() : `queued for ${when(s.scheduledAt)}`}.`;
 }
 
 type Notice = null | { kind: keyof typeof MAYA_CHECK_IN_NOTICE; problems?: readonly string[] };
@@ -52,10 +55,12 @@ const recognitionFor = (): RecognitionAdapter | null => {
   return detectHonVoiceSupport(window as never).recognition ? browserRecognition(window as never) : null;
 };
 
-export function MayaCheckIn({ school, membershipId, givenName, api = defaultApi, recognition }: { school: MayaCheckInScope; membershipId: string; givenName: string;
-  api?: MayaCheckInApi; recognition?: RecognitionAdapter | null }): React.ReactElement {
+export function MayaCheckIn({ school, membershipId, givenName, api = defaultApi, recognition, autoOn = false }: { school: MayaCheckInScope; membershipId: string; givenName: string;
+  api?: MayaCheckInApi; recognition?: RecognitionAdapter | null; autoOn?: boolean }): React.ReactElement {
   const [channel, setChannel] = useState<MayaCheckInChannel>('SMS');
   const [note, setNote] = useState('');
+  // 0813: offered only while the owner's switch is on; the server checks again.
+  const [autoTo, setAutoTo] = useState<'OFF' | MayaCheckInRecipient>('OFF');
   const [view, setView] = useState<MayaCheckInView | null>(null);
   const [message, setMessage] = useState('');
   const [subject, setSubject] = useState('');
@@ -81,15 +86,16 @@ export function MayaCheckIn({ school, membershipId, givenName, api = defaultApi,
 
   const ask = async () => {
     if (busy) return;
-    const body = { membershipId: membershipId.toLowerCase(), channel, note: note.trim() }, text = JSON.stringify(body);
+    const body = { membershipId: membershipId.toLowerCase(), channel, note: note.trim() };
+    const autoSend = autoOn && autoTo !== 'OFF' ? { recipient: autoTo, sendAt: null } : undefined, text = JSON.stringify({ body, autoSend });
     const key = askKey.current?.body === text ? askKey.current.key : newKey();
     askKey.current = { key, body: text };
     setBusy(true); setNotice(null);
     try {
-      const v = await api.request(school, body, key, AbortSignal.timeout(90000), owned);
+      const v = await api.request(school, body, key, AbortSignal.timeout(90000), owned, autoSend);
       if (!live.current) return;
       askKey.current = null;
-      if (v.status === 'RESULT_RECORDED') { show(v); return; }
+      if (v.status === 'RESULT_RECORDED' || v.send) { show(v); return; }
       setNotice(v.status === 'RESULT_REJECTED' ? { kind: 'REJECTED', problems: v.problems } : v.status === 'UNKNOWN' ? { kind: 'HELD' }
         : v.status === 'BLOCKED' || v.status === 'CONFIGURATION_REQUIRED' ? { kind: v.status } : { kind: 'FAILED' });
     } catch (error) { if (live.current && fail(error) !== 'UNKNOWN') askKey.current = null; }
@@ -147,10 +153,13 @@ export function MayaCheckIn({ school, membershipId, givenName, api = defaultApi,
     {!view ? <form onSubmit={(e) => { e.preventDefault(); void ask(); }}>
       <fieldset disabled={busy}><legend>Ask Maya to draft a check-in</legend>
         {(['SMS', 'EMAIL'] as const).map((c) => <label key={c}><input type="radio" name={`maya-check-in-${membershipId}`} checked={channel === c} onChange={() => setChannel(c)} data-maya-check-in-channel={c} /> {c === 'SMS' ? 'Text message' : 'Email'}</label>)}
+        {autoOn ? <label>How should it go out?<select value={autoTo} onChange={(e) => setAutoTo(e.target.value as 'OFF' | MayaCheckInRecipient)} data-maya-check-in-auto>
+          <option value="OFF">I review and approve it first</option><option value="STUDENT">Send automatically to the student</option><option value="BILLING_CONTACT">Send automatically to the billing contact</option>
+        </select></label> : null}
         <label>Anything Maya should know (optional)<input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="For example: they mentioned a knee injury" /></label>
       </fieldset>
       <button type="submit" disabled={busy} data-maya-check-in-ask>{busy ? 'Maya is writing…' : 'Draft a check-in with Maya'}</button>
-      <p>Maya sees only this student’s attendance numbers, never their name or contact details. Nothing is sent until you approve it.</p>
+      <p>Maya sees only this student’s attendance numbers, never their name or contact details. {autoOn && autoTo !== 'OFF' ? 'It goes out as soon as Maya writes it, without anyone reading it first. Consent, STOP and quiet hours still apply.' : 'Nothing is sent until you approve it.'}</p>
     </form> : null}
     {view && view.status === 'RESULT_RECORDED' ? <form onSubmit={(e) => { e.preventDefault(); void approve('BUTTON'); }}>
       <p><strong>Maya’s draft</strong> (written with AI; check it before you approve): {view.summary}</p>

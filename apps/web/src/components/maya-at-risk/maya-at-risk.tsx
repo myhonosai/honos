@@ -8,6 +8,7 @@ import { MayaError, mayaApi, type MayaApi } from './http';
 import { MayaAtRiskView, type MayaListState } from './view';
 import { MayaAsk } from './maya-ask';
 import { MayaCheckIn } from './maya-check-in';
+import { AI_AUTO_SEND_API } from '../ai-auto-send/ai-auto-send';
 import type { HonConversationApi } from '../hon-command/hon-conversation-http';
 
 /**
@@ -21,6 +22,14 @@ export function MayaAtRisk({ api = mayaApi, honApi }: { api?: MayaApi; honApi?: 
   const orgId = selection?.organizationId ?? null, schoolId = selection?.schoolId ?? null;
   const [list, setList] = useState<MayaListState>({ state: 'LOADING' });
   const [refresh, setRefresh] = useState(0);
+  // 0813: whether the owner let Maya send check-ins without approval at this school (read once per school; the server checks again).
+  const [autoOn, setAutoOn] = useState(false);
+  useEffect(() => {
+    setAutoOn(false); if (!orgId || !schoolId) return;
+    const abort = new AbortController();
+    AI_AUTO_SEND_API.read({ organizationId: orgId, schoolId }, abort.signal).then((v) => { if (!abort.signal.aborted) setAutoOn(v.enabled); }, () => undefined);
+    return () => abort.abort();
+  }, [orgId, schoolId]);
   const gen = useRef(0), privacy = useRef(0), mounted = useRef(false), moreAbort = useRef<AbortController | null>(null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; privacy.current++; gen.current++; moreAbort.current?.abort(); }; }, []);
 
@@ -65,5 +74,5 @@ export function MayaAtRisk({ api = mayaApi, honApi }: { api?: MayaApi; honApi?: 
     list={list} onRefresh={() => setRefresh((n) => n + 1)} onMore={onMore}
     renderAsk={orgId && schoolId ? (s) => <MayaAsk key={`${refresh}:${s.membershipId}`} school={{ organizationId: orgId, schoolId }} membershipId={s.membershipId} givenName={s.givenName}
       {...(honApi ? { api: honApi } : {})} /> : undefined}
-    renderCheckIn={orgId && schoolId ? (s) => <MayaCheckIn key={`${refresh}:${s.membershipId}:send`} school={{ organizationId: orgId, schoolId }} membershipId={s.membershipId} givenName={s.givenName} /> : undefined} />;
+    renderCheckIn={orgId && schoolId ? (s) => <MayaCheckIn key={`${refresh}:${s.membershipId}:send`} school={{ organizationId: orgId, schoolId }} membershipId={s.membershipId} givenName={s.givenName} autoOn={autoOn} /> : undefined} />;
 }

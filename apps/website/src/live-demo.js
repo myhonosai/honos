@@ -173,7 +173,7 @@
       var when=next?(next.dayIndex===1?t("tomorrow"):t("on {day}",{day:next.label})):"";
       var draft=(who.guardian?t("Hi {parent}, we've missed {child} on the mat!",{parent:who.guardian.split(" ")[0],child:first}):t("Hi {name}, we've missed you on the mat!",{name:first}))
         +(next?" "+t("The next {cls} class is {when} at {time}.",{cls:t(next.name),when:when,time:next.time}):"")+" "+t("Want us to save a spot?")+" - "+t(SCHOOL);
-      return {text:t("Here's a draft for {name}. In HON OS you review a draft before anything is sent.",{name:who.name}),items:[draft]};
+      return {text:t("Here's a draft for {name}. In HON OS your team reviews a draft before anything is sent, unless the owner turns on automatic sending.",{name:who.name}),items:[draft]};
     }
     if(rule==="leads"){
       var l=inStage(s,"New");

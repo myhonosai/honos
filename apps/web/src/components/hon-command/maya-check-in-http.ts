@@ -1,4 +1,4 @@
-import { validateMayaCheckInApproval, validateMayaCheckInBrief, verifyMayaCheckInList, verifyMayaCheckInView, type MayaCheckInApproval, type MayaCheckInBrief, type MayaCheckInChannel, type MayaCheckInView } from '@hon/contracts';
+import { validateMayaAutoSend, validateMayaCheckInApproval, validateMayaCheckInBrief, type MayaAutoSend, verifyMayaCheckInList, verifyMayaCheckInView, type MayaCheckInApproval, type MayaCheckInBrief, type MayaCheckInChannel, type MayaCheckInView } from '@hon/contracts';
 import { exchangeJson } from '../http-exchange';
 
 /**
@@ -8,6 +8,7 @@ import { exchangeJson } from '../http-exchange';
 export type MayaCheckInErrorKind =
   /** Session ended. */ 'SESSION'
   /** This person or school cannot use Maya check-in drafts. Nothing was sent. */ | 'NO_ACCESS'
+  /** 0813: automatic sending is off at this school. Nothing was asked or sent. */ | 'AUTO_OFF'
   /** The student is not on the at-risk list now. Nothing was sent. */ | 'NOT_AT_RISK'
   /** The recipient has not agreed to messages on this channel. Nothing was sent. */ | 'NO_CONSENT'
   /** The recipient has no phone number or email for this channel. Nothing was sent. */ | 'NO_ADDRESS'
@@ -28,13 +29,14 @@ const data = (v: unknown): unknown => { if (!v || typeof v !== 'object' || Array
 
 export function mayaCheckInErrorFor(status: number, code: string | null): MayaCheckInError {
   if (status === 403 && code === 'MAYA_CHECK_IN_SPEND_STOPPED') return new MayaCheckInError('PAUSED');
+  if (status === 403 && code === 'AI_AUTO_SEND_OFF') return new MayaCheckInError('AUTO_OFF');
   if (status === 403) return new MayaCheckInError('NO_ACCESS');
   if (status === 404 && code === 'MAYA_CHECK_IN_NOT_AT_RISK') return new MayaCheckInError('NOT_AT_RISK');
   if (status === 404) return new MayaCheckInError('GONE');
   if (status === 400) return new MayaCheckInError('INVALID');
   if (status === 409 && code === 'MAYA_CHECK_IN_NOT_OPEN') return new MayaCheckInError('GONE');
-  if (status === 409 && code === 'MAYA_CHECK_IN_NO_CONSENT') return new MayaCheckInError('NO_CONSENT');
-  if (status === 409 && code === 'MAYA_CHECK_IN_NO_ADDRESS') return new MayaCheckInError('NO_ADDRESS');
+  if (status === 409 && (code === 'MAYA_CHECK_IN_NO_CONSENT' || code === 'AI_AUTO_SEND_NO_CONSENT')) return new MayaCheckInError('NO_CONSENT');
+  if (status === 409 && (code === 'MAYA_CHECK_IN_NO_ADDRESS' || code === 'AI_AUTO_SEND_NO_ADDRESS')) return new MayaCheckInError('NO_ADDRESS');
   if (status === 409 && code === 'MAYA_CHECK_IN_DAILY_CAP') return new MayaCheckInError('DAILY_CAP');
   if (status === 409 && code === 'MAYA_CHECK_IN_NOT_CANCELLABLE') return new MayaCheckInError('NOT_CANCELLABLE');
   if (status === 409 && (code === 'IDEMPOTENCY_KEY_REUSED' || code === 'IDEMPOTENCY_KEY_REQUIRED')) return new MayaCheckInError('INVALID');
@@ -72,8 +74,9 @@ export const mayaCheckInApi = {
       return { aiAvailable: o.aiAvailable, checkIns: verifyMayaCheckInList(o.checkIns) };
     });
   },
-  async request(scope: MayaCheckInScope, brief: MayaCheckInBrief, key: string, signal: AbortSignal, owned: Owned): Promise<MayaCheckInView> {
-    let body; try { body = validateMayaCheckInBrief(brief); } catch { throw new MayaCheckInError('INVALID'); }
+  /** 0813: with autoSend, the draft goes out unedited as soon as it is written when the owner's switch is on. */
+  async request(scope: MayaCheckInScope, brief: MayaCheckInBrief, key: string, signal: AbortSignal, owned: Owned, autoSend?: MayaAutoSend): Promise<MayaCheckInView> {
+    let body; try { body = { ...validateMayaCheckInBrief(brief), ...(autoSend ? { autoSend: validateMayaAutoSend(autoSend) } : {}) }; } catch { throw new MayaCheckInError('INVALID'); }
     const value = await post(scope, '', 'maya.check_in.request', body, key, signal, owned);
     return checked(() => verifyMayaCheckInView(value));
   },

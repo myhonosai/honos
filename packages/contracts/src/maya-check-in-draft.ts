@@ -20,7 +20,7 @@ export interface MayaCheckInBrief { membershipId: string; channel: MayaCheckInCh
 export interface MayaCheckInProposal { summary: string; message: string; subject: string }
 export interface MayaCheckInRecipientOption { recipient: MayaCheckInRecipient; name: string; reachable: boolean }
 export interface MayaCheckInSend {
-  recipient: MayaCheckInRecipient; channel: MayaCheckInChannel; scheduledAt: string; approvedAt: string; approvalMethod: 'BUTTON' | 'VOICE';
+  recipient: MayaCheckInRecipient; channel: MayaCheckInChannel; scheduledAt: string; approvedAt: string; approvalMethod: 'BUTTON' | 'VOICE' | 'AUTOMATIC';
   edited: boolean; cancelled: boolean; delivery: string | null;
 }
 export interface MayaCheckInApproval {
@@ -89,7 +89,7 @@ function send(v: unknown): MayaCheckInSend | null {
   if (!isObject(v) || !exactKeys(v, ['recipient', 'channel', 'scheduledAt', 'approvedAt', 'approvalMethod', 'edited', 'cancelled', 'delivery'])
     || !(MAYA_CHECK_IN_RECIPIENTS as readonly unknown[]).includes(v.recipient) || !(MAYA_CHECK_IN_CHANNELS as readonly unknown[]).includes(v.channel)
     || typeof v.scheduledAt !== 'string' || !ISO.test(v.scheduledAt) || typeof v.approvedAt !== 'string' || !ISO.test(v.approvedAt)
-    || !['BUTTON', 'VOICE'].includes(v.approvalMethod as string) || typeof v.edited !== 'boolean' || typeof v.cancelled !== 'boolean'
+    || !['BUTTON', 'VOICE', 'AUTOMATIC'].includes(v.approvalMethod as string) || typeof v.edited !== 'boolean' || typeof v.cancelled !== 'boolean'
     || !(v.delivery === null || (typeof v.delivery === 'string' && /^[A-Z_]{1,40}$/.test(v.delivery)))) return fail('view');
   return v as unknown as MayaCheckInSend;
 }
