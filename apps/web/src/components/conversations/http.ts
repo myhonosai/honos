@@ -1,4 +1,5 @@
 import {
+  CHAD_REPLY_SET_COMMAND, validateChadReplyCommandInput, verifyChadReplyView, type ChadReplyAction, type ChadReplyView,
   CONVERSATION_LINK_COMMAND, CONVERSATION_MARK_READ_COMMAND, CONVERSATION_REPLY_COMMAND, CONVERSATION_UPDATE_COMMAND,
   validateConversationListQuery, validateLinkConversationInput, validateMarkConversationReadInput, validateReplyConversationInput, validateUpdateConversationInput,
   verifyConversationDetail, verifyConversationLinkReceipt, verifyConversationList, verifyConversationReadMark, verifyConversationReplyReceipt, verifyConversationUpdateReceipt,
@@ -24,7 +25,7 @@ export const CONVERSATION_REFUSALS = [
   'VALIDATION_FAILED', 'CONVERSATION_NOT_FOUND', 'CONVERSATION_VERSION_CONFLICT', 'IDEMPOTENCY_KEY_REUSED', 'CONVERSATION_NOT_LINKED',
   'CONVERSATION_ADDRESS_MISMATCH', 'CONVERSATION_NO_SENDER', 'CONVERSATION_CONSENT_REQUIRED', 'CONVERSATION_CHANNEL_UNSUPPORTED',
   'CONVERSATION_ASSIGNEE_INVALID', 'CONVERSATION_LINK_INVALID', 'CONVERSATION_ALREADY_LINKED', 'CONVERSATION_PIPELINE_INVALID',
-  'CONVERSATION_CHAT_OFF',
+  'CONVERSATION_CHAT_OFF', 'CHAD_REPLY_NOT_FOUND',
 ] as const;
 const REFUSAL = new Set<string>(CONVERSATION_REFUSALS);
 function invalid(): never { throw new ConversationsUnknown('unverified'); }
@@ -108,6 +109,20 @@ export async function linkConversation(scope: ConversationsScope, conversationId
   const { conversationId: cid, ...body } = input;
   const out = await call(`${base(scope)}/${cid}/link`, 'POST', CONVERSATION_LINK_COMMAND, body, key);
   return { receipt: verifyConversationLinkReceipt(out.data, cid), replayed: replayed(out.meta) };
+}
+
+/** 0814: Chad's state on one conversation (taken over? handed to staff? suggested reply waiting?). */
+export async function loadChadReply(scope: ConversationsScope, conversationId: string): Promise<ChadReplyView> {
+  const cid = id(conversationId);
+  return verifyChadReplyView((await call(`${base(scope)}/${cid}/chad`, 'GET')).data, cid);
+}
+/** 0814: take over from Chad, hand back to him, or dismiss his suggested reply. */
+export async function setChadReply(scope: ConversationsScope, conversationId: string, action: ChadReplyAction, turnId: string | null, key: string):
+  Promise<{ receipt: ChadReplyView; replayed: boolean }> {
+  const cid = id(conversationId);
+  const body = validateChadReplyCommandInput(turnId ? { action, turnId: id(turnId) } : { action });
+  const out = await call(`${base(scope)}/${cid}/chad`, 'POST', CHAD_REPLY_SET_COMMAND, body, key);
+  return { receipt: verifyChadReplyView(out.data, cid), replayed: replayed(out.meta) };
 }
 
 /** Keep the idempotency key only while the same command is retried; any change starts a new command. */

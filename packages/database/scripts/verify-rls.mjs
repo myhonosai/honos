@@ -375,6 +375,8 @@ const expectedRlsTables = [
   'school_ai_auto_send',
   'school_ai_auto_send_changes',
   'ai_auto_send_requests',
+  'chad_reply_state',
+  'chad_reply_turns',
   'chad_lead_plan_refs',
   'chad_lead_plan_applied',
   'school_onboarding_profiles',

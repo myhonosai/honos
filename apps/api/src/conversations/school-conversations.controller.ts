@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import {
   CONVERSATION_CREATE_LEAD_COMMAND, CONVERSATION_LINK_COMMAND, CONVERSATION_MARK_READ_COMMAND, CONVERSATION_READ_COMMAND, CONVERSATION_REPLY_COMMAND,
-  CONVERSATION_UPDATE_COMMAND,
+  CONVERSATION_UPDATE_COMMAND, CHAD_REPLY_READ_COMMAND, CHAD_REPLY_SET_COMMAND,
 } from '@hon/contracts';
 import { HonIdentityGuard } from '../foundation/hon-identity.guard.js';
 import type { HonRequest } from '../foundation/hon-identity.service.js';
@@ -36,6 +36,14 @@ export class ConversationLinkGuard extends MembershipActivationHumanUiGuard {
 @Injectable()
 export class ConversationCreateLeadGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = CONVERSATION_CREATE_LEAD_COMMAND;
+}
+@Injectable()
+export class ChadReplyReadGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = CHAD_REPLY_READ_COMMAND;
+}
+@Injectable()
+export class ChadReplySetGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = CHAD_REPLY_SET_COMMAND;
 }
 
 const LIST_KEYS = new Set(['status', 'assigned', 'unreadOnly', 'tag', 'search', 'beforeAt', 'beforeId', 'personId']);
@@ -139,6 +147,30 @@ export class SchoolConversationsController {
     @Param('conversationId') conversationId: string, @Query() query: Record<string, unknown>, @Body() body: unknown,
     @Headers('idempotency-key') key: string | undefined, @Req() request: HonRequest, @Res({ passthrough: true }) response: Response) {
     return this.run(request, query, organizationId, schoolId, key, response, context => this.conversations.createLead(context, conversationId, body));
+  }
+
+  /** 0814: Chad's state and waiting suggested reply for one conversation. */
+  @Get(':conversationId/chad')
+  @UseGuards(ChadReplyReadGuard)
+  @Header('Cache-Control', 'private, no-store')
+  async chad(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Param('conversationId') conversationId: string, @Query() query: Record<string, unknown>, @Headers('idempotency-key') key: string | undefined,
+    @Req() request: HonRequest) {
+    noQuery(request, query);
+    if (key !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
+    const context = await this.context(request, organizationId, schoolId, 'conversation.read', '');
+    return { data: await this.conversations.chad(context, conversationId), meta: { requestId: context.requestId } };
+  }
+
+  /** 0814: staff take over from Chad, hand back to him, or dismiss his suggested reply. */
+  @Post(':conversationId/chad')
+  @HttpCode(200)
+  @UseGuards(ChadReplySetGuard)
+  @Header('Cache-Control', 'private, no-store')
+  async setChad(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Param('conversationId') conversationId: string, @Query() query: Record<string, unknown>, @Body() body: unknown,
+    @Headers('idempotency-key') key: string | undefined, @Req() request: HonRequest, @Res({ passthrough: true }) response: Response) {
+    return this.run(request, query, organizationId, schoolId, key, response, context => this.conversations.setChad(context, conversationId, body), 200);
   }
 
   private async run<T>(request: HonRequest, query: Record<string, unknown>, organizationId: string, schoolId: string, key: string | undefined,

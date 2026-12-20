@@ -13,6 +13,7 @@ import {
 } from './communication-worker-database.js';
 import { MissedCallTextBackDispatcher } from './missed-call-text-back.js';
 import { SchoolBriefingDispatcher } from './school-briefing-dispatcher.js';
+import { ChadReplyDispatcher } from './chad-reply-dispatcher.js';
 import { ContactTaskEmailDispatcher } from './contact-task-dispatcher.js';
 import { StaffAlertEmailDispatcher } from './staff-alert-dispatcher.js';
 import { AssistantActivityPurge } from './assistant-activity-purge.js';
@@ -118,7 +119,7 @@ export class CommunicationDispatchScheduler implements OnModuleInit, OnModuleDes
   constructor(private readonly dispatcher: CommunicationDispatcher, @Optional() private readonly missedCalls?: MissedCallTextBackDispatcher,
     @Optional() private readonly socialPosts?: SocialPostDispatcher, @Optional() private readonly briefings?: SchoolBriefingDispatcher,
     @Optional() private readonly taskEmails?: ContactTaskEmailDispatcher, @Optional() private readonly assistantPurge?: AssistantActivityPurge,
-    @Optional() private readonly staffAlerts?: StaffAlertEmailDispatcher) {}
+    @Optional() private readonly staffAlerts?: StaffAlertEmailDispatcher, @Optional() private readonly chadReplies?: ChadReplyDispatcher) {}
 
   onModuleInit(): void {
     const raw = process.env.HON_COMMUNICATION_DISPATCH_INTERVAL_SECONDS;
@@ -145,6 +146,13 @@ export class CommunicationDispatchScheduler implements OnModuleInit, OnModuleDes
       if (summary.claimed) emitTelemetry('info', 'communication.dispatch_completed', { component: 'communication-dispatch', message: JSON.stringify(summary) });
       const missed = await this.missedCalls?.runOnce();
       if (missed?.claimed) emitTelemetry('info', 'communication.missed_call_text_back_completed', { component: 'communication-dispatch', message: JSON.stringify(missed) });
+      // 0814: Chad's answers to incoming texts and web chats, only when the provider is READY. Its own catch.
+      try {
+        const chad = await this.chadReplies?.runOnce();
+        if (chad?.claimed) emitTelemetry('info', 'communication.chad_reply_completed', { component: 'communication-dispatch', message: JSON.stringify(chad) });
+      } catch {
+        emitTelemetry('error', 'communication.chad_reply_failed', { component: 'communication-dispatch' });
+      }
       // 0756: Monday's weekly briefing emails to staff who turned on "Email me", only when email is READY.
       // Its own catch: a briefing error must not stop the school posts below.
       try {

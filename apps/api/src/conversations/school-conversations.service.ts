@@ -3,7 +3,8 @@ import type { PoolClient } from 'pg';
 import {
   validateConversationListQuery, validateCreateConversationLeadInput, validateLinkConversationInput, validateMarkConversationReadInput,
   validateReplyConversationInput, validateUpdateConversationInput, verifyConversationDetail, verifyConversationLinkReceipt, verifyConversationList,
-  verifyConversationReadMark, verifyConversationReplyReceipt, verifyConversationUpdateReceipt,
+  verifyConversationReadMark, verifyConversationReplyReceipt, verifyConversationUpdateReceipt, validateChadReplyCommandInput, verifyChadReplyView,
+  type ChadReplyView,
   type ConversationDetail, type ConversationLinkReceipt, type ConversationList, type ConversationReadMark, type ConversationReplyReceipt,
   type ConversationUpdateReceipt,
 } from '@hon/contracts';
@@ -35,6 +36,7 @@ function translate(error: unknown): never {
   const message = (error as { message?: string })?.message ?? '';
   if (sqlState === '55000' && STATE_DETAIL[message]) throw new UnprocessableEntityException({ code: message, detail: STATE_DETAIL[message] });
   if (sqlState === '42501') throw new ForbiddenException({ code: 'CONVERSATION_FORBIDDEN' });
+  if (sqlState === 'P0002' && message === 'CHAD_REPLY_NOT_FOUND') throw new NotFoundException({ code: message, detail: 'That suggested reply is no longer waiting.' });
   if (sqlState === 'P0002' && message === 'CONVERSATION_NOT_FOUND') throw new NotFoundException({ code: message, detail: 'That conversation is not available.' });
   if (sqlState === '40001' && message === 'CONVERSATION_VERSION_CONFLICT') throw new ConflictException({ code: message, detail: 'The conversation changed. Reload it and try again.' });
   if (sqlState === '23505' && message === 'IDEMPOTENCY_KEY_REUSED') throw new ConflictException({ code: message, detail: 'The idempotency key was already used for a different command.' });
@@ -97,6 +99,19 @@ export class SchoolConversationsService {
   async createLead(context: MembershipLifecycleContext, conversationId: string, value: unknown): Promise<{ receipt: ConversationLinkReceipt; replayed: boolean }> {
     const input = this.parse(() => validateCreateConversationLeadInput({ ...bodyObject(value), conversationId }));
     return this.command(context, 'hon.create_school_conversation_lead', input, data => verifyConversationLinkReceipt(data, conversationId));
+  }
+
+  /** 0814: Chad's state for this conversation (staff took over? handed to staff? suggested reply waiting?). */
+  async chad(context: MembershipLifecycleContext, conversationId: string): Promise<ChadReplyView> {
+    this.assertStaff(context, false);
+    if (typeof conversationId !== 'string' || !UUID.test(conversationId)) throw new BadRequestException({ code: 'VALIDATION_FAILED' });
+    return this.read(context, 'SELECT hon.read_chad_replies($1,$2::uuid) AS data', [context.externalSubject, conversationId], data => verifyChadReplyView(data, conversationId));
+  }
+
+  async setChad(context: MembershipLifecycleContext, conversationId: string, value: unknown): Promise<{ receipt: ChadReplyView; replayed: boolean }> {
+    const input = this.parse(() => validateChadReplyCommandInput(bodyObject(value)));
+    if (typeof conversationId !== 'string' || !UUID.test(conversationId)) throw new BadRequestException({ code: 'VALIDATION_FAILED' });
+    return this.command(context, 'hon.set_chad_reply_state', { ...input, conversationId }, data => verifyChadReplyView(data, conversationId));
   }
 
   async markRead(context: MembershipLifecycleContext, conversationId: string, value: unknown): Promise<ConversationReadMark> {

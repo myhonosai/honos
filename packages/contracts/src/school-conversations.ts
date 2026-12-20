@@ -20,6 +20,9 @@ export const CONVERSATION_UPDATE_COMMAND = 'conversation.update';
 export const CONVERSATION_MARK_READ_COMMAND = 'conversation.mark_read';
 export const CONVERSATION_LINK_COMMAND = 'conversation.link';
 export const CONVERSATION_CREATE_LEAD_COMMAND = 'conversation.create_lead';
+/** 0814: read Chad's state for one conversation, and staff take over / hand back / dismiss his suggested reply. */
+export const CHAD_REPLY_READ_COMMAND = 'conversation.chad.read';
+export const CHAD_REPLY_SET_COMMAND = 'conversation.chad.set';
 
 export interface ConversationLastMessage { direction: 'INBOUND' | 'OUTBOUND'; preview: string; mediaCount: number; at: string }
 export interface ConversationRow {
@@ -30,7 +33,7 @@ export interface ConversationRow {
 }
 export interface ConversationList { conversations: ConversationRow[]; nextCursor: { at: string; id: string } | null; unreadConversations: number; canManage: boolean }
 export interface ConversationMessage {
-  messageId: string; direction: 'INBOUND' | 'OUTBOUND'; author: 'CONTACT' | 'STAFF'; staffName: string | null; body: string; mediaCount: number;
+  messageId: string; direction: 'INBOUND' | 'OUTBOUND'; author: 'CONTACT' | 'STAFF' | 'AI'; staffName: string | null; body: string; mediaCount: number;
   at: string; delivery: ConversationDeliveryState | null;
 }
 export interface ConversationContact {
@@ -184,7 +187,7 @@ export function verifyConversationList(value: unknown): ConversationList {
 export function verifyConversationMessage(value: unknown): ConversationMessage {
   const row = record(value, ['messageId', 'direction', 'author', 'staffName', 'body', 'mediaCount', 'at', 'delivery']);
   const direction = oneOf(row.direction, ['INBOUND', 'OUTBOUND'] as const);
-  const author = oneOf(row.author, ['CONTACT', 'STAFF'] as const);
+  const author = oneOf(row.author, ['CONTACT', 'STAFF', 'AI'] as const);
   const mediaCount = count(row.mediaCount, 0, 10);
   if (!(conversationBodyOk(row.body) || (row.body === '' && mediaCount > 0))) invalid();
   const delivery = row.delivery === null ? null : oneOf(row.delivery, CONVERSATION_DELIVERY_STATES);
@@ -263,4 +266,31 @@ export function verifyConversationReadMark(value: unknown, conversationId: strin
   const out = { conversationId: uuid(row.conversationId), unread: count(row.unread, 0, 100000), version: count(row.version, 1) };
   if (out.conversationId !== conversationId) invalid();
   return out;
+}
+
+/**
+ * 0814 Chad replies to incoming texts and web chats. mode STAFF = staff took over (Chad stays quiet until handed back);
+ * needsStaff = Chad handed the conversation to staff; draft = Chad's suggested reply waiting for staff, if any.
+ */
+export const CHAD_REPLY_ACTIONS = ['TAKE_OVER', 'HAND_BACK', 'DISMISS_DRAFT'] as const;
+export type ChadReplyAction = (typeof CHAD_REPLY_ACTIONS)[number];
+export interface ChadReplyDraft { turnId: string; reply: string; reason: string; at: string }
+export interface ChadReplyView { conversationId: string; mode: 'AI' | 'STAFF'; needsStaff: boolean; version: number; draft: ChadReplyDraft | null }
+export interface ChadReplyCommandInput { action: ChadReplyAction; turnId?: string }
+export function validateChadReplyCommandInput(value: unknown): ChadReplyCommandInput {
+  const row = record(value, ['action'], ['turnId']);
+  const action = oneOf(row.action, CHAD_REPLY_ACTIONS);
+  if ((action === 'DISMISS_DRAFT') !== ('turnId' in row)) invalid();
+  return action === 'DISMISS_DRAFT' ? { action, turnId: uuid(row.turnId) } : { action };
+}
+export function verifyChadReplyView(value: unknown, conversationId: string): ChadReplyView {
+  const row = record(value, ['conversationId', 'mode', 'needsStaff', 'version', 'draft']);
+  if (uuid(row.conversationId) !== conversationId) invalid();
+  let draft: ChadReplyDraft | null = null;
+  if (row.draft !== null) {
+    const d = record(row.draft, ['turnId', 'reply', 'reason', 'at']);
+    if (!conversationBodyOk(d.reply)) invalid();
+    draft = { turnId: uuid(d.turnId), reply: d.reply as string, reason: text(d.reason, 40), at: instant(d.at) };
+  }
+  return { conversationId, mode: oneOf(row.mode, ['AI', 'STAFF'] as const), needsStaff: bool(row.needsStaff), version: count(row.version), draft };
 }

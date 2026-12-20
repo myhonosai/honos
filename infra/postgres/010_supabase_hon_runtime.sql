@@ -7537,3 +7537,33 @@ DO $$ DECLARE r text; f text; t text; BEGIN
       hon.auto_send_chad_follow_up(text,uuid), hon.request_maya_auto_send(text,uuid,jsonb), hon.auto_send_maya_draft(text,uuid) TO hon_runtime;
   END IF;
 END $$;
+
+-- 0814 Chad answers incoming texts and website chat: both tables stay private; the runtime may only read what Chad did on a
+-- conversation and take over, hand back or dismiss a suggested reply. The three worker functions are granted to
+-- hon_communication_worker by 013 only, so this block never revokes them from that role.
+DO $$ DECLARE r text; f text; t text; BEGIN
+  IF to_regclass('hon.chad_reply_turns') IS NULL THEN RAISE EXCEPTION 'Apply migration 0814 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['hon.chad_reply_state','hon.chad_reply_turns'] LOOP
+    EXECUTE format('ALTER TABLE %s ENABLE ROW LEVEL SECURITY',t); EXECUTE format('ALTER TABLE %s FORCE ROW LEVEL SECURITY',t);
+    EXECUTE format('REVOKE ALL ON TABLE %s FROM PUBLIC',t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE %s FROM %I',t,r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_chad_reply_rows()','hon.chad_reply_actor()','hon.chad_reply_scope(uuid,uuid)','hon.chad_reply_mode(uuid,uuid,text)',
+    'hon.chad_reply_staff_active(uuid)','hon.chad_reply_mark_staff(uuid)','hon.chad_reply_words(text)','hon.chad_reply_keyword(text)',
+    'hon.chad_reply_guard(text,text)','hon.chad_reply_audit(hon.chad_reply_turns,text,text)','hon.chad_reply_plan(uuid)',
+    'hon.chad_reply_skip(uuid,uuid,uuid,uuid,text,text,text)','hon.chad_reply_view(uuid)','hon.read_chad_replies(text,uuid)',
+    'hon.set_chad_reply_state(text,jsonb,text,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.claim_chad_replies(integer)','hon.fail_chad_reply(uuid,text,text)','hon.record_chad_reply(uuid,jsonb)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_chad_replies(text,uuid), hon.set_chad_reply_state(text,jsonb,text,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;
