@@ -30,6 +30,7 @@ const CA = '-----BEGIN CERTIFICATE-----\nMIIBTESTONLYNOTAREALCERTIFICATE\n-----E
 const DASHBOARD = {
   HON_RUNTIME_DATABASE_URL: 'postgresql://hon_runtime.projectref:SYNTHETIC@aws-0-us-east-1.pooler.supabase.com:5432/postgres',
   HON_DATABASE_CA_CERT: CA,
+  HON_PUBLIC_CLIENT_IP_HOPS: '2',
   HON_PUBLIC_ORIGIN: 'https://app.example.test',
   HON_API_BASE_URL: 'http://hon-api-internal:3001',
   HON_OIDC_ISSUER: 'https://id.example.test/',
