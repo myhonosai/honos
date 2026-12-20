@@ -2,7 +2,7 @@ import { PaymentProviderError, WebhookVerificationError } from './payment-provid
 import { boundedJson, STRIPE_API_VERSION, supportedEventApiVersion, verifyStripeSignature } from './stripe-test-mode-adapter.js';
 import type { ProviderBalanceCreditObservation, ProviderBalanceCreditRequest, ProviderChargeBinding, ProviderScheduleBindingObservation,
   ProviderScheduleBindingRequest, ProviderScheduleCancelObservation, ProviderScheduleCancelRequest, ProviderScheduleCheckoutObservation,
-  ProviderScheduleCheckoutRequest, ProviderScheduleLookupMiss, ProviderScheduleObservation, ProviderScheduleStopObservation,
+  ProviderScheduleCheckoutRequest, ProviderLocationChangeObservation, ProviderLocationChangeRequest, ProviderScheduleLookupMiss, ProviderScheduleObservation, ProviderScheduleStopObservation,
   ProviderSubscriptionScheduleAdapter } from './subscription-schedule-provider.js';
 
 /**
@@ -67,7 +67,9 @@ export class StripeScheduleTestAdapter implements ProviderSubscriptionScheduleAd
           ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}) },
         ...(method === 'POST' ? { body: form?.toString() ?? '' } : {}),
       });
-      if ([400, 401, 402, 403, 404, 409].includes(response.status)) { await response.body?.cancel().catch(() => {}); throw new PaymentProviderError('FAILED', 'PROVIDER_REJECTED'); }
+      // 0812: with payment_behavior=error_if_incomplete a declined charge is a 402 and Stripe made no change.
+      if (response.status === 402) { await response.body?.cancel().catch(() => {}); throw new PaymentProviderError('FAILED', 'PAYMENT_FAILED'); }
+      if ([400, 401, 403, 404, 409].includes(response.status)) { await response.body?.cancel().catch(() => {}); throw new PaymentProviderError('FAILED', 'PROVIDER_REJECTED'); }
       if (!response.ok) throw new Error('UNCERTAIN_RESPONSE');
       const body = obj(await boundedJson(response, 262144));
       // Every Stripe object carries livemode where it has one: it must be this adapter's mode.
@@ -231,6 +233,75 @@ export class StripeScheduleTestAdapter implements ProviderSubscriptionScheduleAd
     if (sub.status !== 'canceled')
       await this.call('DELETE', `/subscriptions/${request.subscriptionReference}`, new URLSearchParams({ prorate: 'false', invoice_now: 'false' }), null);
     return { outcome: 'STOPPED_NO_REFUND', bindingId: request.bindingId, scheduleReference: request.scheduleReference, refundSent: false };
+  }
+
+  /**
+   * 0812: set how many extra locations a bound recurring plan bills. The plan's base line never changes. An ADD is charged
+   * now for the rest of the period (always_invoice) and is refused with no change if that charge is declined
+   * (error_if_incomplete); a CLOSE takes the line down from the next bill with no proration and never a refund. A schedule
+   * still attached from checkout (one phase, ends by releasing the subscription) is released first, so the subscription
+   * itself can carry the new count. Idempotent on the change key; a change already in place is read back, never sent twice.
+   */
+  async changeLocations(request: ProviderLocationChangeRequest): Promise<ProviderLocationChangeObservation> {
+    const r = request, interval = r.billingInterval === 'ANNUAL' ? 'year' : r.billingInterval === 'MONTHLY' ? 'month' : null;
+    const count = (n: number) => Number.isSafeInteger(n) && n >= 0 && n <= 19;
+    if (!interval || !RE.uuid.test(r.bindingId) || !RE.uuid.test(r.changeKey) || !count(r.extraCountBefore) || !count(r.extraCountAfter)
+      || Math.abs(r.extraCountAfter - r.extraCountBefore) !== 1 || r.prorate !== (r.extraCountAfter > r.extraCountBefore)
+      || !Number.isSafeInteger(r.basePriceMinor) || r.basePriceMinor < 100 || !Number.isSafeInteger(r.extraLocationPriceMinor) || r.extraLocationPriceMinor < 100)
+      throw new PaymentProviderError('PRE_SEND', 'INVALID_REQUEST');
+    must(r.accountReference, RE.cus); must(r.subscriptionReference, RE.sub); must(r.scheduleReference, RE.sched);
+    const schedule = await this.call('GET', `/subscription_schedules/${r.scheduleReference}`, null, null);
+    if (ref(schedule.subscription) !== r.subscriptionReference && schedule.status !== 'released') throw new PaymentProviderError('UNKNOWN', 'PROVIDER_UNKNOWN');
+    if (schedule.status === 'active' || schedule.status === 'not_started') {
+      // Only HON's own checkout schedule (one phase, releasing at its end) is released; anything else is left alone.
+      if (!Array.isArray(schedule.phases) || schedule.phases.length !== 1 || schedule.end_behavior !== 'release')
+        throw new PaymentProviderError('PRE_SEND', 'INVALID_REQUEST');
+      await this.call('POST', `/subscription_schedules/${r.scheduleReference}/release`, new URLSearchParams(), `hon-location-release-${r.bindingId}`);
+    } else if (schedule.status !== 'released' && schedule.status !== 'completed') throw new PaymentProviderError('FAILED', 'PROVIDER_REJECTED');
+    const q = new URLSearchParams(); q.append('expand[]', 'latest_invoice');
+    const sub = await this.call('GET', `/subscriptions/${r.subscriptionReference}`, q, null);
+    if (ref(sub.customer) !== r.accountReference || obj(sub.metadata).honBindingId !== r.bindingId) throw new PaymentProviderError('UNKNOWN', 'PROVIDER_UNKNOWN');
+    if (sub.status !== 'active' && sub.status !== 'past_due' && sub.status !== 'trialing') throw new PaymentProviderError('FAILED', 'PROVIDER_REJECTED');
+    const items = (Array.isArray(obj(sub.items).data) ? obj(sub.items).data as unknown[] : []).map(obj);
+    const unit = (i: Obj) => obj(i.price).unit_amount, quantity = (i: Obj) => i.quantity;
+    const baseItems = items.filter(i => unit(i) === r.basePriceMinor && quantity(i) === 1);
+    const extras = items.filter(i => !baseItems.includes(i));
+    // The plan must be exactly its base line plus at most one extra-location line at this plan's extra price.
+    if (baseItems.length !== 1 || extras.length > 1 || (extras[0] && unit(extras[0]) !== r.extraLocationPriceMinor))
+      throw new PaymentProviderError('UNKNOWN', 'PROVIDER_UNKNOWN');
+    const extra = extras[0] ?? null, current = extra ? quantity(extra) : 0;
+    const done = (s: Obj, sentAt: number | null): ProviderLocationChangeObservation => {
+      if (!r.prorate) return { outcome: 'APPLIED', changeKey: r.changeKey, invoiceReference: null, proratedAmountMinor: null,
+        changedAt: sentAt === null ? null : new Date(sentAt).toISOString() };
+      const invoice = obj(s.latest_invoice), id = str(invoice.id);
+      // The ADD's own proration invoice, paid now; anything else is not a definite answer.
+      if (!id || !RE.in.test(id) || invoice.billing_reason !== 'subscription_update' || invoice.status !== 'paid' || !Number.isSafeInteger(invoice.amount_paid)
+        || (invoice.amount_paid as number) < 0 || (invoice.amount_paid as number) > r.extraLocationPriceMinor
+        || !Number.isSafeInteger(invoice.created) || (invoice.created as number) <= 0) throw new PaymentProviderError('UNKNOWN', 'PROVIDER_UNKNOWN');
+      return { outcome: 'APPLIED', changeKey: r.changeKey, invoiceReference: id, proratedAmountMinor: invoice.amount_paid as number,
+        changedAt: new Date((invoice.created as number) * 1000).toISOString() };
+    };
+    if (current === r.extraCountAfter) return done(sub, null);
+    // Someone else changed the count (HQ, the Stripe dashboard): this call sends nothing, so the change definitely failed.
+    if (current !== r.extraCountBefore) throw new PaymentProviderError('FAILED', 'CHANGED_BEFORE_PROVIDER');
+    const f = new URLSearchParams();
+    if (extra && r.extraCountAfter > 0) {
+      f.set('items[0][id]', must(str(extra.id), /^si_[A-Za-z0-9]{1,100}$/)); f.set('items[0][quantity]', String(r.extraCountAfter));
+    } else if (extra) {
+      f.set('items[0][id]', must(str(extra.id), /^si_[A-Za-z0-9]{1,100}$/)); f.set('items[0][deleted]', 'true');
+    } else {
+      const product = await this.call('POST', '/products', new URLSearchParams({ name: 'Extra locations', 'metadata[honBindingId]': r.bindingId }),
+        `hon-location-product-${r.bindingId}`);
+      f.set('items[0][price_data][currency]', 'usd'); f.set('items[0][price_data][product]', must(str(product.id), /^prod_[A-Za-z0-9]{1,100}$/));
+      f.set('items[0][price_data][unit_amount]', String(r.extraLocationPriceMinor)); f.set('items[0][price_data][recurring][interval]', interval);
+      f.set('items[0][quantity]', String(r.extraCountAfter));
+    }
+    f.set('proration_behavior', r.prorate ? 'always_invoice' : 'none');
+    if (r.prorate) f.set('payment_behavior', 'error_if_incomplete');
+    f.set('metadata[honLocationChangeKey]', r.changeKey);
+    f.append('expand[]', 'latest_invoice');
+    const sentAt = this.now();
+    return done(await this.call('POST', `/subscriptions/${r.subscriptionReference}`, f, `hon-location-${r.changeKey}`), sentAt);
   }
 
   verifyScheduleEvent(rawBody: Buffer, signatureHeader: string | undefined): Record<string, unknown> {

@@ -10188,3 +10188,43 @@ DO $$ DECLARE f text; d boolean; r boolean; BEGIN
     RAISE EXCEPTION 'Extra-location billing body drift'; END IF;
 END $$;
 -- End extra-location billing exact verification.
+
+-- Location change exact verification (0812)
+-- One private change table (status moves once, PENDING_PROVIDER -> APPLIED/FAILED); private helpers; five runtime entry points;
+-- the paid-period amount check and the commit-time consistency check use the effective locked price.
+DO $$ DECLARE f text; d boolean; r boolean; BEGIN
+  IF to_regclass('hon.saas_schedule_location_changes') IS NULL
+    OR NOT EXISTS(SELECT 1 FROM pg_class WHERE oid='hon.saas_schedule_location_changes'::regclass AND relrowsecurity AND relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid='hon.saas_schedule_location_changes'::regclass)
+    OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid='hon.saas_schedule_location_changes'::regclass AND a.grantee<>c.relowner)
+    OR (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.saas_schedule_location_changes'::regclass AND tgname IN ('saas_guarded','saas_no_truncate')
+      AND tgfoid='hon.guard_saas_location_change()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>2
+    OR NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='hon' AND indexname='saas_location_change_one_pending') THEN
+    RAISE EXCEPTION 'Unsafe location change table'; END IF;
+  FOR f,d,r IN SELECT * FROM (VALUES
+    ('hon.guard_saas_location_change()',false,false),
+    ('hon.saas_schedule_effective_locked_price(uuid,timestamptz)',true,false),
+    ('hon.saas_binding_extra_location_price(uuid,timestamptz)',true,false),
+    ('hon.saas_location_create_school(uuid,text,text,text,uuid,timestamptz)',true,false),
+    ('hon.saas_location_change_json(hon.saas_schedule_location_changes)',false,false),
+    ('hon.saas_location_change_provider(hon.saas_schedule_location_changes)',true,false),
+    ('hon.request_saas_location_change(text,uuid,jsonb,uuid,uuid,uuid)',true,true),
+    ('hon.saas_binding_billed_location_count(uuid)',true,false),
+    ('hon.saas_require_location_changer(text,uuid)',true,false),
+    ('hon.saas_apply_location_change(uuid,uuid,text,integer,timestamptz,uuid,uuid,timestamptz)',true,false),
+    ('hon.complete_saas_location_change(text,uuid,uuid,jsonb,uuid,uuid)',true,true),
+    ('hon.resume_saas_location_change(text,uuid,uuid)',true,true),
+    ('hon.saas_location_change_invoice_known(uuid,text)',true,true),
+    ('hon.read_saas_location_changes(text,uuid)',true,true)) x(f,d,r) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef=d
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (NOT d OR owner.rolsuper OR owner.rolbypassrls))
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee<>p.proowner
+        AND (a.is_grantable OR a.privilege_type<>'EXECUTE' OR a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime'))) THEN
+      RAISE EXCEPTION 'Location change function posture drift: %',f; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid='hon.ingest_saas_schedule_evidence(jsonb,text)'::regprocedure AND prosrc LIKE '%hon.saas_schedule_effective_locked_price(b.id,covered_starts)%')
+    OR NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid='hon.verify_saas_schedule_credit_consistency()'::regprocedure AND prosrc LIKE '%hon.saas_schedule_effective_locked_price(b.id, q.covered_starts_at)%') THEN
+    RAISE EXCEPTION 'Location change body drift'; END IF;
+END $$;
+-- End location change exact verification.

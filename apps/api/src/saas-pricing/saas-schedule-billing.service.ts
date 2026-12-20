@@ -6,11 +6,12 @@ import { saasUuid, validateSaasScheduleAccessRetryInput, validateSaasScheduleAcc
   validateSaasSchedulePastDueSuspension, validateSaasScheduleWelcomeCreditInput, validateSaasScheduleWelcomeCreditReceipt,
   validateSaasLifetimeSwitchQuote, validateSaasLifetimeSwitchInput, validateSaasLifetimeSwitchReceipt, validateSaasHqLifetimeSwitchList,
   validateSaasLivePaymentProgram, validateSaasLivePaymentProgramInput, validateSaasLivePaymentProgramReceipt, validateSaasSchoolCheckoutMode,
-  validateSaasSchoolLocationPricing,
-  type SaasScheduleRequirements } from '@hon/contracts';
+  validateSaasSchoolLocationPricing, validateSaasLocationChangeInput, validateSaasLocationChangeReceipt, validateSaasLocationChangesView,
+  type SaasLocationChangeReceipt, type SaasScheduleRequirements } from '@hon/contracts';
 import { SaasBillingService } from '../saas-billing/saas-billing.service.js';
 import { SUBSCRIPTION_SCHEDULE_PROVIDER, type ProviderScheduleRequirements, type ProviderSubscriptionScheduleAdapter } from '../payments/subscription-schedule-provider.js';
-import { WebhookVerificationError } from '../payments/payment-provider.js';
+import { PaymentProviderError, WebhookVerificationError } from '../payments/payment-provider.js';
+import type { ProviderLocationChangeRequest } from '../payments/subscription-schedule-provider.js';
 import { SCHOOL_PAYMENT_ADAPTERS } from '../school-payments/school-payment-adapter.js';
 import { chargeEvidence, invoiceEvidence, lifetimeEvidenceFromCheckout, routeStripeScheduleEvent, ScheduleEvidenceRefused,
   scheduleEvidenceDigest } from '../payments/stripe-schedule-evidence.js';
@@ -19,6 +20,21 @@ const PRODUCT: Record<SaasScheduleRequirements['billingInterval'], string> = {
   MONTHLY: 'HON OS (monthly)', ANNUAL: 'HON OS (annual)', ONE_TIME: 'HON OS (lifetime)' };
 /** B0 P2: what a school is told while a hosted checkout is pending. Access still turns on only from verified evidence. */
 export interface SaasScheduleCheckout { outcome: 'OPENED' | 'ALREADY_PAID'; checkoutUrl: string | null }
+
+/** 0812: the database's provider instruction for a billed location change, checked exactly before anything is sent. */
+function locationInstruction(v: unknown): (ProviderLocationChangeRequest & { mode: 'TEST' | 'LIVE' }) | null {
+  if (v === null) return null;
+  const r = (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, unknown>;
+  const keys = ['accountReference','basePriceMinor','billingInterval','bindingId','changeKey','extraCountAfter','extraCountBefore',
+    'extraLocationPriceMinor','mode','prorate','scheduleReference','subscriptionReference'];
+  const n = (x: unknown) => typeof x === 'number' && Number.isSafeInteger(x);
+  const s = (x: unknown) => typeof x === 'string' && x.length > 0 && x.length <= 200;
+  if (Object.keys(r).sort().join() !== keys.join() || !s(r.bindingId) || !s(r.changeKey) || !(r.mode === 'TEST' || r.mode === 'LIVE')
+    || !s(r.accountReference) || !s(r.subscriptionReference) || !s(r.scheduleReference) || !(r.billingInterval === 'MONTHLY' || r.billingInterval === 'ANNUAL')
+    || !n(r.basePriceMinor) || !n(r.extraCountBefore) || !n(r.extraCountAfter) || !n(r.extraLocationPriceMinor) || typeof r.prorate !== 'boolean')
+    throw new ServiceUnavailableException({ code: 'SAAS_UNAVAILABLE' });
+  return r as unknown as ProviderLocationChangeRequest & { mode: 'TEST' | 'LIVE' };
+}
 
 const parse = <T>(fn: () => T): T => { try { return fn(); } catch { throw new BadRequestException({ code: 'INVALID_SAAS_INPUT' }); } };
 
@@ -114,6 +130,64 @@ export class SaasScheduleBillingService {
       return r;
     });
   }
+  /** 0812, group owner or purchaser at every location: the organization's locations, the total after one more or one fewer, recent changes. */
+  readLocationChanges(subject: string, school: unknown) {
+    const s = parse(() => saasUuid(school));
+    return this.billing.call('readLocationChanges',[subject,s],validateSaasLocationChangesView).then(r => {
+      if (r.schoolId.toLowerCase() !== s.toLowerCase()) throw new ServiceUnavailableException({ code: 'SAAS_UNAVAILABLE' });
+      return r;
+    });
+  }
+
+  /**
+   * 0812, group owner or purchaser at every location (owner, David 2026-12-19: "Owner adds it, sees new total"): add or close
+   * a location. The database records the request after checking the confirmed new total. With nothing billed it happens at
+   * once. A paying plan's change goes to the provider (ADD charged now for the rest of the period; CLOSE off the next bill,
+   * never a refund) and is recorded only from a definite answer: a declined charge, a refusal or a count someone else changed
+   * records FAILED (nothing created); an unknown outcome leaves the change pending for "Check again" (resumeLocationChange) or
+   * the same request with the same key (idempotent; a change already in place is read back, never sent twice).
+   */
+  async changeLocations(subject: string, school: unknown, body: unknown, key: unknown): Promise<SaasLocationChangeReceipt> {
+    const [s,input,k] = parse(() => [saasUuid(school), validateSaasLocationChangeInput(body), saasUuid(key)] as const);
+    const raw = await this.billing.call('requestLocationChange',[subject,s,JSON.stringify(input),k,randomUUID(),randomUUID()], v => v);
+    return this.driveLocationChange(subject, s, raw);
+  }
+
+  /** 0812 "Check again": any person allowed to change this organization's locations finishes a change still in flight. */
+  async resumeLocationChange(subject: string, school: unknown, change: unknown): Promise<SaasLocationChangeReceipt> {
+    const [s,c] = parse(() => [saasUuid(school), saasUuid(change)] as const);
+    const raw = await this.billing.call('resumeLocationChange',[subject,s,c], v => v);
+    const r = await this.driveLocationChange(subject, s, raw);
+    if (r.change.changeId.toLowerCase() !== c.toLowerCase()) throw new ServiceUnavailableException({ code: 'SAAS_UNAVAILABLE' });
+    return r;
+  }
+
+  private async driveLocationChange(subject: string, s: string, raw: unknown): Promise<SaasLocationChangeReceipt> {
+    const intent = validateSaasLocationChangeReceipt({ change: (raw as Record<string, unknown>)?.change, replayed: (raw as Record<string, unknown>)?.replayed });
+    const instruction = locationInstruction((raw as Record<string, unknown>)?.provider ?? null);
+    if (intent.change.status !== 'PENDING_PROVIDER' || !instruction) return intent;
+    if (instruction.changeKey !== intent.change.changeId) throw new ServiceUnavailableException({ code: 'SAAS_UNAVAILABLE' });
+    if (instruction.mode !== this.provider.mode || !this.provider.changeLocations)
+      throw new ServiceUnavailableException({ code: 'SAAS_SCHEDULE_PROVIDER_MODE_MISMATCH', detail: 'The location change is saved and waits; nothing was sent to the provider.' });
+    const { mode: _mode, ...request } = instruction;
+    let outcome: Record<string, unknown>;
+    try {
+      const o = await this.provider.changeLocations(request);
+      if (o.outcome !== 'APPLIED' || o.changeKey !== request.changeKey) throw new PaymentProviderError('UNKNOWN', 'PROVIDER_UNKNOWN');
+      outcome = { status: 'APPLIED', changedAt: o.changedAt, invoiceReference: o.invoiceReference, proratedAmountMinor: o.proratedAmountMinor };
+    } catch (error) {
+      // Only a definite "nothing changed" is recorded as FAILED; anything else stays pending for "Check again".
+      const reason = error instanceof PaymentProviderError ? error.reason : null;
+      const definite = error instanceof PaymentProviderError && (error.outcome === 'PRE_SEND' || (error.outcome === 'FAILED'
+        && (reason === 'PAYMENT_FAILED' || reason === 'PROVIDER_REJECTED' || reason === 'CHANGED_BEFORE_PROVIDER')));
+      if (!definite) throw new ServiceUnavailableException({ code: 'SAAS_SCHEDULE_PROVIDER_UNAVAILABLE', detail: 'The location change is saved; use Check again. Do not assume it took effect.' });
+      outcome = { status: 'FAILED', failureReason: reason === 'PAYMENT_FAILED' || reason === 'CHANGED_BEFORE_PROVIDER' ? reason : 'PROVIDER_REJECTED' };
+    }
+    const done = await this.billing.call('completeLocationChange',[subject,s,intent.change.changeId,JSON.stringify(outcome),randomUUID(),randomUUID()],
+      v => validateSaasLocationChangeReceipt({ change: (v as Record<string, unknown>)?.change, replayed: (v as Record<string, unknown>)?.replayed }));
+    return { change: done.change, replayed: intent.replayed };
+  }
+
   private tuitionApiMode(): 'OFF' | 'TEST' | 'LIVE' {
     const stripe = this.tuition?.get('STRIPE_CONNECT');
     return !stripe || stripe.readiness() !== 'READY' ? 'OFF' : stripe.mode;
@@ -356,6 +430,19 @@ export class SaasScheduleBillingService {
         return { outcome: r.outcome, replayed: false };
       }
       if (binding.status === 'PENDING_PROVIDER_BINDING') throw new ServiceUnavailableException({ code: 'SAAS_SCHEDULE_EVENT_NOT_READY' });
+      // 0812: a location ADD's proration invoice is not a paid period. A failed one changed nothing (the ADD was refused);
+      // a paid one is acknowledged once its change records it, and redelivered (503) until then.
+      const invoice = route.kind === 'INVOICE' ? (event.data as { object?: Record<string, unknown> } | undefined)?.object ?? {} : null;
+      if (invoice && invoice.billing_reason === 'subscription_update') {
+        if (event.type === 'invoice.payment_failed') return { outcome: 'LOCATION_CHANGE_NOT_CHARGED', replayed: false };
+        const id = typeof invoice.id === 'string' && /^in_[A-Za-z0-9]{1,100}$/.test(invoice.id) ? invoice.id : null;
+        if (!id) throw new BadRequestException({ code: 'INVALID_WEBHOOK', reason: 'MALFORMED_EVENT' });
+        const { known } = await this.billing.call('locationChangeInvoiceKnown',[binding.bindingId,id], v => {
+          const r = v as { known?: unknown }; if (typeof r?.known !== 'boolean') throw new Error('drift'); return { known: r.known };
+        });
+        if (!known) throw new ServiceUnavailableException({ code: 'SAAS_SCHEDULE_EVENT_NOT_READY' });
+        return { outcome: 'LOCATION_CHANGE_INVOICE', replayed: false };
+      }
       const evidence = route.kind === 'INVOICE' ? invoiceEvidence(event, binding) : chargeEvidence(event, binding, related!);
       const r = await this.ingestVerifiedTestEvidence(evidence, scheduleEvidenceDigest(evidence));
       return { outcome: r.outcome, replayed: false };

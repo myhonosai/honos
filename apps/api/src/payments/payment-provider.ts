@@ -32,7 +32,11 @@ export interface PaymentProviderAdapter {
 /** PRE_SEND: nothing reached the provider. FAILED: the provider refused. UNKNOWN: it may have acted. */
 export class PaymentProviderError extends Error {
   constructor(readonly outcome: 'PRE_SEND' | 'FAILED' | 'UNKNOWN',
-    readonly reason: 'NOT_CONFIGURED' | 'LIVE_MODE_REFUSED' | 'INVALID_REQUEST' | 'PROVIDER_REJECTED' | 'PROVIDER_UNKNOWN') { super(reason); }
+    readonly reason: 'NOT_CONFIGURED' | 'LIVE_MODE_REFUSED' | 'INVALID_REQUEST' | 'PROVIDER_REJECTED' | 'PROVIDER_UNKNOWN'
+      /** 0812: the provider declined the payment of a change it was asked to charge now, and made no change. */
+      | 'PAYMENT_FAILED'
+      /** 0812: the provider's count was neither the change's before nor its after count, so nothing was sent. */
+      | 'CHANGED_BEFORE_PROVIDER') { super(reason); }
 }
 export class WebhookVerificationError extends Error {
   constructor(readonly reason: 'MISSING_SIGNATURE' | 'BAD_SIGNATURE' | 'STALE_TIMESTAMP' | 'LIVE_MODE_REFUSED' | 'MALFORMED_EVENT' | 'UNSUPPORTED_API_VERSION' | 'NOT_CONFIGURED') { super(reason); }

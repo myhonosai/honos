@@ -18,6 +18,8 @@ export interface ProviderSubscriptionScheduleAdapter {
   creditCustomerBalance(request: ProviderBalanceCreditRequest): Promise<ProviderBalanceCreditObservation>;
   /** 0709: stop a switched plan's schedule now, with no proration and no refund (TEST adapter only). Idempotent. */
   stopScheduleNoRefund(request: ProviderScheduleCancelRequest): Promise<ProviderScheduleStopObservation>;
+  /** 0812: change how many extra locations a paying plan bills (prorated now for an ADD, from the next bill for a CLOSE). */
+  changeLocations?(request: ProviderLocationChangeRequest): Promise<ProviderLocationChangeObservation>;
   /**
    * B0 P2, hosted-checkout providers only (Stripe test mode). The school pays the first period on the provider's own page;
    * the binding is observed later from the provider's signed checkout-completed event, never from the browser.
@@ -138,4 +140,16 @@ export class UnconfiguredSubscriptionScheduleProvider implements ProviderSubscri
   async cancelUnpaidSchedule(): Promise<ProviderScheduleCancelObservation> { throw new Error('SAAS_SCHEDULE_PROVIDER_UNAVAILABLE'); }
   async creditCustomerBalance(): Promise<ProviderBalanceCreditObservation> { throw new Error('SAAS_SCHEDULE_PROVIDER_UNAVAILABLE'); }
   async stopScheduleNoRefund(): Promise<ProviderScheduleStopObservation> { throw new Error('SAAS_SCHEDULE_PROVIDER_UNAVAILABLE'); }
+}
+
+/** 0812: one location change on a bound recurring plan. Counts are extra locations (locations minus one). */
+export interface ProviderLocationChangeRequest {
+  bindingId: string; changeKey: string; accountReference: string; subscriptionReference: string; scheduleReference: string;
+  billingInterval: 'MONTHLY' | 'ANNUAL'; basePriceMinor: number; extraCountBefore: number; extraCountAfter: number;
+  extraLocationPriceMinor: number; prorate: boolean;
+}
+export interface ProviderLocationChangeObservation {
+  outcome: 'APPLIED'; changeKey: string; invoiceReference: string | null; proratedAmountMinor: number | null;
+  /** When the provider changed (ISO, UTC): the ADD's proration invoice time, or the CLOSE just sent; null when not known. */
+  changedAt: string | null;
 }
