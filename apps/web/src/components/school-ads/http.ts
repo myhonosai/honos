@@ -4,7 +4,7 @@ import {
   verifySocialAd, verifySocialAdsView, verifySocialPostList,
   type SocialAd, type SocialAdBudgetInput, type SocialAdDraftInput, type SocialAdOperationInput, type SocialAdResolveInput, type SocialAdsView, type SocialPostList,
 } from '@hon/contracts';
-import { reportConfirmedSessionInvalidation } from '../session-invalidation';
+import { exchangeJson } from '../http-exchange';
 
 /**
  * School Meta ads (0445). Reads are plain same-origin GETs; every write sends its own X-HON-Human-Command and an
@@ -32,7 +32,6 @@ export type AdsScope = Readonly<{ organizationId: string; schoolId: string }>;
 export type Owned = () => boolean;
 
 const RESPONSE_MAX = 2_000_000;
-const JSON_TYPE = /^application\/json(?:\s*;|$)/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const codeOf = (v: unknown): string | null => v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { code?: unknown }).code === 'string' ? (v as { code: string }).code : null;
 function base(scope: AdsScope): string {
@@ -43,18 +42,8 @@ function data(value: unknown): unknown {
   if (!value || typeof value !== 'object' || Array.isArray(value) || !Object.hasOwn(value, 'data') || !Object.hasOwn(value, 'meta')) throw new Error('shape');
   return (value as { data: unknown }).data;
 }
-async function exchange(path: string, signal: AbortSignal, owned: Owned, command?: Readonly<{ name: string; body: string; key: string }>): Promise<{ status: number; value: unknown }> {
-  const r = await fetch(path, { method: command ? 'POST' : 'GET', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error',
-    referrerPolicy: 'no-referrer', signal,
-    headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': command.name, 'Idempotency-Key': command.key } : {}) },
-    ...(command ? { body: command.body } : {}) });
-  signal.throwIfAborted();
-  if (r.status === 401) { if (owned()) reportConfirmedSessionInvalidation(); throw new AdsError('SESSION'); }
-  if (r.redirected || !JSON_TYPE.test(r.headers.get('content-type') ?? '')) return { status: r.status, value: null };
-  const text = await r.text();
-  if (text.length > RESPONSE_MAX) throw new AdsError('UNKNOWN');
-  try { return { status: r.status, value: JSON.parse(text) as unknown }; } catch { return { status: r.status, value: null }; }
-}
+const exchange = (path: string, signal: AbortSignal, owned: () => boolean, command?: Readonly<{ name: string; body: string; key: string }>) =>
+  exchangeJson(path, signal, owned, kind => new AdsError(kind), command, RESPONSE_MAX);
 const CONFLICTS: Readonly<Record<string, AdsErrorKind>> = {
   SOCIAL_AD_NO_BUDGET: 'NO_BUDGET', SOCIAL_AD_NO_ADDRESS: 'NO_ADDRESS', SOCIAL_AD_OVER_CAP: 'OVER_CAP', SOCIAL_ADS_OFF: 'ADS_OFF', SOCIAL_AD_POST_NOT_PUBLISHED: 'NOT_PUBLISHED',
   SOCIAL_AD_STATE: 'STATE', SOCIAL_ACCOUNT_DISCONNECTED: 'ADS_OFF', SOCIAL_AD_CURRENCY_FIXED: 'CURRENCY_FIXED', SOCIAL_VERSION_CONFLICT: 'STALE',

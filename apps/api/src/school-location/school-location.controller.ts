@@ -7,12 +7,9 @@ import type { MembershipLifecycleContext } from '../billing/membership.service.j
 import { SaveSchoolLocationDto } from './school-location.dto.js';
 import { SchoolLocationReadHumanUiGuard, SchoolLocationSaveHumanUiGuard } from './school-location-human-ui.guard.js';
 import { SchoolLocationService } from './school-location.service.js';
+import { definedFields } from '../foundation/fields.js';
 
 const MANAGE = 'school_location.manage';
-
-function definedFields(input: object): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(input ?? {}).filter(([, value]) => value !== undefined));
-}
 
 /**
  * 0392: the school's address and the face check-in notice it decides. Route identifiers are never authority: the guarded

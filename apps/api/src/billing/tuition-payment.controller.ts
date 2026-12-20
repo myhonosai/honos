@@ -7,14 +7,11 @@ import { TuitionPaymentRecordHumanUiGuard, TuitionPaymentVoidHumanUiGuard, Tuiti
 import { RecordTuitionPaymentDto, VoidTuitionPaymentDto } from './tuition-payment.dto.js';
 import { TuitionPaymentService } from './tuition-payment.service.js';
 import type { MembershipLifecycleContext } from './membership.service.js';
+import { definedFields } from '../foundation/fields.js';
 
 const RECORD = 'billing.invoice.payment.record';
 /** Any one of these, live at the route school, admits the reads (the database re-checks the same set). */
 const READ = [RECORD, 'billing.invoice.issue', 'billing.invoice.create'] as const;
-
-function definedFields(input: object): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(input ?? {}).filter(([, value]) => value !== undefined));
-}
 
 /**
  * B-TUI-1 (0240): tuition payments the school received outside HON, and its unpaid balances. Route identifiers are never

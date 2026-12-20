@@ -13,6 +13,7 @@ import {
 import { PauseMembershipDto, RecordMembershipRefundDto, ResumeMembershipDto, SetSchoolMembershipPausePolicyDto } from './membership-pause.dto.js';
 import { MembershipPauseService } from './membership-pause.service.js';
 import type { MembershipLifecycleContext } from './membership.service.js';
+import { definedFields } from '../foundation/fields.js';
 
 const PAUSE = 'billing.membership.pause';
 const POLICY = 'billing.membership.pause_policy.manage';
@@ -22,10 +23,6 @@ const POLICY_READ = [PAUSE, POLICY, 'billing.membership.read'] as const;
 const HISTORY_READ = ['billing.membership.read', PAUSE, REFUND] as const;
 
 /** DTO instances may carry declared-but-absent fields as undefined; JSON bodies never do. */
-function definedFields(input: object): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(input ?? {}).filter(([, value]) => value !== undefined));
-}
-
 /**
  * Membership pause, resume and manual refund records (0224). Route identifiers are never authority: the guarded
  * boundary resolves the route scope from the verified session, and each protected database function re-proves the

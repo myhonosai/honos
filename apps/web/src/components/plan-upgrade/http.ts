@@ -5,6 +5,7 @@ import {
   validateSaasSubscriptionGenerationReceipt, type SaasPriceAcceptancePreview, type SaasPriceSchedule,
   type SaasSchoolLocationPricing, type SaasSchoolPriceSchedules, type SaasScheduleBindingView, type SaasScheduleStartReceipt,
 } from '@hon/contracts';
+import { currentSessionGeneration, reportSessionInvalidationIfCurrent } from '../session-invalidation';
 
 /**
  * Plan builder piece 5 (0707): the 0230 schedule path in the browser. HQ prepares checkout terms for a published offer; the
@@ -23,11 +24,14 @@ const MAX = 400_000;
 
 async function exchange(path: string, command?: { marker: string; key: string; body: unknown }): Promise<unknown> {
   let response: Response;
+  const sentIn = currentSessionGeneration();
   try {
     response = await fetch(path, { ...options, method: command ? 'POST' : 'GET', signal: AbortSignal.timeout(command ? 30_000 : 15_000),
       headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': command.marker, 'Idempotency-Key': command.key } : {}) },
       ...(command ? { body: JSON.stringify(command.body) } : {}) });
   } catch { throw new UpgradeError(command ? 'UNKNOWN' : 'UNAVAILABLE', 0, !!command); }
+  // An expired sign-in ends the session (only the one this request was sent in), so the page asks to sign in again.
+  if (response.status === 401) reportSessionInvalidationIfCurrent(sentIn);
   if (!response.ok) {
     let code = '';
     try { const raw = await response.text(); if (raw.length < 4000) { const v = JSON.parse(raw) as { code?: unknown }; if (typeof v?.code === 'string' && CODES.has(v.code)) code = v.code; } } catch { /* never show private bodies */ }

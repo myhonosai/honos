@@ -20,6 +20,7 @@ import {
   type RecordCommunicationConsentInput,
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
+import { asIso } from '../foundation/fields.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 /**
@@ -59,10 +60,6 @@ interface NormalizedConsentInput {
 
 function validationError(detail: string): BadRequestException {
   return new BadRequestException({ code: 'VALIDATION_FAILED', detail });
-}
-
-function asIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : value;
 }
 
 /** Rejects timezone-free, impossible-calendar, and impossible-clock ISO instants. */

@@ -36,7 +36,8 @@ export async function withTenantTransaction<T>(
     await client.query('COMMIT');
     return result;
   } catch (error) {
-    await client.query('ROLLBACK');
+    // A dropped connection also fails the ROLLBACK; keep the original error (pg-pool discards the dead client).
+    await client.query('ROLLBACK').catch(() => {});
     throw error;
   }
 }

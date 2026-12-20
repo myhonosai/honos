@@ -3,7 +3,7 @@ import {
   validateSocialConnectInput, verifySocialAccountChange, verifySocialAccountList, verifySocialConnectResult, verifySocialConnectStart,
   type SocialAccountChange, type SocialAccountChangeInput, type SocialAccountList, type SocialConnectResult, type SocialConnectStart, type SocialAccountPlatform,
 } from '@hon/contracts';
-import { reportConfirmedSessionInvalidation } from '../session-invalidation';
+import { exchangeJson } from '../http-exchange';
 
 /**
  * School social connections (0347). The list is a plain same-origin GET; connect, complete and change each send their
@@ -26,7 +26,6 @@ export type SocialScope = Readonly<{ organizationId: string; schoolId: string }>
 export type Owned = () => boolean;
 
 const RESPONSE_MAX = 2_000_000;
-const JSON_TYPE = /^application\/json(?:\s*;|$)/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const codeOf = (v: unknown): string | null => v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { code?: unknown }).code === 'string' ? (v as { code: string }).code : null;
 function base(scope: SocialScope): string {
@@ -37,18 +36,8 @@ function data(value: unknown): unknown {
   if (!value || typeof value !== 'object' || Array.isArray(value) || !Object.hasOwn(value, 'data') || !Object.hasOwn(value, 'meta')) throw new Error('shape');
   return (value as { data: unknown }).data;
 }
-async function exchange(path: string, signal: AbortSignal, owned: Owned, command?: Readonly<{ name: string; body: string; key: string }>): Promise<{ status: number; value: unknown }> {
-  const r = await fetch(path, { method: command ? 'POST' : 'GET', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error',
-    referrerPolicy: 'no-referrer', signal,
-    headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': command.name, 'Idempotency-Key': command.key } : {}) },
-    ...(command ? { body: command.body } : {}) });
-  signal.throwIfAborted();
-  if (r.status === 401) { if (owned()) reportConfirmedSessionInvalidation(); throw new SocialError('SESSION'); }
-  if (r.redirected || !JSON_TYPE.test(r.headers.get('content-type') ?? '')) return { status: r.status, value: null };
-  const text = await r.text();
-  if (text.length > RESPONSE_MAX) throw new SocialError('UNKNOWN');
-  try { return { status: r.status, value: JSON.parse(text) as unknown }; } catch { return { status: r.status, value: null }; }
-}
+const exchange = (path: string, signal: AbortSignal, owned: () => boolean, command?: Readonly<{ name: string; body: string; key: string }>) =>
+  exchangeJson(path, signal, owned, kind => new SocialError(kind), command, RESPONSE_MAX);
 /** Only these exact answers are definitive; anything else (busy, 5xx, drift) is UNKNOWN. */
 export function socialErrorFor(status: number, code: string | null): SocialError {
   if (status === 403) return new SocialError('DENIED', code);

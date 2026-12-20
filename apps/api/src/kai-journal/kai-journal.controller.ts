@@ -8,12 +8,9 @@ import type { MembershipLifecycleContext } from '../billing/membership.service.j
 import { SaveKaiJournalEntryDto } from './kai-journal.dto.js';
 import { KaiJournalReadHumanUiGuard, KaiJournalSaveHumanUiGuard, KaiTeamJournalReadHumanUiGuard } from './kai-journal-human-ui.guard.js';
 import { KaiJournalService } from './kai-journal.service.js';
+import { definedFields } from '../foundation/fields.js';
 
 const USE = 'teaching.journal.use';
-
-function definedFields(input: object): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(input ?? {}).filter(([, value]) => value !== undefined));
-}
 
 /**
  * 0685: the Kai teaching journal. Route identifiers are never authority: the boundary resolves the route scope from the

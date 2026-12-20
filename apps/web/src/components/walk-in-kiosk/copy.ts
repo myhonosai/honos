@@ -1,3 +1,4 @@
+import { formatUsd } from '../money';
 /** Walk-in kiosk wording (en / ko / es). Labels only; nothing here is authority or an outcome. */
 const en = {
   // Staff page
@@ -237,5 +238,5 @@ export function walkInCopy(language: string, key: WalkInKey, vars: Readonly<Reco
   return WALK_IN_COPY[walkInLanguage(language)][key].replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? ''));
 }
 export function walkInPrice(language: string, priceMinor: number): string {
-  return new Intl.NumberFormat(walkInLanguage(language) === 'ko' ? 'ko-KR' : walkInLanguage(language) === 'es' ? 'es-US' : 'en-US', { style: 'currency', currency: 'USD' }).format(priceMinor / 100);
+  return formatUsd(priceMinor, walkInLanguage(language) === 'ko' ? 'ko-KR' : walkInLanguage(language) === 'es' ? 'es-US' : 'en-US');
 }

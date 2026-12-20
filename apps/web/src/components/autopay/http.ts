@@ -6,7 +6,7 @@ import {
   type SchoolPayAutopayCycle, type SchoolPayAutopayPlan, type SchoolPayChargeAttempt, type SchoolPayDiscountRule, type SchoolPayDiscountRuleRead,
   type SchoolPayPayerAutopay, type SchoolPayPayerCharges,
 } from '@hon/contracts';
-import { reportConfirmedSessionInvalidation } from '../session-invalidation';
+import { exchangeJson } from '../http-exchange';
 
 /**
  * Autopay plans, sibling discounts and autopay charges for one school (B-TUI-2 pieces 4 and 5a, 0322 and 0337), test
@@ -31,7 +31,6 @@ export type Owned = () => boolean;
 export type AutopayScope = Readonly<{ organizationId: string; schoolId: string }>;
 
 const RESPONSE_MAX = 1_000_000;
-const JSON_TYPE = /^application\/json(?:\s*;|$)/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const AUTOPAY_COMMANDS = {
   discount: 'school_pay.discount.set', enroll: 'school_pay.autopay.enroll', method: 'school_pay.autopay.method', state: 'school_pay.autopay.state',
@@ -48,18 +47,8 @@ function envelope(value: unknown): unknown {
 function id(value: string): string { if (!UUID.test(value)) throw new AutopayError('INVALID'); return value.toLowerCase(); }
 function base(scope: AutopayScope): string { return `/api/v1/organizations/${id(scope.organizationId)}/schools/${id(scope.schoolId)}/payments`; }
 
-async function exchange(path: string, signal: AbortSignal, owned: Owned, command?: Readonly<{ name: string; body: string; key: string }>): Promise<{ status: number; value: unknown }> {
-  const r = await fetch(path, { method: command ? 'POST' : 'GET', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error',
-    referrerPolicy: 'no-referrer', signal,
-    headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': command.name, 'Idempotency-Key': command.key } : {}) },
-    ...(command ? { body: command.body } : {}) });
-  signal.throwIfAborted();
-  if (r.status === 401) { if (owned()) reportConfirmedSessionInvalidation(); throw new AutopayError('SESSION'); }
-  if (r.redirected || !JSON_TYPE.test(r.headers.get('content-type') ?? '')) return { status: r.status, value: null };
-  const text = await r.text();
-  if (text.length > RESPONSE_MAX) throw new AutopayError('UNKNOWN');
-  try { return { status: r.status, value: JSON.parse(text) as unknown }; } catch { return { status: r.status, value: null }; }
-}
+const exchange = (path: string, signal: AbortSignal, owned: () => boolean, command?: Readonly<{ name: string; body: string; key: string }>) =>
+  exchangeJson(path, signal, owned, kind => new AutopayError(kind), command, RESPONSE_MAX);
 
 /** What a refused answer means. Only these exact answers are definitive; anything else is UNKNOWN. */
 export function autopayErrorFor(status: number, code: string | null): AutopayError {

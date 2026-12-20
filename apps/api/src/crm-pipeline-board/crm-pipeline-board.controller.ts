@@ -8,12 +8,9 @@ import type { MembershipLifecycleContext } from '../billing/membership.service.j
 import { MoveCrmLeadStageDto, SaveCrmPipelineStagesDto } from './crm-pipeline-board.dto.js';
 import { CrmLeadStageMoveHumanUiGuard, CrmPipelineBoardReadHumanUiGuard, CrmPipelineStagesSaveHumanUiGuard } from './crm-pipeline-board-human-ui.guard.js';
 import { CrmPipelineBoardService } from './crm-pipeline-board.service.js';
+import { definedFields } from '../foundation/fields.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-function definedFields(input: object): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(input ?? {}).filter(([, value]) => value !== undefined));
-}
 
 /**
  * 0417: the lead pipeline board. Route identifiers are never authority: the guarded boundary resolves the route scope from

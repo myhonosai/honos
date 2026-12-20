@@ -6,6 +6,7 @@ import type {
 import { championsText, type ChampionsKey } from './copy';
 import type { ChampionsErrorKind } from './http';
 import styles from './champions-school.module.css';
+import { formatUsd } from '../money';
 
 type T = (key: ChampionsKey, vars?: Record<string, string>) => string;
 export type ChampionsRead<V> = Readonly<{ state: 'LOADING' | 'DENIED' | 'UNAVAILABLE' | 'MISSING' }> | Readonly<{ state: 'READY'; value: V }>;
@@ -30,7 +31,7 @@ export type ChampionsSchoolViewProps = Readonly<{
 const MODES: readonly ChampionsDisplayMode[] = ['ANONYMOUS', 'SCHOOL_NAME'];
 const COUNTS = ['PENDING', 'QUALIFIED', 'REJECTED', 'REFUNDED', 'REVERSED'] as const;
 const moment = (language: string, iso: string) => new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(iso));
-const usd = (language: string, minor: number) => new Intl.NumberFormat(language, { style: 'currency', currency: 'USD' }).format(minor / 100);
+const usd = (language: string, minor: number) => formatUsd(minor, language);
 const tierName = (tier: string) => tier.charAt(0) + tier.slice(1).toLowerCase();
 
 /** One card's read state; READY renders the body. */

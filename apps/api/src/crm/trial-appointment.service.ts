@@ -17,6 +17,7 @@ import type {
 import { assertCurrentCrmAuthority, holdCrmTrialAuthority } from './crm-authority-recheck.js';
 import { assertCrmEntitlementInEffect, resolveCrmReadAccess, type CrmReadAccess } from './crm-entitlement.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
+import { asIso } from '../foundation/fields.js';
 
 const MAX_FUTURE_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 const TIMEZONE_QUALIFIED_ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -51,10 +52,6 @@ interface NormalizedTrialAppointmentInput {
 
 function validationError(detail: string): BadRequestException {
   return new BadRequestException({ code: 'VALIDATION_FAILED', detail });
-}
-
-function asIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : value;
 }
 
 function parseStrictTimestamp(value: unknown, field: 'startsAt' | 'endsAt'): Date {

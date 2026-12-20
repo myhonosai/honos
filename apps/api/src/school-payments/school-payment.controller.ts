@@ -11,16 +11,13 @@ import {
   SchoolPayReadHumanUiGuard, SchoolPayRefreshHumanUiGuard, SchoolPayStartHumanUiGuard,
 } from './school-payment-human-ui.guard.js';
 import { SchoolPaymentService } from './school-payment.service.js';
+import { definedFields } from '../foundation/fields.js';
 
 const MANAGE = 'school_pay.connection.manage';
 /** Either one, live at the route school, admits the read (the database re-checks the same set). */
 const READ = [MANAGE, 'school_pay.read'] as const;
 /** The staff page the provider's hosted onboarding returns to. */
 export const SCHOOL_PAY_RETURN_PATH = '/staff/billing/payment-processors';
-
-function definedFields(input: object): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(input ?? {}).filter(([, value]) => value !== undefined));
-}
 
 /**
  * B-TUI-2 piece 1 (0258): the school's own payment processor connections (Stripe, Square), test mode only. Route

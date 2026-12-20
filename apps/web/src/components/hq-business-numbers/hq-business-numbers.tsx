@@ -7,6 +7,7 @@ import { businessText, type BusinessKey } from './copy';
 import { BusinessError, businessApi, type BusinessApi } from './http';
 import styles from '../hq-access/hq-access.module.css';
 import own from './hq-business-numbers.module.css';
+import { formatUsd } from '../money';
 
 export type BusinessState = { state: 'LOADING' } | { state: 'DENIED' } | { state: 'UNAVAILABLE' } | { state: 'READY'; view: HqBusinessNumbers };
 export const BUSINESS_RANGES = [3, 6, 12] as const;
@@ -52,7 +53,7 @@ export function HqBusinessNumbersView(props: Readonly<{ language: string; format
   const { language, formattingLocale, concealed, state } = props;
   const t = (key: BusinessKey, vars?: Record<string, string>) => businessText(language, key, vars);
   const n = (value: number) => new Intl.NumberFormat(formattingLocale).format(value);
-  const money = (minor: number) => new Intl.NumberFormat(formattingLocale, { style: 'currency', currency: 'USD' }).format(minor / 100);
+  const money = (minor: number) => formatUsd(minor, formattingLocale);
   const time = (iso: string) => new Intl.DateTimeFormat(formattingLocale, { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
   const monthName = (key: string) => new Intl.DateTimeFormat(formattingLocale, { timeZone: 'UTC', year: 'numeric', month: 'short' }).format(new Date(`${key}-01T00:00:00Z`));
   const head = <header className={styles.head}>

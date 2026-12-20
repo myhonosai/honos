@@ -4,9 +4,10 @@ import { SAAS_FOUNDER_POOL_CAPACITY, type SaasPaidReviewItem } from '@hon/contra
 import { HON_SESSION_INVALIDATED_EVENT } from '../session-invalidation';
 import styles from './hq-founder-billing.module.css';
 import { FounderBillingError, founderBillingApi, keepForRetry, type FounderBillingApi, type FounderBillingErrorKind, type FounderBillingView } from './http';
+import { formatUsd } from '../money';
 
 export type FounderBillingRead = { state: 'LOADING' } | { state: 'READY'; view: FounderBillingView } | { state: FounderBillingErrorKind };
-const usd = (minor: number) => `$${(minor / 100).toLocaleString('en-US', { minimumFractionDigits: minor % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`;
+const usd = (minor: number) => formatUsd(minor, 'en-US', true);
 const utc = (iso: string | null) => iso === null ? 'Not recorded' : `${new Date(iso).toLocaleString('en-US', { timeZone: 'UTC' })} UTC`;
 const OFFER: Record<string, string> = { FOUNDER_MONTHLY: 'Founder monthly', FOUNDER_ANNUAL: 'Founder annual' };
 const REASON: Record<string, string> = { FOUNDER_SPOT_UNAVAILABLE: 'Paid after all 50 founder spots were taken', LIFETIME_SALE_LIMIT_REACHED: 'Paid after the lifetime offer’s sale limit was reached',

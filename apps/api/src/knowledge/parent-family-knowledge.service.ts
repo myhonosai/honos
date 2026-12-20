@@ -3,6 +3,7 @@ import type { PoolClient } from 'pg';
 import type { ParentFamilyKnowledge } from '@hon/contracts';
 import type { ResolvedParentFamilyScope } from '../foundation/runtime-database.service.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
+import { asIso } from '../foundation/fields.js';
 
 interface ParentFamilyKnowledgeArticleRow {
   id: string;
@@ -10,10 +11,6 @@ interface ParentFamilyKnowledgeArticleRow {
   body: string;
   effectiveFrom: Date | string;
   version: number;
-}
-
-function asIso(value: Date | string): string {
-  return value instanceof Date ? value.toISOString() : value;
 }
 
 /**

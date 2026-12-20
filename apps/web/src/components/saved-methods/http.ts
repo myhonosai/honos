@@ -5,8 +5,8 @@ import {
   type FinishSchoolPayMethodSetupInput, type RemoveSchoolPayMethodInput, type SchoolPayExpiringMethods, type SchoolPayMethod,
   type SchoolPayMethodVersionInput, type SchoolPayPayerMethodsView, type SchoolPaySetupStartView, type StartSchoolPayMethodSetupInput,
 } from '@hon/contracts';
-import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 import { safeOnboardingUrl } from '../payment-processors/http';
+import { exchangeJson } from '../http-exchange';
 
 /**
  * A payer's saved cards and bank accounts (B-TUI-2 piece 3, 0321), test mode only. Reads send no Idempotency-Key; each
@@ -35,7 +35,6 @@ export type MethodScope = Readonly<{ organizationId: string; schoolId: string }>
 export type RemoveResult = Readonly<{ method: SchoolPayMethod; providerDetached: boolean }>;
 
 const RESPONSE_MAX = 1_000_000;
-const JSON_TYPE = /^application\/json(?:\s*;|$)/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const METHOD_COMMANDS = { setup: 'school_pay.method.setup', finish: 'school_pay.method.finish', default: 'school_pay.method.default', remove: 'school_pay.method.remove' } as const;
 export type MethodCommand = keyof typeof METHOD_COMMANDS;
@@ -50,18 +49,8 @@ function envelope(value: unknown): { data: unknown; meta: Record<string, unknown
 function id(value: string): string { if (!UUID.test(value)) throw new MethodError('INVALID'); return value.toLowerCase(); }
 function base(scope: MethodScope): string { return `/api/v1/organizations/${id(scope.organizationId)}/schools/${id(scope.schoolId)}/payments`; }
 
-async function exchange(path: string, signal: AbortSignal, owned: Owned, command?: Readonly<{ name: string; body: string; key: string }>): Promise<{ status: number; value: unknown }> {
-  const r = await fetch(path, { method: command ? 'POST' : 'GET', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error',
-    referrerPolicy: 'no-referrer', signal,
-    headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': command.name, 'Idempotency-Key': command.key } : {}) },
-    ...(command ? { body: command.body } : {}) });
-  signal.throwIfAborted();
-  if (r.status === 401) { if (owned()) reportConfirmedSessionInvalidation(); throw new MethodError('SESSION'); }
-  if (r.redirected || !JSON_TYPE.test(r.headers.get('content-type') ?? '')) return { status: r.status, value: null };
-  const text = await r.text();
-  if (text.length > RESPONSE_MAX) throw new MethodError('UNKNOWN');
-  try { return { status: r.status, value: JSON.parse(text) as unknown }; } catch { return { status: r.status, value: null }; }
-}
+const exchange = (path: string, signal: AbortSignal, owned: () => boolean, command?: Readonly<{ name: string; body: string; key: string }>) =>
+  exchangeJson(path, signal, owned, kind => new MethodError(kind), command, RESPONSE_MAX);
 
 /** What a refused answer means. Only these exact answers are definitive; anything else is UNKNOWN. */
 export function methodErrorFor(status: number, code: string | null): MethodError {

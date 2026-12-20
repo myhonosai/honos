@@ -12,6 +12,7 @@ import { BeltTestError, beltTestApi, type BeltTestApi, type BeltTestScope } from
 import { beltText, type BeltKey } from './copy';
 import base from '../school-calendar/school-calendar.module.css';
 import s from './belt-tests.module.css';
+import { formatUsd } from '../money';
 
 /**
  * Belt tests (0757), one page like the owner's Manus CRM: pick a test (or make one with a kind, fee, payment item, location
@@ -72,7 +73,7 @@ export function matches(student: BeltTestStudent, query: string): boolean {
   return !q || fullName(student).toLowerCase().includes(q) || (student.currentRankName ?? '').toLowerCase().includes(q);
 }
 export function money(cents: number, language: string): string {
-  return new Intl.NumberFormat(language, { style: 'currency', currency: 'USD' }).format(cents / 100);
+  return formatUsd(cents, language);
 }
 export function dateLabel(iso: string, language: string): string {
   return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
