@@ -75,6 +75,10 @@ services:
       # Remove any ?sslmode=... parameter: HON configures and verifies TLS itself.
       - key: HON_RUNTIME_DATABASE_URL
         sync: false
+      # Trusted proxies in front of the API (public-client-limit.ts): 2 on Render (edge + hon-web rewrite). Without it the
+      # public booking, media and assistant links have no per-visitor limit. Set in the dashboard after the staging check.
+      - key: HON_PUBLIC_CLIENT_IP_HOPS
+        sync: false
       # PEM text of the Supabase project CA (Dashboard > Database > SSL Configuration).
       - key: HON_DATABASE_CA_CERT
         sync: false
