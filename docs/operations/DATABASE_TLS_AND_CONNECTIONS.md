@@ -57,7 +57,8 @@ A production build refuses to start, logging only stable codes, when:
 ## Pooling, timeouts and recovery
 
 - Runtime: Supabase **Session Pooler** (`hon_runtime.<project-ref>`), `pg.Pool` max 8 per instance, 5 s connect timeout, 30 s idle timeout, connections recycled after 30 min (`maxLifetimeSeconds`), TCP keep-alive on, `application_name=hon-api`.
-- Size so that `API instances × pool max` stays well below the project's Session Pooler pool size (Dashboard → Database → Connection pooling). Example: 2 instances × 8 = 16.
+- Background workers in the same API process open their own small pools through the same pooler: communication 2, HQ messages 2, creative jobs 2, parent push 2, Shopify 2, automations 1, Meta CAPI 1 (12 in all, only for workers that are switched on).
+- Size so that `API instances × (pool max + 12)` stays well below the project's Session Pooler pool size (Dashboard → Database → Connection pooling). Example: 2 instances × (8 + 12) = 40.
 - Per-transaction `statement_timeout='5s'` and `lock_timeout='3s'` are already set inside each runtime transaction (existing code, unchanged).
 - Idle-client errors (database or pooler restart) are now handled: the pool discards the client and logs `database.idle_client_error` instead of crashing the process (previously an unhandled `'error'` event).
 - `SIGTERM` closes the pool (Nest shutdown hooks are now enabled), so rolling deploys drain cleanly.
