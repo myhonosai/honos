@@ -244,8 +244,11 @@ BEGIN
   IF i.status<>'RESULT_RECORDED' OR i.action_request_id IS NOT NULL OR d.invocation_id IS NULL THEN RETURN 'NOT_READY'; END IF;
   SELECT l.primary_person_id INTO person FROM hon.crm_leads l WHERE l.id=i.lead_id AND l.organization_id=i.organization_id AND l.school_id=i.school_id;
   -- The chosen channel and time become send plan v1 first, so a draft that falls back to approval still goes out once approved.
-  INSERT INTO hon.ai_draft_send_plans(source,source_id,version,organization_id,school_id,recipient_person_id,channel,send_at,set_by,idempotency_key)
-    VALUES('CHAD_FOLLOW_UP',i.id,1,i.organization_id,i.school_id,person,q.channel,q.send_at,actor,'auto-send:'||i.id::text);
+  -- A retry after a fallback whose proposal failed finds its plan already written.
+  IF NOT EXISTS(SELECT 1 FROM hon.ai_draft_send_plans p WHERE p.source='CHAD_FOLLOW_UP' AND p.source_id=i.id) THEN
+    INSERT INTO hon.ai_draft_send_plans(source,source_id,version,organization_id,school_id,recipient_person_id,channel,send_at,set_by,idempotency_key)
+      VALUES('CHAD_FOLLOW_UP',i.id,1,i.organization_id,i.school_id,person,q.channel,q.send_at,actor,'auto-send:'||i.id::text);
+  END IF;
   IF NOT hon.ai_auto_send_on() THEN RETURN hon.ai_auto_send_skipped(actor,'CHAD_FOLLOW_UP',i.id,'OFF'); END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('ai-draft-send-cap:'||person::text,0));
   reach := hon.ai_draft_reachable(person, q.channel);

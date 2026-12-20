@@ -219,7 +219,16 @@ try {
   const capped = await chad.submit(ctx(staff), { leadId: lead.lead, expectedLeadVersion: 1, purpose: 'INTRODUCTION', autoSend: { channel: 'EMAIL', sendAt: null } });
   assert.equal(capped.status, 'AWAITING_APPROVAL', JSON.stringify(capped)); assert.deepEqual(await messagesFor(capped.id), []);
   assert.equal((await row("SELECT next_state->>'reason' r FROM hon.audit_events WHERE entity_id=$1 AND action_code='ai.auto_send.skipped'", [capped.id])).r, 'DAILY_CAP');
-  pass('cap: a person who already got 3 AI messages in 24 hours gets nothing automatically; the draft waits for approval (audited DAILY_CAP)');
+  // A fallback whose approval request fails once (not an access lapse) is retried: same reason, still one plan, then approval.
+  const propose = chad.actions.proposeInTransaction;
+  chad.actions.proposeInTransaction = async () => { chad.actions.proposeInTransaction = propose; throw new Error('transient'); };
+  await assert.rejects(chad.submit(ctx(staff), { leadId: lead.lead, expectedLeadVersion: 1, purpose: 'CHECK_IN', autoSend: { channel: 'EMAIL', sendAt: null } }), /transient/);
+  const stuck = await row("SELECT id, status FROM hon.chad_follow_up_invocations WHERE requested_by=$1 ORDER BY created_at DESC LIMIT 1", [staff.principal]);
+  assert.equal(stuck.status, 'RESULT_RECORDED');
+  assert.equal((await chad.generate(ctx(staff), stuck.id)).status, 'AWAITING_APPROVAL', 'the retry reaches approval');
+  assert.equal((await rows('SELECT 1 FROM hon.ai_draft_send_plans WHERE source_id=$1', [stuck.id])).length, 1);
+  assert.deepEqual((await rows("SELECT next_state->>'reason' r FROM hon.audit_events WHERE entity_id=$1 AND action_code='ai.auto_send.skipped'", [stuck.id])).map((x) => x.r), ['DAILY_CAP', 'DAILY_CAP']);
+  pass('cap: a person who already got 3 AI messages in 24 hours gets nothing automatically; the draft waits for approval (audited DAILY_CAP), and a retried fallback keeps one plan');
 
   // 8. Isolation and the worker: another school cannot read the switch of this one; the worker still checks STOP at send time.
   assert.equal(status(await settle(sw.read(ctx({ ...b, subject: staff.subject, principal: staff.principal }, { idempotencyKey: '' })))), 403);
