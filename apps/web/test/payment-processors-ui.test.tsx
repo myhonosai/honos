@@ -107,6 +107,7 @@ it('maps only exact refusals to definite kinds; anything else keeps the key for 
   expect(processorErrorFor(409, 'SCHOOL_PAY_CONNECTION_STATE').kind).toBe('STATE');
   expect(processorErrorFor(409, 'SCHOOL_PAY_CONNECTION_EXISTS').kind).toBe('EXISTS');
   expect(processorErrorFor(409, 'SCHOOL_PAY_ACCOUNT_LINKED_ELSEWHERE').kind).toBe('LINKED_ELSEWHERE');
+  expect(processorErrorFor(409, 'SCHOOL_PAY_ONCE_OPEN').kind).toBe('PAYMENT_OPEN');
   expect(processorErrorFor(403, 'SCHOOL_PAY_ONBOARDING_STATE_MISMATCH').kind).toBe('STATE_MISMATCH');
   expect(processorErrorFor(403, 'SCHOOL_PAY_MANAGE_FORBIDDEN').kind).toBe('DENIED');
   expect(processorErrorFor(503, 'SCHOOL_PAY_PROVIDER_NOT_CONFIGURED').kind).toBe('NOT_CONFIGURED');

@@ -10366,3 +10366,19 @@ DO $$ DECLARE f record; safe boolean; BEGIN
   END LOOP;
 END $$;
 -- End Square one-time credential use exact verification.
+
+-- Square disconnect guard exact verification (0818)
+-- A private trigger function, body pinned, firing before a connection's state changes.
+DO $$ DECLARE safe boolean; BEGIN
+  SELECT p.prosecdef AND p.proconfig=ARRAY['search_path=pg_catalog, hon']
+    AND (owner.rolsuper OR owner.rolbypassrls) AND NOT has_function_privilege('hon_runtime',p.oid,'EXECUTE')
+    AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')='53c1c3dc0fe743b97b00dbbe5db1c22927549837e59fe41d7a8fb6bdbdf234bb'
+    AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+    AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee<>p.proowner)
+  INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid='hon.guard_school_pay_disconnect_open_once()'::regprocedure;
+  IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe Square disconnect guard function'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.school_pay_connections'::regclass AND tgname='school_pay_connection_open_once_guard'
+    AND tgfoid='hon.guard_school_pay_disconnect_open_once()'::regprocedure AND tgenabled='O' AND NOT tgdeferrable) THEN
+    RAISE EXCEPTION 'Missing Square disconnect guard trigger'; END IF;
+END $$;
+-- End Square disconnect guard exact verification.

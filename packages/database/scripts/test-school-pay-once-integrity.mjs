@@ -309,6 +309,20 @@ try {
   ok(/SCHOOL_PAY_CONNECTION_NOT_FOUND/.test(p1read.message ?? ''), '0817 a Stripe payment has no token to read');
   await assert.rejects(runtime.query('SELECT hon.rotate_school_pay_card_link_credential($1,$2::jsonb)', ['A'.repeat(43), body(2)]), /SCHOOL_PAY_CARD_LINK_GONE/); checks += 1;
   ok((await sql('SELECT has_function_privilege($1,$2,\'EXECUTE\') x', [CRM_CLOSE_RUNTIME_ROLE, 'hon.school_pay_once_credential_payment(uuid,boolean)'])).rows[0].x === false, '0817 helper is private');
+  // 0818: while a Square payment link is open (started, unsettled), its connection cannot end; once settled it can.
+  const endSquare = () => sql(`UPDATE hon.school_pay_connections SET version=version+1,state='DISCONNECTED',is_default=false,onboarding_state_hash=NULL,
+      capabilities='{"oneTimeCard":false,"storedCard":false,"bankDebit":false,"offSessionRecurring":false,"refunds":false}'::jsonb,
+      ended_at=clock_timestamp(),ended_by_principal_id=$2,end_reason='Switching processors' WHERE id=$1`, [SQUARE_CONNECTION, STARTER]);
+  await sql('BEGIN'); await endSquare(); await sql('ROLLBACK'); checks += 1; // an unstarted payment (q2) is no link: allowed
+  await service.start(q2, { surface: 'HOSTED', returnUrl: RETURN });
+  await rejectsSql(admin, endSquare, /SCHOOL_PAY_ONCE_OPEN/, '0818 an open Square link blocks the disconnect');
+  ok((await service.cancel(q2)).state === 'CANCELED', '0818 the link closed at Square');
+  await sql('BEGIN'); await endSquare(); await sql('ROLLBACK'); checks += 1;
+  ok((await sql('SELECT state FROM hon.school_pay_connections WHERE id=$1', [SQUARE_CONNECTION])).rows[0].state === 'CONNECTED_ACTIVE', '0818 checks rolled back');
+  { const verify = await readFile(resolve(repo, 'infra/postgres/011_verify_supabase_hon_runtime.sql'), 'utf8');
+    const section = verify.split('-- Square disconnect guard exact verification (0818)')[1]?.split('-- End Square disconnect guard exact verification.')[0];
+    ok(section, '0818 verifier section');
+    await sql(section.replaceAll('hon_runtime', CRM_CLOSE_RUNTIME_ROLE)); checks += 1; }
   { const verify = await readFile(resolve(repo, 'infra/postgres/011_verify_supabase_hon_runtime.sql'), 'utf8');
     const section = verify.split('-- Square one-time credential use exact verification (0817)')[1]?.split('-- End Square one-time credential use exact verification.')[0];
     ok(section, '0817 verifier section');

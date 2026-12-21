@@ -60,6 +60,8 @@ const ERRORS: Record<string, (code: string) => HttpException> = {
   VERSION_CONFLICT: code => new ConflictException({ code, detail: 'The connection has changed. Reload it and try again with a new Idempotency-Key.' }),
   IDEMPOTENCY_KEY_REUSED: code => new ConflictException({ code, detail: 'The idempotency key was already used for a different command.' }),
   IDEMPOTENCY_IN_PROGRESS: code => new ConflictException({ code, detail: 'The matching command is being processed.' }),
+  // 0818: a Square payment link still open would stay payable after HON loses access; it settles within minutes.
+  SCHOOL_PAY_ONCE_OPEN: code => new ConflictException({ code, detail: 'A card payment through this processor is still open. Wait a few minutes for it to finish, then disconnect.' }),
   SCHOOL_PAY_CREDENTIAL_CONFLICT: code => new ConflictException({ code, detail: 'The connection changed while it was being checked. Try again.' }),
   SCHOOL_PAY_CREDENTIAL_NOT_FOUND: code => new ConflictException({ code, detail: 'HON no longer has access to this account. Disconnect it and connect again.' }),
   SCHOOL_PAY_CREDENTIAL_REQUIRED: code => new ServiceUnavailableException({ code, detail: 'The provider did not give HON access to the account. Start the connection again.' }),
