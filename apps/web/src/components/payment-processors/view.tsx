@@ -141,7 +141,7 @@ export function PaymentProcessorsView(p: PaymentProcessorsViewProps): React.Reac
       <h1 id="payment-processors-title">Payment processors</h1>
       <p className={styles.intro}>Connect your school&apos;s own Stripe or Square account so families can pay tuition by card. Payments go straight to your school&apos;s account, and HON takes no fee on any payment your school collects.</p>
       {p.list.state === 'READY' && p.list.read.connections.some((c) => c.mode === 'LIVE' && c.endedAt === null)
-        ? <p className={styles.meta} data-testid="processors-live-mode">Live: real cards are charged and the money goes to your school&apos;s own Stripe or Square account.</p>
+        ? <p className={styles.meta} data-testid="processors-live-mode">Live: real cards are charged and the money goes to your school&apos;s Stripe account.</p>
         : <p className={styles.meta} data-testid="processors-test-mode">Test mode only: no real cards are charged and no real money moves.</p>}
     </div></header>
     {p.concealed ? <p className={styles.notice} role="status">Hidden while this tab was in the background. Return to the page to show it again.</p>

@@ -382,6 +382,11 @@ export class StripeConnectTestAdapter implements SchoolPaymentAdapter {
 }
 
 const SQUARE_MANIFEST: SchoolPayCapabilities = Object.freeze({ bankDebit: false, offSessionRecurring: true, oneTimeCard: true, refunds: true, storedCard: true });
+/**
+ * SQ-1 (0815): live Square connects but cannot save cards or take payments until SQ-2/SQ-3, so a live connection must not
+ * look card-capable (it would be offered for saved cards, card links and as the default, and every call would fail).
+ */
+const SQUARE_LIVE_CONNECT_ONLY: SchoolPayCapabilities = Object.freeze({ bankDebit: false, offSessionRecurring: false, oneTimeCard: false, refunds: false, storedCard: false });
 
 /**
  * Square: OAuth code flow into the school's own seller account; tokens go to the vault. One fixed mode per instance (SQ-1,
@@ -390,7 +395,7 @@ const SQUARE_MANIFEST: SchoolPayCapabilities = Object.freeze({ bankDebit: false,
  */
 export class SquareAdapter implements SchoolPaymentAdapter {
   readonly providerCode = 'SQUARE' as const;
-  readonly manifest = SQUARE_MANIFEST;
+  readonly manifest: SchoolPayCapabilities;
   readonly credentialKind = 'OAUTH_TOKENS' as const;
   private readonly host: string;
 
@@ -402,6 +407,7 @@ export class SquareAdapter implements SchoolPaymentAdapter {
       throw new SchoolPaymentProviderError('PRE_SEND', mode === 'LIVE' ? 'NOT_CONFIGURED' : 'LIVE_MODE_REFUSED');
     }
     this.host = mode === 'LIVE' ? SQUARE_PRODUCTION : SQUARE_SANDBOX;
+    this.manifest = mode === 'LIVE' ? SQUARE_LIVE_CONNECT_ONLY : SQUARE_MANIFEST;
   }
   readiness(): 'READY' { return 'READY'; }
 

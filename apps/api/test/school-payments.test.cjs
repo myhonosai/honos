@@ -552,4 +552,11 @@ test('0815: live Square beside live Stripe only with production app keys and the
   assert.equal((await live.completeOnboarding({ connectionId: 'c', accountRef: null, authorizationCode: 'sq0cgp-code' })).accountRef, 'MLLIVE0001');
   await live.disconnect({ accountRef: 'MLLIVE0001' });
   for (const call of calls) assert.ok(call.url.startsWith('https://connect.squareup.com/'), call.url);
+  // Review P2: until SQ-2 a live Square connection is connect-only (never offered for cards, card links or default).
+  assert.deepEqual(live.manifest, { bankDebit: false, offSessionRecurring: false, oneTimeCard: false, refunds: false, storedCard: false });
+  const { narrowSchoolPayCapabilities } = require('@hon/contracts');
+  assert.deepEqual(Object.values(narrowSchoolPayCapabilities(live.manifest, { bankDebit: true, offSessionRecurring: true, oneTimeCard: true, refunds: true, storedCard: true })),
+    [false, false, false, false, false]);
+  const sandbox = new SquareAdapter('sandbox-sq0idb-abcdefghijklmnopqrstuv', 'sandbox-sq0csb-' + 'b'.repeat(43));
+  assert.equal(sandbox.manifest.storedCard, true);
 });

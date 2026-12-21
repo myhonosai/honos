@@ -97,7 +97,11 @@ Each with tests over a recording transport (exact Square request shapes and answ
 
 ## Owner steps after merge (each with David's OK)
 
-1. Create the Square **production** application in the Square Developer Dashboard (HON OS LLC), set the OAuth redirect
-   URL to HON's Square return page, request production access if Square asks.
+1. Create the Square **production** application in the Square Developer Dashboard (HON OS LLC). On its OAuth page set the
+   production redirect URL to `https://app.myhonos.com/staff/billing/payment-processors` (HON's processor return page)
+   and request production access if Square asks. HON asks for `MERCHANT_PROFILE_READ PAYMENTS_READ PAYMENTS_WRITE
+   CUSTOMERS_READ CUSTOMERS_WRITE ORDERS_READ ORDERS_WRITE`; the school sees and approves these on Square's page.
 2. Paste `HON_TUITION_SQUARE_LIVE_APP_ID` and `HON_TUITION_SQUARE_LIVE_APP_SECRET` on hon-api (Save only), then deploy.
+   Until SQ-2 is deployed a live Square connection shows no card abilities (connect only): it is never offered for saved
+   cards, card links or as the default.
 3. Connect Ideal Martial Arts' own Square account as the first school and run one small real card payment.
