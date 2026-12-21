@@ -10346,3 +10346,23 @@ DO $$ DECLARE f record; safe boolean; BEGIN
   END LOOP;
 END $$;
 -- End Square credential use exact verification.
+
+-- Square one-time credential use exact verification (0817)
+-- Private payment check; three runtime entry points (one-time payment read/rotate, card link rotate); bodies pinned.
+DO $$ DECLARE f record; safe boolean; BEGIN
+  FOR f IN SELECT * FROM (VALUES
+('hon.school_pay_once_credential_payment(uuid,boolean)',false,'3ad49e47a7d8399265175dffd7ce19a18c4ba20eef3b6153f60ae6d3ebd0acea'),
+('hon.read_school_pay_once_credential(uuid)',true,'a613381df5ad040fd82ff3dcae5b8675a9a9b9e4dd79e08562d54ffc6cad9935'),
+('hon.rotate_school_pay_once_credential(uuid,jsonb)',true,'4e02b50fcb7376221c387cac2983489011c3cf6a3825ae3917ab87bbbe20e755'),
+('hon.rotate_school_pay_card_link_credential(text,jsonb)',true,'4f607fc35fe01e1e4048b0e7130d27f0a0ed350420a0258e104ba4bf68b2fbd8')) e(signature,runtime_allowed,body_hash) LOOP
+    SELECT p.prosecdef AND p.proconfig=ARRAY['search_path=pg_catalog, hon']
+      AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
+      AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR NOT f.runtime_allowed OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure;
+    IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe Square one-time credential use function: %',f.signature; END IF;
+  END LOOP;
+END $$;
+-- End Square one-time credential use exact verification.

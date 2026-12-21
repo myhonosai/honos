@@ -86,9 +86,11 @@ export interface SchoolPaymentAdapter {
 export interface SchoolPayOnceRequest {
   accountRef: string; paymentId: string; amountMinor: number; currency: string; label: string; payerEmail: string | null;
   surface: SchoolPayOnceSurface; returnUrl: string; providerExpiresAt: string;
+  /** SQ-3 (0817): the school's opened token, for a provider that acts with one (Square). */
+  credential?: SchoolPayCredential;
 }
 export interface SchoolPayOnceSession { sessionRef: string; clientSecret: string | null; url: string | null }
-export interface SchoolPayOnceLookup { accountRef: string; paymentId: string; sessionRef: string; amountMinor: number; currency: string }
+export interface SchoolPayOnceLookup { accountRef: string; paymentId: string; sessionRef: string; amountMinor: number; currency: string; credential?: SchoolPayCredential }
 /** The provider idempotency key of one one-time payment. */
 export const schoolPayOnceKey = (paymentId: string): string => `hon-school-pay-once-${paymentId}`;
 
@@ -380,6 +382,9 @@ export class SimulatedSquareAdapter extends SimulatedSchoolPaymentAdapter {
   override async detachMethod(input: { accountRef: string; methodRef: string; credential?: SchoolPayCredential }) { this.used(input.credential); return super.detachMethod(input); }
   override async chargeOffSession(input: SchoolPayChargeRequest) { this.used(input.credential); return super.chargeOffSession(input); }
   override async findCharge(input: SchoolPayChargeLookup) { this.used(input.credential); return super.findCharge(input); }
+  override async beginOneTimePayment(input: SchoolPayOnceRequest) { this.used(input.credential); return super.beginOneTimePayment(input); }
+  override async findOneTimePayment(input: SchoolPayOnceLookup) { this.used(input.credential); return super.findOneTimePayment(input); }
+  override async expireOneTimePayment(input: SchoolPayOnceLookup) { this.used(input.credential); return super.expireOneTimePayment(input); }
 }
 
 /**

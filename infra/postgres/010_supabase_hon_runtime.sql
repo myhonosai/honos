@@ -7587,3 +7587,19 @@ DO $$ DECLARE r text; f text; BEGIN
       hon.read_school_pay_card_link_credential(text) TO hon_runtime;
   END IF;
 END $$;
+
+-- 0817 Square one-time credential use (SQ-3): the payment check stays private; the runtime may read and renew the sealed
+-- token of an open one-time payment's connection, and renew it on an open card link.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.read_school_pay_once_credential(uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0817 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.school_pay_once_credential_payment(uuid,boolean)','hon.read_school_pay_once_credential(uuid)',
+    'hon.rotate_school_pay_once_credential(uuid,jsonb)','hon.rotate_school_pay_card_link_credential(text,jsonb)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_pay_once_credential(uuid),hon.rotate_school_pay_once_credential(uuid,jsonb),
+      hon.rotate_school_pay_card_link_credential(text,jsonb) TO hon_runtime;
+  END IF;
+END $$;

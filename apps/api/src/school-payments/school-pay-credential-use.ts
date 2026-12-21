@@ -12,13 +12,18 @@ import { HUMAN_SETTINGS, READ_LIMITS, WRITE_LIMITS } from './school-payment.serv
 const RUNNER_SETTINGS = "SELECT set_config('app.hon_source',$1,true),set_config('app.hon_external_subject','',true),set_config('app.hon_action_request_id','',true),set_config('app.hon_delegated_by_principal_id','',true)";
 
 /**
- * Who is about to use a school's provider token (0816): a staff member saving or removing a card (METHOD) or charging one
- * (CHARGE), the autopay runner, or the family on an open card link (read only: a family never renews a school's token).
+ * Who is about to use a school's provider token: a staff member saving or removing a card (METHOD) or charging one
+ * (CHARGE), the autopay runner, the family on an open card link (0816), or an open one-time payment (0817). Each renews a
+ * token close to expiry through its own audited database entry point.
  */
 export type SchoolPayCredentialUse =
   | { kind: 'STAFF'; context: MembershipLifecycleContext; purpose: 'METHOD' | 'CHARGE' }
   | { kind: 'RUNNER'; organizationId: string; schoolId: string }
-  | { kind: 'CARD_LINK'; token: string };
+  | { kind: 'CARD_LINK'; token: string }
+  | { kind: 'ONCE'; paymentId: string };
+
+const ONCE_READ = 'SELECT hon.read_school_pay_once_credential($1::uuid) AS data';
+const ONCE_ROTATE = 'SELECT hon.rotate_school_pay_once_credential($1::uuid,$2::jsonb) AS data';
 
 interface Stored { connectionId: string; providerCode: string; accountRef: string; keyId: string; sealed: string; credentialVersion: number }
 
@@ -35,7 +40,7 @@ function stored(data: unknown, providerCode: SchoolPayProviderCode, accountRef: 
 
 /**
  * SQ-2 (0816): opens a token provider's sealed per-school credential (Square) for one saved-card or charge call, renewing
- * and re-sealing it first when it is close to expiry (staff and runner only). Providers that need no token get undefined.
+ * and re-sealing it first when it is close to expiry. Providers that need no token get undefined.
  * The plaintext lives only in memory for the call; nothing here logs or returns it.
  */
 @Injectable()
@@ -51,7 +56,7 @@ export class SchoolPayCredentials {
     const binding = { connectionId: row.connectionId, providerCode: adapter.providerCode, accountRef };
     let credential: SchoolPayCredential;
     try { credential = vault.open(binding, row.keyId, row.sealed); } catch { throw new SchoolPaymentProviderError('PRE_SEND', 'NOT_CONFIGURED'); }
-    if (use.kind === 'CARD_LINK' || !adapter.needsRenewal?.(credential) || !adapter.renewCredential) return credential;
+    if (!adapter.needsRenewal?.(credential) || !adapter.renewCredential) return credential;
     const renewed = await adapter.renewCredential({ accountRef, credential });
     const body = { keyId: vault.keyId, accessExpiresAt: renewed.accessExpiresAt, expectedCredentialVersion: row.credentialVersion, sealed: vault.seal(binding, renewed) };
     await this.rotate(use, adapter.providerCode, accountRef, body);
@@ -60,11 +65,14 @@ export class SchoolPayCredentials {
 
   private async read(use: SchoolPayCredentialUse, providerCode: string, accountRef: string): Promise<unknown> {
     if (use.kind === 'CARD_LINK') return this.database.callSchoolPayCardLink('credential', [use.token]);
+    if (use.kind === 'ONCE') return this.database.runSchoolPayOnceCall(ONCE_READ, [use.paymentId]);
     if (use.kind === 'RUNNER') return this.runner(use, true, 'SELECT hon.read_school_pay_runner_credential($1,$2) AS data', [providerCode, accountRef]);
     return this.staff(use, true, 'SELECT hon.read_school_pay_use_credential($1,$2,$3,$4) AS data', [use.context.externalSubject, providerCode, accountRef, use.purpose]);
   }
 
-  private async rotate(use: Exclude<SchoolPayCredentialUse, { kind: 'CARD_LINK' }>, providerCode: string, accountRef: string, body: object): Promise<void> {
+  private async rotate(use: SchoolPayCredentialUse, providerCode: string, accountRef: string, body: object): Promise<void> {
+    if (use.kind === 'CARD_LINK') { await this.database.callSchoolPayCardLink('rotate_credential', [use.token, JSON.stringify(body)]); return; }
+    if (use.kind === 'ONCE') { await this.database.runSchoolPayOnceCall(ONCE_ROTATE, [use.paymentId, JSON.stringify(body)]); return; }
     if (use.kind === 'RUNNER') {
       await this.runner(use, false, 'SELECT hon.rotate_school_pay_runner_credential($1,$2,$3::jsonb,$4::uuid) AS data', [providerCode, accountRef, JSON.stringify(body), randomUUID()]);
       return;

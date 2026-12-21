@@ -42,6 +42,10 @@ the school's Square account. HON takes no fee.
   (METHOD) or `school_pay.autopay.manage` (CHARGE), for the 0760 autopay runner, and (read only, never renewed) for an
   open unexpired card link's own card-link connection; staff and the runner may store a renewed token (version + 1,
   audited without the secret). The database never sees plaintext.
+- SQ-3 (0817): a one-time payment reads (and renews) the sealed token of its own connection while it is OPEN or
+  PROCESSING (`read/rotate_school_pay_once_credential(payment)`, audited as 0529's code-owned recorder), and an open card
+  link may now renew its connection's token too (`rotate_school_pay_card_link_credential`, audited as 0788's card link
+  principal), so a school that only takes one-time payments or card-link updates never runs out of a live token.
 
 ### 2. Adapter: one `SquareAdapter`, mode TEST or LIVE
 
@@ -68,13 +72,18 @@ the school's Square account. HON takes no fee.
   key `hon-c-<attempt hex>`, no location (Square's default location; `findCharge` lists the same).
   COMPLETED = SUCCEEDED, APPROVED/PENDING = PROCESSING, FAILED with a decline code = FAILED (mapped to the existing
   failure classes); anything ambiguous throws UNKNOWN.
-- `findCharge`: `GET /v2/payments?begin_time=<createdAt-10m>` paged (at most 10 pages, else UNKNOWN), match
+- `findCharge`: `GET /v2/payments?begin_time=<createdAt-10m>&end_time=<createdAt+1d>` paged (at most 10 pages, else UNKNOWN), match
   `reference_id = attemptId` and amount; two matches are UNKNOWN.
 - Manifest: LIVE Square in SQ-1 had no card abilities (connect only). From SQ-2 it has `storedCard` and
-  `offSessionRecurring`; `oneTimeCard` waits for SQ-3 and `refunds` is not built.
-- One-time payments (surface HOSTED only): `POST /v2/online-checkout/payment-links` `quick_pay` (name, price, location),
-  `payment_note` and order `reference_id = paymentId`, redirect back to HON. `findOneTimePayment`: retrieve the link,
-  then the order (`/v2/orders/{id}`); a COMPLETED tender = paid. `expireOneTimePayment`: `DELETE` the link.
+  `offSessionRecurring`; SQ-3 adds `oneTimeCard`; `refunds` is not built.
+- One-time payments (SQ-3, surface HOSTED only): `POST /v2/online-checkout/payment-links` with an `order` on the seller's
+  card location (one line: the payment's label and amount, `reference_id = paymentId`), `checkout_options.redirect_url`
+  back to HON, no tipping, the payer's email prefilled, idempotency key `hon-o-<payment hex>`. The session reference is
+  `<link id>:<order id>`; the page must be on `square.link` (LIVE) or `sandbox.square.link` (TEST).
+  `findOneTimePayment`: `GET /v2/orders/{order}` (reference, amount and currency must be the payment's); no tender =
+  OPEN (or EXPIRED once the order is CANCELED); one tender = `GET /v2/payments/{id}`: COMPLETED = SUCCEEDED,
+  APPROVED/PENDING = PROCESSING; anything else is UNKNOWN. `expireOneTimePayment`: `DELETE` the link (404 = already
+  gone; Square cancels the unpaid order).
 
 ### 3. API
 
@@ -85,14 +94,19 @@ the school's Square account. HON takes no fee.
   `school_pay.method.square_card`, body `{sourceId}`) and `POST public/card-links/:token/square-card` (family, body
   `{setupId, sourceId}`, answers ATTACHED/DECLINED/GONE/INVALID/UNAVAILABLE). Only a PENDING setup the caller may already
   finish takes a card; the one-time state is still checked by the finish step, which stays as it is.
-- `SchoolPayCredentials.forCall` opens the token for the method, card-link and charge services and the runner (renewing
-  first when due, except on a card link). A charge whose token cannot be opened is FAILED NOT_SENT (fresh) or stays
+- `SchoolPayCredentials.forCall` opens the token for the method, card-link, charge and one-time payment services and the
+  runner (renewing first when due). A one-time payment whose token cannot be read or renewed is UNKNOWN, never "nothing
+  was created". A charge whose token cannot be opened is FAILED NOT_SENT (fresh) or stays
   open (reconcile).
 
 ### 4. Web
 
 - The staff method-setup return page and the family `/card/` page render the Square card form (Square Web Payments SDK
-  from `web.squarecdn.com` or `sandbox.web.squarecdn.com`, fixed by `squareCard`) and post the token. The family page
+  from `web.squarecdn.com` or `sandbox.web.squarecdn.com`, chosen by `squareCard`) and post the token. The application
+  and location ids come from the return address the server wrote; a forged one only points the form at another Square
+  app, whose token the school's own Square token cannot use.
+- One-time payments need no web change: checkout, kiosk, parent invoice and point of sale already open the processor's
+  hosted page (`url`) for HOSTED. The family page
   then finishes by itself; the staff page shows the usual Finish saving. The web app sets no script CSP today, so no
   header change is needed.
 - Payment processor settings already list Square; the connect button works once the API serves the live adapter.

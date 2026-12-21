@@ -5,6 +5,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -28,6 +29,8 @@ import {
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 import { SCHOOL_PAYMENT_ADAPTERS, SchoolPaymentProviderError, type SchoolPaymentAdapter, type SchoolPayOnceSession } from './school-payment-adapter.js';
 import { translateSchoolPayError } from './school-payment.service.js';
+import { SchoolPayCredentials } from './school-pay-credential-use.js';
+import { SCHOOL_PAYMENT_VAULT, type SchoolPayCredential, type SchoolPaymentVault } from './school-payment-vault.js';
 
 const READ = 'SELECT hon.read_school_pay_once($1::uuid) AS data';
 const START = 'SELECT hon.start_school_pay_once($1::uuid,$2::jsonb) AS data';
@@ -67,8 +70,13 @@ export class SchoolPayOnceService {
   /** The API's clock for the payment's own expiry (the database checks its own clock as well). Tests may replace it. */
   now: () => number = Date.now;
 
+  private readonly credentials: SchoolPayCredentials;
+
   constructor(private readonly database: RuntimeDatabaseService,
-    @Inject(SCHOOL_PAYMENT_ADAPTERS) private readonly adapters: Map<SchoolPayProviderCode, SchoolPaymentAdapter>) {}
+    @Inject(SCHOOL_PAYMENT_ADAPTERS) private readonly adapters: Map<SchoolPayProviderCode, SchoolPaymentAdapter>,
+    @Optional() @Inject(SCHOOL_PAYMENT_VAULT) vault: SchoolPaymentVault | null = null) {
+    this.credentials = new SchoolPayCredentials(database, vault);
+  }
 
   /** Whether `providerCode` can show a one-time payment on `surface` in this environment. */
   supports(providerCode: SchoolPayProviderCode, surface: SchoolPayOnceSurface): boolean {
@@ -156,19 +164,33 @@ export class SchoolPayOnceService {
     return session.sessionRef;
   }
 
-  private begin(context: SchoolPayOnceContext): Promise<SchoolPayOnceSession> {
+  private async begin(context: SchoolPayOnceContext): Promise<SchoolPayOnceSession> {
     const { payment } = context;
     if (payment.surface === null || context.returnUrl === null || context.providerExpiresAt === null) throw new Error('Unverified school one-time payment start.');
     return this.adapter(payment.providerCode).beginOneTimePayment({ accountRef: context.provider.accountRef, paymentId: payment.paymentId,
       amountMinor: payment.amountMinor, currency: payment.currency, label: payment.label, payerEmail: context.payerEmail, surface: payment.surface,
-      returnUrl: context.returnUrl, providerExpiresAt: context.providerExpiresAt });
+      returnUrl: context.returnUrl, providerExpiresAt: context.providerExpiresAt, ...await this.credential(context) });
+  }
+
+  /**
+   * SQ-3 (0817): the school's opened token for a provider that needs one (Square), renewed first when close to expiry. A
+   * token that cannot be read or renewed is never "nothing was created" at the processor: it is unknown (or not configured).
+   */
+  private async credential(context: SchoolPayOnceContext): Promise<{ credential?: SchoolPayCredential }> {
+    try {
+      const credential = await this.credentials.forCall(this.adapter(context.payment.providerCode), { kind: 'ONCE', paymentId: context.payment.paymentId }, context.provider.accountRef);
+      return credential ? { credential } : {};
+    } catch (error) {
+      if (error instanceof SchoolPaymentProviderError && error.reason === 'NOT_CONFIGURED') throw error;
+      throw new SchoolPaymentProviderError('UNKNOWN', 'PROVIDER_UNKNOWN');
+    }
   }
 
   private async find(context: SchoolPayOnceContext, sessionRef: string): Promise<SchoolPayOnceObservation> {
     const { payment } = context, expect = { amountMinor: payment.amountMinor, currency: payment.currency };
     try {
       return verifySchoolPayOnceObservation(await this.adapter(payment.providerCode).findOneTimePayment({ accountRef: context.provider.accountRef,
-        paymentId: payment.paymentId, sessionRef, ...expect }), { ...expect, sessionRef });
+        paymentId: payment.paymentId, sessionRef, ...expect, ...await this.credential(context) }), { ...expect, sessionRef });
     } catch (error) {
       if (error instanceof HttpException) throw error;
       if (error instanceof SchoolPaymentProviderError && error.reason === 'NOT_CONFIGURED') return translate(error);
@@ -180,7 +202,7 @@ export class SchoolPayOnceService {
     const { payment } = context;
     try {
       await this.adapter(payment.providerCode).expireOneTimePayment({ accountRef: context.provider.accountRef, paymentId: payment.paymentId, sessionRef,
-        amountMinor: payment.amountMinor, currency: payment.currency });
+        amountMinor: payment.amountMinor, currency: payment.currency, ...await this.credential(context) });
     } catch (error) {
       if (error instanceof HttpException) throw error;
       if (error instanceof SchoolPaymentProviderError && error.reason === 'NOT_CONFIGURED') return translate(error);

@@ -4,7 +4,10 @@ import React, { useEffect, useRef, useState } from 'react';
 /**
  * SQ-2 (0816): Square has no hosted save-card page, so the card is typed into Square's own Web Payments SDK fields (iframes
  * from Square) on HON's page. The SDK hands back a one-time card token; HON's server saves that token to the payer at
- * Square. The card number never reaches HON. The SDK host is fixed by environment; nothing from the address bar picks it.
+ * Square. The card number never reaches HON. The SDK is loaded only from Square's two fixed hosts. The application and
+ * location ids come from the return address HON's server wrote (they are public); a forged address can only point the
+ * form at another Square application, whose card token goes to HON's server, which Square refuses with the school's own
+ * token (the forger never sees the card or its token).
  */
 export type SquareCardSetup = Readonly<{ environment: 'production' | 'sandbox'; applicationId: string; locationId: string }>;
 

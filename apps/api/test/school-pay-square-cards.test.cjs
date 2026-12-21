@@ -25,6 +25,7 @@ function fakeDatabase(row) {
     async withTenantReadOnlyTransaction(_ctx, run) { return run(client); },
     async withTenantTransaction(_ctx, run) { return run(client); },
     async callSchoolPayCardLink(statement, values) { statements.push({ sql: `cardlink:${statement}`, values }); return row(); },
+    async runSchoolPayOnceCall(sql, values) { statements.push({ sql, values }); return row(); },
   };
 }
 
@@ -33,7 +34,7 @@ async function sealedRow(vault, credential, overrides = {}) {
     sealed: vault.seal({ connectionId: CONN, providerCode: 'SQUARE', accountRef: 'MLA' }, credential), ...overrides };
 }
 
-test('0816 credentials: none for Stripe; staff and runner read, renew and re-seal; a card link reads only; any mismatch sends nothing', async () => {
+test('0816/0817 credentials: none for Stripe; staff, runner, card link and one-time payment read, renew and re-seal; any mismatch sends nothing', async () => {
   const { SchoolPayCredentials } = await load('school-pay-credential-use');
   const { schoolPaymentVaultFromEnvironment } = await load('school-payment-vault');
   const { SimulatedSquareAdapter, SimulatedStripeConnectAdapter } = await load('school-payment-adapter');
@@ -71,9 +72,22 @@ test('0816 credentials: none for Stripe; staff and runner read, renew and re-sea
   assert.deepEqual(runnerDb.statements.filter((s) => /hon\./.test(s.sql) && !/set_config/.test(s.sql)).map((s) => s.sql.match(/hon\.(\w+)/)[1]),
     ['read_school_pay_runner_credential', 'rotate_school_pay_runner_credential']);
 
+  // 0817: an open card link and an open one-time payment renew a token close to expiry through their own entry points.
   const linkDb = fakeDatabase(() => row);
-  assert.deepEqual(await new SchoolPayCredentials(linkDb, vault).forCall(square, { kind: 'CARD_LINK', token: TOKEN }, 'MLA'), old, 'a card link never renews a school token');
-  assert.deepEqual(linkDb.statements.map((s) => s.sql), ['cardlink:credential']);
+  assert.notEqual((await new SchoolPayCredentials(linkDb, vault).forCall(square, { kind: 'CARD_LINK', token: TOKEN }, 'MLA')).accessToken, old.accessToken);
+  assert.deepEqual(linkDb.statements.map((s) => s.sql), ['cardlink:credential', 'cardlink:rotate_credential']);
+  assert.equal(linkDb.statements[1].values[0], TOKEN);
+  assert.equal(JSON.parse(linkDb.statements[1].values[1]).expectedCredentialVersion, 3);
+  const PAYMENT = '55555555-5555-4555-8555-555555555555', onceDb = fakeDatabase(() => row);
+  assert.notEqual((await new SchoolPayCredentials(onceDb, vault).forCall(square, { kind: 'ONCE', paymentId: PAYMENT }, 'MLA')).accessToken, old.accessToken);
+  assert.deepEqual(onceDb.statements.map((s) => [s.sql, s.values[0]]), [['SELECT hon.read_school_pay_once_credential($1::uuid) AS data', PAYMENT],
+    ['SELECT hon.rotate_school_pay_once_credential($1::uuid,$2::jsonb) AS data', PAYMENT]]);
+  assert.doesNotMatch(onceDb.statements[1].values[1], new RegExp(old.refreshToken), 'only the sealed token is stored');
+  row = await sealedRow(vault, fresh);
+  const freshDb = fakeDatabase(() => row);
+  await new SchoolPayCredentials(freshDb, vault).forCall(square, { kind: 'ONCE', paymentId: PAYMENT }, 'MLA');
+  assert.equal(freshDb.statements.length, 1, 'a fresh token is only read');
+  row = await sealedRow(vault, old);
 
   for (const bad of [{ accountRef: 'MLB' }, { providerCode: 'STRIPE_CONNECT' }, { credentialVersion: 0 }, { connectionId: '99999999-9999-4999-8999-999999999999' }, { extra: 1 }]) {
     row = { ...(await sealedRow(vault, fresh)), ...bad };
@@ -81,12 +95,13 @@ test('0816 credentials: none for Stripe; staff and runner read, renew and re-sea
   }
 });
 
-test('0816 sources: five runtime functions, Square attach routes, a card link never rotates, no secret in telemetry', () => {
+test('0816/0817 sources: runtime functions, Square attach routes, no secret in telemetry', () => {
   const sql = fs.readFileSync(path.join(__dirname, '../../../packages/database/migrations/0816_school_pay_square_credential_use.sql'), 'utf8');
   assert.match(sql, /GRANT EXECUTE ON FUNCTION hon\.read_school_pay_use_credential\(text,text,text,text\),hon\.rotate_school_pay_use_credential\(text,text,text,text,jsonb,uuid,uuid\),\s*hon\.read_school_pay_runner_credential\(text,text\),hon\.rotate_school_pay_runner_credential\(text,text,jsonb,uuid\),\s*hon\.read_school_pay_card_link_credential\(text\) TO hon_runtime/);
-  assert.doesNotMatch(sql, /rotate_school_pay_card_link/);
+  const once = fs.readFileSync(path.join(__dirname, '../../../packages/database/migrations/0817_school_pay_square_once_credential.sql'), 'utf8');
+  assert.match(once, /GRANT EXECUTE ON FUNCTION hon\.read_school_pay_once_credential\(uuid\),hon\.rotate_school_pay_once_credential\(uuid,jsonb\),\s*hon\.rotate_school_pay_card_link_credential\(text,jsonb\) TO hon_runtime/);
+  assert.doesNotMatch(once, /GRANT EXECUTE ON FUNCTION hon\.school_pay_once_credential_payment/);
   const use = fs.readFileSync(path.join(__dirname, '../src/school-payments/school-pay-credential-use.ts'), 'utf8');
-  assert.match(use, /use\.kind === 'CARD_LINK' \|\| !adapter\.needsRenewal/);
   assert.doesNotMatch(use, /emitTelemetry|console\./);
   const links = fs.readFileSync(path.join(__dirname, '../src/school-payments/school-pay-card-link.controller.ts'), 'utf8');
   assert.match(links, /@Post\(':token\/square-card'\)/);

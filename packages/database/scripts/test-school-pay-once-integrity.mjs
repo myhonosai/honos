@@ -6,7 +6,7 @@
  */
 import pg from 'pg';
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
@@ -23,6 +23,8 @@ const load = (path) => import(pathToFileURL(resolve(repo, 'apps/api/dist', path)
 const { RuntimeDatabaseService } = await load('foundation/runtime-database.service.js');
 const { SchoolPayOnceService } = await load('school-payments/school-pay-once.service.js');
 const { SimulatedStripeConnectAdapter, SimulatedSquareAdapter, UnconfiguredSchoolPaymentAdapter } = await load('school-payments/school-payment-adapter.js');
+// SQ-3 (0817): a Square one-time payment acts with the school's sealed token, so the service gets a vault (fresh key per run).
+const { SchoolPaymentVault } = await load('school-payments/school-payment-vault.js');
 
 const admin = new pg.Client(targets.owner);
 await admin.connect();
@@ -39,9 +41,12 @@ const SVC = '00000000-0000-4000-8000-000000000529';
 
 const stripe = new SimulatedStripeConnectAdapter();
 const square = new SimulatedSquareAdapter();
-const service = new SchoolPayOnceService(new RuntimeDatabaseService(), new Map([['STRIPE_CONNECT', stripe], ['SQUARE', square]]));
+const vault = new SchoolPaymentVault(randomBytes(32), 'proof-0817');
+const service = new SchoolPayOnceService(new RuntimeDatabaseService(), new Map([['STRIPE_CONNECT', stripe], ['SQUARE', square]]), vault);
 const unconfigured = new SchoolPayOnceService(new RuntimeDatabaseService(), new Map([['STRIPE_CONNECT', new UnconfiguredSchoolPaymentAdapter('STRIPE_CONNECT')], ['SQUARE', square]]));
 const RETURN = 'https://app.example.test/kiosk/thanks';
+const OLD_TOKEN = { accessToken: 'simacc_old0817', refreshToken: 'simref_0817', accessExpiresAt: new Date(Date.now() + 2 * 86_400_000).toISOString() };
+let SQUARE_CONNECTION;
 const LEAK = /cs_sim|sqlink_sim|pi_sim|sqpay_sim|acct_sim|MLSIM|@example\.test/;
 
 async function refused(run, status, code, label) {
@@ -109,6 +114,11 @@ async function seed() {
       [org, school, provider, state, ref, state === 'CONNECTED_ACTIVE', isDefault, STARTER]);
   }
   await sql('ALTER TABLE hon.school_pay_connections ENABLE TRIGGER USER');
+  // School B's Square token, sealed as 0320 stores it, two days from expiry (so the first use renews it).
+  SQUARE_CONNECTION = (await sql("SELECT id FROM hon.school_pay_connections WHERE school_id=$1 AND provider_code='SQUARE'", [ids.schoolB])).rows[0].id;
+  await sql(`INSERT INTO hon.school_pay_credentials(connection_id,organization_id,school_id,provider_code,key_id,sealed,access_expires_at,stored_by_principal_id)
+    VALUES($1,$2,$3,'SQUARE',$4,$5,$6,$7)`, [SQUARE_CONNECTION, ids.organization, ids.schoolB, vault.keyId,
+    vault.seal({ connectionId: SQUARE_CONNECTION, providerCode: 'SQUARE', accountRef: 'MLSIMB1' }, OLD_TOKEN), OLD_TOKEN.accessExpiresAt, STARTER]);
   await sql('COMMIT');
 }
 /** A caller's definer opening a payment (the migration owner here; never the runtime). */
@@ -272,8 +282,37 @@ try {
   ok((await rowOf(q1)).surface === null && square.onceBeginCalls === 0, 'nothing fixed or sent');
   const qs = await service.start(q1, { surface: 'HOSTED', returnUrl: RETURN });
   ok(qs.providerCode === 'SQUARE' && qs.url && (await rowOf(q1)).provider_session_ref.startsWith('sqlink_sim'), 'Square hosted');
+  // 0817: the start renewed the token close to expiry through the payment (version 2, audited as the recorder, no secret)
+  // and acted with the renewed one; later calls read it without renewing again.
+  const cred = (await sql('SELECT version,sealed FROM hon.school_pay_credentials WHERE connection_id=$1', [SQUARE_CONNECTION])).rows[0];
+  const renewedToken = vault.open({ connectionId: SQUARE_CONNECTION, providerCode: 'SQUARE', accountRef: 'MLSIMB1' }, vault.keyId, cred.sealed);
+  ok(cred.version === 2 && renewedToken.accessToken !== OLD_TOKEN.accessToken && square.renewals === 1 && square.seenTokens.at(-1) === renewedToken.accessToken, '0817 renewed and used');
+  const rotation = (await sql("SELECT actor_principal_id,source,correlation_id,next_state::text t FROM hon.audit_events WHERE entity_id=$1 AND action_code='school_pay.credential.rotate'", [SQUARE_CONNECTION])).rows;
+  ok(rotation.length === 1 && rotation[0].actor_principal_id === SVC && rotation[0].source === 'SYSTEM_SERVICE' && rotation[0].correlation_id === q1
+    && !rotation[0].t.includes(renewedToken.accessToken) && !rotation[0].t.includes(renewedToken.refreshToken), '0817 rotation audited without the secret');
   square.settleOnce(q1, 'SUCCEEDED');
   ok((await service.confirm(q1)).state === 'SUCCEEDED', 'Square paid');
+  ok(square.renewals === 1 && square.seenTokens.at(-1) === renewedToken.accessToken, '0817 a fresh token is not renewed again');
+  // 0817 entry points: only an OPEN or PROCESSING payment's own connection; a settled one, an unknown id or bad input is refused.
+  await assert.rejects(runtime.query('SELECT hon.read_school_pay_once_credential($1)', [q1]), /SCHOOL_PAY_ONCE_NOT_FOUND/); checks += 1;
+  await assert.rejects(runtime.query('SELECT hon.read_school_pay_once_credential($1)', [randomUUID()]), /SCHOOL_PAY_ONCE_NOT_FOUND/); checks += 1;
+  await assert.rejects(runtime.query('SELECT hon.read_school_pay_once_credential(NULL)'), /VALIDATION_FAILED/); checks += 1;
+  const q2 = await open(ids.schoolB, 'POS_SALE', randomUUID(), 900);
+  const q2read = (await runtime.query('SELECT hon.read_school_pay_once_credential($1) d', [q2])).rows[0].d;
+  ok(Object.keys(q2read).sort().join() === 'accessExpiresAt,accountRef,connectionId,credentialVersion,keyId,mode,providerCode,sealed'
+    && q2read.connectionId === SQUARE_CONNECTION && q2read.credentialVersion === 2 && q2read.sealed === cred.sealed, '0817 open payment reads its connection\'s sealed record');
+  const body = (version) => JSON.stringify({ keyId: vault.keyId, sealed: cred.sealed, accessExpiresAt: renewedToken.accessExpiresAt, expectedCredentialVersion: version });
+  await assert.rejects(runtime.query('SELECT hon.rotate_school_pay_once_credential($1,$2::jsonb)', [q2, body(1)]), /SCHOOL_PAY_CREDENTIAL_CONFLICT/); checks += 1;
+  await assert.rejects(runtime.query('SELECT hon.rotate_school_pay_once_credential($1,$2::jsonb)', [q2, JSON.stringify({ keyId: vault.keyId, sealed: 'EAAA-plain', accessExpiresAt: renewedToken.accessExpiresAt, expectedCredentialVersion: 2 })]), /VALIDATION_FAILED/); checks += 1;
+  await assert.rejects(runtime.query('SELECT hon.rotate_school_pay_once_credential($1,$2::jsonb)', [q1, body(2)]), /SCHOOL_PAY_ONCE_NOT_FOUND/); checks += 1;
+  const p1read = await runtime.query('SELECT hon.read_school_pay_once_credential($1) d', [await open(ids.schoolA, 'POS_SALE', randomUUID(), 300)]).catch((e) => e);
+  ok(/SCHOOL_PAY_CONNECTION_NOT_FOUND/.test(p1read.message ?? ''), '0817 a Stripe payment has no token to read');
+  await assert.rejects(runtime.query('SELECT hon.rotate_school_pay_card_link_credential($1,$2::jsonb)', ['A'.repeat(43), body(2)]), /SCHOOL_PAY_CARD_LINK_GONE/); checks += 1;
+  ok((await sql('SELECT has_function_privilege($1,$2,\'EXECUTE\') x', [CRM_CLOSE_RUNTIME_ROLE, 'hon.school_pay_once_credential_payment(uuid,boolean)'])).rows[0].x === false, '0817 helper is private');
+  { const verify = await readFile(resolve(repo, 'infra/postgres/011_verify_supabase_hon_runtime.sql'), 'utf8');
+    const section = verify.split('-- Square one-time credential use exact verification (0817)')[1]?.split('-- End Square one-time credential use exact verification.')[0];
+    ok(section, '0817 verifier section');
+    await sql(section.replaceAll('hon_runtime', CRM_CLOSE_RUNTIME_ROLE)); checks += 1; }
   ok(service.supports('STRIPE_CONNECT', 'EMBEDDED') && service.supports('SQUARE', 'HOSTED') && !service.supports('SQUARE', 'EMBEDDED'), 'supports');
   ok(!unconfigured.supports('STRIPE_CONNECT', 'EMBEDDED') && !unconfigured.supports('STRIPE_CONNECT', 'HOSTED'), 'an unconfigured processor supports nothing');
   const u1 = await open(ids.schoolA, 'POS_SALE', randomUUID(), 500);
