@@ -381,12 +381,44 @@ export class StripeConnectTestAdapter implements SchoolPaymentAdapter {
   async disconnect(): Promise<never> { throw new SchoolPaymentProviderError('PRE_SEND', 'REVOKE_NOT_SUPPORTED'); }
 }
 
+/** Square idempotency keys are at most 45 characters: a short kind and the id's 32 hex digits (or the setup ref). */
+const squareKey = (kind: string, id: string): string => `hon-${kind}-${id.replaceAll('-', '').slice(0, 38)}`;
+const SQUARE_BRANDS: Record<string, SchoolPayCardBrand> = { VISA: 'VISA', MASTERCARD: 'MASTERCARD', AMERICAN_EXPRESS: 'AMEX', DISCOVER: 'DISCOVER', DISCOVER_DINERS: 'DINERS', JCB: 'JCB', CHINA_UNIONPAY: 'UNIONPAY' };
+/** A Square error answer: 401/403 and 4xx are refusals; anything else stays UNKNOWN (send() already made 5xx/429 UNKNOWN). */
+function squareRefused(response: SchoolPayHttpResponse): never {
+  if (response.status >= 400 && response.status < 500) return rejected();
+  return unknown();
+}
+/** Square payment error codes to HON's failure classes. */
+function squareFailure(errors: Record<string, unknown>[]): SchoolPayChargeFailureClass {
+  const codes = errors.map(e => String(e.code ?? ''));
+  if (codes.includes('INSUFFICIENT_FUNDS')) return 'INSUFFICIENT_FUNDS';
+  if (codes.some(c => c === 'CARD_EXPIRED' || c === 'INVALID_EXPIRATION' || c === 'EXPIRATION_FAILURE')) return 'EXPIRED_CARD';
+  if (codes.some(c => c === 'CARD_DECLINED_VERIFICATION_REQUIRED' || c === 'BUYER_VERIFICATION_REQUIRED')) return 'AUTHENTICATION_REQUIRED';
+  if (codes.some(c => ['GENERIC_DECLINE', 'CARD_DECLINED', 'CVV_FAILURE', 'ADDRESS_VERIFICATION_FAILURE', 'INVALID_ACCOUNT', 'CARD_NOT_SUPPORTED', 'CARD_DECLINED_CALL_ISSUER',
+    'TRANSACTION_LIMIT', 'VOICE_FAILURE', 'PAN_FAILURE', 'ALLOWABLE_PIN_TRIES_EXCEEDED', 'INVALID_CARD', 'BLOCKED_BY_BLOCKLIST'].includes(c))) return 'DECLINED';
+  return 'OTHER';
+}
+/** One Square payment of one attempt, as an observation; reference, amount and currency must be the attempt's own. */
+function squarePayment(value: unknown, attemptId: string, amountMinor: number, currency: string): SchoolPayChargeObservation {
+  const payment = object(value);
+  const money = object(payment.amount_money ?? {});
+  if (payment.reference_id !== attemptId || money.amount !== amountMinor || money.currency !== currency) return unknown();
+  const base = { chargeRef: providerRef(payment.id), amountMinor, currency };
+  switch (payment.status) {
+    case 'COMPLETED': return verifySchoolPayChargeObservation({ ...base, outcome: 'SUCCEEDED', failureClass: null });
+    case 'APPROVED': case 'PENDING': return verifySchoolPayChargeObservation({ ...base, outcome: 'PROCESSING', failureClass: null });
+    case 'FAILED': case 'CANCELED': return verifySchoolPayChargeObservation({ ...base, outcome: 'FAILED', failureClass: 'OTHER' });
+    default: return unknown();
+  }
+}
+
 const SQUARE_MANIFEST: SchoolPayCapabilities = Object.freeze({ bankDebit: false, offSessionRecurring: true, oneTimeCard: true, refunds: true, storedCard: true });
 /**
- * SQ-1 (0815): live Square connects but cannot save cards or take payments until SQ-2/SQ-3, so a live connection must not
- * look card-capable (it would be offered for saved cards, card links and as the default, and every call would fail).
+ * SQ-2 (0816): live Square saves cards and charges them (autopay); one-time card payments wait for SQ-3 payment links and
+ * refunds are not built, so a live connection never claims either (SQ-1 kept it all false until cards worked).
  */
-const SQUARE_LIVE_CONNECT_ONLY: SchoolPayCapabilities = Object.freeze({ bankDebit: false, offSessionRecurring: false, oneTimeCard: false, refunds: false, storedCard: false });
+const SQUARE_LIVE_MANIFEST: SchoolPayCapabilities = Object.freeze({ bankDebit: false, offSessionRecurring: true, oneTimeCard: false, refunds: false, storedCard: true });
 
 /**
  * Square: OAuth code flow into the school's own seller account; tokens go to the vault. One fixed mode per instance (SQ-1,
@@ -407,11 +439,11 @@ export class SquareAdapter implements SchoolPaymentAdapter {
       throw new SchoolPaymentProviderError('PRE_SEND', mode === 'LIVE' ? 'NOT_CONFIGURED' : 'LIVE_MODE_REFUSED');
     }
     this.host = mode === 'LIVE' ? SQUARE_PRODUCTION : SQUARE_SANDBOX;
-    this.manifest = mode === 'LIVE' ? SQUARE_LIVE_CONNECT_ONLY : SQUARE_MANIFEST;
+    this.manifest = mode === 'LIVE' ? SQUARE_LIVE_MANIFEST : SQUARE_MANIFEST;
   }
   readiness(): 'READY' { return 'READY'; }
 
-  private call(method: 'GET' | 'POST', path: string, authorization: string | null, body?: Record<string, string>): Promise<SchoolPayHttpResponse> {
+  private call(method: 'GET' | 'POST', path: string, authorization: string | null, body?: Record<string, unknown>): Promise<SchoolPayHttpResponse> {
     return send(this.http, {
       method, url: `${this.host}${path}`,
       headers: { ...(authorization === null ? {} : { Authorization: authorization }), 'Square-Version': SQUARE_VERSION, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
@@ -486,17 +518,125 @@ export class SquareAdapter implements SchoolPaymentAdapter {
     });
   }
 
+  /** SQ-2 (0816): the seller's bearer token; every card and payment call needs it. */
+  private bearer(credential: SchoolPayCredential | undefined): string {
+    if (!credential || !TOKEN.test(credential.accessToken)) throw new SchoolPaymentProviderError('PRE_SEND', 'INVALID_REQUEST');
+    return `Bearer ${credential.accessToken}`;
+  }
+
+  /** SQ-2: the payer's customer on the school's seller account, tagged with HON's billing account (a retry returns the same one). */
+  async ensureCustomer({ billingAccountId, customerRef, credential }: { accountRef: string; billingAccountId: string; customerRef: string | null; credential?: SchoolPayCredential }) {
+    const bearer = this.bearer(credential);
+    if (customerRef !== null) return { customerRef: providerRef(customerRef) };
+    const response = await this.call('POST', '/v2/customers', bearer, { idempotency_key: squareKey('u', billingAccountId), reference_id: billingAccountId });
+    if (response.status !== 200) return squareRefused(response);
+    const customer = object(object(response.body).customer);
+    if (customer.reference_id !== billingAccountId) return unknown();
+    return { customerRef: providerRef(customer.id) };
+  }
+
   /**
-   * 0321: saving a Square card needs the Web Payments SDK on a HON-hosted page and the seller's token from the vault; that
-   * is a later piece. Until then every saved-method call is refused before anything is sent (the simulator covers it).
+   * SQ-2: Square has no hosted save-card page, so the "setup page" is HON's own return page with Square's Web Payments SDK
+   * (application id and a card-capable location of the seller; both are public). The card token the SDK makes goes to
+   * attachCard; the setup reference is fixed per setup and tags the saved card, so retrieval finds exactly that card.
    */
-  async ensureCustomer(): Promise<never> { throw new SchoolPaymentProviderError('PRE_SEND', 'NOT_CONFIGURED'); }
-  async beginMethodSetup(): Promise<never> { throw new SchoolPaymentProviderError('PRE_SEND', 'NOT_CONFIGURED'); }
-  async retrieveMethodSetup(): Promise<never> { throw new SchoolPaymentProviderError('PRE_SEND', 'NOT_CONFIGURED'); }
-  async detachMethod(): Promise<never> { throw new SchoolPaymentProviderError('PRE_SEND', 'NOT_CONFIGURED'); }
-  /** 0337: Square cards on file come with the Web Payments SDK piece; until then a charge is refused before sending. */
-  async chargeOffSession(): Promise<never> { throw new SchoolPaymentProviderError('PRE_SEND', 'NOT_CONFIGURED'); }
-  async findCharge(): Promise<never> { throw new SchoolPaymentProviderError('PRE_SEND', 'NOT_CONFIGURED'); }
+  async beginMethodSetup({ setupId, methodKinds, state, returnUrl, credential }: { accountRef: string; customerRef: string; setupId: string; methodKinds: readonly SchoolPayMethodKind[]; state: string; returnUrl: string; credential?: SchoolPayCredential }) {
+    if (methodKinds.length !== 1 || methodKinds[0] !== 'CARD') throw new SchoolPaymentProviderError('PRE_SEND', 'INVALID_REQUEST');
+    const bearer = this.bearer(credential);
+    const response = await this.call('GET', '/v2/locations', bearer);
+    if (response.status !== 200) return squareRefused(response);
+    const locations = object(response.body).locations ?? [];
+    if (!Array.isArray(locations)) return unknown();
+    const location = locations.map(object).find(l => l.status === 'ACTIVE' && Array.isArray(l.capabilities) && l.capabilities.includes('CREDIT_CARD_PROCESSING'));
+    if (!location) return rejected();
+    const url = new URL(returnWith(returnUrl, state));
+    url.searchParams.set('squareCard', this.mode === 'LIVE' ? 'production' : 'sandbox');
+    url.searchParams.set('squareApp', this.applicationId);
+    url.searchParams.set('squareLocation', accountRef(location.id));
+    return { setupRef: `sqsetup_${setupId.replaceAll('-', '')}`, setupUrl: url.toString() };
+  }
+
+  /** SQ-2: save the browser's one-time card token as a card on file of the payer, tagged with the setup. A decline is FAILED. */
+  async attachCard({ customerRef, setupRef, sourceId, credential }: { accountRef: string; customerRef: string; setupRef: string; sourceId: string; credential?: SchoolPayCredential }): Promise<void> {
+    const bearer = this.bearer(credential);
+    const response = await this.call('POST', '/v2/cards', bearer, {
+      idempotency_key: squareKey('k', providerRef(setupRef)), source_id: sourceId,
+      card: { customer_id: providerRef(customerRef), reference_id: providerRef(setupRef) },
+    });
+    if (response.status !== 200) return squareRefused(response);
+    const card = object(object(response.body).card);
+    if (card.customer_id !== customerRef || card.reference_id !== setupRef) return unknown();
+  }
+
+  /** SQ-2: the saved card of one setup, read from Square with the seller's token (the browser return proves nothing). */
+  async retrieveMethodSetup({ customerRef, setupRef, credential }: { accountRef: string; customerRef: string; setupRef: string; credential?: SchoolPayCredential }): Promise<SchoolPayMethodObservation> {
+    const bearer = this.bearer(credential);
+    const query = new URLSearchParams({ customer_id: providerRef(customerRef), reference_id: providerRef(setupRef) });
+    const response = await this.call('GET', `/v2/cards?${query.toString()}`, bearer);
+    if (response.status !== 200) return squareRefused(response);
+    const cards = object(response.body).cards ?? [];
+    if (!Array.isArray(cards)) return unknown();
+    const mine = cards.map(object).filter(c => c.customer_id === customerRef && c.reference_id === setupRef && c.enabled === true);
+    if (mine.length === 0) throw new SchoolPaymentProviderError('FAILED', 'SETUP_INCOMPLETE');
+    if (mine.length > 1) return unknown();
+    const card = mine[0]!;
+    return verifySchoolPayMethodObservation({ customerRef, methodRef: providerRef(card.id), kind: 'CARD', brand: SQUARE_BRANDS[String(card.card_brand)] ?? 'OTHER',
+      last4: card.last_4, expMonth: card.exp_month, expYear: card.exp_year });
+  }
+
+  /** SQ-2: disable a removed card on file (Square keeps it disabled; it can never be charged again). */
+  async detachMethod({ methodRef, credential }: { accountRef: string; methodRef: string; credential?: SchoolPayCredential }): Promise<void> {
+    const response = await this.call('POST', `/v2/cards/${encodeURIComponent(providerRef(methodRef))}/disable`, this.bearer(credential), {});
+    if (response.status !== 200) return squareRefused(response);
+  }
+
+  /**
+   * SQ-2: one merchant-initiated payment of a card on file on the school's own seller account (no app fee), completed at
+   * once, with the attempt id as reference and a per-attempt idempotency key, so a resend returns the same payment. A
+   * card decline is a FAILED observation (with the failed payment's id when Square gives one), never UNKNOWN.
+   */
+  async chargeOffSession({ customerRef, methodRef, methodKind, attemptId, amountMinor, currency, credential }: SchoolPayChargeRequest): Promise<SchoolPayChargeObservation> {
+    if (methodKind !== 'CARD' || !Number.isInteger(amountMinor) || amountMinor < 1 || !/^[A-Z]{3}$/.test(currency)) throw new SchoolPaymentProviderError('PRE_SEND', 'INVALID_REQUEST');
+    const response = await this.call('POST', '/v2/payments', this.bearer(credential), {
+      idempotency_key: squareKey('c', attemptId), source_id: providerRef(methodRef), customer_id: providerRef(customerRef),
+      amount_money: { amount: amountMinor, currency }, autocomplete: true, reference_id: attemptId,
+      customer_details: { customer_initiated: false, seller_keyed_in: false },
+    });
+    const body = response.body && typeof response.body === 'object' ? response.body as Record<string, unknown> : {};
+    if (response.status === 200) return squarePayment(body.payment, attemptId, amountMinor, currency);
+    const errors = Array.isArray(body.errors) ? body.errors.map(object) : [];
+    if (errors.some(e => e.category === 'PAYMENT_METHOD_ERROR')) {
+      const payment = body.payment && typeof body.payment === 'object' ? squarePayment(body.payment, attemptId, amountMinor, currency) : null;
+      if (payment && payment.outcome !== 'FAILED') return unknown();
+      return verifySchoolPayChargeObservation({ outcome: 'FAILED', chargeRef: payment?.chargeRef ?? null, failureClass: squareFailure(errors), amountMinor, currency });
+    }
+    return squareRefused(response);
+  }
+
+  /**
+   * SQ-2: the payment Square holds for one attempt, found among the seller's payments made from ten minutes before the
+   * attempt by its reference id. Two matches, or a page that might hide one, is UNKNOWN.
+   */
+  async findCharge({ attemptId, amountMinor, currency, createdAt, credential }: SchoolPayChargeLookup): Promise<SchoolPayChargeObservation | null> {
+    const since = Date.parse(createdAt) - 600_000;
+    if (!Number.isFinite(since)) throw new SchoolPaymentProviderError('PRE_SEND', 'INVALID_REQUEST');
+    const bearer = this.bearer(credential);
+    const matches: Record<string, unknown>[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < 10; page += 1) {
+      const query = new URLSearchParams({ begin_time: new Date(since).toISOString(), sort_order: 'ASC', limit: '100', ...(cursor ? { cursor } : {}) });
+      const response = await this.call('GET', `/v2/payments?${query.toString()}`, bearer);
+      if (response.status !== 200) return squareRefused(response);
+      const body = object(response.body ?? {});
+      const payments = body.payments ?? [];
+      if (!Array.isArray(payments)) return unknown();
+      matches.push(...payments.map(object).filter(p => p.reference_id === attemptId));
+      cursor = typeof body.cursor === 'string' && body.cursor ? body.cursor : null;
+      if (!cursor) break;
+    }
+    if (cursor || matches.length > 1) return unknown();
+    return matches.length ? squarePayment(matches[0], attemptId, amountMinor, currency) : null;
+  }
   /**
    * 0529: a Square one-time payment is a payment link on the seller's location (the processor's own page), which needs
    * the seller's token from the vault and a location; that is a later piece. Until then it is not offered (no surface)

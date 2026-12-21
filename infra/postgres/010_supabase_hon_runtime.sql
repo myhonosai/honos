@@ -7567,3 +7567,23 @@ DO $$ DECLARE r text; f text; t text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_chad_replies(text,uuid), hon.set_chad_reply_state(text,jsonb,text,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
+
+-- 0816 Square credential use (SQ-2): the sealed-credential helpers stay private; the runtime may read (and staff or the runner
+-- rotate) a connected Square connection's sealed token for saving and charging cards, and read it on an open card link.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regprocedure('hon.school_pay_use_credential(uuid,uuid,uuid)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0816 first'; END IF;
+  FOREACH f IN ARRAY ARRAY['hon.school_pay_use_credential(uuid,uuid,uuid)','hon.school_pay_use_credential_rotate(uuid,uuid,uuid,uuid,text,jsonb,uuid,uuid)',
+    'hon.school_pay_use_connection(uuid,uuid,text,text)',
+    'hon.require_school_pay_use_actor(text,text)','hon.read_school_pay_use_credential(text,text,text,text)',
+    'hon.rotate_school_pay_use_credential(text,text,text,text,jsonb,uuid,uuid)','hon.read_school_pay_runner_credential(text,text)',
+    'hon.rotate_school_pay_runner_credential(text,text,jsonb,uuid)','hon.read_school_pay_card_link_credential(text)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_school_pay_use_credential(text,text,text,text),hon.rotate_school_pay_use_credential(text,text,text,text,jsonb,uuid,uuid),
+      hon.read_school_pay_runner_credential(text,text),hon.rotate_school_pay_runner_credential(text,text,jsonb,uuid),
+      hon.read_school_pay_card_link_credential(text) TO hon_runtime;
+  END IF;
+END $$;

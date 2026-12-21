@@ -182,12 +182,12 @@ test('0321 simulators: customer once, hosted setup, retrieval with overrides, Sq
   }
 });
 
-test('0321 API: six routes under human-UI guards; provider references never reach the browser', () => {
+test('0321 API: seven routes (0816 adds the Square card) under human-UI guards; provider references never reach the browser', () => {
   const controller = fs.readFileSync(path.join(__dirname, '../src/school-payments/school-pay-method.controller.ts'), 'utf8');
   for (const route of [/@Get\('payers\/:billingAccountId\/methods'\)/, /@Get\('saved-methods\/expiring'\)/, /@Post\('payers\/:billingAccountId\/method-setups'\)/,
     /@Post\('payers\/:billingAccountId\/method-setups\/:setupId\/finish'\)/, /@Post\('payers\/:billingAccountId\/methods\/:methodId\/default'\)/,
-    /@Post\('payers\/:billingAccountId\/methods\/:methodId\/remove'\)/]) assert.match(controller, route);
-  assert.equal((controller.match(/@UseGuards\(SchoolPay[A-Za-z]+HumanUiGuard\)/g) ?? []).length, 6);
+    /@Post\('payers\/:billingAccountId\/methods\/:methodId\/remove'\)/, /@Post\('payers\/:billingAccountId\/method-setups\/:setupId\/square-card'\)/]) assert.match(controller, route);
+  assert.equal((controller.match(/@UseGuards\(SchoolPay[A-Za-z]+HumanUiGuard\)/g) ?? []).length, 7);
   assert.match(controller, /schoolPayPayerMethodsForBrowser\(data\)/); assert.match(controller, /schoolPaySetupForBrowser\(result\.receipt\.setup\)/);
   const service = fs.readFileSync(path.join(__dirname, '../src/school-payments/school-pay-method.service.ts'), 'utf8');
   for (const fn of ['read_school_pay_payer_methods', 'read_school_pay_expiring_methods', 'start_school_pay_method_setup', 'finish_school_pay_method_setup',
@@ -552,11 +552,11 @@ test('0815: live Square beside live Stripe only with production app keys and the
   assert.equal((await live.completeOnboarding({ connectionId: 'c', accountRef: null, authorizationCode: 'sq0cgp-code' })).accountRef, 'MLLIVE0001');
   await live.disconnect({ accountRef: 'MLLIVE0001' });
   for (const call of calls) assert.ok(call.url.startsWith('https://connect.squareup.com/'), call.url);
-  // Review P2: until SQ-2 a live Square connection is connect-only (never offered for cards, card links or default).
-  assert.deepEqual(live.manifest, { bankDebit: false, offSessionRecurring: false, oneTimeCard: false, refunds: false, storedCard: false });
+  // SQ-2 (0816): a live Square connection saves cards and charges them; one-time cards wait for SQ-3, refunds are not built.
+  assert.deepEqual(live.manifest, { bankDebit: false, offSessionRecurring: true, oneTimeCard: false, refunds: false, storedCard: true });
   const { narrowSchoolPayCapabilities } = require('@hon/contracts');
-  assert.deepEqual(Object.values(narrowSchoolPayCapabilities(live.manifest, { bankDebit: true, offSessionRecurring: true, oneTimeCard: true, refunds: true, storedCard: true })),
-    [false, false, false, false, false]);
+  assert.deepEqual(narrowSchoolPayCapabilities(live.manifest, { bankDebit: true, offSessionRecurring: true, oneTimeCard: true, refunds: true, storedCard: true }),
+    { bankDebit: false, offSessionRecurring: true, oneTimeCard: false, refunds: false, storedCard: true });
   const sandbox = new SquareAdapter('sandbox-sq0idb-abcdefghijklmnopqrstuv', 'sandbox-sq0csb-' + 'b'.repeat(43));
   assert.equal(sandbox.manifest.storedCard, true);
 });

@@ -75,7 +75,7 @@ export class SchoolPayAutopayRunner {
       const context = await this.call(school, true, 'SELECT hon.read_school_pay_runner_attempt($1::uuid) AS data', [item.attemptId],
         data => verifySchoolPayChargeContext(data, item.attemptId));
       if (!this.charges.ready(context.provider.providerCode)) { summary.skipped += 1; return; }
-      await this.finish(school, context.attempt, await this.charges.observe(context, false));
+      await this.finish(school, context.attempt, await this.charges.observe(context, false, { kind: 'RUNNER', organizationId: school.organizationId, schoolId: school.schoolId }));
       summary.reconciled += 1;
       return;
     }
@@ -96,7 +96,7 @@ export class SchoolPayAutopayRunner {
     const context = await this.call(school, false, 'SELECT hon.begin_school_pay_runner_charge($1::uuid,$2,$3::uuid) AS data', [cycleId, kind, randomUUID()],
       data => verifySchoolPayChargeContext(data));
     if (context.attempt.cycleId !== cycleId || context.attempt.state !== 'PENDING') throw new Error('Unverified runner charge.');
-    return this.finish(school, context.attempt, await this.charges.observe(context, true));
+    return this.finish(school, context.attempt, await this.charges.observe(context, true, { kind: 'RUNNER', organizationId: school.organizationId, schoolId: school.schoolId }));
   }
 
   private finish(school: SchoolPayRunnerSchool, attempt: SchoolPayChargeAttempt, observation: SchoolPayChargeObservation): Promise<SchoolPayChargeAttempt> {

@@ -10321,3 +10321,28 @@ DO $$ DECLARE t text; f text; d boolean; g text; BEGIN
     RAISE EXCEPTION 'Chad reply check drift'; END IF;
 END $$;
 -- End Chad conversation replies exact verification.
+
+-- Square credential use exact verification (0816)
+-- Private helpers; five runtime entry points (staff read/rotate, runner read/rotate, card link read); bodies pinned.
+DO $$ DECLARE f record; safe boolean; BEGIN
+  FOR f IN SELECT * FROM (VALUES
+('hon.school_pay_use_credential(uuid,uuid,uuid)',false,'d5321443d207f02860ac067e5d5d6072af8ba3c67f2dae8c50519f73b3a59bdc'),
+('hon.school_pay_use_credential_rotate(uuid,uuid,uuid,uuid,text,jsonb,uuid,uuid)',false,'5a7653de26f9cc6c571ab3558b8a7774698920322a6d5c03181221e40aa81c43'),
+('hon.school_pay_use_connection(uuid,uuid,text,text)',false,'e6fb5e7ceb7b86da55bd86effde8ff02b0fdfd492480a8677c35e15ddf27dc5f'),
+('hon.require_school_pay_use_actor(text,text)',false,'8e36a2f5f03589c094c21915292bc8525d93d808d865acec1526e9ffe5ca91a1'),
+('hon.read_school_pay_use_credential(text,text,text,text)',true,'7258d3a1a027b8ebaf82d69d168d6684f7094bd7fd106c06a14736f2e2f85113'),
+('hon.rotate_school_pay_use_credential(text,text,text,text,jsonb,uuid,uuid)',true,'4469ad889200511cf1b87c1021295027bfdd1808dd03637b31b5e12ef7bea30e'),
+('hon.read_school_pay_runner_credential(text,text)',true,'2989a23f40121e1d6498a6f7c4bcf9d2f390fb768362f1e3dff6046ef528a8ab'),
+('hon.rotate_school_pay_runner_credential(text,text,jsonb,uuid)',true,'2f7691de7d7ed3e4d4bcfa262bae1dfd752f7a28a98f9bb12ff2b6c2f47b2e81'),
+('hon.read_school_pay_card_link_credential(text)',true,'3e4bce3ad9fc316ef80c0a742393817b242c79de809f6f9621c7f88726a5a864')) e(signature,runtime_allowed,body_hash) LOOP
+    SELECT p.prosecdef AND p.proconfig=ARRAY['search_path=pg_catalog, hon']
+      AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
+      AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR NOT f.runtime_allowed OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
+    INTO safe FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f.signature::regprocedure;
+    IF safe IS DISTINCT FROM true THEN RAISE EXCEPTION 'Unsafe Square credential use function: %',f.signature; END IF;
+  END LOOP;
+END $$;
+-- End Square credential use exact verification.

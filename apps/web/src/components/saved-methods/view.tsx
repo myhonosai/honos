@@ -2,6 +2,7 @@ import React from 'react';
 import type { SchoolPayExpiringMethods, SchoolPayMethod, SchoolPayMethodKind, SchoolPayPayerMethodsView } from '@hon/contracts';
 import type { MethodCommand, MethodErrorKind, SetupReturn } from './http';
 import styles from '../membership-changes/membership-changes.module.css';
+import { SquareCardForm } from '../square-card/square-card-form';
 
 export type PayerOption = Readonly<{ payerId: string; label: string }>;
 export type PayersState = { state: 'LOADING' | 'DENIED' | 'UNAVAILABLE' } | { state: 'READY'; payers: readonly PayerOption[] };
@@ -28,6 +29,8 @@ export type SavedMethodsViewProps = Readonly<{
   form: MethodForm; outcome: MethodOutcome; locked: boolean; canRetry: boolean;
   onPickPayer?: ((payerId: string) => void) | undefined; onRefresh?: (() => void) | undefined; onOpen?: ((form: MethodForm) => void) | undefined; onClose?: (() => void) | undefined;
   onStart?: ((connectionId: string, kind: SchoolPayMethodKind) => void) | undefined; onFinish?: (() => void) | undefined; onDismissReturn?: (() => void) | undefined;
+  /** SQ-2: the Square card form's one-time card token (a Square return shows the card form before Finish saving). */
+  onSquareToken?: ((sourceId: string) => void) | undefined;
   onDefault?: ((methodId: string) => void) | undefined; onRemove?: ((methodId: string, reason: string) => void) | undefined; onTryAgain?: (() => void) | undefined;
 }>;
 
@@ -151,10 +154,14 @@ export function SavedMethodsView(p: SavedMethodsViewProps): React.ReactElement {
       {OUTCOME_TEXT[p.outcome.kind]}{p.outcome.kind === 'DONE' && p.outcome.action === 'remove' && p.outcome.providerDetached === false ? ' The payment processor did not confirm removing it; check its dashboard.' : ''}
       {p.canRetry ? <> <button type="button" className={styles.secondary} onClick={p.onTryAgain}>Try again</button></> : null}</p> : null}
     {p.returned ? <section className={styles.form} data-testid="setup-return" aria-labelledby="setup-return">
-      <h2 id="setup-return">Back from the payment processor</h2>
-      <p>Finish saving to record the card or bank account the payer entered. HON asks the payment processor what was saved.</p>
-      <div className={styles.row}><button type="button" className={styles.primary} disabled={p.locked || p.payer.state !== 'READY'} onClick={p.onFinish}>Finish saving</button>
-        <button type="button" className={styles.secondary} disabled={p.locked} onClick={p.onDismissReturn}>Not now</button></div>
+      <h2 id="setup-return">{p.returned.square ? 'Enter the card (Square)' : 'Back from the payment processor'}</h2>
+      {p.returned.square
+        ? <><p>Type the payer&apos;s card into Square&apos;s secure fields. The card goes straight to the school&apos;s Square account; HON never sees the number.</p>
+          <SquareCardForm setup={p.returned.square} busy={p.locked || p.payer.state !== 'READY'} onToken={(sourceId) => p.onSquareToken?.(sourceId)}/>
+          <div className={styles.row}><button type="button" className={styles.secondary} disabled={p.locked} onClick={p.onDismissReturn}>Not now</button></div></>
+        : <><p>Finish saving to record the card or bank account the payer entered. HON asks the payment processor what was saved.</p>
+          <div className={styles.row}><button type="button" className={styles.primary} disabled={p.locked || p.payer.state !== 'READY'} onClick={p.onFinish}>Finish saving</button>
+            <button type="button" className={styles.secondary} disabled={p.locked} onClick={p.onDismissReturn}>Not now</button></div></>}
     </section> : null}
     <section aria-labelledby="pick-payer"><h2 id="pick-payer">Payer</h2>
       {p.payers.state === 'READY' ? <label className={styles.field}>Choose a payer

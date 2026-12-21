@@ -845,13 +845,15 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
    * 0788 card-update link (public: the token is the only key). One short transaction per call; the database answers null,
    * a view or an outcome word and never raises for a bad, expired or replaced link.
    */
-  async callSchoolPayCardLink(statement: 'read' | 'target' | 'start' | 'setup' | 'finish', values: unknown[]): Promise<unknown> {
+  async callSchoolPayCardLink(statement: 'read' | 'target' | 'start' | 'setup' | 'finish' | 'credential', values: unknown[]): Promise<unknown> {
     const sql = {
       read: 'SELECT hon.read_school_pay_card_link($1) data',
       target: 'SELECT hon.read_school_pay_card_link_target($1) data',
       start: 'SELECT hon.start_school_pay_card_link_setup($1,$2::jsonb,$3::uuid) data',
       setup: 'SELECT hon.read_school_pay_card_link_setup($1,$2::uuid) data',
       finish: 'SELECT hon.finish_school_pay_card_link_setup($1,$2::uuid,$3::jsonb,$4::uuid) data',
+      // 0816: the sealed Square token of the link's own card-link connection (opened only in the API).
+      credential: 'SELECT hon.read_school_pay_card_link_credential($1) data',
     }[statement];
     await this.assertRuntimePosture();
     const client = await this.getPool().connect();

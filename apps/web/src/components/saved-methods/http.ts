@@ -1,3 +1,4 @@
+import { squareCardFrom, type SquareCardSetup } from '../square-card/square-card-form';
 import {
   SCHOOL_PAY_SETUP_STATE, validateFinishSchoolPayMethodSetupInput, validateRemoveSchoolPayMethodInput, validateSchoolPayMethodVersionInput,
   validateStartSchoolPayMethodSetupInput, verifySchoolPayExpiringMethods, verifySchoolPayMethodReceipt, verifySchoolPayPayerMethodsView,
@@ -37,6 +38,8 @@ export type RemoveResult = Readonly<{ method: SchoolPayMethod; providerDetached:
 const RESPONSE_MAX = 1_000_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const METHOD_COMMANDS = { setup: 'school_pay.method.setup', finish: 'school_pay.method.finish', default: 'school_pay.method.default', remove: 'school_pay.method.remove' } as const;
+/** SQ-2 (0816): not a MethodCommand of the page's queue; sent once right before the finish it leads to. */
+export const SQUARE_CARD_COMMAND = 'school_pay.method.square_card';
 export type MethodCommand = keyof typeof METHOD_COMMANDS;
 
 const codeOf = (v: unknown): string | null => v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { code?: unknown }).code === 'string' ? (v as { code: string }).code : null;
@@ -111,6 +114,11 @@ export const savedMethodsApi = {
     }, signal, owned);
   },
   /** The payer came back from the provider page: the server checks the one-time state and asks the provider what was saved. */
+  /** SQ-2 (0816): hand the Square card form's one-time card token to the server for this pending setup. */
+  async squareCard(scope: MethodScope, payerId: string, setupId: string, sourceId: string, key: string, signal: AbortSignal, owned: Owned): Promise<void> {
+    await command(`${base(scope)}/payers/${id(payerId)}/method-setups/${id(setupId)}/square-card`, SQUARE_CARD_COMMAND, { sourceId }, key,
+      (data) => { if (!data || typeof data !== 'object' || (data as { attached?: unknown }).attached !== true || Object.keys(data).length !== 1) throw new Error('unverified'); }, signal, owned);
+  },
   async finishSetup(scope: MethodScope, payerId: string, setupId: string, input: FinishSchoolPayMethodSetupInput, key: string, signal: AbortSignal, owned: Owned): Promise<SchoolPayMethod> {
     const body = checked(() => validateFinishSchoolPayMethodSetupInput(input));
     return command(`${base(scope)}/payers/${id(payerId)}/method-setups/${id(setupId)}/finish`, METHOD_COMMANDS.finish, body, key,
@@ -138,12 +146,14 @@ export type SavedMethodsApi = typeof savedMethodsApi;
 export const keepForRetry = (error: unknown) => !(error instanceof MethodError) || error.kind === 'UNKNOWN' || error.kind === 'RATE';
 
 /** What the provider sent the staff member back with: in memory only, and the URL is cleaned at once. */
-export type SetupReturn = Readonly<{ payerId: string; setupId: string; setupState: string }>;
+export type SetupReturn = Readonly<{ payerId: string; setupId: string; setupState: string; square?: SquareCardSetup }>;
 /** A payer chosen by link (no one-time state), or a provider return. Only well-formed values are accepted. */
 export function methodsQueryFrom(search: string): { payerId: string | null; returned: SetupReturn | null } {
   const query = new URLSearchParams(search);
   const payer = query.get('payer'), setup = query.get('setup'), state = query.get('state');
   const payerId = payer && UUID.test(payer) ? payer.toLowerCase() : null;
-  const returned = payerId && setup && UUID.test(setup) && state && SCHOOL_PAY_SETUP_STATE.test(state) ? { payerId, setupId: setup.toLowerCase(), setupState: state } : null;
+  const square = squareCardFrom(search);
+  const returned = payerId && setup && UUID.test(setup) && state && SCHOOL_PAY_SETUP_STATE.test(state)
+    ? { payerId, setupId: setup.toLowerCase(), setupState: state, ...(square ? { square } : {}) } : null;
   return { payerId, returned };
 }
