@@ -431,7 +431,7 @@ test('0337 simulators: one charge per attempt key, lost answers, settling a debi
 });
 
 test('0529 Stripe one-time payment: Checkout Session on the school account, fixed parameters and key, retrieval and expiry', async () => {
-  const { StripeConnectTestAdapter, SquareAdapter } = await loadSandbox();
+  const { StripeConnectTestAdapter } = await loadSandbox();
   const ACCOUNT = 'acct_Test123', PAYMENT = '55555555-5555-4555-8555-555555555555', SESSION = 'cs_test_a1B2c3';
   const session = (over = {}) => ({ id: SESSION, object: 'checkout.session', mode: 'payment', status: 'open', payment_status: 'unpaid', amount_total: 2500, currency: 'usd',
     client_reference_id: PAYMENT, metadata: { hon_pay_once_id: PAYMENT }, client_secret: `${SESSION}_secret_x`, url: null, payment_intent: null, ...over });
@@ -496,11 +496,85 @@ test('0529 Stripe one-time payment: Checkout Session on the school account, fixe
   expire = { status: 500, body: {} };
   await assert.rejects(stripe.expireOneTimePayment(lookup), (e) => e.outcome === 'UNKNOWN');
 
-  const square = new SquareAdapter(SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_ID, SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_SECRET, fakeTransport([]).send);
-  assert.deepEqual(square.oneTimeSurfaces(), [], 'Square payment links are a later piece: not offered');
-  for (const call of ['beginOneTimePayment', 'findOneTimePayment', 'expireOneTimePayment']) {
-    await assert.rejects(square[call]({}), (e) => e.outcome === 'PRE_SEND' && e.reason === 'NOT_CONFIGURED', call);
+});
+
+test('SQ-3 (0817) Square one-time payment: payment link on the card location, order tagged with the payment, tender lookup, delete', async () => {
+  const { SquareAdapter } = await loadSandbox();
+  const credential = { accessToken: 'EAAA' + 'x'.repeat(40), refreshToken: 'EQAA' + 'y'.repeat(40), accessExpiresAt: '2027-01-20T00:00:00.000Z' };
+  const PAY = '99999999-9999-4999-8999-999999999999';
+  let order = { id: 'ORD1', reference_id: PAY, state: 'OPEN', total_money: { amount: 4500, currency: 'USD' }, tenders: [] };
+  let payment = { id: 'SQPAY1', order_id: 'ORD1', status: 'COMPLETED', amount_money: { amount: 4500, currency: 'USD' } };
+  let create = () => ({ status: 200, body: { payment_link: { id: 'LINK1', order_id: 'ORD1', url: 'https://square.link/u/AbC123' } } });
+  let del = { status: 200, body: { id: 'LINK1', cancelled_order_id: 'ORD1' } };
+  const t = fakeTransport([
+    { method: 'GET', url: 'https://connect.squareup.com/v2/locations', reply: { status: 200, body: { locations: [{ id: 'LOC1', status: 'ACTIVE', capabilities: ['CREDIT_CARD_PROCESSING'] }] } } },
+    { method: 'POST', url: 'https://connect.squareup.com/v2/online-checkout/payment-links', reply: () => create() },
+    { method: 'GET', url: 'https://connect.squareup.com/v2/orders/ORD1', reply: () => ({ status: 200, body: { order } }) },
+    { method: 'GET', url: 'https://connect.squareup.com/v2/payments/SQPAY1', reply: () => ({ status: 200, body: { payment } }) },
+    { method: 'DELETE', url: 'https://connect.squareup.com/v2/online-checkout/payment-links/LINK1', reply: () => del },
+  ]);
+  const live = new SquareAdapter('sq0idp-abcdefghijklmnopqrstuv', 'sq0csp-' + 'b'.repeat(43), t.send, () => new Date('2026-12-21T00:00:00Z'), 'LIVE');
+  assert.deepEqual(live.oneTimeSurfaces(), ['HOSTED']);
+  const request = { accountRef: 'MLA', paymentId: PAY, amountMinor: 4500, currency: 'USD', label: 'Private lesson', payerEmail: 'payer@example.test',
+    surface: 'HOSTED', returnUrl: 'https://app.example.test/pay/done', providerExpiresAt: '2026-12-21T00:31:00.000Z', credential };
+  assert.deepEqual(await live.beginOneTimePayment(request), { sessionRef: 'LINK1:ORD1', clientSecret: null, url: 'https://square.link/u/AbC123' });
+  const sent = t.calls.find((c) => c.method === 'POST');
+  assert.equal(sent.headers.Authorization, `Bearer ${credential.accessToken}`);
+  assert.deepEqual(JSON.parse(sent.body), {
+    idempotency_key: 'hon-o-99999999999949998999999999999999',
+    order: { location_id: 'LOC1', reference_id: PAY, line_items: [{ name: 'Private lesson', quantity: '1', base_price_money: { amount: 4500, currency: 'USD' } }] },
+    checkout_options: { redirect_url: 'https://app.example.test/pay/done', allow_tipping: false },
+    pre_populated_data: { buyer_email: 'payer@example.test' },
+  });
+  assert.ok(JSON.parse(sent.body).idempotency_key.length <= 45);
+  // Refused before anything is sent: no token, an embedded surface, a bad amount.
+  const before = t.calls.length;
+  await assert.rejects(live.beginOneTimePayment({ ...request, credential: undefined }), (e) => e.outcome === 'PRE_SEND');
+  await assert.rejects(live.beginOneTimePayment({ ...request, surface: 'EMBEDDED' }), (e) => e.outcome === 'PRE_SEND');
+  await assert.rejects(live.beginOneTimePayment({ ...request, amountMinor: 0 }), (e) => e.outcome === 'PRE_SEND');
+  assert.equal(t.calls.length, before);
+  // A link on another host, a 4xx and a 5xx.
+  create = () => ({ status: 200, body: { payment_link: { id: 'LINK1', order_id: 'ORD1', url: 'https://evil.example/u/x' } } });
+  await assert.rejects(live.beginOneTimePayment(request), (e) => e.outcome === 'UNKNOWN', 'foreign link host');
+  create = () => ({ status: 400, body: {} });
+  await assert.rejects(live.beginOneTimePayment(request), (e) => e.outcome === 'FAILED');
+  create = () => ({ status: 503, body: {} });
+  await assert.rejects(live.beginOneTimePayment(request), (e) => e.outcome === 'UNKNOWN');
+
+  const lookup = { accountRef: 'MLA', paymentId: PAY, sessionRef: 'LINK1:ORD1', amountMinor: 4500, currency: 'USD', credential };
+  const seen = async () => { const o = await live.findOneTimePayment(lookup); return [o.outcome, o.paymentRef]; };
+  assert.deepEqual(await seen(), ['OPEN', null]);
+  order = { ...order, state: 'CANCELED' };
+  assert.deepEqual(await seen(), ['EXPIRED', null], 'a cancelled order without a tender closed unpaid');
+  order = { ...order, state: 'COMPLETED', tenders: [{ id: 'T1', payment_id: 'SQPAY1' }] };
+  assert.deepEqual(await seen(), ['SUCCEEDED', 'SQPAY1']);
+  payment = { ...payment, status: 'APPROVED' };
+  assert.deepEqual(await seen(), ['PROCESSING', null]);
+  payment = { ...payment, status: 'FAILED' };
+  await assert.rejects(live.findOneTimePayment(lookup), (e) => e.outcome === 'UNKNOWN', 'a failed tender is never recorded as paid or unpaid');
+  payment = { ...payment, status: 'COMPLETED', amount_money: { amount: 4400, currency: 'USD' } };
+  await assert.rejects(live.findOneTimePayment(lookup), (e) => e.outcome === 'UNKNOWN', 'another amount');
+  payment = { ...payment, amount_money: { amount: 4500, currency: 'USD' } };
+  for (const other of [{ reference_id: 'other' }, { total_money: { amount: 4500, currency: 'CAD' } }, { tenders: [{ payment_id: 'SQPAY1' }, { payment_id: 'SQPAY2' }] }]) {
+    const keep = order; order = { ...order, ...other };
+    await assert.rejects(live.findOneTimePayment(lookup), (e) => e.outcome === 'UNKNOWN', JSON.stringify(other));
+    order = keep;
   }
+  await assert.rejects(live.findOneTimePayment({ ...lookup, sessionRef: 'LINK1' }), (e) => e.outcome === 'PRE_SEND', 'a reference without its order');
+
+  await live.expireOneTimePayment(lookup);
+  assert.equal(t.calls.at(-1).method, 'DELETE');
+  del = { status: 404, body: {} };
+  await live.expireOneTimePayment(lookup); // already gone: the caller reads the order next
+  del = { status: 500, body: {} };
+  await assert.rejects(live.expireOneTimePayment(lookup), (e) => e.outcome === 'UNKNOWN');
+
+  // The sandbox adapter takes only sandbox.square.link pages.
+  const sandbox = new SquareAdapter(SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_ID, SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_SECRET, fakeTransport([
+    { method: 'GET', url: 'https://connect.squareupsandbox.com/v2/locations', reply: { status: 200, body: { locations: [{ id: 'LOC1', status: 'ACTIVE', capabilities: ['CREDIT_CARD_PROCESSING'] }] } } },
+    { method: 'POST', url: 'https://connect.squareupsandbox.com/v2/online-checkout/payment-links', reply: { status: 200, body: { payment_link: { id: 'LINK1', order_id: 'ORD1', url: 'https://sandbox.square.link/u/x1' } } } },
+  ]).send);
+  assert.equal((await sandbox.beginOneTimePayment(request)).url, 'https://sandbox.square.link/u/x1');
 });
 
 test('0529 simulators: one session per payment key, hosted-only Square, faults, unconfigured refuses', async () => {
@@ -518,8 +592,10 @@ test('0529 simulators: one session per payment key, hosted-only Square, faults, 
   stripe.onceFaults.set(request.paymentId, { findLost: true });
   await assert.rejects(stripe.findOneTimePayment(lookup), (e) => e.outcome === 'UNKNOWN');
   assert.deepEqual(square.oneTimeSurfaces(), ['HOSTED']);
-  await assert.rejects(square.beginOneTimePayment(request), (e) => e.outcome === 'PRE_SEND', 'Square embedded is not offered');
-  assert.ok((await square.beginOneTimePayment({ ...request, surface: 'HOSTED' })).url.startsWith('https://'));
+  const token = { accessToken: 'simacc_x', refreshToken: 'simref_x', accessExpiresAt: '2027-01-01T00:00:00.000Z' };
+  await assert.rejects(square.beginOneTimePayment({ ...request, surface: 'HOSTED' }), (e) => e.outcome === 'PRE_SEND', 'Square needs the school token');
+  await assert.rejects(square.beginOneTimePayment({ ...request, credential: token }), (e) => e.outcome === 'PRE_SEND', 'Square embedded is not offered');
+  assert.ok((await square.beginOneTimePayment({ ...request, surface: 'HOSTED', credential: token })).url.startsWith('https://'));
   const none = new UnconfiguredSchoolPaymentAdapter('STRIPE_CONNECT');
   assert.deepEqual(none.oneTimeSurfaces(), []);
   await assert.rejects(none.beginOneTimePayment(request), (e) => e.reason === 'NOT_CONFIGURED');
@@ -544,7 +620,7 @@ test('SQ-2 (0816) Square cards and charges: seller token, customer, card form pa
     { method: 'GET', url: /^https:\/\/connect\.squareup\.com\/v2\/payments\?/, reply: () => ({ status: 200, body: list }) },
   ]);
   const live = new SquareAdapter('sq0idp-abcdefghijklmnopqrstuv', 'sq0csp-' + 'b'.repeat(43), t.send, () => new Date('2026-12-21T00:00:00Z'), 'LIVE');
-  assert.deepEqual(live.manifest, { bankDebit: false, offSessionRecurring: true, oneTimeCard: false, refunds: false, storedCard: true }, 'SQ-2: saved cards and autopay; no one-time card or refunds');
+  assert.deepEqual(live.manifest, { bankDebit: false, offSessionRecurring: true, oneTimeCard: true, refunds: false, storedCard: true }, 'SQ-2/SQ-3: saved cards, autopay and one-time cards; no refunds');
 
   assert.deepEqual(await live.ensureCustomer({ accountRef: 'MLA', billingAccountId: PAYER2, customerRef: null, credential }), { customerRef: 'CUST1' });
   const created = JSON.parse(t.calls[0].body);
@@ -586,7 +662,7 @@ test('SQ-2 (0816) Square cards and charges: seller token, customer, card form pa
 
   const lookup = { accountRef: 'MLA', customerRef: 'CUST1', attemptId: ATTEMPT, amountMinor: 1500, currency: 'USD', createdAt: '2026-12-21T00:00:00.000Z', credential };
   assert.equal((await live.findCharge(lookup)).chargeRef, 'PAY1');
-  assert.match(t.calls.at(-1).url, /begin_time=2026-12-20T23%3A50%3A00.000Z/);
+  assert.match(t.calls.at(-1).url, /begin_time=2026-12-20T23%3A50%3A00.000Z&end_time=2026-12-22T00%3A00%3A00.000Z/);
   list = { payments: [] };
   assert.equal(await live.findCharge(lookup), null);
   list = { payments: [payment, { ...payment, id: 'PAY3' }] };

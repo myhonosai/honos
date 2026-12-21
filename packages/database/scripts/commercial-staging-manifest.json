@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "d120c12e6c0969c613754aec0b38297eb8737d0ffe9678973cf9aeedaebadfa0",
+  "chainSha256": "2ceff785209fe92ae7d75c541f90990e4612d68e79915ca927ae858fdfaf850c",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1513,6 +1513,10 @@
     {
       "file": "0816_school_pay_square_credential_use.sql",
       "sha256": "f2986f6a1b223f85a5eb96da64255d595285681784d8bd1eb09df5ff5a93e551"
+    },
+    {
+      "file": "0817_school_pay_square_once_credential.sql",
+      "sha256": "c350a0770e92253f12a0242db0dcf7752f77a311652c84daa062d62cf6f19154"
     }
   ]
 }

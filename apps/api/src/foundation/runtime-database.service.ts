@@ -845,7 +845,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
    * 0788 card-update link (public: the token is the only key). One short transaction per call; the database answers null,
    * a view or an outcome word and never raises for a bad, expired or replaced link.
    */
-  async callSchoolPayCardLink(statement: 'read' | 'target' | 'start' | 'setup' | 'finish' | 'credential', values: unknown[]): Promise<unknown> {
+  async callSchoolPayCardLink(statement: 'read' | 'target' | 'start' | 'setup' | 'finish' | 'credential' | 'rotate_credential', values: unknown[]): Promise<unknown> {
     const sql = {
       read: 'SELECT hon.read_school_pay_card_link($1) data',
       target: 'SELECT hon.read_school_pay_card_link_target($1) data',
@@ -854,6 +854,8 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       finish: 'SELECT hon.finish_school_pay_card_link_setup($1,$2::uuid,$3::jsonb,$4::uuid) data',
       // 0816: the sealed Square token of the link's own card-link connection (opened only in the API).
       credential: 'SELECT hon.read_school_pay_card_link_credential($1) data',
+      // 0817: an open link stores the renewed token of that connection (audited, never in clear).
+      rotate_credential: 'SELECT hon.rotate_school_pay_card_link_credential($1,$2::jsonb) data',
     }[statement];
     await this.assertRuntimePosture();
     const client = await this.getPool().connect();
@@ -1010,6 +1012,9 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       'SELECT hon.start_school_pay_once($1::uuid,$2::jsonb) AS data',
       'SELECT hon.record_school_pay_once($1::uuid,$2::jsonb) AS data',
       'SELECT hon.list_due_school_pay_once($1::integer) AS data',
+      // 0817: the sealed Square token of an open one-time payment's connection, and its renewal.
+      'SELECT hon.read_school_pay_once_credential($1::uuid) AS data',
+      'SELECT hon.rotate_school_pay_once_credential($1::uuid,$2::jsonb) AS data',
     ].includes(statement)) throw new Error('Unknown school one-time payment call.');
     await this.assertRuntimePosture();
     const client = await this.getPool().connect();

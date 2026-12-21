@@ -15,7 +15,7 @@ import type { SchoolPayCredential } from './school-payment-vault.js';
  * Credentials are the separate tuition ones (HON_TUITION_*), never HON's SaaS Stripe account. No call carries a fee.
  * Every answer is checked: a network failure, a timeout, a 5xx or an unexpected body is UNKNOWN, never success.
  */
-export interface SchoolPayHttpRequest { method: 'GET' | 'POST'; url: string; headers: Record<string, string>; body?: string }
+export interface SchoolPayHttpRequest { method: 'GET' | 'POST' | 'DELETE'; url: string; headers: Record<string, string>; body?: string }
 export interface SchoolPayHttpResponse { status: number; body: unknown }
 export type SchoolPayHttp = (request: SchoolPayHttpRequest) => Promise<SchoolPayHttpResponse>;
 
@@ -415,10 +415,10 @@ function squarePayment(value: unknown, attemptId: string, amountMinor: number, c
 
 const SQUARE_MANIFEST: SchoolPayCapabilities = Object.freeze({ bankDebit: false, offSessionRecurring: true, oneTimeCard: true, refunds: true, storedCard: true });
 /**
- * SQ-2 (0816): live Square saves cards and charges them (autopay); one-time card payments wait for SQ-3 payment links and
- * refunds are not built, so a live connection never claims either (SQ-1 kept it all false until cards worked).
+ * Live Square saves cards and charges them (SQ-2, 0816) and takes one-time card payments through payment links (SQ-3,
+ * 0817). Refunds are not built, so a live connection never claims them.
  */
-const SQUARE_LIVE_MANIFEST: SchoolPayCapabilities = Object.freeze({ bankDebit: false, offSessionRecurring: true, oneTimeCard: false, refunds: false, storedCard: true });
+const SQUARE_LIVE_MANIFEST: SchoolPayCapabilities = Object.freeze({ bankDebit: false, offSessionRecurring: true, oneTimeCard: true, refunds: false, storedCard: true });
 
 /**
  * Square: OAuth code flow into the school's own seller account; tokens go to the vault. One fixed mode per instance (SQ-1,
@@ -443,7 +443,7 @@ export class SquareAdapter implements SchoolPaymentAdapter {
   }
   readiness(): 'READY' { return 'READY'; }
 
-  private call(method: 'GET' | 'POST', path: string, authorization: string | null, body?: Record<string, unknown>): Promise<SchoolPayHttpResponse> {
+  private call(method: 'GET' | 'POST' | 'DELETE', path: string, authorization: string | null, body?: Record<string, unknown>): Promise<SchoolPayHttpResponse> {
     return send(this.http, {
       method, url: `${this.host}${path}`,
       headers: { ...(authorization === null ? {} : { Authorization: authorization }), 'Square-Version': SQUARE_VERSION, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
@@ -542,18 +542,23 @@ export class SquareAdapter implements SchoolPaymentAdapter {
    */
   async beginMethodSetup({ setupId, methodKinds, state, returnUrl, credential }: { accountRef: string; customerRef: string; setupId: string; methodKinds: readonly SchoolPayMethodKind[]; state: string; returnUrl: string; credential?: SchoolPayCredential }) {
     if (methodKinds.length !== 1 || methodKinds[0] !== 'CARD') throw new SchoolPaymentProviderError('PRE_SEND', 'INVALID_REQUEST');
-    const bearer = this.bearer(credential);
+    const location = await this.cardLocation(this.bearer(credential));
+    const url = new URL(returnWith(returnUrl, state));
+    url.searchParams.set('squareCard', this.mode === 'LIVE' ? 'production' : 'sandbox');
+    url.searchParams.set('squareApp', this.applicationId);
+    url.searchParams.set('squareLocation', location);
+    return { setupRef: `sqsetup_${setupId.replaceAll('-', '')}`, setupUrl: url.toString() };
+  }
+
+  /** The seller's first active location that takes cards (every card payment and saved card is made there). */
+  private async cardLocation(bearer: string): Promise<string> {
     const response = await this.call('GET', '/v2/locations', bearer);
     if (response.status !== 200) return squareRefused(response);
     const locations = object(response.body).locations ?? [];
     if (!Array.isArray(locations)) return unknown();
     const location = locations.map(object).find(l => l.status === 'ACTIVE' && Array.isArray(l.capabilities) && l.capabilities.includes('CREDIT_CARD_PROCESSING'));
     if (!location) return rejected();
-    const url = new URL(returnWith(returnUrl, state));
-    url.searchParams.set('squareCard', this.mode === 'LIVE' ? 'production' : 'sandbox');
-    url.searchParams.set('squareApp', this.applicationId);
-    url.searchParams.set('squareLocation', accountRef(location.id));
-    return { setupRef: `sqsetup_${setupId.replaceAll('-', '')}`, setupUrl: url.toString() };
+    return accountRef(location.id);
   }
 
   /** SQ-2: save the browser's one-time card token as a card on file of the payer, tagged with the setup. A decline is FAILED. */
@@ -614,8 +619,9 @@ export class SquareAdapter implements SchoolPaymentAdapter {
   }
 
   /**
-   * SQ-2: the payment Square holds for one attempt, found among the seller's payments made from ten minutes before the
-   * attempt by its reference id. Two matches, or a page that might hide one, is UNKNOWN.
+   * SQ-2: the payment Square holds for one attempt, found by its reference id among the seller's payments made from ten
+   * minutes before the attempt to a day after it (a resend inside the key window lands there). Two matches, or a page
+   * that might hide one, is UNKNOWN.
    */
   async findCharge({ attemptId, amountMinor, currency, createdAt, credential }: SchoolPayChargeLookup): Promise<SchoolPayChargeObservation | null> {
     const since = Date.parse(createdAt) - 600_000;
@@ -624,7 +630,8 @@ export class SquareAdapter implements SchoolPaymentAdapter {
     const matches: Record<string, unknown>[] = [];
     let cursor: string | null = null;
     for (let page = 0; page < 10; page += 1) {
-      const query = new URLSearchParams({ begin_time: new Date(since).toISOString(), sort_order: 'ASC', limit: '100', ...(cursor ? { cursor } : {}) });
+      const query = new URLSearchParams({ begin_time: new Date(since).toISOString(), end_time: new Date(since + 600_000 + 86_400_000).toISOString(),
+        sort_order: 'ASC', limit: '100', ...(cursor ? { cursor } : {}) });
       const response = await this.call('GET', `/v2/payments?${query.toString()}`, bearer);
       if (response.status !== 200) return squareRefused(response);
       const body = object(response.body ?? {});
@@ -637,15 +644,76 @@ export class SquareAdapter implements SchoolPaymentAdapter {
     if (cursor || matches.length > 1) return unknown();
     return matches.length ? squarePayment(matches[0], attemptId, amountMinor, currency) : null;
   }
+  /** A payment link's page is Square's own (square.link in production, sandbox.square.link in the sandbox). */
+  oneTimeSurfaces(): readonly SchoolPayOnceSurface[] { return ['HOSTED']; }
+
   /**
-   * 0529: a Square one-time payment is a payment link on the seller's location (the processor's own page), which needs
-   * the seller's token from the vault and a location; that is a later piece. Until then it is not offered (no surface)
-   * and every call is refused before anything is sent (the simulator covers the flow).
+   * SQ-3 (0817): a one-time payment is a Square payment link on the seller's card location: one line for the payment's
+   * label and amount, the order tagged with the payment id, back to HON after paying, with a per-payment idempotency key
+   * so a resend gets the same link. The session reference keeps the link and its order (`link:order`).
    */
-  oneTimeSurfaces(): readonly SchoolPayOnceSurface[] { return []; }
-  async beginOneTimePayment(): Promise<never> { throw new SchoolPaymentProviderError('PRE_SEND', 'NOT_CONFIGURED'); }
-  async findOneTimePayment(): Promise<never> { throw new SchoolPaymentProviderError('PRE_SEND', 'NOT_CONFIGURED'); }
-  async expireOneTimePayment(): Promise<never> { throw new SchoolPaymentProviderError('PRE_SEND', 'NOT_CONFIGURED'); }
+  async beginOneTimePayment({ paymentId, amountMinor, currency, label, payerEmail, surface, returnUrl, credential }: SchoolPayOnceRequest): Promise<SchoolPayOnceSession> {
+    if (surface !== 'HOSTED' || !Number.isInteger(amountMinor) || amountMinor < 1 || !/^[A-Z]{3}$/.test(currency) || !label || label.length > 120) {
+      throw new SchoolPaymentProviderError('PRE_SEND', 'INVALID_REQUEST');
+    }
+    const back = returnWith(returnUrl, null), bearer = this.bearer(credential);
+    const location = await this.cardLocation(bearer);
+    const response = await this.call('POST', '/v2/online-checkout/payment-links', bearer, {
+      idempotency_key: squareKey('o', paymentId),
+      order: { location_id: location, reference_id: paymentId, line_items: [{ name: label, quantity: '1', base_price_money: { amount: amountMinor, currency } }] },
+      checkout_options: { redirect_url: back, allow_tipping: false },
+      ...(payerEmail ? { pre_populated_data: { buyer_email: payerEmail } } : {}),
+    });
+    if (response.status !== 200) return squareRefused(response);
+    const link = object(object(response.body).payment_link);
+    if (typeof link.id !== 'string' || typeof link.order_id !== 'string') return unknown();
+    return { sessionRef: `${providerRef(link.id)}:${providerRef(link.order_id)}`, clientSecret: null,
+      url: hostedUrl(link.url, this.mode === 'LIVE' ? 'square.link' : 'sandbox.square.link') };
+  }
+
+  private static parts(sessionRef: string): { link: string; order: string } {
+    const [link, order, rest] = providerRef(sessionRef).split(':');
+    if (!link || !order || rest !== undefined) throw new SchoolPaymentProviderError('PRE_SEND', 'INVALID_REQUEST');
+    return { link, order };
+  }
+
+  /**
+   * SQ-3: the link's order as Square holds it, which must be this payment's (reference, amount, currency). A tender is the
+   * payer's payment, read for its status; no tender is still payable (OPEN) or closed unpaid (a cancelled order: EXPIRED).
+   */
+  async findOneTimePayment({ paymentId, sessionRef, amountMinor, currency, credential }: SchoolPayOnceLookup): Promise<SchoolPayOnceObservation> {
+    const { order: orderId } = SquareAdapter.parts(sessionRef), bearer = this.bearer(credential);
+    const response = await this.call('GET', `/v2/orders/${encodeURIComponent(orderId)}`, bearer);
+    if (response.status !== 200) return squareRefused(response);
+    const order = object(object(response.body).order);
+    const total = object(order.total_money ?? {});
+    if (order.id !== orderId || order.reference_id !== paymentId || total.amount !== amountMinor || total.currency !== currency) return unknown();
+    const tenders = order.tenders ?? [];
+    if (!Array.isArray(tenders) || tenders.length > 1) return unknown();
+    const base = { sessionRef, amountMinor, currency, failureClass: null, paymentRef: null };
+    if (tenders.length === 0) {
+      if (order.state === 'OPEN' || order.state === 'DRAFT') return verifySchoolPayOnceObservation({ ...base, outcome: 'OPEN' });
+      if (order.state === 'CANCELED') return verifySchoolPayOnceObservation({ ...base, outcome: 'EXPIRED' });
+      return unknown();
+    }
+    const paymentRef = object(tenders[0]).payment_id;
+    if (typeof paymentRef !== 'string') return unknown();
+    const paid = await this.call('GET', `/v2/payments/${encodeURIComponent(providerRef(paymentRef))}`, bearer);
+    if (paid.status !== 200) return squareRefused(paid);
+    const payment = object(object(paid.body).payment), money = object(payment.amount_money ?? {});
+    if (payment.id !== paymentRef || payment.order_id !== orderId || money.amount !== amountMinor || money.currency !== currency) return unknown();
+    if (payment.status === 'COMPLETED') return verifySchoolPayOnceObservation({ ...base, outcome: 'SUCCEEDED', paymentRef: providerRef(paymentRef) });
+    if (payment.status === 'APPROVED' || payment.status === 'PENDING') return verifySchoolPayOnceObservation({ ...base, outcome: 'PROCESSING' });
+    return unknown();
+  }
+
+  /** SQ-3: delete the link (Square cancels its unpaid order). A link already gone answers 404; the caller retrieves the order next. */
+  async expireOneTimePayment({ sessionRef, credential }: SchoolPayOnceLookup): Promise<void> {
+    const { link } = SquareAdapter.parts(sessionRef);
+    const response = await this.call('DELETE', `/v2/online-checkout/payment-links/${encodeURIComponent(link)}`, this.bearer(credential));
+    if (response.status === 200 || response.status === 404) return;
+    return squareRefused(response);
+  }
 
   /** Revokes this application's access to the merchant (all its tokens). The seller account itself stays. */
   async disconnect({ accountRef: ref }: { accountRef: string }): Promise<void> {

@@ -552,11 +552,11 @@ test('0815: live Square beside live Stripe only with production app keys and the
   assert.equal((await live.completeOnboarding({ connectionId: 'c', accountRef: null, authorizationCode: 'sq0cgp-code' })).accountRef, 'MLLIVE0001');
   await live.disconnect({ accountRef: 'MLLIVE0001' });
   for (const call of calls) assert.ok(call.url.startsWith('https://connect.squareup.com/'), call.url);
-  // SQ-2 (0816): a live Square connection saves cards and charges them; one-time cards wait for SQ-3, refunds are not built.
-  assert.deepEqual(live.manifest, { bankDebit: false, offSessionRecurring: true, oneTimeCard: false, refunds: false, storedCard: true });
+  // SQ-2/SQ-3 (0816, 0817): a live Square connection saves and charges cards and takes one-time cards; refunds are not built.
+  assert.deepEqual(live.manifest, { bankDebit: false, offSessionRecurring: true, oneTimeCard: true, refunds: false, storedCard: true });
   const { narrowSchoolPayCapabilities } = require('@hon/contracts');
   assert.deepEqual(narrowSchoolPayCapabilities(live.manifest, { bankDebit: true, offSessionRecurring: true, oneTimeCard: true, refunds: true, storedCard: true }),
-    { bankDebit: false, offSessionRecurring: true, oneTimeCard: false, refunds: false, storedCard: true });
+    { bankDebit: false, offSessionRecurring: true, oneTimeCard: true, refunds: false, storedCard: true });
   const sandbox = new SquareAdapter('sandbox-sq0idb-abcdefghijklmnopqrstuv', 'sandbox-sq0csb-' + 'b'.repeat(43));
   assert.equal(sandbox.manifest.storedCard, true);
 });
