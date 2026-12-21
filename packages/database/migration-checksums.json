@@ -548,6 +548,7 @@
     "0811_hon_os_location_billing.sql": "487a29f9717b140a323d1cf1b0e143d220ed150745c32c8088c9017acafd0f0d",
     "0812_hon_os_location_changes.sql": "8a459c67c6e38484c0bb7569e957f2b8475ee8007f8453422cb94a35b1a44131",
     "0813_ai_auto_send.sql": "f8b74ac7ca9135d306e564bebda0ba6f4d360901a496d401e05b4dbddcf80443",
-    "0814_chad_conversation_replies.sql": "1e77172a786e83009ad443bb60b915d794f6a42cf1f29cd167e368b49525aa2e"
+    "0814_chad_conversation_replies.sql": "1e77172a786e83009ad443bb60b915d794f6a42cf1f29cd167e368b49525aa2e",
+    "0815_school_pay_square_live.sql": "7e45366315e5cba6fee5417507840ed8e269350ab34740ffbb707c652ec5c712"
   }
 }

@@ -40,10 +40,12 @@ it('reads processors as a plain same-origin GET with no key and no x-hon header,
   expect(init).toMatchObject({ method: 'GET', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer' });
   expect(Object.keys(init.headers as object).some((k) => /^x-hon|idempotency/i.test(k))).toBe(false);
   for (const bad of [processorsRaw({ platformFee: 'PERCENT' }), processorsRaw({ providers: [{ ...providers[0], liveAllowed: true }] }),
-    processorsRaw({ connections: [connection({ providerCode: 'SQUARE', mode: 'LIVE' })] }), processorsRaw({ connections: [connection({ mode: 'SANDBOX' })] }), processorsRaw({ extra: 1 })]) {
+    processorsRaw({ connections: [connection({ providerCode: 'HON_PAY', mode: 'LIVE' })] }), processorsRaw({ connections: [connection({ mode: 'SANDBOX' })] }), processorsRaw({ extra: 1 })]) {
     stub(json({ data: bad, meta }));
     expect((await fails(processorsApi.processors(scope, signal(), () => true))).kind).toBe('UNKNOWN');
-  }
+  }  // 0815: a live Square connection is a valid answer, like live Stripe.
+  stub(json({ data: processorsRaw({ connections: [connection({ providerCode: 'SQUARE', mode: 'LIVE' })] }), meta }));
+  expect((await processorsApi.processors(scope, signal(), () => true)).connections[0]?.mode).toBe('LIVE');
 });
 
 it('sends each command with its own human-command header and key, and verifies the receipt', async () => {

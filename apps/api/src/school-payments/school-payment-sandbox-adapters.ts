@@ -10,8 +10,8 @@ import {
 import type { SchoolPayCredential } from './school-payment-vault.js';
 
 /**
- * B-TUI-2 piece 2 (0320): the real provider clients for SCHOOL payments, TEST/SANDBOX MODE ONLY. Hosts are fixed here
- * (Stripe's API in test mode, Square's sandbox); live keys and Square production ids are refused at construction.
+ * B-TUI-2 piece 2 (0320): the real provider clients for SCHOOL payments. Hosts are fixed here. Each adapter has one mode
+ * (0784 Stripe, 0815 Square): a TEST adapter refuses live keys and a LIVE adapter refuses test keys at construction.
  * Credentials are the separate tuition ones (HON_TUITION_*), never HON's SaaS Stripe account. No call carries a fee.
  * Every answer is checked: a network failure, a timeout, a 5xx or an unexpected body is UNKNOWN, never success.
  */
@@ -21,8 +21,11 @@ export type SchoolPayHttp = (request: SchoolPayHttpRequest) => Promise<SchoolPay
 
 const STRIPE_API = 'https://api.stripe.com';
 const SQUARE_SANDBOX = 'https://connect.squareupsandbox.com';
+/** SQ-1 (0815): Square's production host, used only by a LIVE adapter (the API's live tuition switch with live app keys). */
+const SQUARE_PRODUCTION = 'https://connect.squareup.com';
 const SQUARE_VERSION = '2025-01-23';
-const SQUARE_SCOPES = 'MERCHANT_PROFILE_READ PAYMENTS_READ PAYMENTS_WRITE CUSTOMERS_READ CUSTOMERS_WRITE';
+// ORDERS_* is for SQ-3 payment links (they create orders); asked now so schools that connect live never reconnect for it.
+const SQUARE_SCOPES = 'MERCHANT_PROFILE_READ PAYMENTS_READ PAYMENTS_WRITE CUSTOMERS_READ CUSTOMERS_WRITE ORDERS_READ ORDERS_WRITE';
 const ACCOUNT_REF = /^[A-Za-z0-9_-]{3,100}$/;
 const TOKEN = /^[\x21-\x7e]{1,1024}$/;
 const RENEW_WITHIN_MS = 7 * 24 * 60 * 60 * 1000;
@@ -379,25 +382,38 @@ export class StripeConnectTestAdapter implements SchoolPaymentAdapter {
 }
 
 const SQUARE_MANIFEST: SchoolPayCapabilities = Object.freeze({ bankDebit: false, offSessionRecurring: true, oneTimeCard: true, refunds: true, storedCard: true });
+/**
+ * SQ-1 (0815): live Square connects but cannot save cards or take payments until SQ-2/SQ-3, so a live connection must not
+ * look card-capable (it would be offered for saved cards, card links and as the default, and every call would fail).
+ */
+const SQUARE_LIVE_CONNECT_ONLY: SchoolPayCapabilities = Object.freeze({ bankDebit: false, offSessionRecurring: false, oneTimeCard: false, refunds: false, storedCard: false });
 
-/** Square, sandbox only: OAuth code flow into the school's own seller account; tokens go to the vault. */
-export class SquareSandboxAdapter implements SchoolPaymentAdapter {
+/**
+ * Square: OAuth code flow into the school's own seller account; tokens go to the vault. One fixed mode per instance (SQ-1,
+ * 0815): TEST takes only sandbox app keys and talks only to Square's sandbox; LIVE (real tuition, only through the API's
+ * live tuition switch) takes only production app keys and talks only to Square's production host.
+ */
+export class SquareAdapter implements SchoolPaymentAdapter {
   readonly providerCode = 'SQUARE' as const;
-  readonly mode = 'TEST' as const;
-  readonly manifest = SQUARE_MANIFEST;
+  readonly manifest: SchoolPayCapabilities;
   readonly credentialKind = 'OAUTH_TOKENS' as const;
+  private readonly host: string;
 
   constructor(private readonly applicationId: string, private readonly applicationSecret: string,
-    private readonly http: SchoolPayHttp = defaultSchoolPayHttp, private readonly now: () => Date = () => new Date()) {
-    if (!/^sandbox-sq0idb-[A-Za-z0-9_-]{10,100}$/.test(applicationId) || !/^sandbox-sq0csb-[A-Za-z0-9_-]{10,200}$/.test(applicationSecret)) {
-      throw new SchoolPaymentProviderError('PRE_SEND', 'LIVE_MODE_REFUSED');
+    private readonly http: SchoolPayHttp = defaultSchoolPayHttp, private readonly now: () => Date = () => new Date(), readonly mode: 'TEST' | 'LIVE' = 'TEST') {
+    if (mode !== 'TEST' && mode !== 'LIVE') throw new SchoolPaymentProviderError('PRE_SEND', 'NOT_CONFIGURED');
+    const [id, secret] = mode === 'LIVE' ? ['sq0idp-', 'sq0csp-'] : ['sandbox-sq0idb-', 'sandbox-sq0csb-'];
+    if (!new RegExp(`^${id}[A-Za-z0-9_-]{10,100}$`).test(applicationId) || !new RegExp(`^${secret}[A-Za-z0-9_-]{10,200}$`).test(applicationSecret)) {
+      throw new SchoolPaymentProviderError('PRE_SEND', mode === 'LIVE' ? 'NOT_CONFIGURED' : 'LIVE_MODE_REFUSED');
     }
+    this.host = mode === 'LIVE' ? SQUARE_PRODUCTION : SQUARE_SANDBOX;
+    this.manifest = mode === 'LIVE' ? SQUARE_LIVE_CONNECT_ONLY : SQUARE_MANIFEST;
   }
   readiness(): 'READY' { return 'READY'; }
 
   private call(method: 'GET' | 'POST', path: string, authorization: string | null, body?: Record<string, string>): Promise<SchoolPayHttpResponse> {
     return send(this.http, {
-      method, url: `${SQUARE_SANDBOX}${path}`,
+      method, url: `${this.host}${path}`,
       headers: { ...(authorization === null ? {} : { Authorization: authorization }), 'Square-Version': SQUARE_VERSION, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
@@ -417,7 +433,7 @@ export class SquareSandboxAdapter implements SchoolPaymentAdapter {
 
   async beginOnboarding({ state, returnUrl }: { connectionId: string; accountRef: string | null; state: string; returnUrl: string }) {
     returnWith(returnUrl, state); // the redirect itself is the one set in the Square app
-    const url = new URL(`${SQUARE_SANDBOX}/oauth2/authorize`);
+    const url = new URL(`${this.host}/oauth2/authorize`);
     url.searchParams.set('client_id', this.applicationId);
     url.searchParams.set('scope', SQUARE_SCOPES);
     url.searchParams.set('session', 'false');

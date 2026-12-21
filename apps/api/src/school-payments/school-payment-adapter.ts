@@ -18,7 +18,7 @@ import {
 } from '@hon/contracts';
 import type { SchoolPayCredential } from './school-payment-vault.js';
 import { schoolPaymentVaultFromEnvironment } from './school-payment-vault.js';
-import { SquareSandboxAdapter, StripeConnectTestAdapter } from './school-payment-sandbox-adapters.js';
+import { SquareAdapter, StripeConnectTestAdapter } from './school-payment-sandbox-adapters.js';
 
 /**
  * B-TUI-2 provider seam for SCHOOL payments (tuition), separate from the SaaS PAYMENT_PROVIDER_ADAPTER: HON's own money
@@ -375,25 +375,39 @@ export function schoolPayLiveApproved(env: NodeJS.ProcessEnv = process.env): boo
   if (flag !== undefined && flag !== '' && flag !== 'true' && flag !== 'false') throw new SchoolPayConfigurationError('HON_SCHOOL_PAY_LIVE_APPROVED must be true or false.');
   return flag === 'true';
 }
+/**
+ * 0815: live Square, optional beside live Stripe. Both production app keys set means Square must work: a half-set pair, a
+ * sandbox-looking key or a missing vault key stops the start (a typo never silently leaves Square off). Neither set = off.
+ */
+function liveSquareAdapter(env: NodeJS.ProcessEnv): SquareAdapter | null {
+  const id = env.HON_TUITION_SQUARE_LIVE_APP_ID?.trim(), secret = env.HON_TUITION_SQUARE_LIVE_APP_SECRET?.trim();
+  if (!id && !secret) return null;
+  if (!id || !secret) throw new SchoolPayConfigurationError('Live Square needs both HON_TUITION_SQUARE_LIVE_APP_ID and HON_TUITION_SQUARE_LIVE_APP_SECRET.');
+  if (!schoolPaymentVaultFromEnvironment(env)) throw new SchoolPayConfigurationError('Live Square needs the school payment vault key.');
+  try { return new SquareAdapter(id, secret, undefined, undefined, 'LIVE'); }
+  catch { throw new SchoolPayConfigurationError('HON_TUITION_SQUARE_LIVE_APP_ID/_SECRET must be Square production application keys (sq0idp-/sq0csp-).'); }
+}
 export function schoolPaymentAdaptersFromEnvironment(env: NodeJS.ProcessEnv = process.env): Map<SchoolPayProviderCode, SchoolPaymentAdapter> {
   if (schoolPayLiveApproved(env)) {
-    // Real tuition: Stripe Connect on the live key only. Test keys, Square's sandbox and the simulators cannot run beside it.
-    if (env.HON_TUITION_STRIPE_TEST_SECRET_KEY || env.HON_TUITION_SQUARE_SANDBOX_APP_ID || env.HON_SCHOOL_PAY_SIMULATORS === '1')
+    // Real tuition: Stripe Connect on the live key, and Square (0815) on its production app keys when they are set. Test keys,
+    // Square's sandbox and the simulators cannot run beside them.
+    if (env.HON_TUITION_STRIPE_TEST_SECRET_KEY || env.HON_TUITION_SQUARE_SANDBOX_APP_ID || env.HON_TUITION_SQUARE_SANDBOX_APP_SECRET || env.HON_SCHOOL_PAY_SIMULATORS === '1')
       throw new SchoolPayConfigurationError('Live tuition is on: remove the tuition test keys, Square sandbox settings and simulators.');
     const key = env.HON_TUITION_STRIPE_LIVE_SECRET_KEY?.trim();
     if (!key) throw new SchoolPayConfigurationError('Live tuition is on but HON_TUITION_STRIPE_LIVE_SECRET_KEY is missing.');
     let live: SchoolPaymentAdapter;
     try { live = new StripeConnectTestAdapter(key, undefined, 'LIVE'); }
     catch { throw new SchoolPayConfigurationError('HON_TUITION_STRIPE_LIVE_SECRET_KEY must be a live secret or restricted key.'); }
+    const squareLive = liveSquareAdapter(env);
     return new Map<SchoolPayProviderCode, SchoolPaymentAdapter>(SCHOOL_PAY_PROVIDER_CODES.map(code =>
-      [code, code === 'STRIPE_CONNECT' ? live : new UnconfiguredSchoolPaymentAdapter(code)]));
+      [code, code === 'STRIPE_CONNECT' ? live : code === 'SQUARE' && squareLive ? squareLive : new UnconfiguredSchoolPaymentAdapter(code)]));
   }
   const simulate = env.HON_SCHOOL_PAY_SIMULATORS === '1' && env.NODE_ENV !== 'production';
   const real = (code: SchoolPayProviderCode): SchoolPaymentAdapter => {
     try {
       if (code === 'STRIPE_CONNECT' && env.HON_TUITION_STRIPE_TEST_SECRET_KEY) return new StripeConnectTestAdapter(env.HON_TUITION_STRIPE_TEST_SECRET_KEY);
       if (code === 'SQUARE' && env.HON_TUITION_SQUARE_SANDBOX_APP_ID && env.HON_TUITION_SQUARE_SANDBOX_APP_SECRET && schoolPaymentVaultFromEnvironment(env)) {
-        return new SquareSandboxAdapter(env.HON_TUITION_SQUARE_SANDBOX_APP_ID, env.HON_TUITION_SQUARE_SANDBOX_APP_SECRET);
+        return new SquareAdapter(env.HON_TUITION_SQUARE_SANDBOX_APP_ID, env.HON_TUITION_SQUARE_SANDBOX_APP_SECRET);
       }
     } catch { /* a live or malformed credential: not configured */ }
     return new UnconfiguredSchoolPaymentAdapter(code);

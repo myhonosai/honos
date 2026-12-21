@@ -260,7 +260,7 @@ NOT_CONFIGURED. Square also needs the vault key. Hosts are fixed in code: `api.s
   Stripe Dashboard). No account is ever deleted.
 - No call carries `application_fee_amount` or any fee field.
 
-### Square (sandbox)
+### Square (sandbox; live since 0815, see SQUARE_LIVE_TUITION.md)
 
 - `beginOnboarding`: `https://connect.squareupsandbox.com/oauth2/authorize?client_id&scope&session=false&state` with the
   fixed scope list `MERCHANT_PROFILE_READ PAYMENTS_READ PAYMENTS_WRITE CUSTOMERS_READ CUSTOMERS_WRITE` (what pieces 3

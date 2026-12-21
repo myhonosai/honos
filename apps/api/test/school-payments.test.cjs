@@ -30,11 +30,12 @@ test('0258 inputs are closed', () => {
 
 test('0258 connection verifier enforces the state rules', () => {
   assert.equal(contracts.verifySchoolPayConnection(connection()).state, 'CONNECTED_ACTIVE');
-  // 0784: a live connection is valid on Stripe Connect only.
+  // 0784: a live connection is valid on Stripe Connect; 0815: and on Square, never another provider.
   assert.equal(contracts.verifySchoolPayConnection(connection({ mode: 'LIVE' })).mode, 'LIVE');
+  assert.equal(contracts.verifySchoolPayConnection(connection({ mode: 'LIVE', providerCode: 'SQUARE' })).mode, 'LIVE');
   const none = { ...contracts.NO_SCHOOL_PAY_CAPABILITIES };
   for (const bad of [
-    connection({ mode: 'LIVE', providerCode: 'SQUARE' }),
+    connection({ mode: 'LIVE', providerCode: 'HON_PAY' }),
     connection({ mode: 'SANDBOX' }),
     connection({ state: 'CONNECTED_RESTRICTED' }), // capabilities while not active
     connection({ state: 'CONNECTED_RESTRICTED', capabilities: none, isDefault: true }), // default while not active
@@ -518,4 +519,44 @@ test('0784: live tuition only with the live flag and the live key; never beside 
   await assert.rejects(new StripeConnectTestAdapter(TEST, http(true)).retrieveStatus({ accountRef: 'acct_x1' }), e => e.reason === 'LIVE_MODE_REFUSED');
   assert.equal((await new StripeConnectTestAdapter(LIVE, http(true), 'LIVE').retrieveStatus({ accountRef: 'acct_x1' })).chargesEnabled, true);
   assert.throws(() => new StripeConnectTestAdapter(TEST, undefined, 'LIVE'));
+});
+
+test('0815: live Square beside live Stripe only with production app keys and the vault; production host only', async () => {
+  const { schoolPaymentAdaptersFromEnvironment, SchoolPayConfigurationError } = await load();
+  const { SquareAdapter } = await import(path.join(__dirname, '../dist/school-payments/school-payment-sandbox-adapters.js'));
+  const { randomBytes } = require('node:crypto');
+  const STRIPE = { HON_SCHOOL_PAY_LIVE_APPROVED: 'true', HON_TUITION_STRIPE_LIVE_SECRET_KEY: 'rk_live_' + 'a'.repeat(24) };
+  const VAULT = { HON_SCHOOL_PAY_VAULT_KEY: randomBytes(32).toString('base64'), HON_SCHOOL_PAY_VAULT_KEY_ID: 'proof-1' };
+  const SQ = { HON_TUITION_SQUARE_LIVE_APP_ID: 'sq0idp-abcdefghijklmnopqrstuv', HON_TUITION_SQUARE_LIVE_APP_SECRET: 'sq0csp-' + 'b'.repeat(43) };
+  const both = schoolPaymentAdaptersFromEnvironment({ ...STRIPE, ...SQ, ...VAULT });
+  assert.ok(both.get('SQUARE') instanceof SquareAdapter);
+  assert.deepEqual([both.get('SQUARE').mode, both.get('SQUARE').readiness(), both.get('STRIPE_CONNECT').mode], ['LIVE', 'READY', 'LIVE']);
+  // Not set: Stripe alone, Square off. Live Square keys without the live flag change nothing.
+  assert.equal(schoolPaymentAdaptersFromEnvironment({ ...STRIPE, ...VAULT }).get('SQUARE').readiness(), 'NOT_CONFIGURED');
+  assert.equal(schoolPaymentAdaptersFromEnvironment({ ...SQ, ...VAULT }).get('SQUARE').readiness(), 'NOT_CONFIGURED');
+  for (const env of [{ ...STRIPE, ...VAULT, HON_TUITION_SQUARE_LIVE_APP_ID: SQ.HON_TUITION_SQUARE_LIVE_APP_ID },
+    { ...STRIPE, ...SQ },
+    { ...STRIPE, ...VAULT, HON_TUITION_SQUARE_LIVE_APP_ID: 'sandbox-sq0idb-abcdefghijklmnopqrstuv', HON_TUITION_SQUARE_LIVE_APP_SECRET: SQ.HON_TUITION_SQUARE_LIVE_APP_SECRET },
+    { ...STRIPE, ...SQ, ...VAULT, HON_TUITION_SQUARE_SANDBOX_APP_SECRET: 'sandbox-sq0csb-' + 'c'.repeat(43) }])
+    assert.throws(() => schoolPaymentAdaptersFromEnvironment(env), SchoolPayConfigurationError, JSON.stringify(Object.keys(env)));
+  assert.throws(() => new SquareAdapter('sandbox-sq0idb-abcdefghijklmnopqrstuv', 'sandbox-sq0csb-' + 'b'.repeat(43), undefined, undefined, 'LIVE'));
+  assert.throws(() => new SquareAdapter(SQ.HON_TUITION_SQUARE_LIVE_APP_ID, SQ.HON_TUITION_SQUARE_LIVE_APP_SECRET), e => e.reason === 'LIVE_MODE_REFUSED');
+  const calls = [];
+  const http = async (r) => { calls.push(r); return r.url.endsWith('/oauth2/token')
+    ? { status: 200, body: { merchant_id: 'MLLIVE0001', access_token: 'EAAA' + 'x'.repeat(40), refresh_token: 'EQAA' + 'y'.repeat(40), expires_at: '2027-01-20T00:00:00Z' } }
+    : { status: 200, body: { success: true } }; };
+  const live = new SquareAdapter(SQ.HON_TUITION_SQUARE_LIVE_APP_ID, SQ.HON_TUITION_SQUARE_LIVE_APP_SECRET, http, () => new Date('2026-12-21T00:00:00Z'), 'LIVE');
+  const { onboardingUrl } = await live.beginOnboarding({ connectionId: 'c', accountRef: null, state: 's'.repeat(43), returnUrl: 'https://app.example.test/x' });
+  assert.equal(new URL(onboardingUrl).origin, 'https://connect.squareup.com');
+  assert.match(new URL(onboardingUrl).searchParams.get('scope'), /ORDERS_WRITE/);
+  assert.equal((await live.completeOnboarding({ connectionId: 'c', accountRef: null, authorizationCode: 'sq0cgp-code' })).accountRef, 'MLLIVE0001');
+  await live.disconnect({ accountRef: 'MLLIVE0001' });
+  for (const call of calls) assert.ok(call.url.startsWith('https://connect.squareup.com/'), call.url);
+  // Review P2: until SQ-2 a live Square connection is connect-only (never offered for cards, card links or default).
+  assert.deepEqual(live.manifest, { bankDebit: false, offSessionRecurring: false, oneTimeCard: false, refunds: false, storedCard: false });
+  const { narrowSchoolPayCapabilities } = require('@hon/contracts');
+  assert.deepEqual(Object.values(narrowSchoolPayCapabilities(live.manifest, { bankDebit: true, offSessionRecurring: true, oneTimeCard: true, refunds: true, storedCard: true })),
+    [false, false, false, false, false]);
+  const sandbox = new SquareAdapter('sandbox-sq0idb-abcdefghijklmnopqrstuv', 'sandbox-sq0csb-' + 'b'.repeat(43));
+  assert.equal(sandbox.manifest.storedCard, true);
 });
