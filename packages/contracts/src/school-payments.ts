@@ -120,8 +120,8 @@ export function verifySchoolPayConnection(value: unknown, connectionId?: string)
     version: count(row.version, 1), statusObservedAt: nullable(row.statusObservedAt, instant), startedAt: instant(row.startedAt),
     endedAt: nullable(row.endedAt, instant), endReason: nullable(row.endReason, v => text(v)),
   };
-  // 0784: LIVE (real tuition) only on Stripe Connect.
-  if (connection.mode === 'LIVE' && connection.providerCode !== 'STRIPE_CONNECT') invalid();
+  // 0784: LIVE (real tuition) only on Stripe Connect; 0815: and Square.
+  if (connection.mode === 'LIVE' && connection.providerCode !== 'STRIPE_CONNECT' && connection.providerCode !== 'SQUARE') invalid();
   const ended = ENDED.includes(connection.state);
   const usable = connection.state === 'CONNECTED_ACTIVE';
   if (ended !== (connection.endedAt !== null) || ended !== (connection.endReason !== null)

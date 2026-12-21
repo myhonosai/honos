@@ -369,7 +369,7 @@ try {
   await rejectsSql(() => sql('UPDATE hon.school_pay_connections SET is_default=false WHERE id=$1', [q.connectionId]), /SCHOOL_PAY_CONNECTION_IMMUTABLE/, 'update without a version bump');
   await rejectsSql(() => sql("UPDATE hon.school_pay_connections SET mode='LIVE', version=version+1 WHERE id=$1", [q.connectionId]), /SCHOOL_PAY_CONNECTION_IMMUTABLE|check constraint/, 'LIVE mode');
   await rejectsSql(() => sql('DELETE FROM hon.school_pay_connections WHERE id=$1', [q.connectionId]), /SCHOOL_PAY_CONNECTION_IMMUTABLE/, 'connection deleted');
-  await rejectsSql(() => sql(`INSERT INTO hon.school_pay_connections(organization_id,school_id,provider_code,mode,started_by_principal_id) VALUES($1,$2,'SQUARE','LIVE',$3)`, [ids.organization, ids.schoolB, OWN.principal]), /check constraint/, 'LIVE insert');
+  await rejectsSql(() => sql(`INSERT INTO hon.school_pay_connections(organization_id,school_id,provider_code,mode,started_by_principal_id) VALUES($1,$2,'SQUARE','DEMO',$3)`, [ids.organization, ids.schoolB, OWN.principal]), /check constraint/, 'an unknown mode');
   await rejectsSql(() => sql(`INSERT INTO hon.school_pay_connections(organization_id,school_id,provider_code,state,provider_account_ref,started_by_principal_id) VALUES($1,$2,'SQUARE','CONNECTED_ACTIVE','MLSIMX1234',$3)`, [ids.organization, ids.schoolB, OWN.principal]), /SCHOOL_PAY_CONNECTION_IMMUTABLE/, 'insert already connected');
   await rejectsSql(() => sql("UPDATE hon.school_pay_connection_events SET kind='STARTED' WHERE connection_id=$1", [s.connectionId]), /IMMUTABLE/, 'history rewritten');
   await rejectsSql(() => sql('DELETE FROM hon.school_pay_connection_events WHERE connection_id=$1', [s.connectionId]), /IMMUTABLE/, 'history deleted');
@@ -430,19 +430,19 @@ try {
   try {
     ok(await mode() === 'LIVE', 'tuition LIVE: the switch mode is LIVE');
     await refused(() => start(OWN_B, 'SQUARE'), 503, 'SCHOOL_PAY_MODE_MISMATCH', 'the sandbox Square adapter cannot start while tuition is live');
-    // Even an API that claimed a live Square adapter is refused by the database: LIVE is Stripe Connect only.
+    // 0815: an API running live Square opens a LIVE Square connection (Stripe Connect and Square are the live providers).
     square.mode = 'LIVE';
-    try { await refused(() => start(OWN_B, 'SQUARE'), 422, 'SCHOOL_PAY_PROVIDER_UNAVAILABLE', 'Square cannot open LIVE'); }
+    try { ok((await success(() => start(OWN_B, 'SQUARE'), 'start Square in live mode')).data.connection.mode === 'LIVE', 'the live-mode API opens a LIVE Square connection'); }
     finally { square.mode = 'TEST'; }
     // A test-mode API never opens a live connection (nothing is stored); an API in live mode does.
     await refused(() => start(OWN_B, 'STRIPE_CONNECT'), 503, 'SCHOOL_PAY_MODE_MISMATCH', 'a test-mode API never opens a live connection');
-    ok((await sql("SELECT count(*)::int n FROM hon.school_pay_connections WHERE organization_id=$1 AND mode='LIVE'", [ids.organization])).rows[0].n === 0, 'nothing stored by the refused start');
+    ok((await sql("SELECT count(*)::int n FROM hon.school_pay_connections WHERE organization_id=$1 AND mode='LIVE' AND provider_code='STRIPE_CONNECT'", [ids.organization])).rows[0].n === 0, 'nothing stored by the refused start');
     stripe.mode = 'LIVE';
     try { ok((await success(() => start(OWN_B, 'STRIPE_CONNECT'), 'start Stripe in live mode')).data.connection.mode === 'LIVE', 'the live-mode API opens a LIVE connection'); }
     finally { stripe.mode = 'TEST'; }
     // With tuition back in TEST, a live-mode API is refused the same way (checked below once the setting is OFF).
-    const live = (await sql("SELECT provider_code,mode,state FROM hon.school_pay_connections WHERE organization_id=$1 AND school_id=$2 AND mode='LIVE'", [ids.organization, ids.schoolB])).rows;
-    ok(live.length === 1 && live[0].provider_code === 'STRIPE_CONNECT' && live[0].state === 'PENDING_ONBOARDING', 'the new Stripe connection opened in LIVE mode, not yet connected');
+    const live = (await sql("SELECT provider_code,mode,state FROM hon.school_pay_connections WHERE organization_id=$1 AND school_id=$2 AND mode='LIVE' ORDER BY provider_code", [ids.organization, ids.schoolB])).rows;
+    ok(live.length === 2 && live.map(r => r.provider_code).join() === 'SQUARE,STRIPE_CONNECT' && live.every(r => r.state === 'PENDING_ONBOARDING'), 'the new Square and Stripe connections opened in LIVE mode, not yet connected');
     ok((await sql("SELECT count(*)::int n FROM hon.school_pay_connections WHERE organization_id=$1 AND mode='TEST'", [ids.organization])).rows[0].n === testOpen, 'existing TEST connections keep their mode');
     ok(Number((await sql('SELECT hon.saas_live_payment_program_json() j')).rows[0].j.liveTuitionConnections) >= 1, 'the HQ program shows the open live tuition connection');
     await sql('BEGIN');

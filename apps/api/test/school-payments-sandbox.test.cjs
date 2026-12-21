@@ -57,10 +57,10 @@ test('0320 vault: seals with AES-256-GCM bound to the connection; wrong key, id 
 
 test('0320 environment: simulators first, then real sandbox adapters only with valid test keys, never a live key', async () => {
   const { schoolPaymentAdaptersFromEnvironment } = await loadAdapters();
-  const { StripeConnectTestAdapter, SquareSandboxAdapter } = await loadSandbox();
+  const { StripeConnectTestAdapter, SquareAdapter } = await loadSandbox();
   const real = schoolPaymentAdaptersFromEnvironment({ HON_TUITION_STRIPE_TEST_SECRET_KEY: STRIPE_KEY, ...SQUARE, ...VAULT });
   assert.ok(real.get('STRIPE_CONNECT') instanceof StripeConnectTestAdapter);
-  assert.ok(real.get('SQUARE') instanceof SquareSandboxAdapter);
+  assert.ok(real.get('SQUARE') instanceof SquareAdapter);
   assert.ok([...real.values()].every((a) => a.readiness() === 'READY'));
   assert.equal(real.get('SQUARE').credentialKind, 'OAUTH_TOKENS');
   assert.equal(real.get('STRIPE_CONNECT').credentialKind, 'NONE');
@@ -145,7 +145,7 @@ test('0320 Stripe transport: network failure or timeout is UNKNOWN, never succes
 });
 
 test('0320 Square: sandbox authorize URL with fixed scopes, code exchange to vault-ready tokens, renew, status, revoke', async () => {
-  const { SquareSandboxAdapter } = await loadSandbox();
+  const { SquareAdapter } = await loadSandbox();
   const tokenReply = (request) => {
     const body = JSON.parse(request.body);
     assert.equal(body.client_id, SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_ID);
@@ -160,7 +160,7 @@ test('0320 Square: sandbox authorize URL with fixed scopes, code exchange to vau
     { method: 'GET', url: 'https://connect.squareupsandbox.com/v2/locations', reply: { status: 200, body: { locations: [{ id: 'L1', status: 'ACTIVE', capabilities: ['CREDIT_CARD_PROCESSING'] }] } } },
     { method: 'POST', url: 'https://connect.squareupsandbox.com/oauth2/revoke', reply: { status: 200, body: { success: true } } },
   ]);
-  const square = new SquareSandboxAdapter(SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_ID, SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_SECRET, t.send, () => new Date('2026-11-13T05:00:00Z'));
+  const square = new SquareAdapter(SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_ID, SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_SECRET, t.send, () => new Date('2026-11-13T05:00:00Z'));
   assert.equal(square.manifest.bankDebit, false);
   const begun = await square.beginOnboarding({ connectionId: CONNECTION, accountRef: null, state: STATE, returnUrl: RETURN });
   assert.equal(begun.accountRef, null);
@@ -169,7 +169,7 @@ test('0320 Square: sandbox authorize URL with fixed scopes, code exchange to vau
   assert.equal(authorize.searchParams.get('client_id'), SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_ID);
   assert.equal(authorize.searchParams.get('state'), STATE);
   assert.equal(authorize.searchParams.get('session'), 'false');
-  assert.equal(authorize.searchParams.get('scope'), 'MERCHANT_PROFILE_READ PAYMENTS_READ PAYMENTS_WRITE CUSTOMERS_READ CUSTOMERS_WRITE');
+  assert.equal(authorize.searchParams.get('scope'), 'MERCHANT_PROFILE_READ PAYMENTS_READ PAYMENTS_WRITE CUSTOMERS_READ CUSTOMERS_WRITE ORDERS_READ ORDERS_WRITE');
   assert.equal(t.calls.length, 0, 'building the authorize link sends nothing');
   assert.doesNotMatch(begun.onboardingUrl, /sq0csb/, 'the secret never reaches the browser');
 
@@ -198,8 +198,8 @@ test('0320 Square: sandbox authorize URL with fixed scopes, code exchange to vau
 });
 
 test('0320 Square: refusals, revoked access and lost answers map to FAILED, reauthorization and UNKNOWN', async () => {
-  const { SquareSandboxAdapter } = await loadSandbox();
-  const make = (routes) => new SquareSandboxAdapter(SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_ID, SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_SECRET, fakeTransport(routes).send, () => new Date('2026-11-13T05:00:00Z'));
+  const { SquareAdapter } = await loadSandbox();
+  const make = (routes) => new SquareAdapter(SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_ID, SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_SECRET, fakeTransport(routes).send, () => new Date('2026-11-13T05:00:00Z'));
   const credential = { accessToken: 'EAAAx', refreshToken: 'EQAAx', accessExpiresAt: '2026-12-13T05:00:00.000Z' };
   await assert.rejects(make([{ method: 'POST', url: /oauth2\/token$/, reply: { status: 401, body: { errors: [{ code: 'UNAUTHORIZED' }] } } }])
     .completeOnboarding({ connectionId: CONNECTION, accountRef: null, authorizationCode: 'used-code' }), (e) => e.outcome === 'FAILED');
@@ -218,7 +218,7 @@ test('0320 Square: refusals, revoked access and lost answers map to FAILED, reau
   assert.equal(inactive.requirementsDue, true);
   await assert.rejects(make([{ method: 'GET', url: /merchants/, reply: { status: 200, body: { merchant: { id: 'MLOTHER', status: 'ACTIVE' } } } }])
     .retrieveStatus({ accountRef: 'MLMERCHANT01', credential }), (e) => e.outcome === 'UNKNOWN');
-  assert.throws(() => new SquareSandboxAdapter('sq0idp-production', SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_SECRET), (e) => e.reason === 'LIVE_MODE_REFUSED');
+  assert.throws(() => new SquareAdapter('sq0idp-production', SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_SECRET), (e) => e.reason === 'LIVE_MODE_REFUSED');
   // A seller who revoked HON: the renewal answers 401 or invalid_grant -> GRANT_REVOKED (recorded as reauthorization), never UNKNOWN.
   for (const reply of [{ status: 401, body: { errors: [{ code: 'UNAUTHORIZED' }] } }, { status: 400, body: { errors: [{ code: 'INVALID_GRANT' }] } }, { status: 400, body: { error: 'invalid_grant' } }]) {
     await assert.rejects(make([{ method: 'POST', url: /oauth2\/token$/, reply }]).renewCredential({ accountRef: 'MLMERCHANT01', credential }),
@@ -235,7 +235,10 @@ test('0320 sources: fixed sandbox hosts, tuition keys only, no fee, no secret lo
   const dir = path.join(__dirname, '../src/school-payments');
   const sandbox = fs.readFileSync(path.join(dir, 'school-payment-sandbox-adapters.ts'), 'utf8');
   const all = fs.readdirSync(dir).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
-  assert.doesNotMatch(all, /connect\.squareup\.com|application_fee|app_fee_money|console\.|(?<![A-Z_])STRIPE_TEST_SECRET_KEY|from '\.\.\/payments\//);
+  assert.doesNotMatch(all, /application_fee|app_fee_money|console\.|(?<![A-Z_])STRIPE_TEST_SECRET_KEY|from '\.\.\/payments\//);
+  // 0815: Square's production host appears once, chosen only by a LIVE adapter.
+  assert.equal(all.match(/connect\.squareup\.com/g)?.length, 1);
+  assert.match(sandbox, /this\.host = mode === 'LIVE' \? SQUARE_PRODUCTION : SQUARE_SANDBOX/);
   assert.match(sandbox, /'https:\/\/api\.stripe\.com'/);
   assert.match(sandbox, /'https:\/\/connect\.squareupsandbox\.com'/);
   const env = fs.readFileSync(path.join(dir, 'school-payment-adapter.ts'), 'utf8');
@@ -257,7 +260,7 @@ test('0320 service: state checked before the exchange, credential stored with th
 // 0321 saved methods on the real Stripe Connect test adapter: every call on the school's own account (Stripe-Account),
 // idempotent creates, Stripe-hosted setup page, method facts read back with the platform key. Square refuses pre-send.
 test('0321 Stripe saved methods: customer and setup on the school account, idempotent, facts from Stripe, detach', async () => {
-  const { StripeConnectTestAdapter, SquareSandboxAdapter } = await loadSandbox();
+  const { StripeConnectTestAdapter, SquareAdapter } = await loadSandbox();
   const ACCOUNT = 'acct_1TestSchool0001', PAYER = '55555555-5555-4555-8555-555555555555', SETUP = '66666666-6666-4666-8666-666666666666';
   const session = (patch = {}) => ({ id: 'cs_test_abc123', mode: 'setup', customer: 'cus_Test123', status: 'complete',
     setup_intent: { status: 'succeeded', payment_method: { id: 'pm_Test123', customer: 'cus_Test123', type: 'card', card: { brand: 'visa', last4: '4242', exp_month: 12, exp_year: 2034 } } }, ...patch });
@@ -305,7 +308,7 @@ test('0321 Stripe saved methods: customer and setup on the school account, idemp
   await assert.rejects(new StripeConnectTestAdapter(STRIPE_KEY, down.send).ensureCustomer({ accountRef: ACCOUNT, billingAccountId: PAYER, customerRef: null }), (e) => e.outcome === 'UNKNOWN');
 
   const none = fakeTransport([]);
-  const square = new SquareSandboxAdapter(SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_ID, SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_SECRET, none.send);
+  const square = new SquareAdapter(SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_ID, SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_SECRET, none.send);
   for (const call of [() => square.ensureCustomer(), () => square.beginMethodSetup(), () => square.retrieveMethodSetup(), () => square.detachMethod()]) {
     await assert.rejects(call(), (e) => e.outcome === 'PRE_SEND' && e.reason === 'NOT_CONFIGURED');
   }
@@ -313,7 +316,7 @@ test('0321 Stripe saved methods: customer and setup on the school account, idemp
 });
 
 test('0337 Stripe charges: off-session direct charge on the school account, attempt key, outcomes and lookup', async () => {
-  const { StripeConnectTestAdapter, SquareSandboxAdapter } = await loadSandbox();
+  const { StripeConnectTestAdapter, SquareAdapter } = await loadSandbox();
   const ACCOUNT = 'acct_1TestSchool0001', ATTEMPT = '77777777-7777-4777-8777-777777777777';
   const intent = (patch = {}) => ({ id: 'pi_Test123', amount: 20000, currency: 'usd', status: 'succeeded', metadata: { hon_attempt_id: ATTEMPT }, ...patch });
   let reply = { status: 200, body: intent() };
@@ -397,7 +400,7 @@ test('0337 Stripe charges: off-session direct charge on the school account, atte
   assert.equal((await stripe.findCharge(lookup)).outcome, 'FAILED'); assert.equal(cancels().length, n + 1, 'a cancelled intent is not cancelled again');
 
   const none = fakeTransport([]);
-  const square = new SquareSandboxAdapter(SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_ID, SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_SECRET, none.send);
+  const square = new SquareAdapter(SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_ID, SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_SECRET, none.send);
   for (const call of [() => square.chargeOffSession(request), () => square.findCharge(lookup)]) await assert.rejects(call(), (e) => e.outcome === 'PRE_SEND' && e.reason === 'NOT_CONFIGURED');
   assert.equal(none.calls.length, 0, 'Square charges send nothing yet');
 });
@@ -425,7 +428,7 @@ test('0337 simulators: one charge per attempt key, lost answers, settling a debi
 });
 
 test('0529 Stripe one-time payment: Checkout Session on the school account, fixed parameters and key, retrieval and expiry', async () => {
-  const { StripeConnectTestAdapter, SquareSandboxAdapter } = await loadSandbox();
+  const { StripeConnectTestAdapter, SquareAdapter } = await loadSandbox();
   const ACCOUNT = 'acct_Test123', PAYMENT = '55555555-5555-4555-8555-555555555555', SESSION = 'cs_test_a1B2c3';
   const session = (over = {}) => ({ id: SESSION, object: 'checkout.session', mode: 'payment', status: 'open', payment_status: 'unpaid', amount_total: 2500, currency: 'usd',
     client_reference_id: PAYMENT, metadata: { hon_pay_once_id: PAYMENT }, client_secret: `${SESSION}_secret_x`, url: null, payment_intent: null, ...over });
@@ -490,7 +493,7 @@ test('0529 Stripe one-time payment: Checkout Session on the school account, fixe
   expire = { status: 500, body: {} };
   await assert.rejects(stripe.expireOneTimePayment(lookup), (e) => e.outcome === 'UNKNOWN');
 
-  const square = new SquareSandboxAdapter(SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_ID, SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_SECRET, fakeTransport([]).send);
+  const square = new SquareAdapter(SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_ID, SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_SECRET, fakeTransport([]).send);
   assert.deepEqual(square.oneTimeSurfaces(), [], 'Square payment links are a later piece: not offered');
   for (const call of ['beginOneTimePayment', 'findOneTimePayment', 'expireOneTimePayment']) {
     await assert.rejects(square[call]({}), (e) => e.outcome === 'PRE_SEND' && e.reason === 'NOT_CONFIGURED', call);
