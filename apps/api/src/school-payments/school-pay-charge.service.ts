@@ -6,6 +6,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -28,6 +29,8 @@ import { RuntimeDatabaseService } from '../foundation/runtime-database.service.j
 import type { MembershipLifecycleContext } from '../billing/membership.service.js';
 import { SCHOOL_PAYMENT_ADAPTERS, SchoolPaymentProviderError, type SchoolPaymentAdapter } from './school-payment-adapter.js';
 import { HUMAN_SETTINGS, READ_LIMITS, WRITE_LIMITS, translateSchoolPayError } from './school-payment.service.js';
+import { SCHOOL_PAYMENT_VAULT, type SchoolPayCredential, type SchoolPaymentVault } from './school-payment-vault.js';
+import { SchoolPayCredentials, type SchoolPayCredentialUse } from './school-pay-credential-use.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FORBIDDEN = 'SCHOOL_PAY_AUTOPAY_FORBIDDEN';
@@ -70,7 +73,10 @@ type Receipt<T> = Promise<{ receipt: T; replayed: boolean }>;
 @Injectable()
 export class SchoolPayChargeService {
   constructor(private readonly database: RuntimeDatabaseService,
-    @Inject(SCHOOL_PAYMENT_ADAPTERS) private readonly adapters: Map<SchoolPayProviderCode, SchoolPaymentAdapter>) {}
+    @Inject(SCHOOL_PAYMENT_ADAPTERS) private readonly adapters: Map<SchoolPayProviderCode, SchoolPaymentAdapter>,
+    @Optional() @Inject(SCHOOL_PAYMENT_VAULT) vault: SchoolPaymentVault | null = null) { this.credentials = new SchoolPayCredentials(database, vault); }
+  /** 0816: opens a token provider's (Square) sealed per-school credential for one call. */
+  private readonly credentials: SchoolPayCredentials;
 
   payer(context: MembershipLifecycleContext, billingAccountId: string): Promise<SchoolPayPayerCharges> {
     this.assertHumanContext(context, READ_FORBIDDEN, false); this.assertId(billingAccountId);
@@ -93,7 +99,7 @@ export class SchoolPayChargeService {
     const current = await this.context(context, started.attemptId);
     // Only the request that wrote this attempt records its first answer; anything later is reconcile's job.
     if (current.attempt.state !== 'PENDING') return { receipt: current.attempt, replayed: begun.replayed };
-    const observation = await this.observe(current, !begun.replayed);
+    const observation = await this.observe(current, !begun.replayed, { kind: 'STAFF', context, purpose: 'CHARGE' });
     const finished = await this.settled(context, current.attempt, () => this.finish(context, current.attempt, observation, this.derivedKey(context.idempotencyKey, 'finish')));
     return { receipt: finished.receipt, replayed: begun.replayed };
   }
@@ -106,7 +112,7 @@ export class SchoolPayChargeService {
     if (!SCHOOL_PAY_CHARGE_OPEN_STATES.includes(current.attempt.state)) {
       throw new ConflictException({ code: 'SCHOOL_PAY_CHARGE_STATE', detail: 'This charge is already settled.' });
     }
-    const observation = await this.observe(current, false);
+    const observation = await this.observe(current, false, { kind: 'STAFF', context, purpose: 'CHARGE' });
     return this.settled(context, current.attempt, () => this.finish(context, current.attempt, observation, context.idempotencyKey));
   }
 
@@ -131,7 +137,7 @@ export class SchoolPayChargeService {
    * key window, and an attempt the processor never saw after that window is FAILED NOT_SENT. The autopay runner (0760)
    * uses the same answer for its charges and reconciles.
    */
-  async observe({ attempt, provider }: SchoolPayChargeContext, fresh: boolean): Promise<SchoolPayChargeObservation> {
+  async observe({ attempt, provider }: SchoolPayChargeContext, fresh: boolean, use: SchoolPayCredentialUse): Promise<SchoolPayChargeObservation> {
     const expect = { amountMinor: attempt.amountMinor, currency: attempt.currency };
     // A provider with no test credentials here cannot have been called by this request: nothing was sent.
     if (fresh && !this.ready(provider.providerCode)) return { outcome: 'FAILED', chargeRef: null, failureClass: 'NOT_SENT', ...expect };
@@ -142,10 +148,16 @@ export class SchoolPayChargeService {
       return fresh ? { outcome: 'FAILED', chargeRef: null, failureClass: 'NOT_SENT', ...expect } : unknown;
     }
     const adapter = this.adapter(provider.providerCode);
+    // 0816: a token provider (Square) needs the school's token; without it nothing can be sent or looked up.
+    let credential: { credential?: SchoolPayCredential } = {};
+    try {
+      const opened = await this.credentials.forCall(adapter, use, provider.accountRef);
+      if (opened) credential = { credential: opened };
+    } catch { return fresh ? { outcome: 'FAILED', chargeRef: null, failureClass: 'NOT_SENT', ...expect } : unknown; }
     if (!fresh) {
       let found: SchoolPayChargeObservation | null;
       try {
-        found = await adapter.findCharge({ accountRef: provider.accountRef, customerRef: provider.customerRef, attemptId: attempt.attemptId, ...expect, createdAt: attempt.createdAt });
+        found = await adapter.findCharge({ accountRef: provider.accountRef, customerRef: provider.customerRef, attemptId: attempt.attemptId, ...expect, createdAt: attempt.createdAt, ...credential });
       } catch (error) { return this.fromProviderError(error, unknown, expect); }
       if (found) return verifySchoolPayChargeObservation(found, expect);
       if (attempt.state !== 'PENDING' && attempt.state !== 'UNKNOWN') return unknown;
@@ -153,7 +165,7 @@ export class SchoolPayChargeService {
     }
     try {
       return verifySchoolPayChargeObservation(await adapter.chargeOffSession({ accountRef: provider.accountRef, customerRef: provider.customerRef,
-        methodRef: provider.methodRef, methodKind: provider.methodKind, attemptId: attempt.attemptId, ...expect }), expect);
+        methodRef: provider.methodRef, methodKind: provider.methodKind, attemptId: attempt.attemptId, ...expect, ...credential }), expect);
     } catch (error) { return this.fromProviderError(error, unknown, expect); }
   }
 

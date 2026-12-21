@@ -129,6 +129,14 @@ export const publicCardLinkApi = {
     const r = (answer.value as { result?: unknown } | null)?.result;
     return typeof r === 'string' && (SCHOOL_PAY_CARD_LINK_FINISH_RESULTS as readonly string[]).includes(r) ? r as SchoolPayCardLinkFinishResult : 'UNAVAILABLE';
   },
+  /** SQ-2 (0816): the Square card form's one-time card token for this link's pending setup. */
+  async squareCard(token: string, setupId: string, sourceId: string, signal: AbortSignal): Promise<'ATTACHED' | 'DECLINED' | 'GONE' | 'INVALID' | 'UNAVAILABLE'> {
+    if (!SCHOOL_PAY_CARD_LINK_TOKEN.test(token)) return 'GONE';
+    let answer;
+    try { answer = await exchange(`/api/v1/public/card-links/${token}/square-card`, signal, null, { body: JSON.stringify({ setupId, sourceId }) }); } catch { return 'UNAVAILABLE'; }
+    const r = (answer.value as { result?: unknown } | null)?.result;
+    return r === 'ATTACHED' || r === 'DECLINED' || r === 'GONE' || r === 'INVALID' ? r : 'UNAVAILABLE';
+  },
 };
 export type PublicCardLinkApi = typeof publicCardLinkApi;
 

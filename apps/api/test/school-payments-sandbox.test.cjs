@@ -309,10 +309,13 @@ test('0321 Stripe saved methods: customer and setup on the school account, idemp
 
   const none = fakeTransport([]);
   const square = new SquareAdapter(SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_ID, SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_SECRET, none.send);
-  for (const call of [() => square.ensureCustomer(), () => square.beginMethodSetup(), () => square.retrieveMethodSetup(), () => square.detachMethod()]) {
-    await assert.rejects(call(), (e) => e.outcome === 'PRE_SEND' && e.reason === 'NOT_CONFIGURED');
+  // SQ-2 (0816): Square card calls need the school's token; without it nothing is sent.
+  for (const call of [() => square.ensureCustomer({ accountRef: 'MLA', billingAccountId: PAYER, customerRef: null }),
+    () => square.beginMethodSetup({ accountRef: 'MLA', customerRef: 'CUST1', setupId: SETUP, methodKinds: ['CARD'], state: STATE, returnUrl: RETURN }),
+    () => square.retrieveMethodSetup({ accountRef: 'MLA', customerRef: 'CUST1', setupRef: 'sqsetup_x1' }), () => square.detachMethod({ accountRef: 'MLA', methodRef: 'ccof:x1' })]) {
+    await assert.rejects(call(), (e) => e.outcome === 'PRE_SEND' && e.reason === 'INVALID_REQUEST');
   }
-  assert.equal(none.calls.length, 0, 'Square saved methods send nothing yet');
+  assert.equal(none.calls.length, 0, 'Square card calls send nothing without the school token');
 });
 
 test('0337 Stripe charges: off-session direct charge on the school account, attempt key, outcomes and lookup', async () => {
@@ -401,8 +404,8 @@ test('0337 Stripe charges: off-session direct charge on the school account, atte
 
   const none = fakeTransport([]);
   const square = new SquareAdapter(SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_ID, SQUARE.HON_TUITION_SQUARE_SANDBOX_APP_SECRET, none.send);
-  for (const call of [() => square.chargeOffSession(request), () => square.findCharge(lookup)]) await assert.rejects(call(), (e) => e.outcome === 'PRE_SEND' && e.reason === 'NOT_CONFIGURED');
-  assert.equal(none.calls.length, 0, 'Square charges send nothing yet');
+  for (const call of [() => square.chargeOffSession(request), () => square.findCharge(lookup)]) await assert.rejects(call(), (e) => e.outcome === 'PRE_SEND' && e.reason === 'INVALID_REQUEST');
+  assert.equal(none.calls.length, 0, 'Square charges send nothing without the school token');
 });
 
 test('0337 simulators: one charge per attempt key, lost answers, settling a debit, unconfigured refuses', async () => {
@@ -520,4 +523,73 @@ test('0529 simulators: one session per payment key, hosted-only Square, faults, 
   const none = new UnconfiguredSchoolPaymentAdapter('STRIPE_CONNECT');
   assert.deepEqual(none.oneTimeSurfaces(), []);
   await assert.rejects(none.beginOneTimePayment(request), (e) => e.reason === 'NOT_CONFIGURED');
+});
+
+test('SQ-2 (0816) Square cards and charges: seller token, customer, card form page, card on file, merchant-initiated payment, lookup', async () => {
+  const { SquareAdapter } = await loadSandbox();
+  const credential = { accessToken: 'EAAA' + 'x'.repeat(40), refreshToken: 'EQAA' + 'y'.repeat(40), accessExpiresAt: '2027-01-20T00:00:00.000Z' };
+  const PAYER2 = '66666666-6666-4666-8666-666666666666', SETUP2 = '77777777-7777-4777-8777-777777777777', ATTEMPT = '88888888-8888-4888-8888-888888888888';
+  const setupRef = 'sqsetup_77777777777747778777777777777777';
+  const card = { id: 'ccof:abc123', customer_id: 'CUST1', reference_id: setupRef, enabled: true, card_brand: 'AMERICAN_EXPRESS', last_4: '0005', exp_month: 4, exp_year: 2030 };
+  let payment = { id: 'PAY1', status: 'COMPLETED', reference_id: ATTEMPT, amount_money: { amount: 1500, currency: 'USD' } };
+  let charge = { status: 200, body: () => ({ payment }) };
+  let list = { payments: [payment] };
+  const t = fakeTransport([
+    { method: 'POST', url: 'https://connect.squareup.com/v2/customers', reply: (r) => ({ status: 200, body: { customer: { id: 'CUST1', reference_id: JSON.parse(r.body).reference_id } } }) },
+    { method: 'GET', url: 'https://connect.squareup.com/v2/locations', reply: { status: 200, body: { locations: [{ id: 'LOCOFF', status: 'INACTIVE', capabilities: ['CREDIT_CARD_PROCESSING'] }, { id: 'LOC1', status: 'ACTIVE', capabilities: ['CREDIT_CARD_PROCESSING'] }] } } },
+    { method: 'POST', url: 'https://connect.squareup.com/v2/cards', reply: { status: 200, body: { card } } },
+    { method: 'GET', url: /^https:\/\/connect\.squareup\.com\/v2\/cards\?/, reply: { status: 200, body: { cards: [card] } } },
+    { method: 'POST', url: 'https://connect.squareup.com/v2/cards/ccof%3Aabc123/disable', reply: { status: 200, body: { card: { ...card, enabled: false } } } },
+    { method: 'POST', url: 'https://connect.squareup.com/v2/payments', reply: () => ({ status: charge.status, body: charge.body() }) },
+    { method: 'GET', url: /^https:\/\/connect\.squareup\.com\/v2\/payments\?/, reply: () => ({ status: 200, body: list }) },
+  ]);
+  const live = new SquareAdapter('sq0idp-abcdefghijklmnopqrstuv', 'sq0csp-' + 'b'.repeat(43), t.send, () => new Date('2026-12-21T00:00:00Z'), 'LIVE');
+  assert.deepEqual(live.manifest, { bankDebit: false, offSessionRecurring: true, oneTimeCard: false, refunds: false, storedCard: true }, 'SQ-2: saved cards and autopay; no one-time card or refunds');
+
+  assert.deepEqual(await live.ensureCustomer({ accountRef: 'MLA', billingAccountId: PAYER2, customerRef: null, credential }), { customerRef: 'CUST1' });
+  const created = JSON.parse(t.calls[0].body);
+  assert.equal(t.calls[0].headers.Authorization, `Bearer ${credential.accessToken}`);
+  assert.deepEqual(created, { idempotency_key: 'hon-u-66666666666646668666666666666666', reference_id: PAYER2 });
+  assert.ok(created.idempotency_key.length <= 45, 'Square keys are at most 45 characters');
+  assert.deepEqual(await live.ensureCustomer({ accountRef: 'MLA', billingAccountId: PAYER2, customerRef: 'CUST1', credential }), { customerRef: 'CUST1' });
+  assert.equal(t.calls.length, 1, 'an existing customer is reused');
+
+  await assert.rejects(live.beginMethodSetup({ accountRef: 'MLA', customerRef: 'CUST1', setupId: SETUP2, methodKinds: ['US_BANK_ACCOUNT'], state: STATE, returnUrl: RETURN, credential }), (e) => e.outcome === 'PRE_SEND');
+  const setup = await live.beginMethodSetup({ accountRef: 'MLA', customerRef: 'CUST1', setupId: SETUP2, methodKinds: ['CARD'], state: STATE, returnUrl: RETURN, credential });
+  assert.equal(setup.setupRef, setupRef);
+  const page = new URL(setup.setupUrl);
+  assert.equal(page.origin + page.pathname, 'https://app.example.test/staff/billing/payment-processors', 'the card form is on HON\'s own return page');
+  assert.deepEqual([page.searchParams.get('state'), page.searchParams.get('squareCard'), page.searchParams.get('squareApp'), page.searchParams.get('squareLocation')],
+    [STATE, 'production', 'sq0idp-abcdefghijklmnopqrstuv', 'LOC1']);
+
+  await live.attachCard({ accountRef: 'MLA', customerRef: 'CUST1', setupRef, sourceId: 'cnon:card-nonce-ok', credential });
+  assert.deepEqual(JSON.parse(t.calls.at(-1).body), { idempotency_key: 'hon-k-sqsetup_77777777777747778777777777777777'.slice(0, 44), source_id: 'cnon:card-nonce-ok', card: { customer_id: 'CUST1', reference_id: setupRef } });
+  assert.deepEqual(await live.retrieveMethodSetup({ accountRef: 'MLA', customerRef: 'CUST1', setupRef, credential }),
+    { customerRef: 'CUST1', methodRef: 'ccof:abc123', kind: 'CARD', brand: 'AMEX', last4: '0005', expMonth: 4, expYear: 2030 });
+  assert.match(t.calls.at(-1).url, /customer_id=CUST1&reference_id=sqsetup_/);
+  await live.detachMethod({ accountRef: 'MLA', methodRef: 'ccof:abc123', credential });
+
+  const request = { accountRef: 'MLA', customerRef: 'CUST1', methodRef: 'ccof:abc123', methodKind: 'CARD', attemptId: ATTEMPT, amountMinor: 1500, currency: 'USD', credential };
+  assert.deepEqual(await live.chargeOffSession(request), { outcome: 'SUCCEEDED', chargeRef: 'PAY1', failureClass: null, amountMinor: 1500, currency: 'USD' });
+  const sent = JSON.parse(t.calls.at(-1).body);
+  assert.deepEqual(sent, { idempotency_key: 'hon-c-88888888888848888888888888888888', source_id: 'ccof:abc123', customer_id: 'CUST1', amount_money: { amount: 1500, currency: 'USD' },
+    autocomplete: true, reference_id: ATTEMPT, customer_details: { customer_initiated: false, seller_keyed_in: false } });
+  assert.ok(!('app_fee_money' in sent), 'HON takes no fee');
+  charge = { status: 400, body: () => ({ errors: [{ category: 'PAYMENT_METHOD_ERROR', code: 'INSUFFICIENT_FUNDS' }], payment: { ...payment, id: 'PAY2', status: 'FAILED' } }) };
+  assert.deepEqual(await live.chargeOffSession(request), { outcome: 'FAILED', chargeRef: 'PAY2', failureClass: 'INSUFFICIENT_FUNDS', amountMinor: 1500, currency: 'USD' });
+  charge = { status: 402, body: () => ({ errors: [{ category: 'PAYMENT_METHOD_ERROR', code: 'GENERIC_DECLINE' }] }) };
+  assert.equal((await live.chargeOffSession(request)).failureClass, 'DECLINED');
+  charge = { status: 200, body: () => ({ payment: { ...payment, amount_money: { amount: 1, currency: 'USD' } } }) };
+  await assert.rejects(live.chargeOffSession(request), (e) => e.outcome === 'UNKNOWN', 'another amount is never this attempt');
+  charge = { status: 400, body: () => ({ errors: [{ category: 'INVALID_REQUEST_ERROR', code: 'NOT_FOUND' }] }) };
+  await assert.rejects(live.chargeOffSession(request), (e) => e.outcome === 'FAILED' && e.reason === 'PROVIDER_REJECTED');
+
+  const lookup = { accountRef: 'MLA', customerRef: 'CUST1', attemptId: ATTEMPT, amountMinor: 1500, currency: 'USD', createdAt: '2026-12-21T00:00:00.000Z', credential };
+  assert.equal((await live.findCharge(lookup)).chargeRef, 'PAY1');
+  assert.match(t.calls.at(-1).url, /begin_time=2026-12-20T23%3A50%3A00.000Z/);
+  list = { payments: [] };
+  assert.equal(await live.findCharge(lookup), null);
+  list = { payments: [payment, { ...payment, id: 'PAY3' }] };
+  await assert.rejects(live.findCharge(lookup), (e) => e.outcome === 'UNKNOWN', 'two payments for one attempt');
+  for (const call of t.calls) assert.ok(call.url.startsWith('https://connect.squareup.com/'), call.url);
 });

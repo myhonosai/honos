@@ -1,5 +1,5 @@
 import {
-  BadRequestException, ConflictException, ForbiddenException, HttpException, Inject, Injectable, NotFoundException, ServiceUnavailableException,
+  BadRequestException, ConflictException, ForbiddenException, HttpException, Inject, Injectable, NotFoundException, Optional, ServiceUnavailableException,
   HttpStatus, UnprocessableEntityException,
 } from '@nestjs/common';
 import {
@@ -15,6 +15,9 @@ import { RuntimeDatabaseService } from '../foundation/runtime-database.service.j
 import type { MembershipLifecycleContext } from '../billing/membership.service.js';
 import { SCHOOL_PAYMENT_ADAPTERS, SchoolPaymentProviderError, type SchoolPaymentAdapter } from './school-payment-adapter.js';
 import { HUMAN_SETTINGS, READ_LIMITS, WRITE_LIMITS, translateSchoolPayError } from './school-payment.service.js';
+import { SCHOOL_PAYMENT_VAULT, type SchoolPaymentVault } from './school-payment-vault.js';
+import { SchoolPayCredentials } from './school-pay-credential-use.js';
+import { squareCardSource } from './school-pay-method.service.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FORBIDDEN = 'SCHOOL_PAY_METHOD_FORBIDDEN';
@@ -43,7 +46,10 @@ function translate(error: unknown, forbidden: string): never { return translateS
 @Injectable()
 export class SchoolPayCardLinkService {
   constructor(private readonly database: RuntimeDatabaseService,
-    @Inject(SCHOOL_PAYMENT_ADAPTERS) private readonly adapters: Map<SchoolPayProviderCode, SchoolPaymentAdapter>) {}
+    @Inject(SCHOOL_PAYMENT_ADAPTERS) private readonly adapters: Map<SchoolPayProviderCode, SchoolPaymentAdapter>,
+    @Optional() @Inject(SCHOOL_PAYMENT_VAULT) vault: SchoolPaymentVault | null = null) { this.credentials = new SchoolPayCredentials(database, vault); }
+  /** 0816: opens a token provider's (Square) sealed per-school credential for one call. */
+  private readonly credentials: SchoolPayCredentials;
 
   // ---------- staff ----------
   async links(context: MembershipLifecycleContext, billingAccountId: string): Promise<SchoolPayCardLinks> {
@@ -103,9 +109,10 @@ export class SchoolPayCardLinkService {
     const setupId = randomUUID(), state = randomBytes(32).toString('base64url');
     let customerRef: string, setup: { setupRef: string; setupUrl: string };
     try {
-      ({ customerRef } = await adapter.ensureCustomer({ accountRef: target.accountRef, billingAccountId: target.billingAccountId, customerRef: target.customerRef }));
+      const credential = await this.credential(adapter, token, target.accountRef);
+      ({ customerRef } = await adapter.ensureCustomer({ accountRef: target.accountRef, billingAccountId: target.billingAccountId, customerRef: target.customerRef, ...credential }));
       if (target.customerRef !== null && customerRef !== target.customerRef) return { result: 'CHANGED' };
-      setup = await adapter.beginMethodSetup({ accountRef: target.accountRef, customerRef, setupId, methodKinds: ['CARD'], state, returnUrl: returnUrlFor(token, setupId) });
+      setup = await adapter.beginMethodSetup({ accountRef: target.accountRef, customerRef, setupId, methodKinds: ['CARD'], state, returnUrl: returnUrlFor(token, setupId), ...credential });
     } catch { return { result: 'UNAVAILABLE' }; }
     const record = { connectionId: target.connectionId, consentTextVersion: input.consentTextVersion, customerRef, setupId, setupRef: setup.setupRef,
       setupStateHash: createHash('sha256').update(state, 'utf8').digest('hex') };
@@ -131,7 +138,8 @@ export class SchoolPayCardLinkService {
     if (!adapter) return 'UNAVAILABLE';
     let observation;
     try {
-      observation = verifySchoolPayMethodObservation(await adapter.retrieveMethodSetup({ accountRef: setup.accountRef, customerRef: setup.customerRef, setupRef: setup.setupRef }));
+      observation = verifySchoolPayMethodObservation(await adapter.retrieveMethodSetup({ accountRef: setup.accountRef, customerRef: setup.customerRef, setupRef: setup.setupRef,
+        ...await this.credential(adapter, token, setup.accountRef) }));
     } catch (error) {
       return error instanceof SchoolPaymentProviderError && error.reason === 'SETUP_INCOMPLETE' ? 'INCOMPLETE' : 'UNAVAILABLE';
     }
@@ -140,6 +148,38 @@ export class SchoolPayCardLinkService {
     try { result = await this.database.callSchoolPayCardLink('finish', [token, setup.setupId, JSON.stringify({ observation, setupState: input.setupState }), randomUUID()]); }
     catch { return 'UNAVAILABLE'; }
     return (SCHOOL_PAY_CARD_LINK_FINISH_RESULTS as readonly unknown[]).includes(result) ? result as SchoolPayCardLinkFinishResult : 'UNAVAILABLE';
+  }
+
+  /**
+   * SQ-2 (0816): Square's card form runs on HON's /card/ page; the family's browser sends the one-time card token, which HON
+   * saves to the payer's customer tagged with this pending setup. The token link stays the only key; Square's one-time
+   * idempotency key per setup means one card try per setup (a refused card starts a new setup).
+   */
+  async attachSquareCard(token: unknown, body: unknown): Promise<'ATTACHED' | 'DECLINED' | 'GONE' | 'INVALID' | 'UNAVAILABLE'> {
+    if (typeof token !== 'string' || !SCHOOL_PAY_CARD_LINK_TOKEN.test(token)) return 'GONE';
+    const row = body as Record<string, unknown> | null;
+    let setupId: string, sourceId: string;
+    try {
+      if (!row || typeof row !== 'object' || Array.isArray(row) || Object.keys(row).sort().join(',') !== 'setupId,sourceId' || typeof row.setupId !== 'string' || !UUID.test(row.setupId)) return 'INVALID';
+      setupId = row.setupId; sourceId = squareCardSource({ sourceId: row.sourceId });
+    } catch { return 'INVALID'; }
+    let setup;
+    try { const raw = await this.database.callSchoolPayCardLink('setup', [token, setupId]); if (raw === null) return 'GONE'; setup = verifySchoolPayCardLinkSetup(raw); }
+    catch { return 'UNAVAILABLE'; }
+    if (setup.state !== 'PENDING') return 'GONE';
+    const adapter = this.adapter(setup.providerCode, setup.mode);
+    if (!adapter?.attachCard) return 'UNAVAILABLE';
+    try {
+      await adapter.attachCard({ accountRef: setup.accountRef, customerRef: setup.customerRef, setupRef: setup.setupRef, sourceId, ...await this.credential(adapter, token, setup.accountRef) });
+      return 'ATTACHED';
+    } catch (error) {
+      return error instanceof SchoolPaymentProviderError && error.outcome === 'FAILED' && error.reason === 'PROVIDER_REJECTED' ? 'DECLINED' : 'UNAVAILABLE';
+    }
+  }
+
+  private async credential(adapter: SchoolPaymentAdapter, token: string, accountRef: string) {
+    const credential = await this.credentials.forCall(adapter, { kind: 'CARD_LINK', token }, accountRef);
+    return credential ? { credential } : {};
   }
 
   /** A ready adapter of the connection's own mode (0784), or null. */

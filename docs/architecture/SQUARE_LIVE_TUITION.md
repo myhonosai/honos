@@ -37,6 +37,11 @@ the school's Square account. HON takes no fee.
 - `start_school_payment_connection`: in LIVE mode allow `STRIPE_CONNECT` and `SQUARE`. Body otherwise unchanged; the
   011 body pin is re-recorded.
 - No new tables. Square webhooks are not part of v1 (see 5).
+- SQ-2 (0816): Square needs the school's own OAuth token for every card and payment call, and 0320 lets only an owner read
+  it. 0816 adds narrow reads of the sealed credential, by provider and account, for staff with `school_pay.method.manage`
+  (METHOD) or `school_pay.autopay.manage` (CHARGE), for the 0760 autopay runner, and (read only, never renewed) for an
+  open unexpired card link's own card-link connection; staff and the runner may store a renewed token (version + 1,
+  audited without the secret). The database never sees plaintext.
 
 ### 2. Adapter: one `SquareAdapter`, mode TEST or LIVE
 
@@ -46,19 +51,27 @@ the school's Square account. HON takes no fee.
   they had; a school reconnects to grant the new scopes.
 - The adapter interface gains an optional `credential` on the saved-method, charge and one-time calls (Stripe ignores it).
   The services read and unseal the connection's credential (renewing first when due, as status already does).
+- Square idempotency keys are at most 45 characters: `hon-<kind>-<32 hex of the id>`.
 - `ensureCustomer`: `POST /v2/customers` with `reference_id = billingAccountId`, idempotency key from it.
-- `beginMethodSetup`: no hosted Square page exists, so the setup URL is HON's own return page with
-  `squareCard=1&setup=…&state=…`. That page shows the Square card form. `setupRef = setupId`.
-- New `attachCard({accountRef, customerRef, setupRef, sourceToken, verificationToken, credential})`:
-  `POST /v2/cards` with `card.customer_id`, `card.reference_id = setupRef`, idempotency key from setupRef.
-- `retrieveMethodSetup`: `GET /v2/cards?customer_id=…` and pick the enabled card whose `reference_id = setupRef`
+- `beginMethodSetup` (cards only): no hosted Square page exists, so the setup URL is HON's own return page with the
+  usual `setup`/`state` plus `squareCard=production|sandbox`, `squareApp` (public application id) and `squareLocation` (the
+  seller's first active card location, from `GET /v2/locations`). That page shows the Square card form.
+  `setupRef = sqsetup_<setupId hex>`.
+- New `attachCard({accountRef, customerRef, setupRef, sourceId, credential})`:
+  `POST /v2/cards` with `card.customer_id`, `card.reference_id = setupRef`, idempotency key from setupRef (one card try
+  per setup; a refused card starts a new setup).
+- `retrieveMethodSetup`: `GET /v2/cards?customer_id=…&reference_id=…` and pick the enabled card whose `reference_id = setupRef`
   (brand, last 4, expiry). No card yet = SETUP_INCOMPLETE.
 - `detachMethod`: `POST /v2/cards/{id}/disable`.
-- `chargeOffSession`: `POST /v2/payments` with `source_id = card id`, `customer_id`, `location_id` (the seller's main
-  active card location), `autocomplete: true`, `reference_id = attemptId`, idempotency key `hon-school-pay-charge-<id>`.
+- `chargeOffSession`: `POST /v2/payments` with `source_id = card id`, `customer_id`, `autocomplete: true`,
+  `reference_id = attemptId`, `customer_details` merchant-initiated (not customer-initiated, not keyed in), idempotency
+  key `hon-c-<attempt hex>`, no location (Square's default location; `findCharge` lists the same).
   COMPLETED = SUCCEEDED, APPROVED/PENDING = PROCESSING, FAILED with a decline code = FAILED (mapped to the existing
   failure classes); anything ambiguous throws UNKNOWN.
-- `findCharge`: `GET /v2/payments?begin_time=<createdAt-5m>&location_id=…` paged, match `reference_id = attemptId` and amount.
+- `findCharge`: `GET /v2/payments?begin_time=<createdAt-10m>` paged (at most 10 pages, else UNKNOWN), match
+  `reference_id = attemptId` and amount; two matches are UNKNOWN.
+- Manifest: LIVE Square in SQ-1 had no card abilities (connect only). From SQ-2 it has `storedCard` and
+  `offSessionRecurring`; `oneTimeCard` waits for SQ-3 and `refunds` is not built.
 - One-time payments (surface HOSTED only): `POST /v2/online-checkout/payment-links` `quick_pay` (name, price, location),
   `payment_note` and order `reference_id = paymentId`, redirect back to HON. `findOneTimePayment`: retrieve the link,
   then the order (`/v2/orders/{id}`); a COMPLETED tender = paid. `expireOneTimePayment`: `DELETE` the link.
@@ -68,16 +81,20 @@ the school's Square account. HON takes no fee.
 - Env (live): `HON_TUITION_SQUARE_LIVE_APP_ID`, `HON_TUITION_SQUARE_LIVE_APP_SECRET` (+ existing vault key). Live mode
   builds `SquareAdapter('LIVE')` when both are set; Square stays NOT_CONFIGURED otherwise. Sandbox settings beside live
   are still refused.
-- New `POST …/payers/:billingAccountId/method-setups/:setupId/square-card` (staff) and
-  `POST public/card-links/:token/square-card` (family): body `{state, sourceToken, verificationToken?}`; checks the
-  one-time state against the stored hash before calling Square, then `attachCard`. The finish step stays as it is.
-- The setup start answer carries the public Square application id and location id the card form needs.
+- New `POST …/payers/:billingAccountId/method-setups/:setupId/square-card` (staff, command
+  `school_pay.method.square_card`, body `{sourceId}`) and `POST public/card-links/:token/square-card` (family, body
+  `{setupId, sourceId}`, answers ATTACHED/DECLINED/GONE/INVALID/UNAVAILABLE). Only a PENDING setup the caller may already
+  finish takes a card; the one-time state is still checked by the finish step, which stays as it is.
+- `SchoolPayCredentials.forCall` opens the token for the method, card-link and charge services and the runner (renewing
+  first when due, except on a card link). A charge whose token cannot be opened is FAILED NOT_SENT (fresh) or stays
+  open (reconcile).
 
 ### 4. Web
 
 - The staff method-setup return page and the family `/card/` page render the Square card form (Square Web Payments SDK
-  from `web.squarecdn.com` or `sandbox.web.squarecdn.com` by mode) when `squareCard=1`, post the token, then run the
-  normal finish. CSP gains the Square SDK hosts.
+  from `web.squarecdn.com` or `sandbox.web.squarecdn.com`, fixed by `squareCard`) and post the token. The family page
+  then finishes by itself; the staff page shows the usual Finish saving. The web app sets no script CSP today, so no
+  header change is needed.
 - Payment processor settings already list Square; the connect button works once the API serves the live adapter.
 
 ### 5. Left out of v1 (named, not hidden)

@@ -47,16 +47,21 @@ export interface SchoolPaymentAdapter {
   /** Revoke HON's access to the school's account; the school's own account and objects stay. */
   disconnect(input: { accountRef: string }): Promise<void>;
   /** 0321: the payer's customer on the school's account (created once; an existing reference is returned as is). */
-  ensureCustomer(input: { accountRef: string; billingAccountId: string; customerRef: string | null }): Promise<{ customerRef: string }>;
+  ensureCustomer(input: { accountRef: string; billingAccountId: string; customerRef: string | null; credential?: SchoolPayCredential }): Promise<{ customerRef: string }>;
   /**
    * 0321: a hosted page where the payer enters a card or bank account (Stripe SetupIntent / Checkout setup mode, Square Web
    * Payments SDK card on file) that returns to `returnUrl` with `state`. The card number never reaches HON.
    */
-  beginMethodSetup(input: { accountRef: string; customerRef: string; setupId: string; methodKinds: readonly SchoolPayMethodKind[]; state: string; returnUrl: string }): Promise<{ setupRef: string; setupUrl: string }>;
+  beginMethodSetup(input: { accountRef: string; customerRef: string; setupId: string; methodKinds: readonly SchoolPayMethodKind[]; state: string; returnUrl: string; credential?: SchoolPayCredential }): Promise<{ setupRef: string; setupUrl: string }>;
+  /**
+   * SQ-2 (0816): providers whose card form runs on HON's own page (Square Web Payments SDK) save the browser's one-time card
+   * token to the payer's customer here, tagged with the setup. Hosted-page providers do not have this step.
+   */
+  attachCard?(input: { accountRef: string; customerRef: string; setupRef: string; sourceId: string; credential?: SchoolPayCredential }): Promise<void>;
   /** 0321: authenticated retrieval of the saved method of one setup; never derived from a browser return. */
-  retrieveMethodSetup(input: { accountRef: string; customerRef: string; setupRef: string }): Promise<SchoolPayMethodObservation>;
+  retrieveMethodSetup(input: { accountRef: string; customerRef: string; setupRef: string; credential?: SchoolPayCredential }): Promise<SchoolPayMethodObservation>;
   /** 0321: detach a removed method from the payer's customer at the provider. */
-  detachMethod(input: { accountRef: string; methodRef: string }): Promise<void>;
+  detachMethod(input: { accountRef: string; methodRef: string; credential?: SchoolPayCredential }): Promise<void>;
   /**
    * 0337: one off-session charge of a saved method on the school's account (a direct charge; no application fee), with the
    * provider idempotency key hon-school-pay-charge-<attemptId>, so a resend never charges twice while the provider keeps
@@ -89,8 +94,10 @@ export const schoolPayOnceKey = (paymentId: string): string => `hon-school-pay-o
 
 export interface SchoolPayChargeRequest {
   accountRef: string; customerRef: string; methodRef: string; methodKind: SchoolPayMethodKind; attemptId: string; amountMinor: number; currency: string;
+  /** SQ-2 (0816): the school's opened OAuth token for OAUTH_TOKENS providers. */
+  credential?: SchoolPayCredential;
 }
-export interface SchoolPayChargeLookup { accountRef: string; customerRef: string; attemptId: string; amountMinor: number; currency: string; createdAt: string }
+export interface SchoolPayChargeLookup { accountRef: string; customerRef: string; attemptId: string; amountMinor: number; currency: string; createdAt: string; credential?: SchoolPayCredential }
 /** The provider idempotency key of one charge attempt. */
 export const schoolPayChargeKey = (attemptId: string): string => `hon-school-pay-charge-${attemptId}`;
 
@@ -360,6 +367,19 @@ export class SimulatedSquareAdapter extends SimulatedSchoolPaymentAdapter {
     return { accountRef: this.ref('MLSIM', connectionId), credential: { accessToken: this.token('acc', connectionId), refreshToken: this.token('ref', connectionId),
       accessExpiresAt: new Date(this.now().getTime() + 30 * 86_400_000).toISOString() } };
   }
+  /** SQ-2 (0816): like real Square, every card and charge call needs the school's token from the vault. */
+  private used(credential: SchoolPayCredential | undefined): void {
+    if (!credential) throw new SchoolPaymentProviderError('PRE_SEND', 'INVALID_REQUEST');
+    this.seenTokens.push(credential.accessToken);
+  }
+  override async ensureCustomer(input: { accountRef: string; billingAccountId: string; customerRef: string | null; credential?: SchoolPayCredential }) { this.used(input.credential); return super.ensureCustomer(input); }
+  override async beginMethodSetup(input: { accountRef: string; customerRef: string; setupId: string; methodKinds: readonly SchoolPayMethodKind[]; state: string; returnUrl: string; credential?: SchoolPayCredential }) {
+    this.used(input.credential); return super.beginMethodSetup(input);
+  }
+  override async retrieveMethodSetup(input: { accountRef: string; customerRef: string; setupRef: string; credential?: SchoolPayCredential }) { this.used(input.credential); return super.retrieveMethodSetup(input); }
+  override async detachMethod(input: { accountRef: string; methodRef: string; credential?: SchoolPayCredential }) { this.used(input.credential); return super.detachMethod(input); }
+  override async chargeOffSession(input: SchoolPayChargeRequest) { this.used(input.credential); return super.chargeOffSession(input); }
+  override async findCharge(input: SchoolPayChargeLookup) { this.used(input.credential); return super.findCharge(input); }
 }
 
 /**

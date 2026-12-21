@@ -48,6 +48,11 @@ export class SchoolPayMethodSetupHumanUiGuard extends MembershipActivationHumanU
 export class SchoolPayMethodFinishHumanUiGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = 'school_pay.method.finish';
 }
+/** SQ-2 (0816): the Square card form's one-time card token for a pending setup. */
+@Injectable()
+export class SchoolPayMethodSquareCardHumanUiGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = 'school_pay.method.square_card';
+}
 @Injectable()
 export class SchoolPayMethodDefaultHumanUiGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = 'school_pay.method.default';

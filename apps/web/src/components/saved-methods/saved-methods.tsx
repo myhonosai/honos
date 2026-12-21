@@ -191,6 +191,24 @@ export function SavedMethods({ api = savedMethodsApi, listApi = membershipListAp
   const onRemove = useCallback((id: string, reason: string) => begin('remove', id, (r) => methodBody('remove', r, id, { reason })), [begin]);
   const onOpen = useCallback((next: MethodForm) => { if (lock === 'NONE') { setForm(next); setOutcome(null); } }, [lock]);
   const onClose = useCallback(() => { if (lock === 'NONE') setForm(null); }, [lock]);
+  // SQ-2: the Square card token goes to the server once; then the return becomes a plain one and Finish saving records it.
+  const onSquareToken = useCallback(async (sourceId: string) => {
+    const back = returned;
+    if (!back?.square || lock !== 'NONE' || sending.current || !orgId || !schoolId) return;
+    sending.current = true; const shown = privacy.current;
+    setLock('SENDING'); setOutcome({ kind: 'SENDING', action: 'finish' });
+    let failed: MethodOutcome = null;
+    try {
+      await api.squareCard({ organizationId: orgId, schoolId }, back.payerId, back.setupId, sourceId, globalThis.crypto.randomUUID(), AbortSignal.timeout(30000),
+        () => mounted.current && shown === privacy.current);
+    } catch (error) { failed = { kind: error instanceof MethodError && error.kind !== 'SESSION' ? error.kind : 'UNKNOWN', action: 'finish' }; }
+    finally { sending.current = false; }
+    setLock('NONE');
+    if (shown !== privacy.current || !mounted.current) return;
+    setOutcome(failed);
+    // A refused card ends this setup (Square allows one card per setup): start a new one. Otherwise finish as usual.
+    setReturned(failed ? null : { payerId: back.payerId, setupId: back.setupId, setupState: back.setupState });
+  }, [api, lock, orgId, schoolId, returned]);
   const onDismissReturn = useCallback(() => { if (lock === 'NONE') setReturned(null); }, [lock]);
   const onRefresh = useCallback(() => setRefresh((n) => n + 1), []);
   const onTryAgain = useCallback(() => { void send(); }, [send]);
@@ -201,7 +219,7 @@ export function SavedMethods({ api = savedMethodsApi, listApi = membershipListAp
       hasSchool={!!schoolId} schoolName={shell.schoolName ?? ''} payers={payers} payerId={payerId} payer={payer} expiring={expiring} returned={returned}
       form={form} outcome={outcome} locked={lock !== 'NONE'} canRetry={lock === 'KEPT'}
       onPickPayer={onPickPayer} onRefresh={onRefresh} onOpen={onOpen} onClose={onClose} onStart={onStart} onFinish={onFinish}
-      onDismissReturn={onDismissReturn} onDefault={onDefault} onRemove={onRemove} onTryAgain={onTryAgain}/>
+      onDismissReturn={onDismissReturn} onSquareToken={(sourceId) => { void onSquareToken(sourceId); }} onDefault={onDefault} onRemove={onRemove} onTryAgain={onTryAgain}/>
     {shell.phase === 'READY' && orgId && schoolId && read?.canManage
       ? <CardLinkPanel scope={{ organizationId: orgId, schoolId }} payerId={read.billingAccountId} payerName={read.payerName}/> : null}
   </div>;

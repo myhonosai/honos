@@ -8,7 +8,7 @@ import { RuntimeDatabaseService } from '../foundation/runtime-database.service.j
 import type { MembershipLifecycleContext } from '../billing/membership.service.js';
 import { FinishSchoolPayMethodSetupDto, RemoveSchoolPayMethodDto, SchoolPayVersionDto, StartSchoolPayMethodSetupDto } from './school-payment.dto.js';
 import {
-  SchoolPayExpiringReadHumanUiGuard, SchoolPayMethodDefaultHumanUiGuard, SchoolPayMethodFinishHumanUiGuard, SchoolPayMethodRemoveHumanUiGuard,
+  SchoolPayExpiringReadHumanUiGuard, SchoolPayMethodDefaultHumanUiGuard, SchoolPayMethodFinishHumanUiGuard, SchoolPayMethodSquareCardHumanUiGuard, SchoolPayMethodRemoveHumanUiGuard,
   SchoolPayMethodSetupHumanUiGuard, SchoolPayMethodsReadHumanUiGuard,
 } from './school-payment-human-ui.guard.js';
 import { SchoolPayMethodService } from './school-pay-method.service.js';
@@ -108,6 +108,26 @@ export class SchoolPayMethodController {
     const context = await this.context(request, organizationId, schoolId, [MANAGE], this.key(idempotencyKey));
     const result = await this.methods.finish(context, billingAccountId, setupId, definedFields(input));
     return { data: result.receipt, meta: { requestId: context.requestId, correlationId: context.correlationId, replayed: result.replayed } };
+  }
+
+  /** SQ-2 (0816): save the Square card form's one-time card token to the payer, tagged with this setup; finish follows. */
+  @Post('payers/:billingAccountId/method-setups/:setupId/square-card')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'private, no-store')
+  @UseGuards(SchoolPayMethodSquareCardHumanUiGuard)
+  async squareCard(
+    @Param('organizationId', new ParseUUIDPipe()) organizationId: string,
+    @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Param('billingAccountId', new ParseUUIDPipe()) billingAccountId: string,
+    @Param('setupId', new ParseUUIDPipe()) setupId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Body() input: unknown,
+    @Req() request: HonRequest,
+  ) {
+    this.noQuery(request);
+    const context = await this.context(request, organizationId, schoolId, [MANAGE], this.key(idempotencyKey));
+    await this.methods.attachCard(context, billingAccountId, setupId, input);
+    return { data: { attached: true }, meta: { requestId: context.requestId, correlationId: context.correlationId } };
   }
 
   @Post('payers/:billingAccountId/methods/:methodId/default')

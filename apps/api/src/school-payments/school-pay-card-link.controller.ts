@@ -119,6 +119,15 @@ export class PublicSchoolPayCardLinkController {
     return res.status(status).json(answer.result === 'STARTED' ? { result: 'STARTED', setupUrl: answer.setupUrl } : { result: answer.result });
   }
 
+  /** SQ-2 (0816): the Square card form's one-time card token for a pending setup of this link. */
+  @Post(':token/square-card')
+  @Header('Cache-Control', 'no-store') @Header('Referrer-Policy', 'no-referrer')
+  async squareCard(@Param('token') token: string, @Body() body: unknown, @Res() res: Response) {
+    const result = await this.links.attachSquareCard(token, body);
+    const status = { ATTACHED: 200, DECLINED: 422, GONE: 410, INVALID: 400, UNAVAILABLE: 503 }[result];
+    return res.status(status).json({ result });
+  }
+
   @Post(':token/finish')
   @Header('Cache-Control', 'no-store') @Header('Referrer-Policy', 'no-referrer')
   async finish(@Param('token') token: string, @Body() body: unknown, @Res() res: Response) {

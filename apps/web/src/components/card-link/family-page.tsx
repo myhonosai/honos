@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { SchoolPayCardLinkFinishResult } from '@hon/contracts';
 import { cardReturnFrom, publicCardLinkApi, type PublicCardLinkApi, type PublicCardRead } from './http';
+import { SquareCardForm, squareCardFrom, type SquareCardSetup } from '../square-card/square-card-form';
 import styles from '../people/people.module.css';
 
 /**
@@ -11,8 +12,10 @@ import styles from '../people/people.module.css';
  */
 export type CardPageState =
   | Readonly<{ kind: 'LOADING' }> | Readonly<{ kind: 'READ'; read: PublicCardRead }> | Readonly<{ kind: 'FINISHING' }>
-  | Readonly<{ kind: 'SAVED' }> | Readonly<{ kind: 'REDIRECTING' }>;
-export type CardNotice = null | 'GONE' | 'LIMIT' | 'CHANGED' | 'EXPIRED' | 'INCOMPLETE' | 'INVALID' | 'UNAVAILABLE';
+  | Readonly<{ kind: 'SAVED' }> | Readonly<{ kind: 'REDIRECTING' }>
+  /** SQ-2: the school uses Square; the card is typed into Square's own fields on this page. */
+  | Readonly<{ kind: 'SQUARE'; setup: SquareCardSetup }>;
+export type CardNotice = null | 'GONE' | 'LIMIT' | 'CHANGED' | 'EXPIRED' | 'INCOMPLETE' | 'INVALID' | 'UNAVAILABLE' | 'DECLINED';
 export const CONSENT_TEXT = (school: string) =>
   `I allow ${school} to save this card with its payment processor and charge it for tuition and fees I agree to, until I ask to remove it.`;
 const NOTICE_TEXT: Record<Exclude<CardNotice, null>, string> = {
@@ -23,11 +26,13 @@ const NOTICE_TEXT: Record<Exclude<CardNotice, null>, string> = {
   INCOMPLETE: 'The card was not saved yet. Choose Add card to try again.',
   INVALID: 'That did not work. Choose Add card to start again.',
   UNAVAILABLE: 'Something went wrong on our side. Nothing was saved. Try again in a moment.',
+  DECLINED: 'The card was not accepted. Choose Add card to try again or use another card.',
 };
 const brandName = (b: string) => b === 'AMEX' ? 'American Express' : b === 'BANK' ? 'Bank account' : b.charAt(0) + b.slice(1).toLowerCase();
 
 export type CardPageViewProps = Readonly<{ state: CardPageState; agreed: boolean; busy: boolean; notice: CardNotice;
-  onAgree?: ((on: boolean) => void) | undefined; onStart?: (() => void) | undefined; onReload?: (() => void) | undefined }>;
+  onAgree?: ((on: boolean) => void) | undefined; onStart?: (() => void) | undefined; onReload?: (() => void) | undefined;
+  onSquareToken?: ((sourceId: string) => void) | undefined }>;
 export function CardPageView(p: CardPageViewProps): React.ReactElement {
   const shell = (body: React.ReactNode) => <main className={styles.people} data-testid="card-link-page">
     <article className={styles.card} aria-labelledby="card-link-title"><h1 id="card-link-title">Card on file</h1>{body}</article></main>;
@@ -35,6 +40,10 @@ export function CardPageView(p: CardPageViewProps): React.ReactElement {
   if (s.kind === 'LOADING') return shell(<p className={styles.meta} role="status">Loading…</p>);
   if (s.kind === 'FINISHING') return shell(<p className={styles.meta} role="status">Saving your card…</p>);
   if (s.kind === 'REDIRECTING') return shell(<p className={styles.meta} role="status">Opening the secure card page…</p>);
+  if (s.kind === 'SQUARE') return shell(<>
+    <p>Enter the card. It is sent straight to the school&apos;s payment processor (Square); HON never sees the card number.</p>
+    <SquareCardForm setup={s.setup} busy={p.busy} onToken={sourceId => p.onSquareToken?.(sourceId)}/>
+  </>);
   if (s.kind === 'SAVED') return shell(<p role="status" data-kind="SAVED">Thank you. Your card is saved with the school. You can close this page.</p>);
   const r = s.read;
   if (r === 'GONE') return shell(<p role="status" data-kind="GONE">This link is not valid. Ask the school for a new one.</p>);
@@ -60,27 +69,49 @@ export function CardLinkPage({ token, api = publicCardLinkApi, navigate = (url: 
   const [state, setState] = useState<CardPageState>({ kind: 'LOADING' });
   const [agreed, setAgreed] = useState(false), [busy, setBusy] = useState(false), [notice, setNotice] = useState<CardNotice>(null), [reads, setReads] = useState(0);
   const returned = useRef<{ setupId: string; setupState: string } | null | undefined>(undefined);
+  const square = useRef<{ back: { setupId: string; setupState: string }; setup: SquareCardSetup } | null>(null);
   useEffect(() => {
     // The processor's return is read once and taken out of the address bar, so the one-time state is not kept in history.
     if (returned.current === undefined) {
       returned.current = cardReturnFrom(window.location.search);
+      const setup = squareCardFrom(window.location.search);
+      // Square: the card is entered here first; finishing waits for the card token (see onSquareToken).
+      if (returned.current && setup) { square.current = { back: returned.current, setup }; returned.current = null; }
       if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
     }
     const abort = new AbortController(), back = returned.current;
     const load = () => api.read(token, abort.signal).then(read => { if (!abort.signal.aborted) setState({ kind: 'READ', read }); },
       () => { if (!abort.signal.aborted) setState({ kind: 'READ', read: 'UNAVAILABLE' }); });
-    if (back) {
+    if (square.current) setState({ kind: 'SQUARE', setup: square.current.setup });
+    else if (back) {
       returned.current = null;
-      setState({ kind: 'FINISHING' });
-      void api.finish(token, back.setupId, back.setupState, abort.signal).then((result: SchoolPayCardLinkFinishResult) => {
-        if (abort.signal.aborted) return;
-        if (result === 'SAVED' || result === 'ALREADY_SAVED') { setState({ kind: 'SAVED' }); return; }
-        setNotice(result === 'GONE' || result === 'EXPIRED' || result === 'CHANGED' || result === 'INCOMPLETE' || result === 'INVALID' ? result : 'UNAVAILABLE');
-        void load();
-      });
+      finish(back, abort.signal, load);
     } else void load();
     return () => abort.abort();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, token, reads]);
+  function finish(back: { setupId: string; setupState: string }, signal: AbortSignal, load: () => Promise<void>): void {
+    setState({ kind: 'FINISHING' });
+    void api.finish(token, back.setupId, back.setupState, signal).then((result: SchoolPayCardLinkFinishResult) => {
+      if (signal.aborted) return;
+      if (result === 'SAVED' || result === 'ALREADY_SAVED') { setState({ kind: 'SAVED' }); return; }
+      setNotice(result === 'GONE' || result === 'EXPIRED' || result === 'CHANGED' || result === 'INCOMPLETE' || result === 'INVALID' ? result : 'UNAVAILABLE');
+      void load();
+    });
+  }
+  const onSquareToken = useCallback(async (sourceId: string) => {
+    const pending = square.current;
+    if (!pending || busy) return;
+    setBusy(true);
+    const signal = new AbortController().signal;
+    const attached = await api.squareCard(token, pending.back.setupId, sourceId, signal);
+    square.current = null; setBusy(false);
+    const load = () => api.read(token, signal).then(read => setState({ kind: 'READ', read }), () => setState({ kind: 'READ', read: 'UNAVAILABLE' }));
+    if (attached === 'ATTACHED') { finish(pending.back, signal, load); return; }
+    setNotice(attached === 'DECLINED' || attached === 'GONE' || attached === 'INVALID' ? attached : 'UNAVAILABLE');
+    void load();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, busy, token]);
   const onStart = useCallback(async () => {
     if (busy || !agreed) return;
     setBusy(true); setNotice(null);
@@ -90,5 +121,6 @@ export function CardLinkPage({ token, api = publicCardLinkApi, navigate = (url: 
     setNotice(answer.result);
     if (answer.result === 'GONE' || answer.result === 'CHANGED') setReads(n => n + 1);
   }, [api, agreed, busy, navigate, token]);
-  return <CardPageView state={state} agreed={agreed} busy={busy} notice={notice} onAgree={setAgreed} onStart={() => { void onStart(); }} onReload={() => setReads(n => n + 1)}/>;
+  return <CardPageView state={state} agreed={agreed} busy={busy} notice={notice} onAgree={setAgreed} onStart={() => { void onStart(); }} onReload={() => setReads(n => n + 1)}
+    onSquareToken={sourceId => { void onSquareToken(sourceId); }}/>;
 }

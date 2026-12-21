@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  Optional,
   ForbiddenException,
   HttpException,
   Inject,
@@ -32,7 +33,9 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 import type { MembershipLifecycleContext } from '../billing/membership.service.js';
-import { SCHOOL_PAYMENT_ADAPTERS, type SchoolPaymentAdapter } from './school-payment-adapter.js';
+import { SCHOOL_PAYMENT_ADAPTERS, SchoolPaymentProviderError, type SchoolPaymentAdapter } from './school-payment-adapter.js';
+import { SCHOOL_PAYMENT_VAULT, type SchoolPaymentVault } from './school-payment-vault.js';
+import { SchoolPayCredentials } from './school-pay-credential-use.js';
 import { HUMAN_SETTINGS, READ_LIMITS, WRITE_LIMITS, translateSchoolPayError } from './school-payment.service.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -62,6 +65,14 @@ const ERRORS: Record<string, (code: string) => HttpException> = {
 };
 function translate(error: unknown, forbidden: string): never { return translateSchoolPayError(error, forbidden, ERRORS); }
 
+/** SQ-2: the body of a Square card attach: exactly { sourceId }, the Web Payments SDK's one-time card token. */
+export function squareCardSource(value: unknown): string {
+  const row = value as Record<string, unknown> | null;
+  if (!row || typeof row !== 'object' || Array.isArray(row) || Object.keys(row).join(',') !== 'sourceId' || typeof row.sourceId !== 'string'
+    || !/^[A-Za-z0-9_:-]{8,256}$/.test(row.sourceId)) throw new BadRequestException({ code: 'VALIDATION_FAILED' });
+  return row.sourceId;
+}
+
 export interface MethodSetupStart extends SchoolPaySetupReceipt { setupUrl: string | null }
 export interface MethodRemovalResult extends SchoolPayMethodReceipt { providerDetached: boolean }
 
@@ -74,7 +85,10 @@ export interface MethodRemovalResult extends SchoolPayMethodReceipt { providerDe
 @Injectable()
 export class SchoolPayMethodService {
   constructor(private readonly database: RuntimeDatabaseService,
-    @Inject(SCHOOL_PAYMENT_ADAPTERS) private readonly adapters: Map<SchoolPayProviderCode, SchoolPaymentAdapter>) {}
+    @Inject(SCHOOL_PAYMENT_ADAPTERS) private readonly adapters: Map<SchoolPayProviderCode, SchoolPaymentAdapter>,
+    @Optional() @Inject(SCHOOL_PAYMENT_VAULT) vault: SchoolPaymentVault | null = null) { this.credentials = new SchoolPayCredentials(database, vault); }
+  /** 0816: opens a token provider's (Square) sealed per-school credential for one call. */
+  private readonly credentials: SchoolPayCredentials;
 
   async payer(context: MembershipLifecycleContext, billingAccountId: string): Promise<SchoolPayPayerMethods> {
     this.assertHumanContext(context, 'SCHOOL_PAY_READ_FORBIDDEN', false);
@@ -105,9 +119,10 @@ export class SchoolPayMethodService {
     const setupId = randomUUID(), state = randomBytes(32).toString('base64url');
     let customerRef: string, setup: { setupRef: string; setupUrl: string };
     try {
-      ({ customerRef } = await adapter.ensureCustomer({ accountRef: connection.accountRef, billingAccountId: view.billingAccountId, customerRef: connection.customerRef }));
+      const credential = await this.credential(adapter, context, connection.accountRef);
+      ({ customerRef } = await adapter.ensureCustomer({ accountRef: connection.accountRef, billingAccountId: view.billingAccountId, customerRef: connection.customerRef, ...credential }));
       if (connection.customerRef !== null && customerRef !== connection.customerRef) throw new UnprocessableEntityException({ code: 'SCHOOL_PAY_CUSTOMER_MISMATCH' });
-      setup = await adapter.beginMethodSetup({ accountRef: connection.accountRef, customerRef, setupId, methodKinds: input.methodKinds, state, returnUrl: returnUrlFor(setupId) });
+      setup = await adapter.beginMethodSetup({ accountRef: connection.accountRef, customerRef, setupId, methodKinds: input.methodKinds, state, returnUrl: returnUrlFor(setupId), ...credential });
     } catch (error) { return translate(error, FORBIDDEN); }
     const body = { billingAccountId: view.billingAccountId, connectionId: connection.connectionId, consentTextVersion: input.consentTextVersion, customerRef,
       methodKinds: input.methodKinds, setupId, setupRef: setup.setupRef, setupStateHash: createHash('sha256').update(state, 'utf8').digest('hex') };
@@ -129,8 +144,9 @@ export class SchoolPayMethodService {
     if (connection.customerRef === null) throw new UnprocessableEntityException({ code: 'SCHOOL_PAY_CUSTOMER_MISMATCH' });
     let observation: SchoolPayMethodObservation;
     try {
-      observation = verifySchoolPayMethodObservation(await this.adapter(connection.providerCode).retrieveMethodSetup({
-        accountRef: connection.accountRef, customerRef: connection.customerRef, setupRef: setup.setupRef }));
+      const adapter = this.adapter(connection.providerCode);
+      observation = verifySchoolPayMethodObservation(await adapter.retrieveMethodSetup({
+        accountRef: connection.accountRef, customerRef: connection.customerRef, setupRef: setup.setupRef, ...await this.credential(adapter, context, connection.accountRef) }));
     } catch (error) { return translate(error, FORBIDDEN); }
     const body = { expectedVersion: input.expectedVersion, observation, setupState: input.setupState };
     return this.write(context, 'SELECT hon.finish_school_pay_method_setup($1,$2::uuid,$3::jsonb,$4,$5::uuid,$6::uuid) AS data',
@@ -162,10 +178,43 @@ export class SchoolPayMethodService {
     const connection = view.connections.find(c => c.connectionId === removal.connectionId);
     const adapter = connection ? this.adapters.get(connection.providerCode as SchoolPayProviderCode) : undefined;
     if (connection && adapter && adapter.providerCode === connection.providerCode) {
-      try { await adapter.detachMethod({ accountRef: connection.accountRef, methodRef: removal.providerMethodRef }); providerDetached = true; } catch { providerDetached = false; }
+      try {
+        await adapter.detachMethod({ accountRef: connection.accountRef, methodRef: removal.providerMethodRef, ...await this.credential(adapter, context, connection.accountRef) });
+        providerDetached = true;
+      } catch { providerDetached = false; }
     }
     // The provider reference never leaves the API.
     return { receipt: { method: result.receipt.method, providerDetached }, replayed: result.replayed };
+  }
+
+  /**
+   * SQ-2 (0816): Square's card form runs on HON's page, which hands back the browser's one-time card token; HON saves it to
+   * the payer's customer, tagged with this setup. The finish step then reads the saved card back from Square as usual.
+   */
+  async attachCard(context: MembershipLifecycleContext, billingAccountId: string, setupId: string, value: unknown): Promise<void> {
+    this.assertHumanContext(context, FORBIDDEN, true);
+    this.assertId(billingAccountId); this.assertId(setupId);
+    const sourceId = squareCardSource(value);
+    const view = await this.managedPayer(context, billingAccountId);
+    const setup = view.setups.find(s => s.setupId === setupId.toLowerCase());
+    if (!setup) throw new NotFoundException({ code: 'SCHOOL_PAY_SETUP_NOT_FOUND', detail: 'This card setup is not available.' });
+    const connection = this.connection(view, setup.connectionId);
+    const adapter = this.adapter(connection.providerCode);
+    if (!adapter.attachCard || connection.customerRef === null) throw new BadRequestException({ code: 'VALIDATION_FAILED' });
+    try {
+      await adapter.attachCard({ accountRef: connection.accountRef, customerRef: connection.customerRef, setupRef: setup.setupRef, sourceId,
+        ...await this.credential(adapter, context, connection.accountRef) });
+    } catch (error) {
+      if (error instanceof SchoolPaymentProviderError && error.outcome === 'FAILED' && error.reason === 'PROVIDER_REJECTED') {
+        throw new UnprocessableEntityException({ code: 'SCHOOL_PAY_CARD_DECLINED', detail: 'The card was not accepted. Check it, or start again with another card.' });
+      }
+      return translate(error, FORBIDDEN);
+    }
+  }
+
+  private async credential(adapter: SchoolPaymentAdapter, context: MembershipLifecycleContext, accountRef: string) {
+    const credential = await this.credentials.forCall(adapter, { kind: 'STAFF', context, purpose: 'METHOD' }, accountRef);
+    return credential ? { credential } : {};
   }
 
   private async managedPayer(context: MembershipLifecycleContext, billingAccountId: string): Promise<SchoolPayPayerMethods> {

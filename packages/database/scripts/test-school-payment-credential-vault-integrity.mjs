@@ -327,6 +327,60 @@ try {
   ok(readBack.sealed === rotated.sealed && readBack.credentialVersion === 2 && readBack.accountRef === qf.accountRef && Object.keys(readBack).sort().join() === 'accessExpiresAt,accountRef,connectionId,connectionVersion,credentialVersion,keyId,providerCode,sealed', 'owner reads only the sealed record');
   ok((await credentialRow(q.c.connectionId)).version === 2, 'refused calls stored nothing');
 
+  // 5b. 0816: saving and charging Square cards read the sealed token by provider and account (never plaintext); staff and the
+  // runner may store a renewed one (version + 1, audited without the secret); a card link reads only.
+  { const use = 'SELECT hon.read_school_pay_use_credential($1,$2,$3,$4) AS data';
+    const METHOD = await staff('use-method', [await role(ids.organization, ['school_pay.method.manage'])]);
+    const CHARGE = await staff('use-charge', [await role(ids.organization, ['school_pay.autopay.manage'])]);
+    const KEYS = 'accessExpiresAt,accountRef,connectionId,credentialVersion,keyId,mode,providerCode,sealed';
+    for (const [actor, purpose] of [[METHOD, 'METHOD'], [CHARGE, 'CHARGE'], [OWN, 'METHOD']]) {
+      const row = await asRuntime(actor, use, [actor.subject, 'SQUARE', qf.accountRef, purpose]);
+      ok(Object.keys(row).sort().join() === KEYS && row.sealed === rotated.sealed && row.credentialVersion === 2 && row.connectionId === q.c.connectionId && row.mode === 'TEST',
+        `0816 ${purpose} reads only the sealed record`);
+    }
+    await assert.rejects(asRuntime(METHOD, use, [METHOD.subject, 'SQUARE', qf.accountRef, 'CHARGE']), /FORBIDDEN/); checks += 1;
+    await assert.rejects(asRuntime(CHARGE, use, [CHARGE.subject, 'SQUARE', qf.accountRef, 'METHOD']), /FORBIDDEN/); checks += 1;
+    await assert.rejects(asRuntime(READER, use, [READER.subject, 'SQUARE', qf.accountRef, 'METHOD']), /FORBIDDEN/); checks += 1;
+    await assert.rejects(asRuntime(OWN, use, [OWN.subject, 'SQUARE', qf.accountRef, 'OTHER']), /VALIDATION_FAILED/); checks += 1;
+    await assert.rejects(asRuntime(OWN, use, [OWN.subject, 'SQUARE', 'MLNOTTHIS', 'METHOD']), /SCHOOL_PAY_CONNECTION_NOT_FOUND/); checks += 1;
+    await assert.rejects(asRuntime(OWN, use, [OWN.subject, 'STRIPE_CONNECT', qf.accountRef, 'METHOD']), /SCHOOL_PAY_CONNECTION_NOT_FOUND/); checks += 1;
+    await assert.rejects(asRuntime({ ...OWN_B, subject: OWN_B.subject }, use, [OWN_B.subject, 'SQUARE', qf.accountRef, 'METHOD']), /FORBIDDEN|NOT_FOUND/); checks += 1;
+    await assert.rejects(asRuntime(OTHER_ORG, use, [OTHER_ORG.subject, 'SQUARE', qf.accountRef, 'METHOD']), /SCHOOL_PAY_CONNECTION_NOT_FOUND/); checks += 1;
+    // Staff rotation: version + 1, audited without the secret; a stale version is a conflict and stores nothing.
+    const rotate = 'SELECT hon.rotate_school_pay_use_credential($1,$2,$3,$4,$5::jsonb,$6::uuid,$7::uuid) AS data';
+    const renewedAgain = { accessToken: 'simacc_0816_staff', refreshToken: renewed.refreshToken, accessExpiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString() };
+    const sealedAgain = vault.seal(binding(q.c.connectionId, qf.accountRef), renewedAgain);
+    const body = (version, sealed = sealedAgain) => JSON.stringify({ keyId: rotated.key_id, sealed, accessExpiresAt: renewedAgain.accessExpiresAt, expectedCredentialVersion: version });
+    await assert.rejects(asRuntime(CHARGE, rotate, [CHARGE.subject, 'SQUARE', qf.accountRef, 'CHARGE', body(1), randomUUID(), randomUUID()]), /SCHOOL_PAY_CREDENTIAL_CONFLICT/); checks += 1;
+    await assert.rejects(asRuntime(CHARGE, rotate, [CHARGE.subject, 'SQUARE', qf.accountRef, 'CHARGE', body(2, 'plain-token'), randomUUID(), randomUUID()]), /VALIDATION_FAILED/); checks += 1;
+    await assert.rejects(asRuntime(READER, rotate, [READER.subject, 'SQUARE', qf.accountRef, 'CHARGE', body(2), randomUUID(), randomUUID()]), /FORBIDDEN/); checks += 1;
+    const afterStaff = await asRuntime(CHARGE, rotate, [CHARGE.subject, 'SQUARE', qf.accountRef, 'CHARGE', body(2), randomUUID(), randomUUID()]);
+    ok(afterStaff.credentialVersion === 3 && JSON.stringify(vault.open(binding(q.c.connectionId, qf.accountRef), afterStaff.keyId, afterStaff.sealed)) === JSON.stringify(renewedAgain), '0816 staff rotation stored version 3');
+    ok((await sql("SELECT count(*)::int n FROM hon.audit_events WHERE entity_id=$1 AND action_code='school_pay.credential.rotate' AND source='HUMAN_UI' AND actor_principal_id=$2", [q.c.connectionId, CHARGE.principal])).rows[0].n === 1, '0816 staff rotation audited');
+    ok(await leaks(renewedAgain.accessToken) === 0, '0816 rotated token stored nowhere in clear');
+    // The runner reads and rotates in its own INTEGRATION context only.
+    const RUNNER = '00000000-0000-4000-8000-000000000345';
+    const asRunner = (statement, values) => database.withTenantTransaction({ organizationId: ids.organization, schoolId: ids.schoolA, requestId: randomUUID(), principalId: RUNNER, principalType: 'INTEGRATION' },
+      async (client) => {
+        await client.query("SELECT set_config('app.hon_source','AUTOPAY_RUNNER',true),set_config('app.hon_external_subject','',true),set_config('app.hon_action_request_id','',true),set_config('app.hon_delegated_by_principal_id','',true)");
+        return (await client.query(statement, values)).rows[0]?.data;
+      });
+    ok((await asRunner('SELECT hon.read_school_pay_runner_credential($1,$2) AS data', ['SQUARE', qf.accountRef])).credentialVersion === 3, '0816 runner reads the sealed record');
+    const runnerToken = { ...renewedAgain, accessToken: 'simacc_0816_runner' };
+    const afterRunner = await asRunner('SELECT hon.rotate_school_pay_runner_credential($1,$2,$3::jsonb,$4::uuid) AS data',
+      ['SQUARE', qf.accountRef, JSON.stringify({ keyId: rotated.key_id, sealed: vault.seal(binding(q.c.connectionId, qf.accountRef), runnerToken), accessExpiresAt: runnerToken.accessExpiresAt, expectedCredentialVersion: 3 }), randomUUID()]);
+    ok(afterRunner.credentialVersion === 4 && (await sql("SELECT count(*)::int n FROM hon.audit_events WHERE entity_id=$1 AND action_code='school_pay.credential.rotate' AND source='AUTOPAY_RUNNER'", [q.c.connectionId])).rows[0].n === 1, '0816 runner rotation stored and audited');
+    await assert.rejects(asRuntime(OWN, 'SELECT hon.read_school_pay_runner_credential($1,$2) AS data', ['SQUARE', qf.accountRef]), /SCHOOL_PAY_RUNNER_FORBIDDEN/); checks += 1;
+    await assert.rejects(runtime.query('SELECT hon.read_school_pay_card_link_credential($1)', ['A'.repeat(43)]), /SCHOOL_PAY_CARD_LINK_GONE/); checks += 1;
+    for (const fn of ['school_pay_use_credential(uuid,uuid,uuid)', 'school_pay_use_connection(uuid,uuid,text,text)', 'school_pay_use_credential_rotate(uuid,uuid,uuid,uuid,text,jsonb,uuid,uuid)']) {
+      ok((await sql(`SELECT has_function_privilege($1,'hon.${fn}'::regprocedure,'EXECUTE') x`, [CRM_CLOSE_RUNTIME_ROLE])).rows[0].x === false, `${fn} is private`);
+    }
+    // The deployment verifier's 0816 section passes against this database with its runtime role.
+    const verify = await readFile(resolve(repo, 'infra/postgres/011_verify_supabase_hon_runtime.sql'), 'utf8');
+    const section = verify.split('-- Square credential use exact verification (0816)')[1]?.split('-- End Square credential use exact verification.')[0];
+    ok(section, '0816 verifier section');
+    await sql(section.replaceAll('hon_runtime', CRM_CLOSE_RUNTIME_ROLE)); checks += 1; }
+
   // 6. A Square finish through the plain 0258 command (no credential) cannot commit.
   const qb = await squareConnected(OWN_B);
   const plainRequest = randomUUID();
@@ -350,7 +404,7 @@ try {
   const gone = await success(() => disconnect(OWN, q.c.connectionId, 5, 'Switching processors'), 'disconnect Square');
   const destroyed = await credentialRow(q.c.connectionId);
   ok(gone.meta.providerRevoked === true && square.revoked.has(qf.accountRef), 'Square access revoked at the provider');
-  ok(destroyed.sealed === null && destroyed.destroyed_at !== null && destroyed.version === 3, 'sealed credential destroyed');
+  ok(destroyed.sealed === null && destroyed.destroyed_at !== null && destroyed.version === 5, 'sealed credential destroyed');
   await sql('BEGIN');
   await rejectsSql(() => sql("UPDATE hon.school_pay_credentials SET version=version+1,sealed=$2,destroyed_at=NULL WHERE connection_id=$1", [q.c.connectionId, rotated.sealed]), /SCHOOL_PAY_CREDENTIAL_IMMUTABLE/, 'a destroyed credential never comes back');
   await sql('ROLLBACK');
