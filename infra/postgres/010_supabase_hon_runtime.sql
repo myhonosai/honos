@@ -7603,3 +7603,11 @@ DO $$ DECLARE r text; f text; BEGIN
       hon.rotate_school_pay_card_link_credential(text,jsonb) TO hon_runtime;
   END IF;
 END $$;
+
+-- 0818 Square disconnect guard: the trigger function stays private (no role but its owner may execute it).
+DO $$ DECLARE r text; BEGIN
+  IF to_regprocedure('hon.guard_school_pay_disconnect_open_once()') IS NULL THEN RAISE EXCEPTION 'Apply migration 0818 first'; END IF;
+  REVOKE ALL ON FUNCTION hon.guard_school_pay_disconnect_open_once() FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION hon.guard_school_pay_disconnect_open_once() FROM %I',r); END LOOP;
+END $$;

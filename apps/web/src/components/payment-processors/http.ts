@@ -21,6 +21,7 @@ export type ProcessorErrorKind =
   /** This school already has an open connection to this provider. */ | 'EXISTS'
   /** The return link is not the latest one for this connection. */ | 'STATE_MISMATCH'
   /** The provider account is already connected to another organization. */ | 'LINKED_ELSEWHERE'
+  /** 0818: a card payment through this connection is still open at the processor. */ | 'PAYMENT_OPEN'
   /** The provider account does not match this connection. */ | 'ACCOUNT_MISMATCH'
   /** The provider is not set up in this environment. Nothing was sent to it. */ | 'NOT_CONFIGURED'
   /** The provider refused the request. */ | 'PROVIDER_REJECTED'
@@ -84,6 +85,7 @@ export function processorErrorFor(status: number, code: string | null): Processo
     if (code === 'SCHOOL_PAY_CONNECTION_STATE' || code === 'SCHOOL_PAY_ALREADY_DEFAULT') return new ProcessorError('STATE', code);
     if (code === 'SCHOOL_PAY_CONNECTION_EXISTS') return new ProcessorError('EXISTS', code);
     if (code === 'SCHOOL_PAY_ACCOUNT_LINKED_ELSEWHERE') return new ProcessorError('LINKED_ELSEWHERE', code);
+    if (code === 'SCHOOL_PAY_ONCE_OPEN') return new ProcessorError('PAYMENT_OPEN', code);
     if (code === 'IDEMPOTENCY_KEY_REUSED') return new ProcessorError('INVALID', code);
   }
   // SCHOOL_PAY_CONFLICT (a lock wait), IDEMPOTENCY_IN_PROGRESS, SCHOOL_PAY_PROVIDER_UNKNOWN, 5xx: the same request may be sent again.

@@ -42,6 +42,7 @@ const OUTCOME_TEXT: Record<NonNullable<ProcessorOutcome>['kind'], string> = {
   STATE: 'The connection is not in a state that allows this. The fresh status is shown below.',
   EXISTS: 'This school already has an open connection to that provider.',
   STATE_MISMATCH: 'This return link is not the latest one for this connection. Choose Continue setup to start again.',
+  PAYMENT_OPEN: 'A card payment through this processor is still open. Nothing changed; wait a few minutes for it to finish, then disconnect.',
   LINKED_ELSEWHERE: 'That provider account is already connected to another organization in HON. Use a different account.',
   ACCOUNT_MISMATCH: 'The provider answered for a different account than this connection. Nothing changed.',
   NOT_CONFIGURED: 'This provider is not set up in this environment yet. Nothing was sent to it.',

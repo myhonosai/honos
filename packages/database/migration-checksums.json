@@ -551,6 +551,7 @@
     "0814_chad_conversation_replies.sql": "1e77172a786e83009ad443bb60b915d794f6a42cf1f29cd167e368b49525aa2e",
     "0815_school_pay_square_live.sql": "7e45366315e5cba6fee5417507840ed8e269350ab34740ffbb707c652ec5c712",
     "0816_school_pay_square_credential_use.sql": "f2986f6a1b223f85a5eb96da64255d595285681784d8bd1eb09df5ff5a93e551",
-    "0817_school_pay_square_once_credential.sql": "c350a0770e92253f12a0242db0dcf7752f77a311652c84daa062d62cf6f19154"
+    "0817_school_pay_square_once_credential.sql": "c350a0770e92253f12a0242db0dcf7752f77a311652c84daa062d62cf6f19154",
+    "0818_school_pay_square_disconnect_guard.sql": "2eb529c12397e91b14ee1c44ebbf9011556991325e6567ed6351d1b0f7585353"
   }
 }
