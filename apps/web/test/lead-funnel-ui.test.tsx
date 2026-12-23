@@ -32,7 +32,7 @@ describe('lead funnel contract (0822)', () => {
     expect(() => verifyLeadFunnelReport({ ...raw, totals: { ...raw.totals, leads: 11 } }, school, {})).toThrow();
     expect(() => verifyLeadFunnelReport({ ...raw, staff: [{ ...raw.staff[0], name: null }, raw.staff[1]] }, school, {})).toThrow();
     // A 120-character name with emoji is 120 code points (as SQL counts) and passes; a bidi override does not.
-    expect(verifyLeadFunnelReport({ ...raw, staff: [{ ...raw.staff[0], name: '🥋'.repeat(120) }, raw.staff[1]] }, school, {}).staff[0].name).toBe('🥋'.repeat(120));
+    expect(verifyLeadFunnelReport({ ...raw, staff: [{ ...raw.staff[0], name: '🥋'.repeat(120) }, raw.staff[1]] }, school, {}).staff[0]?.name).toBe('🥋'.repeat(120));
     expect(() => verifyLeadFunnelReport({ ...raw, staff: [{ ...raw.staff[0], name: 'Sam\u202e' }, raw.staff[1]] }, school, {})).toThrow();
     expect(() => verifyLeadFunnelReport({ ...raw, staff: [raw.staff[0], { ...raw.staff[1], name: 'Online' }] }, school, {})).toThrow();
     expect(() => verifyLeadFunnelReport({ ...raw, staff: [{ ...raw.staff[0], intro: 9 }] }, school, {})).toThrow();
