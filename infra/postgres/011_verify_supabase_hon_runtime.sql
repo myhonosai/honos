@@ -10471,3 +10471,18 @@ DO $$ BEGIN
     RAISE EXCEPTION 'Lead score function body/posture drift'; END IF;
 END $$;
 -- End lead score exact verification.
+-- Lead funnel report exact verification (0822): one stable read-only runtime entry point, fixed body and posture.
+DO $$ BEGIN
+  IF to_regprocedure('hon.read_lead_funnel_report(text,jsonb)') IS NULL THEN RETURN; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles o ON o.oid=p.proowner WHERE p.oid='hon.read_lead_funnel_report(text,jsonb)'::regprocedure
+      AND p.prosecdef AND (o.rolsuper OR o.rolbypassrls) AND p.provolatile='s'
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')='fff0747556cf22aa8479cfecbcd73dea6740eae6319429737fd7e838523a275f'
+      AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon']
+      AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE'))) THEN
+    RAISE EXCEPTION 'Unsafe lead funnel report read'; END IF;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname='read_lead_funnel_report')<>1 THEN
+    RAISE EXCEPTION 'Unexpected lead funnel report overload'; END IF;
+END $$;
+-- End lead funnel report exact verification.

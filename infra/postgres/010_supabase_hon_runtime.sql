@@ -7663,3 +7663,13 @@ DO $$ DECLARE r text; f text; t text; BEGIN
       hon.verify_my_staff_alert_phone(text,jsonb,text,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0822 lead funnel report: one read-only runtime entry point (the 0331 actor check stays private).
+DO $$ DECLARE r text; BEGIN
+  IF to_regprocedure('hon.read_lead_funnel_report(text,jsonb)') IS NULL THEN RAISE EXCEPTION 'Apply migration 0822 first'; END IF;
+  REVOKE ALL ON FUNCTION hon.read_lead_funnel_report(text,jsonb) FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION hon.read_lead_funnel_report(text,jsonb) FROM %I',r); END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_lead_funnel_report(text,jsonb) TO hon_runtime;
+  END IF;
+END $$;
