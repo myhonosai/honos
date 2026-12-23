@@ -11,7 +11,8 @@
         "EXPO_PUBLIC_HON_API_URL": "http://10.0.2.2:4000",
         "EXPO_PUBLIC_HON_WEB_URL": "http://10.0.2.2:3000",
         "EXPO_PUBLIC_HON_SAMPLE_MODE": "1"
-      }
+      },
+      "node": "22.23.4"
     },
     "preview": {
       "distribution": "internal",
@@ -22,7 +23,8 @@
       },
       "android": {
         "buildType": "apk"
-      }
+      },
+      "node": "22.23.4"
     },
     "production": {
       "autoIncrement": true,
@@ -30,7 +32,8 @@
         "EXPO_PUBLIC_HON_API_URL": "https://app.myhonos.com/api",
         "EXPO_PUBLIC_HON_WEB_URL": "https://app.myhonos.com",
         "EXPO_PUBLIC_HON_SAMPLE_MODE": "0"
-      }
+      },
+      "node": "22.23.4"
     }
   },
   "submit": {
