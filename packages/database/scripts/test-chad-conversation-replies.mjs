@@ -340,6 +340,33 @@ try {
   x = await claimOne(cm2, 'Is my son still on pause?');
   assert.equal(x.t.audience, 'MEMBER', 'the paying parent of a frozen membership is a member');
   await record(x.t.id);
+  // 0824: a second parent (a GUARDIAN of the family) is a member even when the other parent pays and the child is the participant.
+  async function guardianOf(c, state) {
+    const fam = K(), child = K(), payer = K();
+    await admin.query('BEGIN');
+    await admin.query("INSERT INTO hon.people(id,organization_id,school_id,given_name,family_name) VALUES($1,$2,$3,'Kit','Synthchild'),($4,$2,$3,'Pat','Synthpayer')", [child, c.o.id, c.o.school, payer]);
+    for (const t of ['families', 'family_members', 'memberships']) await admin.query(`ALTER TABLE hon.${t} DISABLE TRIGGER USER`);
+    await admin.query("INSERT INTO hon.families(id,organization_id,school_id,display_name) VALUES($1,$2,$3,'CR1 family')", [fam, c.o.id, c.o.school]);
+    await admin.query("INSERT INTO hon.family_members(organization_id,school_id,family_id,person_id,member_role) VALUES($1,$2,$3,$4,'GUARDIAN'),($1,$2,$3,$5,'STUDENT')", [c.o.id, c.o.school, fam, c.person, child]);
+    if (state) {
+      const ba = (await row('INSERT INTO hon.billing_accounts(organization_id,school_id,responsible_person_id) VALUES($1,$2,$3) RETURNING id', [c.o.id, c.o.school, payer])).id;
+      await admin.query("INSERT INTO hon.memberships(organization_id,school_id,billing_account_id,participant_person_id,plan_code,state) VALUES($1,$2,$3,$4,'CR1-PLAN',$5)", [c.o.id, c.o.school, ba, child, state]);
+    }
+    for (const t of ['families', 'family_members', 'memberships']) await admin.query(`ALTER TABLE hon.${t} ENABLE TRIGGER USER`);
+    await admin.query('COMMIT');
+  }
+  const cg = await contact(a); await guardianOf(cg, 'ACTIVE');
+  x = await claimOne(cg, 'Can my daughter switch to the Tuesday class?');
+  assert.equal(x.t.audience, 'MEMBER', 'a guardian of an active member is a member though someone else pays');
+  await record(x.t.id);
+  const cgp = await contact(a); await guardianOf(cgp, 'EXPIRED');
+  x = await claimOne(cgp, 'Are you still open on Fridays?');
+  assert.equal(x.t.audience, 'PAST_MEMBER', 'a guardian of a past member is a past member');
+  await record(x.t.id);
+  const cgl = await contact(a); await guardianOf(cgl, null);
+  x = await claimOne(cgl, 'How much are classes for kids?');
+  assert.equal(x.t.audience, 'LEAD', 'a family with no membership stays a lead');
+  await record(x.t.id);
   const cp = await contact(a); await membership(cp, 'CANCELLED');
   x = await claimOne(cp, 'Can I come back?');
   assert.deepEqual([x.t.audience, x.t.mode, x.req.contact.instructions], ['PAST_MEMBER', 'AUTOMATIC', 'Invite them to a free trial class.']);
@@ -349,7 +376,7 @@ try {
   x = await claimOne(un, 'Hi, how old do kids need to be?');
   assert.equal(x.req.contact.type, 'NEW');
   assert.deepEqual([await record(x.t.id), (await turnFor(x.t.inbound_message_id)).reason], ['DRAFT', 'NOT_LINKED']);
-  pass('0819 who is texting: a live membership (participant or paying parent) is MEMBER and gets the members setting and note; cancelled is PAST_MEMBER and unknown numbers NEW, both with the leads setting; no name or plan is sent');
+  pass('0819 who is texting: a live membership (participant, paying parent or 0824 guardian of the family) is MEMBER and gets the members setting and note; cancelled is PAST_MEMBER and unknown numbers NEW, both with the leads setting; no name or plan is sent');
 
   // Recent messages of the same thread help Chad read "yes"; long ones are cut; the request stays within 10,000 bytes.
   const cr = await contact(a);

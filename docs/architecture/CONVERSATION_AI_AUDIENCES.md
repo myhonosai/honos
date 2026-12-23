@@ -26,11 +26,11 @@ A group setting can only make Chad do less than the channel mode, never more.
 ## 3. Who is texting (decided at claim and again at record)
 - `NEW`: website chat, or an SMS conversation not linked to a person.
 - `MEMBER`: the linked person is the participant, or the billing account's responsible person, of a membership of this
-  school in ACTIVE, FROZEN or CANCELLATION_PENDING.
+  school in ACTIVE, FROZEN or CANCELLATION_PENDING. 0824: a GUARDIAN family member counts for everyone in that family,
+  so a second parent is a member when their child is, even if the other parent pays.
 - `PAST_MEMBER`: otherwise, such a person with a CANCELLED or EXPIRED membership.
 - `LEAD`: any other linked person.
 Groups: New people and leads = NEW, LEAD, PAST_MEMBER. Current members = MEMBER.
-Limitation: a guardian who is neither the payer nor the participant counts as a lead.
 
 ## 4. What Chad is sent
 The request gains:
