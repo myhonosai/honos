@@ -96,7 +96,7 @@ an outside lead arrives, and the owner is told when nobody has answered a few mi
 
 - **Own mobile number, verified.** Each staff member adds their own mobile on Settings › Staff alerts. HON texts a 6-digit
   code from the school's texting number; they type it in. The code is made when the text is sent (never stored in plain text,
-  only its hash), lasts 10 minutes, allows 5 tries, and at most 3 codes are queued per person per hour. Only a verified
+  only its hash), lasts 10 minutes, allows 5 tries, and at most 3 codes are queued per person (20 per school) per hour. Only a verified
   number ever gets alerts. Changing or removing the number clears the verification.
 - **One switch: "Text me about new leads"** (per person and school, off by default for everyone, including owners). Turning
   it on needs people.read; turning it off never needs anything. Stored with the number in `hon.staff_alert_phones`, so the
@@ -115,7 +115,8 @@ an outside lead arrives, and the owner is told when nobody has answered a few mi
   not once it is 10 minutes old. Three tries with backoff, a lost lease is UNKNOWN and never resent.
 - **Sending.** From the school's ACTIVE texting number (0248) through the same Twilio adapter as school texts, as an internal
   text with no status callback. No ACTIVE number: SKIPPED `NO_SENDER`. A staff member who texts STOP to the school number is
-  blocked by Twilio's built-in opt-out (the send then fails); they can also turn the switch off in HON.
+  blocked by Twilio's built-in opt-out (the send then fails). HON does not record that STOP yet, so the switch stays on and
+  later alert texts fail (FAILED) until the staff member turns the switch off in HON.
 - **Switch.** Nothing is texted unless `HON_STAFF_ALERT_TEXT_APPROVED=true` **and** the SMS adapter is ready
   (`HON_SMS_SEND_APPROVED`). Off until David's OK. Rows still queue while it is off and go stale, so turning it on never sends
   a backlog. No family is ever texted; nothing is charged; no AI is called.

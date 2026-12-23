@@ -10399,7 +10399,7 @@ BEGIN
     ('hon.staff_alert_is_owner(uuid,uuid,uuid)','3ec55117258a2cc92880acf3556acaab','s',true,'search_path=pg_catalog, hon',false,false),
     ('hon.staff_alert_lead_answered(uuid)','0a3a1195233e3071f0c5dd8be01168a1','s',true,'search_path=pg_catalog, hon',false,false),
     ('hon.staff_alert_on_shift(uuid,uuid,uuid)','bacf892c69de2c97b904da19cefb2a46','s',true,'search_path=pg_catalog, hon',false,false),
-    ('hon.staff_alert_phone_command(text,text,jsonb,text,uuid,uuid)','389a185c6a24afe6ba26c9e30901cde7','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_phone_command(text,text,jsonb,text,uuid,uuid)','d865e5a1f6f6b53bad68751691ce3a64','v',true,'search_path=pg_catalog, hon',false,false),
     ('hon.staff_alert_phone_view(uuid)','30ba803a4d7a0cd7c212c440be623307','s',true,'search_path=pg_catalog, hon',false,false),
     ('hon.staff_alert_text_on_lead()','2c2473ce50a70539bf329c5a92080891','v',true,'search_path=pg_catalog, hon',false,false),
     ('hon.staff_alert_text_queue(uuid,uuid,text,uuid)','85b25192f7665bbb0398beb009fcdb33','v',true,'search_path=pg_catalog, hon',false,false),

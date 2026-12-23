@@ -1,6 +1,6 @@
 // Staff alert texts (0820), TEST MODE, disposable database only (the 0243 communication delivery fixture).
 // It proves: the runtime only reads / sets / verifies its own number, the worker only claims and records, nobody has table
-// access; setting a number queues a code text (3 per hour), the claim makes the code and keeps only its hash, the code verifies
+// access; setting a number queues a code text (3 per person, 20 per school per hour), the claim makes the code and keeps only its hash, the code verifies
 // (wrong codes counted, 5 tries, expiry) and changing the number clears verification; turning the switch on needs people.read;
 // an outside lead queues NEW_LEAD texts only for people on shift (scheduled shift or clocked in) with a verified number and the
 // switch on, never for staff-made or imported leads; an outside lead gets one reply check where someone has lead texts on; the sweep marks a lead ANSWERED
@@ -374,6 +374,10 @@ try {
   for (let i = 0; i < 40; i += 1) await lead('A', 'PUBLIC_API', { given: `Burst${i}`, family: 'Lead' });
   eq((await one(admin, "SELECT count(*)::int n FROM hon.staff_alert_texts WHERE school_id=$1 AND kind<>'VERIFY' AND created_at>now()-interval '1 hour'", [sch.A])).n, 60,
     'at most 60 alert texts per school per hour');
+  // Code texts: at most 20 per school per hour, whoever asks (each person still at most 3).
+  await admin.query("ALTER TABLE hon.staff_alert_texts DISABLE TRIGGER guarded; UPDATE hon.staff_alert_texts SET created_at=now()-interval '2 hours' WHERE kind='VERIFY'; ALTER TABLE hon.staff_alert_texts ENABLE TRIGGER guarded");
+  await admin.query("INSERT INTO hon.staff_alert_texts(organization_id,school_id,recipient_principal_id,kind,status,skip_reason,created_at) SELECT $1,$2,$3,'VERIFY','SKIPPED','LATE',now() FROM generate_series(1,20)", [orgs.A, sch.A, P('ownerA')]);
+  await refuse('P0001', () => setMine('coachA', { phoneE164: '+13105550199', leadTexts: true }), 'a 21st code text at the school within the hour is refused');
   await admin.query("SAVEPOINT broken; ALTER TABLE hon.staff_alert_texts ADD CONSTRAINT fixture_broken CHECK (kind='NONE') NOT VALID");
   const survived = await lead('B', 'PUBLIC_API', { given: 'Still', family: 'Here' });
   eq((await one(admin, 'SELECT count(*)::int n FROM hon.crm_leads WHERE id=$1', [survived.id])).n, 1, 'a failing text queue never blocks the lead');

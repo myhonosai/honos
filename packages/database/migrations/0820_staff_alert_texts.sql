@@ -3,7 +3,7 @@ BEGIN;
 -- 0820 (coordinator 2026-12-23): text alerts for new leads to the staff member on shift, and a no-reply escalation to the
 -- owner. Doc: docs/architecture/HON_STAFF_ALERTS.md ("0820"). Owner approved the DojoChamp lead follow-up list 2026-12-23.
 -- 1. hon.staff_alert_phones: each staff member's own mobile number per school, verified by a 6-digit code texted from the
---    school number (made at send time; only its hash is kept; 10 minutes, 5 tries, 3 codes per person per hour), and one
+--    school number (made at send time; only its hash is kept; 10 minutes, 5 tries, 3 codes per person and 20 per school per hour), and one
 --    switch "text me about new leads" (off by default for everyone). read / set / verify commands: own person only,
 --    idempotent, audited, internal outbox event. Turning the switch on needs people.read; off never does.
 -- 2. hon.staff_alert_texts: one row per text. Kinds: VERIFY (the code), NEW_LEAD (an outside lead, same sources as 0780, to
@@ -115,7 +115,9 @@ BEGIN
     -- A code goes out for a new number, or again for the same number while it is not verified yet.
     v_queued:=v_phone IS NOT NULL AND (cur.phone_e164 IS DISTINCT FROM v_phone OR cur.verified_at IS NULL);
     IF v_queued AND (SELECT count(*) FROM hon.staff_alert_texts t WHERE t.school_id=school AND t.recipient_principal_id=actor
-        AND t.kind='VERIFY' AND t.created_at>now()-interval '1 hour')>=3 THEN
+        AND t.kind='VERIFY' AND t.created_at>now()-interval '1 hour')>=3
+      -- and at most 20 code texts per school per hour, whoever asks.
+      OR v_queued AND (SELECT count(*) FROM hon.staff_alert_texts t WHERE t.school_id=school AND t.kind='VERIFY' AND t.created_at>now()-interval '1 hour')>=20 THEN
       RAISE EXCEPTION 'STAFF_ALERT_CODE_LIMIT' USING ERRCODE='P0001'; END IF;
     INSERT INTO hon.staff_alert_phones(organization_id,school_id,principal_id,phone_e164,lead_texts)
       VALUES(org,school,actor,v_phone,(p_input->>'leadTexts')::boolean)

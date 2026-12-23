@@ -76,7 +76,7 @@ describe('Text me card (0820)', () => {
   it('asks for the code once a number is saved but not confirmed', () => {
     const html = view();
     expect(html).toContain('data-staff-alert-texts="CODE"');
-    expect(html).toContain('We texted a code to +15555550123');
+    expect(html).toContain('A code is on its way to +15555550123');
     expect(html).toContain('name="staff-alert-code"');
     expect(html).toContain('Send a new code');
   });
