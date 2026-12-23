@@ -129,11 +129,11 @@
 .s-day.today{border-color:rgba(47,123,255,.6)}
 .s-day h3{margin:0 0 8px;font-size:.82em;font-weight:600;color:var(--a-muted)}
 .s-day.today h3{color:var(--a-accent-2)}
-.s-event{display:flex;flex-direction:column;gap:1px;width:100%;margin-bottom:6px;padding:7px 8px;text-align:left;border:0;border-left:3px solid var(--a-accent);border-radius:8px;background:rgba(47,123,255,.14);color:var(--a-text);cursor:pointer}
-.s-event[data-program="Little Dragons"]{border-left-color:#f5c542;background:rgba(245,197,66,.12)}
-.s-event[data-program="Junior Warriors"]{border-left-color:#3cbf6a;background:rgba(60,191,106,.12)}
-.s-event[data-program="Adult Karate"]{border-left-color:#9a6bff;background:rgba(154,107,255,.14)}
-.s-event[data-program="Family Open Mat"]{border-left-color:#f08a3c;background:rgba(240,138,60,.12)}
+.s-event{display:flex;flex-direction:column;gap:1px;width:100%;margin-bottom:6px;padding:7px 8px;text-align:left;border:1px solid rgba(47,123,255,.35);border-radius:8px;background:rgba(47,123,255,.14);color:var(--a-text);cursor:pointer}
+.s-event[data-program="Little Dragons"]{border-color:#f5c54266;background:rgba(245,197,66,.12)}
+.s-event[data-program="Junior Warriors"]{border-color:#3cbf6a66;background:rgba(60,191,106,.12)}
+.s-event[data-program="Adult Karate"]{border-color:#9a6bff66;background:rgba(154,107,255,.14)}
+.s-event[data-program="Family Open Mat"]{border-color:#f08a3c66;background:rgba(240,138,60,.12)}
 .s-event:hover{filter:brightness(1.2)}
 .s-event strong{font-size:.82em;line-height:1.25}
 .s-event small,.s-event .s-time{font-size:.72em;color:var(--a-muted)}
@@ -178,18 +178,15 @@
 
 /* lead pipeline */
 .s-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
-.s-sumcard{padding:14px 16px;border:1px solid var(--a-line);border-top:3px solid var(--a-accent);border-radius:14px;background:var(--a-surface)}
+.s-sumcard{padding:14px 16px;border:1px solid var(--a-line);border-radius:14px;background:var(--a-surface)}
 .s-sumcard.open{background:rgba(47,123,255,.12);border-color:rgba(47,123,255,.6)}
-.s-sumcard.won{border-top-color:#3cbf6a}
-.s-sumcard.lost{border-top-color:#ff5d6c}
-.s-sumcard.rate{border-top-color:#6fa5ff}
+.s-sumcard.won{border-color:rgba(60,191,106,.45);background:rgba(60,191,106,.08)}
+.s-sumcard.lost{border-color:rgba(255,93,108,.45);background:rgba(255,93,108,.08)}
+.s-sumcard.rate{border-color:rgba(111,165,255,.45)}
 .s-sumcard span{display:block;font-size:.88em;color:var(--a-muted)}
 .s-sumcard strong{font-size:1.7em;font-weight:600}
 .s-board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:start}
-.s-col{border:1px solid var(--a-line);border-top:3px solid #3d8bff;border-radius:14px;background:var(--a-surface);padding:12px 10px;min-width:0}
-.s-col[data-stage="1"]{border-top-color:#22b8e6}
-.s-col[data-stage="2"]{border-top-color:#f5c542}
-.s-col[data-stage="3"]{border-top-color:#9a6bff}
+.s-col{border:1px solid var(--a-line);border-radius:14px;background:var(--a-surface);padding:12px 10px;min-width:0}
 .s-col h3{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:1em;font-weight:600}
 .s-col h3 i{width:9px;height:9px;border-radius:50%;background:#3d8bff}
 .s-col[data-stage="1"] h3 i{background:#22b8e6}
