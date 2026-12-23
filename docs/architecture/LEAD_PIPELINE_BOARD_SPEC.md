@@ -92,7 +92,7 @@ the side panel until enrolling moves onto the contact card ("Move membership act
   stored, nothing sent. Same rules for every school.
 - **Rules** (points added, then held between 0 and 100):
   - Source: front desk sign-in, family app or a referral +20; website form, website chat, text or missed call +12;
-    Google or Facebook/Instagram lead ad +8; import 0; anything else +5.
+    Google or Facebook/Instagram lead ad +8; import 0 (any CSV import, whatever source the file named); anything else +5.
   - Contact: has a phone +10; has an email +5.
   - Replied: the person sent the school a text or chat after the lead came in +20.
   - Trial: an upcoming scheduled trial +20; attended a trial (COMPLETED) +30; missed the last trial (NO_SHOW, nothing

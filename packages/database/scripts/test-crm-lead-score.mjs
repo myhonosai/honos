@@ -53,11 +53,11 @@ try {
       await admin.query(`ALTER TABLE hon.${t} DISABLE TRIGGER "${tgname}"`);
   }
   const org = randomUUID(), school = randomUUID(), otherSchool = randomUUID();
-  const lead = async ({ source = 'IMPORT', phone = null, email = null, age = '10 days', at = school } = {}) => {
+  const lead = async ({ source = 'IMPORT', phone = null, email = null, age = '10 days', at = school, attribution = {} } = {}) => {
     const id = randomUUID(), person = randomUUID();
     await admin.query('INSERT INTO hon.people(id,organization_id,school_id,given_name,family_name,phone_e164,email) VALUES($1,$2,$3,$4,$5,$6,$7)', [person, org, at, 'Synthetic', 'Lead', phone, email]);
     await admin.query(`INSERT INTO hon.crm_leads(id,organization_id,school_id,primary_person_id,pipeline_id,pipeline_stage_id,source_code,attribution,created_at)
-      VALUES($1,$2,$3,$4,$5,$6,$7,'{}',now()-$8::interval)`, [id, org, at, person, randomUUID(), randomUUID(), source, age]);
+      VALUES($1,$2,$3,$4,$5,$6,$7,$9::jsonb,now()-$8::interval)`, [id, org, at, person, randomUUID(), randomUUID(), source, age, JSON.stringify(attribution)]);
     return { id, person };
   };
   const trial = (l, status, when, at = school) => admin.query(`INSERT INTO hon.crm_appointments(organization_id,school_id,crm_lead_id,appointment_type,status,starts_at,ends_at,created_by_principal_id)
@@ -69,6 +69,8 @@ try {
 
   // An imported lead with nothing else, 10 days old: no points at all.
   eq(await score(await lead()), { score: 0, reasons: [] }, 'import, no contact, 10 days: 0 with no reasons');
+  // A CSV import keeps the file's free-text source but is marked attribution.migration: still no source points.
+  for (const source of ['Referral', null]) eq(await score(await lead({ source, attribution: { migration: { batchId: randomUUID() } } })), { score: 0, reasons: [] }, `csv import with source ${source}: 0`);
   // Each source.
   for (const [source, code, pts] of [['WALK_IN_KIOSK', 'SOURCE_STRONG', 20], ['FAMILY_APP', 'SOURCE_STRONG', 20], ['FAMILY_REFERRAL', 'SOURCE_STRONG', 20],
     ['PUBLIC_API', 'SOURCE_DIRECT', 12], ['WEB_CHAT', 'SOURCE_DIRECT', 12], ['MISSED_CALL', 'SOURCE_DIRECT', 12], ['CONVERSATION_SMS', 'SOURCE_DIRECT', 12],

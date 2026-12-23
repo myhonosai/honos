@@ -20,7 +20,7 @@ END $$;
 CREATE FUNCTION hon.crm_lead_score(p_lead uuid) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,hon AS $$
   WITH l AS (
-    SELECT l.id,l.organization_id org,l.school_id school,l.created_at,l.source_code src,p.id person,p.phone_e164,p.email
+    SELECT l.id,l.organization_id org,l.school_id school,l.created_at,CASE WHEN l.attribution ? 'migration' THEN 'IMPORT' ELSE l.source_code END src,p.id person,p.phone_e164,p.email
     FROM hon.crm_leads l JOIN hon.people p ON p.id=l.primary_person_id AND p.organization_id=l.organization_id AND p.school_id=l.school_id
     WHERE l.id=p_lead
   ), f AS (
