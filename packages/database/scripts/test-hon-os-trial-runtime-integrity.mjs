@@ -92,7 +92,7 @@ try{
 
  const module=await Test.createTestingModule({controllers:[HonOsTrialController],providers:[HonOsTrialService,HonOsTrialHumanGuard,HonOsAdmissionService,HonIdentityService,{provide:RuntimeDatabaseService,useValue:database}]}).compile();
  app=module.createNestApplication({logger:false});app.setGlobalPrefix('v1');await app.listen(0,'127.0.0.1');origin=await app.getUrl();process.env.HON_PUBLIC_ORIGIN=origin;
- const excluded=new Set([...tables,'users','principals','organizations','schools','roles','role_permissions','principal_role_grants','hon_os_school_registrations','hon_os_signup_program','hon_os_trial_program',
+ const excluded=new Set([...tables,'users','principals','organizations','schools','automation_starter_schools','roles','role_permissions','principal_role_grants','hon_os_school_registrations','hon_os_signup_program','hon_os_trial_program',
   'hq_operator_grants','saas_trial_policy_versions','saas_trial_policy_decisions','saas_trial_campaign_versions','saas_trial_publications','saas_requests','saas_audit','saas_outbox',
   // 0683: a trial grants its own creative lot (wallet, lot, ledger GRANT, grant snapshot); checked by count at the end.
   'saas_creative_wallets','saas_creative_lots','saas_creative_ledger','hon_os_trial_creative_grants']);
