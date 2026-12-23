@@ -5,6 +5,7 @@
     "scheme": "honparent",
     "version": "0.1.0",
     "orientation": "portrait",
+    "experiments": { "baseUrl": "/live-demo/parent-app" },
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "splash": {

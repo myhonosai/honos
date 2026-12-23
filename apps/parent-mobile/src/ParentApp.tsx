@@ -36,6 +36,8 @@ export interface ParentAppProps {
   newKey?: () => string;
   /** Test builds only: a made-up offline family to tap through before signing in. Never offered in store builds. */
   sampleApi?: () => ParentApi;
+  /** Web live demo only: open straight on the sample family instead of the sign-in screen. */
+  startInSample?: boolean;
   /** Announcement notifications on this phone (0601). Omitted where the phone cannot receive them. */
   push?: PhonePush | null;
   /** Eian's voice from the phone; without it Eian is text only. */
@@ -44,8 +46,8 @@ export interface ParentAppProps {
   clipPlayer?: ClipPlayer | null;
 }
 
-export function ParentApp({ api, session, now = () => new Date(), version = '0.1.0', onSignIn, newKey = missingKeySource, sampleApi, push, voice = null, clipPlayer = null }: ParentAppProps) {
-  const [sample, setSample] = useState<ParentApi | null>(null);
+export function ParentApp({ api, session, now = () => new Date(), version = '0.1.0', onSignIn, newKey = missingKeySource, sampleApi, startInSample = false, push, voice = null, clipPlayer = null }: ParentAppProps) {
+  const [sample, setSample] = useState<ParentApi | null>(() => (startInSample && sampleApi ? sampleApi() : null));
   const [token, setToken] = useState<string | null | undefined>(undefined);
   useEffect(() => {
     let live = true;

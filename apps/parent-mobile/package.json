@@ -9,10 +9,12 @@
     "ios": "expo start --ios",
     "check": "tsc --noEmit",
     "test": "jest",
-    "bundle:check": "expo export --platform ios --platform android --output-dir .expo-export-check"
+    "bundle:check": "expo export --platform ios --platform android --platform web --output-dir .expo-export-check",
+    "export:website-demo": "node scripts/export-website-demo.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/nunito": "0.4.2",
+    "@expo/metro-runtime": "~58.0.19",
     "@react-navigation/bottom-tabs": "^7.22.0",
     "@react-navigation/native": "^7.5.2",
     "expo": "~58.0.26",
@@ -27,10 +29,12 @@
     "expo-status-bar": "~58.0.5",
     "expo-web-browser": "~58.1.0",
     "react": "19.3.0",
+    "react-dom": "19.3.0",
     "react-native": "0.88.1",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.30.1",
-    "react-native-svg": "15.16.0"
+    "react-native-svg": "15.16.0",
+    "react-native-web": "^0.21.4"
   },
   "devDependencies": {
     "@react-native/jest-preset": "^0.88.1",
