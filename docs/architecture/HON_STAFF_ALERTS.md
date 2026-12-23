@@ -86,3 +86,48 @@ Expiring, Payment Due, Rank Promotion; there they were saved in the browser only
    resolves on any of the five permissions.
 3. Web: six-switch contract, Settings › Staff alerts page and summary card.
 4. Tests: `test-staff-alert-events.mjs` (97 checks), 0780 proof adapted to six switches, API card/controller tests, web UI test.
+
+# 0820: text alerts for new leads and a no-reply escalation
+
+Owner said "build" on 2026-12-23 (DojoChamp lead management review, item 1): the staff member on shift gets a text the moment
+an outside lead arrives, and the owner is told when nobody has answered a few minutes later.
+
+## Spec
+
+- **Own mobile number, verified.** Each staff member adds their own mobile on Settings › Staff alerts. HON texts a 6-digit
+  code from the school's texting number; they type it in. The code is made when the text is sent (never stored in plain text,
+  only its hash), lasts 10 minutes, allows 5 tries, and at most 3 codes are queued per person per hour. Only a verified
+  number ever gets alerts. Changing or removing the number clears the verification.
+- **One switch: "Text me about new leads"** (per person and school, off by default for everyone, including owners). Turning
+  it on needs people.read; turning it off never needs anything. Stored with the number in `hon.staff_alert_phones`, so the
+  0780/0795 email switches and their command are untouched.
+- **New lead text.** The same outside leads as the 0780 email (website form, Meta, Google, kiosk, family app; never staff-made,
+  imported, demo or conversation leads) queue `NEW_LEAD` for everyone **on shift right now** at the school (a SCHEDULED shift
+  covering now, or clocked in and not out yet) with a verified number, the switch on and people.read. Text:
+  `HON: New lead at <school>: <first name + last initial> (<source>). Reply fast: <link to the contact card>`.
+- **No-reply escalation.** 10 minutes after such a lead arrives, if nobody has answered it, every school OWNER with a verified
+  number and the switch on gets `NO_REPLY`: `HON: Nobody has answered <name> yet (<source>, 10 min ago). <link>`. Answered means
+  any of: a person (a HUMAN_USER, not Chad or an automation) sent the lead's contact a text or email, called them, or changed
+  the lead (stage move, close, follow-up: any audited HUMAN_UI action on the lead); or the lead is no longer OPEN. Each lead is
+  checked once (`hon.staff_alert_lead_checks`), by a sweep in the worker claim, for leads 10 minutes to 2 hours old. No
+  escalation text is sent between 9 pm and 8 am school time (recorded as QUIET; the email alert already covers it).
+- **Limits.** 60 alert texts per school per hour (both kinds together). An alert is not sent once it is 30 minutes old; a code
+  not once it is 10 minutes old. Three tries with backoff, a lost lease is UNKNOWN and never resent.
+- **Sending.** From the school's ACTIVE texting number (0248) through the same Twilio adapter as school texts, as an internal
+  text with no status callback. No ACTIVE number: SKIPPED `NO_SENDER`. A staff member who texts STOP to the school number is
+  blocked by Twilio's built-in opt-out (the send then fails); they can also turn the switch off in HON.
+- **Switch.** Nothing is texted unless `HON_STAFF_ALERT_TEXT_APPROVED=true` **and** the SMS adapter is ready
+  (`HON_SMS_SEND_APPROVED`). Off until David's OK. Rows still queue while it is off and go stale, so turning it on never sends
+  a backlog. No family is ever texted; nothing is charged; no AI is called.
+
+## Plan
+
+1. Migration 0820: `staff_alert_phones` (guarded, versioned), `staff_alert_texts` queue (guarded like `staff_alert_emails`),
+   `staff_alert_lead_checks`; own-person read/set/verify commands (idempotent, audited, internal outbox event); AFTER INSERT
+   trigger on `crm_leads` (same WHEN as 0780) queuing on-shift texts; worker-only `claim_staff_alert_texts` (runs the
+   escalation sweep under an advisory lock, builds the code/text) and `record_staff_alert_text_result`.
+2. infra 010/011/013 blocks, verify-rls list, checksums + staging manifest.
+3. API: `StaffAlertTextDispatcher` in the communication worker loop; `GET/POST .../staff-alerts/me/phone` and
+   `POST /v1/staff-alerts/me/phone/verify`.
+4. Web: "Text me" card on Settings › Staff alerts (number, code, switch).
+5. Tests: DB proof `test-staff-alert-texts.mjs`, API dispatcher + controller tests, web UI test.

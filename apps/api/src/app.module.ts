@@ -547,6 +547,7 @@ import { SchoolBriefingDispatcher } from './communication/delivery/school-briefi
 import { ChadReplyDispatcher } from './communication/delivery/chad-reply-dispatcher.js';
 import { ContactTaskEmailDispatcher } from './communication/delivery/contact-task-dispatcher.js';
 import { StaffAlertEmailDispatcher } from './communication/delivery/staff-alert-dispatcher.js';
+import { StaffAlertTextDispatcher } from './communication/delivery/staff-alert-text-dispatcher.js';
 import { AssistantActivityPurge } from './communication/delivery/assistant-activity-purge.js';
 import { SchoolNumberController, SchoolNumberOrderHqController } from './communication/delivery/school-number.controller.js';
 import {
@@ -1210,6 +1211,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     ChadReplyDispatcher,
     ContactTaskEmailDispatcher,
     StaffAlertEmailDispatcher,
+    StaffAlertTextDispatcher,
     AssistantActivityPurge,
     CommunicationDispatchScheduler,
     HqMessageWorkerDatabase,

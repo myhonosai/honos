@@ -4,7 +4,10 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
-import { validateStaffAlertReceipt, validateStaffAlertSettings, validateStaffAlertSettingsInput, type StaffAlertReceipt, type StaffAlertSettings } from '@hon/contracts';
+import {
+  validateStaffAlertPhone, validateStaffAlertPhoneInput, validateStaffAlertPhoneReceipt, validateStaffAlertPhoneVerifyInput, validateStaffAlertReceipt,
+  validateStaffAlertSettings, validateStaffAlertSettingsInput, type StaffAlertPhone, type StaffAlertPhoneReceipt, type StaffAlertReceipt, type StaffAlertSettings,
+} from '@hon/contracts';
 import { HonIdentityGuard } from '../foundation/hon-identity.guard.js';
 import type { HonRequest } from '../foundation/hon-identity.service.js';
 import { RuntimeDatabaseService, type ResolvedPrincipalScope } from '../foundation/runtime-database.service.js';
@@ -20,6 +23,12 @@ export function staffAlertError(error: unknown): never {
   const code = (error as { code?: string }).code;
   if (code === '42501') throw new ForbiddenException({ code: 'STAFF_ALERT_FORBIDDEN' });
   if (code === '22023' || code === '22P02') throw new BadRequestException({ code: 'INVALID_STAFF_ALERTS' });
+  // 0820: three codes an hour, or a code that is used up, expired or never sent.
+  if (code === 'P0001') {
+    const message = (error as { message?: string }).message;
+    if (message === 'STAFF_ALERT_CODE_LIMIT') throw new HttpException({ code: 'STAFF_ALERT_CODE_LIMIT', detail: 'Three codes were sent in the last hour. Try again later.' }, 429);
+    if (message === 'STAFF_ALERT_CODE_EXPIRED') throw new ConflictException({ code: 'STAFF_ALERT_CODE_EXPIRED', detail: 'This code has expired. Send a new one.' });
+  }
   if (code === '23505') throw new ConflictException({ code: 'STAFF_ALERT_IDEMPOTENCY_CONFLICT', detail: 'This Idempotency-Key was already used with a different request.' });
   if (code === '40001' || code === '57014' || code === '55P03') throw new ServiceUnavailableException({ code: 'STAFF_ALERTS_TIMEOUT', detail: 'No success assumed. Read your alerts before resending.' });
   throw new ServiceUnavailableException({ code: 'STAFF_ALERTS_UNAVAILABLE' });
@@ -68,6 +77,26 @@ export class StaffAlertsService {
       [scope.externalSubject, JSON.stringify(body), key])).rows[0]!.data, false);
     try { return validateStaffAlertReceipt(data); } catch { throw new ServiceUnavailableException({ code: 'STAFF_ALERTS_UNAVAILABLE' }); }
   }
+
+  /** 0820: the staff member's own mobile number for "Text me about new leads". */
+  async readPhone(scope: Scope): Promise<StaffAlertPhone> {
+    const data = await this.transaction(scope, async (client) => (await client.query<{ data: unknown }>('SELECT hon.read_my_staff_alert_phone($1) data', [scope.externalSubject])).rows[0]!.data, true);
+    try { return validateStaffAlertPhone(data); } catch { throw new ServiceUnavailableException({ code: 'STAFF_ALERTS_UNAVAILABLE' }); }
+  }
+
+  /** SET saves the number and switch (a new or unverified number queues a code); VERIFY checks the code. */
+  async phoneCommand(scope: Scope, action: 'SET' | 'VERIFY', input: unknown, key: string | undefined): Promise<StaffAlertPhoneReceipt> {
+    if (typeof key !== 'string' || !UUID.test(key)) throw new BadRequestException({ code: 'IDEMPOTENCY_KEY_REQUIRED' });
+    let body: unknown;
+    try { body = action === 'SET' ? validateStaffAlertPhoneInput(input) : validateStaffAlertPhoneVerifyInput(input); } catch {
+      throw new BadRequestException({ code: 'INVALID_STAFF_ALERTS', detail: action === 'SET' ? 'Send phoneE164 (+ and country code, or null) and leadTexts (true or false).' : 'Send the 6-digit code.' });
+    }
+    const fn = action === 'SET' ? 'hon.set_my_staff_alert_phone' : 'hon.verify_my_staff_alert_phone';
+    const data = await this.transaction(scope, async (client) => (await client.query<{ data: unknown }>(
+      `SELECT ${fn}($1,$2::jsonb,$3,current_setting('app.hon_request_id')::uuid,current_setting('app.hon_request_id')::uuid) data`,
+      [scope.externalSubject, JSON.stringify(body), key])).rows[0]!.data, false);
+    try { return validateStaffAlertPhoneReceipt(data); } catch { throw new ServiceUnavailableException({ code: 'STAFF_ALERTS_UNAVAILABLE' }); }
+  }
 }
 
 @Injectable()
@@ -92,5 +121,17 @@ export class StaffAlertsController {
   @Header('Cache-Control', 'private, no-store') @Post('me') @HttpCode(200)
   async set(@Req() req: HonRequest, @Param('organizationId', new ParseUUIDPipe()) org: string, @Param('schoolId', new ParseUUIDPipe()) school: string, @Body() input: unknown, @Headers('idempotency-key') key: string | undefined, @Query() query: Record<string, unknown>) {
     this.noQuery(query); return { data: await this.alerts.set(await this.alerts.scope(this.subject(req), org, school), input, key) };
+  }
+  @Header('Cache-Control', 'private, no-store') @Get('me/phone')
+  async readPhone(@Req() req: HonRequest, @Param('organizationId', new ParseUUIDPipe()) org: string, @Param('schoolId', new ParseUUIDPipe()) school: string, @Query() query: Record<string, unknown>) {
+    this.noQuery(query); return { data: await this.alerts.readPhone(await this.alerts.scope(this.subject(req), org, school)) };
+  }
+  @Header('Cache-Control', 'private, no-store') @Post('me/phone') @HttpCode(200)
+  async setPhone(@Req() req: HonRequest, @Param('organizationId', new ParseUUIDPipe()) org: string, @Param('schoolId', new ParseUUIDPipe()) school: string, @Body() input: unknown, @Headers('idempotency-key') key: string | undefined, @Query() query: Record<string, unknown>) {
+    this.noQuery(query); return { data: await this.alerts.phoneCommand(await this.alerts.scope(this.subject(req), org, school), 'SET', input, key) };
+  }
+  @Header('Cache-Control', 'private, no-store') @Post('me/phone/verify') @HttpCode(200)
+  async verifyPhone(@Req() req: HonRequest, @Param('organizationId', new ParseUUIDPipe()) org: string, @Param('schoolId', new ParseUUIDPipe()) school: string, @Body() input: unknown, @Headers('idempotency-key') key: string | undefined, @Query() query: Record<string, unknown>) {
+    this.noQuery(query); return { data: await this.alerts.phoneCommand(await this.alerts.scope(this.subject(req), org, school), 'VERIFY', input, key) };
   }
 }

@@ -383,4 +383,14 @@ BEGIN
 END;
 $$;
 
+-- 0820 staff alert texts: the worker claims due alert texts (running the no-reply sweep) and records each send (when applied).
+DO $$
+BEGIN
+  IF to_regprocedure('hon.claim_staff_alert_texts(integer,integer)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION hon.claim_staff_alert_texts(integer, integer),
+      hon.record_staff_alert_text_result(uuid, uuid, text, text) TO hon_communication_worker;
+  END IF;
+END;
+$$;
+
 COMMIT;

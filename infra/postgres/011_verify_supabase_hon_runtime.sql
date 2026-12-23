@@ -10382,3 +10382,54 @@ DO $$ DECLARE safe boolean; BEGIN
     RAISE EXCEPTION 'Missing Square disconnect guard trigger'; END IF;
 END $$;
 -- End Square disconnect guard exact verification.
+
+-- Staff alert texts exact verification (0820): the runtime reads, sets and verifies its own alert number; the communication
+-- worker claims and records alert texts; the three tables are forced-RLS, policy-free, grant-free and guarded; the lead trigger is on.
+DO $$ DECLARE f text; t text; c text; d boolean; s text; r boolean; w boolean; tb text; m text;
+BEGIN
+  IF to_regprocedure('hon.claim_staff_alert_texts(integer,integer)') IS NULL THEN RETURN; END IF;
+  FOR f,t,c,d,s,r,w IN SELECT * FROM (VALUES
+    ('hon.claim_staff_alert_texts(integer,integer)','f6667f432f02f68551c468149a65b1a7','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.guard_staff_alert_lead_check()','7f168294af8a4f185ff4026fbf4554c3','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.guard_staff_alert_phone()','3f9f474e7dcdc9915a536688ee84059b','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.guard_staff_alert_text()','f9e7981a11b90bc9c5a973a8140d4ddb','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.read_my_staff_alert_phone(text)','a0be602fc9175053a571d8849edd2ff9','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.record_staff_alert_text_result(uuid,uuid,text,text)','15f0732c6f46209377fa7f585df69bd5','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.set_my_staff_alert_phone(text,jsonb,text,uuid,uuid)','cb40869d9664eed5a300a07c51763621','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.staff_alert_is_owner(uuid,uuid,uuid)','3ec55117258a2cc92880acf3556acaab','s',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_lead_answered(uuid)','0a3a1195233e3071f0c5dd8be01168a1','s',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_on_shift(uuid,uuid,uuid)','bacf892c69de2c97b904da19cefb2a46','s',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_phone_command(text,text,jsonb,text,uuid,uuid)','389a185c6a24afe6ba26c9e30901cde7','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_phone_view(uuid)','30ba803a4d7a0cd7c212c440be623307','s',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_text_on_lead()','2c2473ce50a70539bf329c5a92080891','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_text_queue(uuid,uuid,text,uuid)','85b25192f7665bbb0398beb009fcdb33','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_text_ready(uuid,uuid,uuid)','c619d7fda0b96083043d8e22c020a609','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_text_sweep()','018021f5971448bca8db248f2932d882','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.verify_my_staff_alert_phone(text,jsonb,text,uuid,uuid)','35d59e24b082cd74ff4e3baba9658b03','v',true,'search_path=pg_catalog, hon',true,false)) x(f,t,c,d,s,r,w) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c AND p.prosecdef=d
+        AND p.proconfig IS NOT DISTINCT FROM ARRAY[s])
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
+      OR (EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_communication_worker') AND has_function_privilege('hon_communication_worker',f::regprocedure,'EXECUTE')<>w)
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee=0) THEN
+      RAISE EXCEPTION 'Staff alert text function body/posture drift: %',f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('guard_staff_alert_phone','staff_alert_phone_view',
+      'read_my_staff_alert_phone','staff_alert_phone_command','set_my_staff_alert_phone','verify_my_staff_alert_phone','guard_staff_alert_text',
+      'guard_staff_alert_lead_check','staff_alert_on_shift','staff_alert_is_owner','staff_alert_text_ready','staff_alert_lead_answered',
+      'staff_alert_text_queue','staff_alert_text_on_lead','staff_alert_text_sweep','claim_staff_alert_texts','record_staff_alert_text_result'))<>17 THEN
+    RAISE EXCEPTION 'Unexpected staff alert text overload'; END IF;
+  FOR tb,f,m IN SELECT * FROM (VALUES ('hon.staff_alert_lead_checks','hon.guard_staff_alert_lead_check()','a9780a1162843167ec39f464ddd153ca'),
+      ('hon.staff_alert_phones','hon.guard_staff_alert_phone()','db25b76cfc43b94e21ce6818e069f8cd'),
+      ('hon.staff_alert_texts','hon.guard_staff_alert_text()','a31c5b0031367380ccecff3c7ce781da')) x(tb,f,m) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=tb::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=tb::regclass)
+      OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid=tb::regclass AND a.grantee<>c.relowner)
+      OR (SELECT count(*) FROM pg_trigger WHERE tgrelid=tb::regclass AND tgname IN ('guarded','no_truncate') AND tgfoid=f::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>2
+      OR (SELECT md5(string_agg(pg_get_constraintdef(oid), ' ' ORDER BY pg_get_constraintdef(oid) COLLATE "C")) FROM pg_constraint
+        WHERE conrelid=tb::regclass AND contype='c') IS DISTINCT FROM m THEN
+      RAISE EXCEPTION 'Unsafe staff alert text table %',tb; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.crm_leads'::regclass AND tgname='staff_alert_text' AND tgfoid='hon.staff_alert_text_on_lead()'::regprocedure AND tgenabled='O' AND NOT tgisinternal) THEN
+    RAISE EXCEPTION 'Staff alert text trigger missing'; END IF;
+END $$;
+-- End staff alert texts exact verification.
