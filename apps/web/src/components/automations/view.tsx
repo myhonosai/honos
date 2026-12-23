@@ -35,7 +35,7 @@ type T = (key: AutomationsKey, vars?: Record<string, string>) => string;
 const noop = () => undefined;
 const CH_ICON_NAME: Record<Channel, ShellIconName> = { TEXT: 'messages', EMAIL: 'email', TASK: 'task', NOTIFY: 'bell' };
 const ChIcon = ({ c }: { c: Channel }) => <ShellIcon name={CH_ICON_NAME[c]} size={16}/>;
-const ICON: Record<TemplateKey, ShellIconName> = { NO_SHOW: 'clock', LEAD_NURTURE: 'sprout', MIA: 'wave', BIRTHDAY: 'cake', RENEWAL: 'repeat', CARD_EXPIRING: 'billing', WELCOME: 'ranks' };
+const ICON: Record<TemplateKey, ShellIconName> = { NO_SHOW: 'clock', LEAD_NURTURE: 'sprout', TRIAL_NUDGE: 'calendar', MIA: 'wave', BIRTHDAY: 'cake', RENEWAL: 'repeat', CARD_EXPIRING: 'billing', WELCOME: 'ranks' };
 
 export function AutomationsView(props: AutomationsViewProps): React.ReactElement {
   const { language, waiting, concealed, scope, list, editor, picking, notice } = props;
