@@ -74,7 +74,7 @@ try {
     return response;
   };
   const tables = (await sql("SELECT tablename FROM pg_tables WHERE schemaname='hon' ORDER BY tablename")).rows.map(r => r.tablename);
-  const topology = new Set(['organizations', 'schools', 'roles', 'role_permissions', 'principal_role_grants', 'organization_entitlements', 'audit_events', 'outbox_events', 'hq_onboarding_requests']);
+  const topology = new Set(['organizations', 'schools', 'roles', 'role_permissions', 'principal_role_grants', 'organization_entitlements', 'audit_events', 'outbox_events', 'hq_onboarding_requests', 'automation_starter_schools']);
   const snapshot = async (exclude = []) => {
     const result = {};
     for (const table of tables) {
