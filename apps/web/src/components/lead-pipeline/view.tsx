@@ -1,5 +1,5 @@
 import React, { useId } from 'react';
-import { CRM_PIPELINE_TEMPLATES, CRM_STAGE_COLORS, CRM_STAGE_NAME_MAX, type CrmPipelineTemplateCode, type CrmBoardLead, type CrmBoardStage, type CrmBoardStatus, type CrmPipelineBoard, type CrmStageColor } from '@hon/contracts';
+import { CRM_PIPELINE_TEMPLATES, CRM_STAGE_COLORS, CRM_STAGE_NAME_MAX, crmLeadScoreBand, type CrmPipelineTemplateCode, type CrmBoardLead, type CrmBoardStage, type CrmBoardStatus, type CrmPipelineBoard, type CrmStageColor } from '@hon/contracts';
 import type { CrmAppointmentSummary } from '@hon/contracts';
 import { crmFollowUpHref } from '../crm-follow-up-handoff';
 import { leadMembershipHref, leadTrialHref, leadWorkflowHref } from '../crm-lead-memberships-http';
@@ -39,7 +39,16 @@ const when = (language: string, value: string, time = true) => new Date(value).t
 const short = (language: string, value: string) => new Date(value).toLocaleString(language, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 type Inner = Omit<PipelineViewProps, 'board' | 'scope'> & { board: CrmPipelineBoard; scope: BoardScope; t: T };
 const colorKey = (color: CrmStageColor) => `color${color}` as PipelineKey;
-const sortKey = (sort: BoardSort): PipelineKey => sort === 'NEWEST' ? 'sortNewest' : sort === 'OLDEST' ? 'sortOldest' : 'sortName';
+const sortKey = (sort: BoardSort): PipelineKey => sort === 'NEWEST' ? 'sortNewest' : sort === 'OLDEST' ? 'sortOldest' : sort === 'HOTTEST' ? 'sortHottest' : 'sortName';
+
+/** 0821 lead score badge: the number and Hot / Warm / Cool, for OPEN leads only. */
+function Score({ lead, t }: { lead: CrmBoardLead; t: T }) {
+  if (!lead.score) return null;
+  const band = crmLeadScoreBand(lead.score.score);
+  const word = t(`score${band}` as PipelineKey);
+  return <span className={styles.score} data-band={band} data-testid="lead-score" title={t('scoreLabel', { n: String(lead.score.score), band: word })}
+    aria-label={t('scoreLabel', { n: String(lead.score.score), band: word })}>{lead.score.score} · {word}</span>;
+}
 
 /** Pure view. Every name, contact, stage and trial comes from the school's CRM reads; nothing shows before the shell verifies the school. */
 export function PipelineView(props: PipelineViewProps): React.ReactElement {
@@ -217,6 +226,7 @@ function Card({ board, lead, scope, language, selectedId, movingId, onOpen, onMo
       <span className={styles.avatar} aria-hidden="true">{initials(lead)}</span>
       <span className={styles.cardText}>
         <strong>{name}</strong>
+        <Score lead={lead} t={t}/>
         {lead.programInterestCode ? <span className={styles.program}>{codeLabel(lead.programInterestCode)}</span> : null}
         <small>{line.kind === 'NEXT' ? t('cardTrialNext', { date: short(language, line.at) }) : line.kind === 'LAST' ? t('cardTrialLast', { date: short(language, line.at) })
           : line.kind === 'SOURCE' ? codeLabel(line.source) : t('cardAdded', { date: when(language, lead.createdAt, false) })}</small>
@@ -251,11 +261,12 @@ function QuickActions({ lead, scope, name, where, t }: { lead: CrmBoardLead; sco
 function List({ board, shown, language, selectedId, onOpen, t }: Inner & { shown: CrmBoardLead[] }) {
   if (shown.length === 0) return board.leads.length === 0 ? <p className={styles.meta}>{t('noneMatch')}</p> : <></>;
   return <div className={styles.tableWrap}><table className={styles.table} data-testid="pipeline-list">
-    <thead><tr><th scope="col">{t('listName')}</th><th scope="col">{t('listProgram')}</th><th scope="col">{t('listStage')}</th>
+    <thead><tr><th scope="col">{t('listName')}</th><th scope="col">{t('listScore')}</th><th scope="col">{t('listProgram')}</th><th scope="col">{t('listStage')}</th>
       <th scope="col">{t('listStatus')}</th><th scope="col">{t('listSource')}</th><th scope="col">{t('listAdded')}</th></tr></thead>
     <tbody>{shown.map((lead) => { const stage = stageOf(board, lead.stageId); return <tr key={lead.id} aria-current={lead.id === selectedId ? 'true' : undefined}>
       <th scope="row"><button type="button" className={styles.rowOpen} onClick={() => onOpen?.(lead.id)}>
         <span className={styles.avatar} aria-hidden="true">{initials(lead)}</span>{fullName(lead)}</button></th>
+      <td>{lead.score ? <Score lead={lead} t={t}/> : '—'}</td>
       <td>{lead.programInterestCode ? codeLabel(lead.programInterestCode) : '—'}</td>
       <td>{stage ? <span className={styles.stageTag} data-color={stage.color}><span className={styles.dot} aria-hidden="true"/>{stage.name}</span> : '—'}</td>
       <td><span className={styles.chip} data-status={lead.status}>{t(lead.status)}</span></td>
@@ -294,6 +305,13 @@ function Panel({ board, lead, scope, language, trials, movingId, onOpen, onMove,
         {lead.textOptedOut ? <p className={styles.meta} data-testid="text-opted-out">{t('textOptedOut')}</p> : null}
         {callHref(lead.phoneE164) || emailHref(lead.email) ? <p className={styles.meta}>{t('quickTextHelp')}</p> : null}</> : null}
     </section>
+    {lead.score ? <section aria-labelledby="pipeline-panel-score" data-testid="lead-score-why">
+      <h3 id="pipeline-panel-score">{t('scoreWhy')} <Score lead={lead} t={t}/></h3>
+      {lead.score.reasons.length ? <ul className={styles.reasons}>{lead.score.reasons.map((r) => <li key={r.code}>
+        <span>{t(`reason${r.code}` as PipelineKey)}</span><span data-sign={r.points < 0 ? 'minus' : 'plus'}>{r.points > 0 ? `+${r.points}` : `−${-r.points}`}</span></li>)}</ul>
+        : <p className={styles.meta}>{t('scoreNone')}</p>}
+      <p className={styles.meta}>{t('scoreHelp')}</p>
+    </section> : null}
     <section className={styles.field}>
       <label htmlFor={stageId}>{t('stage')}</label>
       {lead.status === 'OPEN' ? <select id={stageId} value={lead.stageId} disabled={movingId === lead.id} onChange={(e) => { if (e.target.value !== lead.stageId) onMove?.(lead.id, e.target.value); }}>
