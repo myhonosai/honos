@@ -34,12 +34,14 @@ GRANT USAGE ON SCHEMA hon TO hon_automation_worker;
 ALTER ROLE hon_automation_worker SET search_path = hon, pg_catalog;
 
 -- No direct HON table, sequence or function access. The engine starts runs from qualifying outbox events and from the
--- daily date scan, and runs due steps, only through these three fixed functions; every message it creates is delivered by the 0243 worker.
+-- daily date scan, and runs due steps, only through these fixed functions; every message it creates is delivered by the 0243 worker.
 REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA hon FROM hon_automation_worker;
 REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA hon FROM hon_automation_worker;
 REVOKE ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA hon FROM hon_automation_worker;
 GRANT EXECUTE ON FUNCTION hon.consume_automation_events(integer) TO hon_automation_worker;
 GRANT EXECUTE ON FUNCTION hon.run_due_automation_steps(integer) TO hon_automation_worker;
 GRANT EXECUTE ON FUNCTION hon.scan_automation_schedules(integer) TO hon_automation_worker;
+-- 0823: turns on the no-show and new-lead starters at new schools once their owner may (see the migration).
+GRANT EXECUTE ON FUNCTION hon.start_school_starter_automations(integer) TO hon_automation_worker;
 
 COMMIT;

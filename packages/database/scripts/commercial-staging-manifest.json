@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "f923df8cf1389405852f6b7bbe44595be76e44ebb91df13496e4b1afc0681ec9",
+  "chainSha256": "1ca64cd20a72695c2c6cb25e63a4d7e9d3f991918d8b832a2b1828f8792ee90b",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1533,6 +1533,10 @@
     {
       "file": "0822_lead_funnel_report.sql",
       "sha256": "eaef3a6fb067b9fa0ae29c91af9a9df6e5edba9e27311e59c5caa0328b7cbc9c"
+    },
+    {
+      "file": "0823_starter_automations_on_by_default.sql",
+      "sha256": "adee2ace36d056b3b4d26711fa874c37530769621ba560e877964d0ed1695065"
     },
     {
       "file": "0819_chad_reply_audiences.sql",

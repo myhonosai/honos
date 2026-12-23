@@ -568,6 +568,7 @@ const expectedRlsTables = [
   'staff_alert_phones',
   'staff_alert_texts',
   'staff_alert_lead_checks',
+  'automation_starter_schools',
   'school_chat_widgets',
   'hq_prospect_consents',
   'hq_prospect_pipeline',

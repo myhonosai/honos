@@ -7673,3 +7673,20 @@ DO $$ DECLARE r text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_lead_funnel_report(text,jsonb) TO hon_runtime;
   END IF;
 END $$;
+-- 0823 starter automations on by default: the queue table is private; the start function is the automation worker's (014),
+-- so this block never revokes it from that worker. Nothing here is runtime-callable.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regclass('hon.automation_starter_schools') IS NULL THEN RAISE EXCEPTION 'Apply migration 0823 first'; END IF;
+  ALTER TABLE hon.automation_starter_schools ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.automation_starter_schools FORCE ROW LEVEL SECURITY;
+  REVOKE ALL ON TABLE hon.automation_starter_schools FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.automation_starter_schools FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_automation_starter_school()','hon.queue_school_starter_automations()','hon.starter_automation(text)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  REVOKE ALL ON FUNCTION hon.start_school_starter_automations(integer) FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION hon.start_school_starter_automations(integer) FROM %I',r); END LOOP;
+END $$;

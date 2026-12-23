@@ -5,12 +5,12 @@ import { emitTelemetry } from '../observability/telemetry.js';
 
 export interface AutomationEngineCounts {
   consumed: number; runsStarted: number; eventsFailed: number; scanned: number; scheduledRunsStarted: number; scansFailed: number;
-  ran: number; failed: number; exited: number; paused: number;
+  ran: number; failed: number; exited: number; paused: number; startersStarted: number;
 }
 
 /**
  * Connects as hon_automation_worker (HON_AUTOMATION_WORKER_DATABASE_URL), never as the runtime, migration or communication
- * worker login. The role can only execute the 0423 engine functions and the 0574 date scan; it is refused if it is a superuser, bypasses RLS,
+ * worker login. The role can only execute the 0423 engine functions, the 0574 date scan and the 0823 starter start; it is refused if it is a superuser, bypasses RLS,
  * inherits roles or reuses another login's URL. Every action happens inside those database functions.
  */
 @Injectable()
@@ -36,7 +36,7 @@ export class AutomationWorkerDatabase implements OnModuleDestroy {
     return this.pool;
   }
 
-  private async call(fn: 'consume_automation_events' | 'scan_automation_schedules' | 'run_due_automation_steps', limit: number): Promise<Record<string, unknown>> {
+  private async call(fn: 'start_school_starter_automations' | 'consume_automation_events' | 'scan_automation_schedules' | 'run_due_automation_steps', limit: number): Promise<Record<string, unknown>> {
     const pool = this.getPool();
     this.posture ??= (async () => {
       const role = (await pool.query<{ rolsuper: boolean; rolbypassrls: boolean; rolinherit: boolean }>(
@@ -55,15 +55,21 @@ export class AutomationWorkerDatabase implements OnModuleDestroy {
       if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0) throw new Error('AUTOMATION_ENGINE_UNVERIFIED');
       return v;
     };
+    // 0823: new schools' no-show and new-lead starters go on first, so a lead that arrives now already meets them. A failing
+    // start (like a failing date scan) never holds back events or due steps: they still run, then the failure is reported.
+    let starters: Record<string, unknown> | undefined; let starterError: unknown;
+    try { starters = await this.call('start_school_starter_automations', limit); } catch (error) { starterError = error; }
     const events = await this.call('consume_automation_events', limit);
-    // A failing date scan never holds back due steps: steps still run, then the scan failure is reported.
     let scans: Record<string, unknown> | undefined; let scanError: unknown;
     try { scans = await this.call('scan_automation_schedules', limit); } catch (error) { scanError = error; }
     const steps = await this.call('run_due_automation_steps', limit);
     if (scanError !== undefined || !scans) throw scanError ?? new Error('AUTOMATION_ENGINE_UNVERIFIED');
+    if (starterError !== undefined || !starters) throw starterError ?? new Error('AUTOMATION_ENGINE_UNVERIFIED');
+    for (const k of ['checked', 'workflows', 'expired']) count(starters, k);
     return { consumed: count(events, 'consumed'), runsStarted: count(events, 'runsStarted'), eventsFailed: count(events, 'failed'),
       scanned: count(scans, 'scanned'), scheduledRunsStarted: count(scans, 'runsStarted'), scansFailed: count(scans, 'failed'), ran: count(steps, 'ran'),
-      failed: count(steps, 'failed'), exited: count(steps, 'exited'), paused: count(scans, 'paused') + count(steps, 'paused') };
+      failed: count(steps, 'failed'), exited: count(steps, 'exited'), paused: count(scans, 'paused') + count(steps, 'paused'),
+      startersStarted: count(starters, 'started') };
   }
 }
 
@@ -96,7 +102,7 @@ export class AutomationEngineScheduler implements OnModuleInit, OnModuleDestroy 
     this.running = true;
     try {
       const counts = await this.worker.runOnce();
-      if (counts.consumed || counts.eventsFailed || counts.scanned || counts.scansFailed || counts.ran || counts.failed || counts.exited || counts.paused) {
+      if (counts.consumed || counts.eventsFailed || counts.scanned || counts.scansFailed || counts.ran || counts.failed || counts.exited || counts.paused || counts.startersStarted) {
         emitTelemetry('info', 'automation.engine_completed', { component: 'automation-engine', message: JSON.stringify(counts) });
       }
       return counts;
