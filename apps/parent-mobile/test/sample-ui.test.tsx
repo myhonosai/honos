@@ -24,6 +24,21 @@ describe('sample family (test builds)', () => {
     expect(screen.queryByRole('button', { name: 'Try with a sample family' })).toBeNull();
   });
 
+  it('web live demo: startInSample opens straight on the sample family and never calls the live API', async () => {
+    const fetchImpl = jest.fn();
+    const api = createParentApi({ baseUrl: 'https://api.example.test', getToken: async () => null, fetchImpl });
+    await render(<ParentApp api={api} session={signedOut} now={now} newKey={newKey} sampleApi={() => createSampleApi(now)} startInSample />);
+    await screen.findByRole('button', { name: 'Open Mia Sample journey' });
+    expect(screen.getByText(/SAMPLE FAMILY/)).toBeTruthy();
+    expect(screen.queryByText('Sign in to your school')).toBeNull();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('startInSample without a sample build still shows sign-in', async () => {
+    await render(<ParentApp api={liveApi} session={signedOut} now={now} newKey={newKey} startInSample />);
+    expect(await screen.findByText('Sign in to your school')).toBeTruthy();
+  });
+
   it('shows a SAMPLE banner on every tab and exits back to sign-in', async () => {
     await openSample();
     for (const tab of ['Schedule', 'Eian', 'Messages', 'More']) {

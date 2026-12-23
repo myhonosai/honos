@@ -1,5 +1,6 @@
-// Live demo page (/live-demo/, owner request 2026-12-19): the school app, the parent app and HON chat run in the
-// visitor's browser on a made-up sample school. Nothing is saved or sent, and no AI model is called.
+// Live demo page (/live-demo/, owner request 2026-12-19; made to match the real apps 2026-12-23): the school app with
+// Ask HON is drawn to look like the real HON OS app, and the parent app is the real HON Family app built for the web on
+// its made-up sample family. Both run in the visitor's browser. Nothing is saved or sent, and no AI model is called.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs';
@@ -53,10 +54,11 @@ test('loads its own versioned stylesheet and script, and nothing inline', () => 
   }
   assert.doesNotMatch(page, /\son[a-z]+="/i, 'no inline event handlers');
   assert.doesNotMatch(page, /<form\b|<iframe\b/i, 'no form and no embedded page');
+  assert.doesNotMatch(page, /parent-app\.js[^"]*"[^>]*><\/script>/, 'the parent app is not loaded until its tab opens');
 });
 
-test('shows the three demos as tabs and says nothing is saved and no AI model is called', () => {
-  for (const id of ['school', 'parent', 'hon']) {
+test('shows the school app and the parent app as tabs and says nothing is saved and no AI model is called', () => {
+  for (const id of ['school', 'parent']) {
     assert.match(page, new RegExp(`role="tab"[^>]*aria-controls="demo-${id}"`), `${id} tab`);
     assert.match(page, new RegExp(`id="demo-${id}"[^>]*role="tabpanel"`), `${id} panel`);
   }
@@ -65,6 +67,22 @@ test('shows the three demos as tabs and says nothing is saved and no AI model is
   assert.match(text, /sample school/i);
   assert.match(text, /no AI model/i);
   assert.match(page, /data-demo-reset/, 'has a reset button');
+});
+
+test('the parent tab carries the real HON Family web build, versioned, with its pictures and fonts', () => {
+  const m = page.match(/data-demo-app="parent" data-src="(\/live-demo\/parent-app\/parent-app\.js)\?v=([0-9a-f]{10})"/);
+  assert.ok(m, 'parent panel names its versioned bundle');
+  assert.match(page, /<div id="root" class="p-root">/, 'the app mounts inside the phone frame');
+  const bundle = read('live-demo/parent-app/parent-app.js');
+  assert.ok(bundle.length > 200_000, 'the real app bundle is there');
+  assert.match(bundle, /SAMPLE FAMILY/, 'it is the sample-family build');
+  assert.doesNotMatch(bundle, /assets\/node_modules\//, 'package assets live under assets/modules (git ignores node_modules)');
+  const assets = [...new Set([...bundle.matchAll(/"(\/live-demo\/parent-app\/assets\/[^"]+\.(?:ttf|jpg|png))"/g)].map((x) => x[1]))];
+  const fonts = assets.filter((a) => /Nunito_(400Regular|600SemiBold|700Bold|800ExtraBold|900Black)\./.test(a));
+  const eian = assets.filter((a) => /\/eian\/chibi-ready\./.test(a));
+  for (const a of [...fonts, ...eian]) assert.ok(existsSync(join(out, a)), `${a} is copied`);
+  assert.equal(fonts.length, 5, 'the five Nunito weights the app loads');
+  assert.equal(eian.length, 1, "Eian's picture");
 });
 
 test('the script sends nothing and stores nothing', () => {
@@ -96,13 +114,23 @@ test('school app: check-in, move a lead and add a note change only the in-memory
   D.checkIn(s, cls.id, kid);
   assert.equal(D.isCheckedIn(s, cls.id, kid), false, 'tapping again undoes it');
 
-  const lead = s.contacts.find((c) => c.stage === 'New');
+  const lead = s.contacts.find((c) => c.stage === 'New lead');
   D.moveLead(s, lead.id);
-  assert.equal(lead.stage, 'Trial booked');
-  D.moveLead(s, lead.id); D.moveLead(s, lead.id);
-  assert.equal(lead.stage, 'Enrolled');
+  assert.equal(lead.stage, 'Contacted', 'one step along');
+  D.moveLead(s, lead.id, 'Trial done');
+  assert.equal(lead.stage, 'Trial done', 'Move to… picks any stage');
   D.moveLead(s, lead.id);
-  assert.equal(lead.stage, 'Enrolled', 'the last stage stays');
+  assert.equal(lead.stage, 'Won', 'after Trial done comes Won');
+  assert.equal(D.moveLead(s, lead.id, 'Enrolled forever'), null, 'unknown stages are refused');
+  assert.equal(lead.stage, 'Won');
+  assert.equal(D.moveLead(s, s.contacts[0].id, 'Won'), null, 'students are not leads');
+  const n = D.counts(s), start = D.counts(D.createState(DAY));
+  assert.equal(start.won, 1, 'the sample school starts with one won and one lost lead');
+  assert.equal(start.winRate, 50);
+  assert.equal(n.won, 2);
+  assert.equal(n.winRate, 67);
+  D.moveLead(s, s.contacts.find((c) => c.stage === 'New lead').id, 'Lost');
+  assert.equal(D.counts(s).winRate, 50);
 
   const c = s.contacts[0];
   const before = c.notes.length;
@@ -114,7 +142,23 @@ test('school app: check-in, move a lead and add a note change only the in-memory
   assert.equal(D.addNote(s, c.id, 'x'.repeat(600)).text.length, 280, 'notes are capped');
 
   const fresh = D.createState(DAY);
-  assert.equal(fresh.contacts.find((x) => x.id === lead.id).stage, 'New', 'a new state is the untouched sample school');
+  assert.equal(fresh.contacts.find((x) => x.id === lead.id).stage, 'New lead', 'a new state is the untouched sample school');
+});
+
+test('contact list: filter chips and search work like the real People page', () => {
+  const s = D.createState(DAY);
+  const all = D.filterContacts(s, 'all', '');
+  assert.equal(all.length, s.contacts.length);
+  assert.deepEqual([...all.map((c) => c.name)], [...all.map((c) => c.name)].sort(), 'sorted by name');
+  const kids = D.filterContacts(s, 'students', '');
+  assert.ok(kids.length >= 10 && kids.every((c) => D.contactType(c) === 'Student'));
+  const trial = D.filterContacts(s, 'trial', '');
+  assert.deepEqual([...trial.map((c) => c.stage)].sort(), ['Trial booked', 'Trial booked', 'Trial done', 'Trial done']);
+  assert.ok(D.filterContacts(s, 'prospects', '').every((c) => ['New lead', 'Contacted'].includes(c.stage)));
+  assert.deepEqual([...D.filterContacts(s, 'all', 'sample').map((c) => c.name)], ['Leo Sample', 'Mia Sample'], 'the same family as the parent app');
+  assert.equal(D.filterContacts(s, 'all', '555-0101').length, 1, 'search by phone');
+  assert.equal(D.filterContacts(s, 'students', 'zzz').length, 0);
+  for (const c of D.filterContacts(s, 'students', '').filter((x) => x.kind === 'student')) assert.ok(c.ends > s.today && c.age > 0, `${c.name} has an age and a membership end date`);
 });
 
 test('dashboard counts come from the sample data', () => {
@@ -124,24 +168,12 @@ test('dashboard counts come from the sample data', () => {
   assert.equal(n.pastDue, s.contacts.filter((c) => c.status === 'past_due').length);
   assert.equal(n.trials, s.contacts.filter((c) => c.stage === 'Trial booked').length);
   assert.equal(n.notSeen, D.notSeen(s).length);
-  assert.ok(n.pastDue > 0 && n.trials > 0 && n.notSeen > 0);
-});
-
-test('parent app: book and cancel a class, send a message that gets a labelled demo reply', () => {
-  const s = D.createState(DAY);
-  const open = D.parentClasses(s).find((c) => !c.booked);
-  D.toggleBooking(s, open.id);
-  assert.equal(D.parentClasses(s).find((c) => c.id === open.id).booked, true);
-  D.toggleBooking(s, open.id);
-  assert.equal(D.parentClasses(s).find((c) => c.id === open.id).booked, false);
-
-  const before = s.messages.length;
-  const reply = D.sendParentMessage(s, 'Can Mia come Saturday?');
-  assert.equal(s.messages.length, before + 2);
-  assert.equal(s.messages[before].from, 'parent');
-  assert.equal(reply.from, 'school');
-  assert.match(reply.text, /demo/i, 'the school reply says it is a demo reply');
-  assert.equal(D.sendParentMessage(s, '  '), null);
+  assert.equal(n.open, D.openLeads(s).length);
+  assert.ok(n.pastDue > 0 && n.trials > 0 && n.notSeen > 0 && n.newLeads > 0);
+  assert.equal(n.checkins, 0);
+  const cls = D.todayClasses(s)[0];
+  D.checkIn(s, cls.id, cls.roster[0]);
+  assert.equal(D.counts(s).checkins, 1, "today's check-ins follow the attendance page");
 });
 
 test('Ask HON answers from the sample school by fixed rules', () => {
@@ -159,7 +191,7 @@ test('Ask HON answers from the sample school by fixed rules', () => {
   const unknown = D.ask(s, 'What is the meaning of life?');
   assert.ok(unknown.suggestions.length >= 4, 'unknown questions list what the demo can answer');
   // Answers change when the visitor changes the sample school.
-  D.moveLead(s, s.contacts.find((c) => c.stage === 'New').id);
+  D.moveLead(s, s.contacts.find((c) => c.stage === 'Contacted').id);
   assert.equal(D.ask(s, 'Trials this week').items.length, trials.items.length + 1);
 });
 
@@ -178,7 +210,8 @@ test('builds Korean and Spanish pages with the same tabs, scripts and language l
     assert.match(html, new RegExp(`<html lang="${lang}">`));
     assert.match(html, new RegExp(`<title>${TEXT[lang]['Try HON OS live']} \\| HON OS</title>`));
     assert.match(html, new RegExp(`<link rel="canonical" href="https://site\\.example\\.test/${lang}/live-demo/">`));
-    for (const id of ['school', 'parent', 'hon']) assert.match(html, new RegExp(`role="tab"[^>]*aria-controls="demo-${id}"`));
+    for (const id of ['school', 'parent']) assert.match(html, new RegExp(`role="tab"[^>]*aria-controls="demo-${id}"`));
+    assert.ok(html.includes(TEXT[lang]['The parent app is shown in English.']), 'says the parent app is in English');
     assert.match(html, /<script src="\/live-demo-text\.js\?v=[0-9a-f]{10}" defer>/);
     assert.ok(html.includes(TEXT[lang]['Reset demo']), 'shell is translated');
     assert.ok(html.includes(`href="https://app.example.test/demo?lang=${lang}"`), 'book-a-demo opens in the same language');
@@ -192,7 +225,10 @@ test('every word the demo shows has a Korean and a Spanish translation with the 
   const keys = new Set([...sandbox.HONDemo.VOCAB, ...sandbox.HONDemo.SUGGESTIONS, ...sandbox.HONDemo.STAGES]);
   for (const m of script.matchAll(/\bt(?:ranslate\((?:lang|LANG|langOf\(s\)),|\()"((?:[^"\\]|\\.)*)"/g)) keys.add(JSON.parse(`"${m[1]}"`));
   for (const m of script.matchAll(/t\([^()"]*\?"([^"]+)":(?:[^()"]*\?"([^"]+)":)?"([^"]+)"\)/g)) m.slice(1).filter(Boolean).forEach((k) => keys.add(k));
-  for (const m of script.matchAll(/\["\w+","([^"]+)"(?:,"\w+")?\]/g)) keys.add(m[1]);
+  for (const m of script.matchAll(/\["\w+","([^"]+)"(?:,"[^"]+")*\]/g)) keys.add(m[1]);
+  // Labels written as [count, "label", "line under it", view] on the dashboard, and as [name, "what they do", picture].
+  for (const m of script.matchAll(/\[n\.\w+,"([^"]+)","([^"]+)"/g)) { keys.add(m[1]); keys.add(m[2]); }
+  for (const m of script.matchAll(/\["[A-Z][a-z]+","([^"]+)","[a-z]+"\]/g)) keys.add(m[1]);
   assert.ok(keys.size > 120, `found ${keys.size} phrases`);
   const holes = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
   for (const lang of ['ko', 'es']) {
@@ -216,8 +252,6 @@ test('the demo works in Korean and Spanish: answers, dates and money in that lan
     assert.equal(D.ask(s, TEXT[lang]["Who hasn't been in for two weeks?"]).items.length, D.notSeen(s).length);
     assert.equal(D.ask(s, TEXT[lang]['Which trials are booked this week?']).items.length, 2);
     assert.match(D.ask(s, TEXT[lang]['Write a follow-up text']).items[0], new RegExp(TEXT[lang]['Want us to save a spot?'].replace(/[?¿]/g, '.')));
-    assert.ok(D.morningNote(s).includes(String(D.counts(s).classesToday)));
-    assert.match(D.sendParentMessage(s, 'hola').text, lang === 'ko' ? /데모/ : /demo/i);
     assert.doesNotMatch(JSON.stringify(D.ask(s, TEXT[lang]['Who is past due?'])), /\{\w+\}/, 'no unfilled placeholder');
   }
   // English questions still work on the translated pages.
