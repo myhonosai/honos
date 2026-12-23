@@ -1,4 +1,6 @@
 import {
+  CONVERSATION_AI_AUDIENCES_COMMAND, validateConversationAiAudiencesInput, verifyConversationAiAudiences, verifyConversationAiAudiencesReceipt,
+  type ConversationAiAudiences, type ConversationAiAudiencesInput,
   CONVERSATION_AI_ITEM_SAVE_COMMAND, CONVERSATION_AI_ITEM_STATUS_COMMAND, CONVERSATION_AI_SETTINGS_COMMAND, CONVERSATION_AI_TEST_ASK_COMMAND,
   CONVERSATION_AI_UPLOAD_COMMAND, SAAS_COMMANDS, validateConversationAiTestAsk, verifyConversationAiTestState, verifyConversationAiTestView,
   type ConversationAiTestState, type ConversationAiTestView,
@@ -164,4 +166,15 @@ export function toBase64(bytes: Uint8Array): string {
   let text = '';
   for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(text);
+}
+
+/** 0819: how Chad treats new people and leads vs current members. */
+export async function loadAudiences(scope: TrainAiScope): Promise<ConversationAiAudiences> {
+  const { data } = await call(`${base(scope)}/audiences`, 'GET');
+  return checked(() => verifyConversationAiAudiences(data));
+}
+export async function saveAudiences(scope: TrainAiScope, input: ConversationAiAudiencesInput, key: string): Promise<{ receipt: { audiences: ConversationAiAudiences }; replayed: boolean }> {
+  const body = validateConversationAiAudiencesInput(input);
+  const out = await call(`${base(scope)}/audiences`, 'POST', CONVERSATION_AI_AUDIENCES_COMMAND, body, key);
+  return { receipt: checked(() => verifyConversationAiAudiencesReceipt(out.data)), replayed: replayed(out.meta) };
 }

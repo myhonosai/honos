@@ -7611,3 +7611,23 @@ DO $$ DECLARE r text; BEGIN
   FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION hon.guard_school_pay_disconnect_open_once() FROM %I',r); END LOOP;
 END $$;
+
+-- 0819 Chad tells new leads from members: the settings table stays private; the runtime may only read and change the two
+-- groups' settings. The replaced worker functions keep the 0814 grants (013), so nothing here touches the worker role's grants.
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regclass('hon.chad_reply_audiences') IS NULL THEN RAISE EXCEPTION 'Apply migration 0819 first'; END IF;
+  ALTER TABLE hon.chad_reply_audiences ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.chad_reply_audiences FORCE ROW LEVEL SECURITY;
+  REVOKE ALL ON TABLE hon.chad_reply_audiences FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.chad_reply_audiences FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_chad_reply_audiences()','hon.chad_reply_audience(uuid)','hon.chad_reply_audience_mode(uuid,uuid,text)',
+    'hon.chad_reply_request(uuid,uuid,uuid,uuid,text,text)','hon.chad_reply_audiences_json(hon.chad_reply_audiences)',
+    'hon.read_chad_reply_audiences(text)','hon.set_chad_reply_audiences(text,jsonb,text,uuid,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_chad_reply_audiences(text), hon.set_chad_reply_audiences(text,jsonb,text,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;

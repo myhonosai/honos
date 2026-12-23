@@ -292,3 +292,35 @@ export function validateConversationAiProgramReceipt(value: unknown): Conversati
   const row = record(value, ['status', 'version', 'changedAt', 'replayed']);
   return { status: oneOf(row.status, CONVERSATION_AI_PROGRAM_STATUSES), version: count(row.version, 2), changedAt: instant(row.changedAt), replayed: bool(row.replayed) };
 }
+
+/**
+ * 0819 who is texting (docs/architecture/CONVERSATION_AI_AUDIENCES.md): two groups, new people and leads / current members,
+ * each with a mode that can only make Chad do less than the channel mode, and optional instructions for Chad.
+ */
+export const CONVERSATION_AI_AUDIENCES_COMMAND = 'conversation.ai.audiences';
+export const CONVERSATION_AI_AUDIENCE_MODES = ['FOLLOW', 'ASSIST', 'OFF'] as const;
+export type ConversationAiAudienceMode = (typeof CONVERSATION_AI_AUDIENCE_MODES)[number];
+export const CONVERSATION_AI_AUDIENCE_INSTRUCTIONS_MAX = 600;
+export interface ConversationAiAudienceGroup { mode: ConversationAiAudienceMode; instructions: string | null }
+export interface ConversationAiAudiences { leads: ConversationAiAudienceGroup; members: ConversationAiAudienceGroup; updatedAt: string | null; version: number }
+export interface ConversationAiAudiencesInput { expectedVersion: number; leads: ConversationAiAudienceGroup; members: ConversationAiAudienceGroup }
+function audienceGroup(value: unknown): ConversationAiAudienceGroup {
+  const row = record(value, ['mode', 'instructions']);
+  return { mode: oneOf(row.mode, CONVERSATION_AI_AUDIENCE_MODES), instructions: nullableProse(row.instructions, CONVERSATION_AI_AUDIENCE_INSTRUCTIONS_MAX) };
+}
+export function validateConversationAiAudiencesInput(value: unknown): ConversationAiAudiencesInput {
+  const row = record(value, ['expectedVersion', 'leads', 'members']);
+  return { expectedVersion: count(row.expectedVersion, 0), leads: audienceGroup(row.leads), members: audienceGroup(row.members) };
+}
+export function verifyConversationAiAudiences(value: unknown): ConversationAiAudiences {
+  const row = record(value, ['leads', 'members', 'updatedAt', 'version']);
+  const out = { leads: audienceGroup(row.leads), members: audienceGroup(row.members), updatedAt: nullableInstant(row.updatedAt), version: count(row.version, 0) };
+  if ((out.version === 0) !== (out.updatedAt === null)) invalid();
+  return out;
+}
+export function verifyConversationAiAudiencesReceipt(value: unknown): { audiences: ConversationAiAudiences } {
+  const row = record(value, ['audiences']);
+  const audiences = verifyConversationAiAudiences(row.audiences);
+  if (audiences.version < 1) invalid();
+  return { audiences };
+}

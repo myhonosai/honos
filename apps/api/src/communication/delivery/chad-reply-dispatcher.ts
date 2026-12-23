@@ -32,7 +32,7 @@ export class ChadReplyDispatcher {
     for (const turn of turns) {
       let result: ConversationTestResult;
       try {
-        result = await this.provider.generate(turn);
+        result = await this.provider.generate({ ...turn, prompt: 'REPLY' });
         if (!validUsage(result)) throw new ConversationTestProviderRuntimeError('UNKNOWN', 'PROVIDER_UNKNOWN');
       } catch (error) {
         const failure = error instanceof ConversationTestProviderRuntimeError ? error : new ConversationTestProviderRuntimeError('UNKNOWN', 'PROVIDER_UNKNOWN');

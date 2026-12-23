@@ -143,3 +143,4 @@
 .badge { display: inline-block; margin-top: var(--hon-space-2, 8px); padding: 2px 8px; border-radius: 999px; font-size: var(--hon-text-xs, 12px);
   background: color-mix(in srgb, var(--hon-warning, #e5a524) 22%, transparent); color: var(--hon-text, #eef3ff); }
 .note { justify-self: start; color: var(--hon-text-muted, #a9b8d6); font-size: var(--hon-text-sm, 13px); }
+fieldset.field { border: 0; padding: 0; margin: 0; }

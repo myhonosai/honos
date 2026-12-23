@@ -713,10 +713,12 @@ try {
   // after staff confirm the plan; it activates nothing and grants no booking, attendance or check-in benefit.
   // The 0812 read_saas_location_changes reader only counts each location's running memberships so the owner sees what stops
   // when a location closes; it is read-only and grants no booking, attendance or check-in benefit.
+  // The 0819 chad_reply_audience reader only labels who is texting (member, past member, lead) so Chad's reply group setting
+  // applies; it is read-only and grants no booking, attendance or check-in benefit.
   const readers = (await sql("SELECT proname FROM pg_proc WHERE pronamespace='hon'::regnamespace AND prosrc ~* '\\mmemberships\\M' ORDER BY proname")).map((r) => r.proname);
   assert.deepEqual(readers, ['acknowledge_retention_review_evidence', 'activate_school_membership', 'apply_billing_import_row', 'apply_maya_renewal_preps',
     'approve_maya_check_in_draft', 'assistant_tool_read', 'automation_condition_holds', 'automation_date_candidates', 'automation_enrolled', 'automation_event_subject',
-    'begin_hon_turn_0284', 'billing_import_has_membership', 'cancel_school_membership', 'claim_staff_alert_emails', 'claire_kpi_count', 'crm_adult_membership_draft_is_current',
+    'begin_hon_turn_0284', 'billing_import_has_membership', 'cancel_school_membership', 'chad_reply_audience', 'claim_staff_alert_emails', 'claire_kpi_count', 'crm_adult_membership_draft_is_current',
     'crm_guardian_child_membership_draft_current', 'demo_data_person_tables', 'draft_crm_adult_membership', 'draft_crm_adult_membership_from_plan',
     'draft_crm_guardian_child_membership_from_plan', 'draft_owner_launch_membership', 'eian_facts_ok', 'evaluate_membership_activation', 'evaluate_membership_date_revision',
     'find_money_people_count', 'find_money_sections', 'guard_membership_date_revision_insert', 'guard_membership_pause', 'guard_person_membership_overlap', 'list_retention_review_members', 'maya_check_in_recipient', 'maya_check_in_view', 'maya_renewal_facts', 'maya_renewal_fix_refs', 'maya_renewal_view',

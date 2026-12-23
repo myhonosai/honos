@@ -18,6 +18,7 @@ import {
 } from './http';
 import { setupCopy } from './setup-copy';
 import { TryIt } from './try-it';
+import { AudiencesCard } from './audiences';
 import { tryItCopy } from './try-it-copy';
 import { enabledFromModes, modeSummary, modesAll, quickStartLeft, setupChecklist, type QuickStartKey } from './setup-model';
 import { Checklist, HandoffChips, LengthPresets, ModeChoice, StatusCard, type StepKey } from './setup-parts';
@@ -345,6 +346,7 @@ export function TrainAi({ organizationApi = schoolOrganizationAiApi }: { organiz
                 onClick={() => setSettings({ ...settings, modes: { ...settings.modes, [channel]: mode } })}>{easy.choice[mode].title}</button>)}
             </div></div>)}
         </section>
+        {selection && <AudiencesCard scope={{ organizationId: selection.organizationId, schoolId: selection.schoolId }} language={preferences.language} canConfigure={canConfigure} />}
         <section className={s.card} aria-labelledby="ca-languages"><h2 id="ca-languages">{easy.languages}</h2><p className={s.meta}>{easy.languagesHint}</p>{settingsBadge}
           <div className={s.actions}>{CONVERSATION_AI_LANGUAGES.map((language: ConversationAiLanguage) => <button key={language} type="button" className={s.toggleChip}
             aria-pressed={settings.languages.includes(language)} disabled={rulesLocked || (settings.languages.length === 1 && settings.languages.includes(language))}
