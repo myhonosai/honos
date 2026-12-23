@@ -109,3 +109,36 @@ test('0420 HQ program switch: inputs and keys checked before the database, the s
   assert.equal(seen.length, 1);
   assert.equal(contracts.SAAS_COMMANDS.conversationAiProgram, 'conversation-ai-program');
 });
+
+test('0819 who is texting: closed input, verified answers, human commands only, the right database calls', async () => {
+  const body = { expectedVersion: 0, leads: { mode: 'FOLLOW', instructions: 'Offer a free trial.' }, members: { mode: 'ASSIST', instructions: null } };
+  assert.deepEqual(contracts.validateConversationAiAudiencesInput(body), body);
+  for (const bad of [{ ...body, extra: 1 }, { ...body, members: { mode: 'AUTOMATIC', instructions: null } }, { ...body, leads: { mode: 'OFF', instructions: 'x'.repeat(601) } },
+    { ...body, leads: { mode: 'OFF', instructions: '   ' } }, { ...body, leads: { mode: 'OFF' } }, { ...body, expectedVersion: -1 }, { ...body, schoolId: B }])
+    assert.ok(refused(() => contracts.validateConversationAiAudiencesInput(bad)), JSON.stringify(bad).slice(0, 80));
+  const stored = { leads: body.leads, members: body.members, updatedAt: '2026-12-23T10:00:00.000Z', version: 1 };
+  assert.equal(contracts.verifyConversationAiAudiences(stored).version, 1);
+  assert.ok(refused(() => contracts.verifyConversationAiAudiences({ ...stored, updatedAt: null })), 'a saved row has a time');
+  assert.ok(refused(() => contracts.verifyConversationAiAudiencesReceipt({ audiences: { ...stored, version: 0, updatedAt: null } })), 'a receipt is a saved row');
+
+  const staff = { organizationId: A, schoolId: B, principalId: C, principalType: 'HUMAN_USER', source: 'HUMAN_UI', externalSubject: 'subject', requestId: A, correlationId: A, idempotencyKey: '' };
+  const seen = [];
+  const client = { query: async (sql, args) => { seen.push([sql, args]); return { rows: [{ data: /set_chad/.test(sql) ? { receipt: { audiences: stored }, replayed: false } : /read_chad/.test(sql) ? stored : null }] }; } };
+  const database = { withTenantReadOnlyTransaction: async (_c, fn) => fn(client), withTenantTransaction: async (_c, fn) => fn(client) };
+  const service = new ConversationAiService(database);
+  assert.equal((await service.audiences(staff)).members.mode, 'ASSIST');
+  assert.ok(seen.some(([sql, args]) => sql === 'SELECT hon.read_chad_reply_audiences($1) AS data' && args[0] === 'subject'));
+  const out = await service.setAudiences({ ...staff, idempotencyKey: 'k1' }, body);
+  assert.deepEqual([out.replayed, out.receipt.audiences.version], [false, 1]);
+  const write = seen.find(([sql]) => sql.includes('hon.set_chad_reply_audiences'));
+  assert.deepEqual(JSON.parse(write[1][1]), body); assert.equal(write[1][2], 'k1');
+  await assert.rejects(() => service.setAudiences(staff, body), (e) => e.response.code === 'IDEMPOTENCY_KEY_REQUIRED');
+  await assert.rejects(() => service.setAudiences({ ...staff, idempotencyKey: 'k', source: 'AI_AGENT' }, body), (e) => e.response.code === 'HUMAN_COMMAND_REQUIRED');
+  await assert.rejects(() => service.audiences({ ...staff, idempotencyKey: 'k' }), (e) => e.response.code === 'IDEMPOTENCY_KEY_NOT_ACCEPTED');
+  const controller = new ConversationAiController({ resolveAuthorizedScope: async () => null }, service, {});
+  const req = { honIdentity: { externalSubject: 'subject' }, originalUrl: '/x' };
+  const res = { status: () => res };
+  await assert.rejects(() => controller.setAudiences(A, B, {}, body, undefined, req, res), (e) => e.response.code === 'IDEMPOTENCY_KEY_REQUIRED');
+  await assert.rejects(() => controller.audiences(A, B, { schoolId: B }, undefined, req), (e) => e.response.code === 'CONVERSATION_AI_SELECTORS_NOT_ACCEPTED');
+  await assert.rejects(() => controller.audiences(A, B, {}, undefined, req), (e) => e.response.code === 'CONVERSATION_AI_FORBIDDEN');
+});

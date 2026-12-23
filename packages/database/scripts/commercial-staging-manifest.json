@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "94c71ccc891aa574b11ccc2bd06c605289977f515d7c792b96e635f5c94f3187",
+  "chainSha256": "7a9dd49774717f28e9b4696fceeda848211684f06b1823d27813b07b44619984",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1521,6 +1521,10 @@
     {
       "file": "0818_school_pay_square_disconnect_guard.sql",
       "sha256": "2eb529c12397e91b14ee1c44ebbf9011556991325e6567ed6351d1b0f7585353"
+    },
+    {
+      "file": "0819_chad_reply_audiences.sql",
+      "sha256": "e35c1d7ca9f18355f36dddcd6be8fc634219812b12d5ae1d0b0d5403c8c4d372"
     },
     {
       "file": "0820_staff_alert_texts.sql",

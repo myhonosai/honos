@@ -106,12 +106,14 @@ try {
 
   // 1. Custody.
   const fns = await rows("SELECT p.oid, p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='hon' AND p.proname LIKE '%chad_repl%'");
-  assert.equal(fns.length, 18, fns.map((f) => f.proname).join(','));
+  // 18 from 0814, 7 from 0819 (who is texting).
+  assert.equal(fns.length, 25, fns.map((f) => f.proname).join(','));
   for (const f of fns) {
-    assert.equal((await row("SELECT has_function_privilege($1,$2::oid,'EXECUTE') ok", [runtimeRole, f.oid])).ok, ['read_chad_replies', 'set_chad_reply_state'].includes(f.proname), f.proname);
+    assert.equal((await row("SELECT has_function_privilege($1,$2::oid,'EXECUTE') ok", [runtimeRole, f.oid])).ok,
+      ['read_chad_replies', 'set_chad_reply_state', 'read_chad_reply_audiences', 'set_chad_reply_audiences'].includes(f.proname), f.proname);
     assert.equal((await row("SELECT coalesce(bool_or(a.grantee=0),false) pub FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=$1", [f.oid])).pub, false, f.proname);
   }
-  for (const t of ['chad_reply_state', 'chad_reply_turns']) {
+  for (const t of ['chad_reply_state', 'chad_reply_turns', 'chad_reply_audiences']) {
     const r = await row("SELECT c.relrowsecurity r, c.relforcerowsecurity f FROM pg_class c WHERE c.oid=('hon.'||$1)::regclass", [t]);
     assert.deepEqual([r.r, r.f], [true, true], t);
     for (const p of ['SELECT', 'INSERT', 'UPDATE', 'DELETE']) assert.equal((await row('SELECT has_table_privilege($1,$2,$3) ok', [runtimeRole, `hon.${t}`, p])).ok, false);
@@ -120,7 +122,7 @@ try {
   assert.deepEqual([kind.agent_key, kind.task_class, kind.input_budget, kind.output_budget, Number(kind.max_cost_microunits), kind.caller], ['chad', 'DRAFT_FOLLOW_UP', 12000, 600, 20000, 'WORKER']);
   const chad = await row('SELECT principal_type, user_id, display_name, (SELECT count(*)::int FROM hon.principal_role_grants g WHERE g.principal_id=p.id) grants FROM hon.principals p WHERE id=$1', [CHAD]);
   assert.deepEqual(chad, { principal_type: 'AI_EMPLOYEE', user_id: null, display_name: 'Chad (AI)', grants: 0 });
-  pass('custody: 18 chad reply functions, runtime runs only read and set, nothing to PUBLIC, forced RLS, WORKER kind, Chad (AI) has no grants');
+  pass('custody: 25 chad reply functions, runtime runs only the four read and set entry points, nothing to PUBLIC, forced RLS, WORKER kind, Chad (AI) has no grants');
 
   await admin.query("INSERT INTO hon.hq_ai_provider_connections(provider_id,display_name,state,credential_secret_ref) VALUES('OPENROUTER','CR1 synthetic route','HEALTHY',$1) ON CONFLICT (provider_id) DO NOTHING", [`hon-secret:${K()}`]);
   await admin.query("INSERT INTO hon.hq_ai_model_catalog(catalog_id,provider_id,model_id,display_name,capabilities,modalities,active,minimum_tier,unit_cost_micros,cost_unit,effective_from) VALUES($1,'OPENROUTER','approved/cr1-synthetic','CR1 synthetic model',ARRAY['TEXT'],ARRAY['TEXT'],true,'COMPLETE',1,'TOKEN','2020-01-01')", [catalog]);
@@ -139,7 +141,9 @@ try {
   assert.deepEqual([t1.status, t1.mode, t1.channel], ['WORKING', 'AUTOMATIC', 'SMS']);
   assert.equal(got[0].turnId, t1.id);
   const req = JSON.parse(got[0].request);
-  assert.deepEqual(Object.keys(req).sort(), ['question', 'school']);
+  assert.deepEqual(Object.keys(req).sort(), ['contact', 'question', 'recent', 'school']);
+  assert.deepEqual([req.contact, req.recent], [{ type: 'LEAD', instructions: null }, []], '0819: a linked person with no membership is a lead');
+  assert.equal(t1.audience, 'LEAD');
   assert.equal(req.question, 'Do you have a free trial class?');
   assert.equal(req.school.school, 'CR1 Synthetic Dojo');
   assert.ok(!JSON.stringify(req).includes('Synthparent'), 'no person data reaches the provider');
@@ -149,7 +153,7 @@ try {
   const audit = await row("SELECT actor_principal_id, source FROM hon.audit_events WHERE entity_id=$1 AND action_code='ai.invocation.plan'", [p1.plan_id]);
   assert.deepEqual(audit, { actor_principal_id: CHAD, source: 'SYSTEM' });
   assert.deepEqual(await claim(), [], 'one turn per message');
-  pass('program OFF starts nothing; LIVE starts one turn per text, planned as SYSTEM by Chad (AI), question plus school facts only');
+  pass('program OFF starts nothing; LIVE starts one turn per text, planned as SYSTEM by Chad (AI), question, contact type and school facts only');
 
   // 3. Sent: queued as Chad, shown in the thread as AI, paid once, proposal applied.
   assert.equal(await record(t1.id), 'SENT');
@@ -292,12 +296,94 @@ try {
   await assert.rejects(staff(b, 'SELECT hon.set_chad_reply_state($1,$2::jsonb,$3,$4,$5) d', [b.subject, JSON.stringify({ conversationId: c2.conv, action: 'HAND_BACK' }), K(), rb, K()], rb), /CONVERSATION_NOT_FOUND/);
   assert.equal((await turn(cb, 'hello')).status, 'SENT');
   pass('web chat without a live chat keeps a suggested reply; another school cannot read or change this school, and runs on its own');
-  // 9. The canonical 011 section for 0814 passes on this database.
+  // 9-12 (0819): who is texting.
+  const readAud = async (o) => (await staff(o, 'SELECT hon.read_chad_reply_audiences($1) d', [o.subject])).d;
+  const setAud = async (o, body, key = K(), rid = K()) => (await staff(o, 'SELECT hon.set_chad_reply_audiences($1,$2::jsonb,$3,$4,$5) d', [o.subject, JSON.stringify(body), key, rid, K()], rid)).d;
+  assert.deepEqual(await readAud(a), { leads: { mode: 'FOLLOW', instructions: null }, members: { mode: 'FOLLOW', instructions: null }, updatedAt: null, version: 0 });
+  const audBody = { expectedVersion: 0, leads: { mode: 'FOLLOW', instructions: 'Invite them to a free trial class.' }, members: { mode: 'ASSIST', instructions: 'Billing questions go to staff.' } };
+  const audKey = K();
+  const saved = await setAud(a, audBody, audKey);
+  assert.deepEqual([saved.replayed, saved.receipt.audiences.version, saved.receipt.audiences.members.mode], [false, 1, 'ASSIST']);
+  assert.equal((await setAud(a, audBody, audKey)).replayed, true, 'exact replay');
+  await assert.rejects(setAud(a, audBody), /CONVERSATION_VERSION_CONFLICT/);
+  await assert.rejects(setAud(a, { ...audBody, expectedVersion: 1, members: { mode: 'AUTOMATIC', instructions: null } }), /VALIDATION_FAILED/, 'a group cannot raise the channel mode');
+  await assert.rejects(setAud(a, { ...audBody, expectedVersion: 1, leads: { mode: 'FOLLOW', instructions: 'x'.repeat(601) } }), /VALIDATION_FAILED/);
+  await assert.rejects(setAud(a, { ...audBody, expectedVersion: 1, extra: true }), /VALIDATION_FAILED/);
+  assert.equal((await readAud(b)).version, 0, 'another school sees only its own (empty) settings');
+  assert.equal((await row("SELECT count(*)::int n FROM hon.audit_events WHERE school_id=$1 AND action_code='conversation.ai.audiences.update'", [a.school])).n, 1);
+  for (const p of ['SELECT', 'INSERT', 'UPDATE', 'DELETE']) assert.equal((await row('SELECT has_table_privilege($1,$2,$3) ok', [runtimeRole, 'hon.chad_reply_audiences', p])).ok, false);
+  pass('0819 settings: defaults FOLLOW, owner saves both groups (version, exact replay, conflict, closed modes, 600-character instructions), audited, school isolation');
+
+  // Members: the participant or the paying family of a live membership. Past members and unknown numbers count as leads.
+  async function membership(c, state, payer = c.person) {
+    const participant = payer === c.person ? c.person : K();
+    await admin.query('BEGIN');
+    if (participant !== c.person) await admin.query("INSERT INTO hon.people(id,organization_id,school_id,given_name,family_name) VALUES($1,$2,$3,'Kit','Synthchild')", [participant, c.o.id, c.o.school]);
+    const ba = (await row('INSERT INTO hon.billing_accounts(organization_id,school_id,responsible_person_id) VALUES($1,$2,$3) RETURNING id', [c.o.id, c.o.school, c.person])).id;
+    await admin.query('ALTER TABLE hon.memberships DISABLE TRIGGER USER');
+    await admin.query("INSERT INTO hon.memberships(organization_id,school_id,billing_account_id,participant_person_id,plan_code,state) VALUES($1,$2,$3,$4,'CR1-PLAN',$5)", [c.o.id, c.o.school, ba, participant, state]);
+    await admin.query('ALTER TABLE hon.memberships ENABLE TRIGGER USER');
+    await admin.query('COMMIT');
+  }
+  async function claimOne(c, body) {
+    const m = await inbound(c, body);
+    const g = await claim();
+    const t = await turnFor(m);
+    return { t, req: g.find((x) => x.turnId === t.id) ? JSON.parse(g.find((x) => x.turnId === t.id).request) : null };
+  }
+  const cm1 = await contact(a); await membership(cm1, 'ACTIVE');
+  let x = await claimOne(cm1, 'What time is class on Saturday?');
+  assert.deepEqual([x.t.audience, x.t.mode, x.req.contact], ['MEMBER', 'ASSIST', { type: 'MEMBER', instructions: 'Billing questions go to staff.' }]);
+  assert.ok(!JSON.stringify(x.req).includes('CR1-PLAN') && !JSON.stringify(x.req).includes('Synthparent'), 'no plan or name reaches the provider');
+  assert.deepEqual([await record(x.t.id), (await turnFor(x.t.inbound_message_id)).reason], ['DRAFT', 'AUDIENCE_LIMITED']);
+  const cm2 = await contact(a); await membership(cm2, 'FROZEN', K());
+  x = await claimOne(cm2, 'Is my son still on pause?');
+  assert.equal(x.t.audience, 'MEMBER', 'the paying parent of a frozen membership is a member');
+  await record(x.t.id);
+  const cp = await contact(a); await membership(cp, 'CANCELLED');
+  x = await claimOne(cp, 'Can I come back?');
+  assert.deepEqual([x.t.audience, x.t.mode, x.req.contact.instructions], ['PAST_MEMBER', 'AUTOMATIC', 'Invite them to a free trial class.']);
+  assert.equal(await record(x.t.id), 'SENT', 'past members follow the leads group');
+  const un = { o: a, conv: K() };
+  await admin.query("INSERT INTO hon.school_conversations(id,organization_id,school_id,channel,contact_address,last_message_at) VALUES($1,$2,$3,'SMS','+17375550999',date_trunc('milliseconds',clock_timestamp()))", [un.conv, a.id, a.school]);
+  x = await claimOne(un, 'Hi, how old do kids need to be?');
+  assert.equal(x.req.contact.type, 'NEW');
+  assert.deepEqual([await record(x.t.id), (await turnFor(x.t.inbound_message_id)).reason], ['DRAFT', 'NOT_LINKED']);
+  pass('0819 who is texting: a live membership (participant or paying parent) is MEMBER and gets the members setting and note; cancelled is PAST_MEMBER and unknown numbers NEW, both with the leads setting; no name or plan is sent');
+
+  // Recent messages of the same thread help Chad read "yes"; long ones are cut; the request stays within 10,000 bytes.
+  const cr = await contact(a);
+  assert.equal((await turn(cr, 'Do you have Saturday classes for kids?')).status, 'SENT');
+  x = await claimOne(cr, 'sounds good, this week');
+  assert.deepEqual(x.req.recent, [{ from: 'contact', text: 'Do you have Saturday classes for kids?' }, { from: 'school', text: good.reply }]);
+  await record(x.t.id);
+  const other = await contact(a);
+  for (let i = 0; i < 8; i += 1) await inbound(other, `${i} ${'long text '.repeat(150)}`);
+  await claim().then((g) => Promise.all(g.map((y) => record(y.turnId))));
+  await admin.query('UPDATE hon.chad_reply_audiences SET leads_instructions=$2,version=version+1 WHERE school_id=$1', [a.school, '가'.repeat(600)]);
+  x = await claimOne(other, '다음 수업은 언제예요?'.repeat(20));
+  assert.equal(x.req.recent.length <= 6 && x.req.recent.every((r) => r.text.length <= 200), true);
+  const size = Buffer.byteLength(JSON.stringify(x.req), 'utf8');
+  assert.ok(size <= 10000, `request is ${size} bytes`);
+  await record(x.t.id);
+  // Members OFF: no turn and no spend for members; leads still answered.
+  await admin.query("UPDATE hon.chad_reply_audiences SET members_mode='OFF',version=version+1 WHERE school_id=$1", [a.school]);
+  const off = await turn(cm1, 'Hello?');
+  assert.deepEqual([off.status, off.reason, off.proposal_id], ['SKIPPED', 'AUDIENCE_OFF', null]);
+  assert.equal((await turn(await contact(a), 'Do you have adult classes?')).status, 'SENT');
+  pass('0819 context: up to 6 earlier messages of the same thread, oldest first, cut to 200 characters; request within 10,000 bytes; members OFF starts no turn while leads are still answered');
+
+  // 13. The canonical 011 section for 0814 passes on this database.
   { const verify = await (await import('node:fs/promises')).readFile(new URL('../../../infra/postgres/011_verify_supabase_hon_runtime.sql', import.meta.url), 'utf8');
     const section = verify.split('-- Chad conversation replies exact verification (0814)')[1]?.split('-- End Chad conversation replies exact verification.')[0];
     assert.ok(section, '0814 verify section present');
     await admin.query(section.slice(section.indexOf('\nDO $$')).replaceAll('hon_runtime', runtimeRole)); }
   pass('011: the 0814 exact verification passes (tables, function posture, kind, Chad (AI), planner body pins)');
+  { const verify = await (await import('node:fs/promises')).readFile(new URL('../../../infra/postgres/011_verify_supabase_hon_runtime.sql', import.meta.url), 'utf8');
+    const section = verify.split('-- Chad reply audiences exact verification (0819)')[1]?.split('-- End Chad reply audiences exact verification.')[0];
+    assert.ok(section, '0819 verify section present');
+    await admin.query(section.slice(section.indexOf('\nDO $$')).replaceAll('hon_runtime', runtimeRole)); }
+  pass('011: the 0819 exact verification passes (settings table, function posture, turn audience column)');
   console.log(`CR1 passed ${groups} groups.`);
 } finally {
   await admin.end().catch(() => {}); await runtime.end().catch(() => {});

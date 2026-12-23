@@ -10383,6 +10383,34 @@ DO $$ DECLARE safe boolean; BEGIN
 END $$;
 -- End Square disconnect guard exact verification.
 
+-- Chad reply audiences exact verification (0819)
+-- One private settings table (guarded, never deleted); private helpers; two runtime entry points; the turn audience column.
+DO $$ DECLARE f text; d boolean; g text; BEGIN
+  IF to_regclass('hon.chad_reply_audiences') IS NULL
+    OR NOT EXISTS(SELECT 1 FROM pg_class WHERE oid='hon.chad_reply_audiences'::regclass AND relrowsecurity AND relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid='hon.chad_reply_audiences'::regclass)
+    OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid='hon.chad_reply_audiences'::regclass AND a.grantee<>c.relowner)
+    OR (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.chad_reply_audiences'::regclass AND tgfoid='hon.guard_chad_reply_audiences()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>2
+    OR NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='hon.chad_reply_turns'::regclass AND attname='audience' AND NOT attisdropped) THEN
+    RAISE EXCEPTION 'Unsafe Chad reply audiences table'; END IF;
+  FOR f,d,g IN SELECT * FROM (VALUES
+    ('hon.guard_chad_reply_audiences()',false,'NONE'),
+    ('hon.chad_reply_audience(uuid)',true,'NONE'),
+    ('hon.chad_reply_audience_mode(uuid,uuid,text)',true,'NONE'),
+    ('hon.chad_reply_request(uuid,uuid,uuid,uuid,text,text)',true,'NONE'),
+    ('hon.chad_reply_audiences_json(hon.chad_reply_audiences)',true,'NONE'),
+    ('hon.read_chad_reply_audiences(text)',true,'RUNTIME'),
+    ('hon.set_chad_reply_audiences(text,jsonb,text,uuid,uuid)',true,'RUNTIME')) x(f,d,g) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef=d
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (NOT d OR owner.rolsuper OR owner.rolbypassrls))
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>(g='RUNTIME')
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee<>p.proowner
+        AND (a.is_grantable OR a.privilege_type<>'EXECUTE' OR g<>'RUNTIME' OR a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime'))) THEN
+      RAISE EXCEPTION 'Chad reply audiences function posture drift: %',f; END IF;
+  END LOOP;
+END $$;
+-- End Chad reply audiences exact verification.
+
 -- Staff alert texts exact verification (0820): the runtime reads, sets and verifies its own alert number; the communication
 -- worker claims and records alert texts; the three tables are forced-RLS, policy-free, grant-free and guarded; the lead trigger is on.
 DO $$ DECLARE f text; t text; c text; d boolean; s text; r boolean; w boolean; tb text; m text;
