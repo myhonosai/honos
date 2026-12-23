@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "1ca64cd20a72695c2c6cb25e63a4d7e9d3f991918d8b832a2b1828f8792ee90b",
+  "chainSha256": "22cbbc2c45dea9d798425f214ec3d7da3991d8864a627199efffee7c2906d3f1",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1536,7 +1536,7 @@
     },
     {
       "file": "0823_starter_automations_on_by_default.sql",
-      "sha256": "adee2ace36d056b3b4d26711fa874c37530769621ba560e877964d0ed1695065"
+      "sha256": "947f9147af6c38b5a05158758e2f9061f40782a470ea175b3bc9c51b88d632fd"
     },
     {
       "file": "0819_chad_reply_audiences.sql",

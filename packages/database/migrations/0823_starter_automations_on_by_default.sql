@@ -22,13 +22,14 @@ CREATE TABLE hon.automation_starter_schools (
   status text NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','STARTED','EXPIRED')),
   created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   settled_at timestamptz,
+  checked_at timestamptz, -- last time a run found no owner yet; the least recently checked go first, so none starve
   started_by_principal_id uuid REFERENCES hon.principals(id),
   started_workflows integer NOT NULL DEFAULT 0 CHECK (started_workflows BETWEEN 0 AND 2),
   FOREIGN KEY (school_id,organization_id) REFERENCES hon.schools(id,organization_id) ON DELETE CASCADE,
   CHECK ((status='PENDING')=(settled_at IS NULL)),
   CHECK ((status='STARTED')=(started_by_principal_id IS NOT NULL))
 );
-CREATE INDEX automation_starter_schools_pending ON hon.automation_starter_schools(created_at) WHERE status='PENDING';
+CREATE INDEX automation_starter_schools_pending ON hon.automation_starter_schools(checked_at NULLS FIRST,created_at) WHERE status='PENDING';
 ALTER TABLE hon.automation_starter_schools ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.automation_starter_schools FORCE ROW LEVEL SECURITY;
 CREATE FUNCTION hon.guard_automation_starter_school() RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,hon AS $$
 BEGIN
@@ -62,18 +63,20 @@ DECLARE q hon.automation_starter_schools%ROWTYPE; v_owner uuid; k text; n intege
   w hon.automation_workflows%ROWTYPE; checked integer:=0; started integer:=0; added integer:=0; expired integer:=0;
 BEGIN
   IF p_limit IS NULL OR p_limit<1 OR p_limit>500 THEN RAISE EXCEPTION 'VALIDATION_FAILED' USING ERRCODE='22023'; END IF;
-  FOR q IN SELECT * FROM hon.automation_starter_schools x WHERE x.status='PENDING' ORDER BY x.created_at,x.school_id LIMIT p_limit FOR UPDATE SKIP LOCKED LOOP
+  FOR q IN SELECT * FROM hon.automation_starter_schools x WHERE x.status='PENDING' ORDER BY x.checked_at NULLS FIRST,x.created_at,x.school_id LIMIT p_limit FOR UPDATE SKIP LOCKED LOOP
     checked:=checked+1; at:=clock_timestamp();
     IF q.created_at<at-interval '30 days' THEN
       UPDATE hon.automation_starter_schools SET status='EXPIRED',settled_at=at WHERE school_id=q.school_id;
       expired:=expired+1; CONTINUE;
     END IF;
     SELECT g.principal_id INTO v_owner FROM hon.principal_role_grants g JOIN hon.roles r ON r.id=g.role_id AND r.organization_id=g.organization_id
-      WHERE g.organization_id=q.organization_id AND g.school_id=q.school_id AND r.code='OWNER' AND g.revoked_at IS NULL
+      WHERE g.organization_id=q.organization_id AND g.school_id=q.school_id AND r.code='OWNER' AND r.is_system_role AND g.revoked_at IS NULL
         AND g.effective_from<=at AND (g.effective_until IS NULL OR g.effective_until>at)
         AND hon.automation_activator_ok(g.principal_id,q.organization_id,q.school_id)
       ORDER BY g.effective_from,g.principal_id LIMIT 1;
-    CONTINUE WHEN v_owner IS NULL;
+    IF v_owner IS NULL THEN
+      UPDATE hon.automation_starter_schools SET checked_at=at WHERE school_id=q.school_id; CONTINUE;
+    END IF;
     PERFORM pg_advisory_xact_lock(hashtextextended('automation-workflows:'||q.school_id::text,0));
     n:=0; req:=gen_random_uuid();
     FOREACH k IN ARRAY ARRAY['TRIAL_NO_SHOW','LEAD_CREATED'] LOOP

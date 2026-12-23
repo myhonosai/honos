@@ -47,7 +47,10 @@ try{
  terms=(await q('SELECT id FROM hon.hon_os_signup_terms_versions ORDER BY version DESC LIMIT 1'))[0].id;
  const a=await register('alpha'),b=await register('beta'),c=await register('gamma');
  // 2. A new school is queued once; with its trial not started (no active COMPLETE access) the owner may not turn on automations yet.
- const qa=await row(a);ok(qa&&qa.status==='PENDING'&&qa.organization_id===a.org&&qa.settled_at===null,'a new school is queued');
+ const qa=await row(a);ok(qa&&qa.status==='PENDING'&&qa.organization_id===a.org&&qa.settled_at===null&&qa.checked_at===null,'a new school is queued');
+ // A school still waiting goes to the back: two runs of one each check alpha, then beta, never alpha twice.
+ await start(1);const a1=await row(a);ok(a1.checked_at&&(await row(b)).checked_at===null,'the first run checks the oldest unchecked school');
+ await start(1);ok(j((await row(a)).checked_at)===j(a1.checked_at)&&(await row(b)).checked_at,'the next run checks the next school, not alpha again');
  await start();
  ok((await row(a)).status==='PENDING'&&(await flows(a)).length===0,'nothing starts before the owner may turn automations on');
  // 3. Once the owner may, both starters go on in the owner's name, exactly the Automations page starters.

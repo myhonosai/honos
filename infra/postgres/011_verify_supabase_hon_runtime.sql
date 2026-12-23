@@ -10494,7 +10494,7 @@ DO $$ DECLARE f record; worker oid:=(SELECT oid FROM pg_roles WHERE rolname='hon
 ('hon.guard_automation_starter_school()',false,'v',false,'eedf77ece928d483ed8b7dca3c8bbaf3d598c4cea968ba06aa6db760ad4a2126'),
 ('hon.queue_school_starter_automations()',true,'v',false,'ffd1c0d3d1713623247dcdc20a6fefb241a27eb22fde1bc540ea7f4b287cee33'),
 ('hon.starter_automation(text)',false,'i',false,'c455ed5bff1cb3ec6c018473dca121139b82a866b0999b614cdd9060eff1578a'),
-('hon.start_school_starter_automations(integer)',true,'v',true,'9a8b967f626d54c961c8a610cda53e3afad5dec029fe811e7b01926b3ce25195')) e(signature,definer,volatility,worker_allowed,body_hash) LOOP
+('hon.start_school_starter_automations(integer)',true,'v',true,'6b4c2ef53e5ec7d5dec934cfbb0a00fb4f4b7952fdddb1feb3590be093a53d90')) e(signature,definer,volatility,worker_allowed,body_hash) LOOP
     IF to_regprocedure(f.signature) IS NULL OR NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles o ON o.oid=p.proowner WHERE p.oid=to_regprocedure(f.signature)
         AND p.prosecdef=f.definer AND p.provolatile=f.volatility::"char" AND (NOT f.definer OR o.rolsuper OR o.rolbypassrls)
         AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon']

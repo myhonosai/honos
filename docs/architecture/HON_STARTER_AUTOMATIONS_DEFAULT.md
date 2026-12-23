@@ -15,6 +15,8 @@ on by default for new schools).
   for word (a web test compares the migration's copies with `TEMPLATES`).
 - A trigger the school already made its own automation for (not archived) gets no starter. The 100-automation limit holds.
 - A school whose owner cannot turn automations on within 30 days of the school being created is never started (EXPIRED).
+- Each run checks the least recently checked waiting schools first (`checked_at`), so schools that cannot start yet
+  (Core, owner not joined) never hold back newer ones. Only the system OWNER role counts.
 - The school sees them on the Automations page and can pause, edit or archive them like any automation. Versions are
   recorded as HON_ASSIST; one audit row per starter (`automation.workflow.started_by_default`, source AUTOMATION).
 - Nothing else changes about sending: consent, quiet hours, the school's own senders and the engine's activator re-check
