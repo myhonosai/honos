@@ -191,7 +191,9 @@ function readSend(step: AutomationWorkflowStep, wait: number): Send | null {
   return null;
 }
 
-/** Starter automations. Wording is a starting point the school edits; nothing is saved or turned on until they press a button. */
+/** Starter automations. Wording is a starting point the school edits; nothing is saved or turned on until they press a button.
+ *  Exception (0823): new schools get NO_SHOW and LEAD_NURTURE turned on for them, from copies of these two in that migration
+ *  (test/automation-starters-default.test.ts keeps them identical). */
 export const TEMPLATE_KEYS = ['NO_SHOW', 'LEAD_NURTURE', 'TRIAL_NUDGE', 'MIA', 'BIRTHDAY', 'RENEWAL', 'CARD_EXPIRING', 'WELCOME'] as const;
 export type TemplateKey = typeof TEMPLATE_KEYS[number];
 const s = (channel: Channel, delayUnit: DelayUnit, delayAmount: number, text: string, subject = ''): Send => ({ channel, delayUnit, delayAmount, subject, text, videoUrl: '' });

@@ -556,6 +556,7 @@
     "0820_staff_alert_texts.sql": "8dd7489c5e4758a9f1ce99eb40fa583cf5dac4ebb2bfe7b4ba426bf7e73b7506",
     "0821_crm_lead_score.sql": "ba96136ceca6df33505f60a9f5f73ec018d2cbceb9d0553265d28c843273ae68",
     "0822_lead_funnel_report.sql": "eaef3a6fb067b9fa0ae29c91af9a9df6e5edba9e27311e59c5caa0328b7cbc9c",
+    "0823_starter_automations_on_by_default.sql": "947f9147af6c38b5a05158758e2f9061f40782a470ea175b3bc9c51b88d632fd",
     "0819_chad_reply_audiences.sql": "e35c1d7ca9f18355f36dddcd6be8fc634219812b12d5ae1d0b0d5403c8c4d372"
   }
 }

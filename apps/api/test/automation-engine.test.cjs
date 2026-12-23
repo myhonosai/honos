@@ -99,10 +99,10 @@ const fakePool = (role, answers) => { const calls = []; return { calls, async qu
   if (sql.includes('pg_roles')) return { rows: role ? [role] : [] };
   const fn = /hon\.(\w+)\(/.exec(sql)[1]; return { rows: answers[fn] === undefined ? [] : [{ data: answers[fn] }] }; }, async end() {} }; };
 const safeRole = { rolsuper: false, rolbypassrls: false, rolinherit: false };
-const good = { consume_automation_events: { consumed: 2, runsStarted: 1, failed: 0 }, scan_automation_schedules: { scanned: 2, runsStarted: 4, failed: 1, paused: 1 },
+const good = { start_school_starter_automations: { checked: 3, started: 1, workflows: 2, expired: 1 }, consume_automation_events: { consumed: 2, runsStarted: 1, failed: 0 }, scan_automation_schedules: { scanned: 2, runsStarted: 4, failed: 1, paused: 1 },
   run_due_automation_steps: { ran: 3, failed: 0, exited: 1, paused: 0 } };
 
-test('the engine worker refuses another login, an unsafe role and unverified counts; it calls only the three engine functions', async () => {
+test('the engine worker refuses another login, an unsafe role and unverified counts; it calls only the four engine functions', async () => {
   const url = 'postgresql://hon_automation_worker:x@db.example.test:5432/postgres?sslmode=verify-full';
   for (const reused of ['HON_RUNTIME_DATABASE_URL', 'DATABASE_URL', 'HON_COMMUNICATION_WORKER_DATABASE_URL']) await withEnv({ HON_AUTOMATION_WORKER_DATABASE_URL: url, [reused]: url }, async () => {
     await assert.rejects(new AutomationWorkerDatabase().runOnce(), /AUTOMATION_WORKER_ROLE_UNSAFE/); });
@@ -113,13 +113,15 @@ test('the engine worker refuses another login, an unsafe role and unverified cou
       await assert.rejects(w.runOnce(), /AUTOMATION_WORKER_ROLE_UNSAFE/); assert.equal(pool.calls.some(c => c.sql.includes('hon.')), false);
     }
     const w = new AutomationWorkerDatabase(), pool = fakePool(safeRole, good); w.pool = pool;
-    assert.deepEqual(await w.runOnce(50), { consumed: 2, runsStarted: 1, eventsFailed: 0, scanned: 2, scheduledRunsStarted: 4, scansFailed: 1, ran: 3, failed: 0, exited: 1, paused: 1 });
+    assert.deepEqual(await w.runOnce(50), { consumed: 2, runsStarted: 1, eventsFailed: 0, scanned: 2, scheduledRunsStarted: 4, scansFailed: 1, ran: 3, failed: 0, exited: 1, paused: 1, startersStarted: 1 });
     assert.deepEqual(pool.calls.filter(c => c.sql.includes('hon.')).map(c => [c.sql, c.args]),
-      [['SELECT hon.consume_automation_events($1::integer) AS data', [50]], ['SELECT hon.scan_automation_schedules($1::integer) AS data', [50]],
+      [['SELECT hon.start_school_starter_automations($1::integer) AS data', [50]], ['SELECT hon.consume_automation_events($1::integer) AS data', [50]], ['SELECT hon.scan_automation_schedules($1::integer) AS data', [50]],
         ['SELECT hon.run_due_automation_steps($1::integer) AS data', [50]]]);
     for (const bad of [{ ...good, consume_automation_events: { consumed: -1, runsStarted: 0, failed: 0 } }, { ...good, run_due_automation_steps: { ran: 1.5, failed: 0, exited: 0, paused: 0 } },
       { ...good, run_due_automation_steps: { ran: '1', failed: 0, exited: 0, paused: 0 } }, { ...good, consume_automation_events: undefined },
-      { ...good, scan_automation_schedules: { scanned: 1, runsStarted: -2, failed: 0, paused: 0 } }, { ...good, scan_automation_schedules: undefined }]) {
+      { ...good, scan_automation_schedules: { scanned: 1, runsStarted: -2, failed: 0, paused: 0 } }, { ...good, scan_automation_schedules: undefined },
+      { ...good, start_school_starter_automations: { checked: 1, started: -1, workflows: 0, expired: 0 } }, { ...good, start_school_starter_automations: { checked: 1, started: 1, expired: 0 } },
+      { ...good, start_school_starter_automations: undefined }]) {
       const x = new AutomationWorkerDatabase(); x.pool = fakePool(safeRole, bad); await assert.rejects(x.runOnce(), /AUTOMATION_ENGINE_UNVERIFIED/);
     }
     // A date scan that throws never holds back due steps: steps still run, then the failure is reported.
@@ -128,6 +130,12 @@ test('the engine worker refuses another login, an unsafe role and unverified cou
     throwing.query = async (sql, args) => { if (sql.includes('scan_automation_schedules')) { throwing.calls.push({ sql, args }); throw new Error('scan down'); } return real(sql, args); };
     await assert.rejects(y.runOnce(10), /scan down/);
     assert.ok(throwing.calls.some(c => c.sql.includes('run_due_automation_steps')));
+    // A starter start that throws (0823) never holds back events or due steps either.
+    const z = new AutomationWorkerDatabase(), failing = fakePool(safeRole, good); z.pool = failing;
+    const realZ = failing.query.bind(failing);
+    failing.query = async (sql, args) => { if (sql.includes('start_school_starter_automations')) { failing.calls.push({ sql, args }); throw new Error('starters down'); } return realZ(sql, args); };
+    await assert.rejects(z.runOnce(10), /starters down/);
+    assert.ok(failing.calls.some(c => c.sql.includes('consume_automation_events')) && failing.calls.some(c => c.sql.includes('run_due_automation_steps')));
   });
 });
 
