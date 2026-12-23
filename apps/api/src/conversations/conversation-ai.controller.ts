@@ -2,7 +2,7 @@ import { BadRequestException, Body, ConflictException, Controller, ForbiddenExce
 import type { Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import {
-  CONVERSATION_AI_FILE_COMMAND, CONVERSATION_AI_ITEM_SAVE_COMMAND, CONVERSATION_AI_ITEM_STATUS_COMMAND, CONVERSATION_AI_KNOWLEDGE_COMMAND,
+  CONVERSATION_AI_AUDIENCES_COMMAND, CONVERSATION_AI_FILE_COMMAND, CONVERSATION_AI_ITEM_SAVE_COMMAND, CONVERSATION_AI_ITEM_STATUS_COMMAND, CONVERSATION_AI_KNOWLEDGE_COMMAND,
   CONVERSATION_AI_READ_COMMAND, CONVERSATION_AI_SETTINGS_COMMAND, CONVERSATION_AI_TEST_ASK_COMMAND, CONVERSATION_AI_TEST_READ_COMMAND,
   CONVERSATION_AI_UPLOAD_COMMAND, SAAS_COMMANDS,
 } from '@hon/contracts';
@@ -43,6 +43,11 @@ export class ConversationAiItemSaveGuard extends MembershipActivationHumanUiGuar
 @Injectable()
 export class ConversationAiItemStatusGuard extends MembershipActivationHumanUiGuard {
   protected override readonly command: string = CONVERSATION_AI_ITEM_STATUS_COMMAND;
+}
+/** 0819: changing the leads / members settings is its own browser command; reading them uses conversation.ai.read. */
+@Injectable()
+export class ConversationAiAudiencesGuard extends MembershipActivationHumanUiGuard {
+  protected override readonly command: string = CONVERSATION_AI_AUDIENCES_COMMAND;
 }
 /** CE2 (0687): reading the test chat and asking a test question are each their own browser command. */
 @Injectable()
@@ -108,6 +113,27 @@ export class ConversationAiController {
     @Query() query: Record<string, unknown>, @Body() body: unknown, @Headers('idempotency-key') key: string | undefined, @Req() request: HonRequest,
     @Res({ passthrough: true }) response: Response) {
     return this.run(request, query, organizationId, schoolId, key, response, context => this.ai.settings(context, body), 200);
+  }
+
+  @Get('audiences')
+  @UseGuards(ConversationAiReadGuard)
+  @Header('Cache-Control', 'private, no-store')
+  async audiences(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Query() query: Record<string, unknown>, @Headers('idempotency-key') key: string | undefined, @Req() request: HonRequest) {
+    noQuery(request, query);
+    if (key !== undefined) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_NOT_ACCEPTED' });
+    const context = await this.context(request, organizationId, schoolId, '');
+    return { data: await this.ai.audiences(context), meta: { requestId: context.requestId } };
+  }
+
+  @Post('audiences')
+  @HttpCode(200)
+  @UseGuards(ConversationAiAudiencesGuard)
+  @Header('Cache-Control', 'private, no-store')
+  async setAudiences(@Param('organizationId', new ParseUUIDPipe()) organizationId: string, @Param('schoolId', new ParseUUIDPipe()) schoolId: string,
+    @Query() query: Record<string, unknown>, @Body() body: unknown, @Headers('idempotency-key') key: string | undefined, @Req() request: HonRequest,
+    @Res({ passthrough: true }) response: Response) {
+    return this.run(request, query, organizationId, schoolId, key, response, context => this.ai.setAudiences(context, body), 200);
   }
 
   @Post('files')

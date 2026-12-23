@@ -425,7 +425,7 @@ import { EmailDraftService } from './school-blasts/email-draft.service.js';
 import { CanvaController, CanvaDisconnectGuard, CanvaExportGuard, CanvaFinishGuard, CanvaReadGuard, CanvaSendGuard, CanvaStartGuard } from './creative-studio/canva/canva.controller.js';
 import { CanvaService } from './creative-studio/canva/canva.service.js';
 import { CANVA_APP, canvaAppFromEnvironment } from './creative-studio/canva/canva-adapter.js';
-import { ConversationAiController, ConversationAiFileGuard, ConversationAiItemSaveGuard, ConversationAiItemStatusGuard, ConversationAiKnowledgeGuard, ConversationAiProgramHqController, ConversationAiReadGuard, ConversationAiSettingsGuard, ConversationAiUploadGuard } from './conversations/conversation-ai.controller.js';
+import { ConversationAiAudiencesGuard, ConversationAiController, ConversationAiFileGuard, ConversationAiItemSaveGuard, ConversationAiItemStatusGuard, ConversationAiKnowledgeGuard, ConversationAiProgramHqController, ConversationAiReadGuard, ConversationAiSettingsGuard, ConversationAiUploadGuard } from './conversations/conversation-ai.controller.js';
 import { ConversationAiProgramService, ConversationAiService } from './conversations/conversation-ai.service.js';
 import { ParentMessageHistoryController, ParentMessageHistoryReadGuard } from './families/parent-message-history.controller.js';
 import { ParentMessageHistoryService } from './families/parent-message-history.service.js';
@@ -1073,7 +1073,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolOptedOutReadGuard,
     ConversationAiService,
     ConversationAiProgramService,
-    ConversationAiReadGuard, ConversationAiKnowledgeGuard, ConversationAiFileGuard, ConversationAiSettingsGuard, ConversationAiUploadGuard, ConversationAiItemSaveGuard, ConversationAiItemStatusGuard,
+    ConversationAiReadGuard, ConversationAiKnowledgeGuard, ConversationAiFileGuard, ConversationAiSettingsGuard, ConversationAiUploadGuard, ConversationAiItemSaveGuard, ConversationAiItemStatusGuard, ConversationAiAudiencesGuard,
     ConversationReadGuard,
     SchoolCallReadGuard, SchoolCallSettingsGuard, SchoolCallRingGuard, SchoolCallStartGuard, SchoolCallUpdateGuard, SchoolCallDoNotCallGuard, SchoolCallTokenGuard,
     { provide: TWILIO_VOICE_KEY_VAULT, useFactory: () => twilioVoiceKeyVaultFromEnvironment() },

@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, HttpExcepti
 import type { PoolClient } from 'pg';
 import {
   saasUuid,
+  validateConversationAiAudiencesInput, verifyConversationAiAudiences, verifyConversationAiAudiencesReceipt, type ConversationAiAudiences,
   validateConversationAiItemInput, validateConversationAiItemStatusInput, validateConversationAiProgram, validateConversationAiProgramInput,
   validateConversationAiProgramReceipt, validateConversationAiSettingsInput, validateConversationAiUploadInput,
   verifyConversationAiFileContent, verifyConversationAiItemReceipt, verifyConversationAiKnowledge, verifyConversationAiOverview,
@@ -73,6 +74,17 @@ export class ConversationAiService {
   async settings(context: MembershipLifecycleContext, value: unknown): Promise<{ receipt: ConversationAiSettingsReceipt; replayed: boolean }> {
     const input = this.parse(() => validateConversationAiSettingsInput(value));
     return this.command(context, 'hon.set_school_conversation_ai_settings', input, verifyConversationAiSettingsReceipt);
+  }
+
+  /** 0819: the two groups (new people and leads / current members) and how Chad treats each. */
+  async audiences(context: MembershipLifecycleContext): Promise<ConversationAiAudiences> {
+    this.assertStaff(context, false);
+    return this.read(context, 'SELECT hon.read_chad_reply_audiences($1) AS data', [context.externalSubject], verifyConversationAiAudiences);
+  }
+
+  async setAudiences(context: MembershipLifecycleContext, value: unknown): Promise<{ receipt: { audiences: ConversationAiAudiences }; replayed: boolean }> {
+    const input = this.parse(() => validateConversationAiAudiencesInput(value));
+    return this.command(context, 'hon.set_chad_reply_audiences', input, verifyConversationAiAudiencesReceipt);
   }
 
   async upload(context: MembershipLifecycleContext, value: unknown): Promise<{ receipt: ConversationAiUploadReceipt; replayed: boolean }> {

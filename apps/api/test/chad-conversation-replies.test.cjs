@@ -112,3 +112,22 @@ test('0814 staff endpoints: refuse before any database call, then pass the close
   const missing = new SchoolConversationsService({ withTenantTransaction: async () => { throw Object.assign(new Error('CHAD_REPLY_NOT_FOUND'), { code: 'P0002' }); } });
   await assert.rejects(() => missing.setChad(cmd, A, { action: 'DISMISS_DRAFT', turnId: B }), (e) => e.getStatus() === 404 && e.response.code === 'CHAD_REPLY_NOT_FOUND');
 });
+
+test('0819 worker: replies use the reply prompt that explains who is texting; the test chat keeps its own prompt', async () => {
+  const { OpenRouterConversationTestRuntime, CONVERSATION_REPLY_SYSTEM_PROMPT, CONVERSATION_TEST_SYSTEM_PROMPT } = require('../dist/ai/conversation-test-provider-runtime.js');
+  const seen = [];
+  const s = store([turn(1)]);
+  await new ChadReplyDispatcher(s, provider(async (inv) => { seen.push(inv.prompt); return paid({ reply: 'hi', needsStaff: false }); })).runOnce();
+  assert.deepEqual(seen, ['REPLY']);
+  for (const word of ['contact.type', 'MEMBER', 'LEAD', 'recent', 'contact.instructions']) assert.ok(CONVERSATION_REPLY_SYSTEM_PROMPT.includes(word), word);
+  assert.ok(!CONVERSATION_TEST_SYSTEM_PROMPT.includes('contact.type'));
+  // The reply prompt plus the largest request the database builds (10,000 bytes) fits the 12,000 input budget.
+  assert.ok(Buffer.byteLength(CONVERSATION_REPLY_SYSTEM_PROMPT, 'utf8') + 10000 + 128 <= 12000);
+  const bodies = [];
+  const transport = async (_url, init) => { bodies.push(JSON.parse(init.body)); return new Response(JSON.stringify({ model: 'm/x', choices: [{ finish_reason: 'stop', message: { content: '{"reply":"hi","needsStaff":false}' } }], usage: { prompt_tokens: 5, completion_tokens: 2, cost: 0.0001 } }), { status: 200 }); };
+  const runtime = new OpenRouterConversationTestRuntime(() => ({ OPENROUTER_API_KEY: 'k', OPENROUTER_PAID_CALL_APPROVED: 'true' }), transport);
+  await runtime.generate({ ...turn(1), prompt: 'REPLY' });
+  await runtime.generate(turn(2));
+  assert.equal(bodies[0].messages[0].content, CONVERSATION_REPLY_SYSTEM_PROMPT);
+  assert.equal(bodies[1].messages[0].content, CONVERSATION_TEST_SYSTEM_PROMPT);
+});
