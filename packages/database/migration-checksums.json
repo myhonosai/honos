@@ -555,6 +555,7 @@
     "0818_school_pay_square_disconnect_guard.sql": "2eb529c12397e91b14ee1c44ebbf9011556991325e6567ed6351d1b0f7585353",
     "0820_staff_alert_texts.sql": "8dd7489c5e4758a9f1ce99eb40fa583cf5dac4ebb2bfe7b4ba426bf7e73b7506",
     "0821_crm_lead_score.sql": "ba96136ceca6df33505f60a9f5f73ec018d2cbceb9d0553265d28c843273ae68",
+    "0822_lead_funnel_report.sql": "eaef3a6fb067b9fa0ae29c91af9a9df6e5edba9e27311e59c5caa0328b7cbc9c",
     "0819_chad_reply_audiences.sql": "e35c1d7ca9f18355f36dddcd6be8fc634219812b12d5ae1d0b0d5403c8c4d372"
   }
 }

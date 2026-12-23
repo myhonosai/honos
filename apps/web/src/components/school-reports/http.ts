@@ -1,6 +1,6 @@
 import {
-  validateAttendanceReportQuery, validateCampaignRevenueQuery, validateSchoolDashboardQuery, validateSchoolReportsQuery, verifyAttendanceReport, verifyCampaignRevenue, verifySchoolDashboard, verifySchoolReportLocations, verifySchoolReports,
-  type AttendanceReport, type AttendanceReportQuery, type CampaignRevenueDays, type CampaignRevenueReport, type SchoolDashboard, type SchoolDashboardRange, type SchoolReportLocations, type SchoolReports,
+  validateAttendanceReportQuery, validateCampaignRevenueQuery, validateLeadFunnelQuery, verifyLeadFunnelReport, validateSchoolDashboardQuery, validateSchoolReportsQuery, verifyAttendanceReport, verifyCampaignRevenue, verifySchoolDashboard, verifySchoolReportLocations, verifySchoolReports,
+  type AttendanceReport, type AttendanceReportQuery, type CampaignRevenueDays, type CampaignRevenueReport, type LeadFunnelDays, type LeadFunnelReport, type SchoolDashboard, type SchoolDashboardRange, type SchoolReportLocations, type SchoolReports,
 } from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
@@ -61,6 +61,13 @@ export const schoolReportsApi = {
     const suffix = search.size ? `?${search.toString()}` : '';
     return fetchVerified(`/api/v1/organizations/${id(scope.organizationId)}/schools/${id(scope.schoolId)}/reports/attendance${suffix}`,
       signal, owned, (data) => verifyAttendanceReport(data, scope.schoolId, query));
+  },
+  /** 0822: lead -> intro -> trial -> member for leads created in the period, by source and by the staff member who booked. */
+  async leadFunnel(scope: ReportsScope, days: LeadFunnelDays, signal: AbortSignal, owned: () => boolean): Promise<LeadFunnelReport> {
+    let query: { days?: LeadFunnelDays };
+    try { query = validateLeadFunnelQuery({ days: String(days) }); } catch { throw new ReportsError('UNAVAILABLE'); }
+    return fetchVerified(`/api/v1/organizations/${id(scope.organizationId)}/schools/${id(scope.schoolId)}/reports/lead-funnel?days=${query.days}`,
+      signal, owned, (data) => verifyLeadFunnelReport(data, scope.schoolId, query));
   },
   /** CR1 (0765): leads, won, new memberships and money collected per campaign or lead source (reporting.view here). */
   async campaignRevenue(scope: ReportsScope, days: CampaignRevenueDays, signal: AbortSignal, owned: () => boolean): Promise<CampaignRevenueReport> {

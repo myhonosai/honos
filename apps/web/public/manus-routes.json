@@ -669,6 +669,10 @@
       "title": "HON | Campaign revenue"
     },
     {
+      "path": "/staff/reports/funnel",
+      "title": "HON | Lead funnel"
+    },
+    {
       "path": "/org",
       "title": "HON | Organization CRM"
     },
