@@ -10461,3 +10461,13 @@ BEGIN
     RAISE EXCEPTION 'Staff alert text trigger missing'; END IF;
 END $$;
 -- End staff alert texts exact verification.
+-- Lead score exact verification (0821): the score helper is internal (no grants) and the board read carries it.
+DO $$ BEGIN
+  IF to_regprocedure('hon.crm_lead_score(uuid)') IS NULL THEN RETURN; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid='hon.crm_lead_score(uuid)'::regprocedure AND md5(p.prosrc)='ca670e6dc2a502bdc6e34dce6bd90675'
+      AND p.provolatile='s' AND p.prosecdef AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'])
+    OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid='hon.crm_lead_score(uuid)'::regprocedure AND a.grantee<>p.proowner)
+    OR NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid='hon.read_crm_pipeline_board(text,uuid,text)'::regprocedure AND md5(p.prosrc)='233398e37b37a3f4eb939f796b9dd7d5') THEN
+    RAISE EXCEPTION 'Lead score function body/posture drift'; END IF;
+END $$;
+-- End lead score exact verification.

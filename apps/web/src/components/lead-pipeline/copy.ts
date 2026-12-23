@@ -52,6 +52,12 @@ const en = {
   errMove: 'Choose where the open leads of each hidden stage go.', errDenied: 'Only people who can manage the pipeline can save it.',
   colorBLUE: 'Blue', colorSKY: 'Sky', colorCYAN: 'Cyan', colorVIOLET: 'Violet', colorGREEN: 'Green', colorRED: 'Red', colorAMBER: 'Amber', colorSLATE: 'Slate',
   terminalWON: 'Won stage', terminalLOST: 'Lost stage',
+  sortHottest: 'Hottest first', listScore: 'Score', scoreLabel: 'Lead score {n} of 100, {band}', scoreHOT: 'Hot', scoreWARM: 'Warm', scoreCOOL: 'Cool',
+  scoreWhy: 'Why this score', scoreHelp: 'Worked out from fixed rules: where the lead came from, contact details, replies, trials and age. No AI.', scoreNone: 'No points yet.',
+  reasonSOURCE_STRONG: 'Came in person, from the family app or a referral', reasonSOURCE_DIRECT: 'Came from your website, a text or a call', reasonSOURCE_AD: 'Came from a lead ad',
+  reasonSOURCE_OTHER: 'Other source', reasonHAS_PHONE: 'Has a phone number', reasonHAS_EMAIL: 'Has an email', reasonREPLIED: 'Replied by text or chat',
+  reasonTRIAL_BOOKED: 'Trial booked', reasonTRIAL_ATTENDED: 'Came to a trial', reasonTRIAL_MISSED: 'Missed the last trial', reasonNEW: 'New in the last 2 days',
+  reasonTHIS_WEEK: 'Came in this week', reasonOLD: 'Over 30 days old', reasonTEXT_OPTED_OUT: 'Opted out of texts',
 };
 type Key = keyof typeof en;
 const ko: Record<Key, string> = {
@@ -107,6 +113,12 @@ const ko: Record<Key, string> = {
   errMove: '숨기는 단계의 진행 중 문의를 옮길 단계를 고르세요.', errDenied: '파이프라인 관리 권한이 있는 사람만 저장할 수 있습니다.',
   colorBLUE: '파랑', colorSKY: '하늘', colorCYAN: '청록', colorVIOLET: '보라', colorGREEN: '초록', colorRED: '빨강', colorAMBER: '주황', colorSLATE: '회색',
   terminalWON: '등록 단계', terminalLOST: '미등록 단계',
+  sortHottest: '점수 높은순', listScore: '점수', scoreLabel: '문의 점수 100점 중 {n}점, {band}', scoreHOT: '높음', scoreWARM: '보통', scoreCOOL: '낮음',
+  scoreWhy: '점수 이유', scoreHelp: '정해진 규칙으로 계산합니다: 유입 경로, 연락처, 답장, 체험 수업, 경과 기간. AI를 쓰지 않습니다.', scoreNone: '아직 점수가 없습니다.',
+  reasonSOURCE_STRONG: '직접 방문, 가족 앱 또는 추천', reasonSOURCE_DIRECT: '웹사이트, 문자 또는 전화로 문의', reasonSOURCE_AD: '광고 문의',
+  reasonSOURCE_OTHER: '기타 경로', reasonHAS_PHONE: '전화번호 있음', reasonHAS_EMAIL: '이메일 있음', reasonREPLIED: '문자나 채팅으로 답장함',
+  reasonTRIAL_BOOKED: '체험 수업 예약됨', reasonTRIAL_ATTENDED: '체험 수업 참석', reasonTRIAL_MISSED: '지난 체험 수업 불참', reasonNEW: '최근 2일 안에 들어옴',
+  reasonTHIS_WEEK: '이번 주에 들어옴', reasonOLD: '30일 넘음', reasonTEXT_OPTED_OUT: '문자 수신 거부',
 };
 const es: Record<Key, string> = {
   eyebrow: 'Espacio de prospectos', title: 'Prospectos',
@@ -161,6 +173,12 @@ const es: Record<Key, string> = {
   errMove: 'Elige a dónde van los prospectos abiertos de cada etapa oculta.', errDenied: 'Solo quien administra el embudo puede guardarlo.',
   colorBLUE: 'Azul', colorSKY: 'Celeste', colorCYAN: 'Cian', colorVIOLET: 'Violeta', colorGREEN: 'Verde', colorRED: 'Rojo', colorAMBER: 'Ámbar', colorSLATE: 'Gris',
   terminalWON: 'Etapa ganada', terminalLOST: 'Etapa perdida',
+  sortHottest: 'Más calientes', listScore: 'Puntaje', scoreLabel: 'Puntaje del prospecto {n} de 100, {band}', scoreHOT: 'Caliente', scoreWARM: 'Tibio', scoreCOOL: 'Frío',
+  scoreWhy: 'Por qué este puntaje', scoreHelp: 'Se calcula con reglas fijas: de dónde llegó, datos de contacto, respuestas, clases de prueba y antigüedad. Sin IA.', scoreNone: 'Aún sin puntos.',
+  reasonSOURCE_STRONG: 'Llegó en persona, por la app familiar o una referencia', reasonSOURCE_DIRECT: 'Llegó por tu sitio web, un texto o una llamada', reasonSOURCE_AD: 'Llegó por un anuncio',
+  reasonSOURCE_OTHER: 'Otra fuente', reasonHAS_PHONE: 'Tiene teléfono', reasonHAS_EMAIL: 'Tiene email', reasonREPLIED: 'Respondió por texto o chat',
+  reasonTRIAL_BOOKED: 'Clase de prueba reservada', reasonTRIAL_ATTENDED: 'Vino a una clase de prueba', reasonTRIAL_MISSED: 'Faltó a la última clase de prueba', reasonNEW: 'Nuevo en los últimos 2 días',
+  reasonTHIS_WEEK: 'Llegó esta semana', reasonOLD: 'Más de 30 días', reasonTEXT_OPTED_OUT: 'No acepta mensajes de texto',
 };
 export type PipelineKey = Key;
 export function pipelineText(language: string, key: Key, vars: Record<string, string> = {}): string {

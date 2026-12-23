@@ -6,7 +6,7 @@ const c=require('@hon/contracts');
 const ids={pipe:randomUUID(),lead:randomUUID(),won:randomUUID(),person:randomUUID(),lead2:randomUUID(),org:randomUUID(),school:randomUUID()};
 const stage=(id,name,position,terminalStatus=null,openCount=0)=>({id,name,position,color:'BLUE',hidden:false,terminalStatus,openCount});
 const card={id:randomUUID(),version:1,status:'OPEN',stageId:ids.lead,personId:ids.person,givenName:'Ava',familyName:'Synthetic',email:null,phoneE164:null,
- programInterestCode:'Kids',sourceCode:'website',createdAt:'2026-11-16T10:00:00.000Z',closedAt:null,nextTrialAt:null,lastTrialAt:null,textOptedOut:false};
+ programInterestCode:'Kids',sourceCode:'website',createdAt:'2026-11-16T10:00:00.000Z',closedAt:null,nextTrialAt:null,lastTrialAt:null,textOptedOut:false,score:{score:22,reasons:[{code:'SOURCE_DIRECT',points:12},{code:'HAS_PHONE',points:10}]}};
 const board={pipelines:[{id:ids.pipe,name:'New students',version:1}],pipeline:{id:ids.pipe,name:'New students',version:1},
  stages:[stage(ids.lead,'Lead',1,null,1),stage(ids.won,'Enrolled',2,'WON')],totals:{open:1,won:0,lost:0},status:'OPEN',leads:[card],truncated:false,limit:500};
 const ctx=(over={})=>({organizationId:ids.org,schoolId:ids.school,principalId:randomUUID(),principalType:'HUMAN_USER',source:'HUMAN_UI',requestId:randomUUID(),correlationId:randomUUID(),externalSubject:'oidc:owner',idempotencyKey:'',...over});
@@ -17,7 +17,7 @@ test('read calls only the 0417 board function with the session subject and verif
  assert.equal((await s.read(ctx(),null,'OPEN')).leads[0].givenName,'Ava');
  assert(calls.some(([sql,args])=>sql.includes('hon.read_crm_pipeline_board($1,$2::uuid,$3)')&&args[0]==='oidc:owner'&&args[1]===null&&args[2]==='OPEN'));
  // A lead of another status, a lead in an unknown stage, or another pipeline than asked for is never shown.
- for(const lie of [{...board,leads:[{...card,status:'WON'}]},{...board,leads:[{...card,stageId:randomUUID()}]},{...board,limit:50},{...board,extra:1}])
+ for(const lie of [{...board,leads:[{...card,status:'WON'}]},{...board,leads:[{...card,stageId:randomUUID()}]},{...board,limit:50},{...board,extra:1},{...board,leads:[{...card,score:null}]},{...board,leads:[{...card,score:{score:101,reasons:[]}}]},{...board,leads:[{...card,score:{score:5,reasons:[{code:'AI_GUESS',points:5}]}}]}])
   await assert.rejects(new CrmPipelineBoardService(db([{data:lie}])).read(ctx(),null,'OPEN'),e=>e.status===503);
  await assert.rejects(new CrmPipelineBoardService(db([{data:board}])).read(ctx(),randomUUID(),'OPEN'),e=>e.status===503);
 });
