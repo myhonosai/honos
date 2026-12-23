@@ -35,7 +35,8 @@ function exact(value: unknown, keys: readonly string[]): Record<string, unknown>
 }
 const count = (v: unknown): number => { if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0) fail(); return v; };
 const instant = (v: unknown): string => { if (typeof v !== 'string' || !UTC.test(v) || Number.isNaN(Date.parse(v))) fail(); return v; };
-function text(v: unknown, max: number): string { if (typeof v !== 'string' || !v.length || v.length > max || UNSAFE.test(v)) fail(); return v; }
+// Length in code points, as SQL left() counts, so a 120-character name with emoji passes.
+function text(v: unknown, max: number): string { if (typeof v !== 'string' || !v.length || [...v].length > max || UNSAFE.test(v)) fail(); return v; }
 /** intro, trial and member never grow, and never pass the step before them. */
 function ordered(intro: number, trial: number, member: number, leads?: number) {
   if ((leads !== undefined && intro > leads) || trial > intro || member > trial) fail();

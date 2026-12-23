@@ -35,7 +35,7 @@ BEGIN
   SELECT * INTO s FROM hon.schools x WHERE x.id=school AND x.organization_id=org;
 
   WITH leads AS MATERIALIZED (
-    SELECT l.id, (l.won_at IS NOT NULL) AS won, left(coalesce(l.source_code, a.source_code, 'UNKNOWN'), 80) AS source
+    SELECT l.id, (l.won_at IS NOT NULL) AS won, left(coalesce(nullif(l.source_code,''), nullif(a.source_code,''), 'UNKNOWN'), 80) AS source
     FROM hon.crm_leads l
     LEFT JOIN hon.crm_lead_attributions a ON a.lead_id=l.id AND a.organization_id=org AND a.school_id=school
     WHERE l.organization_id=org AND l.school_id=school AND l.created_at>=since AND l.created_at<=as_of
@@ -56,7 +56,7 @@ BEGIN
   ),
   booked AS (
     SELECT CASE WHEN p.principal_type='HUMAN_USER' THEN p.id END AS staff_id,
-      CASE WHEN p.principal_type='HUMAN_USER' THEN coalesce(nullif(btrim(left(regexp_replace(p.display_name,'[[:cntrl:]]+',' ','g'),120)),''),'Staff') END AS name,
+      CASE WHEN p.principal_type='HUMAN_USER' THEN coalesce(nullif(btrim(left(regexp_replace(p.display_name,'[[:cntrl:]\u0080-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]+',' ','g'),120)),''),'Staff') END AS name,
       x.trial, x.won
     FROM steps x LEFT JOIN hon.principals p ON p.id=x.booker WHERE x.booker IS NOT NULL
   ),

@@ -10476,7 +10476,7 @@ DO $$ BEGIN
   IF to_regprocedure('hon.read_lead_funnel_report(text,jsonb)') IS NULL THEN RETURN; END IF;
   IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles o ON o.oid=p.proowner WHERE p.oid='hon.read_lead_funnel_report(text,jsonb)'::regprocedure
       AND p.prosecdef AND (o.rolsuper OR o.rolbypassrls) AND p.provolatile='s'
-      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')='fff0747556cf22aa8479cfecbcd73dea6740eae6319429737fd7e838523a275f'
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')='4817914e82b0d5778bbdff5306404df745a4de78a57b9288c0e0e8fa9586f961'
       AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon']
       AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')
       AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a

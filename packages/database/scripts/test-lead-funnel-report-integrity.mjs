@@ -222,7 +222,7 @@ async function records(org, school, tag, desk, bot) {
   await book(await lead(10, { source: 'GOOGLE_ADS', won: true }), 'COMPLETED', desk, 1);
   const l3 = await lead(20, { source: 'GOOGLE_ADS' }); await book(l3, 'CANCELLED', desk, 1); await book(l3, 'NO_SHOW', bot, 2);
   await book(await lead(35, { attributed: 'PUBLIC_FORM' }), 'COMPLETED', desk, 1);
-  await lead(40, { won: true });
+  await lead(40, { source: '', won: true }); // an empty source (0073 allows it) still reads UNKNOWN
   await book(await lead(100, { source: 'IMPORT' }), 'COMPLETED', desk, 1);
 }
 
@@ -233,7 +233,7 @@ try {
   await cleanup();
   await seed();
   const DESK = await staff('desk', [await role(ids.organization, ['crm.lead.read'])]);
-  await raw('principals', "UPDATE hon.principals SET display_name=$2 WHERE id=$1", [DESK.principal, 'Desk Sam\u0007']);
+  await raw('principals', "UPDATE hon.principals SET display_name=$2 WHERE id=$1", [DESK.principal, 'Desk\u200b\u202eSam\u0007']);
   const BOT = randomUUID();
   await sql("INSERT INTO hon.principals(id,principal_type,display_name) VALUES($1,'AUTOMATION',$2)", [BOT, `Funnel Bot ${ids.organization}`]);
   await records(ids.organization, ids.schoolA, 'A', DESK.principal, BOT);
