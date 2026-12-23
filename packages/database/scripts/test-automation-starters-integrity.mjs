@@ -49,6 +49,8 @@ try{
  // 2. A new school is queued once; with its trial not started (no active COMPLETE access) the owner may not turn on automations yet.
  const qa=await row(a);ok(qa&&qa.status==='PENDING'&&qa.organization_id===a.org&&qa.settled_at===null&&qa.checked_at===null,'a new school is queued');
  // A school still waiting goes to the back: two runs of one each check alpha, then beta, never alpha twice.
+ // Schools other proofs left queued in this shared fixture count as checked just now, so alpha and beta lead.
+ await q("UPDATE hon.automation_starter_schools SET checked_at=clock_timestamp() WHERE status='PENDING' AND school_id<>ALL($1::uuid[])",[[a.school,b.school,c.school]]);
  await start(1);const a1=await row(a);ok(a1.checked_at&&(await row(b)).checked_at===null,'the first run checks the oldest unchecked school');
  await start(1);ok(j((await row(a)).checked_at)===j(a1.checked_at)&&(await row(b)).checked_at,'the next run checks the next school, not alpha again');
  await start();
