@@ -40,6 +40,14 @@ describe('model', () => {
       expect(fromDefinition(a.name, d)).toEqual(a);
     }
   });
+  it('trial period nudges start when the trial is attended and send on days 3, 7 and 14 until they join or the lead closes', () => {
+    const a = fromTemplate('TRIAL_NUDGE');
+    expect(a.when).toBe('TRIAL_ATTENDED');
+    expect(a.group).toBe('OPEN_LEADS');
+    expect(a.stopWhen).toEqual(['ENROLLED', 'LEAD_CLOSED']);
+    let day = 0;
+    expect(a.sends.map(x => (day += delayMinutes(x) / 1440))).toEqual([3, 7, 14]);
+  });
   it('maps when / who / what onto the definition: trigger config, entry rules, exits and a straight line of waits and sends', () => {
     const d = toDefinition(fromTemplate('MIA'));
     expect(d.trigger).toEqual({ kind: 'ABSENT_DAYS', config: { days: 14 } });

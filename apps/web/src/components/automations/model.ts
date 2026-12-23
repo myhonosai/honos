@@ -192,7 +192,7 @@ function readSend(step: AutomationWorkflowStep, wait: number): Send | null {
 }
 
 /** Starter automations. Wording is a starting point the school edits; nothing is saved or turned on until they press a button. */
-export const TEMPLATE_KEYS = ['NO_SHOW', 'LEAD_NURTURE', 'MIA', 'BIRTHDAY', 'RENEWAL', 'CARD_EXPIRING', 'WELCOME'] as const;
+export const TEMPLATE_KEYS = ['NO_SHOW', 'LEAD_NURTURE', 'TRIAL_NUDGE', 'MIA', 'BIRTHDAY', 'RENEWAL', 'CARD_EXPIRING', 'WELCOME'] as const;
 export type TemplateKey = typeof TEMPLATE_KEYS[number];
 const s = (channel: Channel, delayUnit: DelayUnit, delayAmount: number, text: string, subject = ''): Send => ({ channel, delayUnit, delayAmount, subject, text, videoUrl: '' });
 export const TEMPLATES: Record<TemplateKey, SimpleAutomation> = {
@@ -206,6 +206,12 @@ export const TEMPLATES: Record<TemplateKey, SimpleAutomation> = {
     s('EMAIL', 'DAYS', 1, 'Hi {{first_name}},\n\nHere is what your first class at {{school_name}} looks like: a warm welcome, a short warm-up, and a class built for beginners. Reply and we will book your free trial.\n\n{{school_name}}', 'Your first class at {{school_name}}'),
     s('TEXT', 'DAYS', 2, 'Hi {{first_name}}, just checking in. Do you have any questions about classes at {{school_name}}?'),
     s('EMAIL', 'DAYS', 4, 'Hi {{first_name}},\n\nWe would still love to meet you. Reply with a day that works and we will hold a spot in a beginner class.\n\n{{school_name}}', 'Still thinking about classes?'),
+  ] },
+  // Trial period nudges on days 3, 7 and 14 after the trial class (each wait counts from the previous send).
+  TRIAL_NUDGE: { name: 'Trial period nudges', when: 'TRIAL_ATTENDED', days: 14, tag: '', group: 'OPEN_LEADS', onlyTag: '', stopWhen: ['ENROLLED', 'LEAD_CLOSED'], repeat: false, sends: [
+    s('TEXT', 'DAYS', 3, 'Hi {{first_name}}, how are you feeling after your trial class at {{school_name}}? Any questions so far? Just reply here.'),
+    s('EMAIL', 'DAYS', 4, 'Hi {{first_name}},\n\nIt has been a week since your trial at {{school_name}}. Students who keep coming in their first weeks build the habit fastest. Reply and we will help you pick a class time and a membership that fits.\n\n{{school_name}}', 'Your first week at {{school_name}}'),
+    s('TEXT', 'DAYS', 7, 'Hi {{first_name}}, it has been two weeks since your trial at {{school_name}}. Ready to make it official? Reply here and we will get you signed up.'),
   ] },
   MIA: { name: 'Missing student check-in', when: 'ABSENT_DAYS', days: 14, tag: '', group: 'ACTIVE_STUDENTS', onlyTag: '', stopWhen: [], repeat: true, sends: [
     s('TEXT', 'NOW', 1, 'Hi {{first_name}}, we have missed you in class at {{school_name}}! Is everything OK? We would love to see you back this week.'),
