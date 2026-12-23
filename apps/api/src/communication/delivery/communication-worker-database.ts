@@ -88,6 +88,10 @@ export interface CommunicationWorkerStore {
   claimStaffAlertEmails?(limit: number, leaseSeconds: number): Promise<ClaimedStaffAlertEmail[]>;
   recordStaffAlertEmailResult?(emailId: string, leaseToken: string, outcome: 'ACCEPTED' | 'RETRYABLE' | 'FAILED' | 'UNKNOWN', providerMessageId: string | null):
     Promise<{ status: string; accepted: boolean }>;
+  /** 0820 staff alert texts: lease queued code / new-lead / no-reply texts and record each send. */
+  claimStaffAlertTexts?(limit: number, leaseSeconds: number): Promise<ClaimedStaffAlertText[]>;
+  recordStaffAlertTextResult?(textId: string, leaseToken: string, outcome: 'ACCEPTED' | 'RETRYABLE' | 'FAILED' | 'UNKNOWN', providerMessageId: string | null):
+    Promise<{ status: string; accepted: boolean }>;
   /** 0814 Chad replies to incoming texts and web chats: claim prepared turns, then record each answer or failure. */
   claimChadReplies?(limit: number): Promise<ClaimedChadReply[]>;
   failChadReply?(turnId: string, outcome: 'PRE_SEND' | 'FAILED' | 'UNKNOWN', reason: string): Promise<void>;
@@ -238,6 +242,21 @@ export interface ClaimedStaffAlertEmail {
   sourceLabel: string;
   preview: string | null;
   openPath: string;
+}
+
+/** 0820: one leased staff alert text to the staff member's own verified mobile, from the school's ACTIVE sender. */
+export interface ClaimedStaffAlertText {
+  textId: string;
+  leaseToken: string;
+  organizationId: string;
+  schoolId: string;
+  schoolName: string;
+  recipientAddress: string;
+  senderServiceId: string;
+  body: string;
+  openPath: string | null;
+  attempt: number;
+  kind: 'VERIFY' | 'NEW_LEAD' | 'NO_REPLY';
 }
 
 export const COMMUNICATION_WORKER_STORE = Symbol('COMMUNICATION_WORKER_STORE');
@@ -584,6 +603,22 @@ export class CommunicationWorkerDatabase implements CommunicationWorkerStore, Tw
     const row = (await this.query<{ status: string; accepted: boolean }>(
       'SELECT * FROM hon.record_staff_alert_email_result($1, $2, $3, $4)', [emailId, leaseToken, outcome, providerMessageId]))[0];
     if (!row) throw new Error('COMMUNICATION_STAFF_ALERT_RESULT_NOT_RECORDED');
+    return { status: row.status, accepted: row.accepted };
+  }
+
+  async claimStaffAlertTexts(limit: number, leaseSeconds: number): Promise<ClaimedStaffAlertText[]> {
+    const rows = await this.query<{ text_id: string; lease_token: string; organization_id: string; school_id: string; school_name: string;
+      recipient_address: string; sender_service_id: string; body: string; open_path: string | null; attempt: number; kind: ClaimedStaffAlertText['kind'] }>(
+      'SELECT * FROM hon.claim_staff_alert_texts($1, $2)', [limit, leaseSeconds]);
+    return rows.map((row) => ({ textId: row.text_id, leaseToken: row.lease_token, organizationId: row.organization_id, schoolId: row.school_id,
+      schoolName: row.school_name, recipientAddress: row.recipient_address, senderServiceId: row.sender_service_id, body: row.body,
+      openPath: row.open_path, attempt: row.attempt, kind: row.kind }));
+  }
+
+  async recordStaffAlertTextResult(textId: string, leaseToken: string, outcome: 'ACCEPTED' | 'RETRYABLE' | 'FAILED' | 'UNKNOWN', providerMessageId: string | null) {
+    const row = (await this.query<{ status: string; accepted: boolean }>(
+      'SELECT * FROM hon.record_staff_alert_text_result($1, $2, $3, $4)', [textId, leaseToken, outcome, providerMessageId]))[0];
+    if (!row) throw new Error('COMMUNICATION_STAFF_ALERT_TEXT_RESULT_NOT_RECORDED');
     return { status: row.status, accepted: row.accepted };
   }
 

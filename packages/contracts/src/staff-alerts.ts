@@ -57,3 +57,47 @@ export function validateStaffAlertReceipt(value: unknown): StaffAlertReceipt {
   if (typeof r.replayed !== 'boolean') drift();
   return { record: validateStaffAlertSettings(r.record), replayed: r.replayed as boolean };
 }
+
+// 0820 "Text me about new leads": the staff member's own mobile number (verified with a 6-digit code) and one switch.
+// The server checks the number format, the code, the 3-codes-an-hour limit and people.read for the switch.
+export interface StaffAlertPhone {
+  phoneE164: string | null;
+  verified: boolean;
+  codePending: boolean;
+  leadTexts: boolean;
+  canLeads: boolean;
+  schoolCanText: boolean;
+  version: number;
+}
+export interface StaffAlertPhoneInput { phoneE164: string | null; leadTexts: boolean }
+export interface StaffAlertPhoneVerifyInput { code: string }
+export interface StaffAlertPhoneReceipt { record: StaffAlertPhone; codeQueued: boolean; codeAccepted: boolean | null; replayed: boolean }
+
+const E164 = /^\+[1-9][0-9]{7,14}$/;
+const PHONE_KEYS = ['phoneE164', 'verified', 'codePending', 'leadTexts', 'canLeads', 'schoolCanText', 'version'] as const;
+
+export function validateStaffAlertPhoneInput(value: unknown): StaffAlertPhoneInput {
+  const r = closed(value, ['phoneE164', 'leadTexts'], invalid);
+  if (typeof r.leadTexts !== 'boolean' || !(r.phoneE164 === null || (typeof r.phoneE164 === 'string' && E164.test(r.phoneE164)))) invalid();
+  return { phoneE164: r.phoneE164 as string | null, leadTexts: r.leadTexts as boolean };
+}
+
+export function validateStaffAlertPhoneVerifyInput(value: unknown): StaffAlertPhoneVerifyInput {
+  const r = closed(value, ['code'], invalid);
+  if (typeof r.code !== 'string' || !/^[0-9]{6}$/.test(r.code)) invalid();
+  return { code: r.code as string };
+}
+
+export function validateStaffAlertPhone(value: unknown): StaffAlertPhone {
+  const r = closed(value, PHONE_KEYS, drift);
+  if (!(r.phoneE164 === null || (typeof r.phoneE164 === 'string' && E164.test(r.phoneE164)))
+    || (['verified', 'codePending', 'leadTexts', 'canLeads', 'schoolCanText'] as const).some((key) => typeof r[key] !== 'boolean')
+    || !Number.isSafeInteger(r.version) || (r.version as number) < 0) drift();
+  return Object.fromEntries(PHONE_KEYS.map((key) => [key, r[key]])) as unknown as StaffAlertPhone;
+}
+
+export function validateStaffAlertPhoneReceipt(value: unknown): StaffAlertPhoneReceipt {
+  const r = closed(value, ['record', 'codeQueued', 'codeAccepted', 'replayed'], drift);
+  if (typeof r.codeQueued !== 'boolean' || typeof r.replayed !== 'boolean' || !(r.codeAccepted === null || typeof r.codeAccepted === 'boolean')) drift();
+  return { record: validateStaffAlertPhone(r.record), codeQueued: r.codeQueued as boolean, codeAccepted: r.codeAccepted as boolean | null, replayed: r.replayed as boolean };
+}

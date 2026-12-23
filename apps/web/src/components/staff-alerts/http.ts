@@ -1,4 +1,8 @@
-import { validateStaffAlertReceipt, validateStaffAlertSettings, validateStaffAlertSettingsInput, type StaffAlertReceipt, type StaffAlertSettings, type StaffAlertSettingsInput } from '@hon/contracts';
+import {
+  validateStaffAlertPhone, validateStaffAlertPhoneInput, validateStaffAlertPhoneReceipt, validateStaffAlertPhoneVerifyInput, validateStaffAlertReceipt,
+  validateStaffAlertSettings, validateStaffAlertSettingsInput, type StaffAlertPhone, type StaffAlertPhoneInput, type StaffAlertPhoneReceipt,
+  type StaffAlertPhoneVerifyInput, type StaffAlertReceipt, type StaffAlertSettings, type StaffAlertSettingsInput,
+} from '@hon/contracts';
 import { reportConfirmedSessionInvalidation } from '../session-invalidation';
 
 /**
@@ -7,7 +11,7 @@ import { reportConfirmedSessionInvalidation } from '../session-invalidation';
  * outcome is retried byte for byte and never counted as saved.
  */
 export type StaffAlertScope = Readonly<{ organizationId: string; schoolId: string }>;
-export type StaffAlertFailure = 'SESSION' | 'FORBIDDEN' | 'INVALID' | 'CONFLICT' | 'UNAVAILABLE' | 'UNKNOWN';
+export type StaffAlertFailure = 'SESSION' | 'FORBIDDEN' | 'INVALID' | 'CONFLICT' | 'UNAVAILABLE' | 'UNKNOWN' | 'CODE_LIMIT' | 'CODE_EXPIRED';
 export class StaffAlertError extends Error { constructor(readonly kind: StaffAlertFailure) { super('Alert settings could not be verified.'); } }
 export const STAFF_ALERTS_COMMAND = 'staff-alerts';
 export type PreparedStaffAlerts = Readonly<{ path: string; key: string; body: string }>;
@@ -63,5 +67,57 @@ export const STAFF_ALERTS_API: StaffAlertsApi = {
     } catch { throw new StaffAlertError('UNKNOWN'); }
     if (response.status !== 200) return failure(response);
     try { return validateStaffAlertReceipt(data(await response.json())); } catch { throw new StaffAlertError('UNKNOWN'); }
+  },
+};
+
+/** 0820 "Text me about new leads": the person's own mobile number, its 6-digit code and one switch. Same rules as above. */
+export const staffAlertPhonePath = (scope: StaffAlertScope) => `${staffAlertsPath(scope)}/phone`;
+
+/** Turns what a person types into +E.164: a 10-digit number is taken as US/Canada. Anything else is null (the server re-checks). */
+export function toE164(typed: string): string | null {
+  const digits = typed.replace(/[^0-9]/g, '');
+  const e164 = typed.trim().startsWith('+') ? `+${digits}` : digits.length === 10 ? `+1${digits}` : digits.length === 11 && digits.startsWith('1') ? `+${digits}` : '';
+  return /^\+[1-9][0-9]{7,14}$/.test(e164) ? e164 : null;
+}
+
+export function prepareStaffAlertPhone(scope: StaffAlertScope, action: 'SET', input: StaffAlertPhoneInput): PreparedStaffAlerts;
+export function prepareStaffAlertPhone(scope: StaffAlertScope, action: 'VERIFY', input: StaffAlertPhoneVerifyInput): PreparedStaffAlerts;
+export function prepareStaffAlertPhone(scope: StaffAlertScope, action: 'SET' | 'VERIFY', input: StaffAlertPhoneInput | StaffAlertPhoneVerifyInput): PreparedStaffAlerts {
+  let checked;
+  try { checked = action === 'SET' ? validateStaffAlertPhoneInput(input) : validateStaffAlertPhoneVerifyInput(input); } catch { throw new StaffAlertError('INVALID'); }
+  return Object.freeze({ path: action === 'SET' ? staffAlertPhonePath(scope) : `${staffAlertPhonePath(scope)}/verify`, key: crypto.randomUUID(), body: JSON.stringify(checked) });
+}
+
+export interface StaffAlertPhoneApi {
+  read(scope: StaffAlertScope, signal: AbortSignal): Promise<StaffAlertPhone>;
+  send(prepared: PreparedStaffAlerts): Promise<StaffAlertPhoneReceipt>;
+}
+export const STAFF_ALERT_PHONE_API: StaffAlertPhoneApi = {
+  async read(scope, signal) {
+    let response: Response;
+    try {
+      response = await fetch(staffAlertPhonePath(scope), { method: 'GET', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
+        headers: { Accept: 'application/json' }, signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]) });
+    } catch (error) { if (signal.aborted) throw error; throw new StaffAlertError('UNAVAILABLE'); }
+    if (response.status !== 200) {
+      if (response.status === 503) throw new StaffAlertError('UNAVAILABLE');
+      return failure(response);
+    }
+    try { return validateStaffAlertPhone(data(await response.json())); } catch { throw new StaffAlertError('UNAVAILABLE'); }
+  },
+  async send(prepared) {
+    let response: Response;
+    try {
+      response = await fetch(prepared.path, { method: 'POST', credentials: 'same-origin', mode: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-HON-Human-Command': STAFF_ALERTS_COMMAND, 'Idempotency-Key': prepared.key },
+        body: prepared.body, signal: AbortSignal.timeout(20000) });
+    } catch { throw new StaffAlertError('UNKNOWN'); }
+    if (response.status === 429) throw new StaffAlertError('CODE_LIMIT');
+    if (response.status === 409) {
+      const code = await response.json().then((b: { code?: unknown }) => b?.code, () => null);
+      if (code === 'STAFF_ALERT_CODE_EXPIRED') throw new StaffAlertError('CODE_EXPIRED');
+    }
+    if (response.status !== 200) return failure(response);
+    try { return validateStaffAlertPhoneReceipt(data(await response.json())); } catch { throw new StaffAlertError('UNKNOWN'); }
   },
 };

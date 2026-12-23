@@ -7631,3 +7631,35 @@ DO $$ DECLARE r text; f text; BEGIN
     GRANT EXECUTE ON FUNCTION hon.read_chad_reply_audiences(text), hon.set_chad_reply_audiences(text,jsonb,text,uuid,uuid) TO hon_runtime;
   END IF;
 END $$;
+
+-- 0820 staff alert texts: the number, queue and lead-check tables are private (no runtime or worker table privilege); the
+-- runtime runs only its own number read / set / verify. Claim and record are the communication worker's (013), so this block
+-- never revokes them from that worker.
+DO $$ DECLARE r text; f text; t text; BEGIN
+  IF to_regclass('hon.staff_alert_texts') IS NULL THEN RAISE EXCEPTION 'Apply migration 0820 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['hon.staff_alert_phones','hon.staff_alert_texts','hon.staff_alert_lead_checks'] LOOP
+    EXECUTE format('ALTER TABLE %s ENABLE ROW LEVEL SECURITY',t); EXECUTE format('ALTER TABLE %s FORCE ROW LEVEL SECURITY',t);
+    EXECUTE format('REVOKE ALL ON TABLE %s FROM PUBLIC',t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE %s FROM %I',t,r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_staff_alert_phone()','hon.staff_alert_phone_view(uuid)','hon.read_my_staff_alert_phone(text)',
+    'hon.staff_alert_phone_command(text,text,jsonb,text,uuid,uuid)','hon.set_my_staff_alert_phone(text,jsonb,text,uuid,uuid)',
+    'hon.verify_my_staff_alert_phone(text,jsonb,text,uuid,uuid)','hon.guard_staff_alert_text()','hon.guard_staff_alert_lead_check()',
+    'hon.staff_alert_on_shift(uuid,uuid,uuid)','hon.staff_alert_is_owner(uuid,uuid,uuid)','hon.staff_alert_text_ready(uuid,uuid,uuid)',
+    'hon.staff_alert_lead_answered(uuid)','hon.staff_alert_text_queue(uuid,uuid,text,uuid)','hon.staff_alert_text_on_lead()',
+    'hon.staff_alert_text_sweep()'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.claim_staff_alert_texts(integer,integer)','hon.record_staff_alert_text_result(uuid,uuid,text,text)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_my_staff_alert_phone(text), hon.set_my_staff_alert_phone(text,jsonb,text,uuid,uuid),
+      hon.verify_my_staff_alert_phone(text,jsonb,text,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;

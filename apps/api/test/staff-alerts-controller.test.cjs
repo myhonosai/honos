@@ -89,3 +89,58 @@ test('0780 staff alerts API: writes need the staff-alerts human command header',
     assert.throws(() => guard.canActivate(ctx({ 'x-hon-human-command': 'hon-conversation' })), (e) => e.getStatus() === 403);
   } finally { delete process.env.HON_PUBLIC_ORIGIN; }
 });
+
+const phone = (over = {}) => ({ phoneE164: '+15555550123', verified: false, codePending: true, leadTexts: true, canLeads: true, schoolCanText: true, version: 1, ...over });
+function phoneDb(answer, fail = null) {
+  const calls = { queries: [], readOnly: [] };
+  const client = { query: async (sql, params) => {
+    calls.queries.push([sql, params]);
+    if (/staff_alert_phone/.test(sql)) { if (fail) throw fail; return { rows: [{ data: answer }] }; }
+    return { rows: [] };
+  } };
+  return { calls, resolveAuthorizedScope: async (s, school) => ({ principalId: ME, organizationId: ORG, schoolId: school }),
+    withTenantReadOnlyTransaction: async (c, work) => { calls.readOnly.push(true); return work(client); },
+    withTenantTransaction: async (c, work) => { calls.readOnly.push(false); return work(client); } };
+}
+
+test('0820 text alerts API: reads own number read-only; set and verify send only the checked body', async () => {
+  const read = phoneDb(phone());
+  assert.deepEqual(await new StaffAlertsController(new StaffAlertsService(read)).readPhone(req, ORG, SCHOOL, {}), { data: phone() });
+  assert.deepEqual(read.calls.readOnly, [true]);
+  assert.deepEqual(read.calls.queries.find(([q]) => /read_my_staff_alert_phone\(\$1\)/.test(q))[1], ['auth0|coach']);
+
+  const receipt = { record: phone(), codeQueued: true, codeAccepted: null, replayed: false };
+  const set = phoneDb(receipt);
+  const api = new StaffAlertsController(new StaffAlertsService(set));
+  assert.deepEqual(await api.setPhone(req, ORG, SCHOOL, { phoneE164: '+15555550123', leadTexts: true }, KEY, {}), { data: receipt });
+  assert.deepEqual(set.calls.queries.find(([q]) => /set_my_staff_alert_phone/.test(q))[1], ['auth0|coach', JSON.stringify({ phoneE164: '+15555550123', leadTexts: true }), KEY]);
+  assert.deepEqual(set.calls.readOnly, [false]);
+  for (const body of [{ phoneE164: '5555550123', leadTexts: true }, { phoneE164: '+15555550123' }, { phoneE164: null, leadTexts: 'yes' }, { phoneE164: null, leadTexts: true, x: 1 }, null]) {
+    await assert.rejects(api.setPhone(req, ORG, SCHOOL, body, KEY, {}), (e) => e.getStatus() === 400);
+  }
+  await assert.rejects(api.setPhone(req, ORG, SCHOOL, { phoneE164: null, leadTexts: false }, 'nope', {}), (e) => e.getResponse().code === 'IDEMPOTENCY_KEY_REQUIRED');
+
+  const ok = { record: phone({ verified: true, codePending: false }), codeQueued: false, codeAccepted: true, replayed: false };
+  const verify = phoneDb(ok);
+  const vapi = new StaffAlertsController(new StaffAlertsService(verify));
+  assert.deepEqual(await vapi.verifyPhone(req, ORG, SCHOOL, { code: '012345' }, KEY, {}), { data: ok });
+  assert.match(verify.calls.queries.find(([q]) => /verify_my_staff_alert_phone/.test(q))[0], /verify_my_staff_alert_phone\(\$1,\$2::jsonb,\$3,/);
+  for (const body of [{ code: '12345' }, { code: 123456 }, { code: '123456', x: 1 }, {}]) {
+    await assert.rejects(vapi.verifyPhone(req, ORG, SCHOOL, body, KEY, {}), (e) => e.getStatus() === 400);
+  }
+});
+
+test('0820 text alerts API: code limit, used-up code and drift map to clear errors', async () => {
+  const limit = phoneDb(null, Object.assign(new Error('STAFF_ALERT_CODE_LIMIT'), { code: 'P0001' }));
+  await assert.rejects(new StaffAlertsController(new StaffAlertsService(limit)).setPhone(req, ORG, SCHOOL, { phoneE164: '+15555550123', leadTexts: true }, KEY, {}),
+    (e) => e.getStatus() === 429 && e.getResponse().code === 'STAFF_ALERT_CODE_LIMIT');
+  const expired = phoneDb(null, Object.assign(new Error('STAFF_ALERT_CODE_EXPIRED'), { code: 'P0001' }));
+  await assert.rejects(new StaffAlertsController(new StaffAlertsService(expired)).verifyPhone(req, ORG, SCHOOL, { code: '123456' }, KEY, {}),
+    (e) => e.getStatus() === 409 && e.getResponse().code === 'STAFF_ALERT_CODE_EXPIRED');
+  const otherP0001 = phoneDb(null, Object.assign(new Error('SOMETHING_ELSE'), { code: 'P0001' }));
+  await assert.rejects(new StaffAlertsController(new StaffAlertsService(otherP0001)).verifyPhone(req, ORG, SCHOOL, { code: '123456' }, KEY, {}), (e) => e.getStatus() === 503);
+  const drift = phoneDb({ record: phone(), codeQueued: true, replayed: false });
+  await assert.rejects(new StaffAlertsController(new StaffAlertsService(drift)).setPhone(req, ORG, SCHOOL, { phoneE164: null, leadTexts: false }, KEY, {}), (e) => e.getStatus() === 503);
+  const badView = phoneDb({ ...phone(), phoneE164: '555' });
+  await assert.rejects(new StaffAlertsController(new StaffAlertsService(badView)).readPhone(req, ORG, SCHOOL, {}), (e) => e.getStatus() === 503);
+});
