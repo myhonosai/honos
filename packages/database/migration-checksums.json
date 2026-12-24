@@ -553,6 +553,10 @@
     "0816_school_pay_square_credential_use.sql": "f2986f6a1b223f85a5eb96da64255d595285681784d8bd1eb09df5ff5a93e551",
     "0817_school_pay_square_once_credential.sql": "c350a0770e92253f12a0242db0dcf7752f77a311652c84daa062d62cf6f19154",
     "0818_school_pay_square_disconnect_guard.sql": "2eb529c12397e91b14ee1c44ebbf9011556991325e6567ed6351d1b0f7585353",
+    "0820_staff_alert_texts.sql": "8dd7489c5e4758a9f1ce99eb40fa583cf5dac4ebb2bfe7b4ba426bf7e73b7506",
+    "0821_crm_lead_score.sql": "ba96136ceca6df33505f60a9f5f73ec018d2cbceb9d0553265d28c843273ae68",
+    "0822_lead_funnel_report.sql": "eaef3a6fb067b9fa0ae29c91af9a9df6e5edba9e27311e59c5caa0328b7cbc9c",
+    "0823_starter_automations_on_by_default.sql": "947f9147af6c38b5a05158758e2f9061f40782a470ea175b3bc9c51b88d632fd",
     "0819_chad_reply_audiences.sql": "e35c1d7ca9f18355f36dddcd6be8fc634219812b12d5ae1d0b0d5403c8c4d372",
     "0824_chad_reply_audience_guardians.sql": "dd66ba14fde90c3b3a65ecef3bc6e61c753b6756b6a005faec8d42262b3f5635"
   }

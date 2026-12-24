@@ -24,7 +24,7 @@ const STAGES = [stage(1, { name: 'New lead', openCount: 2 }), stage(2, { name: '
   stage(4, { name: 'Enrolled', terminalStatus: 'WON', color: 'GREEN' }), stage(5, { name: 'Not now', terminalStatus: 'LOST', color: 'RED' })];
 const lead = (n: number, over: Partial<CrmBoardLead> = {}): CrmBoardLead => ({ id: id(40 + n), version: 2, status: 'OPEN', stageId: id(31), personId: id(60 + n),
   givenName: `Riley${n}`, familyName: 'Park', email: `riley${n}@example.invalid`, phoneE164: '+15555550100', programInterestCode: 'KIDS_KARATE', sourceCode: 'WEBSITE_FORM',
-  createdAt: at(n), closedAt: null, nextTrialAt: null, lastTrialAt: null, textOptedOut: false, ...over });
+  createdAt: at(n), closedAt: null, nextTrialAt: null, lastTrialAt: null, textOptedOut: false, score: { score: 42, reasons: [{ code: 'SOURCE_DIRECT', points: 12 }, { code: 'HAS_PHONE', points: 10 }, { code: 'REPLIED', points: 20 }] }, ...over });
 const LEADS = [lead(1), lead(2, { givenName: 'Jordan', familyName: 'Kim', programInterestCode: null, sourceCode: null, phoneE164: '+15555550199', nextTrialAt: at(20) }),
   lead(3, { stageId: id(32), givenName: 'Avery', lastTrialAt: at(4), programInterestCode: 'ADULT_BJJ' })];
 const BOARD: CrmPipelineBoard = { pipelines: [{ id: id(20), name: 'Default', version: 4 }], pipeline: { id: id(20), name: 'Default', version: 4 }, stages: STAGES,
@@ -434,5 +434,44 @@ describe('quick actions on lead cards', () => {
   it('marks the stage drag handle as decoration, since the arrows are the accessible way', () => {
     const html = render({ edit: { draft: draftFrom(STAGES), newName: '', phase: 'EDIT', error: null } });
     expect(html).toMatch(/aria-hidden="true"[^>]*draggable="true"|draggable="true"[^>]*aria-hidden="true"/);
+  });
+});
+
+describe('lead score (0821)', () => {
+  const hot = lead(5, { givenName: 'Hana', score: { score: 85, reasons: [{ code: 'TRIAL_ATTENDED', points: 30 }, { code: 'REPLIED', points: 20 }, { code: 'SOURCE_STRONG', points: 20 },
+    { code: 'NEW', points: 15 }, { code: 'TEXT_OPTED_OUT', points: -15 }] } });
+  const cool = lead(6, { givenName: 'Cole', score: { score: 0, reasons: [] } });
+  it('sorts hottest first, with unscored leads last and ties newest first', () => {
+    const won = lead(7, { givenName: 'Wes', status: 'WON', score: null });
+    expect(sortLeads([cool, won, LEADS[0]!, hot, LEADS[1]!], 'HOTTEST').map((l) => l.givenName)).toEqual(['Hana', 'Jordan', 'Riley1', 'Cole', 'Wes']);
+  });
+  it('shows the score with Hot, Warm or Cool on each open card and in the list', () => {
+    const board = { ...BOARD, leads: [hot, LEADS[0]!, cool] };
+    const html = render({ board: { state: 'READY', board } });
+    expect(html).toContain('data-band="HOT"');
+    expect(html).toContain('85 · Hot');
+    expect(html).toContain('42 · Warm');
+    expect(html).toContain('0 · Cool');
+    expect(html).toContain('aria-label="Lead score 85 of 100, Hot"');
+    const list = render({ board: { state: 'READY', board }, view: 'LIST' });
+    expect(list).toContain('>Score</th>');
+    expect(list).toContain('85 · Hot');
+    expect(render({ board: { state: 'READY', board: { ...BOARD, status: 'WON', leads: [lead(8, { status: 'WON', score: null })] } }, status: 'WON' })).not.toContain('data-testid="lead-score"');
+  });
+  it('explains the score in the lead panel with every reason and its points', () => {
+    const html = render({ board: { state: 'READY', board: { ...BOARD, leads: [hot] } }, selectedId: hot.id });
+    expect(html).toContain('Why this score');
+    expect(html).toContain('Came to a trial');
+    expect(html).toContain('+30');
+    expect(html).toContain('Opted out of texts');
+    expect(html).toContain('−15');
+    expect(html).toContain('No AI.');
+    expect(render({ board: { state: 'READY', board: { ...BOARD, leads: [cool] } }, selectedId: cool.id })).toContain('No points yet.');
+  });
+  it('has the score sort and every reason in all three languages', () => {
+    expect(render({ language: 'ko' })).toContain('점수 높은순');
+    expect(render({ language: 'es' })).toContain('Más calientes');
+    for (const code of ['SOURCE_STRONG', 'SOURCE_DIRECT', 'SOURCE_AD', 'SOURCE_OTHER', 'HAS_PHONE', 'HAS_EMAIL', 'REPLIED', 'TRIAL_BOOKED', 'TRIAL_ATTENDED', 'TRIAL_MISSED', 'NEW', 'THIS_WEEK', 'OLD', 'TEXT_OPTED_OUT'])
+      for (const language of ['en', 'ko', 'es']) expect(pipelineText(language, `reason${code}` as Parameters<typeof pipelineText>[1])).not.toBe('');
   });
 });

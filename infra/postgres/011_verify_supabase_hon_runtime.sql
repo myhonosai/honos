@@ -10410,3 +10410,107 @@ DO $$ DECLARE f text; d boolean; g text; BEGIN
   END LOOP;
 END $$;
 -- End Chad reply audiences exact verification.
+
+-- Staff alert texts exact verification (0820): the runtime reads, sets and verifies its own alert number; the communication
+-- worker claims and records alert texts; the three tables are forced-RLS, policy-free, grant-free and guarded; the lead trigger is on.
+DO $$ DECLARE f text; t text; c text; d boolean; s text; r boolean; w boolean; tb text; m text;
+BEGIN
+  IF to_regprocedure('hon.claim_staff_alert_texts(integer,integer)') IS NULL THEN RETURN; END IF;
+  FOR f,t,c,d,s,r,w IN SELECT * FROM (VALUES
+    ('hon.claim_staff_alert_texts(integer,integer)','f6667f432f02f68551c468149a65b1a7','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.guard_staff_alert_lead_check()','7f168294af8a4f185ff4026fbf4554c3','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.guard_staff_alert_phone()','3f9f474e7dcdc9915a536688ee84059b','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.guard_staff_alert_text()','f9e7981a11b90bc9c5a973a8140d4ddb','v',false,'search_path=pg_catalog, hon',false,false),
+    ('hon.read_my_staff_alert_phone(text)','a0be602fc9175053a571d8849edd2ff9','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.record_staff_alert_text_result(uuid,uuid,text,text)','15f0732c6f46209377fa7f585df69bd5','v',true,'search_path=pg_catalog, hon',false,true),
+    ('hon.set_my_staff_alert_phone(text,jsonb,text,uuid,uuid)','cb40869d9664eed5a300a07c51763621','v',true,'search_path=pg_catalog, hon',true,false),
+    ('hon.staff_alert_is_owner(uuid,uuid,uuid)','3ec55117258a2cc92880acf3556acaab','s',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_lead_answered(uuid)','0a3a1195233e3071f0c5dd8be01168a1','s',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_on_shift(uuid,uuid,uuid)','bacf892c69de2c97b904da19cefb2a46','s',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_phone_command(text,text,jsonb,text,uuid,uuid)','d865e5a1f6f6b53bad68751691ce3a64','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_phone_view(uuid)','30ba803a4d7a0cd7c212c440be623307','s',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_text_on_lead()','2c2473ce50a70539bf329c5a92080891','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_text_queue(uuid,uuid,text,uuid)','85b25192f7665bbb0398beb009fcdb33','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_text_ready(uuid,uuid,uuid)','c619d7fda0b96083043d8e22c020a609','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.staff_alert_text_sweep()','018021f5971448bca8db248f2932d882','v',true,'search_path=pg_catalog, hon',false,false),
+    ('hon.verify_my_staff_alert_phone(text,jsonb,text,uuid,uuid)','35d59e24b082cd74ff4e3baba9658b03','v',true,'search_path=pg_catalog, hon',true,false)) x(f,t,c,d,s,r,w) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=f::regprocedure AND md5(p.prosrc)=t AND p.provolatile=c AND p.prosecdef=d
+        AND p.proconfig IS NOT DISTINCT FROM ARRAY[s])
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
+      OR (EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_communication_worker') AND has_function_privilege('hon_communication_worker',f::regprocedure,'EXECUTE')<>w)
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee=0) THEN
+      RAISE EXCEPTION 'Staff alert text function body/posture drift: %',f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname IN ('guard_staff_alert_phone','staff_alert_phone_view',
+      'read_my_staff_alert_phone','staff_alert_phone_command','set_my_staff_alert_phone','verify_my_staff_alert_phone','guard_staff_alert_text',
+      'guard_staff_alert_lead_check','staff_alert_on_shift','staff_alert_is_owner','staff_alert_text_ready','staff_alert_lead_answered',
+      'staff_alert_text_queue','staff_alert_text_on_lead','staff_alert_text_sweep','claim_staff_alert_texts','record_staff_alert_text_result'))<>17 THEN
+    RAISE EXCEPTION 'Unexpected staff alert text overload'; END IF;
+  FOR tb,f,m IN SELECT * FROM (VALUES ('hon.staff_alert_lead_checks','hon.guard_staff_alert_lead_check()','a9780a1162843167ec39f464ddd153ca'),
+      ('hon.staff_alert_phones','hon.guard_staff_alert_phone()','db25b76cfc43b94e21ce6818e069f8cd'),
+      ('hon.staff_alert_texts','hon.guard_staff_alert_text()','a31c5b0031367380ccecff3c7ce781da')) x(tb,f,m) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=tb::regclass AND c.relrowsecurity AND c.relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=tb::regclass)
+      OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid=tb::regclass AND a.grantee<>c.relowner)
+      OR (SELECT count(*) FROM pg_trigger WHERE tgrelid=tb::regclass AND tgname IN ('guarded','no_truncate') AND tgfoid=f::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>2
+      OR (SELECT md5(string_agg(pg_get_constraintdef(oid), ' ' ORDER BY pg_get_constraintdef(oid) COLLATE "C")) FROM pg_constraint
+        WHERE conrelid=tb::regclass AND contype='c') IS DISTINCT FROM m THEN
+      RAISE EXCEPTION 'Unsafe staff alert text table %',tb; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.crm_leads'::regclass AND tgname='staff_alert_text' AND tgfoid='hon.staff_alert_text_on_lead()'::regprocedure AND tgenabled='O' AND NOT tgisinternal) THEN
+    RAISE EXCEPTION 'Staff alert text trigger missing'; END IF;
+END $$;
+-- End staff alert texts exact verification.
+-- Lead score exact verification (0821): the score helper is internal (no grants) and the board read carries it.
+DO $$ BEGIN
+  IF to_regprocedure('hon.crm_lead_score(uuid)') IS NULL THEN RETURN; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid='hon.crm_lead_score(uuid)'::regprocedure AND md5(p.prosrc)='d8ce42d7efd2730723f4a0de21dd38da'
+      AND p.provolatile='s' AND p.prosecdef AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon'])
+    OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid='hon.crm_lead_score(uuid)'::regprocedure AND a.grantee<>p.proowner)
+    OR NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid='hon.read_crm_pipeline_board(text,uuid,text)'::regprocedure AND md5(p.prosrc)='233398e37b37a3f4eb939f796b9dd7d5') THEN
+    RAISE EXCEPTION 'Lead score function body/posture drift'; END IF;
+END $$;
+-- End lead score exact verification.
+-- Lead funnel report exact verification (0822): one stable read-only runtime entry point, fixed body and posture.
+DO $$ BEGIN
+  IF to_regprocedure('hon.read_lead_funnel_report(text,jsonb)') IS NULL THEN RETURN; END IF;
+  IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles o ON o.oid=p.proowner WHERE p.oid='hon.read_lead_funnel_report(text,jsonb)'::regprocedure
+      AND p.prosecdef AND (o.rolsuper OR o.rolbypassrls) AND p.provolatile='s'
+      AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')='4817914e82b0d5778bbdff5306404df745a4de78a57b9288c0e0e8fa9586f961'
+      AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon']
+      AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')
+      AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+        WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE'))) THEN
+    RAISE EXCEPTION 'Unsafe lead funnel report read'; END IF;
+  IF (SELECT count(*) FROM pg_proc WHERE pronamespace='hon'::regnamespace AND proname='read_lead_funnel_report')<>1 THEN
+    RAISE EXCEPTION 'Unexpected lead funnel report overload'; END IF;
+END $$;
+-- End lead funnel report exact verification.
+-- Starter automations exact verification (0823): a private forced-RLS queue nobody else can touch, a queue trigger on new
+-- schools, the two starter definitions, and one definer start function only the hon_automation_worker login (014) may run.
+DO $$ DECLARE f record; worker oid:=(SELECT oid FROM pg_roles WHERE rolname='hon_automation_worker'); BEGIN
+  IF to_regclass('hon.automation_starter_schools') IS NULL THEN RETURN; END IF;
+  FOR f IN SELECT * FROM (VALUES
+('hon.guard_automation_starter_school()',false,'v',false,'eedf77ece928d483ed8b7dca3c8bbaf3d598c4cea968ba06aa6db760ad4a2126'),
+('hon.queue_school_starter_automations()',true,'v',false,'ffd1c0d3d1713623247dcdc20a6fefb241a27eb22fde1bc540ea7f4b287cee33'),
+('hon.starter_automation(text)',false,'i',false,'c455ed5bff1cb3ec6c018473dca121139b82a866b0999b614cdd9060eff1578a'),
+('hon.start_school_starter_automations(integer)',true,'v',true,'6b4c2ef53e5ec7d5dec934cfbb0a00fb4f4b7952fdddb1feb3590be093a53d90')) e(signature,definer,volatility,worker_allowed,body_hash) LOOP
+    IF to_regprocedure(f.signature) IS NULL OR NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles o ON o.oid=p.proowner WHERE p.oid=to_regprocedure(f.signature)
+        AND p.prosecdef=f.definer AND p.provolatile=f.volatility::"char" AND (NOT f.definer OR o.rolsuper OR o.rolbypassrls)
+        AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash AND p.proconfig IS NOT DISTINCT FROM ARRAY['search_path=pg_catalog, hon']
+        AND NOT has_function_privilege('hon_runtime',p.oid,'EXECUTE')
+        AND (worker IS NULL OR has_function_privilege(worker,p.oid,'EXECUTE')=f.worker_allowed)
+        AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+          WHERE a.grantee<>p.proowner AND NOT (a.grantee=worker AND f.worker_allowed AND a.privilege_type='EXECUTE' AND NOT a.is_grantable))) THEN
+      RAISE EXCEPTION 'Unsafe starter automation function %',f.signature; END IF;
+  END LOOP;
+  IF NOT (SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid='hon.automation_starter_schools'::regclass)
+    OR EXISTS(SELECT 1 FROM pg_policies WHERE schemaname='hon' AND tablename='automation_starter_schools')
+    OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid='hon.automation_starter_schools'::regclass AND a.grantee<>c.relowner) THEN
+    RAISE EXCEPTION 'Unsafe starter automation queue table'; END IF;
+  IF (SELECT count(*) FROM pg_trigger t WHERE NOT t.tgisinternal AND t.tgenabled='O' AND (
+      (t.tgrelid='hon.schools'::regclass AND t.tgname='starter_automations' AND t.tgfoid='hon.queue_school_starter_automations()'::regprocedure)
+      OR (t.tgrelid='hon.automation_starter_schools'::regclass AND t.tgname IN ('guarded','no_truncate') AND t.tgfoid='hon.guard_automation_starter_school()'::regprocedure)))<>3 THEN
+    RAISE EXCEPTION 'Missing starter automation triggers'; END IF;
+END $$;
+-- End starter automations exact verification.

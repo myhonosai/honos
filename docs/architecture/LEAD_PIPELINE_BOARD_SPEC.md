@@ -80,3 +80,32 @@ the side panel until enrolling moves onto the contact card ("Move membership act
 - API unit tests for the controller/service validation and error mapping.
 - Web unit tests for the pure model (grouping, filters, sort, stats, win rate) and the page (board, list, move menu, drop to
   close, edit pipeline, panel), in EN/KO/ES.
+
+# 0821: lead score (0 to 100) on the board
+
+## Spec
+
+- **What.** Every OPEN lead on the board shows a score from 0 to 100 with a word: **Hot** (70+), **Warm** (40-69) or
+  **Cool** (under 40). Won and lost leads show no score. The lead's detail panel lists why ("Booked a trial +20", "Opted out
+  of texts -15"). The board can sort open leads by "Hottest first"; the default order stays newest first.
+- **Rule-based only.** Plain fixed rules in SQL, worked out when the board is read. No AI, no provider, no cost, nothing
+  stored, nothing sent. Same rules for every school.
+- **Rules** (points added, then held between 0 and 100):
+  - Source: front desk sign-in, family app or a referral +20; website form, website chat, text or missed call +12;
+    Google or Facebook/Instagram lead ad +8; import 0 (any CSV import, whatever source the file named); anything else +5.
+  - Contact: has a phone +10; has an email +5.
+  - Replied: the person sent the school a text or chat after the lead came in +20.
+  - Trial: an upcoming scheduled trial +20; attended a trial (COMPLETED) +30; missed the last trial (NO_SHOW, nothing
+    booked since) -15.
+  - Age: added in the last 2 days +15; in the last 7 days +8; more than 30 days ago -10.
+  - Opted out of texts -15.
+- **Who sees it.** Anyone who can already read the board (crm.lead.read). No new permission, table or command.
+
+## Plan
+
+1. Migration 0821: internal `hon.crm_lead_score(uuid)` (no grants) returning `{score, reasons:[{code,points}]}`; the board
+   read (0682 body) adds `score` to each card (null unless OPEN).
+2. infra 011 pins, checksums and staging manifest; DB proof `test-crm-lead-score.mjs`.
+3. Contracts: `score: { value, reasons } | null` on the board card.
+4. Web: score badge on cards and list rows, "Hottest first" sort, "Why this score" in the detail panel (en/ko/es).
+5. Tests: DB proof, contracts, web UI.

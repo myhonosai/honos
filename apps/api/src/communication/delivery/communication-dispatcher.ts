@@ -16,6 +16,7 @@ import { SchoolBriefingDispatcher } from './school-briefing-dispatcher.js';
 import { ChadReplyDispatcher } from './chad-reply-dispatcher.js';
 import { ContactTaskEmailDispatcher } from './contact-task-dispatcher.js';
 import { StaffAlertEmailDispatcher } from './staff-alert-dispatcher.js';
+import { StaffAlertTextDispatcher } from './staff-alert-text-dispatcher.js';
 import { AssistantActivityPurge } from './assistant-activity-purge.js';
 import { SocialPostDispatcher } from '../../marketing/social/social-post-dispatcher.js';
 
@@ -119,7 +120,8 @@ export class CommunicationDispatchScheduler implements OnModuleInit, OnModuleDes
   constructor(private readonly dispatcher: CommunicationDispatcher, @Optional() private readonly missedCalls?: MissedCallTextBackDispatcher,
     @Optional() private readonly socialPosts?: SocialPostDispatcher, @Optional() private readonly briefings?: SchoolBriefingDispatcher,
     @Optional() private readonly taskEmails?: ContactTaskEmailDispatcher, @Optional() private readonly assistantPurge?: AssistantActivityPurge,
-    @Optional() private readonly staffAlerts?: StaffAlertEmailDispatcher, @Optional() private readonly chadReplies?: ChadReplyDispatcher) {}
+    @Optional() private readonly staffAlerts?: StaffAlertEmailDispatcher, @Optional() private readonly chadReplies?: ChadReplyDispatcher,
+    @Optional() private readonly staffAlertTexts?: StaffAlertTextDispatcher) {}
 
   onModuleInit(): void {
     const raw = process.env.HON_COMMUNICATION_DISPATCH_INTERVAL_SECONDS;
@@ -182,6 +184,13 @@ export class CommunicationDispatchScheduler implements OnModuleInit, OnModuleDes
         if (alerts?.claimed) emitTelemetry('info', 'communication.staff_alert_email_completed', { component: 'communication-dispatch', message: JSON.stringify(alerts) });
       } catch {
         emitTelemetry('error', 'communication.staff_alert_email_failed', { component: 'communication-dispatch' });
+      }
+      // 0820: alert codes, new-lead texts to staff on shift and no-reply texts to owners. Its own catch.
+      try {
+        const texts = await this.staffAlertTexts?.runOnce();
+        if (texts?.claimed) emitTelemetry('info', 'communication.staff_alert_text_completed', { component: 'communication-dispatch', message: JSON.stringify(texts) });
+      } catch {
+        emitTelemetry('error', 'communication.staff_alert_text_failed', { component: 'communication-dispatch' });
       }
       // 0348: approved school posts, only when publishing is READY.
       const posts = await this.socialPosts?.runOnce();

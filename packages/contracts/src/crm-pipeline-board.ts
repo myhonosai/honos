@@ -21,7 +21,15 @@ export interface CrmBoardLead {
   createdAt: string; closedAt: string | null; nextTrialAt: string | null; lastTrialAt: string | null;
   /** The person has opted out of texts (0682): the board must not offer Text. */
   textOptedOut: boolean;
+  /** 0821: the rule-based 0-100 score with its reasons, for OPEN leads only. */
+  score: CrmLeadScore | null;
 }
+export const CRM_LEAD_SCORE_REASONS = ['SOURCE_STRONG', 'SOURCE_DIRECT', 'SOURCE_AD', 'SOURCE_OTHER', 'HAS_PHONE', 'HAS_EMAIL', 'REPLIED',
+  'TRIAL_BOOKED', 'TRIAL_ATTENDED', 'TRIAL_MISSED', 'NEW', 'THIS_WEEK', 'OLD', 'TEXT_OPTED_OUT'] as const;
+export type CrmLeadScoreReason = typeof CRM_LEAD_SCORE_REASONS[number];
+export interface CrmLeadScore { score: number; reasons: Array<{ code: CrmLeadScoreReason; points: number }> }
+/** Hot 70+, Warm 40-69, Cool under 40. */
+export const crmLeadScoreBand = (score: number): 'HOT' | 'WARM' | 'COOL' => (score >= 70 ? 'HOT' : score >= 40 ? 'WARM' : 'COOL');
 export interface CrmPipelineRef { id: string; name: string; version: number }
 export interface CrmPipelineBoard {
   pipelines: CrmPipelineRef[]; pipeline: CrmPipelineRef | null; stages: CrmBoardStage[];
@@ -85,9 +93,19 @@ function pipelineRef(value: unknown): CrmPipelineRef {
   const row = record(value, ['id', 'name', 'version']);
   return { id: uuid(row.id), name: text(200)(row.name), version: version(row.version) };
 }
+function leadScore(value: unknown): CrmLeadScore {
+  const row = record(value, ['reasons', 'score']);
+  if (!Number.isInteger(row.score) || (row.score as number) < 0 || (row.score as number) > 100) invalid();
+  const reasons = list(row.reasons, (item) => {
+    const reason = record(item, ['code', 'points']);
+    if (!(CRM_LEAD_SCORE_REASONS as readonly unknown[]).includes(reason.code) || !Number.isInteger(reason.points) || Math.abs(reason.points as number) > 100) invalid();
+    return { code: reason.code as CrmLeadScoreReason, points: reason.points as number };
+  }, CRM_LEAD_SCORE_REASONS.length);
+  return { score: row.score as number, reasons };
+}
 function lead(value: unknown): CrmBoardLead {
   const row = record(value, ['closedAt', 'createdAt', 'email', 'familyName', 'givenName', 'id', 'lastTrialAt', 'nextTrialAt', 'personId',
-    'phoneE164', 'programInterestCode', 'sourceCode', 'stageId', 'status', 'textOptedOut', 'version']);
+    'phoneE164', 'programInterestCode', 'score', 'sourceCode', 'stageId', 'status', 'textOptedOut', 'version']);
   if (typeof row.textOptedOut !== 'boolean') invalid();
   if (!['OPEN', 'WON', 'LOST', 'ARCHIVED'].includes(row.status as string)) invalid();
   return {
@@ -96,6 +114,7 @@ function lead(value: unknown): CrmBoardLead {
     programInterestCode: maybe(row.programInterestCode, text(200)), sourceCode: maybe(row.sourceCode, text(80)),
     createdAt: instant(row.createdAt), closedAt: maybe(row.closedAt, instant), nextTrialAt: maybe(row.nextTrialAt, instant), lastTrialAt: maybe(row.lastTrialAt, instant),
     textOptedOut: row.textOptedOut,
+    score: row.status === 'OPEN' ? leadScore(row.score) : row.score === null ? null : invalid(),
   };
 }
 

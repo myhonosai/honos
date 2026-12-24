@@ -230,7 +230,7 @@ import { SchoolMembershipListService } from './billing/school-membership-list.se
 import { CrmSchoolClockController, CrmSchoolClockHumanUiGuard, CrmSessionSchoolClockController } from './crm/crm-school-clock.controller.js';
 import { CrmSchoolClockService } from './crm/crm-school-clock.service.js';
 import { MembershipStatusReportController } from './reports/membership-status-report.controller.js';
-import { AttendanceReportController, CampaignRevenueReportController, SchoolReportsController, SchoolReportsDashboardController } from './reports/school-reports.controller.js';
+import { AttendanceReportController, CampaignRevenueReportController, LeadFunnelReportController, SchoolReportsController, SchoolReportsDashboardController } from './reports/school-reports.controller.js';
 import { SchoolContactsController } from './people/school-contacts.controller.js';
 import { SchoolContactsService } from './people/school-contacts.service.js';
 import { SchoolCheckoutContactLinkGuard, SchoolMergeValuesController, SchoolMergeValuesService } from './people/school-merge-values.controller.js';
@@ -547,6 +547,7 @@ import { SchoolBriefingDispatcher } from './communication/delivery/school-briefi
 import { ChadReplyDispatcher } from './communication/delivery/chad-reply-dispatcher.js';
 import { ContactTaskEmailDispatcher } from './communication/delivery/contact-task-dispatcher.js';
 import { StaffAlertEmailDispatcher } from './communication/delivery/staff-alert-dispatcher.js';
+import { StaffAlertTextDispatcher } from './communication/delivery/staff-alert-text-dispatcher.js';
 import { AssistantActivityPurge } from './communication/delivery/assistant-activity-purge.js';
 import { SchoolNumberController, SchoolNumberOrderHqController } from './communication/delivery/school-number.controller.js';
 import {
@@ -885,6 +886,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     SchoolReportsController,
     SchoolReportsDashboardController,
     AttendanceReportController,
+    LeadFunnelReportController,
     CampaignRevenueReportController,
     SchoolContactsController,
     SchoolMergeValuesController,
@@ -1210,6 +1212,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     ChadReplyDispatcher,
     ContactTaskEmailDispatcher,
     StaffAlertEmailDispatcher,
+    StaffAlertTextDispatcher,
     AssistantActivityPurge,
     CommunicationDispatchScheduler,
     HqMessageWorkerDatabase,

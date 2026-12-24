@@ -230,9 +230,13 @@ try {
   ok(ava.programInterestCode === 'Tiny Tigers' && ava.sourceCode === 'facebook' && ava.nextTrialAt === null, 'program and source on the card');
   ok(cal.nextTrialAt !== null && cal.lastTrialAt === null, 'next trial date on the card');
   ok(open.leads.map((l) => l.textOptedOut).join(',') === 'false,true,false', 'text opt-out (0682) only for an SMS OPTED_OUT consent of the same person');
+  // 0821 lead score: Ava facebook +5, email +5, new +15; Ben website +5, email +5, new +15, opted out -15; Cal no source +5, email +5, new +15, trial booked +20.
+  ok(open.leads.map((l) => l.score?.score).join(',') === '25,10,45', `lead scores ${open.leads.map((l) => JSON.stringify(l.score))}`);
+  ok(open.leads[2].score.reasons[0].code === 'TRIAL_BOOKED' && open.leads[2].score.reasons[0].points === 20, 'reasons largest first');
   ok(!JSON.stringify(open).includes('Olly'), 'other organization never shown');
   const closed = (await success(() => board(READER, { query: '?status=CLOSED' }), 'reader closed board')).data;
   ok(closed.leads.map((l) => l.status).sort().join(',') === 'LOST,WON', 'closed shows won and lost');
+  ok(closed.leads.every((l) => l.score === null), 'won and lost leads carry no score (0821)');
   const second = (await success(() => board(OWN, { query: `?pipelineId=${Q.id}` }), 'second pipeline')).data;
   ok(second.pipeline.id === Q.id && second.leads.length === 1, 'chosen pipeline');
   await refused(() => board(OWN, { query: `?pipelineId=${OTHER_P.id}` }), 404, 'CRM_PIPELINE_UNAVAILABLE', 'another school\'s pipeline');

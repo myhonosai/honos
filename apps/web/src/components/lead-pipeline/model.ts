@@ -1,7 +1,7 @@
 import { CRM_STAGE_MAX, crmStageNameOk, type CrmBoardLead, type CrmBoardStage, type CrmPipelineBoard, type CrmStageColor, type SaveCrmPipelineStagesInput } from '@hon/contracts';
 
 /** Pure, display-only shaping of one board read. Nothing here reads, writes or infers anything beyond the read. */
-export const BOARD_SORTS = ['NEWEST', 'OLDEST', 'NAME'] as const;
+export const BOARD_SORTS = ['NEWEST', 'OLDEST', 'NAME', 'HOTTEST'] as const;
 export type BoardSort = typeof BOARD_SORTS[number];
 export type BoardView = 'BOARD' | 'LIST';
 /** '' = every program; NONE = leads with no program recorded. */
@@ -39,6 +39,8 @@ export function sortLeads(leads: readonly CrmBoardLead[], sort: BoardSort, langu
     const collator = new Intl.Collator(language, { sensitivity: 'base' });
     return copy.sort((a, b) => collator.compare(fullName(a), fullName(b)) || a.id.localeCompare(b.id));
   }
+  // 0821: highest score first; leads without a score (won / lost) last; ties newest first.
+  if (sort === 'HOTTEST') return copy.sort((a, b) => (b.score?.score ?? -1) - (a.score?.score ?? -1) || b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
   const sign = sort === 'NEWEST' ? -1 : 1;
   return copy.sort((a, b) => sign * a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 }

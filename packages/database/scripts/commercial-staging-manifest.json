@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "cc5d5fb2443364a55810061ec6419a33080ed6cfea6ffed487f56060cecc5b49",
+  "chainSha256": "b76e01c47c14d1aa07c77933c4dad4c94f8dd246618412b53825fa7d7f8a5d71",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1521,6 +1521,22 @@
     {
       "file": "0818_school_pay_square_disconnect_guard.sql",
       "sha256": "2eb529c12397e91b14ee1c44ebbf9011556991325e6567ed6351d1b0f7585353"
+    },
+    {
+      "file": "0820_staff_alert_texts.sql",
+      "sha256": "8dd7489c5e4758a9f1ce99eb40fa583cf5dac4ebb2bfe7b4ba426bf7e73b7506"
+    },
+    {
+      "file": "0821_crm_lead_score.sql",
+      "sha256": "ba96136ceca6df33505f60a9f5f73ec018d2cbceb9d0553265d28c843273ae68"
+    },
+    {
+      "file": "0822_lead_funnel_report.sql",
+      "sha256": "eaef3a6fb067b9fa0ae29c91af9a9df6e5edba9e27311e59c5caa0328b7cbc9c"
+    },
+    {
+      "file": "0823_starter_automations_on_by_default.sql",
+      "sha256": "947f9147af6c38b5a05158758e2f9061f40782a470ea175b3bc9c51b88d632fd"
     },
     {
       "file": "0819_chad_reply_audiences.sql",
