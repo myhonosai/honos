@@ -288,11 +288,12 @@ try {
   const zoneAt = (hour) => { const diff = ((hour - offset) % 24 + 24) % 24; const n = diff > 12 ? diff - 24 : diff; return n === 0 ? 'UTC' : `Etc/GMT${n > 0 ? '-' : '+'}${Math.abs(n)}`; };
   await admin.query('UPDATE hon.schools SET timezone=$2 WHERE id=$1', [sch.A, zoneAt(2)]);
   await admin.query("ALTER TABLE hon.staff_alert_lead_checks DISABLE TRIGGER guarded");
-  await admin.query("UPDATE hon.staff_alert_lead_checks SET due_at=now()+interval '1 day' WHERE school_id=$1 AND lead_id<>$2 AND status='PENDING'", [sch.A, quietLead.id]);
+  await admin.query("UPDATE hon.staff_alert_lead_checks SET due_at=now()+interval '1 day' WHERE lead_id<>$1 AND status='PENDING'", [quietLead.id]);
   await admin.query("ALTER TABLE hon.staff_alert_lead_checks ENABLE TRIGGER guarded");
   const quietBatch = await claim();
   eq((await one(admin, 'SELECT status FROM hon.staff_alert_lead_checks WHERE lead_id=$1', [quietLead.id])).status, 'QUIET', 'no escalation at 2 am school time');
-  await admin.query('UPDATE hon.schools SET timezone=$2 WHERE id=$1', [sch.A, zoneAt(14)]);
+  // Every school checked below is set to 2 pm, so the result never depends on the real hour (UTC night is quiet hours).
+  await admin.query('UPDATE hon.schools SET timezone=$2 WHERE id=ANY($1::uuid[])', [Object.values(sch), zoneAt(14)]);
   await admin.query("ALTER TABLE hon.staff_alert_lead_checks DISABLE TRIGGER guarded");
   await admin.query("UPDATE hon.staff_alert_lead_checks k SET due_at=l.created_at+interval '10 minutes' FROM hon.crm_leads l WHERE l.id=k.lead_id AND k.status='PENDING'");
   await admin.query("ALTER TABLE hon.staff_alert_lead_checks ENABLE TRIGGER guarded");
