@@ -74,6 +74,9 @@ const SHORT_WRITE_LIMITS = "SET LOCAL statement_timeout='5s'; SET LOCAL lock_tim
 const LONG_WRITE_LIMITS = "SET LOCAL statement_timeout='10s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0";
 const SPACED_SHORT_LIMITS = "SET LOCAL statement_timeout = '5s'; SET LOCAL lock_timeout = '3s'; SET LOCAL log_parameter_max_length_on_error = 0";
 const SPACED_LONG_LIMITS = "SET LOCAL statement_timeout = '10s'; SET LOCAL lock_timeout = '3s'; SET LOCAL log_parameter_max_length_on_error = 0";
+// These two leave failed-statement parameters in the database log (no log_parameter_max_length_on_error=0), as they always have.
+const SPACED_SHORT_LIMITS_PARAMS_LOGGED = "SET LOCAL statement_timeout = '5s'; SET LOCAL lock_timeout = '3s'";
+const LONG_LIMITS_PARAMS_LOGGED = "SET LOCAL statement_timeout='10s'; SET LOCAL lock_timeout='3s'";
 
 /** The `data` of the one row a fixed call answers, or `unavailable` when it answers none. */
 function firstData<T>(result: QueryResult<{ data: T }>, unavailable: string): T {
@@ -1381,24 +1384,8 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
    * or communication side effect even if a future implementation drifts.
    */
   async readHqPlatformOverview(externalSubject: string): Promise<HqPlatformOverview> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-      await client.query("SET LOCAL statement_timeout = '5s'; SET LOCAL lock_timeout = '3s'; SET LOCAL log_parameter_max_length_on_error = 0");
-      const result = await client.query<{ data: HqPlatformOverview }>(
-        'SELECT hon.read_hq_platform_overview($1) AS data',
-        [externalSubject],
-      );
-      await client.query('COMMIT');
-      if (!result.rows[0]) throw new Error('HON HQ overview projection did not return a result.');
-      return result.rows[0].data;
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => {});
-      throw error;
-    } finally {
-      client.release();
-    }
+    return this.shortTransaction(READ_SNAPSHOT, SPACED_SHORT_LIMITS, (client) => client.query<{ data: HqPlatformOverview }>('SELECT hon.read_hq_platform_overview($1) AS data', [externalSubject]),
+      { afterCommit: (result) => firstData(result, 'HON HQ overview projection did not return a result.') });
   }
 
   /**
@@ -1408,57 +1395,21 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
    * impossible at this boundary.
    */
   async readHqSchoolDirectory(externalSubject: string): Promise<HqSchoolDirectory> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-      await client.query("SET LOCAL statement_timeout = '5s'; SET LOCAL lock_timeout = '3s'; SET LOCAL log_parameter_max_length_on_error = 0");
-      const result = await client.query<{ data: HqSchoolDirectory }>(
-        'SELECT hon.read_hq_school_directory($1) AS data',
-        [externalSubject],
-      );
-      await client.query('COMMIT');
-      if (!result.rows[0]) throw new Error('HON HQ school-directory projection did not return a result.');
-      return result.rows[0].data;
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => {});
-      throw error;
-    } finally {
-      client.release();
-    }
+    return this.shortTransaction(READ_SNAPSHOT, SPACED_SHORT_LIMITS, (client) => client.query<{ data: HqSchoolDirectory }>('SELECT hon.read_hq_school_directory($1) AS data', [externalSubject]),
+      { afterCommit: (result) => firstData(result, 'HON HQ school-directory projection did not return a result.') });
   }
 
   /** HQ school lifecycle (0675): authority, typed name, status and idempotency are decided in the database. */
   async transitionSchoolLifecycleFromHq(externalSubject: string, schoolId: string, input: HqSchoolLifecycleInput,
     key: string, requestId: string, correlationId: string): Promise<HqSchoolLifecycleReceipt> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN');
-      await client.query("SET LOCAL statement_timeout='10s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
-      const result = await client.query<{ data: HqSchoolLifecycleReceipt }>(
-        'SELECT hon.transition_school_lifecycle_from_hq($1,$2::uuid,$3,$4,$5,$6::uuid,$7::uuid,$8::uuid) AS data',
-        [externalSubject, schoolId, input.action, input.expectedStatus, input.confirmName ?? null, key, requestId, correlationId]);
-      await client.query('COMMIT');
-      if (!result.rows[0]) throw new Error('HQ_SCHOOL_LIFECYCLE_UNAVAILABLE');
-      return result.rows[0].data;
-    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
-    finally { client.release(); }
+    return this.shortTransaction('BEGIN', LONG_WRITE_LIMITS, (client) => client.query<{ data: HqSchoolLifecycleReceipt }>('SELECT hon.transition_school_lifecycle_from_hq($1,$2::uuid,$3,$4,$5,$6::uuid,$7::uuid,$8::uuid) AS data', [externalSubject, schoolId, input.action, input.expectedStatus, input.confirmName ?? null, key, requestId, correlationId]),
+      { afterCommit: (result) => firstData(result, 'HQ_SCHOOL_LIFECYCLE_UNAVAILABLE') });
   }
 
   /** Archived schools with their erase dates; read only, same HQ viewers as the directory. */
   async readHqSchoolArchiveDates(externalSubject: string): Promise<HqSchoolArchiveDates> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
-      const result = await client.query<{ data: HqSchoolArchiveDates }>('SELECT hon.read_hq_school_archive_dates($1) AS data', [externalSubject]);
-      await client.query('COMMIT');
-      if (!result.rows[0]) throw new Error('HQ_SCHOOLS_UNAVAILABLE');
-      return result.rows[0].data;
-    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
-    finally { client.release(); }
+    return this.shortTransaction(READ_SNAPSHOT, SHORT_WRITE_LIMITS, (client) => client.query<{ data: HqSchoolArchiveDates }>('SELECT hon.read_hq_school_archive_dates($1) AS data', [externalSubject]),
+      { afterCommit: (result) => firstData(result, 'HQ_SCHOOLS_UNAVAILABLE') });
   }
 
   /** HQ goes inside a school (0696): HQ authority, the 4-hour grant and the logs are decided in the database. */
@@ -1480,47 +1431,18 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
 
   /** The signed-in person's own live HQ visits; read only. */
   async readMyHqSchoolVisits(externalSubject: string): Promise<HqSchoolVisits> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
-      const result = await client.query<{ data: HqSchoolVisits }>('SELECT hon.read_my_hq_school_visits($1) AS data', [externalSubject]);
-      await client.query('COMMIT');
-      if (!result.rows[0]) throw new Error('HQ_SCHOOL_VISIT_UNAVAILABLE');
-      return result.rows[0].data;
-    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
-    finally { client.release(); }
+    return this.shortTransaction(READ_SNAPSHOT, SHORT_WRITE_LIMITS, (client) => client.query<{ data: HqSchoolVisits }>('SELECT hon.read_my_hq_school_visits($1) AS data', [externalSubject]),
+      { afterCommit: (result) => firstData(result, 'HQ_SCHOOL_VISIT_UNAVAILABLE') });
   }
 
   /** Minimal subject-only choices; no tenant GUC, table read, or command effect. */
   async readParentPlannedAbsenceRequestContext(externalSubject: string): Promise<unknown> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
-      const result = await client.query<{ data: unknown }>('SELECT hon.read_parent_planned_absence_request_context($1) AS data', [externalSubject]);
-      if (!result.rows[0]) throw new Error('HON parent absence context unavailable.');
-      await client.query('COMMIT');
-      return result.rows[0].data;
-    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
-    finally { client.release(); }
+    return this.shortTransaction(READ_SNAPSHOT, SHORT_WRITE_LIMITS, async (client) => firstData(await client.query<{ data: unknown }>('SELECT hon.read_parent_planned_absence_request_context($1) AS data', [externalSubject]), 'HON parent absence context unavailable.'));
   }
 
   /** 0471: the families this parent is linked to now. Subject only; no tenant setting, read-only. */
   async readParentFamilyChoices(externalSubject: string): Promise<unknown> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
-      const result = await client.query<{ data: unknown }>('SELECT hon.read_parent_family_choices($1) AS data', [externalSubject]);
-      if (result.rows.length !== 1) throw new Error('HON parent family choices unavailable.');
-      await client.query('COMMIT');
-      return result.rows[0]!.data;
-    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
-    finally { client.release(); }
+    return this.shortTransaction(READ_SNAPSHOT, SHORT_WRITE_LIMITS, async (client) => onlyData(await client.query<{ data: unknown }>('SELECT hon.read_parent_family_choices($1) AS data', [externalSubject]), 'HON parent family choices unavailable.'));
   }
 
   /** 0471: choose one of the parent's live families. The database re-proves the choice after its lock and write. */
@@ -1555,23 +1477,8 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
    * outbox, provider, or billing mutation effects at this boundary.
    */
   async readParentTestingStatus(externalSubject: string): Promise<unknown> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-      await client.query("SET LOCAL statement_timeout = '5s'; SET LOCAL lock_timeout = '3s'");
-      const result = await client.query<{ data: unknown }>(
-        'SELECT hon.read_parent_testing_status($1) AS data', [externalSubject],
-      );
-      await client.query('COMMIT');
-      if (!result.rows[0]) throw new Error('HON parent testing status projection did not return a result.');
-      return result.rows[0].data;
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => {});
-      throw error;
-    } finally {
-      client.release();
-    }
+    return this.shortTransaction(READ_SNAPSHOT, SPACED_SHORT_LIMITS_PARAMS_LOGGED, (client) => client.query<{ data: unknown }>('SELECT hon.read_parent_testing_status($1) AS data', [externalSubject]),
+      { afterCommit: (result) => firstData(result, 'HON parent testing status projection did not return a result.') });
   }
 
   /**
@@ -1580,23 +1487,8 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
    * schedule, attendance, provider, or billing mutation effects at this boundary.
    */
   async readParentPlannedAbsenceHistory(externalSubject: string): Promise<unknown> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-      await client.query("SET LOCAL statement_timeout = '5s'; SET LOCAL lock_timeout = '3s'");
-      const result = await client.query<{ data: unknown }>(
-        'SELECT hon.read_parent_planned_absence_history($1) AS data', [externalSubject],
-      );
-      await client.query('COMMIT');
-      if (!result.rows[0]) throw new Error('HON parent planned-absence history projection did not return a result.');
-      return result.rows[0].data;
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => {});
-      throw error;
-    } finally {
-      client.release();
-    }
+    return this.shortTransaction(READ_SNAPSHOT, SPACED_SHORT_LIMITS_PARAMS_LOGGED, (client) => client.query<{ data: unknown }>('SELECT hon.read_parent_planned_absence_history($1) AS data', [externalSubject]),
+      { afterCommit: (result) => firstData(result, 'HON parent planned-absence history projection did not return a result.') });
   }
 
   /**
@@ -1605,23 +1497,8 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
    * action, AI, voice, automation, and payment mutation impossible here.
    */
   async readParentMessageHistory(externalSubject: string): Promise<unknown> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-      await client.query("SET LOCAL statement_timeout = '5s'; SET LOCAL lock_timeout = '3s'");
-      const result = await client.query<{ data: unknown }>(
-        'SELECT hon.read_parent_message_history($1) AS data', [externalSubject],
-      );
-      await client.query('COMMIT');
-      if (!result.rows[0]) throw new Error('HON parent message-history projection did not return a result.');
-      return result.rows[0].data;
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => {});
-      throw error;
-    } finally {
-      client.release();
-    }
+    return this.shortTransaction(READ_SNAPSHOT, SPACED_SHORT_LIMITS_PARAMS_LOGGED, (client) => client.query<{ data: unknown }>('SELECT hon.read_parent_message_history($1) AS data', [externalSubject]),
+      { afterCommit: (result) => firstData(result, 'HON parent message-history projection did not return a result.') });
   }
 
   /**
@@ -1630,44 +1507,14 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
    * outbox, provider, or billing mutation effects at this boundary.
    */
   async readParentBillingView(externalSubject: string): Promise<unknown> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-      await client.query("SET LOCAL statement_timeout = '5s'; SET LOCAL lock_timeout = '3s'");
-      const result = await client.query<{ data: unknown }>(
-        'SELECT hon.read_parent_billing_view($1) AS data', [externalSubject],
-      );
-      await client.query('COMMIT');
-      if (!result.rows[0]) throw new Error('HON parent billing projection did not return a result.');
-      return result.rows[0].data;
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => {});
-      throw error;
-    } finally {
-      client.release();
-    }
+    return this.shortTransaction(READ_SNAPSHOT, SPACED_SHORT_LIMITS_PARAMS_LOGGED, (client) => client.query<{ data: unknown }>('SELECT hon.read_parent_billing_view($1) AS data', [externalSubject]),
+      { afterCommit: (result) => firstData(result, 'HON parent billing projection did not return a result.') });
   }
 
   /** Selector-free, independent live guardian resolver; no tenant GUC or raw table query. */
   async readParentClassPassView(externalSubject: string): Promise<unknown> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-      await client.query("SET LOCAL statement_timeout = '5s'; SET LOCAL lock_timeout = '3s'");
-      const result = await client.query<{ data: unknown }>(
-        'SELECT hon.read_parent_classpass_view($1) AS data', [externalSubject],
-      );
-      await client.query('COMMIT');
-      if (!result.rows[0]) throw new Error('HON parent ClassPass projection did not return a result.');
-      return result.rows[0].data;
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => {});
-      throw error;
-    } finally {
-      client.release();
-    }
+    return this.shortTransaction(READ_SNAPSHOT, SPACED_SHORT_LIMITS_PARAMS_LOGGED, (client) => client.query<{ data: unknown }>('SELECT hon.read_parent_classpass_view($1) AS data', [externalSubject]),
+      { afterCommit: (result) => firstData(result, 'HON parent ClassPass projection did not return a result.') });
   }
 
   async resolveParentFamilyScopes(externalSubject: string, schoolId: string): Promise<ResolvedParentFamilyScope[]> {
@@ -1717,20 +1564,8 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
   /** 0737: add a location to an existing organization. Authority and the expected-principal binding are decided in the database. */
   async addSchoolLocationFromHq(command: { externalSubject: string; expectedPrincipalId: string; organizationId: string;
     input: { schoolName: string; schoolSlug: string; timezone: string }; idempotencyKey: string; requestId: string; correlationId: string }): Promise<unknown> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN');
-      await client.query("SET LOCAL statement_timeout='10s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
-      const result = await client.query<{ data: unknown }>('SELECT hon.add_school_location_from_hq_human($1,$2::uuid,$3::uuid,$4::jsonb,$5,$6::uuid,$7::uuid) AS data',
-        [command.externalSubject, command.expectedPrincipalId, command.organizationId, JSON.stringify(command.input), command.idempotencyKey, command.requestId, command.correlationId]);
-      await client.query('COMMIT');
-      if (result.rows.length !== 1) throw new Error('HON HQ location did not return a result.');
-      return result.rows[0]!.data;
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined);
-      throw error;
-    } finally { client.release(); }
+    return this.shortTransaction('BEGIN', LONG_WRITE_LIMITS, (client) => client.query<{ data: unknown }>('SELECT hon.add_school_location_from_hq_human($1,$2::uuid,$3::uuid,$4::jsonb,$5,$6::uuid,$7::uuid) AS data', [command.externalSubject, command.expectedPrincipalId, command.organizationId, JSON.stringify(command.input), command.idempotencyKey, command.requestId, command.correlationId]),
+      { afterCommit: (result) => onlyData(result, 'HON HQ location did not return a result.') });
   }
 
   async readAiControlPlaneFromHq(externalSubject: string): Promise<AiControlPlaneSnapshot> {
@@ -1744,19 +1579,8 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
   /** Separate HQ path: selectors never become tenant context or actor authority. */
   async transitionOrganizationEntitlementFromHq(externalSubject: string, organizationId: string,
     input: HqEntitlementTransitionInput, key: string, fingerprint: string, requestId: string, correlationId: string): Promise<HqEntitlementTransitionReceipt> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN');
-      await client.query("SET LOCAL statement_timeout='10s'; SET LOCAL lock_timeout='3s'");
-      const result = await client.query<{ data: HqEntitlementTransitionReceipt }>(
-        'SELECT hon.transition_organization_entitlement_from_hq($1,$2::uuid,$3,$4::integer,$5::uuid,$6,$7::uuid,$8::uuid) AS data',
-        [externalSubject,organizationId,input.targetTier,input.expectedVersion,key,fingerprint,requestId,correlationId]);
-      await client.query('COMMIT');
-      if (!result.rows[0]) throw new Error('HQ_ENTITLEMENT_UNAVAILABLE');
-      return result.rows[0].data;
-    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
-    finally { client.release(); }
+    return this.shortTransaction('BEGIN', LONG_LIMITS_PARAMS_LOGGED, (client) => client.query<{ data: HqEntitlementTransitionReceipt }>('SELECT hon.transition_organization_entitlement_from_hq($1,$2::uuid,$3,$4::integer,$5::uuid,$6,$7::uuid,$8::uuid) AS data', [externalSubject,organizationId,input.targetTier,input.expectedVersion,key,fingerprint,requestId,correlationId]),
+      { afterCommit: (result) => firstData(result, 'HQ_ENTITLEMENT_UNAVAILABLE') });
   }
 
   async writeAiControlPlaneFromHq(externalSubject: string, kind: AiControlPlaneKind, payload: AiProviderConnectionWrite | AiCatalogEntryWrite | AiRoutingPolicyWrite | AiTaskProfileWrite, idempotencyKey: string, requestId: string): Promise<{ recordId: string; version: number; replayed: boolean }> {
