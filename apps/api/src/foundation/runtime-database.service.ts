@@ -70,8 +70,8 @@ export interface HqSchoolProvisioningResult {
 /** BEGIN for a read that must see one consistent snapshot and cannot write. */
 const READ_SNAPSHOT = 'BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY';
 // Session limits for one short transaction. The two spellings of each are the same settings; both are kept as they were sent.
-const SHORT_WRITE_LIMITS = "SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0";
-const LONG_WRITE_LIMITS = "SET LOCAL statement_timeout='10s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0";
+const SHORT_LIMITS = "SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0";
+const LONG_LIMITS = "SET LOCAL statement_timeout='10s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0";
 const SPACED_SHORT_LIMITS = "SET LOCAL statement_timeout = '5s'; SET LOCAL lock_timeout = '3s'; SET LOCAL log_parameter_max_length_on_error = 0";
 const SPACED_LONG_LIMITS = "SET LOCAL statement_timeout = '10s'; SET LOCAL lock_timeout = '3s'; SET LOCAL log_parameter_max_length_on_error = 0";
 // These two leave failed-statement parameters in the database log (no log_parameter_max_length_on_error=0), as they always have.
@@ -531,19 +531,11 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
   }
 
   async submitKioskHandoff(terminalSession: string, claim: string): Promise<void> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN');
-      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
+    await this.shortTransaction('BEGIN', SHORT_LIMITS, async (client) => {
       const logging = await client.query<{ safe: boolean }>("SELECT current_setting('log_parameter_max_length')='0' safe");
       if (logging.rows[0]?.safe !== true) throw new Error('KIOSK_UNAVAILABLE');
       await client.query('SELECT hon.submit_kiosk_handoff($1,$2)', [terminalSession,claim]);
-      await client.query('COMMIT');
-    } catch {
-      await client.query('ROLLBACK').catch(() => {});
-      throw new Error('KIOSK_UNAVAILABLE');
-    } finally { client.release(); }
+    }, { onError: () => { throw new Error('KIOSK_UNAVAILABLE'); } });
   }
 
   /**
@@ -551,21 +543,13 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
    * A refused code (22023) is false; any other database failure rejects, so the caller issues no session and the app may try again.
    */
   async redeemMobileHandoff(app: 'family' | 'staff', jti: string, expiresAt: Date): Promise<boolean> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN');
-      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
-      const result = await client.query<{ fresh: boolean }>('SELECT hon.redeem_mobile_handoff($1,$2,$3) AS fresh', [app, jti, expiresAt.toISOString()]);
-      await client.query('COMMIT');
-      return result.rows[0]?.fresh === true;
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => {});
-      // 22023: the database refused the code itself (for example it expired in its last second): a definite "no",
-      // not an outage, so the app is told to sign in again rather than to retry.
-      if ((error as { code?: unknown } | null)?.code === '22023') return false;
-      throw error;
-    } finally { client.release(); }
+    return this.shortTransaction('BEGIN', SHORT_LIMITS,
+      (client) => client.query<{ fresh: boolean }>('SELECT hon.redeem_mobile_handoff($1,$2,$3) AS fresh', [app, jti, expiresAt.toISOString()]), {
+        afterCommit: (result) => result.rows[0]?.fresh === true,
+        // 22023: the database refused the code itself (for example it expired in its last second): a definite "no",
+        // not an outage, so the app is told to sign in again rather than to retry.
+        onError: (error) => { if ((error as { code?: unknown } | null)?.code === '22023') return false; throw error; },
+      });
   }
 
   /**
@@ -650,11 +634,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
 
   /** Dashboard-only subject read. No tenant GUC, caller selector or table query. */
   async readStaffReportingSchools(externalSubject: string): Promise<StaffReportingSchoolChoice[]> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN READ ONLY');
-      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
+    return this.shortTransaction('BEGIN READ ONLY', SHORT_LIMITS, async (client) => {
       const posture = await client.query<{ safe: boolean }>(`SELECT current_user = 'hon_runtime'
         AND NOT (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolinherit OR rolreplication)
         AND NOT EXISTS (SELECT 1 FROM pg_auth_members WHERE member = pg_roles.oid) AS safe
@@ -680,12 +660,8 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
         return { organizationId: school.organizationId.toLowerCase(), schoolId: school.schoolId.toLowerCase(),
           organizationName: school.organizationName, schoolName: school.schoolName };
       });
-      await client.query('COMMIT');
       return schools;
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => {});
-      throw error;
-    } finally { client.release(); }
+    });
   }
 
   async resolveOwnerLaunchScope(externalSubject: string): Promise<ResolvedPrincipalScope | undefined> {
@@ -835,7 +811,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
   }
   /** 0733: the three public website chat calls. One short transaction each, no tenant settings; the token is passed only as its hash. */
   private async schoolWebChat(sql: string, args: unknown[]): Promise<unknown> {
-    return this.shortTransaction('BEGIN', SHORT_WRITE_LIMITS, (client) => client.query<{ data: unknown }>(sql, args),
+    return this.shortTransaction('BEGIN', SHORT_LIMITS, (client) => client.query<{ data: unknown }>(sql, args),
       { afterCommit: (result) => result.rows[0]!.data });
   }
   async startSchoolWebChat(slug: string, input: object, tokenHash: Buffer): Promise<unknown> {
@@ -867,7 +843,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
   }
   /** 0499: sign through one link (SIGNED, ALREADY_SIGNED, CHANGED, INVALID or GONE). One short transaction, no tenant settings. */
   async signMembershipAgreementLink(token: string, input: object, requestId: string): Promise<string> {
-    return this.shortTransaction('BEGIN', SHORT_WRITE_LIMITS,
+    return this.shortTransaction('BEGIN', SHORT_LIMITS,
       (client) => client.query<{ result: string }>('SELECT hon.sign_membership_agreement_link($1,$2::jsonb,$3::uuid) result', [token, JSON.stringify(input), requestId]),
       { afterCommit: (result) => result.rows[0]!.result });
   }
@@ -887,12 +863,12 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       // 0817: an open link stores the renewed token of that connection (audited, never in clear).
       rotate_credential: 'SELECT hon.rotate_school_pay_card_link_credential($1,$2::jsonb) data',
     }[statement];
-    return this.shortTransaction('BEGIN', SHORT_WRITE_LIMITS, (client) => client.query<{ data: unknown }>(sql, values),
+    return this.shortTransaction('BEGIN', SHORT_LIMITS, (client) => client.query<{ data: unknown }>(sql, values),
       { afterCommit: (result) => result.rows[0]!.data });
   }
   /** 0775: a myhonos.com demo request; the database re-checks everything and answers accepted, invalid or rate-limited. */
   async submitHonDemoRequest(input: object, key: string, submitter: { ip: string | null; userAgent: string | null }): Promise<string> {
-    return this.shortTransaction('BEGIN', SHORT_WRITE_LIMITS, (client) => client.query<{ result: string }>('SELECT hon.submit_hon_demo_request($1::jsonb,$2,$3,$4) result',
+    return this.shortTransaction('BEGIN', SHORT_LIMITS, (client) => client.query<{ result: string }>('SELECT hon.submit_hon_demo_request($1::jsonb,$2,$3,$4) result',
       [JSON.stringify(input), key, submitter.ip, submitter.userAgent]), { afterCommit: (result) => result.rows[0]!.result });
   }
   /** 0775: the founder spots left (capacity and remaining only). */
@@ -902,7 +878,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
   }
   /** TX1 (0727): the submitter's IP address and browser travel only into the text consent proof (owner decision 2026-12-03). */
   async submitPublishedLeadForm(publicId: string, input: object, key: string, submitter: { ip: string | null; userAgent: string | null } = { ip: null, userAgent: null }): Promise<string> {
-    return this.shortTransaction('BEGIN', SHORT_WRITE_LIMITS, (client) => client.query<{ result: string }>('SELECT hon.submit_public_form_with_client($1,$2::jsonb,$3,$4::jsonb) result',
+    return this.shortTransaction('BEGIN', SHORT_LIMITS, (client) => client.query<{ result: string }>('SELECT hon.submit_public_form_with_client($1,$2::jsonb,$3,$4::jsonb) result',
       [publicId, JSON.stringify(input), key, JSON.stringify({ ip: submitter.ip, userAgent: submitter.userAgent })]), { afterCommit: (result) => result.rows[0]!.result });
   }
 
@@ -936,7 +912,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       'SELECT hon.resolve_design_tv($1) AS data',
       'SELECT hon.resolve_design_tv_photo($1,$2::uuid) AS data',
     ].includes(statement)) throw new Error('Unknown public event call.');
-    return this.shortTransaction('BEGIN', SHORT_WRITE_LIMITS, (client) => client.query<{ data: unknown }>(statement, values),
+    return this.shortTransaction('BEGIN', SHORT_LIMITS, (client) => client.query<{ data: unknown }>(statement, values),
       { afterCommit: (result) => onlyData(result, 'Unverified public event call.') });
   }
 
@@ -953,7 +929,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       'SELECT hon.exchange_assistant_oauth_code($1::jsonb) AS data',
       'SELECT hon.refresh_assistant_oauth_token($1::jsonb) AS data',
     ].includes(statement)) throw new Error('Unknown assistant call.');
-    return this.shortTransaction('BEGIN', LONG_WRITE_LIMITS, (client) => client.query<{ data: unknown }>(statement, values),
+    return this.shortTransaction('BEGIN', LONG_LIMITS, (client) => client.query<{ data: unknown }>(statement, values),
       { afterCommit: (result) => onlyData(result, 'Unverified assistant call.') });
   }
 
@@ -967,7 +943,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       'SELECT hon.finish_school_video_copy($1::uuid,$2::uuid,$3::jsonb) AS data',
       'SELECT hon.fail_school_video_copy($1::uuid,$2::uuid,$3) AS data',
     ].includes(statement)) throw new Error('Unknown school video copy call.');
-    return this.shortTransaction('BEGIN', LONG_WRITE_LIMITS, (client) => client.query<{ data: unknown }>(statement, values),
+    return this.shortTransaction('BEGIN', LONG_LIMITS, (client) => client.query<{ data: unknown }>(statement, values),
       { afterCommit: (result) => onlyData(result, 'Unverified school video copy call.') });
   }
 
@@ -985,7 +961,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       'SELECT hon.read_school_pay_once_credential($1::uuid) AS data',
       'SELECT hon.rotate_school_pay_once_credential($1::uuid,$2::jsonb) AS data',
     ].includes(statement)) throw new Error('Unknown school one-time payment call.');
-    return this.shortTransaction('BEGIN', SHORT_WRITE_LIMITS, (client) => client.query<{ data: unknown }>(statement, values),
+    return this.shortTransaction('BEGIN', SHORT_LIMITS, (client) => client.query<{ data: unknown }>(statement, values),
       { afterCommit: (result) => onlyData(result, 'Unverified school one-time payment call.') });
   }
 
@@ -996,7 +972,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       'SELECT hon.read_parent_invoice_payment($1::text,$2::uuid) AS data',
       'SELECT hon.open_parent_invoice_payment($1::text,$2::uuid) AS data',
     ].includes(statement)) throw new Error('Unknown parent invoice payment call.');
-    return this.shortTransaction('BEGIN', SHORT_WRITE_LIMITS, (client) => client.query<{ data: unknown }>(statement, values),
+    return this.shortTransaction('BEGIN', SHORT_LIMITS, (client) => client.query<{ data: unknown }>(statement, values),
       { afterCommit: (result) => onlyData(result, 'Unverified parent invoice payment call.') });
   }
 
@@ -1007,7 +983,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       'SELECT hon.open_parent_checkout_order($1::text,$2::jsonb,$3::text) AS data',
       'SELECT hon.read_parent_checkout_order($1::text,$2::uuid) AS data',
     ].includes(statement)) throw new Error('Unknown parent checkout call.');
-    return this.shortTransaction('BEGIN', SHORT_WRITE_LIMITS, (client) => client.query<{ data: unknown }>(statement, values),
+    return this.shortTransaction('BEGIN', SHORT_LIMITS, (client) => client.query<{ data: unknown }>(statement, values),
       { afterCommit: (result) => onlyData(result, 'Unverified parent checkout call.') });
   }
 
@@ -1350,13 +1326,13 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
   /** HQ school lifecycle (0675): authority, typed name, status and idempotency are decided in the database. */
   async transitionSchoolLifecycleFromHq(externalSubject: string, schoolId: string, input: HqSchoolLifecycleInput,
     key: string, requestId: string, correlationId: string): Promise<HqSchoolLifecycleReceipt> {
-    return this.shortTransaction('BEGIN', LONG_WRITE_LIMITS, (client) => client.query<{ data: HqSchoolLifecycleReceipt }>('SELECT hon.transition_school_lifecycle_from_hq($1,$2::uuid,$3,$4,$5,$6::uuid,$7::uuid,$8::uuid) AS data', [externalSubject, schoolId, input.action, input.expectedStatus, input.confirmName ?? null, key, requestId, correlationId]),
+    return this.shortTransaction('BEGIN', LONG_LIMITS, (client) => client.query<{ data: HqSchoolLifecycleReceipt }>('SELECT hon.transition_school_lifecycle_from_hq($1,$2::uuid,$3,$4,$5,$6::uuid,$7::uuid,$8::uuid) AS data', [externalSubject, schoolId, input.action, input.expectedStatus, input.confirmName ?? null, key, requestId, correlationId]),
       { afterCommit: (result) => firstData(result, 'HQ_SCHOOL_LIFECYCLE_UNAVAILABLE') });
   }
 
   /** Archived schools with their erase dates; read only, same HQ viewers as the directory. */
   async readHqSchoolArchiveDates(externalSubject: string): Promise<HqSchoolArchiveDates> {
-    return this.shortTransaction(READ_SNAPSHOT, SHORT_WRITE_LIMITS, (client) => client.query<{ data: HqSchoolArchiveDates }>('SELECT hon.read_hq_school_archive_dates($1) AS data', [externalSubject]),
+    return this.shortTransaction(READ_SNAPSHOT, SHORT_LIMITS, (client) => client.query<{ data: HqSchoolArchiveDates }>('SELECT hon.read_hq_school_archive_dates($1) AS data', [externalSubject]),
       { afterCommit: (result) => firstData(result, 'HQ_SCHOOLS_UNAVAILABLE') });
   }
 
@@ -1373,24 +1349,24 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
   }
 
   private async hqSchoolVisitCommand<T>(sql: string, params: unknown[]): Promise<T> {
-    return this.shortTransaction('BEGIN', LONG_WRITE_LIMITS, (client) => client.query<{ data: T }>(sql, params),
+    return this.shortTransaction('BEGIN', LONG_LIMITS, (client) => client.query<{ data: T }>(sql, params),
       { afterCommit: (result) => firstData(result, 'HQ_SCHOOL_VISIT_UNAVAILABLE') });
   }
 
   /** The signed-in person's own live HQ visits; read only. */
   async readMyHqSchoolVisits(externalSubject: string): Promise<HqSchoolVisits> {
-    return this.shortTransaction(READ_SNAPSHOT, SHORT_WRITE_LIMITS, (client) => client.query<{ data: HqSchoolVisits }>('SELECT hon.read_my_hq_school_visits($1) AS data', [externalSubject]),
+    return this.shortTransaction(READ_SNAPSHOT, SHORT_LIMITS, (client) => client.query<{ data: HqSchoolVisits }>('SELECT hon.read_my_hq_school_visits($1) AS data', [externalSubject]),
       { afterCommit: (result) => firstData(result, 'HQ_SCHOOL_VISIT_UNAVAILABLE') });
   }
 
   /** Minimal subject-only choices; no tenant GUC, table read, or command effect. */
   async readParentPlannedAbsenceRequestContext(externalSubject: string): Promise<unknown> {
-    return this.shortTransaction(READ_SNAPSHOT, SHORT_WRITE_LIMITS, async (client) => firstData(await client.query<{ data: unknown }>('SELECT hon.read_parent_planned_absence_request_context($1) AS data', [externalSubject]), 'HON parent absence context unavailable.'));
+    return this.shortTransaction(READ_SNAPSHOT, SHORT_LIMITS, async (client) => firstData(await client.query<{ data: unknown }>('SELECT hon.read_parent_planned_absence_request_context($1) AS data', [externalSubject]), 'HON parent absence context unavailable.'));
   }
 
   /** 0471: the families this parent is linked to now. Subject only; no tenant setting, read-only. */
   async readParentFamilyChoices(externalSubject: string): Promise<unknown> {
-    return this.shortTransaction(READ_SNAPSHOT, SHORT_WRITE_LIMITS, async (client) => onlyData(await client.query<{ data: unknown }>('SELECT hon.read_parent_family_choices($1) AS data', [externalSubject]), 'HON parent family choices unavailable.'));
+    return this.shortTransaction(READ_SNAPSHOT, SHORT_LIMITS, async (client) => onlyData(await client.query<{ data: unknown }>('SELECT hon.read_parent_family_choices($1) AS data', [externalSubject]), 'HON parent family choices unavailable.'));
   }
 
   /** 0471: choose one of the parent's live families. The database re-proves the choice after its lock and write. */
@@ -1504,7 +1480,7 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
   /** 0737: add a location to an existing organization. Authority and the expected-principal binding are decided in the database. */
   async addSchoolLocationFromHq(command: { externalSubject: string; expectedPrincipalId: string; organizationId: string;
     input: { schoolName: string; schoolSlug: string; timezone: string }; idempotencyKey: string; requestId: string; correlationId: string }): Promise<unknown> {
-    return this.shortTransaction('BEGIN', LONG_WRITE_LIMITS, (client) => client.query<{ data: unknown }>('SELECT hon.add_school_location_from_hq_human($1,$2::uuid,$3::uuid,$4::jsonb,$5,$6::uuid,$7::uuid) AS data', [command.externalSubject, command.expectedPrincipalId, command.organizationId, JSON.stringify(command.input), command.idempotencyKey, command.requestId, command.correlationId]),
+    return this.shortTransaction('BEGIN', LONG_LIMITS, (client) => client.query<{ data: unknown }>('SELECT hon.add_school_location_from_hq_human($1,$2::uuid,$3::uuid,$4::jsonb,$5,$6::uuid,$7::uuid) AS data', [command.externalSubject, command.expectedPrincipalId, command.organizationId, JSON.stringify(command.input), command.idempotencyKey, command.requestId, command.correlationId]),
       { afterCommit: (result) => onlyData(result, 'HON HQ location did not return a result.') });
   }
 
