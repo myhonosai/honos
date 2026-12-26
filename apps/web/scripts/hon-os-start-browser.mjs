@@ -66,9 +66,9 @@ try{
  for(const [size,viewport]of [['desktop',{width:1440,height:1000}],['mobile',{width:390,height:844}]]){
   Object.assign(state,{signup:'CLOSED',trial:'CLOSED',registration:null,enrollment:null});const posts=state.posts.length;
   let {page,context}=await open(viewport);
-  await page.getByText('Check your account to begin.').waitFor();assert.equal(state.posts.length,posts,'no automatic command');
+  // The page checks the signed-in account on open (a read only, never a command).
   // As shipped: both programs CLOSED. The page says so and offers nothing to submit.
-  await check(page);await page.getByText('Self-serve sign-up is not open yet. Nothing has been created.',{exact:false}).waitFor();
+  await page.getByText('Self-serve sign-up is not open yet. Nothing has been created.',{exact:false}).waitFor();assert.equal(state.posts.length,posts,'no automatic command');
   assert.equal(await page.getByRole('textbox').count(),0);assert.equal(await page.getByRole('button',{name:'Create my school account'}).count(),0);await capture(page,size+'-closed');
   // Sign-up open (test mode only in this fixture): the owner creates their school; a lost response is retried with the same key and body.
   state.signup='TEST_MODE';await check(page);await page.getByLabel('Your name').fill('Synthetic Owner');await page.getByLabel('School name').fill('Synthetic Dojo');await page.getByLabel('Legal business name').fill('Synthetic Dojo LLC');
@@ -83,23 +83,26 @@ try{
   assert.equal(state.posts[posts].body,state.posts[posts+1].body);assert.equal(state.posts[posts].key,state.posts[posts+1].key);
   // Trials still CLOSED: the account is kept and the owner is told to come back.
   await page.getByText('Free trials are not open yet.',{exact:false}).waitFor();assert.equal(await page.getByRole('button',{name:'Start free trial'}).count(),0);await capture(page,size+'-registered-trial-closed');
-  // Trial open: the HQ offer with its AI credit; starting it needs an explicit confirmation and leads to Founder Setup.
+  // Trial open: the HQ offer with its AI credit; starting it needs an explicit confirmation, then the owner goes straight to Welcome.
   state.trial='TEST_MODE';await check(page);await page.getByText('Includes the AI team with 100 trial credits',{exact:false}).waitFor();
   assert(await page.getByRole('button',{name:'Start free trial'}).isDisabled());await page.getByRole('checkbox').check();await capture(page,size+'-trial-offer');
-  await page.getByRole('button',{name:'Start free trial'}).click();await page.getByText('Your free trial is on.',{exact:false}).waitFor();
+  await page.route(origin+'/staff/welcome',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="en"><title>Welcome</title><main><h1>Welcome</h1></main></html>'}));
+  await page.getByRole('button',{name:'Start free trial'}).click();await page.waitForURL(origin+'/staff/welcome');
+  // Back on the start page, the receipt shows the trial that is on.
+  await page.goto(origin+'/account/start');await page.getByText('Your free trial is on.',{exact:false}).waitFor();
   const trialPost=JSON.parse(state.posts.at(-1).body);assert.deepEqual(Object.keys(trialPost).sort(),['campaignId','confirmation','schoolId']);
   await page.getByRole('link',{name:'Continue to Founder Setup →'}).focus();assert(await page.getByRole('link',{name:'Continue to Founder Setup →'}).evaluate(e=>e.getAttribute('href')==='/staff/founder-setup'&&e===document.activeElement));
   // Instants are shown with time and the school's zone (America/New_York is EST in November).
   assert.match(await page.locator('[data-start-trial]').innerText(),/\d{1,2}:\d{2}\s?[AP]M EST/);
   await capture(page,size+'-trial-started');
   await page.evaluate(()=>window.dispatchEvent(new Event('hon:session-invalidated')));assert.equal(await page.getByText('Synthetic Dojo').count(),0);
-  report.checks.push(size+': closed state, explicit sign-up with lost-response exact retry, trial closed, trial offer with AI credit, explicit start, Founder Setup link, invalidation, keyboard and axe');await context.close();
+  report.checks.push(size+': closed state on open, explicit sign-up with lost-response exact retry, trial closed, trial offer with AI credit, explicit start to Welcome, Founder Setup link, invalidation, keyboard and axe');await context.close();
  }
  // Korean and Spanish: the signed-in owner's language preference renders the whole page, including the trial receipt.
  for(const [language,title,closed,active,first,again] of [['ko','HON OS에서 도장 시작하기','셀프 가입은 아직 열리지 않았습니다','무료 체험 중입니다.','내 계정 확인','다시 확인'],['es','Empiece su escuela en HON OS','El registro por cuenta propia aún no está abierto','Su prueba gratuita está activa.','Comprobar mi cuenta','Comprobar de nuevo']]){
   Object.assign(state,{language,signup:'CLOSED',trial:'CLOSED',registration:null,enrollment:null});
   const {page,context}=await open({width:390,height:844});await page.getByRole('heading',{name:title}).waitFor();
-  await page.getByRole('button',{name:first,exact:true}).click();await page.getByText(closed,{exact:false}).first().waitFor();await capture(page,language+'-closed');
+  await page.getByText(closed,{exact:false}).first().waitFor();await capture(page,language+'-closed');
   state.registration=validateSignupRegistration({registrationId:ids.registrationId,organizationId:ids.organizationId,schoolId:ids.schoolId,schoolName:'Synthetic Dojo',timezone:'America/New_York',registeredAt:'2026-11-12T10:00:00.000Z',lifecycle:'REGISTERED',accessGranted:false,billingActivated:false,aiCreditsGranted:false});
   state.enrollment=validateHonOsTrial({enrollmentId:ids.enrollmentId,organizationId:ids.organizationId,schoolId:ids.schoolId,campaignId:ids.campaignId,durationDays:14,startsAt:'2026-11-12T10:00:00.000Z',endsAt:'2026-11-26T10:00:00.000Z',status:'TRIAL_ACTIVE',automaticCharge:false,paymentMethodRequired:false,aiIncluded:true,aiCredits:{credits:100,dailyCap:20,perRequestCap:10,expiresAt:'2026-11-19T10:00:00.000Z',used:3},creativeCreditsIncluded:false,creativeCredits:null});
   state.signup='TEST_MODE';state.trial='TEST_MODE';await page.getByRole('button',{name:again,exact:true}).click();await page.getByText(active,{exact:false}).waitFor();
