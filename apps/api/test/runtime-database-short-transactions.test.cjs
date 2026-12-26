@@ -119,7 +119,7 @@ async function record() {
 
 test('every short context-free transaction sends the same statements, releases once and answers the same', async () => {
   const actual = await record();
-  if (process.env.HON_UPDATE_GOLDEN === '1') writeFileSync(GOLDEN, JSON.stringify(actual, null, 1) + '\n');
+  if (process.env.HON_UPDATE_GOLDEN === '1') writeFileSync(GOLDEN, '[\n' + actual.map((entry) => JSON.stringify(entry)).join(',\n') + '\n]\n');
   const golden = JSON.parse(readFileSync(GOLDEN, 'utf8'));
   assert.equal(actual.length, golden.length);
   for (let i = 0; i < golden.length; i++) assert.deepEqual(actual[i], golden[i], `${golden[i].method} (${golden[i].mode}) #${i}`);
