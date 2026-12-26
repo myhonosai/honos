@@ -1,4 +1,4 @@
-/** Onboarding answers and setup progress (0323): real signed HON sessions -> Nest/guard -> fixed runtime SQL -> marked disposable PostgreSQL.
+/** Onboarding answers and setup progress (0323, 0771, 0825): real signed HON sessions -> Nest/guard -> fixed runtime SQL -> marked disposable PostgreSQL.
  *  No provider, payment, message or AI. Schools are SYNTHETIC sign-ups made through the 0241 runtime entry point; the sign-up program is opened
  *  to TEST_MODE by this proof's owner connection only. Entitlements are changed by the owner connection to stand in for a trial or paid access. */
 import assert from 'node:assert/strict';
@@ -114,6 +114,18 @@ try{
  await setAccess(a,'ACTIVE',null);
  o=await get(a);assert.equal(o.access.state,'ACTIVE');
  for(const k of ['PROGRAM','CLASS_SCHEDULE','MEMBERSHIP_PLAN','FIRST_LEAD','FIRST_STUDENT','STAFF','IMPORT'])assert.equal(step(o,k).status,'NOT_STARTED',k);
+ // 0825: a switching school brings its records over first (required); the plan comes after the booked intro class; sample data never counts.
+ const at=k=>o.steps.findIndex(x=>x.key===k);
+ assert.deepEqual(o.steps.slice(0,4).map(x=>x.key),['SCHOOL_DETAILS','WELCOME','INTERFACE','IMPORT']);assert.equal(step(o,'IMPORT').optional,false);
+ assert.equal(at('MEMBERSHIP_PLAN'),at('TRIAL_BOOKED')+1);assert(at('FIRST_LEAD')<at('MEMBERSHIP_PLAN'));
+ const loader=(await q('SELECT p.id FROM hon.principals p JOIN hon.users u ON u.id=p.user_id WHERE u.external_subject=$1',[a.externalSubject]))[0].id;
+ const sampleSet=K(),sampleProgram=(await q("INSERT INTO hon.programs(organization_id,school_id,name,status) VALUES($1,$2,'Sample Tigers','SCHEDULED') RETURNING id",[a.org,a.school]))[0].id;
+ await q("INSERT INTO hon.school_demo_data_sets(id,organization_id,school_id,status,counts,loaded_by_principal_id) VALUES($1,$2,$3,'LOADED','{}'::jsonb,$4)",[sampleSet,a.org,a.school,loader]);
+ await q("INSERT INTO hon.school_demo_data_rows(table_name,row_id,set_id,organization_id,school_id,origin) VALUES('programs',$1,$2,$3,$4,'LOADED')",[sampleProgram,sampleSet,a.org,a.school]);
+ await q("INSERT INTO hon.class_sessions(organization_id,school_id,program_id,name,starts_at,ends_at,capacity,booking_policy) VALUES($1,$2,$3,'Sample Tigers',clock_timestamp()+interval '1 day',clock_timestamp()+interval '1 day 1 hour',12,'WALK_IN') RETURNING id",[a.org,a.school,sampleProgram]).then(async([r])=>
+  q("INSERT INTO hon.school_demo_data_rows(table_name,row_id,set_id,organization_id,school_id,origin) VALUES('class_sessions',$1,$2,$3,$4,'DEPENDENT')",[r.id,sampleSet,a.org,a.school]));
+ o=await get(a);assert.equal(step(o,'PROGRAM').status,'NOT_STARTED','a sample program is not real setup');assert.equal(step(o,'CLASS_SCHEDULE').status,'NOT_STARTED','a sample class is not real setup');
+ pass('0825 a switching school sees the import first and required, the membership plan after the booked intro class, and sample-data rows never complete a step');
  const program=(await q("INSERT INTO hon.programs(organization_id,school_id,name,status) VALUES($1,$2,'Little Tigers','SCHEDULED') RETURNING id",[a.org,a.school]))[0].id;
  const cls=(await q("INSERT INTO hon.class_sessions(organization_id,school_id,program_id,name,starts_at,ends_at,capacity,booking_policy) VALUES($1,$2,$3,'Little Tigers',clock_timestamp()+interval '1 day',clock_timestamp()+interval '1 day 1 hour',12,'WALK_IN') RETURNING id",[a.org,a.school,program]))[0].id;
  o=await get(a);assert.equal(step(o,'PROGRAM').status,'COMPLETE');assert.equal(step(o,'PROGRAM').count,1);assert.equal(step(o,'CLASS_SCHEDULE').status,'COMPLETE');

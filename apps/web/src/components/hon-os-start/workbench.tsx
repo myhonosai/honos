@@ -53,6 +53,8 @@ export function HonOsStart({ sessionSubject }: { sessionSubject: string }) {
     // A signed-out or replaced session hides everything this page loaded; nothing on it is secret beyond the owner's own school.
     const invalidated = () => { life.current.epoch++; read.current?.abort(); pending.current = null; setRetry(false); setPhase('idle'); setSignup(null); setTrial(null); setNotice(null); setMessage(line(x => x.codes.SIGN_IN_REQUIRED!)); };
     window.addEventListener(HON_SESSION_INVALIDATED_EVENT, invalidated);
+    // Check the signed-in account as soon as the page opens: a page that shows only a button is where new owners leave.
+    void refresh();
     return () => { life.current.mounted = false; life.current.epoch++; read.current?.abort(); pending.current = null; window.removeEventListener(HON_SESSION_INVALIDATED_EVENT, invalidated); };
   }, []);
 
@@ -96,6 +98,8 @@ export function HonOsStart({ sessionSubject }: { sessionSubject: string }) {
       if (e instanceof StartError && e.status >= 400 && e.status < 500 && e.status !== 429) { pending.current = null; setRetry(false); }
     } finally { s.busy = false; if (s.mounted) setBusy(false); }
     if (done && s.mounted) await refresh(done);
+    // One next step: once the trial is on, the owner goes straight to the welcome questions and setup checklist.
+    if (done && s.mounted && command.kind === 'trial') window.location?.assign?.('/staff/welcome');
   }
   const send = (kind: Pending['kind'], path: Pending['path'], body: Record<string, unknown>) => {
     if (pending.current || life.current.busy) return;

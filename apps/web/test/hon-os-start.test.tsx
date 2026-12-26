@@ -54,10 +54,10 @@ function fillAddress(country: string, region: string | null, city: string) {
 beforeEach(() => { hooks.language = 'en'; hooks.locale = 'en-US'; hooks.values = []; hooks.cursor = 0; hooks.effects = []; vi.stubGlobal('window', new EventTarget()); vi.stubGlobal('document', new EventTarget()); });
 afterEach(() => { for (const v of hooks.values) v?.cleanup?.(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-it('reads nothing until the owner asks; then only their own identity, sign-up and trial status', async () => {
-  const f = vi.spyOn(globalThis, 'fetch'); render(); expect(f).not.toHaveBeenCalled();
+it('checks the account as soon as the page opens; only their own identity, sign-up and trial status', async () => {
+  const f = vi.spyOn(globalThis, 'fetch');
   f.mockResolvedValueOnce(me()).mockResolvedValueOnce(ok(signupDone)).mockResolvedValueOnce(ok({ trialStatus: 'TEST_MODE', schoolId: uuid(3), available: offer, trial: null }));
-  click('Check my account'); await settle();
+  render(); await settle();
   expect(f.mock.calls.map(c => String(c[0]))).toEqual(['/api/identity/me', '/api/v1/account/sign-up', '/api/v1/account/trial']);
   expect(f.mock.calls.slice(1).every(c => c[1]!.method === 'GET' && !('X-HON-Human-Command' in (c[1]!.headers as object)))).toBe(true);
 });
@@ -96,7 +96,8 @@ it('sign-up sends only the owner\'s words, the server terms version and the conf
   expect(nodes(render()).some(e => e.type === 'a' && e.props.href === '/staff/settings/location')).toBe(true);
 });
 
-it('trial start sends only school, campaign and confirmation from the server read; the receipt leads to Founder Setup', async () => {
+it('trial start sends only school, campaign and confirmation from the server read; the receipt goes straight to Welcome', async () => {
+  const assign = vi.fn(); (window as unknown as { location: unknown }).location = { assign };
   const f = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(me()).mockResolvedValueOnce(ok(signupDone)).mockResolvedValueOnce(ok({ trialStatus: 'TEST_MODE', schoolId: uuid(3), available: offer, trial: null }));
   click('Check my account'); await settle();
   expect(text(render())).toContain('100 trial credits'); expect(find('Start free trial')!.props.disabled).toBe(true); fill();
@@ -109,6 +110,7 @@ it('trial start sends only school, campaign and confirmation from the server rea
   expect(text(view)).toContain('0 of 100 trial credits');
   expect(text(view)).toContain('Creative Studio: 1500 of 1500 trial creative credits left for images, video and avatars');
   expect(text(view)).not.toContain('are not included');
+  expect(assign).toHaveBeenCalledWith('/staff/welcome');
 });
 
 it('a lost response keeps the exact request for an explicit retry with the same key and body; a closed refusal drops it', async () => {
