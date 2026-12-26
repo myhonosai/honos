@@ -974,17 +974,8 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       'SELECT hon.resolve_design_tv($1) AS data',
       'SELECT hon.resolve_design_tv_photo($1,$2::uuid) AS data',
     ].includes(statement)) throw new Error('Unknown public event call.');
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN');
-      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
-      const result = await client.query<{ data: unknown }>(statement, values);
-      await client.query('COMMIT');
-      if (result.rows.length !== 1) throw new Error('Unverified public event call.');
-      return result.rows[0]!.data;
-    } catch (error) { await client.query('ROLLBACK').catch(() => undefined); throw error; }
-    finally { client.release(); }
+    return this.shortTransaction('BEGIN', SHORT_WRITE_LIMITS, (client) => client.query<{ data: unknown }>(statement, values),
+      { afterCommit: (result) => onlyData(result, 'Unverified public event call.') });
   }
 
   /**
@@ -1000,17 +991,8 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       'SELECT hon.exchange_assistant_oauth_code($1::jsonb) AS data',
       'SELECT hon.refresh_assistant_oauth_token($1::jsonb) AS data',
     ].includes(statement)) throw new Error('Unknown assistant call.');
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN');
-      await client.query("SET LOCAL statement_timeout='10s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
-      const result = await client.query<{ data: unknown }>(statement, values);
-      await client.query('COMMIT');
-      if (result.rows.length !== 1) throw new Error('Unverified assistant call.');
-      return result.rows[0]!.data;
-    } catch (error) { await client.query('ROLLBACK').catch(() => undefined); throw error; }
-    finally { client.release(); }
+    return this.shortTransaction('BEGIN', LONG_WRITE_LIMITS, (client) => client.query<{ data: unknown }>(statement, values),
+      { afterCommit: (result) => onlyData(result, 'Unverified assistant call.') });
   }
 
   /**
@@ -1023,17 +1005,8 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       'SELECT hon.finish_school_video_copy($1::uuid,$2::uuid,$3::jsonb) AS data',
       'SELECT hon.fail_school_video_copy($1::uuid,$2::uuid,$3) AS data',
     ].includes(statement)) throw new Error('Unknown school video copy call.');
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN');
-      await client.query("SET LOCAL statement_timeout='10s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
-      const result = await client.query<{ data: unknown }>(statement, values);
-      await client.query('COMMIT');
-      if (result.rows.length !== 1) throw new Error('Unverified school video copy call.');
-      return result.rows[0]!.data;
-    } catch (error) { await client.query('ROLLBACK').catch(() => undefined); throw error; }
-    finally { client.release(); }
+    return this.shortTransaction('BEGIN', LONG_WRITE_LIMITS, (client) => client.query<{ data: unknown }>(statement, values),
+      { afterCommit: (result) => onlyData(result, 'Unverified school video copy call.') });
   }
 
   /**
@@ -1050,17 +1023,8 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       'SELECT hon.read_school_pay_once_credential($1::uuid) AS data',
       'SELECT hon.rotate_school_pay_once_credential($1::uuid,$2::jsonb) AS data',
     ].includes(statement)) throw new Error('Unknown school one-time payment call.');
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN');
-      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
-      const result = await client.query<{ data: unknown }>(statement, values);
-      await client.query('COMMIT');
-      if (result.rows.length !== 1) throw new Error('Unverified school one-time payment call.');
-      return result.rows[0]!.data;
-    } catch (error) { await client.query('ROLLBACK').catch(() => undefined); throw error; }
-    finally { client.release(); }
+    return this.shortTransaction('BEGIN', SHORT_WRITE_LIMITS, (client) => client.query<{ data: unknown }>(statement, values),
+      { afterCommit: (result) => onlyData(result, 'Unverified school one-time payment call.') });
   }
 
   /** 0530: the parent invoice payment entry points, a fixed allow-list (the subject comes only from the verified session). */
@@ -1070,17 +1034,8 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       'SELECT hon.read_parent_invoice_payment($1::text,$2::uuid) AS data',
       'SELECT hon.open_parent_invoice_payment($1::text,$2::uuid) AS data',
     ].includes(statement)) throw new Error('Unknown parent invoice payment call.');
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN');
-      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
-      const result = await client.query<{ data: unknown }>(statement, values);
-      await client.query('COMMIT');
-      if (result.rows.length !== 1) throw new Error('Unverified parent invoice payment call.');
-      return result.rows[0]!.data;
-    } catch (error) { await client.query('ROLLBACK').catch(() => undefined); throw error; }
-    finally { client.release(); }
+    return this.shortTransaction('BEGIN', SHORT_WRITE_LIMITS, (client) => client.query<{ data: unknown }>(statement, values),
+      { afterCommit: (result) => onlyData(result, 'Unverified parent invoice payment call.') });
   }
 
   /** 0598: the four fixed family checkout calls, each in its own short transaction (no tenant settings; the definer re-proves scope). */
@@ -1090,17 +1045,8 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       'SELECT hon.open_parent_checkout_order($1::text,$2::jsonb,$3::text) AS data',
       'SELECT hon.read_parent_checkout_order($1::text,$2::uuid) AS data',
     ].includes(statement)) throw new Error('Unknown parent checkout call.');
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN');
-      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
-      const result = await client.query<{ data: unknown }>(statement, values);
-      await client.query('COMMIT');
-      if (result.rows.length !== 1) throw new Error('Unverified parent checkout call.');
-      return result.rows[0]!.data;
-    } catch (error) { await client.query('ROLLBACK').catch(() => undefined); throw error; }
-    finally { client.release(); }
+    return this.shortTransaction('BEGIN', SHORT_WRITE_LIMITS, (client) => client.query<{ data: unknown }>(statement, values),
+      { afterCommit: (result) => onlyData(result, 'Unverified parent checkout call.') });
   }
 
   async resolveHumanWorkScope(externalSubject: string): Promise<ResolvedPrincipalScope | undefined> {
