@@ -867,16 +867,9 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
   }
   /** 0499: sign through one link (SIGNED, ALREADY_SIGNED, CHANGED, INVALID or GONE). One short transaction, no tenant settings. */
   async signMembershipAgreementLink(token: string, input: object, requestId: string): Promise<string> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN');
-      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
-      const result = await client.query<{ result: string }>('SELECT hon.sign_membership_agreement_link($1,$2::jsonb,$3::uuid) result', [token, JSON.stringify(input), requestId]);
-      await client.query('COMMIT');
-      return result.rows[0]!.result;
-    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
-    finally { client.release(); }
+    return this.shortTransaction('BEGIN', SHORT_WRITE_LIMITS,
+      (client) => client.query<{ result: string }>('SELECT hon.sign_membership_agreement_link($1,$2::jsonb,$3::uuid) result', [token, JSON.stringify(input), requestId]),
+      { afterCommit: (result) => result.rows[0]!.result });
   }
   /**
    * 0788 card-update link (public: the token is the only key). One short transaction per call; the database answers null,
@@ -894,57 +887,23 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
       // 0817: an open link stores the renewed token of that connection (audited, never in clear).
       rotate_credential: 'SELECT hon.rotate_school_pay_card_link_credential($1,$2::jsonb) data',
     }[statement];
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN');
-      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
-      const result = await client.query<{ data: unknown }>(sql, values);
-      await client.query('COMMIT');
-      return result.rows[0]!.data;
-    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
-    finally { client.release(); }
+    return this.shortTransaction('BEGIN', SHORT_WRITE_LIMITS, (client) => client.query<{ data: unknown }>(sql, values),
+      { afterCommit: (result) => result.rows[0]!.data });
   }
-  /** TX1 (0727): the submitter's IP address and browser travel only into the text consent proof (owner decision 2026-12-03). */
   /** 0775: a myhonos.com demo request; the database re-checks everything and answers accepted, invalid or rate-limited. */
   async submitHonDemoRequest(input: object, key: string, submitter: { ip: string | null; userAgent: string | null }): Promise<string> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN');
-      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
-      const result = await client.query<{ result: string }>('SELECT hon.submit_hon_demo_request($1::jsonb,$2,$3,$4) result',
-        [JSON.stringify(input), key, submitter.ip, submitter.userAgent]);
-      await client.query('COMMIT');
-      return result.rows[0]!.result;
-    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
-    finally { client.release(); }
+    return this.shortTransaction('BEGIN', SHORT_WRITE_LIMITS, (client) => client.query<{ result: string }>('SELECT hon.submit_hon_demo_request($1::jsonb,$2,$3,$4) result',
+      [JSON.stringify(input), key, submitter.ip, submitter.userAgent]), { afterCommit: (result) => result.rows[0]!.result });
   }
   /** 0775: the founder spots left (capacity and remaining only). */
   async readHonFounderSpots(): Promise<unknown> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN READ ONLY');
-      await client.query("SET LOCAL statement_timeout='3s'");
-      const result = await client.query<{ spots: unknown }>('SELECT hon.read_hon_founder_spots() spots');
-      await client.query('COMMIT');
-      return result.rows[0]!.spots;
-    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
-    finally { client.release(); }
+    return this.shortTransaction('BEGIN READ ONLY', "SET LOCAL statement_timeout='3s'", (client) => client.query<{ spots: unknown }>('SELECT hon.read_hon_founder_spots() spots'),
+      { afterCommit: (result) => result.rows[0]!.spots });
   }
+  /** TX1 (0727): the submitter's IP address and browser travel only into the text consent proof (owner decision 2026-12-03). */
   async submitPublishedLeadForm(publicId: string, input: object, key: string, submitter: { ip: string | null; userAgent: string | null } = { ip: null, userAgent: null }): Promise<string> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN');
-      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
-      const result = await client.query<{ result: string }>('SELECT hon.submit_public_form_with_client($1,$2::jsonb,$3,$4::jsonb) result',
-        [publicId, JSON.stringify(input), key, JSON.stringify({ ip: submitter.ip, userAgent: submitter.userAgent })]);
-      await client.query('COMMIT');
-      return result.rows[0]!.result;
-    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
-    finally { client.release(); }
+    return this.shortTransaction('BEGIN', SHORT_WRITE_LIMITS, (client) => client.query<{ result: string }>('SELECT hon.submit_public_form_with_client($1,$2::jsonb,$3,$4::jsonb) result',
+      [publicId, JSON.stringify(input), key, JSON.stringify({ ip: submitter.ip, userAgent: submitter.userAgent })]), { afterCommit: (result) => result.rows[0]!.result });
   }
 
   /** B-SCH-3 (0261), 0286 and the 0414 walk-in kiosk tablet: the fixed public calls, one short transaction each, no tenant settings. */
@@ -1347,20 +1306,9 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
 
   async readStaffSearch(externalSubject: string, organizationId: string, schoolId: string,
     q: string, types: StaffSearchKind[], entityId?: string): Promise<StaffSearchResponse> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN READ ONLY');
-      await client.query("SET LOCAL statement_timeout = '2000ms'");
-      const result = await client.query<{ data: StaffSearchResponse }>(
-        'SELECT hon.search_school($1,$2::uuid,$3::uuid,$4,$5::text[],$6::uuid) AS data',
-        [externalSubject, organizationId, schoolId, q, types, entityId ?? null],
-      );
-      await client.query('COMMIT');
-      if (!result.rows[0]) throw new Error('HON search projection did not return a result.');
-      return result.rows[0].data;
-    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
-    finally { client.release(); }
+    return this.shortTransaction('BEGIN READ ONLY', "SET LOCAL statement_timeout = '2000ms'", (client) => client.query<{ data: StaffSearchResponse }>(
+      'SELECT hon.search_school($1,$2::uuid,$3::uuid,$4,$5::text[],$6::uuid) AS data', [externalSubject, organizationId, schoolId, q, types, entityId ?? null]),
+    { afterCommit: (result) => firstData(result, 'HON search projection did not return a result.') });
   }
 
   async resolveHqOperatorScope(
@@ -1447,18 +1395,10 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
 
   /** 0471: choose one of the parent's live families. The database re-proves the choice after its lock and write. */
   async selectParentFamily(externalSubject: string, input: { schoolId: string; familyId: string }, requestId: string): Promise<unknown> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN');
-      await client.query("SET LOCAL statement_timeout='10s'; SET LOCAL lock_timeout='5s'; SET LOCAL log_parameter_max_length_on_error=0");
+    return this.shortTransaction('BEGIN', "SET LOCAL statement_timeout='10s'; SET LOCAL lock_timeout='5s'; SET LOCAL log_parameter_max_length_on_error=0", async (client) => {
       await client.query("SELECT set_config('app.hon_source','HUMAN_UI',true),set_config('app.hon_external_subject',$1,true),set_config('app.hon_action_request_id','',true),set_config('app.hon_delegated_by_principal_id','',true)", [externalSubject]);
-      const result = await client.query<{ data: unknown }>('SELECT hon.select_parent_family($1,$2::jsonb,$3::uuid) AS data', [externalSubject, JSON.stringify(input), requestId]);
-      if (result.rows.length !== 1) throw new Error('HON parent family choice unavailable.');
-      await client.query('COMMIT');
-      return result.rows[0]!.data;
-    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
-    finally { client.release(); }
+      return onlyData(await client.query<{ data: unknown }>('SELECT hon.select_parent_family($1,$2::jsonb,$3::uuid) AS data', [externalSubject, JSON.stringify(input), requestId]), 'HON parent family choice unavailable.');
+    });
   }
 
   async resolveParentJourneyScopes(externalSubject: string): Promise<ResolvedParentFamilyScope[]> {
@@ -1685,21 +1625,13 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
    * school is then worked inside its own runner tenant context (SchoolPayAutopayRunner).
    */
   async callSchoolPayRunnerSchools(payload: string): Promise<unknown> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
-      await client.query("SET LOCAL statement_timeout = '10s'; SET LOCAL lock_timeout = '3s'; SET LOCAL log_parameter_max_length_on_error = 0");
+    return this.shortTransaction(READ_SNAPSHOT, SPACED_LONG_LIMITS, async (client) => {
       // The runner principal with no tenant: the database refuses this read for anyone else (0760).
       await client.query("SELECT set_config('app.hon_principal_id',$1,true),set_config('app.hon_principal_type','INTEGRATION',true),set_config('app.hon_source',$2,true),"
         + "set_config('app.hon_external_subject','',true),set_config('app.hon_action_request_id','',true),set_config('app.hon_delegated_by_principal_id','',true)",
         [SCHOOL_PAY_RUNNER_PRINCIPAL_ID, SCHOOL_PAY_RUNNER_SOURCE]);
-      const result = await client.query<{ data: unknown }>('SELECT hon.read_school_pay_runner_schools($1::jsonb) AS data', [payload]);
-      await client.query('COMMIT');
-      if (result.rows.length !== 1) throw new Error('SCHOOL_PAY_RUNNER_UNAVAILABLE');
-      return result.rows[0]!.data;
-    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
-    finally { client.release(); }
+      return client.query<{ data: unknown }>('SELECT hon.read_school_pay_runner_schools($1::jsonb) AS data', [payload]);
+    }, { afterCommit: (result) => onlyData(result, 'SCHOOL_PAY_RUNNER_UNAVAILABLE') });
   }
 
   /** HON subscription catalog (B1): same fixed, subject-only, context-free call discipline as Champions Club. */
