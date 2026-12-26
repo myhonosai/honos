@@ -1,5 +1,5 @@
 import { Injectable, OnModuleDestroy, ServiceUnavailableException } from '@nestjs/common';
-import { Pool, type PoolClient, type PoolConfig } from 'pg';
+import { Pool, type PoolClient, type PoolConfig, type QueryResult } from 'pg';
 import { runtimePoolOptions } from './runtime-pool-options.js';
 import { emitTelemetry, summarizeError } from '../observability/telemetry.js';
 import { withTenantTransaction, type TenantTransactionContext } from '@hon/database';
@@ -65,6 +65,25 @@ export interface HqSchoolProvisioningResult {
   replayed: boolean;
   actorPrincipalId: string;
   entitlementStatus: string;
+}
+
+/** BEGIN for a read that must see one consistent snapshot and cannot write. */
+const READ_SNAPSHOT = 'BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY';
+// Session limits for one short transaction. The two spellings of each are the same settings; both are kept as they were sent.
+const SHORT_WRITE_LIMITS = "SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0";
+const LONG_WRITE_LIMITS = "SET LOCAL statement_timeout='10s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0";
+const SPACED_SHORT_LIMITS = "SET LOCAL statement_timeout = '5s'; SET LOCAL lock_timeout = '3s'; SET LOCAL log_parameter_max_length_on_error = 0";
+const SPACED_LONG_LIMITS = "SET LOCAL statement_timeout = '10s'; SET LOCAL lock_timeout = '3s'; SET LOCAL log_parameter_max_length_on_error = 0";
+
+/** The `data` of the one row a fixed call answers, or `unavailable` when it answers none. */
+function firstData<T>(result: QueryResult<{ data: T }>, unavailable: string): T {
+  if (!result.rows[0]) throw new Error(unavailable);
+  return result.rows[0].data;
+}
+/** Same, for the allow-listed calls that must answer exactly one row. */
+function onlyData<T>(result: QueryResult<{ data: T }>, unavailable: string): T {
+  if (result.rows.length !== 1) throw new Error(unavailable);
+  return result.rows[0]!.data;
 }
 
 const CHAMPIONS_CLUB_CALLS = {
@@ -546,6 +565,29 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
     } finally { client.release(); }
   }
 
+  /**
+   * One short transaction on its own pooled client, with no tenant settings: begin, the session limits, the work, commit.
+   * `afterCommit` checks the answer inside the same guard, so a refused answer still sends ROLLBACK as it always has.
+   * Any failure rolls back (a failed rollback never hides the first error), then `onError` may translate it; the client
+   * always goes back to the pool. The runtime role check and getting a client stay outside the guard.
+   */
+  private async shortTransaction<R, T = R>(begin: string, limits: string, work: (client: PoolClient) => Promise<R>,
+    options: { afterCommit?: (result: R) => T; onError?: (error: unknown) => T } = {}): Promise<T> {
+    await this.assertRuntimePosture();
+    const client = await this.getPool().connect();
+    try {
+      await client.query(begin);
+      await client.query(limits);
+      const result = await work(client);
+      await client.query('COMMIT');
+      return options.afterCommit ? options.afterCommit(result) : result as unknown as T;
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      if (options.onError) return options.onError(error);
+      throw error;
+    } finally { client.release(); }
+  }
+
   private async assertRuntimePosture(): Promise<void> {
     this.postureCheck ??= (async () => {
       const result = await this.getPool().query<{ rolsuper: boolean; rolbypassrls: boolean }>(
@@ -790,16 +832,8 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
   }
   /** 0733: the three public website chat calls. One short transaction each, no tenant settings; the token is passed only as its hash. */
   private async schoolWebChat(sql: string, args: unknown[]): Promise<unknown> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN');
-      await client.query("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
-      const result = await client.query<{ data: unknown }>(sql, args);
-      await client.query('COMMIT');
-      return result.rows[0]!.data;
-    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
-    finally { client.release(); }
+    return this.shortTransaction('BEGIN', SHORT_WRITE_LIMITS, (client) => client.query<{ data: unknown }>(sql, args),
+      { afterCommit: (result) => result.rows[0]!.data });
   }
   async startSchoolWebChat(slug: string, input: object, tokenHash: Buffer): Promise<unknown> {
     return this.schoolWebChat('SELECT hon.start_school_web_chat($1,$2::jsonb,$3::bytea) data', [slug, JSON.stringify(input), tokenHash]);
@@ -1494,17 +1528,8 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
   }
 
   private async hqSchoolVisitCommand<T>(sql: string, params: unknown[]): Promise<T> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query('BEGIN');
-      await client.query("SET LOCAL statement_timeout='10s'; SET LOCAL lock_timeout='3s'; SET LOCAL log_parameter_max_length_on_error=0");
-      const result = await client.query<{ data: T }>(sql, params);
-      await client.query('COMMIT');
-      if (!result.rows[0]) throw new Error('HQ_SCHOOL_VISIT_UNAVAILABLE');
-      return result.rows[0].data;
-    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
-    finally { client.release(); }
+    return this.shortTransaction('BEGIN', LONG_WRITE_LIMITS, (client) => client.query<{ data: T }>(sql, params),
+      { afterCommit: (result) => firstData(result, 'HQ_SCHOOL_VISIT_UNAVAILABLE') });
   }
 
   /** The signed-in person's own live HQ visits; read only. */
@@ -2116,17 +2141,8 @@ export class RuntimeDatabaseService implements OnModuleDestroy {
   }
 
   private async callFixedSubjectFunction(call: { sql: string; readOnly: boolean }, params: readonly (string | null)[], unavailable: string): Promise<unknown> {
-    await this.assertRuntimePosture();
-    const client = await this.getPool().connect();
-    try {
-      await client.query(call.readOnly ? 'BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY' : 'BEGIN');
-      await client.query("SET LOCAL statement_timeout = '10s'; SET LOCAL lock_timeout = '3s'; SET LOCAL log_parameter_max_length_on_error = 0");
-      const result = await client.query<{ data: unknown }>(call.sql, [...params]);
-      await client.query('COMMIT');
-      if (!result.rows[0]) throw new Error(unavailable);
-      return result.rows[0].data;
-    } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
-    finally { client.release(); }
+    return this.shortTransaction(call.readOnly ? READ_SNAPSHOT : 'BEGIN', SPACED_LONG_LIMITS, (client) => client.query<{ data: unknown }>(call.sql, [...params]),
+      { afterCommit: (result) => firstData(result, unavailable) });
   }
 
   async onModuleDestroy(): Promise<void> {
