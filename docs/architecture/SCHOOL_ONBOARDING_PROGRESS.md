@@ -21,7 +21,11 @@ Progress. `hon.read_school_onboarding` recomputes every step on each read from l
 | TRIAL_BOOKED (optional) | a SCHEDULED or COMPLETED appointment | NOT_STARTED |
 | FIRST_STUDENT | an ACTIVE student profile | NOT_STARTED |
 | STAFF (optional) | an ACCEPTED staff invitation | IN_PROGRESS with an unexpired PENDING one |
-| IMPORT (optional, not on the NEW path) | a FINALIZED student or lead import | NEEDS_REVIEW with a staged one |
+| IMPORT (required and first on the SWITCHING path, optional and last before a path is chosen, absent on the NEW path) | a FINALIZED student or lead import | NEEDS_REVIEW with a staged one |
+
+Order (0825): SCHOOL_DETAILS, WELCOME, INTERFACE, then for SWITCHING schools IMPORT, then PROGRAM, CLASS_SCHEDULE, FIRST_LEAD, FIRST_FOLLOW_UP, TRIAL_BOOKED, MEMBERSHIP_PLAN, FIRST_STUDENT, STAFF (and IMPORT last when no path is saved). The first win is a booked intro class, and booking one needs no membership plan, so the plan comes after it.
+
+Sample data never counts (0825): a row the school's removable sample data loaded (`hon.school_demo_data_rows`) does not complete PROGRAM, CLASS_SCHEDULE, MEMBERSHIP_PLAN, FIRST_LEAD, FIRST_FOLLOW_UP, TRIAL_BOOKED or FIRST_STUDENT.
 
 So cancelling every class turns CLASS_SCHEDULE back to NOT_STARTED. `skipped` is shown only while a step is not complete.
 
