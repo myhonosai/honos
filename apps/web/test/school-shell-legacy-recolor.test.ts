@@ -133,7 +133,7 @@ describe('the light card is gone', () => {
   it('keeps tick boxes and radio buttons their own size on older pages (QA 2026-12-10 stretched Attendance tick box)', () => {
     const rule = globalCss.slice(globalCss.lastIndexOf("legacy-light'] :is(input[type='checkbox'], input[type='radio']) {"));
     expect(rule.slice(0, rule.indexOf('}'))).toMatch(/width: 18px !important;[^}]*height: 18px !important;[^}]*min-height: 0 !important/);
-    expect(readFileSync('src/components/attendance-check-in/check-in.tsx', 'utf8')).toContain('<label className={styles.check}><input type="checkbox" checked={auto}');
+    expect(readFileSync('src/components/attendance-check-in/check-in.tsx', 'utf8')).toContain('<label className={styles.auto}><input type="checkbox" checked={auto}');
   });
 
   it('uses one title size and drops the spaced area label above it', () => {

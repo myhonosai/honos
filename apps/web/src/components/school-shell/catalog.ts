@@ -52,9 +52,10 @@ export const SCHOOL_SHELL_NAV: readonly SchoolShellItem[] = [
   // Calendar page; /staff/schedule owns every /staff/schedule/* path, so the old pages and workflow pages still mark Classes.
   { key: 'classes', titleKey: 'navClasses', section: 'calendar', routes: [r('/staff/schedule', 'routeCalendar')] },
   // Owner ask (2026-11-22): the attendance report is a tab here. Importing past attendance is opened from the report
-  // (and from paper import), so the page keeps to seven tabs.
-  { key: 'attendance', titleKey: 'navAttendance', section: 'calendar', routes: [r('/staff/attendance', 'routeAttendance', true), r('/staff/attendance/report', 'routeAttendanceReport'), r('/staff/attendance/planned-absences', 'routePlannedAbsences'), r('/staff/attendance/scan', 'routeScanCheckIn'), r('/staff/attendance/cards', 'routeAttendanceCards'), r('/staff/attendance/face', 'routeFaceCheckIn'),
-    r('/staff/walk-in', 'routeWalkIn'), h('/staff/migration/classes', 'routeHistoryImport'), h('/staff/kiosk', 'routeKiosk'), h('/staff/classpass', 'routeClassPass')] },
+  // (and from paper import). Scan, face, walk-in and cards open from "Other ways to check in" on the check-in panel
+  // (UX review 2026-12-26), so the page keeps to three tabs.
+  { key: 'attendance', titleKey: 'navAttendance', section: 'calendar', routes: [r('/staff/attendance', 'routeAttendance', true), r('/staff/attendance/report', 'routeAttendanceReport'), r('/staff/attendance/planned-absences', 'routePlannedAbsences'), h('/staff/attendance/scan', 'routeScanCheckIn'), h('/staff/attendance/cards', 'routeAttendanceCards'), h('/staff/attendance/face', 'routeFaceCheckIn'),
+    h('/staff/walk-in', 'routeWalkIn'), h('/staff/migration/classes', 'routeHistoryImport'), h('/staff/kiosk', 'routeKiosk'), h('/staff/classpass', 'routeClassPass')] },
   // Search is the search button in the top bar.
   { key: 'students', titleKey: 'navStudents', section: 'contacts', routes: [r('/staff/people', 'routePeople'), r('/staff/family-access', 'routeFamilyAccess', true),
     r('/staff/migration/students', 'routeStudentImport'), r('/staff/migration/photos', 'routePaperImport'), r('/staff/people/moved', 'routeMovedStudents'), r('/staff/people/duplicates', 'routeContactDuplicates'), h('/staff/search', 'routeStudentSearch')] },
@@ -171,7 +172,7 @@ export const SCHOOL_SHELL_UNLISTED_ROUTES: readonly string[] = [
 ];
 
 /** Mobile bottom bar: four primary destinations plus "More". */
-export const SCHOOL_SHELL_MOBILE: readonly SchoolShellIcon[] = ['home', 'students', 'crm', 'classes'];
+export const SCHOOL_SHELL_MOBILE: readonly SchoolShellIcon[] = ['home', 'attendance', 'students', 'classes'];
 /** Modern top bar: the everyday pages; every other page is one click away in the Menu (owner layout, 2026-11-16). */
 export const SCHOOL_SHELL_EVERYDAY: readonly SchoolShellIcon[] = ['home', 'classes', 'attendance', 'students', 'crm', 'messages'];
 
