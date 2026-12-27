@@ -5,6 +5,7 @@ import { CRM_PIPELINE_MAX, crmPipelineTemplate, type CommandContext, type CrmSta
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 import { assertCurrentCrmAuthority } from './crm-authority-recheck.js';
 import { assertCrmEntitlementInEffect } from './crm-entitlement.js';
+import { reserveIdempotencyKey } from '../foundation/idempotency-reservation.js';
 
 interface Queryable { query<R>(text: string, values?: unknown[]): Promise<{ rows: R[]; rowCount?: number | null }>; }
 
@@ -50,15 +51,12 @@ export class PipelineService {
     return this.database.withTenantTransaction(context, async (client) => {
       const entitlement = await client.query<{ tier: HonTier }>('SELECT tier FROM hon.read_current_organization_entitlement()');
       if (!entitlement.rows[0] || !tierIncludesFeature(entitlement.rows[0].tier, 'crm.foundation')) throw new ForbiddenException({ code: 'TIER_ENTITLEMENT_REQUIRED', detail: 'An active HON CRM entitlement is required for pipeline setup.' });
-      const reserve = await client.query<{ id: string }>(`INSERT INTO hon.idempotency_records (organization_id,school_id,principal_id,idempotency_key,request_fingerprint,status,expires_at) VALUES ($1,$2,$3,$4,$5,'IN_PROGRESS',now()+interval '24 hours') ON CONFLICT (organization_id,school_id,principal_id,idempotency_key) DO NOTHING RETURNING id`, [context.organizationId, context.schoolId, context.principalId, context.idempotencyKey, requestFingerprint]);
-      if (!reserve.rowCount) {
-        const previous = await client.query<{ request_fingerprint:string; status:'IN_PROGRESS'|'COMPLETED'; response_body:PipelineSummary|null }>(`SELECT request_fingerprint,status,response_body FROM hon.idempotency_records WHERE organization_id=$1 AND school_id=$2 AND principal_id=$3 AND idempotency_key=$4 FOR UPDATE`, [context.organizationId, context.schoolId, context.principalId, context.idempotencyKey]);
-        const record = previous.rows[0];
-        if (!record) throw new Error('HON pipeline idempotency record unexpectedly missing.');
-        if (record.request_fingerprint !== requestFingerprint) throw new ConflictException({ code:'IDEMPOTENCY_KEY_REUSED', detail:'The idempotency key was already used for another pipeline.' });
-        if (record.status === 'COMPLETED' && record.response_body) return { pipeline: record.response_body, replayed:true };
-        throw new ConflictException({ code:'IDEMPOTENCY_IN_PROGRESS', detail:'The matching pipeline command is being processed.' });
-      }
+      const replay = await reserveIdempotencyKey<PipelineSummary>(client, context, requestFingerprint, {
+        missing: 'HON pipeline idempotency record unexpectedly missing.',
+        reused: 'The idempotency key was already used for another pipeline.',
+        inProgress: 'The matching pipeline command is being processed.',
+      });
+      if (replay) return { pipeline: replay, replayed:true };
       const response = await this.insertPipeline(client, context, input.name.trim(), cleanStages);
       await client.query(`UPDATE hon.idempotency_records SET status='COMPLETED',response_status=201,response_body=$5::jsonb WHERE organization_id=$1 AND school_id=$2 AND principal_id=$3 AND idempotency_key=$4`, [context.organizationId, context.schoolId, context.principalId, context.idempotencyKey, JSON.stringify(response)]);
       return { pipeline: response, replayed:false };
@@ -85,15 +83,12 @@ export class PipelineService {
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended('hon.crm.pipeline.starter:' || $1::text, 0))", [context.schoolId]);
       await assertCurrentCrmAuthority(client, authority.externalSubject, context, 'crm.pipeline.manage', 'HON pipeline management is no longer authorized for this school.');
       await assertCrmEntitlementInEffect(client, 'An active HON CRM entitlement is required for pipeline setup.');
-      const reserve = await client.query<{ id: string }>(`INSERT INTO hon.idempotency_records (organization_id,school_id,principal_id,idempotency_key,request_fingerprint,status,expires_at) VALUES ($1,$2,$3,$4,$5,'IN_PROGRESS',now()+interval '24 hours') ON CONFLICT (organization_id,school_id,principal_id,idempotency_key) DO NOTHING RETURNING id`, [context.organizationId, context.schoolId, context.principalId, context.idempotencyKey, requestFingerprint]);
-      if (!reserve.rowCount) {
-        const previous = await client.query<{ request_fingerprint:string; status:'IN_PROGRESS'|'COMPLETED'; response_body:StarterResponse|null }>(`SELECT request_fingerprint,status,response_body FROM hon.idempotency_records WHERE organization_id=$1 AND school_id=$2 AND principal_id=$3 AND idempotency_key=$4 FOR UPDATE`, [context.organizationId, context.schoolId, context.principalId, context.idempotencyKey]);
-        const record = previous.rows[0];
-        if (!record) throw new Error('HON starter pipeline idempotency record unexpectedly missing.');
-        if (record.request_fingerprint !== requestFingerprint) throw new ConflictException({ code:'IDEMPOTENCY_KEY_REUSED', detail:'The idempotency key was already used for another command.' });
-        if (record.status === 'COMPLETED' && record.response_body) return { ...record.response_body, replayed:true };
-        throw new ConflictException({ code:'IDEMPOTENCY_IN_PROGRESS', detail:'The matching starter pipeline command is being processed.' });
-      }
+      const replay = await reserveIdempotencyKey<StarterResponse>(client, context, requestFingerprint, {
+        missing: 'HON starter pipeline idempotency record unexpectedly missing.',
+        reused: 'The idempotency key was already used for another command.',
+        inProgress: 'The matching starter pipeline command is being processed.',
+      });
+      if (replay) return { ...replay, replayed:true };
       const existing = (await client.query<PipelineSummary>(LIST_SQL, [context.organizationId, context.schoolId])).rows[0];
       const response: StarterResponse = existing
         ? { pipeline: normalize(existing), created: false }
@@ -116,15 +111,12 @@ export class PipelineService {
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended('hon.crm.pipeline.starter:' || $1::text, 0))", [context.schoolId]);
       await assertCurrentCrmAuthority(client, authority.externalSubject, context, 'crm.pipeline.manage', 'HON pipeline management is no longer authorized for this school.');
       await assertCrmEntitlementInEffect(client, 'An active HON CRM entitlement is required for pipeline setup.');
-      const reserve = await client.query<{ id: string }>(`INSERT INTO hon.idempotency_records (organization_id,school_id,principal_id,idempotency_key,request_fingerprint,status,expires_at) VALUES ($1,$2,$3,$4,$5,'IN_PROGRESS',now()+interval '24 hours') ON CONFLICT (organization_id,school_id,principal_id,idempotency_key) DO NOTHING RETURNING id`, [context.organizationId, context.schoolId, context.principalId, context.idempotencyKey, requestFingerprint]);
-      if (!reserve.rowCount) {
-        const previous = await client.query<{ request_fingerprint:string; status:'IN_PROGRESS'|'COMPLETED'; response_body:StarterResponse|null }>(`SELECT request_fingerprint,status,response_body FROM hon.idempotency_records WHERE organization_id=$1 AND school_id=$2 AND principal_id=$3 AND idempotency_key=$4 FOR UPDATE`, [context.organizationId, context.schoolId, context.principalId, context.idempotencyKey]);
-        const record = previous.rows[0];
-        if (!record) throw new Error('HON template pipeline idempotency record unexpectedly missing.');
-        if (record.request_fingerprint !== requestFingerprint) throw new ConflictException({ code:'IDEMPOTENCY_KEY_REUSED', detail:'The idempotency key was already used for another command.' });
-        if (record.status === 'COMPLETED' && record.response_body) return { ...record.response_body, replayed:true };
-        throw new ConflictException({ code:'IDEMPOTENCY_IN_PROGRESS', detail:'The matching template pipeline command is being processed.' });
-      }
+      const replay = await reserveIdempotencyKey<StarterResponse>(client, context, requestFingerprint, {
+        missing: 'HON template pipeline idempotency record unexpectedly missing.',
+        reused: 'The idempotency key was already used for another command.',
+        inProgress: 'The matching template pipeline command is being processed.',
+      });
+      if (replay) return { ...replay, replayed:true };
       const existing = (await client.query<PipelineSummary>(LIST_SQL, [context.organizationId, context.schoolId])).rows;
       const same = existing.find((pipeline) => pipeline.name === template.name);
       if (!same && existing.length >= CRM_PIPELINE_MAX) throw new ConflictException({ code: 'CRM_PIPELINE_LIMIT', detail: `A school can keep up to ${CRM_PIPELINE_MAX} pipelines.` });
