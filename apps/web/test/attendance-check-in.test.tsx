@@ -98,6 +98,9 @@ describe('today’s classes and the check-in command', () => {
     const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ data: record('EXCUSED_ABSENCE', 6), meta }));
     await expect(undoCheckIn(school, id('a'), id('5'), { kind: 'NOT_HERE' }, null, 'k')).rejects.toMatchObject({ kind: 'CHANGED' });
     expect(fetcher).toHaveBeenCalledTimes(1); // read only, nothing written
+    fetcher.mockResolvedValueOnce(Response.json({ data: record('LATE', 6), meta })); // someone made it Late: theirs stands too
+    await expect(undoCheckIn(school, id('a'), id('5'), { kind: 'NOT_HERE' }, null, 'k')).rejects.toMatchObject({ kind: 'CHANGED' });
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
   it('turns refusals into plain kinds', async () => {
