@@ -270,6 +270,10 @@ try {
     && plannerView.instructors.some((i) => i.principalId === COACH.principal) && !plannerView.instructors.some((i) => i.principalId === OTHER_SCHOOL.principal)
     && plannerView.instructors.every((i) => Object.keys(i).sort().join() === 'displayName,principalId'), 'a planner also gets own programs and own eligible staff, id and name only');
   ok((await success(() => cards(OTHER_SCHOOL, from, to), 'school B read')).data.cards.every((c) => c.programId !== programs.a), 'school B sees none of school A');
+  // 0826: the instructor list starts from this school's role grants, never from every principal in HON (131 s at 1,000 schools).
+  const calendarBody = (await admin.query("SELECT prosrc FROM pg_proc WHERE oid='hon.read_school_calendar_cards(text,jsonb)'::regprocedure")).rows[0].prosrc;
+  ok(calendarBody.includes('WHERE p2.id IN (SELECT g.principal_id FROM hon.principal_role_grants g WHERE g.organization_id=org AND g.school_id=school)'),
+    'the instructor list reads only principals granted at this school (0826)');
 
   // 4. Move and resize one class.
   row = await sessionRow(made.data.sessionId);

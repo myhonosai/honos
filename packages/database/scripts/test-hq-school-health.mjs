@@ -163,7 +163,17 @@ try{
  await admin.query("UPDATE hon.hq_operator_grants SET effective_until=clock_timestamp() WHERE principal_id=$1",[P('supportAgent')]);
  await deny(reads.readHqSchoolHealth(H('supportAgent'),BUSY),403,'SAAS_FORBIDDEN');
  await deny(reads.readHqSchoolsNeedingAttention(H('supportAgent'),{}),403,'SAAS_FORBIDDEN');
- console.log('HQ school health proof passed (posture, authority incl. support staff, 30-day windows, signals, support-case signal, needing-attention order/limit, archived excluded, no names, read-only, revocation).');
+ // ---------- 5. 0826: indexes and the organization filter that keep HQ health and school reads fast at many schools ----------
+ const scaleIndexes=(await admin.query(`SELECT c.relname, pg_get_indexdef(c.oid) AS def FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+   WHERE n.nspname='hon' AND c.relname = ANY($1) ORDER BY c.relname`,[['families_school_scope_idx','invoice_payment_records_school_day_idx',
+   'people_school_scope_idx','principal_role_grants_school_scope_idx','principals_user_id_idx']])).rows.map(r=>`${r.relname}: ${r.def.replace(/^.* USING /,'')}`);
+ assert.deepEqual(scaleIndexes,['families_school_scope_idx: btree (organization_id, school_id)',
+   'invoice_payment_records_school_day_idx: btree (organization_id, school_id, received_on)','people_school_scope_idx: btree (organization_id, school_id)',
+   'principal_role_grants_school_scope_idx: btree (organization_id, school_id)','principals_user_id_idx: btree (user_id)'],'0826 indexes');
+ const healthBody=(await admin.query("SELECT prosrc FROM pg_proc WHERE oid='hon.hq_school_health_facts(uuid,timestamptz)'::regprocedure")).rows[0].prosrc;
+ assert.equal(healthBody.match(/WHERE organization_id = v_org AND school_id = p_school/g)?.length,6,'every health count filters by organization and school (0826)');
+ assert.ok(!/WHERE school_id = p_school/.test(healthBody),'no health count filters by school alone (0826)');
+ console.log('HQ school health proof passed (posture, authority incl. support staff, 30-day windows, signals, support-case signal, needing-attention order/limit, archived excluded, no names, read-only, revocation, 0826 indexes and organization filter).');
 }finally{
  try{await cleanup();}finally{await Promise.allSettled([admin.end(),restricted.end(),database.onModuleDestroy?.()]);}
 }
