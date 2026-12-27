@@ -21,6 +21,7 @@ import {
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 import { asIso } from '../foundation/fields.js';
+import { reserveIdempotencyKey } from '../foundation/idempotency-reservation.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 /**
@@ -43,12 +44,6 @@ interface CommunicationConsentRow {
   createdAt: Date | string;
   updatedAt: Date | string;
   captureMethod?: IntakeConsentMethod | null;
-}
-
-interface IdempotencyRecord {
-  request_fingerprint: string;
-  status: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
-  response_body: CommunicationConsentSummary | null;
 }
 
 interface NormalizedConsentInput {
@@ -166,44 +161,12 @@ export class CommunicationConsentService {
       );
       if (!person.rowCount) throw new NotFoundException('Person was not found in this school.');
 
-      const reservation = await client.query<{ id: string }>(
-        `INSERT INTO hon.idempotency_records (
-           organization_id, school_id, principal_id, idempotency_key, request_fingerprint, status, expires_at
-         ) VALUES ($1, $2, $3, $4, $5, 'IN_PROGRESS', now() + interval '24 hours')
-         ON CONFLICT (organization_id, school_id, principal_id, idempotency_key) DO NOTHING
-         RETURNING id`,
-        [
-          context.organizationId,
-          context.schoolId,
-          context.principalId,
-          context.idempotencyKey,
-          requestFingerprint,
-        ],
-      );
-      if (!reservation.rowCount) {
-        const existing = await client.query<IdempotencyRecord>(
-          `SELECT request_fingerprint, status, response_body
-           FROM hon.idempotency_records
-           WHERE organization_id = $1 AND school_id = $2 AND principal_id = $3 AND idempotency_key = $4
-           FOR UPDATE`,
-          [context.organizationId, context.schoolId, context.principalId, context.idempotencyKey],
-        );
-        const record = existing.rows[0];
-        if (!record) throw new Error('HON communication consent idempotency record unexpectedly missing.');
-        if (record.request_fingerprint !== requestFingerprint) {
-          throw new ConflictException({
-            code: 'IDEMPOTENCY_KEY_REUSED',
-            detail: 'The idempotency key was already used for a different communication consent command.',
-          });
-        }
-        if (record.status === 'COMPLETED' && record.response_body) {
-          return { consent: record.response_body, replayed: true, created: false };
-        }
-        throw new ConflictException({
-          code: 'IDEMPOTENCY_IN_PROGRESS',
-          detail: 'The matching communication consent command is being processed.',
-        });
-      }
+      const replay = await reserveIdempotencyKey<CommunicationConsentSummary>(client, context, requestFingerprint, {
+        missing: 'HON communication consent idempotency record unexpectedly missing.',
+        reused: 'The idempotency key was already used for a different communication consent command.',
+        inProgress: 'The matching communication consent command is being processed.',
+      });
+      if (replay) return { consent: replay, replayed: true, created: false };
 
       // The unique person/channel constraint plus this scoped advisory lock makes
       // first-write races deterministic without weakening RLS.

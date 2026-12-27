@@ -4,6 +4,7 @@ import type { PoolClient } from 'pg';
 import { tierIncludesFeature } from '@hon/config';
 import { validateCreateBillingAccountInput, type BillingAccountClassification, type BillingAccountSummary, type CommandContext, type CreateBillingAccountInput, type HonTier } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
+import { reserveIdempotencyKey } from '../foundation/idempotency-reservation.js';
 
 export type BillingAccountCommandReceipt = BillingAccountSummary & { reused: boolean };
 /** Receipt stored before 0159 (no classification or reuse fact); replayed verbatim, never rewritten. */
@@ -79,24 +80,12 @@ export class BillingAccountService {
       if (!entitlement.rows[0] || !tierIncludesFeature(entitlement.rows[0].tier, 'billing.foundation')) {
         throw new ForbiddenException({ code: 'TIER_ENTITLEMENT_REQUIRED', detail: 'An active HON billing entitlement is required for billing accounts.' });
       }
-      const reservation = await client.query<{ id: string }>(
-        `INSERT INTO hon.idempotency_records (organization_id, school_id, principal_id, idempotency_key, request_fingerprint, status, expires_at)
-         VALUES ($1, $2, $3, $4, $5, 'IN_PROGRESS', now() + interval '24 hours')
-         ON CONFLICT (organization_id, school_id, principal_id, idempotency_key) DO NOTHING RETURNING id`,
-        [context.organizationId, context.schoolId, context.principalId, context.idempotencyKey, requestFingerprint],
-      );
-      if (!reservation.rowCount) {
-        const existing = await client.query<{ request_fingerprint: string; status: 'IN_PROGRESS' | 'COMPLETED'; response_body: BillingAccountCommandReceipt | LegacyBillingAccountReceipt | null }>(
-          `SELECT request_fingerprint, status, response_body FROM hon.idempotency_records
-           WHERE organization_id = $1 AND school_id = $2 AND principal_id = $3 AND idempotency_key = $4 FOR UPDATE`,
-          [context.organizationId, context.schoolId, context.principalId, context.idempotencyKey],
-        );
-        const record = existing.rows[0];
-        if (!record) throw new Error('HON billing account idempotency record unexpectedly missing.');
-        if (!equivalentFingerprints.has(record.request_fingerprint)) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_REUSED', detail: 'The idempotency key was already used for another billing account.' });
-        if (record.status === 'COMPLETED' && record.response_body) return { account: record.response_body, replayed: true };
-        throw new ConflictException({ code: 'IDEMPOTENCY_IN_PROGRESS', detail: 'The matching billing account command is being processed.' });
-      }
+      const replay = await reserveIdempotencyKey<BillingAccountCommandReceipt | LegacyBillingAccountReceipt>(client, context, requestFingerprint, {
+        missing: 'HON billing account idempotency record unexpectedly missing.',
+        reused: 'The idempotency key was already used for another billing account.',
+        inProgress: 'The matching billing account command is being processed.',
+      }, { alsoMatches: equivalentFingerprints });
+      if (replay) return { account: replay, replayed: true };
       const person = await client.query<{ id: string }>(
         `SELECT id FROM hon.people WHERE id = $1::uuid AND organization_id = $2 AND school_id = $3`,
         [normalized.responsiblePersonId, context.organizationId, context.schoolId],

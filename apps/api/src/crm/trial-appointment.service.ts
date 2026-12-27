@@ -18,6 +18,7 @@ import { assertCurrentCrmAuthority, holdCrmTrialAuthority } from './crm-authorit
 import { assertCrmEntitlementInEffect, resolveCrmReadAccess, type CrmReadAccess } from './crm-entitlement.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 import { asIso } from '../foundation/fields.js';
+import { reserveIdempotencyKey } from '../foundation/idempotency-reservation.js';
 
 const MAX_FUTURE_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 const TIMEZONE_QUALIFIED_ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -35,12 +36,6 @@ export interface TrialAppointmentRow {
   version: number;
   createdAt: Date | string;
   updatedAt: Date | string;
-}
-
-interface IdempotencyRecord {
-  request_fingerprint: string;
-  status: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
-  response_body: CrmAppointmentSummary | null;
 }
 
 interface NormalizedTrialAppointmentInput {
@@ -227,45 +222,15 @@ export class TrialAppointmentService {
       await assertCurrentCrmAuthority(client, authority.externalSubject, context, 'crm.trial.schedule', SCHEDULE_REFUSAL);
       await assertCrmEntitlementInEffect(client, 'An active HON CRM entitlement is required for trial scheduling.');
 
-      const reservation = await client.query<{ id: string }>(
-        `INSERT INTO hon.idempotency_records (
-           organization_id, school_id, principal_id, idempotency_key, request_fingerprint, status, expires_at
-         ) VALUES ($1, $2, $3, $4, $5, 'IN_PROGRESS', now() + interval '24 hours')
-         ON CONFLICT (organization_id, school_id, principal_id, idempotency_key) DO NOTHING
-         RETURNING id`,
-        [
-          context.organizationId,
-          context.schoolId,
-          context.principalId,
-          context.idempotencyKey,
-          requestFingerprint,
-        ],
-      );
-      if (!reservation.rowCount) {
-        const existing = await client.query<IdempotencyRecord>(
-          `SELECT request_fingerprint, status, response_body
-           FROM hon.idempotency_records
-           WHERE organization_id = $1 AND school_id = $2 AND principal_id = $3 AND idempotency_key = $4
-           FOR UPDATE`,
-          [context.organizationId, context.schoolId, context.principalId, context.idempotencyKey],
-        );
-        const record = existing.rows[0];
-        if (!record) throw new Error('HON trial idempotency record unexpectedly missing.');
-        if (record.request_fingerprint !== requestFingerprint) {
-          throw new ConflictException({
-            code: 'IDEMPOTENCY_KEY_REUSED',
-            detail: 'The idempotency key was already used for a different trial scheduling command.',
-          });
-        }
-        if (record.status === 'COMPLETED' && record.response_body) {
-          // Final check after the idempotency row-lock wait; the hold makes it stable until commit.
-          await assertCurrentCrmAuthority(client, authority.externalSubject, context, 'crm.trial.schedule', SCHEDULE_REFUSAL);
-          return { appointment: record.response_body, replayed: true };
-        }
-        throw new ConflictException({
-          code: 'IDEMPOTENCY_IN_PROGRESS',
-          detail: 'The matching trial scheduling command is being processed.',
-        });
+      const replay = await reserveIdempotencyKey<CrmAppointmentSummary>(client, context, requestFingerprint, {
+        missing: 'HON trial idempotency record unexpectedly missing.',
+        reused: 'The idempotency key was already used for a different trial scheduling command.',
+        inProgress: 'The matching trial scheduling command is being processed.',
+      });
+      if (replay) {
+        // Final check after the idempotency row-lock wait; the hold makes it stable until commit.
+        await assertCurrentCrmAuthority(client, authority.externalSubject, context, 'crm.trial.schedule', SCHEDULE_REFUSAL);
+        return { appointment: replay, replayed: true };
       }
 
       // Exact-key replay above never reaches the clock rule; a new command must still be in the window.

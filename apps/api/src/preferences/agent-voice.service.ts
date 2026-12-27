@@ -1,7 +1,8 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import { HON_VOICE_AGENT_KEYS, type CommandContext, type HonAgentVoiceChoice, type HonAgentVoiceChoices, type HonVoiceAgentKey } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
+import { reserveIdempotencyKey } from '../foundation/idempotency-reservation.js';
 
 export interface AgentVoicePreferences { choices: HonAgentVoiceChoices; replayed?: boolean | undefined }
 type Row = { agent_key: HonVoiceAgentKey; voice_choice: number };
@@ -33,26 +34,12 @@ export class AgentVoiceService {
     const requestFingerprint = createHash('sha256').update(JSON.stringify({ kind: 'agent-voice', agentKey: input.agentKey, voiceChoice: input.voiceChoice })).digest('hex');
     const scope = [context.organizationId, context.schoolId, context.principalId];
     return this.database.withTenantTransaction(context, async (client: Client) => {
-      const reservation = await client.query<{ id: string }>(
-        `INSERT INTO hon.idempotency_records (organization_id, school_id, principal_id, idempotency_key, request_fingerprint, status, expires_at)
-         VALUES ($1, $2, $3, $4, $5, 'IN_PROGRESS', now() + interval '24 hours')
-         ON CONFLICT (organization_id, school_id, principal_id, idempotency_key) DO NOTHING RETURNING id`,
-        [...scope, context.idempotencyKey, requestFingerprint],
-      );
-      if (!reservation.rowCount) {
-        const existing = await client.query<{ request_fingerprint: string; status: string; response_body: AgentVoicePreferences | null }>(
-          `SELECT request_fingerprint, status, response_body FROM hon.idempotency_records
-           WHERE organization_id = $1 AND school_id = $2 AND principal_id = $3 AND idempotency_key = $4 FOR UPDATE`,
-          [...scope, context.idempotencyKey],
-        );
-        const record = existing.rows[0];
-        if (!record) throw new Error('HON agent voice idempotency record unexpectedly missing.');
-        if (record.request_fingerprint !== requestFingerprint) {
-          throw new ConflictException({ code: 'IDEMPOTENCY_KEY_REUSED', detail: 'The idempotency key was already used for another voice choice.' });
-        }
-        if (record.status === 'COMPLETED' && record.response_body) return { ...record.response_body, replayed: true };
-        throw new ConflictException({ code: 'IDEMPOTENCY_IN_PROGRESS', detail: 'The matching voice choice is being saved.' });
-      }
+      const replay = await reserveIdempotencyKey<AgentVoicePreferences>(client, context, requestFingerprint, {
+        missing: 'HON agent voice idempotency record unexpectedly missing.',
+        reused: 'The idempotency key was already used for another voice choice.',
+        inProgress: 'The matching voice choice is being saved.',
+      });
+      if (replay) return { ...replay, replayed: true };
       const before = await client.query<Row>(`${SELECT} AND agent_key = $4 FOR UPDATE`, [...scope, input.agentKey]);
       await client.query(
         `INSERT INTO hon.principal_agent_voice_preferences (organization_id, school_id, principal_id, agent_key, voice_choice)

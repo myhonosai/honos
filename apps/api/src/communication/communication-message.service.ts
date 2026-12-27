@@ -24,6 +24,13 @@ import {
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 import type { ListCommunicationMessagesDto } from './communication-message.dto.js';
 import { asIso } from '../foundation/fields.js';
+import { reserveIdempotencyKey } from '../foundation/idempotency-reservation.js';
+
+const IDEMPOTENCY_KEY_MESSAGES = {
+  missing: 'HON communication message idempotency record unexpectedly missing.',
+  reused: 'The idempotency key was already used for a different communication message command.',
+  inProgress: 'The matching communication message command is being processed.',
+};
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ISO_INSTANT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})$/i;
@@ -41,12 +48,6 @@ interface CommunicationMessageRow {
   version: number;
   createdAt: Date | string;
   updatedAt: Date | string;
-}
-
-interface IdempotencyRecord {
-  request_fingerprint: string;
-  status: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
-  response_body: CommunicationMessageSummary | null;
 }
 
 interface NormalizedCreateInput {
@@ -179,7 +180,7 @@ export class CommunicationMessageService {
       .digest('hex');
 
     return this.database.withTenantTransaction(context, async (client) => {
-      const replay = await this.reserveIdempotency(client, context, requestFingerprint);
+      const replay = await reserveIdempotencyKey<CommunicationMessageSummary>(client, context, requestFingerprint, IDEMPOTENCY_KEY_MESSAGES);
       if (replay) return { message: replay, replayed: true, created: false };
 
       // This RLS-bound lookup makes a foreign-school person indistinguishable from an absent person.
@@ -228,7 +229,7 @@ export class CommunicationMessageService {
       .digest('hex');
 
     return this.database.withTenantTransaction(context, async (client) => {
-      const replay = await this.reserveIdempotency(client, context, requestFingerprint);
+      const replay = await reserveIdempotencyKey<CommunicationMessageSummary>(client, context, requestFingerprint, IDEMPOTENCY_KEY_MESSAGES);
       if (replay) return { message: replay, replayed: true };
 
       const selected = await client.query<CommunicationMessageRow>(
@@ -314,7 +315,7 @@ export class CommunicationMessageService {
       .digest('hex');
 
     return this.database.withTenantTransaction(context, async (client) => {
-      const replay = await this.reserveIdempotency(client, context, requestFingerprint);
+      const replay = await reserveIdempotencyKey<CommunicationMessageSummary>(client, context, requestFingerprint, IDEMPOTENCY_KEY_MESSAGES);
       if (replay) return { message: replay, replayed: true };
       const selected = await client.query<CommunicationMessageRow & { waiting: boolean }>(
         `SELECT ${MESSAGE_COLUMNS},
@@ -472,42 +473,6 @@ export class CommunicationMessageService {
     if (context.actionRequestId || context.delegatedByPrincipalId) {
       throw new ForbiddenException(`HON communication message ${operation} cannot be delegated or action-engine executed.`);
     }
-  }
-
-  private async reserveIdempotency(
-    client: PoolClient,
-    context: CommandContext,
-    requestFingerprint: string,
-  ): Promise<CommunicationMessageSummary | null> {
-    const reservation = await client.query<{ id: string }>(
-      `INSERT INTO hon.idempotency_records (
-         organization_id, school_id, principal_id, idempotency_key, request_fingerprint, status, expires_at
-       ) VALUES ($1, $2, $3, $4, $5, 'IN_PROGRESS', now() + interval '24 hours')
-       ON CONFLICT (organization_id, school_id, principal_id, idempotency_key) DO NOTHING
-       RETURNING id`,
-      [context.organizationId, context.schoolId, context.principalId, context.idempotencyKey, requestFingerprint],
-    );
-    if (reservation.rowCount) return null;
-    const existing = await client.query<IdempotencyRecord>(
-      `SELECT request_fingerprint, status, response_body
-       FROM hon.idempotency_records
-       WHERE organization_id = $1 AND school_id = $2 AND principal_id = $3 AND idempotency_key = $4
-       FOR UPDATE`,
-      [context.organizationId, context.schoolId, context.principalId, context.idempotencyKey],
-    );
-    const record = existing.rows[0];
-    if (!record) throw new Error('HON communication message idempotency record unexpectedly missing.');
-    if (record.request_fingerprint !== requestFingerprint) {
-      throw new ConflictException({
-        code: 'IDEMPOTENCY_KEY_REUSED',
-        detail: 'The idempotency key was already used for a different communication message command.',
-      });
-    }
-    if (record.status === 'COMPLETED' && record.response_body) return record.response_body;
-    throw new ConflictException({
-      code: 'IDEMPOTENCY_IN_PROGRESS',
-      detail: 'The matching communication message command is being processed.',
-    });
   }
 
   private async recordEvidence(

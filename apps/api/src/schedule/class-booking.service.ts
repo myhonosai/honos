@@ -19,6 +19,7 @@ import {
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 import { asIso } from '../foundation/fields.js';
+import { reserveIdempotencyKey } from '../foundation/idempotency-reservation.js';
 
 const STAFF_BOOKING_SOURCE = 'STAFF' as const;
 
@@ -46,12 +47,6 @@ interface ClassBookingRow {
   version: number;
   createdAt: Date | string;
   updatedAt: Date | string;
-}
-
-interface IdempotencyRecord {
-  request_fingerprint: string;
-  status: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
-  response_body: ClassBookingSummary | null;
 }
 
 interface NormalizedClassBookingInput {
@@ -131,57 +126,16 @@ export class ClassBookingService {
         "SELECT set_config('app.hon_source',$1,true),set_config('app.hon_external_subject',$2,true),set_config('app.hon_action_request_id','',true),set_config('app.hon_delegated_by_principal_id','',true)",
         [context.source, context.externalSubject],
       );
-      const reservation = await client.query<{ id: string }>(
-        `INSERT INTO hon.idempotency_records (
-           organization_id, school_id, principal_id, idempotency_key, request_fingerprint, status, expires_at
-         )
-         VALUES ($1, $2, $3, $4, $5, 'IN_PROGRESS', now() + interval '24 hours')
-         ON CONFLICT (organization_id, school_id, principal_id, idempotency_key) DO NOTHING
-         RETURNING id`,
-        [
-          context.organizationId,
-          context.schoolId,
-          context.principalId,
-          context.idempotencyKey,
-          requestFingerprint,
-        ],
-      );
-
-      if (!reservation.rowCount) {
-        const existing = await client.query<IdempotencyRecord>(
-          `SELECT request_fingerprint, status, response_body
-           FROM hon.idempotency_records
-           WHERE organization_id = $1
-             AND school_id = $2
-             AND principal_id = $3
-             AND idempotency_key = $4
-           FOR UPDATE`,
-          [
-            context.organizationId,
-            context.schoolId,
-            context.principalId,
-            context.idempotencyKey,
-          ],
-        );
-        const record = existing.rows[0];
-        if (!record) throw new Error('HON class-booking idempotency record unexpectedly missing.');
+      const replay = await reserveIdempotencyKey<ClassBookingSummary>(client, context, requestFingerprint, {
+        missing: 'HON class-booking idempotency record unexpectedly missing.',
+        reused: 'The idempotency key was already used for a different class-booking command.',
+        inProgress: 'The matching class-booking command is being processed.',
+      }, {
         // Replays must not retain authority after IAM/tier revocation. Preserve
         // canonical idempotency -> session lock ordering shared with ClassPass.
-        await this.lockSession(client, context, sessionId);
-        if (record.request_fingerprint !== requestFingerprint) {
-          throw new ConflictException({
-            code: 'IDEMPOTENCY_KEY_REUSED',
-            detail: 'The idempotency key was already used for a different class-booking command.',
-          });
-        }
-        if (record.status === 'COMPLETED' && record.response_body) {
-          return { booking: record.response_body, replayed: true, created: false };
-        }
-        throw new ConflictException({
-          code: 'IDEMPOTENCY_IN_PROGRESS',
-          detail: 'The matching class-booking command is being processed.',
-        });
-      }
+        afterRecordLocked: async () => { await this.lockSession(client, context, sessionId); },
+      });
+      if (replay) return { booking: replay, replayed: true, created: false };
 
       // The fixed definer locks only an exact authorized school session and
       // rechecks live human authority after waiting; runtime gets no UPDATE ACL.

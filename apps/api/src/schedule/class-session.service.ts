@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -17,6 +16,7 @@ import {
   type ScheduleItemStatus,
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
+import { reserveIdempotencyKey } from '../foundation/idempotency-reservation.js';
 
 interface ClassSessionRow {
   id: string;
@@ -30,12 +30,6 @@ interface ClassSessionRow {
   status: ScheduleItemStatus;
   version: number;
   createdAt: Date | string;
-}
-
-interface IdempotencyRecord {
-  request_fingerprint: string;
-  status: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
-  response_body: ClassSessionSummary | null;
 }
 
 interface NormalizedClassSessionInput {
@@ -142,54 +136,12 @@ export class ClassSessionService {
         throw new NotFoundException('Program was not found in this school.');
       }
 
-      const reservation = await client.query<{ id: string }>(
-        `INSERT INTO hon.idempotency_records (
-           organization_id, school_id, principal_id, idempotency_key, request_fingerprint, status, expires_at
-         )
-         VALUES ($1, $2, $3, $4, $5, 'IN_PROGRESS', now() + interval '24 hours')
-         ON CONFLICT (organization_id, school_id, principal_id, idempotency_key) DO NOTHING
-         RETURNING id`,
-        [
-          context.organizationId,
-          context.schoolId,
-          context.principalId,
-          context.idempotencyKey,
-          requestFingerprint,
-        ],
-      );
-
-      if (!reservation.rowCount) {
-        const existing = await client.query<IdempotencyRecord>(
-          `SELECT request_fingerprint, status, response_body
-           FROM hon.idempotency_records
-           WHERE organization_id = $1
-             AND school_id = $2
-             AND principal_id = $3
-             AND idempotency_key = $4
-           FOR UPDATE`,
-          [
-            context.organizationId,
-            context.schoolId,
-            context.principalId,
-            context.idempotencyKey,
-          ],
-        );
-        const record = existing.rows[0];
-        if (!record) throw new Error('HON class-session idempotency record unexpectedly missing.');
-        if (record.request_fingerprint !== requestFingerprint) {
-          throw new ConflictException({
-            code: 'IDEMPOTENCY_KEY_REUSED',
-            detail: 'The idempotency key was already used for a different class-session command.',
-          });
-        }
-        if (record.status === 'COMPLETED' && record.response_body) {
-          return { classSession: record.response_body, replayed: true };
-        }
-        throw new ConflictException({
-          code: 'IDEMPOTENCY_IN_PROGRESS',
-          detail: 'The matching class-session command is being processed.',
-        });
-      }
+      const replay = await reserveIdempotencyKey<ClassSessionSummary>(client, context, requestFingerprint, {
+        missing: 'HON class-session idempotency record unexpectedly missing.',
+        reused: 'The idempotency key was already used for a different class-session command.',
+        inProgress: 'The matching class-session command is being processed.',
+      });
+      if (replay) return { classSession: replay, replayed: true };
 
       // #177 (0632): the runtime has INSERT but no SELECT on hon.class_sessions, so the row is not read back with
       // RETURNING. The id is chosen here, and the stored instants and creation time are normalized by PostgreSQL in

@@ -11,6 +11,13 @@ import {
   type UpdateProgramInput,
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
+import { reserveIdempotencyKey } from '../foundation/idempotency-reservation.js';
+
+const IDEMPOTENCY_KEY_MESSAGES = {
+  missing: 'HON program idempotency record unexpectedly missing.',
+  reused: 'The idempotency key was already used for a different program command.',
+  inProgress: 'The matching program command is being processed.',
+};
 
 /**
  * Program management for Calendar settings → Programs: list, update details, archive and restore. Archived is the existing
@@ -102,7 +109,7 @@ export class ProgramManagementService {
   async reorder(context: CommandContext, input: ReorderProgramsInput): Promise<{ list: ProgramList; replayed: boolean }> {
     const fingerprint = createHash('sha256').update(JSON.stringify({ action: 'program.reorder', input })).digest('hex');
     return this.database.withTenantTransaction(context, async (client) => {
-      const replay = await this.reserve(client, context, fingerprint);
+      const replay = await reserveIdempotencyKey<unknown>(client, context, fingerprint, IDEMPOTENCY_KEY_MESSAGES);
       if (replay) return { list: replay as unknown as ProgramList, replayed: true };
       const rows = (await client.query<Row & { displayOrder: number }>(
         `SELECT ${COLUMNS}, display_order AS "displayOrder" FROM hon.programs WHERE organization_id = $1 AND school_id = $2
@@ -152,7 +159,7 @@ export class ProgramManagementService {
   ): Promise<{ program: ManagedProgram; replayed: boolean }> {
     const fingerprint = createHash('sha256').update(JSON.stringify({ action, programId, input })).digest('hex');
     return this.database.withTenantTransaction(context, async (client) => {
-      const replay = await this.reserve(client, context, fingerprint);
+      const replay = await reserveIdempotencyKey<unknown>(client, context, fingerprint, IDEMPOTENCY_KEY_MESSAGES);
       if (replay) return { program: replay as ManagedProgram, replayed: true };
 
       const found = await client.query<Row>(
@@ -198,29 +205,6 @@ export class ProgramManagementService {
       await this.complete(client, context, program);
       return { program, replayed: false };
     });
-  }
-
-  /** Reserve the idempotency key. Returns the stored answer when the same command already completed with this key. */
-  private async reserve(client: PoolClient, context: CommandContext, fingerprint: string): Promise<unknown> {
-    const reserved = await client.query(
-      `INSERT INTO hon.idempotency_records (organization_id, school_id, principal_id, idempotency_key, request_fingerprint, status, expires_at)
-       VALUES ($1, $2, $3, $4, $5, 'IN_PROGRESS', now() + interval '24 hours')
-       ON CONFLICT (organization_id, school_id, principal_id, idempotency_key) DO NOTHING RETURNING id`,
-      [context.organizationId, context.schoolId, context.principalId, context.idempotencyKey, fingerprint],
-    );
-    if (reserved.rowCount) return null;
-    const existing = await client.query<{ request_fingerprint: string; status: string; response_body: unknown }>(
-      `SELECT request_fingerprint, status, response_body FROM hon.idempotency_records
-       WHERE organization_id = $1 AND school_id = $2 AND principal_id = $3 AND idempotency_key = $4 FOR UPDATE`,
-      [context.organizationId, context.schoolId, context.principalId, context.idempotencyKey],
-    );
-    const record = existing.rows[0];
-    if (!record) throw new Error('HON program idempotency record unexpectedly missing.');
-    if (record.request_fingerprint !== fingerprint) {
-      throw new ConflictException({ code: 'IDEMPOTENCY_KEY_REUSED', detail: 'The idempotency key was already used for a different program command.' });
-    }
-    if (record.status === 'COMPLETED' && record.response_body) return record.response_body;
-    throw new ConflictException({ code: 'IDEMPOTENCY_IN_PROGRESS', detail: 'The matching program command is being processed.' });
   }
 
   private async complete(client: PoolClient, context: CommandContext, body: unknown): Promise<void> {

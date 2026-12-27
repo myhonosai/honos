@@ -1,10 +1,11 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import { tierIncludesFeature } from '@hon/config';
 import type { CommandContext, CreatePersonInput, HonTier, PersonSummary } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 import { intakeConsentChannels, recordStaffIntakeConsent } from '../communication/intake-consent.js';
 import { decodeListCursor, encodeListCursor, staleListCursor } from '../foundation/list-cursor.js';
+import { reserveIdempotencyKey } from '../foundation/idempotency-reservation.js';
 
 function fingerprint(input: CreatePersonInput): string {
   return createHash('sha256').update(JSON.stringify({
@@ -70,24 +71,12 @@ export class PersonService {
       if (!entitlement.rows[0] || !tierIncludesFeature(entitlement.rows[0].tier, 'students.families')) {
         throw new ForbiddenException({ code: 'TIER_ENTITLEMENT_REQUIRED', detail: 'An active HON school-management entitlement is required to create people.' });
       }
-      const reserved = await client.query<{ id: string }>(
-        `INSERT INTO hon.idempotency_records (organization_id, school_id, principal_id, idempotency_key, request_fingerprint, status, expires_at)
-         VALUES ($1,$2,$3,$4,$5,'IN_PROGRESS',now()+interval '24 hours')
-         ON CONFLICT (organization_id,school_id,principal_id,idempotency_key) DO NOTHING RETURNING id`,
-        [context.organizationId, context.schoolId, context.principalId, context.idempotencyKey, requestFingerprint],
-      );
-      if (!reserved.rowCount) {
-        const existing = await client.query<{ request_fingerprint: string; status: string; response_body: PersonSummary | null }>(
-          `SELECT request_fingerprint,status,response_body FROM hon.idempotency_records
-           WHERE organization_id=$1 AND school_id=$2 AND principal_id=$3 AND idempotency_key=$4 FOR UPDATE`,
-          [context.organizationId, context.schoolId, context.principalId, context.idempotencyKey],
-        );
-        const record = existing.rows[0];
-        if (!record) throw new Error('HON person idempotency record unexpectedly disappeared.');
-        if (record.request_fingerprint !== requestFingerprint) throw new ConflictException({ code: 'IDEMPOTENCY_KEY_REUSED', detail: 'The idempotency key was already used for a different person.' });
-        if (record.status === 'COMPLETED' && record.response_body) return { person: record.response_body, replayed: true };
-        throw new ConflictException({ code: 'IDEMPOTENCY_IN_PROGRESS', detail: 'The matching person command is being processed.' });
-      }
+      const replay = await reserveIdempotencyKey<PersonSummary>(client, context, requestFingerprint, {
+        missing: 'HON person idempotency record unexpectedly disappeared.',
+        reused: 'The idempotency key was already used for a different person.',
+        inProgress: 'The matching person command is being processed.',
+      });
+      if (replay) return { person: replay, replayed: true };
       const created = await client.query<PersonSummary>(
         `INSERT INTO hon.people (organization_id,school_id,given_name,family_name,email,phone_e164)
          VALUES ($1,$2,$3,$4,$5,$6)

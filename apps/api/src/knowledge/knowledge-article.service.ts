@@ -19,6 +19,13 @@ import {
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 import { asIso } from '../foundation/fields.js';
+import { reserveIdempotencyKey } from '../foundation/idempotency-reservation.js';
+
+const IDEMPOTENCY_KEY_MESSAGES = {
+  missing: 'HON knowledge idempotency record unexpectedly missing.',
+  reused: 'The idempotency key was already used for a different knowledge article command.',
+  inProgress: 'The matching knowledge article command is being processed.',
+};
 
 type KnowledgeOperation = 'CREATED' | 'APPROVED';
 
@@ -35,12 +42,6 @@ interface KnowledgeArticleRow {
   version: number;
   createdAt: Date | string;
   updatedAt: Date | string;
-}
-
-interface IdempotencyRecord {
-  request_fingerprint: string;
-  status: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
-  response_body: KnowledgeArticleSummary | null;
 }
 
 interface NormalizedCreateInput {
@@ -161,7 +162,7 @@ export class KnowledgeArticleService {
       .digest('hex');
 
     return this.database.withTenantTransaction(context, async (client) => {
-      const replay = await this.reserveIdempotency(client, context, requestFingerprint);
+      const replay = await reserveIdempotencyKey<KnowledgeArticleSummary>(client, context, requestFingerprint, IDEMPOTENCY_KEY_MESSAGES);
       if (replay) return { article: replay, replayed: true, created: false };
 
       const inserted = await client.query<KnowledgeArticleRow>(
@@ -229,7 +230,7 @@ export class KnowledgeArticleService {
       if (!currentRow) throw new NotFoundException('Knowledge article was not found in this school.');
       const current = toSummary(currentRow);
 
-      const replay = await this.reserveIdempotency(client, context, requestFingerprint);
+      const replay = await reserveIdempotencyKey<KnowledgeArticleSummary>(client, context, requestFingerprint, IDEMPOTENCY_KEY_MESSAGES);
       if (replay) return { article: replay, replayed: true };
 
       if (current.createdByPrincipalId === context.principalId) {
@@ -314,53 +315,6 @@ export class KnowledgeArticleService {
       created_at AS "createdAt",
       updated_at AS "updatedAt"
     FROM hon.knowledge_articles`;
-  }
-
-  private async reserveIdempotency(
-    client: PoolClient,
-    context: CommandContext,
-    requestFingerprint: string,
-  ): Promise<KnowledgeArticleSummary | undefined> {
-    const reservation = await client.query<{ id: string }>(
-      `INSERT INTO hon.idempotency_records (
-         organization_id, school_id, principal_id, idempotency_key, request_fingerprint, status, expires_at
-       )
-       VALUES ($1, $2, $3, $4, $5, 'IN_PROGRESS', now() + interval '24 hours')
-       ON CONFLICT (organization_id, school_id, principal_id, idempotency_key) DO NOTHING
-       RETURNING id`,
-      [
-        context.organizationId,
-        context.schoolId,
-        context.principalId,
-        context.idempotencyKey,
-        requestFingerprint,
-      ],
-    );
-    if (reservation.rowCount) return undefined;
-
-    const existing = await client.query<IdempotencyRecord>(
-      `SELECT request_fingerprint, status, response_body
-       FROM hon.idempotency_records
-       WHERE organization_id = $1
-         AND school_id = $2
-         AND principal_id = $3
-         AND idempotency_key = $4
-       FOR UPDATE`,
-      [context.organizationId, context.schoolId, context.principalId, context.idempotencyKey],
-    );
-    const record = existing.rows[0];
-    if (!record) throw new Error('HON knowledge idempotency record unexpectedly missing.');
-    if (record.request_fingerprint !== requestFingerprint) {
-      throw new ConflictException({
-        code: 'IDEMPOTENCY_KEY_REUSED',
-        detail: 'The idempotency key was already used for a different knowledge article command.',
-      });
-    }
-    if (record.status === 'COMPLETED' && record.response_body) return record.response_body;
-    throw new ConflictException({
-      code: 'IDEMPOTENCY_IN_PROGRESS',
-      detail: 'The matching knowledge article command is being processed.',
-    });
   }
 
   private async recordEvidence(

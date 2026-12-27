@@ -19,6 +19,7 @@ import {
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 import { asIso } from '../foundation/fields.js';
+import { reserveIdempotencyKey } from '../foundation/idempotency-reservation.js';
 
 interface TestingCandidateRow {
   id: string;
@@ -57,12 +58,6 @@ interface PromotionDecisionRow {
   decidedAt: Date | string;
   version: number;
   createdAt: Date | string;
-}
-
-interface IdempotencyRecord {
-  request_fingerprint: string;
-  status: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
-  response_body: PromotionDecisionSummary | null;
 }
 
 interface NormalizedDecisionInput {
@@ -205,53 +200,12 @@ export class PromotionDecisionService {
         throw validationError('The enrollment, current rank, and target rank must belong to the same curriculum.');
       }
 
-      const reservation = await client.query<{ id: string }>(
-        `INSERT INTO hon.idempotency_records (
-           organization_id, school_id, principal_id, idempotency_key, request_fingerprint, status, expires_at
-         )
-         VALUES ($1, $2, $3, $4, $5, 'IN_PROGRESS', now() + interval '24 hours')
-         ON CONFLICT (organization_id, school_id, principal_id, idempotency_key) DO NOTHING
-         RETURNING id`,
-        [
-          context.organizationId,
-          context.schoolId,
-          context.principalId,
-          context.idempotencyKey,
-          requestFingerprint,
-        ],
-      );
-      if (!reservation.rowCount) {
-        const existing = await client.query<IdempotencyRecord>(
-          `SELECT request_fingerprint, status, response_body
-           FROM hon.idempotency_records
-           WHERE organization_id = $1
-             AND school_id = $2
-             AND principal_id = $3
-             AND idempotency_key = $4
-           FOR UPDATE`,
-          [
-            context.organizationId,
-            context.schoolId,
-            context.principalId,
-            context.idempotencyKey,
-          ],
-        );
-        const record = existing.rows[0];
-        if (!record) throw new Error('HON promotion decision idempotency record unexpectedly missing.');
-        if (record.request_fingerprint !== requestFingerprint) {
-          throw new ConflictException({
-            code: 'IDEMPOTENCY_KEY_REUSED',
-            detail: 'The idempotency key was already used for a different promotion decision command.',
-          });
-        }
-        if (record.status === 'COMPLETED' && record.response_body) {
-          return { decision: record.response_body, replayed: true };
-        }
-        throw new ConflictException({
-          code: 'IDEMPOTENCY_IN_PROGRESS',
-          detail: 'The matching promotion decision command is being processed.',
-        });
-      }
+      const replay = await reserveIdempotencyKey<PromotionDecisionSummary>(client, context, requestFingerprint, {
+        missing: 'HON promotion decision idempotency record unexpectedly missing.',
+        reused: 'The idempotency key was already used for a different promotion decision command.',
+        inProgress: 'The matching promotion decision command is being processed.',
+      });
+      if (replay) return { decision: replay, replayed: true };
 
       const existingDecision = await client.query<{ id: string }>(
         `SELECT id

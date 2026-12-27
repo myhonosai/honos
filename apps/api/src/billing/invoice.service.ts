@@ -18,6 +18,13 @@ import {
   type IssueInvoiceInput,
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
+import { reserveIdempotencyKey } from '../foundation/idempotency-reservation.js';
+
+const IDEMPOTENCY_KEY_MESSAGES = {
+  missing: 'HON invoice idempotency record unexpectedly missing.',
+  reused: 'The idempotency key was already used for a different invoice draft command.',
+  inProgress: 'The matching invoice draft command is being processed.',
+};
 
 const MAX_MINOR_UNITS = 2_147_483_647;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -140,7 +147,7 @@ export class InvoiceService {
           detail: 'An active HON billing entitlement is required for invoice drafts.',
         });
       }
-      const replay = await this.reserveIdempotency(client, context, requestFingerprint);
+      const replay = await reserveIdempotencyKey<InvoiceDraftSummary>(client, context, requestFingerprint, IDEMPOTENCY_KEY_MESSAGES);
       if (replay) return { invoice: replay, replayed: true };
 
       // This lookup runs inside the RLS-bound tenant transaction. It deliberately
@@ -357,47 +364,12 @@ export class InvoiceService {
         });
       }
 
-      const reservation = await client.query<{ id: string }>(
-        `INSERT INTO hon.idempotency_records (
-           organization_id, school_id, principal_id, idempotency_key, request_fingerprint, status, expires_at
-         ) VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, 'IN_PROGRESS', now() + interval '24 hours')
-         ON CONFLICT (organization_id, school_id, principal_id, idempotency_key) DO NOTHING
-         RETURNING id`,
-        [
-          context.organizationId,
-          context.schoolId,
-          context.principalId,
-          context.idempotencyKey,
-          requestFingerprint,
-        ],
-      );
-      if (!reservation.rowCount) {
-        const existing = await client.query<IssueIdempotencyRecord>(
-          `SELECT request_fingerprint, status, response_body
-           FROM hon.idempotency_records
-           WHERE organization_id = $1::uuid
-             AND school_id = $2::uuid
-             AND principal_id = $3::uuid
-             AND idempotency_key = $4
-           FOR UPDATE`,
-          [context.organizationId, context.schoolId, context.principalId, context.idempotencyKey],
-        );
-        const record = existing.rows[0];
-        if (!record) throw new Error('HON invoice issuance idempotency record unexpectedly missing.');
-        if (record.request_fingerprint !== requestFingerprint) {
-          throw new ConflictException({
-            code: 'IDEMPOTENCY_KEY_REUSED',
-            detail: 'The idempotency key was already used for a different invoice issue command.',
-          });
-        }
-        if (record.status === 'COMPLETED' && record.response_body) {
-          return { invoice: record.response_body, replayed: true };
-        }
-        throw new ConflictException({
-          code: 'IDEMPOTENCY_IN_PROGRESS',
-          detail: 'The matching invoice issue command is being processed.',
-        });
-      }
+      const replay = await reserveIdempotencyKey<InvoiceIssuedSummary>(client, context, requestFingerprint, {
+        missing: 'HON invoice issuance idempotency record unexpectedly missing.',
+        reused: 'The idempotency key was already used for a different invoice issue command.',
+        inProgress: 'The matching invoice issue command is being processed.',
+      });
+      if (replay) return { invoice: replay, replayed: true };
 
       if (current.status !== 'DRAFT') {
         throw new ConflictException({
@@ -609,49 +581,4 @@ export class InvoiceService {
     }
   }
 
-  private async reserveIdempotency(
-    client: PoolClient,
-    context: CommandContext,
-    requestFingerprint: string,
-  ): Promise<InvoiceDraftSummary | null> {
-    const reservation = await client.query(
-      `INSERT INTO hon.idempotency_records (
-         organization_id, school_id, principal_id, idempotency_key, request_fingerprint, status, expires_at
-       ) VALUES ($1::uuid, $2::uuid, $3::uuid, $4, $5, 'IN_PROGRESS', now() + interval '24 hours')
-       ON CONFLICT (organization_id, school_id, principal_id, idempotency_key) DO NOTHING
-       RETURNING id`,
-      [
-        context.organizationId,
-        context.schoolId,
-        context.principalId,
-        context.idempotencyKey,
-        requestFingerprint,
-      ],
-    );
-    if (reservation.rowCount) return null;
-
-    const existing = await client.query<IdempotencyRecord>(
-      `SELECT request_fingerprint, status, response_body
-       FROM hon.idempotency_records
-       WHERE organization_id = $1::uuid
-         AND school_id = $2::uuid
-         AND principal_id = $3::uuid
-         AND idempotency_key = $4
-       FOR UPDATE`,
-      [context.organizationId, context.schoolId, context.principalId, context.idempotencyKey],
-    );
-    const record = existing.rows[0];
-    if (!record) throw new Error('HON invoice idempotency record unexpectedly missing.');
-    if (record.request_fingerprint !== requestFingerprint) {
-      throw new ConflictException({
-        code: 'IDEMPOTENCY_KEY_REUSED',
-        detail: 'The idempotency key was already used for a different invoice draft command.',
-      });
-    }
-    if (record.status === 'COMPLETED' && record.response_body) return record.response_body;
-    throw new ConflictException({
-      code: 'IDEMPOTENCY_IN_PROGRESS',
-      detail: 'The matching invoice draft command is being processed.',
-    });
-  }
 }
