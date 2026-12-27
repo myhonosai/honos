@@ -5469,7 +5469,7 @@ DO $$ DECLARE f record; safe boolean; BEGIN
 ('hon.calendar_card_command_finish(text,text,uuid,jsonb,text,text,uuid,jsonb,jsonb,text,integer,uuid,uuid)',true,false,'search_path=pg_catalog, hon','afe49b9fbbd604a62f4c994f9aa6d67cdf57f9c70e9a6684aaf0f4e9c6db41e7'),
 ('hon.create_calendar_card(text,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','813f6ae96dca73dd9a8e82da08b2582f4bf458c9d94d0c7d1c4ee4e183b9fd71'),
 ('hon.move_calendar_card(text,uuid,jsonb,text,uuid,uuid)',true,true,'search_path=pg_catalog, hon','9486c99871157f5e84f9611d70b141bbacdf91be2dbdb6176db5704094aa6eea'),
-('hon.read_school_calendar_cards(text,jsonb)',true,true,'search_path=pg_catalog, hon','69e368cb037fa3b6d550fccfc1139b352d75ae691540157a28546e5b96abbe01')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
+('hon.read_school_calendar_cards(text,jsonb)',true,true,'search_path=pg_catalog, hon','991eac467254068fd3878c0aaec852989d90a2de509c2e50131ef82893901f3b')) e(signature,definer,runtime_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
       AND (owner.rolsuper OR owner.rolbypassrls) AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')=f.runtime_allowed
       AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=f.body_hash
