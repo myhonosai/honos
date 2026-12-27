@@ -1,6 +1,6 @@
 /* Belt test page (0757): one card per test, four tiles, a roster of student cards. Colors follow the school app's dark look. */
 .page { display: grid; gap: 16px; min-width: 0; }
-.panel { display: grid; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--hon-line, #24405a); border-radius: var(--hon-radius, 16px); background: linear-gradient(160deg, #10263b, #0b1828); }
+.panel { display: grid; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--hon-line, #24405a); border-radius: var(--hon-radius, 16px); background: var(--hon-surface, #11141c); }
 .panel h2 { margin: 0; font-size: 18px; }
 .row { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
 .row > .grow { flex: 1 1 240px; }

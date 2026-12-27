@@ -27,7 +27,7 @@
 .note { margin: 12px 0; padding: 11px 13px; border: 1px solid #5d5a3a; border-left: 4px solid #ffc65b; border-radius: 10px; background: #221f12; color: #f5e7c4; font-size: 13px; line-height: 1.5; }
 .briefing { margin: 0 0 12px; padding: 12px 14px; border-radius: 10px; background: #0a1a2a; color: #d7e6f4; line-height: 1.5; }
 .inlineLink { display: inline-flex; align-items: center; min-height: var(--hon-target); font-weight: 700; text-underline-offset: 3px; }
-.primary { display: inline-flex; align-items: center; justify-content: center; min-height: var(--hon-target); padding: 10px 18px; border: 0; border-radius: 12px; background: linear-gradient(135deg, #8de3d8, #5fb8f0); color: var(--hon-accent-ink) !important; font: inherit; font-weight: 800; text-decoration: none; cursor: pointer; }
+.primary { display: inline-flex; align-items: center; justify-content: center; min-height: var(--hon-target); padding: 10px 18px; border: 0; border-radius: 12px; background: var(--hon-accent-strong, #1d63f0); color: var(--hon-accent-contrast, #fff) !important; font: inherit; font-weight: 800; text-decoration: none; cursor: pointer; }
 .primary:hover { filter: brightness(1.06); }
 
 /* Mark and portraits */
@@ -65,7 +65,7 @@
 .body { display: grid; gap: var(--hon-gap); min-width: 0; }
 .body > * { min-width: 0; }
 
-.conversation { padding: 16px; border: 1px solid var(--hon-line); border-radius: var(--hon-radius); background: linear-gradient(160deg, #10263b, #0b1828); }
+.conversation { padding: 16px; border: 1px solid var(--hon-line); border-radius: var(--hon-radius); background: var(--hon-surface, #11141c); }
 .conversationHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .conversationHead h3 { margin: 0; font-size: 17px; }
 .conversationHead .badge { margin-top: 0; }

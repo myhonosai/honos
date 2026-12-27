@@ -2,7 +2,7 @@
 .chat { display: grid; gap: 10px; min-width: 0; }
 .row { display: flex; gap: 10px; align-items: flex-end; min-width: 0; }
 .row[data-from="you"] { justify-content: flex-end; }
-.avatar { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: linear-gradient(135deg, #8de3d8, #5fb8f0); color: #04202a; font-size: 12px; font-weight: 900; }
+.avatar { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--hon-accent-strong, #1d63f0); color: var(--hon-accent-contrast, #fff); font-size: 12px; font-weight: 900; }
 .bubble { display: grid; gap: 8px; max-width: min(560px, 85%); min-width: 0; padding: 10px 14px; border-radius: 16px 16px 16px 4px; background: #13263a; border: 1px solid var(--hon-line, #24405a); color: #eaf4fb; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
 .row[data-from="you"] .bubble { border-radius: 16px 16px 4px 16px; background: #123047; border-color: var(--hon-accent, #8de3d8); }
 .bubble p { margin: 0; }

@@ -13,7 +13,7 @@
 .filters button[aria-pressed="true"] { border-color: var(--hon-accent, #8de3d8); background: #123047; }
 .filters button:focus-visible, .primary:focus-visible, .secondary:focus-visible, .danger:focus-visible, .form select:focus-visible, .form input:focus-visible, .form textarea:focus-visible { outline: 3px solid var(--hon-accent, #8de3d8); outline-offset: 2px; }
 .list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.card { display: grid; gap: 8px; min-width: 0; padding: 16px; border: 1px solid var(--hon-line, #24405a); border-radius: var(--hon-radius, 16px); background: linear-gradient(160deg, #10263b, #0b1828); overflow-wrap: anywhere; }
+.card { display: grid; gap: 8px; min-width: 0; padding: 16px; border: 1px solid var(--hon-line, #24405a); border-radius: var(--hon-radius, 16px); background: var(--hon-surface, #11141c); overflow-wrap: anywhere; }
 .cardHead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cardHead h2 { margin: 0 auto 0 0; font-size: 17px; }
 .status { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 800; white-space: nowrap; }
@@ -26,11 +26,11 @@
 .facts dd { margin: 0; font-size: 14px; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .primary, .danger { min-height: var(--hon-target, 44px); padding: 8px 18px; border: 0; border-radius: 10px; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
-.primary { background: linear-gradient(135deg, #8de3d8, #5fb8f0); color: #04202a; }
+.primary { background: var(--hon-accent-strong, #1d63f0); color: var(--hon-accent-contrast, #fff); }
 .danger { background: #ffb3c6; color: #3a0d1a; }
 /* The HQ shell styles every button and link (`.shell button { background: transparent }`, `.shell a { color: inherit }`).
    Doubled classes win over those, so primary actions stay filled and readable whether they are buttons or links. */
-.primary.primary { border: 0; background: linear-gradient(135deg, #8de3d8, #5fb8f0); color: #04202a; text-decoration: none; }
+.primary.primary { border: 0; background: var(--hon-accent-strong, #1d63f0); color: var(--hon-accent-contrast, #fff); text-decoration: none; }
 .danger.danger { border: 0; background: #ffb3c6; color: #3a0d1a; text-decoration: none; }
 .secondary.secondary { border: 1px solid var(--hon-line, #24405a); background: var(--hon-raised, #13263a); color: #cfeff0; text-decoration: none; }
 .primary.primary:disabled, .secondary.secondary:disabled, .danger.danger:disabled { opacity: .55; }

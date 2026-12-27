@@ -93,7 +93,7 @@
 .workspace { min-width: 0; display: flex; flex-direction: column; }
 .topbar {
   position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: var(--hon-space-2) var(--hon-space-3);
-  padding: var(--hon-space-3) var(--hon-space-6); min-height: 68px;
+  padding: var(--hon-space-2) var(--hon-space-6); min-height: 56px; /* lighter bar (UX review 2026-12-26) */
   background: var(--hon-bg); border-bottom: 1px solid var(--hon-border);
 }
 .menuButton { display: none; }
@@ -110,7 +110,7 @@
   min-height: calc(var(--hon-control-h) - 8px); padding: 0 var(--hon-space-3); border: 0; border-radius: 999px; cursor: pointer;
   background: transparent; color: var(--hon-text-muted); font: inherit; font-size: var(--hon-text-sm); font-weight: 600; white-space: nowrap;
 }
-.views button[aria-pressed='true'] { background: var(--hon-accent-strong); color: #fff; }
+.views button[aria-pressed='true'] { background: var(--hon-surface-2); color: var(--hon-text); } /* the page's own action keeps the one filled colour */
 .views small { position: absolute; top: 100%; right: 8px; margin-top: 4px; color: var(--hon-text-subtle); font-size: var(--hon-text-xs, 12px); white-space: nowrap; }
 /* Owner 2026-12-03 (light tidy): the saved/local note is read out, not printed, so it no longer overlaps the next row.
    A failed save stays visible. */
