@@ -375,6 +375,8 @@ try {
     INSERT INTO hon.communication_consents(organization_id,school_id,person_id,channel,status,source,captured_at,updated_by_principal_id) SELECT $1,$2,id,'EMAIL','OPTED_IN','STAFF',clock_timestamp(),$3 FROM p`, [ids.organization, ids.schoolA, OWN.principal]);
   const huge = (await success(() => save(SENDER, draft({ name: 'Everyone', audience: { groups: ['ALL_CONTACTS'], tags: [] } })), 'huge draft')).data;
   await refused(() => send(SENDER, { blastId: huge.blastId, expectedVersion: 1, sendAt: null }), 409, 'BLAST_AUDIENCE_TOO_LARGE', 'over 2,000 reachable');
+  const resolveSrc = (await sql("SELECT prosrc FROM pg_proc WHERE oid='hon.school_blast_resolve(uuid,uuid,text,jsonb)'::regprocedure")).rows[0].prosrc;
+  ok(!/kids AS \(/.test(resolveSrc) && /AS minor/.test(resolveSrc) && /FROM reach r\n/.test(resolveSrc), '0826: the audience never joins one CTE to another row by row');
   ok(await messages() === 6 + 3, 'refused sends queued nothing');
   // Two hand-overs so far (b1 and the cancelled one). Eight more fit; the eleventh is refused.
   for (let n = 0; n < 8; n += 1) {

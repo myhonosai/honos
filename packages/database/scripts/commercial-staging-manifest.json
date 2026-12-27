@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "ad3cce7ccf4d628003bde017cd2becbe72c541dae7f27574dd58de5250e50130",
+  "chainSha256": "0ff078be18f3a0161721bc3407398a9ccfadaa4ba2c69f258fdd8f7a5528dbe3",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1552,7 +1552,7 @@
     },
     {
       "file": "0826_scale_indexes_and_school_filters.sql",
-      "sha256": "1e52b9d1c87c11427ba658f3b8bd203e95bc56ac11f454683625f0f58f3ddaa3"
+      "sha256": "c9310a91509fe4befdb7ec8f487309ef37594361eb2f4cdeb7f60080e33f6e75"
     }
   ]
 }
