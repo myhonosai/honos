@@ -159,3 +159,13 @@ describe('human staff attendance workbench', () => {
     expect(route).not.toMatch(/programId|sessionId|studentProfileId|loadAttendance|saveAttendance|fetch\(/);
   });
 });
+
+describe('plain attendance names (UX review 2026-12-26)', () => {
+  it('names every fixed code in words and keeps sending the code', async () => {
+    const { STATUS_LABEL, CATEGORY_LABEL } = await import('../src/components/attendance-workbench');
+    const { ATTENDANCE_STATUSES, ATTENDANCE_CATEGORIES } = await import('@hon/contracts');
+    for (const code of [...ATTENDANCE_STATUSES, ...ATTENDANCE_CATEGORIES]) expect({ ...STATUS_LABEL, ...CATEGORY_LABEL }[code]).toMatch(/^[A-Z][a-z]/);
+    expect(STATUS_LABEL.UNEXCUSED_ABSENCE).toBe('Absent');
+    expect(readFileSync('src/components/attendance-workbench.tsx', 'utf8')).toContain('<option key={status} value={status}>{STATUS_LABEL[status]}</option>');
+  });
+});

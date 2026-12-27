@@ -312,12 +312,13 @@ export function StaffConversations(): React.ReactElement {
             onChange={e => filter({ ...draft, search: e.target.value }, 350)} />
           <ul className={s.chips} aria-label={social.channels} data-inbox-channels="">
             {channelChip('ALL', social.chAll)}{channelChip('SMS', social.chTexts)}{channelChip('FACEBOOK', social.chFacebook)}{channelChip('INSTAGRAM', social.chInstagram)}
-          </ul>
-          <ul className={s.chips} aria-label={copy.filterStatus}>
-            {channel === 'SMS' && <>{statusChip('OPEN', copy.statusOpen)}{statusChip('CLOSED', copy.statusClosed)}{statusChip('ALL', copy.statusAll)}</>}
-            <li><button type="button" className={s.chip} aria-pressed={draft.unreadOnly} onClick={() => filter({ ...draft, unreadOnly: !draft.unreadOnly })}>
+            {/* Unread sits on the channel line (UX review 2026-12-26: channels and Unread took three wrapped lines). */}
+            <li data-inbox-unread=""><button type="button" className={s.chip} aria-pressed={draft.unreadOnly} onClick={() => filter({ ...draft, unreadOnly: !draft.unreadOnly })}>
               {copy.unreadOnly}{unreadTotal ? ` (${unreadTotal})` : ''}</button></li>
           </ul>
+          {channel === 'SMS' && <ul className={s.chips} aria-label={copy.filterStatus}>
+            {statusChip('OPEN', copy.statusOpen)}{statusChip('CLOSED', copy.statusClosed)}{statusChip('ALL', copy.statusAll)}
+          </ul>}
         </div>
         {socialRead.state === 'ERROR' && channel === 'ALL' && <p className={m.note} role="status">{social.socialUnavailable}</p>}
         {items.length === 0 ? <p className={s.empty}>{emptyText}{emptyText === social.socialNone && <a className={s.ghost} href="/staff/marketing/social">{social.socialOpen}</a>}</p> : <ul className={s.rows}>

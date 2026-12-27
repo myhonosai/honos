@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { HON_SESSION_COOKIE, sessionConfig, verifySession } from '@hon/auth';
 import { AchievementsWorkbench } from '../../../../components/achievements-workbench';
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'HON | Human student achievements', robots: { index: false, follow: false } };
+export const metadata = { title: 'HON | Achievements', robots: { index: false, follow: false } };
 export default async function Page() {
   let authenticated = false;
   try { const value = (await cookies()).get(HON_SESSION_COOKIE)?.value; authenticated = Boolean(value && verifySession(value, sessionConfig(process.env))); } catch { /* fail closed */ }

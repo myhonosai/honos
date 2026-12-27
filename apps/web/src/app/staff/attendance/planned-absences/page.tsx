@@ -4,7 +4,7 @@ import { HON_SESSION_COOKIE, sessionConfig, verifySession } from '@hon/auth';
 import { PlannedAbsenceReviewWorkbench } from '../../../../components/planned-absence-review-workbench';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'HON | Human Planned Absence Review', robots: { index: false, follow: false } };
+export const metadata = { title: 'HON | Planned absences', robots: { index: false, follow: false } };
 export default async function StaffPlannedAbsenceReviewPage() {
   let authenticated = false;
   try {

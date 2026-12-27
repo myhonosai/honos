@@ -75,8 +75,9 @@ export function HonTeamChatView(props: HonTeamChatViewProps): React.ReactElement
             <img src={portrait(key, props.artStyle)} alt="" width={44} height={44} />
             <strong>{TEAM_NAMES[key]}</strong><small>{t(ROLE_KEY[key])}</small>
           </button>
+          {/* Only a team that has loaded can say who is not for this role; while it loads or fails, the notice below says why (UX review 2026-12-26). */}
           <p id={`team-member-${key}`} className={styles.memberState} data-tone={talks ? 'ready' : 'blocked'}>
-            {t(talks ? 'talks' : 'notAvailable')}
+            {ready ? t(talks ? 'talks' : 'notAvailable') : null}
           </p>
         </li>;
       })}

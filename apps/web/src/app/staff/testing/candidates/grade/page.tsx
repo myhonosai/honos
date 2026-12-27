@@ -4,7 +4,7 @@ import { TestingCandidateGradeWorkbench } from '../../../../../components/testin
 // The shared staff layout verifies the session. Every command/replay separately
 // rechecks direct-human identity, exact testing.manage school scope and tenant integrity.
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'HON | Human Testing Candidate Outcome', robots: { index: false, follow: false } };
+export const metadata = { title: 'HON | Test results', robots: { index: false, follow: false } };
 export default function StaffTestingCandidateGradePage() {
   return <TestingCandidateGradeWorkbench />;
 }

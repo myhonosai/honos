@@ -32,8 +32,8 @@ export type SchoolHomeViewProps = Readonly<{
 const LOCALES: Record<string, string> = { en: 'en-US', ko: 'ko-KR', es: 'es-US' };
 const scoped = (href: string, selection: OperationalSchoolScope | null) => schoolShellHref({ href, titleKey: 'routeOverview', scoped: true }, selection);
 
-function greetingKey(now: Date): HomeKey {
-  const hour = now.getHours();
+function greetingKey(now: Date, timeZone?: string): HomeKey {
+  const hour = timeZone ? Number(new Intl.DateTimeFormat('en-US', { hour: 'numeric', hourCycle: 'h23', timeZone }).format(now)) : now.getHours();
   return hour < 12 ? 'greetingMorning' : hour < 18 ? 'greetingAfternoon' : 'greetingEvening';
 }
 
@@ -41,7 +41,8 @@ function greetingKey(now: Date): HomeKey {
  * The school Home. Pure presentation of already verified reads: each panel shows its own
  * loading, denied or unverified state, and nothing is estimated or filled with samples.
  */
-export function SchoolHomeView({ language, mode, schoolName, selection, sources, now, timeZone, waiting = false, concealed = false, artStyle, onArtStyle, teamChat, honAsk, goals, money, findMoney, onRetry }: SchoolHomeViewProps): React.ReactElement {
+export function SchoolHomeView({ language, mode, schoolName, selection, sources, now, waiting = false, concealed = false, artStyle, onArtStyle, teamChat, honAsk, goals, money, findMoney, onRetry, timeZone: givenZone }: SchoolHomeViewProps): React.ReactElement {
+  const timeZone = givenZone ?? (sources.zone?.state === 'READY' ? sources.zone.value : undefined);
   const t = (key: HomeKey, values?: Record<string, string | number>) => homeText(language, key, values);
   const locale = LOCALES[language] ?? 'en-US';
   const number = (value: number) => new Intl.NumberFormat(locale).format(value);
@@ -63,14 +64,14 @@ export function SchoolHomeView({ language, mode, schoolName, selection, sources,
 
   return <main className={styles.home} data-hon-native data-home="ready" data-mode={mode} data-art={style}>
     <header className={styles.top}>
-      <h1 id="home-greeting" className={styles.greeting}>{t(greetingKey(now))}, <span>{schoolName ?? t('yourSchool')}</span></h1>
+      <h1 id="home-greeting" className={styles.greeting}>{t(greetingKey(now, timeZone))}, <span>{schoolName ?? t('yourSchool')}</span></h1>
       <p className={styles.today}><time dateTime={now.toISOString()}>{today}</time></p>
       <p className={styles.topActions}><a className={styles.primary} href="/staff/attendance"><ShellIcon name="attendance" /><span>{t('checkIn')}</span></a><a className={styles.secondary} href={honAsk ? '#home-hon' : '/staff/hon'}><ShellIcon name="hon" /><span>{t('askHon')}</span></a></p>
     </header>
 
     <div className={styles.grid} data-home-row="today">
       <Card title={t('scheduleTitle')} panel={sources.sessions} t={t} onRetry={onRetry} footer={<><a href="/staff/attendance">{t('checkIn')} →</a> <a href="/staff/schedule/sessions">{t('scheduleOpen')} →</a></>}>
-        {sessions => { const today = todaySessions(sessions, now), partial = sessionSnapshotSaturated(sessions);
+        {sessions => { const today = todaySessions(sessions, now, timeZone), partial = sessionSnapshotSaturated(sessions);
           return <>{today.length ? <ol className={styles.list}>{today.map(session => <li key={session.sessionId}>
             <time dateTime={session.startsAt}>{time(session.startsAt)}</time>
             <span><strong>{session.name}</strong><small>{[session.roomName, t('capacity', { count: number(session.capacity) })].filter(Boolean).join(' · ')}</small></span>

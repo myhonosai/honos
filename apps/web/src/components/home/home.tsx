@@ -9,6 +9,7 @@ import { StaffDashboardAccessError, loadStaffDashboard } from '../staff-dashboar
 import { AiTeamReadinessAccessError, loadAiTeamReadiness } from '../ai-team-readiness-http';
 import { CrmLeadAccessError, loadCrmLeads } from '../crm-leads-http';
 import { ClassSessionsReadAccessError, loadCurrentSchoolClassSessions } from '../class-sessions-read-http';
+import { rosterApi } from '../class-roster/http';
 import { WorkAccessError, loadHumanWork } from '../work-items-http';
 import { HON_CONVERSATION_API, HonConversationError } from '../hon-command/hon-conversation-http';
 import { HOME_LOADING, type HomeSources, type Panel } from './model';
@@ -36,6 +37,7 @@ export const HOME_API: HomeApi = {
   hon: (scope, signal) => HON_CONVERSATION_API.readiness(scope, signal),
   leads: (scope, signal) => loadCrmLeads(scope.organizationId, scope.schoolId, 'OPEN', signal),
   sessions: (scope, signal) => loadCurrentSchoolClassSessions(scope.organizationId, scope.schoolId, signal),
+  zone: async (scope, signal) => (await rosterApi.sessions(scope, null, null, signal, () => !signal.aborted)).schoolTimezone,
   // The work queue is the caller's current school; it is shown only when it is this school.
   work: async scope => {
     const queue = await loadHumanWork('mine', 'ACTIVE');

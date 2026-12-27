@@ -84,6 +84,11 @@ function AdvancedAttendance({ inShell, children }: { inShell: boolean; children?
   return inShell ? <details className={styles.advanced}><summary>Correct one record or set attendance rules</summary>{children}</details> : <>{children}</>;
 }
 
+/** Plain names for the fixed codes (UX review 2026-12-26: the select showed UNEXCUSED_ABSENCE). The codes are still what is sent. */
+export const STATUS_LABEL: Record<AttendanceStatus, string> = { PRESENT: 'Present', LATE: 'Late', EXCUSED_ABSENCE: 'Excused absence', UNEXCUSED_ABSENCE: 'Absent', MAKEUP: 'Make-up' };
+export const CATEGORY_LABEL: Record<AttendanceCategory, string> = { REGULAR_PARTICIPANT: 'Regular class', OBSERVER: 'Observer', TRIAL_STUDENT: 'Trial', GUEST_DROP_IN: 'Guest / drop-in',
+  PRIVATE_LESSON: 'Private lesson', SPECIAL_EVENT: 'Special event', MAKEUP_CLASS: 'Make-up class' };
+
 export function AttendanceWorkbench({ initialScope = {} }: { initialScope?: AttendanceInitialScope } = {}): React.ReactElement {
   const { preferences: { language } } = useLocale();
   const [scope, setScope] = useState<AttendanceKnownScope>(() => blankScope(initialScope));
@@ -302,7 +307,7 @@ export function AttendanceWorkbench({ initialScope = {} }: { initialScope?: Atte
               {ATTENDANCE_CATEGORIES.map(category => {
                 const rule = policyDraft.find(candidate => candidate.category === category);
                 if (!rule) return null;
-                return <article className={styles.rule} key={category}><h3>{category}</h3><p>Fixed category; it cannot be added, removed, or renamed here.</p><label className={styles.check}><input type="checkbox" checked={rule.operationalAllowed} onChange={event => setRule(category, { operationalAllowed: event.target.checked })} />Operationally allowed</label><label className={styles.check}><input type="checkbox" checked={rule.progressionEnabled} onChange={event => setRule(category, { progressionEnabled: event.target.checked })} />Progression-enabled evidence flag</label><label>Nonfinancial weight (milli-classes)<input type="number" required min="0" max={ATTENDANCE_WEIGHT_MAX} step="1" value={rule.weightMilli} onChange={event => setRule(category, { weightMilli: event.target.value === '' ? -1 : Number(event.target.value) })} /></label></article>;
+                return <article className={styles.rule} key={category}><h3>{CATEGORY_LABEL[category]}</h3><p>Fixed category; it cannot be added, removed, or renamed here.</p><label className={styles.check}><input type="checkbox" checked={rule.operationalAllowed} onChange={event => setRule(category, { operationalAllowed: event.target.checked })} />Operationally allowed</label><label className={styles.check}><input type="checkbox" checked={rule.progressionEnabled} onChange={event => setRule(category, { progressionEnabled: event.target.checked })} />Progression-enabled evidence flag</label><label>Nonfinancial weight (milli-classes)<input type="number" required min="0" max={ATTENDANCE_WEIGHT_MAX} step="1" value={rule.weightMilli} onChange={event => setRule(category, { weightMilli: event.target.value === '' ? -1 : Number(event.target.value) })} /></label></article>;
               })}
             </div>
             {shellSchool ? <p>Weights are whole numbers from 0 to 10000 (1000 counts as one class). These rules never promote or pass anyone on their own.</p>
@@ -328,8 +333,8 @@ export function AttendanceWorkbench({ initialScope = {} }: { initialScope?: Atte
       {recordChecked && <form onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void run(saveRecord); }}>
         <fieldset disabled={busy}>
           <div className={styles.recordForm}>
-            <label>Status<select required value={recordDraft.status} onChange={event => setRecordDraft(current => ({ ...current, status: event.target.value as AttendanceStatus | '' }))}><option value="" disabled>Select recorded status</option>{ATTENDANCE_STATUSES.map(status => <option key={status}>{status}</option>)}</select></label>
-            <label>Category<select required value={recordDraft.category} onChange={event => setRecordDraft(current => ({ ...current, category: event.target.value as AttendanceCategory | '' }))}><option value="" disabled>Select one closed-set category</option>{ATTENDANCE_CATEGORIES.map(category => <option key={category}>{category}</option>)}</select></label>
+            <label>Status<select required value={recordDraft.status} onChange={event => setRecordDraft(current => ({ ...current, status: event.target.value as AttendanceStatus | '' }))}><option value="" disabled>Select recorded status</option>{ATTENDANCE_STATUSES.map(status => <option key={status} value={status}>{STATUS_LABEL[status]}</option>)}</select></label>
+            <label>Category<select required value={recordDraft.category} onChange={event => setRecordDraft(current => ({ ...current, category: event.target.value as AttendanceCategory | '' }))}><option value="" disabled>Select one closed-set category</option>{ATTENDANCE_CATEGORIES.map(category => <option key={category} value={category}>{CATEGORY_LABEL[category]}</option>)}</select></label>
             <label className={styles.note}>Staff note (optional, max 2000 characters)<textarea value={recordDraft.note} maxLength={2000} rows={4} onChange={event => setRecordDraft(current => ({ ...current, note: event.target.value }))} /></label>
           </div>
           {!shellSchool && <p>Expected version: {record ? <strong>{record.version} (returned by the current exact record)</strong> : 'no record exists, so this first-record command sends no expected version.'} A generated idempotency key accompanies this command; it is reused only for this unchanged body.</p>}
@@ -342,8 +347,8 @@ export function AttendanceWorkbench({ initialScope = {} }: { initialScope?: Atte
           {Object.entries({
             Class: names.session || 'Entered by ID',
             Student: names.student || 'Entered by ID',
-            Status: record.status,
-            Category: record.category,
+            Status: STATUS_LABEL[record.status],
+            Category: CATEGORY_LABEL[record.category],
             'Recorded at': new Date(record.recordedAt).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short', ...(schoolTimeZone ? { timeZone: schoolTimeZone } : {}) }),
             Note: record.note ?? 'No note',
           }).map(([label, value]) => <React.Fragment key={label}><dt>{label}</dt><dd>{value}</dd></React.Fragment>)}

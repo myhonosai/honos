@@ -61,5 +61,5 @@ export const honReadiness = (over: Partial<HonConversationReadiness> = {}): HonC
 export const ready = (): HomeSources => ({
   command: { state: 'READY', value: command() }, operations: { state: 'READY', value: operations() }, readiness: { state: 'READY', value: readiness() },
   leads: { state: 'READY', value: leads() }, sessions: { state: 'READY', value: sessions() }, work: { state: 'READY', value: work() },
-  hon: { state: 'READY', value: honReadiness() },
+  hon: { state: 'READY', value: honReadiness() }, zone: { state: 'UNAVAILABLE' }, // no zone: the device's day, as before
 });

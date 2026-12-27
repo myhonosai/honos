@@ -4,7 +4,7 @@ import { TestingCandidateRegistrationWorkbench } from '../../../../../components
 // The shared staff layout verifies the session; each command/replay independently
 // rechecks current direct-human identity, exact school permission and tenant integrity.
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'HON | Human Testing Candidate Registration', robots: { index: false, follow: false } };
+export const metadata = { title: 'HON | Test registration', robots: { index: false, follow: false } };
 export default function StaffTestingCandidateRegistrationPage() {
   return <TestingCandidateRegistrationWorkbench />;
 }

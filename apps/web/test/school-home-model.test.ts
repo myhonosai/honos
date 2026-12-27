@@ -97,3 +97,14 @@ describe('school home model', () => {
     expect(agentStatus({ state: 'READY', value: budget }, 'claire')).toBe('UNKNOWN');
   });
 });
+
+describe('today is the school’s day (UX review 2026-12-26)', () => {
+  it('uses the school time zone when it is known, the device day otherwise', async () => {
+    const { todaySessions } = await import('../src/components/home/model');
+    const row = (id: string, startsAt: string) => ({ sessionId: id, name: id, startsAt, endsAt: startsAt, roomName: null, capacity: 10, bookingPolicy: 'WALK_IN', status: 'SCHEDULED', createdAt: startsAt }) as never;
+    const now = new Date('2026-11-18T05:30:00.000Z'); // 9:30 PM on the 17th in Los Angeles, the 18th in Seoul
+    const late = row('evening', '2026-11-18T04:00:00.000Z'), next = row('next-morning', '2026-11-18T10:00:00.000Z');
+    expect(todaySessions([late, next], now, 'America/Los_Angeles').map(s => (s as { name: string }).name)).toEqual(['evening']);
+    expect(todaySessions([late, next], now, 'Asia/Seoul').map(s => (s as { name: string }).name)).toEqual(['evening', 'next-morning']);
+  });
+});
