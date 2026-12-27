@@ -28,11 +28,26 @@ const MODES = {
   completedWithoutBody: (fp) => ({ request_fingerprint: fp, status: 'COMPLETED', response_body: null }),
   inProgress: (fp) => ({ request_fingerprint: fp, status: 'IN_PROGRESS', response_body: null }),
 };
+// The copies spell the same two statements with different spacing and optional ::uuid casts
+// (the columns are uuid, so the casts change nothing). Those two are logged by name; any
+// other spelling stays raw text, so a real change to either statement still shows.
+const squash = (sql) => sql.replace(/::uuid/g, '').replace(/\s+/g, '');
+const RESERVE = squash(`INSERT INTO hon.idempotency_records (organization_id, school_id, principal_id, idempotency_key, request_fingerprint, status, expires_at)
+  VALUES ($1, $2, $3, $4, $5, 'IN_PROGRESS', now() + interval '24 hours')
+  ON CONFLICT (organization_id, school_id, principal_id, idempotency_key) DO NOTHING RETURNING id`);
+const READ_RECORD = squash(`SELECT request_fingerprint, status, response_body FROM hon.idempotency_records
+  WHERE organization_id = $1 AND school_id = $2 AND principal_id = $3 AND idempotency_key = $4 FOR UPDATE`);
+function label(text) {
+  const squashed = squash(text);
+  if (squashed === RESERVE) return '<reserve idempotency key>';
+  if (squashed === READ_RECORD) return '<read idempotency record for update>';
+  return text.replace(/\s+/g, ' ').trim();
+}
 function makeDb(mode, log, defaults) {
   let fingerprint;
   const client = { query: async (sql, values) => {
     const text = typeof sql === 'string' ? sql : sql.text;
-    log.push([text.replace(/\s+/g, ' ').trim(), values ?? null]);
+    log.push([label(text), values ?? null]);
     if (IDEM_INSERT.test(text)) { fingerprint = values[4]; return { rowCount: 0, rows: [] }; }
     if (IDEM_SELECT.test(text)) { const r = MODES[mode]; return r ? { rowCount: 1, rows: [r(fingerprint)] } : { rowCount: 0, rows: [] }; }
     return { rowCount: 1, rows: [row(defaults)] };
@@ -98,7 +113,7 @@ async function record() {
       current = () => makeDb(mode, log, { ...DEFAULTS, ...overrides });
       let outcome;
       try { outcome = { value: await run(make()) }; } catch (error) { outcome = outcomeOf(error); }
-      entries.push(JSON.parse(JSON.stringify({ name, mode, outcome, reachedReservation: log.some(([q]) => IDEM_SELECT.test(q)), queries: log })));
+      entries.push(JSON.parse(JSON.stringify({ name, mode, outcome, reachedReservation: log.some(([q]) => q === '<read idempotency record for update>' || IDEM_SELECT.test(q)), queries: log })));
     }
   }
   return entries;
