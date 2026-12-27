@@ -119,31 +119,93 @@ describe('check-in panel', () => {
   });
   afterEach(() => { vi.useRealTimers(); });
 
-  it('chooses the class by the time, lets staff pick any student by name and checks them in', async () => {
+  const entry = (n: string, given: string, family: string, extra: Partial<ClassSessionRosterEntry> = {}): ClassSessionRosterEntry => ({ studentProfileId: id(n), personId: id(n), givenName: given, familyName: family, studentStatus: 'ACTIVE', booking: null, attendance: null, ...extra } as ClassSessionRosterEntry);
+  const booked = { id: id('7'), kind: 'REGULAR', status: 'BOOKED', source: 'STAFF', bookedAt: '2026-11-16T00:00:00.000Z', cancelledAt: null, version: 1 } as ClassSessionRosterEntry['booking'];
+  const inB = (status: string, version: number) => ({ ...record(status, version), classSessionId: id('b') });
+  const cards = () => elements(render()).filter((e) => e.type === 'button' && e.props['aria-pressed'] !== undefined);
+  const named = (label: string) => elements(render()).find((e) => e.type === 'button' && text(e).trim() === label);
+
+  it('chooses the class by the time and names the class and time in the heading and the success message', async () => {
+    api.roster.mockResolvedValue({ entries: [entry('5', 'Avery', 'Lane', { booking: booked })], nextCursor: null });
     await flush();
-    const select = elements(render()).find((e) => e.type === 'select')!;
-    expect(select.props.value).toBe(id('b')); // Teens takes over at 17:45
+    expect(elements(render()).find((e) => e.type === 'select')!.props.value).toBe(id('b')); // Teens takes over at 17:45
     expect(elements(render()).find((e) => e.type === 'input' && e.props.type === 'checkbox')!.props.checked).toBe(true);
-    const picker = elements(render()).find((e) => e.type === StudentPicker)!;
-    expect(picker.props.purpose).toBe('attendance');
+    expect(text(render())).toContain('Teens · 10:00 AM');
+    expect(text(render())).toContain('0 of 1 checked in');
     const fetcher = vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(Response.json({ data: null, meta }))
       .mockResolvedValueOnce(Response.json({ data: { ...record('PRESENT', 1), classSessionId: id('b') }, meta: { ...meta, replayed: false } }));
-    picker.props.onPick({ studentProfileId: id('5'), givenName: 'Avery', familyName: 'Lane' });
-    const button = elements(render()).find((e) => e.type === 'button')!;
-    expect(text(button)).toBe('Check in Avery Lane');
-    button.props.onClick();
+    expect(text(cards()[0])).toContain('Avery Lane');
+    cards()[0]!.props.onClick();
     await flush();
     expect(calls(fetcher)[1]).toBe(`POST ${base}/schedule/sessions/${id('b')}/attendance`);
-    expect(text(render())).toContain('Avery Lane is checked in.');
+    expect(text(render())).toContain('Avery Lane checked in to Teens, 10:00 AM.');
     expect(api.roster.mock.calls.length).toBeGreaterThanOrEqual(2); // the class list refreshes after a check-in
+  });
+
+  it('says so when the clock moves the desk to the next class, and offers the way back', async () => {
+    vi.setSystemTime(new Date('2026-11-17T17:40:00.000Z'));
+    await flush();
+    expect(elements(render()).find((e) => e.type === 'select')!.props.value).toBe(id('a'));
+    vi.setSystemTime(new Date('2026-11-17T17:46:00.000Z')); vi.advanceTimersByTime(60_000);
+    await flush();
+    expect(elements(render()).find((e) => e.type === 'select')!.props.value).toBe(id('b'));
+    expect(text(render())).toContain('Now checking in to Teens, 10:00 AM.');
+    named('Go back to Kids')!.props.onClick();
+    await flush();
+    expect(elements(render()).find((e) => e.type === 'select')!.props.value).toBe(id('a'));
+    expect(elements(render()).find((e) => e.type === 'input' && e.props.type === 'checkbox')!.props.checked).toBe(false);
+    expect(text(render())).not.toContain('Now checking in to');
+  });
+
+  it('Undo puts back an absence the check-in replaced', async () => {
+    const absent = { id: id('6'), status: 'UNEXCUSED_ABSENCE', category: 'REGULAR_PARTICIPANT', recordedAt: '2026-11-17T17:00:00.000Z', version: 4 };
+    api.roster.mockResolvedValue({ entries: [entry('5', 'Avery', 'Lane', { attendance: absent } as Partial<ClassSessionRosterEntry>)], nextCursor: null });
+    await flush();
+    const fetcher = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json({ data: inB('UNEXCUSED_ABSENCE', 4), meta }))
+      .mockResolvedValueOnce(Response.json({ data: inB('PRESENT', 5), meta: { ...meta, replayed: false } }))
+      .mockResolvedValueOnce(Response.json({ data: inB('PRESENT', 5), meta }))
+      .mockResolvedValueOnce(Response.json({ data: inB('UNEXCUSED_ABSENCE', 6), meta: { ...meta, replayed: false } }));
+    cards()[0]!.props.onClick();
+    await flush();
+    named('Undo')!.props.onClick();
+    await flush();
+    expect(body(fetcher, 3)).toEqual({ studentProfileId: id('5'), status: 'UNEXCUSED_ABSENCE', category: 'REGULAR_PARTICIPANT', note: 'Called in sick.', expectedVersion: 5 });
+    expect(text(render())).toContain('Avery Lane is no longer checked in to Teens.');
+  });
+
+  it('a booked student with no record before can be marked not here; a walk-in gets no undo', async () => {
+    api.roster.mockResolvedValue({ entries: [entry('5', 'Avery', 'Lane', { booking: booked })], nextCursor: null });
+    await flush();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ data: null, meta })).mockResolvedValueOnce(Response.json({ data: inB('PRESENT', 1), meta: { ...meta, replayed: false } }));
+    cards()[0]!.props.onClick();
+    await flush();
+    expect(named('Mark not here')).toBeDefined();
+    expect(named('Undo')).toBeUndefined();
+    vi.restoreAllMocks();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ data: null, meta })).mockResolvedValueOnce(Response.json({ data: { ...inB('PRESENT', 1), studentProfileId: id('9') }, meta: { ...meta, replayed: false } }));
+    elements(render()).find((e) => e.type === StudentPicker)!.props.onPick({ studentProfileId: id('9'), givenName: 'Sam', familyName: 'Ortiz' });
+    await flush();
+    expect(text(render())).toContain('Sam Ortiz checked in to Teens, 10:00 AM. To change this, use “Correct one record” below.');
+    expect(named('Mark not here')).toBeUndefined();
   });
 
   it('waits for the chosen class’s list before a check-in can be sent, so a booked trial keeps its category', async () => {
     api.roster.mockReturnValue(new Promise(() => {}));
     await flush();
-    elements(render()).find((e) => e.type === StudentPicker)!.props.onPick({ studentProfileId: id('5'), givenName: 'Avery', familyName: 'Lane' });
-    expect(elements(render()).find((e) => e.type === 'button')!.props.disabled).toBe(true);
+    expect(elements(render()).find((e) => e.type === StudentPicker)!.props.disabled).toBe(true);
+    expect(elements(render()).find((e) => e.props?.['aria-busy'] === 'true')).toBeDefined();
+  });
+
+  it('a failed class list says so plainly and can be tried again; the panel speaks Korean', async () => {
+    api.sessions.mockRejectedValueOnce(new Error('down'));
+    await flush();
+    named('Try again')!.props.onClick();
+    await flush();
+    expect(elements(render()).find((e) => e.type === 'select')!.props.value).toBe(id('b'));
+    hooks.cursor = 0;
+    expect(text(CheckInPanel({ scope: school, api: api as unknown as RosterApi, language: 'ko' }))).toContain('다른 체크인 방법');
   });
 
   it('a class chosen by hand turns the time-of-day choice off', async () => {

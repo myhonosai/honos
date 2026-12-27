@@ -282,8 +282,8 @@ describe('school shell frame', () => {
   it('gives every phone bar slot one short single-line label, keeping the full name for screen readers (owner 2026-11-22)', () => {
     const bar = render({ path: '/staff/schedule' }).match(/aria-label="Quick navigation"[^>]*>(.*?)<\/nav>/s)?.[1] ?? '';
     const labels = [...bar.matchAll(/<span>([^<]*)<\/span>/g)].map(match => match[1]);
-    expect(labels).toEqual(['Dashboard', 'Contacts', 'Pipeline', 'Calendar', 'More']);
-    expect(bar).toContain('aria-label="Contact list"'); expect(bar).toContain('aria-label="Lead pipeline"');
+    expect(labels).toEqual(['Dashboard', 'Attendance', 'Contacts', 'Calendar', 'More']); // front desk check-in on the bar (UX review 2026-12-26)
+    expect(bar).toContain('aria-label="Contact list"'); expect(bar).not.toContain('aria-label="Lead pipeline"');
     for (const language of ['ko', 'es'] as const) for (const key of ['barHome', 'barStudents', 'barCrm', 'barClasses'] as const)
       expect(shellText(language, key).length).toBeLessThanOrEqual(10);
   });

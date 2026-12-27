@@ -44,7 +44,7 @@ describe('pages take the school from the shell', () => {
   it('attendance inside the shell leads to the class rosters and keeps the exact tools collapsed', () => {
     const html = inShell(<AttendanceWorkbench />);
     expect(html).toContain('href="/staff/schedule"'); expect(html).toContain('<h1>Attendance</h1>');
-    expect(html).toMatch(/<details[^>]*><summary>Advanced: correct one exact record/);
+    expect(html).toMatch(/<details[^>]*><summary>Correct one record or set attendance rules</);
     expect(html).not.toContain('set each program’s attendance rules');
     expect(renderToStaticMarkup(<AttendanceWorkbench />)).toContain('set each program’s attendance rules');
     expect(renderToStaticMarkup(<AttendanceWorkbench />)).not.toContain('<summary>Advanced');
