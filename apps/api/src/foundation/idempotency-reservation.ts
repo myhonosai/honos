@@ -1,5 +1,4 @@
 import { ConflictException } from '@nestjs/common';
-import type { PoolClient } from 'pg';
 import type { CommandContext } from '@hon/contracts';
 
 /** The wording one command uses when its Idempotency-Key was already taken. */
@@ -13,6 +12,11 @@ export interface IdempotencyKeyMessages {
   reused: string;
   /** IDEMPOTENCY_IN_PROGRESS detail: the same request has not finished (or left no answer). */
   inProgress: string;
+}
+
+/** Any open transaction client (pg's PoolClient, or a narrower test double). */
+interface QueryClient {
+  query<R>(sql: string, values?: unknown[]): Promise<{ rows: R[]; rowCount: number | null }>;
 }
 
 interface IdempotencyRecordRow<T> {
@@ -35,7 +39,7 @@ interface IdempotencyRecordRow<T> {
  * judged: for commands whose lock order puts another lock there.
  */
 export async function reserveIdempotencyKey<T>(
-  client: PoolClient,
+  client: QueryClient,
   context: Pick<CommandContext, 'organizationId' | 'schoolId' | 'principalId' | 'idempotencyKey'>,
   fingerprint: string,
   messages: IdempotencyKeyMessages,

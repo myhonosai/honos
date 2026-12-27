@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -16,6 +15,7 @@ import type {
 import type { ResolvedParentFamilyScope } from '../foundation/runtime-database.service.js';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 import { asIso } from '../foundation/fields.js';
+import { reserveIdempotencyKey } from '../foundation/idempotency-reservation.js';
 
 const MAX_FUTURE_WINDOW_MS = 90 * 24 * 60 * 60 * 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -31,12 +31,6 @@ interface PlannedAbsenceRequestRow {
   version: number;
   createdAt: Date | string;
   updatedAt: Date | string;
-}
-
-interface IdempotencyRecord {
-  request_fingerprint: string;
-  status: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
-  response_body: PlannedAbsenceRequestSummary | null;
 }
 
 interface NormalizedPlannedAbsenceInput {
@@ -173,44 +167,12 @@ export class ParentPlannedAbsenceService {
         await client.query('SELECT hon.lock_parent_planned_absence_request($1,$2::uuid,$3::uuid,$4)', [selectorFreeSubject, normalized.studentProfileId, requestedFamilyId, resolvedScope.accessLevel]);
       };
       await revalidate();
-      const reservation = await client.query<{ id: string }>(
-        `INSERT INTO hon.idempotency_records (
-           organization_id, school_id, principal_id, idempotency_key, request_fingerprint, status, expires_at
-         ) VALUES ($1, $2, $3, $4, $5, 'IN_PROGRESS', now() + interval '24 hours')
-         ON CONFLICT (organization_id, school_id, principal_id, idempotency_key) DO NOTHING
-         RETURNING id`,
-        [
-          context.organizationId,
-          context.schoolId,
-          context.principalId,
-          context.idempotencyKey,
-          requestFingerprint,
-        ],
-      );
-      if (!reservation.rowCount) {
-        const existing = await client.query<IdempotencyRecord>(
-          `SELECT request_fingerprint, status, response_body
-           FROM hon.idempotency_records
-           WHERE organization_id = $1 AND school_id = $2 AND principal_id = $3 AND idempotency_key = $4
-           FOR UPDATE`,
-          [context.organizationId, context.schoolId, context.principalId, context.idempotencyKey],
-        );
-        const record = existing.rows[0];
-        if (!record) throw new Error('HON planned-absence idempotency record unexpectedly missing.');
-        if (record.request_fingerprint !== requestFingerprint) {
-          throw new ConflictException({
-            code: 'IDEMPOTENCY_KEY_REUSED',
-            detail: 'The idempotency key was already used for a different planned absence request.',
-          });
-        }
-        if (record.status === 'COMPLETED' && record.response_body) {
-          return { plannedAbsenceRequest: record.response_body, replayed: true };
-        }
-        throw new ConflictException({
-          code: 'IDEMPOTENCY_IN_PROGRESS',
-          detail: 'The matching planned absence request is being processed.',
-        });
-      }
+      const replay = await reserveIdempotencyKey<PlannedAbsenceRequestSummary>(client, context, requestFingerprint, {
+        missing: 'HON planned-absence idempotency record unexpectedly missing.',
+        reused: 'The idempotency key was already used for a different planned absence request.',
+        inProgress: 'The matching planned absence request is being processed.',
+      });
+      if (replay) return { plannedAbsenceRequest: replay, replayed: true };
 
       // This query intentionally has no fallback to another same-school family:
       // exact selected family + primary family + STUDENT membership is required.

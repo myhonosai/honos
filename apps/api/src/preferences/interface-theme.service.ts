@@ -1,7 +1,8 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
 import type { CommandContext, HonInterfaceTheme } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
+import { reserveIdempotencyKey } from '../foundation/idempotency-reservation.js';
 
 export interface InterfaceThemePreference {
   interfaceTheme: HonInterfaceTheme;
@@ -48,30 +49,12 @@ export class InterfaceThemeService {
   ): Promise<InterfaceThemePreference> {
     const requestFingerprint = fingerprint(input);
     return this.database.withTenantTransaction(context, async (client) => {
-      const reservation = await client.query<{ id: string }>(
-        `INSERT INTO hon.idempotency_records (
-           organization_id, school_id, principal_id, idempotency_key, request_fingerprint, status, expires_at
-         ) VALUES ($1, $2, $3, $4, $5, 'IN_PROGRESS', now() + interval '24 hours')
-         ON CONFLICT (organization_id, school_id, principal_id, idempotency_key) DO NOTHING
-         RETURNING id`,
-        [context.organizationId, context.schoolId, context.principalId, context.idempotencyKey, requestFingerprint],
-      );
-      if (!reservation.rowCount) {
-        const existing = await client.query<{ request_fingerprint: string; status: 'IN_PROGRESS' | 'COMPLETED'; response_body: InterfaceThemePreference | null }>(
-          `SELECT request_fingerprint, status, response_body
-           FROM hon.idempotency_records
-           WHERE organization_id = $1 AND school_id = $2 AND principal_id = $3 AND idempotency_key = $4
-           FOR UPDATE`,
-          [context.organizationId, context.schoolId, context.principalId, context.idempotencyKey],
-        );
-        const record = existing.rows[0];
-        if (!record) throw new Error('HON interface preference idempotency record unexpectedly missing.');
-        if (record.request_fingerprint !== requestFingerprint) {
-          throw new ConflictException({ code: 'IDEMPOTENCY_KEY_REUSED', detail: 'The idempotency key was already used for another interface preference.' });
-        }
-        if (record.status === 'COMPLETED' && record.response_body) return { ...record.response_body, replayed: true };
-        throw new ConflictException({ code: 'IDEMPOTENCY_IN_PROGRESS', detail: 'The matching interface preference update is being processed.' });
-      }
+      const replay = await reserveIdempotencyKey<InterfaceThemePreference>(client, context, requestFingerprint, {
+        missing: 'HON interface preference idempotency record unexpectedly missing.',
+        reused: 'The idempotency key was already used for another interface preference.',
+        inProgress: 'The matching interface preference update is being processed.',
+      });
+      if (replay) return { ...replay, replayed: true };
 
       const before = await client.query<PreferenceRow>(
         `SELECT interface_theme, selected_via, updated_at

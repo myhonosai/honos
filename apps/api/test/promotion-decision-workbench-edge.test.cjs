@@ -295,7 +295,7 @@ test('canonical promotion-decision source retains expected candidate concurrency
   assert.match(decide, /JSON\.stringify\(\{ candidateId, \.\.\.normalized \}\)/);
   const versionCheck = decide.indexOf('candidate.version !== normalized.expectedVersion');
   assert(versionCheck > -1);
-  for (const later of ['FROM hon.student_curriculum_enrollments', 'INSERT INTO hon.idempotency_records', 'INSERT INTO hon.promotion_decisions', 'INSERT INTO hon.audit_events', 'INSERT INTO hon.outbox_events']) assert(versionCheck < decide.indexOf(later), `${later} must follow the candidate version check`);
+  for (const later of ['FROM hon.student_curriculum_enrollments', 'reserveIdempotencyKey<', 'INSERT INTO hon.promotion_decisions', 'INSERT INTO hon.audit_events', 'INSERT INTO hon.outbox_events']) assert(versionCheck < decide.indexOf(later), `${later} must follow the candidate version check`);
   assert.match(decide, /code: 'VERSION_CONFLICT'/);
   assert.match(decide, /lock_human_testing_record/);
   assert.doesNotMatch(controller, /client\.query|executeAction|invokeLLM|provider|payment|source:\s*input|principalId:\s*input/);

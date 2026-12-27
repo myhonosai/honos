@@ -20,6 +20,7 @@ import {
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 import { asIso } from '../foundation/fields.js';
+import { reserveIdempotencyKey } from '../foundation/idempotency-reservation.js';
 
 interface CurriculumScopedRow {
   id: string;
@@ -35,12 +36,6 @@ interface TestingCandidateRow {
   instructorNotes: string | null;
   version: number;
   createdAt: Date | string;
-}
-
-interface IdempotencyRecord {
-  request_fingerprint: string;
-  status: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
-  response_body: TestingCandidateSummary | null;
 }
 
 interface NormalizedCandidateInput {
@@ -164,54 +159,12 @@ export class TestingCandidateService {
         );
       }
 
-      const reservation = await client.query<{ id: string }>(
-        `INSERT INTO hon.idempotency_records (
-           organization_id, school_id, principal_id, idempotency_key, request_fingerprint, status, expires_at
-         )
-         VALUES ($1, $2, $3, $4, $5, 'IN_PROGRESS', now() + interval '24 hours')
-         ON CONFLICT (organization_id, school_id, principal_id, idempotency_key) DO NOTHING
-         RETURNING id`,
-        [
-          context.organizationId,
-          context.schoolId,
-          context.principalId,
-          context.idempotencyKey,
-          requestFingerprint,
-        ],
-      );
-
-      if (!reservation.rowCount) {
-        const existing = await client.query<IdempotencyRecord>(
-          `SELECT request_fingerprint, status, response_body
-           FROM hon.idempotency_records
-           WHERE organization_id = $1
-             AND school_id = $2
-             AND principal_id = $3
-             AND idempotency_key = $4
-           FOR UPDATE`,
-          [
-            context.organizationId,
-            context.schoolId,
-            context.principalId,
-            context.idempotencyKey,
-          ],
-        );
-        const record = existing.rows[0];
-        if (!record) throw new Error('HON testing candidate idempotency record unexpectedly missing.');
-        if (record.request_fingerprint !== requestFingerprint) {
-          throw new ConflictException({
-            code: 'IDEMPOTENCY_KEY_REUSED',
-            detail: 'The idempotency key was already used for a different testing-candidate command.',
-          });
-        }
-        if (record.status === 'COMPLETED' && record.response_body) {
-          return { candidate: record.response_body, replayed: true };
-        }
-        throw new ConflictException({
-          code: 'IDEMPOTENCY_IN_PROGRESS',
-          detail: 'The matching testing-candidate command is being processed.',
-        });
-      }
+      const replay = await reserveIdempotencyKey<TestingCandidateSummary>(client, context, requestFingerprint, {
+        missing: 'HON testing candidate idempotency record unexpectedly missing.',
+        reused: 'The idempotency key was already used for a different testing-candidate command.',
+        inProgress: 'The matching testing-candidate command is being processed.',
+      });
+      if (replay) return { candidate: replay, replayed: true };
 
       // Serialize first-registration races. The database uniqueness constraint remains
       // authoritative; the lock supplies a deterministic command-level conflict instead
@@ -369,53 +322,12 @@ export class TestingCandidateService {
       }
       const priorCandidate = toSummary(currentRow);
 
-      const reservation = await client.query<{ id: string }>(
-        `INSERT INTO hon.idempotency_records (
-           organization_id, school_id, principal_id, idempotency_key, request_fingerprint, status, expires_at
-         )
-         VALUES ($1, $2, $3, $4, $5, 'IN_PROGRESS', now() + interval '24 hours')
-         ON CONFLICT (organization_id, school_id, principal_id, idempotency_key) DO NOTHING
-         RETURNING id`,
-        [
-          context.organizationId,
-          context.schoolId,
-          context.principalId,
-          context.idempotencyKey,
-          requestFingerprint,
-        ],
-      );
-      if (!reservation.rowCount) {
-        const existing = await client.query<IdempotencyRecord>(
-          `SELECT request_fingerprint, status, response_body
-           FROM hon.idempotency_records
-           WHERE organization_id = $1
-             AND school_id = $2
-             AND principal_id = $3
-             AND idempotency_key = $4
-           FOR UPDATE`,
-          [
-            context.organizationId,
-            context.schoolId,
-            context.principalId,
-            context.idempotencyKey,
-          ],
-        );
-        const record = existing.rows[0];
-        if (!record) throw new Error('HON testing candidate grade idempotency record unexpectedly missing.');
-        if (record.request_fingerprint !== requestFingerprint) {
-          throw new ConflictException({
-            code: 'IDEMPOTENCY_KEY_REUSED',
-            detail: 'The idempotency key was already used for a different testing-candidate grading command.',
-          });
-        }
-        if (record.status === 'COMPLETED' && record.response_body) {
-          return { candidate: record.response_body, replayed: true };
-        }
-        throw new ConflictException({
-          code: 'IDEMPOTENCY_IN_PROGRESS',
-          detail: 'The matching testing-candidate grading command is being processed.',
-        });
-      }
+      const replay = await reserveIdempotencyKey<TestingCandidateSummary>(client, context, requestFingerprint, {
+        missing: 'HON testing candidate grade idempotency record unexpectedly missing.',
+        reused: 'The idempotency key was already used for a different testing-candidate grading command.',
+        inProgress: 'The matching testing-candidate grading command is being processed.',
+      });
+      if (replay) return { candidate: replay, replayed: true };
 
       // A matching completed key is replayed above. Thus every fresh mutation
       // has its own key and must match the version the instructor observed.

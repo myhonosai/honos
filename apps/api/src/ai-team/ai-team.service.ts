@@ -25,6 +25,7 @@ import {
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
 import { asIso } from '../foundation/fields.js';
+import { reserveIdempotencyKey } from '../foundation/idempotency-reservation.js';
 
 interface PresentationPreferenceRow {
   id: string;
@@ -35,12 +36,6 @@ interface PresentationPreferenceRow {
   version: number;
   createdAt: Date | string;
   updatedAt: Date | string;
-}
-
-interface IdempotencyRecord {
-  request_fingerprint: string;
-  status: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
-  response_body: AiTeamDirectoryAgent | null;
 }
 
 interface NormalizedPresentationInput {
@@ -231,47 +226,12 @@ export class AiTeamService {
 
     return this.database.withTenantTransaction(context, async (client) => {
       await this.requireCompleteEntitlement(client);
-      const reservation = await client.query<{ id: string }>(
-        `INSERT INTO hon.idempotency_records (
-           organization_id, school_id, principal_id, idempotency_key, request_fingerprint, status, expires_at
-         ) VALUES ($1, $2, $3, $4, $5, 'IN_PROGRESS', now() + interval '24 hours')
-         ON CONFLICT (organization_id, school_id, principal_id, idempotency_key) DO NOTHING
-         RETURNING id`,
-        [
-          context.organizationId,
-          context.schoolId,
-          context.principalId,
-          context.idempotencyKey,
-          requestFingerprint,
-        ],
-      );
-      if (!reservation.rowCount) {
-        const existing = await client.query<IdempotencyRecord>(
-          `SELECT request_fingerprint, status, response_body
-           FROM hon.idempotency_records
-           WHERE organization_id = $1::uuid
-             AND school_id = $2::uuid
-             AND principal_id = $3::uuid
-             AND idempotency_key = $4
-           FOR UPDATE`,
-          [context.organizationId, context.schoolId, context.principalId, context.idempotencyKey],
-        );
-        const record = existing.rows[0];
-        if (!record) throw new Error('HON AI Team presentation idempotency record unexpectedly missing.');
-        if (record.request_fingerprint !== requestFingerprint) {
-          throw new ConflictException({
-            code: 'IDEMPOTENCY_KEY_REUSED',
-            detail: 'The idempotency key was already used for a different AI Team presentation update.',
-          });
-        }
-        if (record.status === 'COMPLETED' && record.response_body) {
-          return { agent: record.response_body, replayed: true };
-        }
-        throw new ConflictException({
-          code: 'IDEMPOTENCY_IN_PROGRESS',
-          detail: 'The matching AI Team presentation update is being processed.',
-        });
-      }
+      const replay = await reserveIdempotencyKey<AiTeamDirectoryAgent>(client, context, requestFingerprint, {
+        missing: 'HON AI Team presentation idempotency record unexpectedly missing.',
+        reused: 'The idempotency key was already used for a different AI Team presentation update.',
+        inProgress: 'The matching AI Team presentation update is being processed.',
+      });
+      if (replay) return { agent: replay, replayed: true };
 
       const priorResult = await client.query<PresentationPreferenceRow>(
         `SELECT
