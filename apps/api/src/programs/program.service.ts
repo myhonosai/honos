@@ -7,6 +7,7 @@ import type {
   ScheduleItemStatus,
 } from '@hon/contracts';
 import { RuntimeDatabaseService } from '../foundation/runtime-database.service.js';
+import { reserveIdempotencyKey } from '../foundation/idempotency-reservation.js';
 
 interface ProgramRow {
   id: string;
@@ -17,12 +18,6 @@ interface ProgramRow {
   status: ScheduleItemStatus;
   version: number;
   createdAt: Date | string;
-}
-
-interface IdempotencyRecord {
-  request_fingerprint: string;
-  status: 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
-  response_body: ProgramSummary | null;
 }
 
 interface NormalizedProgramInput {
@@ -95,54 +90,12 @@ export class ProgramService {
       .digest('hex');
 
     return this.database.withTenantTransaction(context, async (client) => {
-      const reservation = await client.query<{ id: string }>(
-        `INSERT INTO hon.idempotency_records (
-           organization_id, school_id, principal_id, idempotency_key, request_fingerprint, status, expires_at
-         )
-         VALUES ($1, $2, $3, $4, $5, 'IN_PROGRESS', now() + interval '24 hours')
-         ON CONFLICT (organization_id, school_id, principal_id, idempotency_key) DO NOTHING
-         RETURNING id`,
-        [
-          context.organizationId,
-          context.schoolId,
-          context.principalId,
-          context.idempotencyKey,
-          requestFingerprint,
-        ],
-      );
-
-      if (!reservation.rowCount) {
-        const existing = await client.query<IdempotencyRecord>(
-          `SELECT request_fingerprint, status, response_body
-           FROM hon.idempotency_records
-           WHERE organization_id = $1
-             AND school_id = $2
-             AND principal_id = $3
-             AND idempotency_key = $4
-           FOR UPDATE`,
-          [
-            context.organizationId,
-            context.schoolId,
-            context.principalId,
-            context.idempotencyKey,
-          ],
-        );
-        const record = existing.rows[0];
-        if (!record) throw new Error('HON program idempotency record unexpectedly missing.');
-        if (record.request_fingerprint !== requestFingerprint) {
-          throw new ConflictException({
-            code: 'IDEMPOTENCY_KEY_REUSED',
-            detail: 'The idempotency key was already used for a different program command.',
-          });
-        }
-        if (record.status === 'COMPLETED' && record.response_body) {
-          return { program: record.response_body, replayed: true };
-        }
-        throw new ConflictException({
-          code: 'IDEMPOTENCY_IN_PROGRESS',
-          detail: 'The matching program command is being processed.',
-        });
-      }
+      const replay = await reserveIdempotencyKey<ProgramSummary>(client, context, requestFingerprint, {
+        missing: 'HON program idempotency record unexpectedly missing.',
+        reused: 'The idempotency key was already used for a different program command.',
+        inProgress: 'The matching program command is being processed.',
+      });
+      if (replay) return { program: replay, replayed: true };
 
       let created;
       try {
