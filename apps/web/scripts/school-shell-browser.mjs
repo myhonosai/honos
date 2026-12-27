@@ -442,7 +442,7 @@ for (const mode of ['modern', 'big-button']) {
       const icon = slot.querySelector('svg').getBoundingClientRect(), label = slot.querySelector('span'), text = label.getBoundingClientRect();
       return { name: label.textContent, iconTop: Math.round(icon.top), textTop: Math.round(text.top), lines: Math.round(text.height / parseFloat(getComputedStyle(label).lineHeight)), clipped: label.scrollWidth > label.clientWidth + 1 };
     }));
-    assert.deepEqual(slots.map((slot) => slot.name), ['Dashboard', 'Contacts', 'Pipeline', 'Calendar', 'More']);
+    assert.deepEqual(slots.map((slot) => slot.name), ['Dashboard', 'Attendance', 'Contacts', 'Calendar', 'More']);
     assert.equal(new Set(slots.map((slot) => slot.iconTop)).size, 1, `icons share one line: ${JSON.stringify(slots)}`);
     assert.equal(new Set(slots.map((slot) => slot.textTop)).size, 1, `labels share one line: ${JSON.stringify(slots)}`);
     assert.equal(slots.every((slot) => slot.lines === 1 && !slot.clipped), true, `one unclipped line each: ${JSON.stringify(slots)}`);
