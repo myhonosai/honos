@@ -114,7 +114,7 @@ it('shows each tab, says when the role does not include one, and formats money i
   const tab = (initialTab: CardTab) => renderToStaticMarkup(<ContactCard language="en" card={card} initialTab={initialTab}/>);
   const overview = tab('overview');
   expect(overview).toContain('Kids monthly · Little Tigers'); expect(overview).toContain('Karate: White'); expect(overview).toContain('data-tone="soon"');
-  expect(overview).toMatch(/data-tab="appointments" data-allowed="false"/); expect(overview).toMatch(/Messages<span[^>]*>4<\/span>/);
+  expect(overview).toMatch(/data-testid="contact-part-appointments" data-allowed="false"/); expect(overview.match(/data-tab="/g)).toHaveLength(5); expect(overview).toMatch(/Messages &amp; history<span[^>]*>4<\/span>/);
   expect(tab('appointments')).toContain('Your role doesn’t include this.'); expect(tab('membership')).toContain('Your role doesn’t include this.');
   expect(tab('family')).toContain('Gale Able'); expect(tab('family')).toContain('billing contact');
   expect(tab('tasks')).toContain('Call about the belt test');
@@ -148,7 +148,7 @@ it('a membership-only role sees memberships but a not-allowed billing tab and no
   const card = { state: 'READY', card: verifySchoolContactCard(body, person) } as const;
   const tab = (initialTab: CardTab) => renderToStaticMarkup(<ContactCard language="en" card={card} initialTab={initialTab}/>);
   expect(tab('billing')).toContain('Your role doesn’t include this.'); expect(tab('billing')).not.toContain('$');
-  expect(tab('overview')).toMatch(/data-tab="billing" data-allowed="false"/); expect(tab('overview')).toMatch(/Messages<span[^>]*>2<\/span>/);
+  expect(tab('billing')).toMatch(/data-testid="contact-part-billing" data-allowed="false"/); expect(tab('billing')).toMatch(/data-tab="membership" data-allowed="true"/); expect(tab('overview')).toMatch(/Messages &amp; history<span[^>]*>2<\/span>/);
   const messages = tab('messages');
   expect(messages).toContain('2'); expect(messages.match(/<li>/g)).toHaveLength(1);
 });

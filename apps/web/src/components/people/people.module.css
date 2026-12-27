@@ -94,6 +94,9 @@
 .tab[data-allowed="false"] { color: #8399ad; }
 .tab:focus-visible { outline: 3px solid var(--hon-accent, #8de3d8); outline-offset: 2px; }
 .tabBody { display: grid; gap: 8px; min-width: 0; font-size: 14px; }
+.part { display: grid; gap: 8px; min-width: 0; }
+.part + .part, .tabBody > :not(.part) + .part { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--hon-line, #24405a); }
+.partTitle { margin: 0; font-size: 14px; font-weight: 700; color: var(--hon-text, #eef6fc); }
 .facts2 { display: grid; gap: 8px; margin: 0; }
 .facts2 > div { display: grid; grid-template-columns: minmax(110px, 30%) minmax(0, 1fr); gap: 8px; }
 .facts2 dt { color: var(--hon-muted, #9fb4c8); font-size: 13px; }

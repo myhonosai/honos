@@ -21,7 +21,7 @@ describe('school shell navigation catalog', () => {
     expect(SCHOOL_SHELL_SECTIONS.map(section => shellText('en', section.titleKey))).toEqual(['Dashboard', 'AI', 'Calendar', 'Contacts', 'Lead', 'Communication', 'Finance', 'Marketing', 'Ranks', 'Business', 'Community']);
     const menu = Object.fromEntries(SCHOOL_SHELL_SECTIONS.map(section => [section.key, schoolShellSectionItems(section.key).map(item => shellText('en', item.titleKey))]));
     expect(menu).toEqual({
-      dashboard: ['Dashboard', 'Ask HON'], ai: ['AI Team', 'Conversation AI'], calendar: ['Calendar', 'Attendance'], contacts: ['Contact list', 'Staff'],
+      dashboard: ['Dashboard', 'Ask HON'], ai: ['AI Team', 'Conversation AI'], calendar: ['Calendar', 'Attendance'], contacts: ['Contacts', 'Staff'],
       leads: ['Lead pipeline', 'Automations'], communication: ['Inbox', 'Email', 'Parent app', 'Calls', 'Facebook & Instagram'], finance: ['Checkout Pages', 'Point of Sale', 'Shopify', 'Invoices'],
       marketing: ['Website', 'Marketing', 'Referrals', 'Ads', 'Creative Studio'], ranks: ['Rank setup', 'Tests', 'Mass rank promotion'], business: ['Membership', 'Reports'], community: ['Community'],
     });

@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { SCHOOL_CONTACT_ENDS_WITHIN, SCHOOL_CONTACT_MEMBERSHIP_FILTERS, SCHOOL_CONTACT_SEGMENTS, SCHOOL_CONTACT_SORTS, SCHOOL_CONTACT_TYPES, type SchoolContactOptions,
   type SchoolContactField, type SchoolContactSort } from '@hon/contracts';
 import { CONTACT_QUERY_MAX, NO_BELT, NO_CONTACT_FILTERS, contactFiltersOk, type ContactFilters } from './contacts-http';
@@ -44,6 +44,9 @@ export function endBadge(language: string, endsAt: string | null, now = Date.now
 }
 
 /** The contacts card body: search, segment chips with counts, student filters, rows with plan, belt and end date, and paging. */
+/** How long typing pauses before the list searches. */
+export const SEARCH_PAUSE_MS = 350;
+
 export function ContactsList(props: ContactsListProps): React.ReactElement {
   const { language, list, filters, options, selectedId, pt, onOpen, onFilters, onMore } = props;
   const t = (key: ContactsKey, vars?: Readonly<Record<string, string | number>>) => contactsText(language, key, vars);
@@ -63,12 +66,18 @@ export function ContactsList(props: ContactsListProps): React.ReactElement {
   const [customAge, setCustomAge] = useState(false);
   const ageValue = customAge || (band && !CONTACT_AGE_BANDS.some(([a, b]) => bandKey(a, b) === band)) ? 'CUSTOM' : band;
   const [rangeEnds, setRangeEnds] = useState(false);
+  // Search as the desk types (UX review 2026-12-26); Enter still searches at once.
+  const typing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined), latest = useRef(filters);
+  latest.current = filters;
+  useEffect(() => () => clearTimeout(typing.current), []);
+  // The pause ends against the filters as they are then, so a chip pressed meanwhile is kept.
+  const typed = (query: string) => { clearTimeout(typing.current); typing.current = setTimeout(() => { if (query !== latest.current.query) onFilters?.({ ...latest.current, query }); }, SEARCH_PAUSE_MS); };
   const endsValue = rangeEnds || filters.endsFrom || filters.endsTo ? 'RANGE' : filters.endsWithinDays;
   return <>
-    <form className={styles.search} role="search" onSubmit={e => { e.preventDefault(); set({ query: String(new FormData(e.currentTarget).get('query') ?? '') }); }}>
+    <form className={styles.search} role="search" onSubmit={e => { e.preventDefault(); clearTimeout(typing.current); set({ query: String(new FormData(e.currentTarget).get('query') ?? '') }); }}>
       <label htmlFor={`${base}-q`}>{pt('searchLabel')}</label>
       <div className={styles.searchRow}>
-        <input id={`${base}-q`} name="query" type="search" maxLength={CONTACT_QUERY_MAX} autoComplete="off" defaultValue={filters.query}/>
+        <input id={`${base}-q`} name="query" type="search" maxLength={CONTACT_QUERY_MAX} autoComplete="off" defaultValue={filters.query} onChange={e => typed(e.currentTarget.value)}/>
         <button type="submit" className={styles.secondary} disabled={busy}>{pt('searchButton')}</button>
       </div>
     </form>
