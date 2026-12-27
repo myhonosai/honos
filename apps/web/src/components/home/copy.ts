@@ -2,7 +2,7 @@ import type { ShellLanguage as HonLanguage } from '../school-shell/copy';
 
 const en = {
   greetingMorning: 'Good morning', greetingAfternoon: 'Good afternoon', greetingEvening: 'Good evening',
-  yourSchool: 'your school', heroLead: 'Here is what your verified school records show right now.',
+  yourSchool: 'your school', checkIn: 'Check in students', heroLead: 'Here is what your verified school records show right now.',
   loading: 'Loading…', kpiDenied: 'Not included in your access', kpiUnavailable: 'Could not be verified right now',
   notConnected: 'Not connected yet',
   kpiActiveMemberships: 'Active memberships', kpiActiveMembershipsDetail: 'Current memberships in Active state',
@@ -47,7 +47,7 @@ export type HomeKey = keyof typeof en;
 
 const ko: Record<HomeKey, string> = {
   greetingMorning: '좋은 아침입니다', greetingAfternoon: '안녕하세요', greetingEvening: '좋은 저녁입니다',
-  yourSchool: '우리 도장', heroLead: '확인된 도장 기록이 지금 보여 주는 내용입니다.',
+  yourSchool: '우리 도장', checkIn: '출석 체크', heroLead: '확인된 도장 기록이 지금 보여 주는 내용입니다.',
   loading: '불러오는 중…', kpiDenied: '내 권한에 포함되지 않음', kpiUnavailable: '지금은 확인할 수 없음',
   notConnected: '아직 연결되지 않음',
   kpiActiveMemberships: '활성 회원권', kpiActiveMembershipsDetail: '현재 활성 상태인 회원권',
@@ -90,7 +90,7 @@ const ko: Record<HomeKey, string> = {
 
 const es: Record<HomeKey, string> = {
   greetingMorning: 'Buenos días', greetingAfternoon: 'Buenas tardes', greetingEvening: 'Buenas noches',
-  yourSchool: 'tu escuela', heroLead: 'Esto es lo que muestran ahora los registros verificados de tu escuela.',
+  yourSchool: 'tu escuela', checkIn: 'Registrar asistencia', heroLead: 'Esto es lo que muestran ahora los registros verificados de tu escuela.',
   loading: 'Cargando…', kpiDenied: 'No incluido en tu acceso', kpiUnavailable: 'No se pudo verificar ahora',
   notConnected: 'Aún no conectado',
   kpiActiveMemberships: 'Membresías activas', kpiActiveMembershipsDetail: 'Membresías actuales en estado activo',

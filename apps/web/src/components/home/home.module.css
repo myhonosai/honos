@@ -10,6 +10,12 @@
   background: var(--hon-surface);
 }
 .heroHead { display: grid; justify-items: center; text-align: center; gap: 4px; }
+/* Top of Home (UX review 2026-12-26): greeting, date and the two front-desk actions; today's work follows at once. */
+.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--hon-space-2) var(--hon-space-4); }
+.top .greeting { font-size: var(--hon-text-2xl); }
+.topActions { display: flex; flex-wrap: wrap; gap: var(--hon-space-2); margin: 0 0 0 auto; }
+.secondary { display: inline-flex; align-items: center; gap: 8px; min-height: calc(var(--hon-control-h) + 4px); padding: 0 var(--hon-space-4); border-radius: 999px; font-weight: 600; text-decoration: none; border: 1px solid var(--hon-border); color: var(--hon-text) !important; }
+.sectionTitle { margin: 0; font-size: var(--hon-text-lg); }
 .greeting { margin: 0; font-family: var(--hon-font-display); font-size: var(--hon-text-3xl); line-height: 1.1; font-weight: 600; letter-spacing: -0.02em; }
 .greeting span { color: var(--hon-text); }
 .lead { margin: 0; color: var(--hon-text-muted); }

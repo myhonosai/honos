@@ -60,12 +60,75 @@ export function SchoolHomeView({ language, mode, schoolName, selection, sources,
     ['/staff/action-center/approvals', 'quickApprovals'], ['/staff/work', 'quickTasks'], [scoped('/staff/operations', selection), 'quickReport']];
 
   return <main className={styles.home} data-hon-native data-home="ready" data-mode={mode} data-art={style}>
-    <section className={styles.hero} aria-labelledby="home-greeting">
-      <header className={styles.heroHead}>
-        <h1 id="home-greeting" className={styles.greeting}>{t(greetingKey(now))}, <span>{schoolName ?? t('yourSchool')}</span></h1>
-        <p className={styles.lead}>{t('heroLead')}</p>
-        <p className={styles.today}><time dateTime={now.toISOString()}>{today}</time></p>
-      </header>
+    <header className={styles.top}>
+      <h1 id="home-greeting" className={styles.greeting}>{t(greetingKey(now))}, <span>{schoolName ?? t('yourSchool')}</span></h1>
+      <p className={styles.today}><time dateTime={now.toISOString()}>{today}</time></p>
+      <p className={styles.topActions}><a className={styles.primary} href="/staff/attendance"><ShellIcon name="attendance" /><span>{t('checkIn')}</span></a><a className={styles.secondary} href={honAsk ? '#home-hon' : '/staff/hon'}><ShellIcon name="hon" /><span>{t('askHon')}</span></a></p>
+    </header>
+
+    <div className={styles.grid} data-home-row="today">
+      <Card title={t('scheduleTitle')} panel={sources.sessions} t={t} footer={<><a href="/staff/attendance">{t('checkIn')} →</a> <a href="/staff/schedule/sessions">{t('scheduleOpen')} →</a></>}>
+        {sessions => { const today = todaySessions(sessions, now), partial = sessionSnapshotSaturated(sessions);
+          return <>{today.length ? <ol className={styles.list}>{today.map(session => <li key={session.sessionId}>
+            <time dateTime={session.startsAt}>{time(session.startsAt)}</time>
+            <span><strong>{session.name}</strong><small>{[session.roomName, t('capacity', { count: number(session.capacity) })].filter(Boolean).join(' · ')}</small></span>
+          </li>)}</ol> : !partial ? <p className={styles.empty}>{t('scheduleEmpty')}</p> : null}
+          {partial && <p className={styles.empty} data-schedule="partial">{t('schedulePartial')}</p>}</>; }}
+      </Card>
+      <Card title={t('tasksTitle')} panel={sources.work} t={t} footer={<a href="/staff/work">{t('tasksOpen')} →</a>}>
+        {items => { const tasks = myTasks(items); return tasks.length ? <ol className={styles.list}>{tasks.map(task => <li key={task.workItemId} data-priority={task.priority}>
+          <span className={styles.priority}>{t(`priority${task.priority}` as HomeKey)}</span>
+          <span><strong>{task.title}</strong><small>{task.dueAt ? `${t('due')} ${day(task.dueAt)}` : t('noDue')}</small></span>
+        </li>)}</ol> : <p className={styles.empty}>{t('tasksEmpty')}</p>; }}
+      </Card>
+      <Card title={t('recentTitle')} panel={sources.leads} t={t} footer={<a href={scoped('/staff/crm/leads', selection)}>{t('recentOpen')} →</a>}>
+        {leads => { const recent = recentLeads(leads); return recent.length ? <ol className={styles.list}>{recent.map(lead => <li key={lead.id}>
+          <time dateTime={lead.createdAt}>{day(lead.createdAt)}</time>
+          <span><strong>{lead.givenName} {lead.familyName}</strong>{lead.nextFollowUpAt && <small>{t('followUp')} {day(lead.nextFollowUpAt)}</small>}</span>
+        </li>)}</ol> : <p className={styles.empty}>{t('recentEmpty')}</p>; }}
+      </Card>
+    </div>
+
+    <nav className={styles.help} aria-labelledby="home-help">
+      <a className={styles.helpAsk} href="/staff/hon"><span className={styles.helpMic} aria-hidden="true"><ShellIcon name="hon" /></span><strong id="home-help">{t('helpTitle')}</strong></a>
+      <ul aria-label={t('quickTitle')}>{quick.map(([href, key]) => <li key={key}><a href={href}>{t(key)}</a></li>)}</ul>
+    </nav>
+
+    {mode === 'big-button' && <section className={styles.areas} aria-labelledby="home-areas">
+      <header className={styles.sectionHead}><h2 id="home-areas">{t('areasTitle')}</h2><p>{t('areasLead')}</p></header>
+      {/* Owner menu (2026-11-16): the same headings as the menu, each with its page cards. */}
+      {SCHOOL_SHELL_SECTIONS.map(section => { const items = schoolShellSectionItems(section.key).filter(item => item.key !== 'home');
+        return items.length > 0 && <section key={section.key} className={styles.areaGroup} data-area-section={section.key} aria-labelledby={`home-area-${section.key}`}>
+          <h3 id={`home-area-${section.key}`}>{shellText(language, section.titleKey)}</h3>
+          <ul>{items.map(item => <li key={item.key} data-area={item.key}>
+            <a href={schoolShellHref(item.routes[0]!, selection)}><span className={styles.areaIcon} aria-hidden="true"><ShellIcon name={item.key} size={30} /></span>
+              <strong>{shellText(language, item.titleKey)}</strong><small>{schoolShellListed(item).slice(0, 2).map(route => shellText(language, route.titleKey)).join(' · ')}</small></a>
+          </li>)}</ul>
+        </section>; })}
+    </section>}
+
+    <section aria-labelledby="home-kpis">
+      <h2 id="home-kpis" className={styles.visuallyHidden}>{t('kpiTitle')}</h2>
+      <ul className={styles.kpis}>{kpis.filter(kpi => kpi.state !== 'NOT_CONNECTED').map(kpi => <KpiTile key={kpi.key} kpi={kpi} t={t} number={number} />)}</ul>
+    </section>
+
+    {goals}
+
+    {money}
+
+    {findMoney}
+
+    <div className={styles.grid} data-home-row="trends">
+      <Card title={t('leadsTitle')} lead={t('leadsLead')} panel={sources.operations} t={t} footer={<a href={scoped('/staff/crm/leads', selection)}>{t('recentOpen')} →</a>}>
+        {snapshot => <Bars bars={leadOutcomes(snapshot)} t={t} number={number} />}
+      </Card>
+      <Card title={t('membersTitle')} lead={t('membersLead')} panel={sources.operations} t={t} footer={<a href="/staff/memberships">{t('kpiActiveMemberships')} →</a>}>
+        {snapshot => <Bars bars={membershipMix(snapshot)} t={t} number={number} />}
+      </Card>
+    </div>
+
+    <section className={styles.hero} aria-labelledby="home-team">
+      <h2 id="home-team" className={styles.sectionTitle}>{t('teamTitle')}</h2>
       {/* When every teammate shares one state that is not ready, say it once under the stage instead of eight times. */}
       <div className={styles.stage}>
         <ul className={styles.agents} aria-label={t('teamTitle')}>{team.slice(0, half).map(agent => <Agent key={agent.id} agent={agent} t={t} quiet={shared !== null} />)}</ul>
@@ -89,68 +152,6 @@ export function SchoolHomeView({ language, mode, schoolName, selection, sources,
     </section>
 
     {teamChat}
-
-    {money}
-
-    {findMoney}
-
-    <nav className={styles.help} aria-labelledby="home-help">
-      <a className={styles.helpAsk} href="/staff/hon"><span className={styles.helpMic} aria-hidden="true"><ShellIcon name="hon" /></span><strong id="home-help">{t('helpTitle')}</strong></a>
-      <ul aria-label={t('quickTitle')}>{quick.map(([href, key]) => <li key={key}><a href={href}>{t(key)}</a></li>)}</ul>
-    </nav>
-
-    {mode === 'big-button' && <section className={styles.areas} aria-labelledby="home-areas">
-      <header className={styles.sectionHead}><h2 id="home-areas">{t('areasTitle')}</h2><p>{t('areasLead')}</p></header>
-      {/* Owner menu (2026-11-16): the same headings as the menu, each with its page cards. */}
-      {SCHOOL_SHELL_SECTIONS.map(section => { const items = schoolShellSectionItems(section.key).filter(item => item.key !== 'home');
-        return items.length > 0 && <section key={section.key} className={styles.areaGroup} data-area-section={section.key} aria-labelledby={`home-area-${section.key}`}>
-          <h3 id={`home-area-${section.key}`}>{shellText(language, section.titleKey)}</h3>
-          <ul>{items.map(item => <li key={item.key} data-area={item.key}>
-            <a href={schoolShellHref(item.routes[0]!, selection)}><span className={styles.areaIcon} aria-hidden="true"><ShellIcon name={item.key} size={30} /></span>
-              <strong>{shellText(language, item.titleKey)}</strong><small>{schoolShellListed(item).slice(0, 2).map(route => shellText(language, route.titleKey)).join(' · ')}</small></a>
-          </li>)}</ul>
-        </section>; })}
-    </section>}
-
-    <section aria-labelledby="home-kpis">
-      <h2 id="home-kpis" className={styles.visuallyHidden}>{t('kpiTitle')}</h2>
-      <ul className={styles.kpis}>{kpis.map(kpi => <KpiTile key={kpi.key} kpi={kpi} t={t} number={number} />)}</ul>
-    </section>
-
-    {goals}
-
-    <div className={styles.grid}>
-      <Card title={t('leadsTitle')} lead={t('leadsLead')} panel={sources.operations} t={t} footer={<a href={scoped('/staff/crm/leads', selection)}>{t('recentOpen')} →</a>}>
-        {snapshot => <Bars bars={leadOutcomes(snapshot)} t={t} number={number} />}
-      </Card>
-      <Card title={t('membersTitle')} lead={t('membersLead')} panel={sources.operations} t={t} footer={<a href="/staff/memberships">{t('kpiActiveMemberships')} →</a>}>
-        {snapshot => <Bars bars={membershipMix(snapshot)} t={t} number={number} />}
-      </Card>
-      <Card title={t('scheduleTitle')} panel={sources.sessions} t={t} footer={<a href="/staff/schedule/sessions">{t('scheduleOpen')} →</a>}>
-        {sessions => { const today = todaySessions(sessions, now), partial = sessionSnapshotSaturated(sessions);
-          return <>{today.length ? <ol className={styles.list}>{today.map(session => <li key={session.sessionId}>
-            <time dateTime={session.startsAt}>{time(session.startsAt)}</time>
-            <span><strong>{session.name}</strong><small>{[session.roomName, t('capacity', { count: number(session.capacity) })].filter(Boolean).join(' · ')}</small></span>
-          </li>)}</ol> : !partial ? <p className={styles.empty}>{t('scheduleEmpty')}</p> : null}
-          {partial && <p className={styles.empty} data-schedule="partial">{t('schedulePartial')}</p>}</>; }}
-      </Card>
-      <Card title={t('recentTitle')} panel={sources.leads} t={t} footer={<a href={scoped('/staff/crm/leads', selection)}>{t('recentOpen')} →</a>}>
-        {leads => { const recent = recentLeads(leads); return recent.length ? <ol className={styles.list}>{recent.map(lead => <li key={lead.id}>
-          <time dateTime={lead.createdAt}>{day(lead.createdAt)}</time>
-          <span><strong>{lead.givenName} {lead.familyName}</strong>{lead.nextFollowUpAt && <small>{t('followUp')} {day(lead.nextFollowUpAt)}</small>}</span>
-        </li>)}</ol> : <p className={styles.empty}>{t('recentEmpty')}</p>; }}
-      </Card>
-      <Card title={t('tasksTitle')} panel={sources.work} t={t} footer={<a href="/staff/work">{t('tasksOpen')} →</a>}>
-        {items => { const tasks = myTasks(items); return tasks.length ? <ol className={styles.list}>{tasks.map(task => <li key={task.workItemId} data-priority={task.priority}>
-          <span className={styles.priority}>{t(`priority${task.priority}` as HomeKey)}</span>
-          <span><strong>{task.title}</strong><small>{task.dueAt ? `${t('due')} ${day(task.dueAt)}` : t('noDue')}</small></span>
-        </li>)}</ol> : <p className={styles.empty}>{t('tasksEmpty')}</p>; }}
-      </Card>
-      <article className={styles.card} data-card="pending">
-        <header><h3>{t('pendingTitle')}</h3><p>{t('pendingLead')}</p></header>
-        <ul className={styles.pending}>{(['pendingFunnel', 'pendingMarketing', 'pendingTrend'] as const).map(key => <li key={key}><span>{t(key)}</span><em>{t('notConnected')}</em></li>)}</ul>
-      </article>
-    </div>
 
     <p className={styles.more}><a href={scoped('/staff/operations', selection)}>{t('operationsReport')} →</a></p>
   </main>;

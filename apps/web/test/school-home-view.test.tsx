@@ -33,8 +33,9 @@ describe('school home view', () => {
 
   it('is honest about what is not connected: revenue, attendance rate, assistant replies, unbuilt agents', () => {
     const html = render();
-    expect(html).toMatch(/data-kpi="revenue"[^>]*data-state="NOT_CONNECTED"/);
-    expect(html).toMatch(/data-kpi="attendanceRate"[^>]*data-state="NOT_CONNECTED"/);
+    // Tiles with no data source are left off instead of filling the top row with "Not connected" (UX review 2026-12-26).
+    expect(html).not.toContain('data-kpi="revenue"'); expect(html).not.toContain('data-kpi="attendanceRate"');
+    expect(html).not.toContain('data-card="pending"');
     expect(html).toContain(esc(homeText('en', 'honOff')));
     expect(html).not.toContain('not connected yet');
     // The fixture's readiness lists only Marcus, Kai and Chad: nobody else is claimed as available.
@@ -50,6 +51,18 @@ describe('school home view', () => {
       readinessAgent('kai', 'TEACHING', 6, { providerRuntime: 'READY', available: true, blockedBy: null }), readinessAgent('chad', 'CHAD_FOLLOW_UP', 3)]) } } });
     expect(on).toContain('Open workspace: Kai');
     expect(on).not.toContain('Open workspace: Chad');
+  });
+
+  it('puts today first: check-in, classes, tasks and leads come before the numbers and the AI team (UX review 2026-12-26)', () => {
+    const html = render();
+    const at = (text: string) => html.indexOf(text);
+    expect(html).toContain('href="/staff/attendance"');
+    expect(at('Check in students')).toBeLessThan(at('Little Tigers'));
+    expect(at('Little Tigers')).toBeLessThan(at('Call back trial family'));
+    expect(at('Call back trial family')).toBeLessThan(at('Jordan Example'));
+    expect(at('Jordan Example')).toBeLessThan(at('data-kpi='));
+    expect(at('data-kpi=')).toBeLessThan(at('data-agent='));
+    expect(render({ language: 'ko' })).toContain('출석 체크'); expect(render({ language: 'es' })).toContain('Registrar asistencia');
   });
 
   it('never claims there are no classes today from a bounded snapshot, and labels capacity as capacity', () => {
