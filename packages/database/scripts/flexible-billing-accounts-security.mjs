@@ -4,14 +4,15 @@ const serviceUrl = new URL('../../../apps/api/src/billing/billing-account.servic
 const controllerUrl = new URL('../../../apps/api/src/billing/billing-account.controller.ts', import.meta.url);
 const guardUrl = new URL('../../../apps/api/src/billing/billing-account-human-ui.guard.ts', import.meta.url);
 const migrationUrl = new URL('../migrations/0159_flexible_billing_accounts.sql', import.meta.url);
+const reservationUrl = new URL('../../../apps/api/src/foundation/idempotency-reservation.ts', import.meta.url);
 
 function mustInclude(source, text, label) {
   if (!source.includes(text)) throw new Error(`Flexible billing-account direct-human source contract missing ${label}.`);
 }
 
 export async function verifyFlexibleBillingAccountsSourceContract() {
-  const [service, controller, guard, migration] = await Promise.all([
-    readFile(serviceUrl, 'utf8'), readFile(controllerUrl, 'utf8'), readFile(guardUrl, 'utf8'), readFile(migrationUrl, 'utf8'),
+  const [service, controller, guard, migration, reservation] = await Promise.all([
+    readFile(serviceUrl, 'utf8'), readFile(controllerUrl, 'utf8'), readFile(guardUrl, 'utf8'), readFile(migrationUrl, 'utf8'), readFile(reservationUrl, 'utf8'),
   ]);
   for (const [text, label] of [
     ["context.principalType !== 'HUMAN_USER'", 'HUMAN_USER service gate'],
@@ -27,8 +28,10 @@ export async function verifyFlexibleBillingAccountsSourceContract() {
     ["'billing.account.reuse'", 'reuse audit evidence'],
     ["'billing.account.create'", 'create audit evidence'],
     ["'billing.account.created'", 'inert creation outbox'],
-    ['IDEMPOTENCY_KEY_REUSED', 'payload-bound idempotency conflict'],
+    ['reserveIdempotencyKey<', 'payload-bound idempotency reservation'],
   ]) mustInclude(service, text, label);
+  // The shared reservation owns the conflict answer since cleanup area 2.
+  mustInclude(reservation, 'IDEMPOTENCY_KEY_REUSED', 'payload-bound idempotency conflict');
   for (const forbidden of ['hon.invoices', 'hon.payment_attempts', 'hon.memberships', 'hon.membership_payment_schedules', 'hon.communication_messages', 'hon.ai_usage_ledger', 'hon.action_requests']) {
     if (service.includes(forbidden)) throw new Error(`Flexible billing-account service acquired forbidden side-effect dependency: ${forbidden}.`);
   }
