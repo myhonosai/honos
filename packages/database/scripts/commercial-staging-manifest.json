@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "292c1c4791eba1fb1238ae595f7c0c2766c697d874504256f2ad78ffdaa16207",
+  "chainSha256": "ad3cce7ccf4d628003bde017cd2becbe72c541dae7f27574dd58de5250e50130",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1549,6 +1549,10 @@
     {
       "file": "0825_setup_checklist_first_win.sql",
       "sha256": "155925623821a7d865fbfcb26099106b1e2c7ad2480bdef46d5acb79662e46e7"
+    },
+    {
+      "file": "0826_scale_indexes_and_school_filters.sql",
+      "sha256": "1e52b9d1c87c11427ba658f3b8bd203e95bc56ac11f454683625f0f58f3ddaa3"
     }
   ]
 }
