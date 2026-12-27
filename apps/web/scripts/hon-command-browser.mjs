@@ -2403,7 +2403,7 @@ const openFresh = async (section, name) => {
   for (let i = 0; i < 200 && ((ppl.recordReads ?? 0) <= records || ppl.consentReads <= consents); i++) await new Promise((done) => setTimeout(done, 50));
   await section().getByTestId('person-consents').getByRole('button').first().waitFor();
 };
-const TITLES = { en: ['People', 'Child details', 'Save changes'], ko: ['사람', '자녀 정보', '변경 사항 저장'], es: ['Personas', 'Datos del niño', 'Guardar cambios'] };
+const TITLES = { en: ['Contacts', 'Child details', 'Save changes'], ko: ['연락처', '자녀 정보', '변경 사항 저장'], es: ['Contactos', 'Datos del niño', 'Guardar cambios'] };
 for (const [name, viewport, nextTheme, language] of [['desktop-1440', { width: 1440, height: 900 }, 'modern', 'en'], ['desktop-1440', { width: 1440, height: 900 }, 'classic', 'en'],
   ['desktop-1440', { width: 1440, height: 900 }, 'big-button', 'en'], ['phone-390', { width: 390, height: 844 }, 'modern', 'en'], ['phone-390', { width: 390, height: 844 }, 'big-button', 'ko'],
   ['desktop-1440', { width: 1440, height: 900 }, 'modern', 'ko'], ['desktop-1440', { width: 1440, height: 900 }, 'classic', 'es'], ['phone-390', { width: 390, height: 844 }, 'classic', 'es']]) {
