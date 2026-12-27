@@ -1,10 +1,10 @@
 /** People screen wording (en / ko / es). */
 const en = {
   profileTitle: 'Edit profile', profileIntro: 'Review this person’s details, then save each part. Membership, billing and messages are not changed here.', profileClose: 'Close',
-  title: 'People', intro: 'Find a student, parent or contact at your school and correct their name, email, phone or a child’s birth date.',
+  title: 'Contacts', intro: 'Find a student, parent or contact at your school and correct their name, email, phone or a child’s birth date.',
   refresh: 'Refresh', searchLabel: 'Search by name, email or phone', searchButton: 'Search', listTitle: 'People at this school',
-  listNone: 'No one matches this search.', listCapped: 'Showing the first {n}. Search to narrow the list.', listLoading: 'Reading people…',
-  listDenied: 'Your access does not include people at this school. Nothing is shown.', listUnavailable: 'People could not be loaded. Nothing is shown.',
+  listNone: 'No one matches this search.', listCapped: 'Showing the first {n}. Search to narrow the list.', listLoading: 'Loading contacts…',
+  listDenied: 'Your access does not include people at this school. Nothing is shown.', listUnavailable: 'Couldn’t load contacts.', listRetry: 'Try again',
   open: 'Open', noEmail: 'No email', noPhone: 'No phone',
   pick: 'Choose a person to see and correct their details.', recordLoading: 'Reading this person…',
   recordDenied: 'Your access does not include this person’s details.', recordMissing: 'This person is not at this school.',
@@ -51,10 +51,10 @@ const en = {
 type Key = keyof typeof en;
 const ko: Record<Key, string> = {
   profileTitle: '프로필 수정', profileIntro: '이 사람의 정보를 확인한 뒤 항목별로 저장하세요. 회원권, 결제, 메시지는 여기서 바뀌지 않습니다.', profileClose: '닫기',
-  title: '사람', intro: '도장의 학생, 보호자 또는 연락처를 찾아 이름, 이메일, 전화번호 또는 자녀의 생년월일을 고칩니다.',
+  title: '연락처', intro: '도장의 학생, 보호자 또는 연락처를 찾아 이름, 이메일, 전화번호 또는 자녀의 생년월일을 고칩니다.',
   refresh: '새로 고침', searchLabel: '이름, 이메일 또는 전화번호로 검색', searchButton: '검색', listTitle: '이 도장의 사람',
-  listNone: '검색과 일치하는 사람이 없습니다.', listCapped: '처음 {n}명을 보여 줍니다. 검색으로 범위를 좁히세요.', listLoading: '사람을 읽는 중…',
-  listDenied: '이 도장의 사람에 대한 접근 권한이 없습니다. 아무것도 표시되지 않습니다.', listUnavailable: '사람을 불러올 수 없습니다. 아무것도 표시되지 않습니다.',
+  listNone: '검색과 일치하는 사람이 없습니다.', listCapped: '처음 {n}명을 보여 줍니다. 검색으로 범위를 좁히세요.', listLoading: '연락처를 불러오는 중…',
+  listDenied: '이 도장의 사람에 대한 접근 권한이 없습니다. 아무것도 표시되지 않습니다.', listUnavailable: '연락처를 불러오지 못했습니다.', listRetry: '다시 시도',
   open: '열기', noEmail: '이메일 없음', noPhone: '전화번호 없음',
   pick: '세부 정보를 보고 고칠 사람을 선택하세요.', recordLoading: '이 사람을 읽는 중…',
   recordDenied: '이 사람의 세부 정보에 대한 접근 권한이 없습니다.', recordMissing: '이 사람은 이 도장에 없습니다.',
@@ -100,10 +100,10 @@ const ko: Record<Key, string> = {
 };
 const es: Record<Key, string> = {
   profileTitle: 'Editar perfil', profileIntro: 'Revise los datos de esta persona y guarde cada parte. La membresía, la facturación y los mensajes no cambian aquí.', profileClose: 'Cerrar',
-  title: 'Personas', intro: 'Busca un estudiante, padre o contacto de tu escuela y corrige su nombre, correo, teléfono o la fecha de nacimiento de un niño.',
+  title: 'Contactos', intro: 'Busca un estudiante, padre o contacto de tu escuela y corrige su nombre, correo, teléfono o la fecha de nacimiento de un niño.',
   refresh: 'Actualizar', searchLabel: 'Buscar por nombre, correo o teléfono', searchButton: 'Buscar', listTitle: 'Personas de esta escuela',
-  listNone: 'Nadie coincide con esta búsqueda.', listCapped: 'Se muestran los primeros {n}. Busca para acotar la lista.', listLoading: 'Leyendo personas…',
-  listDenied: 'Tu acceso no incluye las personas de esta escuela. No se muestra nada.', listUnavailable: 'No se pudieron cargar las personas. No se muestra nada.',
+  listNone: 'Nadie coincide con esta búsqueda.', listCapped: 'Se muestran los primeros {n}. Busca para acotar la lista.', listLoading: 'Cargando contactos…',
+  listDenied: 'Tu acceso no incluye las personas de esta escuela. No se muestra nada.', listUnavailable: 'No se pudieron cargar los contactos.', listRetry: 'Reintentar',
   open: 'Abrir', noEmail: 'Sin correo', noPhone: 'Sin teléfono',
   pick: 'Elige una persona para ver y corregir sus datos.', recordLoading: 'Leyendo a esta persona…',
   recordDenied: 'Tu acceso no incluye los datos de esta persona.', recordMissing: 'Esta persona no está en esta escuela.',

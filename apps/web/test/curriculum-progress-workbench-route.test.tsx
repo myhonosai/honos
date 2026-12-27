@@ -26,7 +26,7 @@ describe('protected human curriculum progress route', () => {
   it('declares exactly the new page once and preserves all existing normalized page routes', () => {
     const manifest = JSON.parse(readFileSync('public/manus-routes.json', 'utf8'));
     expect(Object.keys(manifest)).toEqual(['routes']);
-    expect(manifest.routes.filter((r: { path: string }) => r.path === '/staff/curriculum/progress')).toEqual([{ path: '/staff/curriculum/progress', title: 'HON | Human Curriculum Progress' }]);
+    expect(manifest.routes.filter((r: { path: string }) => r.path === '/staff/curriculum/progress')).toEqual([{ path: '/staff/curriculum/progress', title: 'HON | Curriculum progress' }]);
     const paths: string[] = [];
     function walk(dir: string, segments: string[]): void {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {

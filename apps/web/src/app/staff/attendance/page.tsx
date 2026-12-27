@@ -5,7 +5,7 @@ import { AttendanceWorkbench } from '../../../components/attendance-workbench';
 import { attendanceScopePrefill } from '../../../components/attendance-scope-prefill';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'HON | Human Attendance Workbench', robots: { index: false, follow: false } };
+export const metadata = { title: 'HON | Attendance', robots: { index: false, follow: false } };
 
 type StaffAttendancePageProps = { searchParams: Promise<{ organizationId?: unknown; schoolId?: unknown }> };
 

@@ -2,6 +2,7 @@ import type { AiTeamReadiness, CurrentSchoolClassSession, HonConversationReadine
 import { HON_AI_TEAM } from '@hon/design-system';
 import { aiTeamPortrait, type HonArtStyle } from '../hon-command/roster';
 import type { HomeKey } from './copy';
+import { localDateOf } from '../school-calendar/range';
 
 /** One independently loaded source. DENIED = the API refused this person; UNAVAILABLE = no verified result. */
 export type Panel<T> = { state: 'LOADING' } | { state: 'READY'; value: T } | { state: 'DENIED' } | { state: 'UNAVAILABLE' };
@@ -16,9 +17,11 @@ export type HomeSources = Readonly<{
   work: Panel<readonly HumanWorkQueueItem[]>;
   /** Whether a question to HON would be admitted now, from the same read Ask HON uses (hon readiness). */
   hon: Panel<HonConversationReadiness>;
+  /** The school's own time zone, so "today" is the school's day, not the device's (UX review 2026-12-26). */
+  zone: Panel<string>;
 }>;
 
-export const HOME_LOADING: HomeSources = { command: LOADING, operations: LOADING, readiness: LOADING, leads: LOADING, sessions: LOADING, work: LOADING, hon: LOADING };
+export const HOME_LOADING: HomeSources = { command: LOADING, operations: LOADING, readiness: LOADING, leads: LOADING, sessions: LOADING, work: LOADING, hon: LOADING, zone: LOADING };
 
 // ---------------------------------------------------------------- KPI tiles
 
@@ -79,10 +82,12 @@ export function sessionSnapshotSaturated(sessions: readonly unknown[]): boolean 
 }
 
 /** Loaded sessions that start on the viewer's device-local day, earliest first (a bounded snapshot, not the full day). */
-export function todaySessions(sessions: readonly CurrentSchoolClassSession[], now: Date): CurrentSchoolClassSession[] {
+export function todaySessions(sessions: readonly CurrentSchoolClassSession[], now: Date, timeZone?: string): CurrentSchoolClassSession[] {
   const start = new Date(now); start.setHours(0, 0, 0, 0);
   const end = new Date(start); end.setDate(end.getDate() + 1);
-  return sessions.filter(session => session.status !== 'CANCELLED' && Date.parse(session.startsAt) >= start.getTime() && Date.parse(session.startsAt) < end.getTime())
+  const today = timeZone ? localDateOf(now.toISOString(), timeZone) : '';
+  const isToday = (at: string) => timeZone ? localDateOf(at, timeZone) === today : Date.parse(at) >= start.getTime() && Date.parse(at) < end.getTime();
+  return sessions.filter(session => session.status !== 'CANCELLED' && isToday(session.startsAt))
     .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)).slice(0, 6);
 }
 

@@ -91,7 +91,7 @@ export async function undoCheckIn(scope: RosterScope, sessionId: string, student
   const target = { organizationId: scope.organizationId.toLowerCase(), schoolId: scope.schoolId.toLowerCase(), sessionId: sessionId.toLowerCase(), studentProfileId: studentProfileId.toLowerCase() };
   try {
     const current = await loadRosterAttendance(target);
-    if (!current) throw new CheckInError('CHANGED');
+    if (!current || !PRESENT_LIKE.includes(current.status)) throw new CheckInError('CHANGED'); // someone changed it within the undo time: theirs stands
     const status = (plan.kind === 'RESTORE' ? plan.status : 'UNEXCUSED_ABSENCE') as 'UNEXCUSED_ABSENCE';
     const category = (plan.kind === 'RESTORE' ? plan.category : current.category ?? rosterCategory(booking ?? { booking: null, attendance: null })) as typeof current.category;
     await saveRosterAttendance(target, { studentProfileId: target.studentProfileId, status, category, note: current.note ?? '', expectedVersion: current.version }, key);

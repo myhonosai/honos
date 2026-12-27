@@ -10,6 +10,12 @@
   background: var(--hon-surface);
 }
 .heroHead { display: grid; justify-items: center; text-align: center; gap: 4px; }
+/* Top of Home (UX review 2026-12-26): greeting, date and the two front-desk actions; today's work follows at once. */
+.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--hon-space-2) var(--hon-space-4); }
+.top .greeting { font-size: var(--hon-text-2xl); }
+.topActions { display: flex; flex-wrap: wrap; gap: var(--hon-space-2); margin: 0 0 0 auto; }
+.secondary { display: inline-flex; align-items: center; gap: 8px; min-height: calc(var(--hon-control-h) + 4px); padding: 0 var(--hon-space-4); border-radius: 999px; font-weight: 600; text-decoration: none; border: 1px solid var(--hon-border); color: var(--hon-text) !important; }
+.sectionTitle { margin: 0; font-size: var(--hon-text-lg); }
 .greeting { margin: 0; font-family: var(--hon-font-display); font-size: var(--hon-text-3xl); line-height: 1.1; font-weight: 600; letter-spacing: -0.02em; }
 .greeting span { color: var(--hon-text); }
 .lead { margin: 0; color: var(--hon-text-muted); }
@@ -246,3 +252,9 @@
 @media (max-width: 760px) {
   .honAskChat { top: calc(100% + 8px); }
 }
+
+/* Loading and failed panels (UX review 2026-12-26). */
+.skeleton { display: grid; gap: var(--hon-space-2); }
+.skeleton i { display: block; height: 14px; border-radius: 6px; background: var(--hon-surface-2, rgba(255,255,255,.06)); }
+.skeleton i:nth-child(3) { width: 80%; } .skeleton i:nth-child(4) { width: 60%; }
+.retry { margin-left: var(--hon-space-2); min-height: 32px; padding: 0 var(--hon-space-3); border-radius: 999px; border: 1px solid var(--hon-border); background: transparent; color: var(--hon-text); font: inherit; font-weight: 600; cursor: pointer; }

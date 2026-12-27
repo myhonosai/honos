@@ -283,7 +283,7 @@ describe('school shell frame', () => {
     const bar = render({ path: '/staff/schedule' }).match(/aria-label="Quick navigation"[^>]*>(.*?)<\/nav>/s)?.[1] ?? '';
     const labels = [...bar.matchAll(/<span>([^<]*)<\/span>/g)].map(match => match[1]);
     expect(labels).toEqual(['Dashboard', 'Attendance', 'Contacts', 'Calendar', 'More']); // front desk check-in on the bar (UX review 2026-12-26)
-    expect(bar).toContain('aria-label="Contact list"'); expect(bar).not.toContain('aria-label="Lead pipeline"');
+    expect(bar).not.toContain('aria-label="Contact list"'); expect(bar).not.toContain('aria-label="Lead pipeline"'); // one name for one page: Contacts
     for (const language of ['ko', 'es'] as const) for (const key of ['barHome', 'barStudents', 'barCrm', 'barClasses'] as const)
       expect(shellText(language, key).length).toBeLessThanOrEqual(10);
   });

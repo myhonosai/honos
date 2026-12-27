@@ -14,6 +14,13 @@ export type CardState =
   | Readonly<{ state: 'NONE' }> | Readonly<{ state: 'LOADING' }> | Readonly<{ state: 'UNAVAILABLE' }> | Readonly<{ state: 'READY'; card: SchoolContactCard }>;
 export const CARD_TABS = ['overview', 'notes', 'family', 'appointments', 'tasks', 'membership', 'billing', 'messages', 'timeline'] as const;
 export type CardTab = typeof CARD_TABS[number];
+/**
+ * Five tabs on the card (UX review 2026-12-26: nine tabs wrapped onto two lines). Each tab shows its parts one under
+ * the other; every part keeps its own name, so a link to any part (?tab=billing) opens the tab that holds it.
+ */
+export const CARD_GROUPS = [['overview', 'appointments'], ['family'], ['notes', 'tasks'], ['membership', 'billing'], ['messages', 'timeline']] as const satisfies readonly (readonly CardTab[])[];
+const GROUP_LABEL: Partial<Record<CardTab, CardKey>> = { notes: 'groupNotes', membership: 'groupMembership', messages: 'groupMessages' };
+export const cardGroup = (tab: CardTab): readonly CardTab[] => CARD_GROUPS.find(g => (g as readonly CardTab[]).includes(tab)) ?? CARD_GROUPS[0];
 type T = (key: CardKey, vars?: Readonly<Record<string, string | number>>) => string;
 
 export function formatMinor(language: string, currency: string, minor: number): string {
@@ -95,10 +102,15 @@ export function ContactCard({ language, card, initialTab = 'overview', tab: show
           : <strong>{m.givenName} {m.familyName}</strong>}</React.Fragment>)}</p> : null}
     </header>
     <div className={styles.tabs} role="group" aria-label={t('tabsLabel')}>
-      {CARD_TABS.map(k => <button key={k} type="button" className={styles.tab} aria-pressed={tab === k} data-tab={k} data-allowed={allowed(k) ? 'true' : 'false'}
-        onClick={() => setTab(k)}>{t(k)}{k === 'messages' && c.messages.allowed ? <span className={styles.count}>{c.messages.direct + (c.messages.family ?? 0)}</span> : null}</button>)}
+      {CARD_GROUPS.map(g => { const k = g[0];
+        return <button key={k} type="button" className={styles.tab} aria-pressed={cardGroup(tab)[0] === k} data-tab={k} data-allowed={g.some(allowed) ? 'true' : 'false'}
+          onClick={() => setTab(k)}>{t(GROUP_LABEL[k] ?? k)}{k === 'messages' && c.messages.allowed ? <span className={styles.count}>{c.messages.direct + (c.messages.family ?? 0)}</span> : null}</button>; })}
     </div>
-    <div className={styles.tabBody} data-testid={`contact-tab-${tab}`}><Body language={language} c={c} tab={tab} t={t} slots={slots} onOpenPerson={onOpenPerson}/></div>
+    <div className={styles.tabBody} data-testid={`contact-tab-${cardGroup(tab)[0]}`}>{cardGroup(tab).map((part, i) => i === 0 && part === 'overview'
+      ? <Body key={part} language={language} c={c} tab={part} t={t} slots={slots} onOpenPerson={onOpenPerson}/>
+      : <section key={part} className={styles.part} data-testid={`contact-part-${part}`} data-allowed={allowed(part) ? 'true' : 'false'}>
+        {cardGroup(tab).length > 1 ? <h3 className={styles.partTitle}>{t(part)}</h3> : null}
+        <Body language={language} c={c} tab={part} t={t} slots={slots} onOpenPerson={onOpenPerson}/></section>)}</div>
   </article>;
 }
 

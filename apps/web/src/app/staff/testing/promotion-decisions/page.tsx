@@ -4,7 +4,7 @@ import { PromotionDecisionWorkbench } from '../../../../components/promotion-dec
 // The shared staff layout verifies the session. Every command/replay separately
 // rechecks direct-human identity, exact testing.promotion.decide school scope and tenant integrity.
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'HON | Final Human Promotion Decision', robots: { index: false, follow: false } };
+export const metadata = { title: 'HON | Promotion decision', robots: { index: false, follow: false } };
 export default function StaffPromotionDecisionPage() {
   return <PromotionDecisionWorkbench />;
 }

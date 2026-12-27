@@ -17,7 +17,7 @@ vi.mock('react', async () => {
     },
   };
 });
-import { CheckInPanel, checkInStudent, loadTodaysClasses } from '../src/components/attendance-check-in/check-in';
+import { CheckInPanel, checkInStudent, loadTodaysClasses, undoCheckIn } from '../src/components/attendance-check-in/check-in';
 import { CHECK_IN_OPENS_MS, classForNow } from '../src/components/attendance-check-in/class-by-time';
 import { ScanView } from '../src/components/attendance-cards/scan';
 import { FaceScanView } from '../src/components/face-check-in/scan';
@@ -92,6 +92,12 @@ describe('today’s classes and the check-in command', () => {
     expect(body(fetcher, 1)).toEqual({ studentProfileId: id('5'), status: 'PRESENT', category: 'REGULAR_PARTICIPANT', note: 'Called in sick.', expectedVersion: 4 });
     await expect(checkInStudent(school, id('a'), id('5'), null, 'key-4')).resolves.toBe('ALREADY');
     expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it('undo never overwrites a change someone made within the undo time', async () => {
+    const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ data: record('EXCUSED_ABSENCE', 6), meta }));
+    await expect(undoCheckIn(school, id('a'), id('5'), { kind: 'NOT_HERE' }, null, 'k')).rejects.toMatchObject({ kind: 'CHANGED' });
+    expect(fetcher).toHaveBeenCalledTimes(1); // read only, nothing written
   });
 
   it('turns refusals into plain kinds', async () => {

@@ -134,7 +134,7 @@
     },
     {
       "path": "/staff/search",
-      "title": "HON | Staff Search"
+      "title": "HON | Search"
     },
     {
       "path": "/staff/search/:organizationId/:schoolId/:kind/:entityId",
@@ -170,7 +170,7 @@
     },
     {
       "path": "/staff/planning/revenue",
-      "title": "HON | Human Revenue Planning"
+      "title": "HON | Revenue planning"
     },
     {
       "path": "/staff/marketing/campaigns",
@@ -338,7 +338,7 @@
     },
     {
       "path": "/staff/schedule/bookings",
-      "title": "HON | Staff Manual Class Booking"
+      "title": "HON | Book a class"
     },
     {
       "path": "/staff/schedule/sessions",
@@ -354,15 +354,15 @@
     },
     {
       "path": "/staff/schedule/sessions/create",
-      "title": "HON | Human Class-session Creation"
+      "title": "HON | New class"
     },
     {
       "path": "/staff/attendance",
-      "title": "HON | Human Attendance Workbench"
+      "title": "HON | Attendance"
     },
     {
       "path": "/staff/attendance/planned-absences",
-      "title": "HON | Human Planned Absence Review"
+      "title": "HON | Planned absences"
     },
     {
       "path": "/staff/attendance/report",
@@ -382,7 +382,7 @@
     },
     {
       "path": "/staff/instructor-qualifications",
-      "title": "HON | Human instructor qualification evidence"
+      "title": "HON | Qualifications"
     },
     {
       "path": "/staff/automations",
@@ -614,7 +614,7 @@
     },
     {
       "path": "/staff/action-center/approvals",
-      "title": "HON | Human Action Approvals"
+      "title": "HON | Approvals"
     },
     {
       "path": "/staff/voice",
@@ -622,7 +622,7 @@
     },
     {
       "path": "/staff/work",
-      "title": "HON | Human Work Items"
+      "title": "HON | Tasks"
     },
     {
       "path": "/staff/ai-work",
@@ -638,7 +638,7 @@
     },
     {
       "path": "/staff/students/achievements",
-      "title": "HON | Human student achievements"
+      "title": "HON | Achievements"
     },
     {
       "path": "/parent/achievements",
@@ -646,7 +646,7 @@
     },
     {
       "path": "/staff/dashboard",
-      "title": "HON | Staff Operations Dashboard"
+      "title": "HON | Dashboard"
     },
     {
       "path": "/staff/operations",
@@ -782,7 +782,7 @@
     },
     {
       "path": "/staff/teaching-studio",
-      "title": "HON | Human Teaching Studio"
+      "title": "HON | Teaching studio"
     },
     {
       "path": "/staff/teaching-assistant/journal",
@@ -810,19 +810,19 @@
     },
     {
       "path": "/staff/testing/registrations",
-      "title": "HON | Human testing registration reviews"
+      "title": "HON | Registration reviews"
     },
     {
       "path": "/staff/testing/candidates/register",
-      "title": "HON | Human Testing Candidate Registration"
+      "title": "HON | Test registration"
     },
     {
       "path": "/staff/testing/candidates/grade",
-      "title": "HON | Human Testing Candidate Outcome"
+      "title": "HON | Test results"
     },
     {
       "path": "/staff/testing/promotion-decisions",
-      "title": "HON | Final Human Promotion Decision"
+      "title": "HON | Promotion decision"
     },
     {
       "path": "/staff/testing",
@@ -842,7 +842,7 @@
     },
     {
       "path": "/staff/testing/scorecards",
-      "title": "HON | Human testing scorecards"
+      "title": "HON | Test scorecards"
     },
     {
       "path": "/staff/marketing/assistant",
@@ -850,7 +850,7 @@
     },
     {
       "path": "/staff/testing/readiness",
-      "title": "HON | Human promotion readiness"
+      "title": "HON | Promotion readiness"
     },
     {
       "path": "/staff/classpass",
@@ -870,7 +870,7 @@
     },
     {
       "path": "/staff/kiosk",
-      "title": "HON | Human Kiosk Handoff"
+      "title": "HON | Kiosk"
     },
     {
       "path": "/staff/curriculum/library",
@@ -882,7 +882,7 @@
     },
     {
       "path": "/staff/curriculum/progress",
-      "title": "HON | Human Curriculum Progress"
+      "title": "HON | Curriculum progress"
     },
     {
       "path": "/parent/curriculum-library",

@@ -1,6 +1,6 @@
 /* Ask HON conversation. Inherits the HON workspace tokens (--hon-*); fallbacks keep it legible on its own. */
-.conversation { display: grid; gap: 10px; min-width: 0; padding: 16px; border: 1px solid var(--hon-line, #24405a); border-radius: var(--hon-radius, 16px); background: linear-gradient(160deg, #10263b, #0b1828); color: var(--hon-text, #eaf4fb); }
-.conversation button { min-height: var(--hon-target, 44px); padding: 8px 14px; border: 0; border-radius: 10px; background: linear-gradient(135deg, #8de3d8, #5fb8f0); color: var(--hon-accent-ink, #04202a); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+.conversation { display: grid; gap: 10px; min-width: 0; padding: 16px; border: 1px solid var(--hon-line, #24405a); border-radius: var(--hon-radius, 16px); background: var(--hon-surface, #11141c); color: var(--hon-text, #eaf4fb); }
+.conversation button { min-height: var(--hon-target, 44px); padding: 8px 14px; border: 0; border-radius: 10px; background: var(--hon-accent-strong, #1d63f0); color: var(--hon-accent-contrast, #fff); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
 .conversation button:disabled { opacity: .55; cursor: not-allowed; }
 .conversation button:focus-visible, .conversation textarea:focus-visible, .conversation input:focus-visible, .link:focus-visible { outline: 3px solid var(--hon-accent, #8de3d8); outline-offset: 2px; }
 .conversation .secondary { border: 1px solid var(--hon-line, #24405a); background: var(--hon-raised, #13263a); color: #cfeff0; font-weight: 700; }

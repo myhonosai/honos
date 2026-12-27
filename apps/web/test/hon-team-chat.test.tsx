@@ -329,6 +329,8 @@ describe('team chat view', () => {
     const loading = render({ phase: 'LOADING', messages: [] });
     expect(loading).toContain('Loading the team chat…');
     expect(loading).not.toContain('data-hon-private');
+    expect(loading).not.toContain('Not for your role'); // a loading team says nothing about roles
+    expect(render({ talkers: [] })).toContain('Not for your role');
     expect(render({ phase: 'SESSION', messages: [] })).toContain('Your session ended.');
   });
   it('speaks Korean and Spanish', () => {

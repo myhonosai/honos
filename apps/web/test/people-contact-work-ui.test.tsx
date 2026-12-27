@@ -113,12 +113,12 @@ it('the card has a Notes tab and puts the contact’s tasks above any lead follo
   const card = { state: 'READY', card: verifySchoolContactCard(body, person) } as const;
   const slots = { notesSlot: () => <p>NOTES-SLOT</p>, workTasksSlot: () => <p>OWN-TASKS</p>, workSummarySlot: () => <p>SUMMARY-SLOT</p> };
   const tab = (initialTab: (typeof CARD_TABS)[number], s = slots) => renderToStaticMarkup(<ContactCard language="en" card={card} initialTab={initialTab} {...s}/>);
-  expect(tab('overview')).toMatch(/data-tab="notes" data-allowed="true">Notes</); expect(tab('overview')).toContain('SUMMARY-SLOT');
+  expect(tab('overview')).toMatch(/data-tab="notes" data-allowed="true">Notes &amp; follow-ups</); expect(tab('overview')).toContain('SUMMARY-SLOT');
   expect(tab('notes')).toContain('NOTES-SLOT');
   const tasks = tab('tasks');
   expect(tasks.indexOf('OWN-TASKS')).toBeLessThan(tasks.indexOf('Lead follow-ups')); expect(tasks).toContain('Lead: confirm the trial');
   // Without the slots (another page), the card is unchanged: no Notes access, lead follow-ups as before.
-  expect(tab('overview', {} as typeof slots)).toMatch(/data-tab="notes" data-allowed="false"/);
+  expect(tab('notes', {} as typeof slots)).toMatch(/data-testid="contact-part-notes" data-allowed="false"/);
   expect(tab('tasks', {} as typeof slots)).toContain('Lead: confirm the trial');
   const denied = { ...body, tasks: { allowed: false } };
   expect(renderToStaticMarkup(<ContactCard language="en" card={{ state: 'READY', card: verifySchoolContactCard(denied, person) }} initialTab="tasks" {...slots}/>)).not.toContain('Your role doesn’t include this.');

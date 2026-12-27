@@ -8,7 +8,7 @@
 .tab[aria-pressed="true"] { border-color: var(--hon-accent, #8de3d8); background: #123047; color: #eef6fc; }
 .layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 14px; align-items: start; }
 .detail { display: grid; gap: 14px; min-width: 0; }
-.card { display: grid; align-content: start; gap: 10px; min-width: 0; padding: 16px; border: 1px solid var(--hon-line, #24405a); border-radius: var(--hon-radius, 16px); background: linear-gradient(160deg, #10263b, #0b1828); }
+.card { display: grid; align-content: start; gap: 10px; min-width: 0; padding: 16px; border: 1px solid var(--hon-line, #24405a); border-radius: var(--hon-radius, 16px); background: var(--hon-surface, #11141c); }
 .card h2 { margin: 0; font-size: 17px; overflow-wrap: anywhere; }
 .cardHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .notice { display: grid; gap: 8px; margin: 0; padding: 12px; border: 1px solid #35506d; border-radius: 12px; background: #10243a; color: #cfe0f2; font-size: 14px; }
@@ -33,7 +33,7 @@
 .actions { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .actions li { display: grid; gap: 4px; justify-items: start; }
 .primary, .secondary { display: inline-flex; align-items: center; min-height: var(--hon-target, 44px); padding: 8px 14px; border-radius: 10px; font: inherit; font-size: 14px; font-weight: 800; text-decoration: none; cursor: pointer; }
-.primary { border: 0; background: linear-gradient(135deg, #8de3d8, #5fb8f0); color: var(--hon-accent-ink, #04202a); }
+.primary { border: 0; background: var(--hon-accent-strong, #1d63f0); color: var(--hon-accent-contrast, #fff); }
 .secondary { border: 1px solid var(--hon-line, #24405a); background: var(--hon-raised, #13263a); color: #cfeff0; }
 .secondary:disabled { opacity: .55; cursor: not-allowed; }
 .tab:focus-visible, .campaign:focus-visible, .primary:focus-visible, .secondary:focus-visible, .filter input:focus-visible { outline: 3px solid var(--hon-accent, #8de3d8); outline-offset: 2px; }

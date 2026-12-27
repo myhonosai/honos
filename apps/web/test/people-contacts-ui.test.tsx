@@ -51,7 +51,7 @@ it('labels end dates as soon, later or ended', () => {
 });
 
 const base: ContactsListProps = { language: 'en', filters: NO_CONTACT_FILTERS, options: null, selectedId: null,
-  pt: (key) => ({ searchLabel: 'Search by name, email or phone', searchButton: 'Search', listLoading: 'Reading people…', listDenied: 'denied', listUnavailable: 'unavailable', noEmail: 'No email', noPhone: 'No phone' })[key],
+  pt: (key) => ({ searchLabel: 'Search by name, email or phone', searchButton: 'Search', listLoading: 'Reading people…', listDenied: 'denied', listUnavailable: 'unavailable', listRetry: 'Try again', noEmail: 'No email', noPhone: 'No phone' })[key],
   list: { state: 'READY', filters: NO_CONTACT_FILTERS, counts, nextCursor: 'c1', more: 'IDLE',
     rows: [row(1) as never, row(2, { segment: 'TRIAL', planName: null, programName: null, membershipEndsAt: null, ranks: [] }) as never,
       row(3, { membershipEndsAt: later, planName: null, programName: null, ranks: [{ rank: 'Yellow', color: null }] }) as never] } };
@@ -114,7 +114,7 @@ it('shows each tab, says when the role does not include one, and formats money i
   const tab = (initialTab: CardTab) => renderToStaticMarkup(<ContactCard language="en" card={card} initialTab={initialTab}/>);
   const overview = tab('overview');
   expect(overview).toContain('Kids monthly · Little Tigers'); expect(overview).toContain('Karate: White'); expect(overview).toContain('data-tone="soon"');
-  expect(overview).toMatch(/data-tab="appointments" data-allowed="false"/); expect(overview).toMatch(/Messages<span[^>]*>4<\/span>/);
+  expect(overview).toMatch(/data-testid="contact-part-appointments" data-allowed="false"/); expect(overview.match(/data-tab="/g)).toHaveLength(5); expect(overview).toMatch(/Messages &amp; history<span[^>]*>4<\/span>/);
   expect(tab('appointments')).toContain('Your role doesn’t include this.'); expect(tab('membership')).toContain('Your role doesn’t include this.');
   expect(tab('family')).toContain('Gale Able'); expect(tab('family')).toContain('billing contact');
   expect(tab('tasks')).toContain('Call about the belt test');
@@ -148,7 +148,7 @@ it('a membership-only role sees memberships but a not-allowed billing tab and no
   const card = { state: 'READY', card: verifySchoolContactCard(body, person) } as const;
   const tab = (initialTab: CardTab) => renderToStaticMarkup(<ContactCard language="en" card={card} initialTab={initialTab}/>);
   expect(tab('billing')).toContain('Your role doesn’t include this.'); expect(tab('billing')).not.toContain('$');
-  expect(tab('overview')).toMatch(/data-tab="billing" data-allowed="false"/); expect(tab('overview')).toMatch(/Messages<span[^>]*>2<\/span>/);
+  expect(tab('billing')).toMatch(/data-testid="contact-part-billing" data-allowed="false"/); expect(tab('billing')).toMatch(/data-tab="membership" data-allowed="true"/); expect(tab('overview')).toMatch(/Messages &amp; history<span[^>]*>2<\/span>/);
   const messages = tab('messages');
   expect(messages).toContain('2'); expect(messages.match(/<li>/g)).toHaveLength(1);
 });
@@ -227,4 +227,12 @@ it('sends program order, expired and contact type in the closed query', async ()
     .toBe(`/api/v1/organizations/${scope.organizationId}/schools/${scope.schoolId}/contacts?sort=PROGRAM&contactType=CHILD`);
   expect(activeFilterCount({ ...NO_CONTACT_FILTERS, contactType: 'GUARDIAN', sort: 'PROGRAM' })).toBe(1);
   expect(() => contactQuery({ ...NO_CONTACT_FILTERS, contactType: 'PARENT' as never }, false)).toThrow();
+});
+
+it('shows placeholder rows while loading and Try again when the list failed (UX review 2026-12-26)', () => {
+  expect(view({ list: { state: 'LOADING' } as never })).toMatch(/<ul[^>]*role="status" aria-busy="true" aria-label="Reading people…"/);
+  const onFilters = vi.fn();
+  expect(view({ list: { state: 'UNAVAILABLE' } as never })).not.toContain('Try again');
+  const failed = view({ list: { state: 'UNAVAILABLE' } as never, onFilters });
+  expect(failed).toContain('role="alert"'); expect(failed).toContain('>Try again</button>');
 });

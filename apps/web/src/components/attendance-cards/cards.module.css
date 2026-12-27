@@ -2,7 +2,7 @@
 .page { display: grid; gap: 14px; min-width: 0; max-width: 1080px; margin: 0 auto; padding: 20px; border-radius: var(--hon-radius, 16px); background: #08121f; color: #eaf4fb; }
 .page h1 { margin: 0 0 4px; font-size: 24px; }
 .intro { max-width: 64ch; margin: 0; color: #b6c8da; font-size: 15px; line-height: 1.5; }
-.panel { display: grid; align-content: start; gap: 10px; min-width: 0; padding: 16px; border: 1px solid var(--hon-line, #24405a); border-radius: var(--hon-radius, 16px); background: linear-gradient(160deg, #10263b, #0b1828); }
+.panel { display: grid; align-content: start; gap: 10px; min-width: 0; padding: 16px; border: 1px solid var(--hon-line, #24405a); border-radius: var(--hon-radius, 16px); background: var(--hon-surface, #11141c); }
 .panel h2 { margin: 0; font-size: 17px; }
 .meta { margin: 0; color: var(--hon-muted, #9fb4c8); font-size: 13px; line-height: 1.5; }
 .form { display: grid; gap: 10px; min-width: 0; }

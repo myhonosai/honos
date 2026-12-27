@@ -5,7 +5,7 @@ import { TestingScorecardWorkbench } from '../../../../components/testing-scorec
 import { testingScorecardInitialIds } from '../../../../components/testing-scorecard-handoff';
 
 export const dynamic = 'force-dynamic';
-export const metadata = { title: 'HON | Human testing scorecards', robots: { index: false, follow: false } };
+export const metadata = { title: 'HON | Test scorecards', robots: { index: false, follow: false } };
 
 type StaffTestingScorecardsPageProps = { searchParams: Promise<Record<string, unknown>> };
 

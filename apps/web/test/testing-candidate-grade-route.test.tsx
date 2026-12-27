@@ -21,7 +21,7 @@ describe('protected human candidate outcome route', () => {
   });
   it('declares exactly one new page and keeps every existing source page route in the manifest', () => {
     const manifest = JSON.parse(readFileSync('public/manus-routes.json', 'utf8')); expect(Object.keys(manifest)).toEqual(['routes']);
-    expect(manifest.routes.filter((r: { path: string }) => r.path === '/staff/testing/candidates/grade')).toEqual([{ path: '/staff/testing/candidates/grade', title: 'HON | Human Testing Candidate Outcome' }]);
+    expect(manifest.routes.filter((r: { path: string }) => r.path === '/staff/testing/candidates/grade')).toEqual([{ path: '/staff/testing/candidates/grade', title: 'HON | Test results' }]);
     const paths: string[] = [];
     function walk(dir: string, segments: string[]): void {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {

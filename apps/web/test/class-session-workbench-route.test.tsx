@@ -26,7 +26,7 @@ describe('protected staff class-session creation page', () => {
   it('declares the exact route once in the static route manifest', () => {
     const manifest = JSON.parse(readFileSync('public/manus-routes.json', 'utf8'));
     expect(Object.keys(manifest)).toEqual(['routes']);
-    expect(manifest.routes.filter((route: { path: string }) => route.path === '/staff/schedule/sessions/create')).toEqual([{ path: '/staff/schedule/sessions/create', title: 'HON | Human Class-session Creation' }]);
+    expect(manifest.routes.filter((route: { path: string }) => route.path === '/staff/schedule/sessions/create')).toEqual([{ path: '/staff/schedule/sessions/create', title: 'HON | New class' }]);
     expect(new Set(manifest.routes.map((route: { path: string }) => route.path)).size).toBe(manifest.routes.length);
   });
 });

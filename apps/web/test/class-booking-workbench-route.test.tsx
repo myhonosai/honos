@@ -39,7 +39,7 @@ describe('protected staff manual class-booking page', () => {
   it('declares the exact route once in the unchanged complete static route manifest', () => {
     const manifest = JSON.parse(readFileSync('public/manus-routes.json', 'utf8'));
     expect(Object.keys(manifest)).toEqual(['routes']);
-    expect(manifest.routes.filter((route: { path: string }) => route.path === '/staff/schedule/bookings')).toEqual([{ path: '/staff/schedule/bookings', title: 'HON | Staff Manual Class Booking' }]);
+    expect(manifest.routes.filter((route: { path: string }) => route.path === '/staff/schedule/bookings')).toEqual([{ path: '/staff/schedule/bookings', title: 'HON | Book a class' }]);
     expect(new Set(manifest.routes.map((route: { path: string }) => route.path)).size).toBe(manifest.routes.length);
   });
 });

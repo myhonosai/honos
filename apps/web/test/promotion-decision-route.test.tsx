@@ -22,7 +22,7 @@ describe('protected final human promotion-decision route', () => {
   });
   it('declares the route once and keeps every source page route in the public manifest', () => {
     const manifest = JSON.parse(readFileSync('public/manus-routes.json', 'utf8')); expect(Object.keys(manifest)).toEqual(['routes']);
-    expect(manifest.routes.filter((r: { path: string }) => r.path === '/staff/testing/promotion-decisions')).toEqual([{ path: '/staff/testing/promotion-decisions', title: 'HON | Final Human Promotion Decision' }]);
+    expect(manifest.routes.filter((r: { path: string }) => r.path === '/staff/testing/promotion-decisions')).toEqual([{ path: '/staff/testing/promotion-decisions', title: 'HON | Promotion decision' }]);
     const paths: string[] = [];
     function walk(dir: string, segments: string[]): void {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {

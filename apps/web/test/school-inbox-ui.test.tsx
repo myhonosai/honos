@@ -174,6 +174,9 @@ describe('inbox page', () => {
     expect(source).not.toContain('copy.refresh');
     expect(source).toContain("channelChip('FACEBOOK', social.chFacebook)"); expect(source).toContain("channelChip('INSTAGRAM', social.chInstagram)");
     expect(source).toContain('useLiveRefresh(');
+    // Channels and Unread share one line; the status chips show only for texts (UX review 2026-12-26).
+    expect(source.slice(source.indexOf('data-inbox-channels'), source.indexOf('data-inbox-unread'))).toContain("channelChip('INSTAGRAM'");
+    expect(source).toContain("{channel === 'SMS' && <ul className={s.chips} aria-label={copy.filterStatus}>");
     expect(source).toContain("socialDenied.current ? Promise.resolve<SocialRead>({ state: 'NONE' }) : readSocial(");
   });
   it('never stores, injects HTML or calls a provider from the browser', () => {
