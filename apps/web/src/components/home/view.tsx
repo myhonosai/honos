@@ -25,6 +25,8 @@ export type SchoolHomeViewProps = Readonly<{
   money?: ReactNode;
   /** Find money and Power hour (0810, owner 2026-12-19): right under Money at a glance; absent in pure renders. */
   findMoney?: ReactNode;
+  /** Reads every panel again; absent in pure renders. */
+  onRetry?: (() => void) | undefined;
 }>;
 
 const LOCALES: Record<string, string> = { en: 'en-US', ko: 'ko-KR', es: 'es-US' };
@@ -39,7 +41,7 @@ function greetingKey(now: Date): HomeKey {
  * The school Home. Pure presentation of already verified reads: each panel shows its own
  * loading, denied or unverified state, and nothing is estimated or filled with samples.
  */
-export function SchoolHomeView({ language, mode, schoolName, selection, sources, now, timeZone, waiting = false, concealed = false, artStyle, onArtStyle, teamChat, honAsk, goals, money, findMoney }: SchoolHomeViewProps): React.ReactElement {
+export function SchoolHomeView({ language, mode, schoolName, selection, sources, now, timeZone, waiting = false, concealed = false, artStyle, onArtStyle, teamChat, honAsk, goals, money, findMoney, onRetry }: SchoolHomeViewProps): React.ReactElement {
   const t = (key: HomeKey, values?: Record<string, string | number>) => homeText(language, key, values);
   const locale = LOCALES[language] ?? 'en-US';
   const number = (value: number) => new Intl.NumberFormat(locale).format(value);
@@ -67,7 +69,7 @@ export function SchoolHomeView({ language, mode, schoolName, selection, sources,
     </header>
 
     <div className={styles.grid} data-home-row="today">
-      <Card title={t('scheduleTitle')} panel={sources.sessions} t={t} footer={<><a href="/staff/attendance">{t('checkIn')} →</a> <a href="/staff/schedule/sessions">{t('scheduleOpen')} →</a></>}>
+      <Card title={t('scheduleTitle')} panel={sources.sessions} t={t} onRetry={onRetry} footer={<><a href="/staff/attendance">{t('checkIn')} →</a> <a href="/staff/schedule/sessions">{t('scheduleOpen')} →</a></>}>
         {sessions => { const today = todaySessions(sessions, now), partial = sessionSnapshotSaturated(sessions);
           return <>{today.length ? <ol className={styles.list}>{today.map(session => <li key={session.sessionId}>
             <time dateTime={session.startsAt}>{time(session.startsAt)}</time>
@@ -75,13 +77,13 @@ export function SchoolHomeView({ language, mode, schoolName, selection, sources,
           </li>)}</ol> : !partial ? <p className={styles.empty}>{t('scheduleEmpty')}</p> : null}
           {partial && <p className={styles.empty} data-schedule="partial">{t('schedulePartial')}</p>}</>; }}
       </Card>
-      <Card title={t('tasksTitle')} panel={sources.work} t={t} footer={<a href="/staff/work">{t('tasksOpen')} →</a>}>
+      <Card title={t('tasksTitle')} panel={sources.work} t={t} onRetry={onRetry} footer={<a href="/staff/work">{t('tasksOpen')} →</a>}>
         {items => { const tasks = myTasks(items); return tasks.length ? <ol className={styles.list}>{tasks.map(task => <li key={task.workItemId} data-priority={task.priority}>
           <span className={styles.priority}>{t(`priority${task.priority}` as HomeKey)}</span>
           <span><strong>{task.title}</strong><small>{task.dueAt ? `${t('due')} ${day(task.dueAt)}` : t('noDue')}</small></span>
         </li>)}</ol> : <p className={styles.empty}>{t('tasksEmpty')}</p>; }}
       </Card>
-      <Card title={t('recentTitle')} panel={sources.leads} t={t} footer={<a href={scoped('/staff/crm/leads', selection)}>{t('recentOpen')} →</a>}>
+      <Card title={t('recentTitle')} panel={sources.leads} t={t} onRetry={onRetry} footer={<a href={scoped('/staff/crm/leads', selection)}>{t('recentOpen')} →</a>}>
         {leads => { const recent = recentLeads(leads); return recent.length ? <ol className={styles.list}>{recent.map(lead => <li key={lead.id}>
           <time dateTime={lead.createdAt}>{day(lead.createdAt)}</time>
           <span><strong>{lead.givenName} {lead.familyName}</strong>{lead.nextFollowUpAt && <small>{t('followUp')} {day(lead.nextFollowUpAt)}</small>}</span>
@@ -119,10 +121,10 @@ export function SchoolHomeView({ language, mode, schoolName, selection, sources,
     {findMoney}
 
     <div className={styles.grid} data-home-row="trends">
-      <Card title={t('leadsTitle')} lead={t('leadsLead')} panel={sources.operations} t={t} footer={<a href={scoped('/staff/crm/leads', selection)}>{t('recentOpen')} →</a>}>
+      <Card title={t('leadsTitle')} lead={t('leadsLead')} panel={sources.operations} t={t} onRetry={onRetry} footer={<a href={scoped('/staff/crm/leads', selection)}>{t('recentOpen')} →</a>}>
         {snapshot => <Bars bars={leadOutcomes(snapshot)} t={t} number={number} />}
       </Card>
-      <Card title={t('membersTitle')} lead={t('membersLead')} panel={sources.operations} t={t} footer={<a href="/staff/memberships">{t('kpiActiveMemberships')} →</a>}>
+      <Card title={t('membersTitle')} lead={t('membersLead')} panel={sources.operations} t={t} onRetry={onRetry} footer={<a href="/staff/memberships">{t('kpiActiveMemberships')} →</a>}>
         {snapshot => <Bars bars={membershipMix(snapshot)} t={t} number={number} />}
       </Card>
     </div>
@@ -186,11 +188,14 @@ function Bars({ bars, t, number }: { bars: Bar[]; t: (key: HomeKey) => string; n
   </div>)}</dl>;
 }
 
-function Card<T>({ title, lead, panel, t, footer, children }: { title: string; lead?: string; panel: Panel<T>; t: (key: HomeKey) => string; footer?: ReactNode; children: (value: T) => ReactNode }): React.ReactElement {
+function Card<T>({ title, lead, panel, t, footer, children, onRetry }: { title: string; lead?: string; panel: Panel<T>; t: (key: HomeKey) => string; footer?: ReactNode; children: (value: T) => ReactNode; onRetry?: (() => void) | undefined }): React.ReactElement {
   return <article className={styles.card} data-panel={panel.state}>
     <header><h3>{title}</h3>{lead && <p>{lead}</p>}</header>
+    {/* Placeholder rows while reading, a short error with Try again when a read failed (UX review 2026-12-26). */}
     {panel.state === 'READY' ? children(panel.value)
-      : <p className={styles.empty} role={panel.state === 'LOADING' ? 'status' : undefined}>{t(panel.state === 'LOADING' ? 'loading' : panel.state === 'DENIED' ? 'panelDenied' : 'panelUnavailable')}</p>}
+      : panel.state === 'LOADING' ? <div className={styles.skeleton} role="status" aria-busy="true"><span className={styles.visuallyHidden}>{t('loading')}</span><i /><i /><i /></div>
+      : <p className={styles.empty} role={panel.state === 'UNAVAILABLE' ? 'alert' : undefined}>{t(panel.state === 'DENIED' ? 'panelDenied' : 'panelUnavailable')}
+        {panel.state === 'UNAVAILABLE' && onRetry ? <> <button type="button" className={styles.retry} onClick={onRetry}>{t('tryAgain')}</button></> : null}</p>}
     {footer && <footer>{footer}</footer>}
   </article>;
 }

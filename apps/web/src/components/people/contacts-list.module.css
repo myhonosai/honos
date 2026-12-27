@@ -16,3 +16,9 @@
 @media (max-width: 520px) { .barGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .exportRow { display: flex; justify-content: flex-end; margin-bottom: 8px; }
 .exportRow > section { flex: 1 1 100%; }
+
+/* Placeholder rows while the list loads (UX review 2026-12-26). */
+.skeleton { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.skeleton li { display: grid; gap: 6px; padding: 12px; border-radius: 10px; border: 1px solid var(--hon-line, #24405a); }
+.skeleton i { display: block; height: 12px; width: 45%; border-radius: 6px; background: rgba(255, 255, 255, .07); }
+.skeleton i + i { width: 70%; height: 10px; }

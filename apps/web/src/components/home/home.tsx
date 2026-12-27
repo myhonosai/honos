@@ -60,6 +60,7 @@ export function SchoolHome({ api = HOME_API }: { api?: HomeApi }): React.ReactEl
   const [sources, setSources] = useState<HomeSources>(HOME_LOADING);
   const [now, setNow] = useState(() => new Date());
   const generation = useRef(0);
+  const [retries, setRetries] = useState(0);
 
   useEffect(() => onShellPrivacyEvent(() => {
     // Hide first, then retire every pending read so a late response can never repaint.
@@ -78,7 +79,7 @@ export function SchoolHome({ api = HOME_API }: { api?: HomeApi }): React.ReactEl
         error => { if (current === generation.current) setSources(prior => ({ ...prior, [key]: panelFromError(error) })); });
     }
     return () => { abort.abort(); };
-  }, [selection?.organizationId, selection?.schoolId, api]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selection?.organizationId, selection?.schoolId, api, retries]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keyed by the shell phase: a concealed node is replaced, never un-hidden in place.
   return <div key={shell.phase} data-shell-private="" data-hon-native="">
@@ -89,7 +90,7 @@ export function SchoolHome({ api = HOME_API }: { api?: HomeApi }): React.ReactEl
       {shell.phase === 'READY' && <TourInvite language={preferences.language}/>}
       {shell.phase === 'READY' && <PlanPromotionBanner schoolId={selection?.schoolId ?? null} language={preferences.language} formattingLocale={formattingLocale}/>}
     </div>
-    <SchoolHomeView language={preferences.language} mode={shell.mode} artStyle={shell.artStyle} onArtStyle={shell.onArtStyle} schoolName={shell.schoolName} selection={selection} sources={sources} now={now}
+    <SchoolHomeView language={preferences.language} mode={shell.mode} artStyle={shell.artStyle} onArtStyle={shell.onArtStyle} schoolName={shell.schoolName} selection={selection} sources={sources} now={now} onRetry={() => setRetries(n => n + 1)}
       waiting={shell.phase === 'IDLE' || shell.phase === 'LOADING'} concealed={shell.phase === 'CONCEALED'}
       teamChat={shell.phase === 'READY' && selection ? <HonTeamChat key={`${selection.organizationId}:${selection.schoolId}`} school={{ organizationId: selection.organizationId, schoolId: selection.schoolId }}
         mode={shell.mode} language={preferences.language} artStyle={shell.artStyle} /> : undefined}

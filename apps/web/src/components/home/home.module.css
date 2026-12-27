@@ -252,3 +252,9 @@
 @media (max-width: 760px) {
   .honAskChat { top: calc(100% + 8px); }
 }
+
+/* Loading and failed panels (UX review 2026-12-26). */
+.skeleton { display: grid; gap: var(--hon-space-2); }
+.skeleton i { display: block; height: 14px; border-radius: 6px; background: var(--hon-surface-2, rgba(255,255,255,.06)); }
+.skeleton i:nth-child(3) { width: 80%; } .skeleton i:nth-child(4) { width: 60%; }
+.retry { margin-left: var(--hon-space-2); min-height: 32px; padding: 0 var(--hon-space-3); border-radius: 999px; border: 1px solid var(--hon-border); background: transparent; color: var(--hon-text); font: inherit; font-weight: 600; cursor: pointer; }

@@ -65,6 +65,14 @@ describe('school home view', () => {
     expect(render({ language: 'ko' })).toContain('출석 체크'); expect(render({ language: 'es' })).toContain('Registrar asistencia');
   });
 
+  it('shows placeholder rows while reading and a short error with Try again when a read failed', () => {
+    expect(render({ sources: HOME_LOADING })).toContain('aria-busy="true"');
+    const failed = { ...ready(), work: { state: 'UNAVAILABLE' as const } };
+    expect(render({ sources: failed })).toContain('Couldn’t load this.');
+    expect(render({ sources: failed })).not.toContain('>Try again<'); // a pure render has nothing to retry
+    expect(render({ sources: failed, onRetry: () => undefined })).toContain('>Try again</button>');
+  });
+
   it('never claims there are no classes today from a bounded snapshot, and labels capacity as capacity', () => {
     expect(render()).toContain('Capacity 20');
     expect(render()).not.toMatch(/spots/);

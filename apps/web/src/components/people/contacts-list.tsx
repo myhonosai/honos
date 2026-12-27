@@ -9,7 +9,7 @@ import { ContactsExport, type ContactExport } from './contacts-export-panel';
 import styles from './people.module.css';
 import own from './contacts-list.module.css';
 
-type PeopleT = (key: 'searchLabel' | 'searchButton' | 'listLoading' | 'listDenied' | 'listUnavailable' | 'noEmail' | 'noPhone') => string;
+type PeopleT = (key: 'searchLabel' | 'searchButton' | 'listLoading' | 'listDenied' | 'listUnavailable' | 'listRetry' | 'noEmail' | 'noPhone') => string;
 export type ContactsListProps = Readonly<{
   language: string; list: ListState; filters: ContactFilters; options: SchoolContactOptions | null; selectedId: string | null; pt: PeopleT;
   /** 0804: the school's active custom fields, for the custom field filter (none: the filter is not shown). */
@@ -183,10 +183,11 @@ function AgeField({ id, label, value, disabled, onCommit }: { id: string; label:
   </div>;
 }
 
-function Rows({ language, list, filters, selectedId, pt, onOpen, onMore, tags, onTagsChanged, exporter, t }: ContactsListProps & { t: (key: ContactsKey, vars?: Readonly<Record<string, string | number>>) => string }) {
-  if (list.state === 'LOADING') return <p className={styles.meta} role="status">{pt('listLoading')}</p>;
+function Rows({ language, list, filters, selectedId, pt, onOpen, onMore, onFilters, tags, onTagsChanged, exporter, t }: ContactsListProps & { t: (key: ContactsKey, vars?: Readonly<Record<string, string | number>>) => string }) {
+  if (list.state === 'LOADING') return <ul className={own.skeleton} role="status" aria-busy="true" aria-label={pt('listLoading')}>{[0, 1, 2, 3, 4].map(n => <li key={n}><i /><i /></li>)}</ul>;
   if (list.state === 'DENIED') return <p className={styles.meta} role="status">{pt('listDenied')}</p>;
-  if (list.state === 'UNAVAILABLE') return <p className={styles.meta} role="status">{pt('listUnavailable')}</p>;
+  if (list.state === 'UNAVAILABLE') return <p className={styles.meta} role="alert">{pt('listUnavailable')}{onFilters
+    ? <> <button type="button" className={styles.secondary} onClick={() => onFilters(filters)}>{pt('listRetry')}</button></> : null}</p>;
   if (!list.rows.length) return <p className={styles.meta} data-testid="people-list-empty">{t('none')}</p>;
   const total = list.counts[filters.segment];
   return <>

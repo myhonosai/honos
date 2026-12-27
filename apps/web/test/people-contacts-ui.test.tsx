@@ -51,7 +51,7 @@ it('labels end dates as soon, later or ended', () => {
 });
 
 const base: ContactsListProps = { language: 'en', filters: NO_CONTACT_FILTERS, options: null, selectedId: null,
-  pt: (key) => ({ searchLabel: 'Search by name, email or phone', searchButton: 'Search', listLoading: 'Reading people…', listDenied: 'denied', listUnavailable: 'unavailable', noEmail: 'No email', noPhone: 'No phone' })[key],
+  pt: (key) => ({ searchLabel: 'Search by name, email or phone', searchButton: 'Search', listLoading: 'Reading people…', listDenied: 'denied', listUnavailable: 'unavailable', listRetry: 'Try again', noEmail: 'No email', noPhone: 'No phone' })[key],
   list: { state: 'READY', filters: NO_CONTACT_FILTERS, counts, nextCursor: 'c1', more: 'IDLE',
     rows: [row(1) as never, row(2, { segment: 'TRIAL', planName: null, programName: null, membershipEndsAt: null, ranks: [] }) as never,
       row(3, { membershipEndsAt: later, planName: null, programName: null, ranks: [{ rank: 'Yellow', color: null }] }) as never] } };
@@ -227,4 +227,12 @@ it('sends program order, expired and contact type in the closed query', async ()
     .toBe(`/api/v1/organizations/${scope.organizationId}/schools/${scope.schoolId}/contacts?sort=PROGRAM&contactType=CHILD`);
   expect(activeFilterCount({ ...NO_CONTACT_FILTERS, contactType: 'GUARDIAN', sort: 'PROGRAM' })).toBe(1);
   expect(() => contactQuery({ ...NO_CONTACT_FILTERS, contactType: 'PARENT' as never }, false)).toThrow();
+});
+
+it('shows placeholder rows while loading and Try again when the list failed (UX review 2026-12-26)', () => {
+  expect(view({ list: { state: 'LOADING' } as never })).toMatch(/<ul[^>]*role="status" aria-busy="true" aria-label="Reading people…"/);
+  const onFilters = vi.fn();
+  expect(view({ list: { state: 'UNAVAILABLE' } as never })).not.toContain('Try again');
+  const failed = view({ list: { state: 'UNAVAILABLE' } as never, onFilters });
+  expect(failed).toContain('role="alert"'); expect(failed).toContain('>Try again</button>');
 });
