@@ -4,15 +4,16 @@ import { STUDENT_IMPORT_FIELDS, type StudentImportDetail, type StudentImportList
 import { importText, type ImportKey } from './copy';
 import { mappingProblem, type ImportErrorKind } from './http';
 import styles from './student-import.module.css';
+import { effectiveChoice, unsavedDecisions, type Choice } from '../import-workbench/decisions';
+import type { DetailState as DetailStateOf, ImportAction, ImportOutcome as ImportOutcomeOf, ListState as ListStateOf, UploadState as UploadStateOf } from '../import-workbench/use-import-workbench';
 
 type T = (key: ImportKey, vars?: Record<string, string>) => string;
-export type Choice = 'IMPORT' | 'SKIP';
-export type ImportAction = 'stage' | 'decide' | 'finalize';
-export type ListState = { state: 'LOADING' | 'DENIED' | 'UNAVAILABLE' } | { state: 'READY'; list: StudentImportList };
-export type DetailState = { state: 'IDLE' | 'LOADING' | 'DENIED' | 'GONE' | 'UNAVAILABLE' } | { state: 'READY'; detail: StudentImportDetail };
-export type UploadState = { phase: 'NONE' } | { phase: 'FILE_ERROR'; problem: 'TOO_LARGE' | 'UNREADABLE' }
-  | { phase: 'MAPPING'; fileName: string; csv: string; headers: readonly string[]; mapping: Readonly<Record<string, StudentImportMappingTarget>> };
-export type ImportOutcome = null | Readonly<{ kind: 'SENDING' | 'DONE' | ImportErrorKind; action: ImportAction }>;
+export { effectiveChoice, unsavedDecisions, type Choice };
+export type { ImportAction };
+export type ListState = ListStateOf<StudentImportList>;
+export type DetailState = DetailStateOf<StudentImportDetail>;
+export type UploadState = UploadStateOf<StudentImportMappingTarget>;
+export type ImportOutcome = ImportOutcomeOf<ImportErrorKind>;
 
 export type StudentImportViewProps = Readonly<{
   language: string; waiting: boolean; concealed: boolean; hasSchool: boolean;
@@ -29,17 +30,6 @@ export type StudentImportViewProps = Readonly<{
 const day = (language: string, value: string) => new Date(`${value}T00:00:00Z`).toLocaleDateString(language, { dateStyle: 'medium', timeZone: 'UTC' });
 const when = (language: string, value: string) => new Date(value).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' });
 
-/** The decision shown for a row: an unsaved edit, else the saved choice, else the default (ready rows import, rows with problems skip). */
-export function effectiveChoice(row: StudentImportRow, choices: Readonly<Record<number, Choice>>): Choice {
-  const edit = choices[row.index];
-  if (edit && (edit === 'SKIP' || row.errors.length === 0)) return edit;
-  return row.choice ?? (row.errors.length ? 'SKIP' : 'IMPORT');
-}
-/** The decisions the server does not have yet. */
-export function unsavedDecisions(detail: StudentImportDetail, choices: Readonly<Record<number, Choice>>): { index: number; choice: Choice }[] {
-  if (detail.batch.status !== 'STAGED') return [];
-  return detail.rows.filter((r) => effectiveChoice(r, choices) !== r.choice).map((r) => ({ index: r.index, choice: effectiveChoice(r, choices) }));
-}
 /** "field:PROBLEM" codes from the server, in words. Unknown codes still show, as "needs checking". */
 export function problemText(code: string, t: T): string {
   const [field = '', problem = ''] = code.split(':');

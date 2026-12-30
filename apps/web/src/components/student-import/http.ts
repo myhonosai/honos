@@ -4,7 +4,7 @@ import {
   type StudentImportBatch, type StudentImportDecisionInput, type StudentImportDetail, type StudentImportFinalizeInput, type StudentImportList,
   type StudentImportMappingTarget,
 } from '@hon/contracts';
-import { exchangeJson } from '../http-exchange';
+import { csvHeaders as coreCsvHeaders, importRequests, type ImportScope, type Owned } from '../import-workbench/http-core';
 
 /**
  * Student and guardian CSV import (0226). Reads send no Idempotency-Key and no query string; each command sends its own
@@ -24,29 +24,11 @@ export type ImportErrorKind =
   /** Too many requests. Nothing changed; the same request may be sent again later. */ | 'RATE'
   /** Busy, or the outcome is not known. Only the identical request (same key) may be sent again. */ | 'UNKNOWN';
 export class ImportError extends Error { constructor(readonly kind: ImportErrorKind, readonly code: string | null = null) { super(kind); } }
-export type Owned = () => boolean;
-export type ImportScope = Readonly<{ organizationId: string; schoolId: string }>;
+export type { Owned, ImportScope };
 export type StagedUpload = Readonly<{ csv: string; mapping: Record<string, StudentImportMappingTarget> }>;
 
-const RESPONSE_MAX = 4_000_000;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const codeOf = (v: unknown): string | null => v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { code?: unknown }).code === 'string' ? (v as { code: string }).code : null;
-function data(value: unknown): unknown {
-  if (!value || typeof value !== 'object' || Array.isArray(value) || !Object.hasOwn(value, 'data') || !Object.hasOwn(value, 'meta')) throw new Error('shape');
-  return (value as { data: unknown }).data;
-}
-function base(scope: ImportScope): string {
-  if (!UUID.test(scope.organizationId) || !UUID.test(scope.schoolId)) throw new ImportError('INVALID');
-  return `/api/v1/organizations/${scope.organizationId.toLowerCase()}/schools/${scope.schoolId.toLowerCase()}/student-imports`;
-}
-function batchPath(scope: ImportScope, batchId: string): string {
-  if (!UUID.test(batchId)) throw new ImportError('INVALID');
-  return `${base(scope)}/${batchId.toLowerCase()}`;
-}
-
-const exchange = (path: string, signal: AbortSignal, owned: () => boolean, command?: Readonly<{ name: string; body: string; key: string }>) =>
-  exchangeJson(path, signal, owned, kind => new ImportError(kind), command, RESPONSE_MAX);
+const { base, batchPath, read, command, checked } = importRequests('student-imports', (kind) => new ImportError(kind), importErrorFor,
+  (value): value is ImportError => value instanceof ImportError);
 
 /** What a refused answer means. Only these exact answers are definitive; anything else (busy, 5xx, drift) is UNKNOWN. */
 export function importErrorFor(status: number, code: string | null): ImportError {
@@ -64,22 +46,6 @@ export function importErrorFor(status: number, code: string | null): ImportError
   return new ImportError('UNKNOWN', code);
 }
 
-async function read<T>(path: string, verify: (v: unknown) => T, signal: AbortSignal, owned: Owned): Promise<T> {
-  let answer: { status: number; value: unknown };
-  try { answer = await exchange(path, signal, owned); }
-  catch (error) { if (error instanceof ImportError || signal.aborted) throw error; throw new ImportError('UNKNOWN'); }
-  if (answer.status !== 200) throw importErrorFor(answer.status, codeOf(answer.value));
-  try { return verify(data(answer.value)); } catch { throw new ImportError('UNKNOWN'); }
-}
-async function command<T>(path: string, name: string, body: unknown, key: string, verify: (v: unknown) => T, signal: AbortSignal, owned: Owned): Promise<T> {
-  if (typeof key !== 'string' || !UUID.test(key)) throw new ImportError('INVALID');
-  let answer: { status: number; value: unknown };
-  try { answer = await exchange(path, signal, owned, { name, body: JSON.stringify(body), key }); }
-  catch (error) { if (error instanceof ImportError) throw error; throw new ImportError('UNKNOWN'); }
-  if (answer.status !== 200) throw importErrorFor(answer.status, codeOf(answer.value));
-  try { return verify(data(answer.value)); } catch { throw new ImportError('UNKNOWN'); }
-}
-function checked<T>(validate: () => T): T { try { return validate(); } catch { throw new ImportError('INVALID'); } }
 const sameBatch = (batchId: string) => (v: unknown): StudentImportBatch => {
   const batch = verifyStudentImportBatch(v);
   if (batch.id.toLowerCase() !== batchId.toLowerCase()) throw new Error('batch');
@@ -87,25 +53,7 @@ const sameBatch = (batchId: string) => (v: unknown): StudentImportBatch => {
 };
 
 /** The header row of a CSV (RFC 4180 quoting), for the column mapping. Null when it is not a usable header row. */
-export function csvHeaders(text: string): string[] | null {
-  const source = text.startsWith('﻿') ? text.slice(1) : text;
-  const cells: string[] = [];
-  let cell = '', quoted = false, i = 0;
-  for (; i < source.length; i++) {
-    const ch = source[i];
-    if (quoted) {
-      if (ch === '"') { if (source[i + 1] === '"') { cell += '"'; i++; } else quoted = false; }
-      else cell += ch;
-    } else if (ch === '"' && cell === '') quoted = true;
-    else if (ch === ',') { cells.push(cell); cell = ''; }
-    else if (ch === '\n' || ch === '\r') break;
-    else cell += ch;
-  }
-  if (quoted) return null;
-  cells.push(cell);
-  if (!cells.length || cells.length > STUDENT_IMPORT_MAX_COLUMNS || new Set(cells).size !== cells.length || cells.some((h) => !h.trim() || h.length > 80)) return null;
-  return cells;
-}
+export const csvHeaders = (text: string) => coreCsvHeaders(text, STUDENT_IMPORT_MAX_COLUMNS);
 
 // Common column names in student and family exports from school management software and spreadsheets.
 const PARENT = '(parent|guardian|mother|father|mom|dad|primary[ _-]*contact|contact|account[ _-]*holder|payer|responsible[ _-]*party)([ _-]*1)?';
