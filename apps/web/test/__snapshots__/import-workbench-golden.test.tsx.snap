@@ -1,0 +1,4425 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`billing import page keeps its exact calls, keys and view states 1`] = `
+{
+  "calls": [
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "list",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        {
+          "csv": "First,Last,Plan,Price,Frequency,Start,Next charge,Balance
+Ava,Stone,Club,149,monthly,2026-01-05,2026-12-01,75.50
+",
+          "mapping": {
+            "Balance": "balanceOwed",
+            "First": "studentGivenName",
+            "Frequency": "frequency",
+            "Last": "studentFamilyName",
+            "Next charge": "nextChargeOn",
+            "Plan": "planName",
+            "Price": "amount",
+            "Start": "startedOn",
+          },
+        },
+        "55555555-5555-4555-8555-555555555555",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "stage",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "list",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        {
+          "csv": "First,Last,Plan,Price,Frequency,Start,Next charge,Balance
+Ava,Stone,Club,149,monthly,2026-01-05,2026-12-01,75.50
+",
+          "mapping": {
+            "Balance": "balanceOwed",
+            "First": "studentGivenName",
+            "Frequency": "frequency",
+            "Last": "studentFamilyName",
+            "Next charge": "nextChargeOn",
+            "Plan": "planName",
+            "Price": "amount",
+            "Start": "startedOn",
+          },
+        },
+        "55555555-5555-4555-8555-555555555555",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "stage",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "list",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "44444444-4444-4444-8444-444444444444",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "detail",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "44444444-4444-4444-8444-444444444444",
+        {
+          "decisions": [
+            {
+              "choice": "IMPORT",
+              "index": 1,
+            },
+            {
+              "choice": "SKIP",
+              "index": 2,
+            },
+          ],
+          "expectedVersion": 1,
+        },
+        "66666666-6666-4666-8666-666666666666",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "decide",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "list",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "44444444-4444-4444-8444-444444444444",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "detail",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "44444444-4444-4444-8444-444444444444",
+        {
+          "expectedVersion": 1,
+          "selectedIndices": [
+            1,
+          ],
+        },
+        "77777777-7777-4777-8777-777777777777",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "finalize",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "list",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "44444444-4444-4444-8444-444444444444",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "detail",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        {
+          "csv": "First,Last,Plan,Price,Frequency,Start,Next charge
+Ava,Stone,Club,149,monthly,2026-01-05,2026-12-01
+",
+          "mapping": {
+            "First": "studentGivenName",
+            "Frequency": "frequency",
+            "Last": "studentFamilyName",
+            "Next charge": "nextChargeOn",
+            "Plan": "planName",
+            "Price": "amount",
+            "Start": "startedOn",
+          },
+        },
+        "88888888-8888-4888-8888-888888888888",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "stage",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "list",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "44444444-4444-4444-8444-444444444444",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "detail",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "list",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "44444444-4444-4444-8444-444444444444",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "detail",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "33333333-3333-4333-8333-333333333333",
+        },
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "list",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "33333333-3333-4333-8333-333333333333",
+        },
+        "44444444-4444-4444-8444-444444444444",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "detail",
+    },
+  ],
+  "views": [
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": null,
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "mount",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": null,
+        "upload": {
+          "csv": "First,Last,Plan,Price,Frequency,Start,Next charge,Balance
+Ava,Stone,Club,149,monthly,2026-01-05,2026-12-01,75.50
+",
+          "fileName": "export.csv",
+          "headers": [
+            "First",
+            "Last",
+            "Plan",
+            "Price",
+            "Frequency",
+            "Start",
+            "Next charge",
+            "Balance",
+          ],
+          "mapping": {
+            "Balance": "balanceOwed",
+            "First": "studentGivenName",
+            "Frequency": "frequency",
+            "Last": "studentFamilyName",
+            "Next charge": "nextChargeOn",
+            "Plan": "planName",
+            "Price": "amount",
+            "Start": "startedOn",
+          },
+          "phase": "MAPPING",
+        },
+        "waiting": false,
+      },
+      "step": "file",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": null,
+        "upload": {
+          "csv": "First,Last,Plan,Price,Frequency,Start,Next charge,Balance
+Ava,Stone,Club,149,monthly,2026-01-05,2026-12-01,75.50
+",
+          "fileName": "export.csv",
+          "headers": [
+            "First",
+            "Last",
+            "Plan",
+            "Price",
+            "Frequency",
+            "Start",
+            "Next charge",
+            "Balance",
+          ],
+          "mapping": {
+            "Balance": "balanceOwed",
+            "First": "ignore",
+            "Frequency": "frequency",
+            "Last": "studentFamilyName",
+            "Next charge": "nextChargeOn",
+            "Plan": "planName",
+            "Price": "amount",
+            "Start": "startedOn",
+          },
+          "phase": "MAPPING",
+        },
+        "waiting": false,
+      },
+      "step": "map ignore",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": null,
+        "upload": {
+          "csv": "First,Last,Plan,Price,Frequency,Start,Next charge,Balance
+Ava,Stone,Club,149,monthly,2026-01-05,2026-12-01,75.50
+",
+          "fileName": "export.csv",
+          "headers": [
+            "First",
+            "Last",
+            "Plan",
+            "Price",
+            "Frequency",
+            "Start",
+            "Next charge",
+            "Balance",
+          ],
+          "mapping": {
+            "Balance": "balanceOwed",
+            "First": "studentGivenName",
+            "Frequency": "frequency",
+            "Last": "studentFamilyName",
+            "Next charge": "nextChargeOn",
+            "Plan": "planName",
+            "Price": "amount",
+            "Start": "startedOn",
+          },
+          "phase": "MAPPING",
+        },
+        "waiting": false,
+      },
+      "step": "map back",
+    },
+    {
+      "props": {
+        "canRetry": true,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": true,
+        "outcome": {
+          "action": "stage",
+          "kind": "UNKNOWN",
+        },
+        "selected": null,
+        "upload": {
+          "csv": "First,Last,Plan,Price,Frequency,Start,Next charge,Balance
+Ava,Stone,Club,149,monthly,2026-01-05,2026-12-01,75.50
+",
+          "fileName": "export.csv",
+          "headers": [
+            "First",
+            "Last",
+            "Plan",
+            "Price",
+            "Frequency",
+            "Start",
+            "Next charge",
+            "Balance",
+          ],
+          "mapping": {
+            "Balance": "balanceOwed",
+            "First": "studentGivenName",
+            "Frequency": "frequency",
+            "Last": "studentFamilyName",
+            "Next charge": "nextChargeOn",
+            "Plan": "planName",
+            "Price": "amount",
+            "Start": "startedOn",
+          },
+          "phase": "MAPPING",
+        },
+        "waiting": false,
+      },
+      "step": "stage (unknown)",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": null,
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": null,
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": {
+          "action": "stage",
+          "kind": "DONE",
+        },
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "try again",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {
+          "1": "IMPORT",
+          "2": "SKIP",
+        },
+        "concealed": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": null,
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": null,
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": {
+          "action": "stage",
+          "kind": "DONE",
+        },
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "all valid",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {
+          "1": "SKIP",
+          "2": "SKIP",
+        },
+        "concealed": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": null,
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": null,
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": {
+          "action": "stage",
+          "kind": "DONE",
+        },
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "choice row 1 skip",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {
+          "1": "IMPORT",
+          "2": "SKIP",
+        },
+        "concealed": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": null,
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": null,
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": {
+          "action": "stage",
+          "kind": "DONE",
+        },
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "choice row 1 import",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": "IMPORT",
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": "SKIP",
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": {
+          "action": "decide",
+          "kind": "DONE",
+        },
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "save",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {
+          "1": "IMPORT",
+        },
+        "concealed": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": "IMPORT",
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": "SKIP",
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": {
+          "action": "decide",
+          "kind": "DONE",
+        },
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "choice row 1 import (as saved)",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": "IMPORT",
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": "SKIP",
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": {
+          "action": "finalize",
+          "kind": "CHANGED",
+        },
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "finalize (changed)",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": "IMPORT",
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": "SKIP",
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "csv": "First,Last,Plan,Price,Frequency,Start,Next charge,Extra 1,Extra 2,Extra 3,Extra 4,Extra 5,Extra 6,Extra 7,Extra 8,Extra 9,Extra 10,Extra 11,Extra 12,Extra 13,Extra 14,Extra 15,Extra 16,Extra 17,Extra 18,Extra 19,Extra 20,Extra 21,Extra 22,Extra 23,Extra 24,Extra 25,Extra 26,Extra 27,Extra 28,Extra 29,Extra 30
+Ava,Stone,Club,149,monthly,2026-01-05,2026-12-01,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x
+",
+          "fileName": "export.csv",
+          "headers": [
+            "First",
+            "Last",
+            "Plan",
+            "Price",
+            "Frequency",
+            "Start",
+            "Next charge",
+            "Extra 1",
+            "Extra 2",
+            "Extra 3",
+            "Extra 4",
+            "Extra 5",
+            "Extra 6",
+            "Extra 7",
+            "Extra 8",
+            "Extra 9",
+            "Extra 10",
+            "Extra 11",
+            "Extra 12",
+            "Extra 13",
+            "Extra 14",
+            "Extra 15",
+            "Extra 16",
+            "Extra 17",
+            "Extra 18",
+            "Extra 19",
+            "Extra 20",
+            "Extra 21",
+            "Extra 22",
+            "Extra 23",
+            "Extra 24",
+            "Extra 25",
+            "Extra 26",
+            "Extra 27",
+            "Extra 28",
+            "Extra 29",
+            "Extra 30",
+          ],
+          "mapping": {
+            "Extra 1": "ignore",
+            "Extra 10": "ignore",
+            "Extra 11": "ignore",
+            "Extra 12": "ignore",
+            "Extra 13": "ignore",
+            "Extra 14": "ignore",
+            "Extra 15": "ignore",
+            "Extra 16": "ignore",
+            "Extra 17": "ignore",
+            "Extra 18": "ignore",
+            "Extra 19": "ignore",
+            "Extra 2": "ignore",
+            "Extra 20": "ignore",
+            "Extra 21": "ignore",
+            "Extra 22": "ignore",
+            "Extra 23": "ignore",
+            "Extra 24": "ignore",
+            "Extra 25": "ignore",
+            "Extra 26": "ignore",
+            "Extra 27": "ignore",
+            "Extra 28": "ignore",
+            "Extra 29": "ignore",
+            "Extra 3": "ignore",
+            "Extra 30": "ignore",
+            "Extra 4": "ignore",
+            "Extra 5": "ignore",
+            "Extra 6": "ignore",
+            "Extra 7": "ignore",
+            "Extra 8": "ignore",
+            "Extra 9": "ignore",
+            "First": "studentGivenName",
+            "Frequency": "frequency",
+            "Last": "studentFamilyName",
+            "Next charge": "nextChargeOn",
+            "Plan": "planName",
+            "Price": "amount",
+            "Start": "startedOn",
+          },
+          "phase": "MAPPING",
+        },
+        "waiting": false,
+      },
+      "step": "wide file",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": "IMPORT",
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": "SKIP",
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": {
+          "action": "stage",
+          "kind": "INVALID",
+        },
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "csv": "First,Last,Plan,Price,Frequency,Start,Next charge,Extra 1,Extra 2,Extra 3,Extra 4,Extra 5,Extra 6,Extra 7,Extra 8,Extra 9,Extra 10,Extra 11,Extra 12,Extra 13,Extra 14,Extra 15,Extra 16,Extra 17,Extra 18,Extra 19,Extra 20,Extra 21,Extra 22,Extra 23,Extra 24,Extra 25,Extra 26,Extra 27,Extra 28,Extra 29,Extra 30
+Ava,Stone,Club,149,monthly,2026-01-05,2026-12-01,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x
+",
+          "fileName": "export.csv",
+          "headers": [
+            "First",
+            "Last",
+            "Plan",
+            "Price",
+            "Frequency",
+            "Start",
+            "Next charge",
+            "Extra 1",
+            "Extra 2",
+            "Extra 3",
+            "Extra 4",
+            "Extra 5",
+            "Extra 6",
+            "Extra 7",
+            "Extra 8",
+            "Extra 9",
+            "Extra 10",
+            "Extra 11",
+            "Extra 12",
+            "Extra 13",
+            "Extra 14",
+            "Extra 15",
+            "Extra 16",
+            "Extra 17",
+            "Extra 18",
+            "Extra 19",
+            "Extra 20",
+            "Extra 21",
+            "Extra 22",
+            "Extra 23",
+            "Extra 24",
+            "Extra 25",
+            "Extra 26",
+            "Extra 27",
+            "Extra 28",
+            "Extra 29",
+            "Extra 30",
+          ],
+          "mapping": {
+            "Extra 1": "ignore",
+            "Extra 10": "ignore",
+            "Extra 11": "ignore",
+            "Extra 12": "ignore",
+            "Extra 13": "ignore",
+            "Extra 14": "ignore",
+            "Extra 15": "ignore",
+            "Extra 16": "ignore",
+            "Extra 17": "ignore",
+            "Extra 18": "ignore",
+            "Extra 19": "ignore",
+            "Extra 2": "ignore",
+            "Extra 20": "ignore",
+            "Extra 21": "ignore",
+            "Extra 22": "ignore",
+            "Extra 23": "ignore",
+            "Extra 24": "ignore",
+            "Extra 25": "ignore",
+            "Extra 26": "ignore",
+            "Extra 27": "ignore",
+            "Extra 28": "ignore",
+            "Extra 29": "ignore",
+            "Extra 3": "ignore",
+            "Extra 30": "ignore",
+            "Extra 4": "ignore",
+            "Extra 5": "ignore",
+            "Extra 6": "ignore",
+            "Extra 7": "ignore",
+            "Extra 8": "ignore",
+            "Extra 9": "ignore",
+            "First": "studentGivenName",
+            "Frequency": "frequency",
+            "Last": "studentFamilyName",
+            "Next charge": "nextChargeOn",
+            "Plan": "planName",
+            "Price": "amount",
+            "Start": "startedOn",
+          },
+          "phase": "MAPPING",
+        },
+        "waiting": false,
+      },
+      "step": "stage wide (invalid)",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": "IMPORT",
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": "SKIP",
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "FILE_ERROR",
+          "problem": "TOO_LARGE",
+        },
+        "waiting": false,
+      },
+      "step": "too large",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": "IMPORT",
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": "SKIP",
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "cancel upload",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": "IMPORT",
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": "SKIP",
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "state": "DENIED",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "refresh",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "state": "DENIED",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": null,
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "open none",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "state": "LOADING",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": null,
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "school change",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "state": "GONE",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "state": "LOADING",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "open batch",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "state": "LOADING",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "privacy event",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": true,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": false,
+        "language": "en",
+        "list": {
+          "state": "LOADING",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "concealed shell",
+    },
+  ],
+}
+`;
+
+exports[`history import page keeps its exact calls, keys and view states 1`] = `
+{
+  "calls": [
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "list",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        {
+          "csv": "Class,Program,Days,Start time,Duration
+Tigers,Kids,Mon Wed,17:00,45
+",
+          "kind": "CLASSES",
+          "mapping": {
+            "Class": "className",
+            "Days": "weekdays",
+            "Duration": "durationMinutes",
+            "Program": "programName",
+            "Start time": "startTime",
+          },
+        },
+        "55555555-5555-4555-8555-555555555555",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "stage",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "list",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        {
+          "csv": "Class,Program,Days,Start time,Duration
+Tigers,Kids,Mon Wed,17:00,45
+",
+          "kind": "CLASSES",
+          "mapping": {
+            "Class": "className",
+            "Days": "weekdays",
+            "Duration": "durationMinutes",
+            "Program": "programName",
+            "Start time": "startTime",
+          },
+        },
+        "55555555-5555-4555-8555-555555555555",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "stage",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "list",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "44444444-4444-4444-8444-444444444444",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "detail",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "44444444-4444-4444-8444-444444444444",
+        {
+          "decisions": [
+            {
+              "choice": "IMPORT",
+              "index": 1,
+            },
+            {
+              "choice": "SKIP",
+              "index": 2,
+            },
+          ],
+          "expectedVersion": 1,
+        },
+        "66666666-6666-4666-8666-666666666666",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "decide",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "list",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "44444444-4444-4444-8444-444444444444",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "detail",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "44444444-4444-4444-8444-444444444444",
+        {
+          "expectedVersion": 1,
+          "selectedIndices": [
+            1,
+          ],
+        },
+        "77777777-7777-4777-8777-777777777777",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "finalize",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "list",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "44444444-4444-4444-8444-444444444444",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "detail",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        {
+          "csv": "Class,Days,Start time,Duration
+Tigers,Mon,17:00,45
+",
+          "kind": "CLASSES",
+          "mapping": {
+            "Class": "className",
+            "Days": "weekdays",
+            "Duration": "durationMinutes",
+            "Start time": "startTime",
+          },
+        },
+        "88888888-8888-4888-8888-888888888888",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "stage",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "list",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "44444444-4444-4444-8444-444444444444",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "detail",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "list",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "44444444-4444-4444-8444-444444444444",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "detail",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "33333333-3333-4333-8333-333333333333",
+        },
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "list",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "33333333-3333-4333-8333-333333333333",
+        },
+        "44444444-4444-4444-8444-444444444444",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "detail",
+    },
+  ],
+  "views": [
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "kind": "CLASSES",
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": null,
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "mount",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "kind": "CLASSES",
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": null,
+        "upload": {
+          "csv": "Class,Program,Days,Start time,Duration
+Tigers,Kids,Mon Wed,17:00,45
+",
+          "fileName": "export.csv",
+          "headers": [
+            "Class",
+            "Program",
+            "Days",
+            "Start time",
+            "Duration",
+          ],
+          "mapping": {
+            "Class": "className",
+            "Days": "weekdays",
+            "Duration": "durationMinutes",
+            "Program": "programName",
+            "Start time": "startTime",
+          },
+          "phase": "MAPPING",
+        },
+        "waiting": false,
+      },
+      "step": "file",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "kind": "CLASSES",
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": null,
+        "upload": {
+          "csv": "Class,Program,Days,Start time,Duration
+Tigers,Kids,Mon Wed,17:00,45
+",
+          "fileName": "export.csv",
+          "headers": [
+            "Class",
+            "Program",
+            "Days",
+            "Start time",
+            "Duration",
+          ],
+          "mapping": {
+            "Class": "ignore",
+            "Days": "weekdays",
+            "Duration": "durationMinutes",
+            "Program": "programName",
+            "Start time": "startTime",
+          },
+          "phase": "MAPPING",
+        },
+        "waiting": false,
+      },
+      "step": "map ignore",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "kind": "CLASSES",
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": null,
+        "upload": {
+          "csv": "Class,Program,Days,Start time,Duration
+Tigers,Kids,Mon Wed,17:00,45
+",
+          "fileName": "export.csv",
+          "headers": [
+            "Class",
+            "Program",
+            "Days",
+            "Start time",
+            "Duration",
+          ],
+          "mapping": {
+            "Class": "className",
+            "Days": "weekdays",
+            "Duration": "durationMinutes",
+            "Program": "programName",
+            "Start time": "startTime",
+          },
+          "phase": "MAPPING",
+        },
+        "waiting": false,
+      },
+      "step": "map back",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "kind": "ATTENDANCE",
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": null,
+        "upload": {
+          "csv": "Class,Program,Days,Start time,Duration
+Tigers,Kids,Mon Wed,17:00,45
+",
+          "fileName": "export.csv",
+          "headers": [
+            "Class",
+            "Program",
+            "Days",
+            "Start time",
+            "Duration",
+          ],
+          "mapping": {
+            "Class": "className",
+            "Days": "ignore",
+            "Duration": "ignore",
+            "Program": "ignore",
+            "Start time": "ignore",
+          },
+          "phase": "MAPPING",
+        },
+        "waiting": false,
+      },
+      "step": "kind attendance",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "kind": "CLASSES",
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": null,
+        "upload": {
+          "csv": "Class,Program,Days,Start time,Duration
+Tigers,Kids,Mon Wed,17:00,45
+",
+          "fileName": "export.csv",
+          "headers": [
+            "Class",
+            "Program",
+            "Days",
+            "Start time",
+            "Duration",
+          ],
+          "mapping": {
+            "Class": "className",
+            "Days": "weekdays",
+            "Duration": "durationMinutes",
+            "Program": "programName",
+            "Start time": "startTime",
+          },
+          "phase": "MAPPING",
+        },
+        "waiting": false,
+      },
+      "step": "kind classes",
+    },
+    {
+      "props": {
+        "canRetry": true,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "kind": "CLASSES",
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": true,
+        "outcome": {
+          "action": "stage",
+          "kind": "UNKNOWN",
+        },
+        "selected": null,
+        "upload": {
+          "csv": "Class,Program,Days,Start time,Duration
+Tigers,Kids,Mon Wed,17:00,45
+",
+          "fileName": "export.csv",
+          "headers": [
+            "Class",
+            "Program",
+            "Days",
+            "Start time",
+            "Duration",
+          ],
+          "mapping": {
+            "Class": "className",
+            "Days": "weekdays",
+            "Duration": "durationMinutes",
+            "Program": "programName",
+            "Start time": "startTime",
+          },
+          "phase": "MAPPING",
+        },
+        "waiting": false,
+      },
+      "step": "stage (unknown)",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": null,
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": null,
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "kind": "CLASSES",
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": {
+          "action": "stage",
+          "kind": "DONE",
+        },
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "try again",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {
+          "1": "IMPORT",
+          "2": "SKIP",
+        },
+        "concealed": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": null,
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": null,
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "kind": "CLASSES",
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": {
+          "action": "stage",
+          "kind": "DONE",
+        },
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "all valid",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {
+          "1": "SKIP",
+          "2": "SKIP",
+        },
+        "concealed": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": null,
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": null,
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "kind": "CLASSES",
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": {
+          "action": "stage",
+          "kind": "DONE",
+        },
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "choice row 1 skip",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {
+          "1": "IMPORT",
+          "2": "SKIP",
+        },
+        "concealed": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": null,
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": null,
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "kind": "CLASSES",
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": {
+          "action": "stage",
+          "kind": "DONE",
+        },
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "choice row 1 import",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": "IMPORT",
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": "SKIP",
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "kind": "CLASSES",
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": {
+          "action": "decide",
+          "kind": "DONE",
+        },
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "save",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {
+          "1": "IMPORT",
+        },
+        "concealed": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": "IMPORT",
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": "SKIP",
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "kind": "CLASSES",
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": {
+          "action": "decide",
+          "kind": "DONE",
+        },
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "choice row 1 import (as saved)",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": "IMPORT",
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": "SKIP",
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "kind": "CLASSES",
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": {
+          "action": "finalize",
+          "kind": "CHANGED",
+        },
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "finalize (changed)",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": "IMPORT",
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": "SKIP",
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "kind": "CLASSES",
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "csv": "Class,Days,Start time,Duration,Extra 1,Extra 2,Extra 3,Extra 4,Extra 5,Extra 6,Extra 7,Extra 8,Extra 9,Extra 10,Extra 11,Extra 12,Extra 13,Extra 14,Extra 15,Extra 16,Extra 17,Extra 18,Extra 19,Extra 20,Extra 21,Extra 22,Extra 23,Extra 24,Extra 25,Extra 26,Extra 27,Extra 28,Extra 29,Extra 30
+Tigers,Mon,17:00,45,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x
+",
+          "fileName": "export.csv",
+          "headers": [
+            "Class",
+            "Days",
+            "Start time",
+            "Duration",
+            "Extra 1",
+            "Extra 2",
+            "Extra 3",
+            "Extra 4",
+            "Extra 5",
+            "Extra 6",
+            "Extra 7",
+            "Extra 8",
+            "Extra 9",
+            "Extra 10",
+            "Extra 11",
+            "Extra 12",
+            "Extra 13",
+            "Extra 14",
+            "Extra 15",
+            "Extra 16",
+            "Extra 17",
+            "Extra 18",
+            "Extra 19",
+            "Extra 20",
+            "Extra 21",
+            "Extra 22",
+            "Extra 23",
+            "Extra 24",
+            "Extra 25",
+            "Extra 26",
+            "Extra 27",
+            "Extra 28",
+            "Extra 29",
+            "Extra 30",
+          ],
+          "mapping": {
+            "Class": "className",
+            "Days": "weekdays",
+            "Duration": "durationMinutes",
+            "Extra 1": "ignore",
+            "Extra 10": "ignore",
+            "Extra 11": "ignore",
+            "Extra 12": "ignore",
+            "Extra 13": "ignore",
+            "Extra 14": "ignore",
+            "Extra 15": "ignore",
+            "Extra 16": "ignore",
+            "Extra 17": "ignore",
+            "Extra 18": "ignore",
+            "Extra 19": "ignore",
+            "Extra 2": "ignore",
+            "Extra 20": "ignore",
+            "Extra 21": "ignore",
+            "Extra 22": "ignore",
+            "Extra 23": "ignore",
+            "Extra 24": "ignore",
+            "Extra 25": "ignore",
+            "Extra 26": "ignore",
+            "Extra 27": "ignore",
+            "Extra 28": "ignore",
+            "Extra 29": "ignore",
+            "Extra 3": "ignore",
+            "Extra 30": "ignore",
+            "Extra 4": "ignore",
+            "Extra 5": "ignore",
+            "Extra 6": "ignore",
+            "Extra 7": "ignore",
+            "Extra 8": "ignore",
+            "Extra 9": "ignore",
+            "Start time": "startTime",
+          },
+          "phase": "MAPPING",
+        },
+        "waiting": false,
+      },
+      "step": "wide file",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": "IMPORT",
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": "SKIP",
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "kind": "CLASSES",
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": {
+          "action": "stage",
+          "kind": "INVALID",
+        },
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "csv": "Class,Days,Start time,Duration,Extra 1,Extra 2,Extra 3,Extra 4,Extra 5,Extra 6,Extra 7,Extra 8,Extra 9,Extra 10,Extra 11,Extra 12,Extra 13,Extra 14,Extra 15,Extra 16,Extra 17,Extra 18,Extra 19,Extra 20,Extra 21,Extra 22,Extra 23,Extra 24,Extra 25,Extra 26,Extra 27,Extra 28,Extra 29,Extra 30
+Tigers,Mon,17:00,45,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x
+",
+          "fileName": "export.csv",
+          "headers": [
+            "Class",
+            "Days",
+            "Start time",
+            "Duration",
+            "Extra 1",
+            "Extra 2",
+            "Extra 3",
+            "Extra 4",
+            "Extra 5",
+            "Extra 6",
+            "Extra 7",
+            "Extra 8",
+            "Extra 9",
+            "Extra 10",
+            "Extra 11",
+            "Extra 12",
+            "Extra 13",
+            "Extra 14",
+            "Extra 15",
+            "Extra 16",
+            "Extra 17",
+            "Extra 18",
+            "Extra 19",
+            "Extra 20",
+            "Extra 21",
+            "Extra 22",
+            "Extra 23",
+            "Extra 24",
+            "Extra 25",
+            "Extra 26",
+            "Extra 27",
+            "Extra 28",
+            "Extra 29",
+            "Extra 30",
+          ],
+          "mapping": {
+            "Class": "className",
+            "Days": "weekdays",
+            "Duration": "durationMinutes",
+            "Extra 1": "ignore",
+            "Extra 10": "ignore",
+            "Extra 11": "ignore",
+            "Extra 12": "ignore",
+            "Extra 13": "ignore",
+            "Extra 14": "ignore",
+            "Extra 15": "ignore",
+            "Extra 16": "ignore",
+            "Extra 17": "ignore",
+            "Extra 18": "ignore",
+            "Extra 19": "ignore",
+            "Extra 2": "ignore",
+            "Extra 20": "ignore",
+            "Extra 21": "ignore",
+            "Extra 22": "ignore",
+            "Extra 23": "ignore",
+            "Extra 24": "ignore",
+            "Extra 25": "ignore",
+            "Extra 26": "ignore",
+            "Extra 27": "ignore",
+            "Extra 28": "ignore",
+            "Extra 29": "ignore",
+            "Extra 3": "ignore",
+            "Extra 30": "ignore",
+            "Extra 4": "ignore",
+            "Extra 5": "ignore",
+            "Extra 6": "ignore",
+            "Extra 7": "ignore",
+            "Extra 8": "ignore",
+            "Extra 9": "ignore",
+            "Start time": "startTime",
+          },
+          "phase": "MAPPING",
+        },
+        "waiting": false,
+      },
+      "step": "stage wide (invalid)",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": "IMPORT",
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": "SKIP",
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "kind": "CLASSES",
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "FILE_ERROR",
+          "problem": "TOO_LARGE",
+        },
+        "waiting": false,
+      },
+      "step": "too large",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": "IMPORT",
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": "SKIP",
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "kind": "CLASSES",
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "cancel upload",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": "IMPORT",
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": "SKIP",
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "kind": "CLASSES",
+        "language": "en",
+        "list": {
+          "state": "DENIED",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "refresh",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "kind": "CLASSES",
+        "language": "en",
+        "list": {
+          "state": "DENIED",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": null,
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "open none",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "kind": "CLASSES",
+        "language": "en",
+        "list": {
+          "state": "LOADING",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": null,
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "school change",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "state": "GONE",
+        },
+        "hasSchool": true,
+        "kind": "CLASSES",
+        "language": "en",
+        "list": {
+          "state": "LOADING",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "open batch",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "kind": "CLASSES",
+        "language": "en",
+        "list": {
+          "state": "LOADING",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "privacy event",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": true,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": false,
+        "kind": "CLASSES",
+        "language": "en",
+        "list": {
+          "state": "LOADING",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "concealed shell",
+    },
+  ],
+}
+`;
+
+exports[`students import page keeps its exact calls, keys and view states 1`] = `
+{
+  "calls": [
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "list",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        {
+          "csv": "First Name,Last Name,Parent First Name,Parent Last Name,Parent Email
+Ava,Stone,Sam,Stone,sam@example.com
+",
+          "mapping": {
+            "First Name": "studentGivenName",
+            "Last Name": "studentFamilyName",
+            "Parent Email": "guardianEmail",
+            "Parent First Name": "guardianGivenName",
+            "Parent Last Name": "guardianFamilyName",
+          },
+        },
+        "55555555-5555-4555-8555-555555555555",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "stage",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "list",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        {
+          "csv": "First Name,Last Name,Parent First Name,Parent Last Name,Parent Email
+Ava,Stone,Sam,Stone,sam@example.com
+",
+          "mapping": {
+            "First Name": "studentGivenName",
+            "Last Name": "studentFamilyName",
+            "Parent Email": "guardianEmail",
+            "Parent First Name": "guardianGivenName",
+            "Parent Last Name": "guardianFamilyName",
+          },
+        },
+        "55555555-5555-4555-8555-555555555555",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "stage",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "list",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "44444444-4444-4444-8444-444444444444",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "detail",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "44444444-4444-4444-8444-444444444444",
+        {
+          "decisions": [
+            {
+              "choice": "IMPORT",
+              "index": 1,
+            },
+            {
+              "choice": "SKIP",
+              "index": 2,
+            },
+          ],
+          "expectedVersion": 1,
+        },
+        "66666666-6666-4666-8666-666666666666",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "decide",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "list",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "44444444-4444-4444-8444-444444444444",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "detail",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "44444444-4444-4444-8444-444444444444",
+        {
+          "consentChannels": [],
+          "expectedVersion": 1,
+          "selectedIndices": [
+            1,
+          ],
+        },
+        "77777777-7777-4777-8777-777777777777",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "finalize",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "list",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "44444444-4444-4444-8444-444444444444",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "detail",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        {
+          "csv": "First Name,Last Name
+Ava,Stone
+",
+          "mapping": {
+            "First Name": "studentGivenName",
+            "Last Name": "studentFamilyName",
+          },
+        },
+        "88888888-8888-4888-8888-888888888888",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "stage",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "list",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "44444444-4444-4444-8444-444444444444",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "detail",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "list",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "22222222-2222-4222-8222-222222222222",
+        },
+        "44444444-4444-4444-8444-444444444444",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "detail",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "33333333-3333-4333-8333-333333333333",
+        },
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "list",
+    },
+    {
+      "args": [
+        {
+          "organizationId": "11111111-1111-4111-8111-111111111111",
+          "schoolId": "33333333-3333-4333-8333-333333333333",
+        },
+        "44444444-4444-4444-8444-444444444444",
+        "<signal>",
+        "<owned>",
+      ],
+      "call": "detail",
+    },
+  ],
+  "views": [
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "consent": true,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": null,
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "mount",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "consent": true,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": null,
+        "upload": {
+          "csv": "First Name,Last Name,Parent First Name,Parent Last Name,Parent Email
+Ava,Stone,Sam,Stone,sam@example.com
+",
+          "fileName": "export.csv",
+          "headers": [
+            "First Name",
+            "Last Name",
+            "Parent First Name",
+            "Parent Last Name",
+            "Parent Email",
+          ],
+          "mapping": {
+            "First Name": "studentGivenName",
+            "Last Name": "studentFamilyName",
+            "Parent Email": "guardianEmail",
+            "Parent First Name": "guardianGivenName",
+            "Parent Last Name": "guardianFamilyName",
+          },
+          "phase": "MAPPING",
+        },
+        "waiting": false,
+      },
+      "step": "file",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "consent": true,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": null,
+        "upload": {
+          "csv": "First Name,Last Name,Parent First Name,Parent Last Name,Parent Email
+Ava,Stone,Sam,Stone,sam@example.com
+",
+          "fileName": "export.csv",
+          "headers": [
+            "First Name",
+            "Last Name",
+            "Parent First Name",
+            "Parent Last Name",
+            "Parent Email",
+          ],
+          "mapping": {
+            "First Name": "ignore",
+            "Last Name": "studentFamilyName",
+            "Parent Email": "guardianEmail",
+            "Parent First Name": "guardianGivenName",
+            "Parent Last Name": "guardianFamilyName",
+          },
+          "phase": "MAPPING",
+        },
+        "waiting": false,
+      },
+      "step": "map ignore",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "consent": true,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": null,
+        "upload": {
+          "csv": "First Name,Last Name,Parent First Name,Parent Last Name,Parent Email
+Ava,Stone,Sam,Stone,sam@example.com
+",
+          "fileName": "export.csv",
+          "headers": [
+            "First Name",
+            "Last Name",
+            "Parent First Name",
+            "Parent Last Name",
+            "Parent Email",
+          ],
+          "mapping": {
+            "First Name": "studentGivenName",
+            "Last Name": "studentFamilyName",
+            "Parent Email": "guardianEmail",
+            "Parent First Name": "guardianGivenName",
+            "Parent Last Name": "guardianFamilyName",
+          },
+          "phase": "MAPPING",
+        },
+        "waiting": false,
+      },
+      "step": "map back",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "consent": false,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": null,
+        "upload": {
+          "csv": "First Name,Last Name,Parent First Name,Parent Last Name,Parent Email
+Ava,Stone,Sam,Stone,sam@example.com
+",
+          "fileName": "export.csv",
+          "headers": [
+            "First Name",
+            "Last Name",
+            "Parent First Name",
+            "Parent Last Name",
+            "Parent Email",
+          ],
+          "mapping": {
+            "First Name": "studentGivenName",
+            "Last Name": "studentFamilyName",
+            "Parent Email": "guardianEmail",
+            "Parent First Name": "guardianGivenName",
+            "Parent Last Name": "guardianFamilyName",
+          },
+          "phase": "MAPPING",
+        },
+        "waiting": false,
+      },
+      "step": "consent off",
+    },
+    {
+      "props": {
+        "canRetry": true,
+        "choices": {},
+        "concealed": false,
+        "consent": false,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": true,
+        "outcome": {
+          "action": "stage",
+          "kind": "UNKNOWN",
+        },
+        "selected": null,
+        "upload": {
+          "csv": "First Name,Last Name,Parent First Name,Parent Last Name,Parent Email
+Ava,Stone,Sam,Stone,sam@example.com
+",
+          "fileName": "export.csv",
+          "headers": [
+            "First Name",
+            "Last Name",
+            "Parent First Name",
+            "Parent Last Name",
+            "Parent Email",
+          ],
+          "mapping": {
+            "First Name": "studentGivenName",
+            "Last Name": "studentFamilyName",
+            "Parent Email": "guardianEmail",
+            "Parent First Name": "guardianGivenName",
+            "Parent Last Name": "guardianFamilyName",
+          },
+          "phase": "MAPPING",
+        },
+        "waiting": false,
+      },
+      "step": "stage (unknown)",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "consent": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": null,
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": null,
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": {
+          "action": "stage",
+          "kind": "DONE",
+        },
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "try again",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {
+          "1": "IMPORT",
+          "2": "SKIP",
+        },
+        "concealed": false,
+        "consent": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": null,
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": null,
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": {
+          "action": "stage",
+          "kind": "DONE",
+        },
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "all valid",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {
+          "1": "SKIP",
+          "2": "SKIP",
+        },
+        "concealed": false,
+        "consent": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": null,
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": null,
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": {
+          "action": "stage",
+          "kind": "DONE",
+        },
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "choice row 1 skip",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {
+          "1": "IMPORT",
+          "2": "SKIP",
+        },
+        "concealed": false,
+        "consent": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": null,
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": null,
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": {
+          "action": "stage",
+          "kind": "DONE",
+        },
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "choice row 1 import",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "consent": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": "IMPORT",
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": "SKIP",
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": {
+          "action": "decide",
+          "kind": "DONE",
+        },
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "save",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {
+          "1": "IMPORT",
+        },
+        "concealed": false,
+        "consent": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": "IMPORT",
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": "SKIP",
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": {
+          "action": "decide",
+          "kind": "DONE",
+        },
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "choice row 1 import (as saved)",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "consent": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": "IMPORT",
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": "SKIP",
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": {
+          "action": "finalize",
+          "kind": "CHANGED",
+        },
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "finalize (changed)",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "consent": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": "IMPORT",
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": "SKIP",
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "csv": "First Name,Last Name,Extra 1,Extra 2,Extra 3,Extra 4,Extra 5,Extra 6,Extra 7,Extra 8,Extra 9,Extra 10,Extra 11,Extra 12,Extra 13,Extra 14,Extra 15,Extra 16,Extra 17,Extra 18,Extra 19,Extra 20,Extra 21,Extra 22,Extra 23,Extra 24,Extra 25,Extra 26,Extra 27,Extra 28,Extra 29,Extra 30
+Ava,Stone,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x
+",
+          "fileName": "export.csv",
+          "headers": [
+            "First Name",
+            "Last Name",
+            "Extra 1",
+            "Extra 2",
+            "Extra 3",
+            "Extra 4",
+            "Extra 5",
+            "Extra 6",
+            "Extra 7",
+            "Extra 8",
+            "Extra 9",
+            "Extra 10",
+            "Extra 11",
+            "Extra 12",
+            "Extra 13",
+            "Extra 14",
+            "Extra 15",
+            "Extra 16",
+            "Extra 17",
+            "Extra 18",
+            "Extra 19",
+            "Extra 20",
+            "Extra 21",
+            "Extra 22",
+            "Extra 23",
+            "Extra 24",
+            "Extra 25",
+            "Extra 26",
+            "Extra 27",
+            "Extra 28",
+            "Extra 29",
+            "Extra 30",
+          ],
+          "mapping": {
+            "Extra 1": "ignore",
+            "Extra 10": "ignore",
+            "Extra 11": "ignore",
+            "Extra 12": "ignore",
+            "Extra 13": "ignore",
+            "Extra 14": "ignore",
+            "Extra 15": "ignore",
+            "Extra 16": "ignore",
+            "Extra 17": "ignore",
+            "Extra 18": "ignore",
+            "Extra 19": "ignore",
+            "Extra 2": "ignore",
+            "Extra 20": "ignore",
+            "Extra 21": "ignore",
+            "Extra 22": "ignore",
+            "Extra 23": "ignore",
+            "Extra 24": "ignore",
+            "Extra 25": "ignore",
+            "Extra 26": "ignore",
+            "Extra 27": "ignore",
+            "Extra 28": "ignore",
+            "Extra 29": "ignore",
+            "Extra 3": "ignore",
+            "Extra 30": "ignore",
+            "Extra 4": "ignore",
+            "Extra 5": "ignore",
+            "Extra 6": "ignore",
+            "Extra 7": "ignore",
+            "Extra 8": "ignore",
+            "Extra 9": "ignore",
+            "First Name": "studentGivenName",
+            "Last Name": "studentFamilyName",
+          },
+          "phase": "MAPPING",
+        },
+        "waiting": false,
+      },
+      "step": "wide file",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "consent": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": "IMPORT",
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": "SKIP",
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": {
+          "action": "stage",
+          "kind": "INVALID",
+        },
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "csv": "First Name,Last Name,Extra 1,Extra 2,Extra 3,Extra 4,Extra 5,Extra 6,Extra 7,Extra 8,Extra 9,Extra 10,Extra 11,Extra 12,Extra 13,Extra 14,Extra 15,Extra 16,Extra 17,Extra 18,Extra 19,Extra 20,Extra 21,Extra 22,Extra 23,Extra 24,Extra 25,Extra 26,Extra 27,Extra 28,Extra 29,Extra 30
+Ava,Stone,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x,x
+",
+          "fileName": "export.csv",
+          "headers": [
+            "First Name",
+            "Last Name",
+            "Extra 1",
+            "Extra 2",
+            "Extra 3",
+            "Extra 4",
+            "Extra 5",
+            "Extra 6",
+            "Extra 7",
+            "Extra 8",
+            "Extra 9",
+            "Extra 10",
+            "Extra 11",
+            "Extra 12",
+            "Extra 13",
+            "Extra 14",
+            "Extra 15",
+            "Extra 16",
+            "Extra 17",
+            "Extra 18",
+            "Extra 19",
+            "Extra 20",
+            "Extra 21",
+            "Extra 22",
+            "Extra 23",
+            "Extra 24",
+            "Extra 25",
+            "Extra 26",
+            "Extra 27",
+            "Extra 28",
+            "Extra 29",
+            "Extra 30",
+          ],
+          "mapping": {
+            "Extra 1": "ignore",
+            "Extra 10": "ignore",
+            "Extra 11": "ignore",
+            "Extra 12": "ignore",
+            "Extra 13": "ignore",
+            "Extra 14": "ignore",
+            "Extra 15": "ignore",
+            "Extra 16": "ignore",
+            "Extra 17": "ignore",
+            "Extra 18": "ignore",
+            "Extra 19": "ignore",
+            "Extra 2": "ignore",
+            "Extra 20": "ignore",
+            "Extra 21": "ignore",
+            "Extra 22": "ignore",
+            "Extra 23": "ignore",
+            "Extra 24": "ignore",
+            "Extra 25": "ignore",
+            "Extra 26": "ignore",
+            "Extra 27": "ignore",
+            "Extra 28": "ignore",
+            "Extra 29": "ignore",
+            "Extra 3": "ignore",
+            "Extra 30": "ignore",
+            "Extra 4": "ignore",
+            "Extra 5": "ignore",
+            "Extra 6": "ignore",
+            "Extra 7": "ignore",
+            "Extra 8": "ignore",
+            "Extra 9": "ignore",
+            "First Name": "studentGivenName",
+            "Last Name": "studentFamilyName",
+          },
+          "phase": "MAPPING",
+        },
+        "waiting": false,
+      },
+      "step": "stage wide (invalid)",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "consent": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": "IMPORT",
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": "SKIP",
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "FILE_ERROR",
+          "problem": "TOO_LARGE",
+        },
+        "waiting": false,
+      },
+      "step": "too large",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "consent": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": "IMPORT",
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": "SKIP",
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "list": {
+            "batches": [
+              {
+                "id": "44444444-4444-4444-8444-444444444444",
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "cancel upload",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "consent": false,
+        "detail": {
+          "detail": {
+            "batch": {
+              "id": "44444444-4444-4444-8444-444444444444",
+              "status": "STAGED",
+              "version": 1,
+            },
+            "rows": [
+              {
+                "choice": "IMPORT",
+                "errors": [],
+                "index": 1,
+              },
+              {
+                "choice": "SKIP",
+                "errors": [
+                  "student:MISSING",
+                ],
+                "index": 2,
+              },
+            ],
+          },
+          "state": "READY",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "state": "DENIED",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "refresh",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "consent": false,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "state": "DENIED",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": null,
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "open none",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "consent": false,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "state": "LOADING",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": null,
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "school change",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "consent": false,
+        "detail": {
+          "state": "GONE",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "state": "LOADING",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "open batch",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": false,
+        "consent": false,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": true,
+        "language": "en",
+        "list": {
+          "state": "LOADING",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "privacy event",
+    },
+    {
+      "props": {
+        "canRetry": false,
+        "choices": {},
+        "concealed": true,
+        "consent": false,
+        "detail": {
+          "state": "IDLE",
+        },
+        "hasSchool": false,
+        "language": "en",
+        "list": {
+          "state": "LOADING",
+        },
+        "locked": false,
+        "outcome": null,
+        "selected": "44444444-4444-4444-8444-444444444444",
+        "upload": {
+          "phase": "NONE",
+        },
+        "waiting": false,
+      },
+      "step": "concealed shell",
+    },
+  ],
+}
+`;
