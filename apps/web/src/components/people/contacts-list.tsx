@@ -60,6 +60,7 @@ export function ContactsList(props: ContactsListProps): React.ReactElement {
     setBad(false); onFilters?.(next);
   };
   const active = activeFilterCount(filters);
+  const [showFilters, setShowFilters] = useState(active > 0);
   const field = props.fields?.find(f => f.fieldId === filters.fieldId) ?? null;
   const busy = list.state === 'LOADING';
   const band = filters.ageMin || filters.ageMax ? bandKey(filters.ageMin, filters.ageMax) : '';
@@ -94,9 +95,15 @@ export function ContactsList(props: ContactsListProps): React.ReactElement {
         {t(segment)}{counts ? <span className={styles.count}>{counts[segment]}</span> : null}
       </button>)}
     </div>
-    {/* C5 (owner 2026-11-27): the filters are always in view, not folded away. */}
+    {/* Owner 2026-12-30: the filter bar folds (replaces C5's always open); closed until a filter is set, the count stays on the button. */}
     <section className={`${styles.filters} ${own.bar}`} aria-labelledby={`${base}-filters`} data-testid="contact-filters">
-      <h3 id={`${base}-filters`} className={own.barTitle}>{active ? t('filtersOn', { n: active }) : t('filters')}</h3>
+      <h3 className={styles.foldHead}>
+        <button type="button" id={`${base}-filters`} className={`${styles.foldButton} ${own.barTitle}`} aria-expanded={showFilters} aria-controls={`${base}-filters-body`}
+          data-testid="contact-filters-toggle" onClick={() => setShowFilters(was => !was)}>
+          <span>{active ? t('filtersOn', { n: active }) : t('filters')}</span><span className={styles.foldIcon} aria-hidden="true">{showFilters ? '−' : '+'}</span>
+        </button>
+      </h3>
+      <div id={`${base}-filters-body`} className={own.barBody} data-testid="contact-filters-body" hidden={!showFilters}>
       <div className={own.barGrid}>
         <Select id={`${base}-rank`} label={t('belt')} value={filters.rankId} any={t('any')} disabled={busy} onChange={rankId => set({ rankId })}
           choices={[[NO_BELT, t('noBelt')], ...(options?.ranks ?? []).map(r => [r.rankId, `${r.curriculum}: ${r.rank}`] as const)]}/>
@@ -138,6 +145,7 @@ export function ContactsList(props: ContactsListProps): React.ReactElement {
       {active ? <button type="button" className={styles.secondary} disabled={busy}
         onClick={() => { setBad(false); setCustomAge(false); setRangeEnds(false); set(CLEAR_PANEL); }}>{t('clear')}</button> : null}
       <p className={styles.meta}>{t('filterHelp')}</p>
+      </div>
     </section>
     <Rows {...props} t={t}/>
   </>;

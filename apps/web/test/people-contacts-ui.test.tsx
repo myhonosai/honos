@@ -67,11 +67,11 @@ it('shows segment chips with counts, row facts for students only and a Show more
   expect(html).toContain('Showing 3 of 62'); expect(html).toContain('Show more');
 });
 
-it('shows the filter count, keeps filters open and offers Clear; an empty page says so', () => {
+it('shows the filter count, opens the folded filters when some are set and offers Clear; an empty page says so', () => {
   const filters = { ...NO_CONTACT_FILTERS, segment: 'STUDENT' as const, endsWithinDays: '30' as const, planId: id(5) };
   const options = { ranks: [{ rankId: id(6), curriculum: 'Karate', rank: 'White' }], programs: [], plans: [{ planId: id(5), name: 'Kids monthly' }], tags: [] };
   const html = view({ filters, options, list: { state: 'READY', filters, counts: { ...counts, STUDENT: 0 }, rows: [], nextCursor: null, more: 'IDLE' } });
-  expect(html).toContain('Filters (2)'); expect(html).not.toContain('<details'); expect(html).toContain('Clear filters');
+  expect(html).toContain('Filters (2)'); expect(html).toContain('aria-expanded="true"'); expect(html).toContain('Clear filters');
   expect(html).toContain('Karate: White'); expect(html).toMatch(/<option value="[^"]+" selected="">Kids monthly<\/option>/);
   expect(html).toContain('No one matches'); expect(html).not.toContain('Show more');
   expect(view({ list: { ...base.list, more: 'FAILED' } as never })).toContain('More contacts could not be loaded.');
@@ -204,17 +204,18 @@ it('C4: the deep link takes exactly one person id', async () => {
   for (const search of ['', '?person=', '?person=abc', `?person=${id(9)}&person=${id(8)}`, `?other=${id(9)}`]) expect(contactDeepLink(search)).toBeNull();
 });
 
-// C5 (0701): filters always in view; program order, expired members and contact type.
-it('shows the filter bar open with no filter set, and offers the new choices', () => {
+// C5 (0701): program order, expired members and contact type. Owner 2026-12-30: the filter bar folds, closed until a filter is set.
+it('folds the filter bar with no filter set, and offers the new choices inside it', () => {
   const html = view();
-  expect(html).toContain('data-testid="contact-filters"'); expect(html).not.toContain('<details'); expect(html).not.toContain('Clear filters');
-  expect(html).toContain('>Filters</h3>');
+  expect(html).toContain('data-testid="contact-filters"'); expect(html).not.toContain('Clear filters');
+  expect(html).toMatch(/aria-expanded="false"[^>]*data-testid="contact-filters-toggle"[^>]*><span>Filters<\/span>/);
+  expect(html).toMatch(/data-testid="contact-filters-body" hidden=""/);
   expect(html).toContain('<option value="PROGRAM">Program A–Z</option>');
   expect(html).toContain('<option value="EXPIRED">Expired (no current membership)</option>');
   expect(html).toContain('Contact type'); expect(html).toContain('<option value="GUARDIAN">Parents and guardians</option>'); expect(html).toContain('<option value="CHILD">Children</option>');
   const set = { ...NO_CONTACT_FILTERS, contactType: 'CHILD' as const, membership: 'EXPIRED' as const };
   const filtered = view({ filters: set, list: { ...base.list, filters: set } as never });
-  expect(filtered).toContain('Filters (2)'); expect(filtered).toContain('Clear filters');
+  expect(filtered).toContain('Filters (2)'); expect(filtered).toContain('Clear filters'); expect(filtered).not.toContain('hidden=""');
   expect(filtered).toMatch(/<option value="CHILD" selected="">Children<\/option>/);
 });
 
