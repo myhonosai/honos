@@ -8,15 +8,15 @@ import { BILLING_IMPORT_LANGUAGES, billingImportText, type BillingImportKey } fr
 import { mappingProblem, type ImportErrorKind } from './http';
 import styles from '../student-import/student-import.module.css';
 import { effectiveChoice, unsavedDecisions, type Choice } from '../import-workbench/decisions';
+import type { DetailState as DetailStateOf, ImportAction, ImportOutcome as ImportOutcomeOf, ListState as ListStateOf, UploadState as UploadStateOf } from '../import-workbench/use-import-workbench';
 
 type T = (key: BillingImportKey, vars?: Record<string, string>) => string;
 export { effectiveChoice, unsavedDecisions, type Choice };
-export type ImportAction = 'stage' | 'decide' | 'finalize';
-export type ListState = { state: 'LOADING' | 'DENIED' | 'UNAVAILABLE' } | { state: 'READY'; list: BillingImportList };
-export type DetailState = { state: 'IDLE' | 'LOADING' | 'DENIED' | 'GONE' | 'UNAVAILABLE' } | { state: 'READY'; detail: BillingImportDetail };
-export type UploadState = { phase: 'NONE' } | { phase: 'FILE_ERROR'; problem: 'TOO_LARGE' | 'UNREADABLE' }
-  | { phase: 'MAPPING'; fileName: string; csv: string; headers: readonly string[]; mapping: Readonly<Record<string, BillingImportMappingTarget>> };
-export type ImportOutcome = null | Readonly<{ kind: 'SENDING' | 'DONE' | ImportErrorKind; action: ImportAction }>;
+export type { ImportAction };
+export type ListState = ListStateOf<BillingImportList>;
+export type DetailState = DetailStateOf<BillingImportDetail>;
+export type UploadState = UploadStateOf<BillingImportMappingTarget>;
+export type ImportOutcome = ImportOutcomeOf<ImportErrorKind>;
 
 export type BillingImportViewProps = Readonly<{
   language: string; waiting: boolean; concealed: boolean; hasSchool: boolean;

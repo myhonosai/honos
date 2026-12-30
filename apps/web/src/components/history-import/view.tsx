@@ -8,15 +8,15 @@ import { HISTORY_IMPORT_LANGUAGES, historyImportText, type HistoryImportKey } fr
 import { mappingProblem, type ImportErrorKind } from './http';
 import styles from '../student-import/student-import.module.css';
 import { effectiveChoice, unsavedDecisions, type Choice } from '../import-workbench/decisions';
+import type { DetailState as DetailStateOf, ImportAction, ImportOutcome as ImportOutcomeOf, ListState as ListStateOf, UploadState as UploadStateOf } from '../import-workbench/use-import-workbench';
 
 type T = (key: HistoryImportKey, vars?: Record<string, string>) => string;
 export { effectiveChoice, unsavedDecisions, type Choice };
-export type ImportAction = 'stage' | 'decide' | 'finalize';
-export type ListState = { state: 'LOADING' | 'DENIED' | 'UNAVAILABLE' } | { state: 'READY'; list: HistoryImportList };
-export type DetailState = { state: 'IDLE' | 'LOADING' | 'DENIED' | 'GONE' | 'UNAVAILABLE' } | { state: 'READY'; detail: HistoryImportDetail };
-export type UploadState = { phase: 'NONE' } | { phase: 'FILE_ERROR'; problem: 'TOO_LARGE' | 'UNREADABLE' }
-  | { phase: 'MAPPING'; fileName: string; csv: string; headers: readonly string[]; mapping: Readonly<Record<string, HistoryImportMappingTarget>> };
-export type ImportOutcome = null | Readonly<{ kind: 'SENDING' | 'DONE' | ImportErrorKind; action: ImportAction }>;
+export type { ImportAction };
+export type ListState = ListStateOf<HistoryImportList>;
+export type DetailState = DetailStateOf<HistoryImportDetail>;
+export type UploadState = UploadStateOf<HistoryImportMappingTarget>;
+export type ImportOutcome = ImportOutcomeOf<ImportErrorKind>;
 
 export type HistoryImportViewProps = Readonly<{
   language: string; waiting: boolean; concealed: boolean; hasSchool: boolean; kind: HistoryImportKind;

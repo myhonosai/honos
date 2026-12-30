@@ -5,15 +5,15 @@ import { importText, type ImportKey } from './copy';
 import { mappingProblem, type ImportErrorKind } from './http';
 import styles from './student-import.module.css';
 import { effectiveChoice, unsavedDecisions, type Choice } from '../import-workbench/decisions';
+import type { DetailState as DetailStateOf, ImportAction, ImportOutcome as ImportOutcomeOf, ListState as ListStateOf, UploadState as UploadStateOf } from '../import-workbench/use-import-workbench';
 
 type T = (key: ImportKey, vars?: Record<string, string>) => string;
 export { effectiveChoice, unsavedDecisions, type Choice };
-export type ImportAction = 'stage' | 'decide' | 'finalize';
-export type ListState = { state: 'LOADING' | 'DENIED' | 'UNAVAILABLE' } | { state: 'READY'; list: StudentImportList };
-export type DetailState = { state: 'IDLE' | 'LOADING' | 'DENIED' | 'GONE' | 'UNAVAILABLE' } | { state: 'READY'; detail: StudentImportDetail };
-export type UploadState = { phase: 'NONE' } | { phase: 'FILE_ERROR'; problem: 'TOO_LARGE' | 'UNREADABLE' }
-  | { phase: 'MAPPING'; fileName: string; csv: string; headers: readonly string[]; mapping: Readonly<Record<string, StudentImportMappingTarget>> };
-export type ImportOutcome = null | Readonly<{ kind: 'SENDING' | 'DONE' | ImportErrorKind; action: ImportAction }>;
+export type { ImportAction };
+export type ListState = ListStateOf<StudentImportList>;
+export type DetailState = DetailStateOf<StudentImportDetail>;
+export type UploadState = UploadStateOf<StudentImportMappingTarget>;
+export type ImportOutcome = ImportOutcomeOf<ImportErrorKind>;
 
 export type StudentImportViewProps = Readonly<{
   language: string; waiting: boolean; concealed: boolean; hasSchool: boolean;
