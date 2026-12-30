@@ -5,7 +5,7 @@ import {
   type HistoryImportBatch, type HistoryImportDecisionInput, type HistoryImportDetail, type HistoryImportFinalizeInput, type HistoryImportKind,
   type HistoryImportList, type HistoryImportMappingTarget,
 } from '@hon/contracts';
-import { exchangeJson } from '../http-exchange';
+import { importRequests, type ImportScope, type Owned } from '../import-workbench/http-core';
 
 /**
  * Class list and attendance-history CSV import (0333). Reads send no Idempotency-Key and no query string; each command sends
@@ -27,29 +27,11 @@ export type ImportErrorKind =
   /** Too many requests. Nothing changed; the same request may be sent again later. */ | 'RATE'
   /** Busy, or the outcome is not known. Only the identical request (same key) may be sent again. */ | 'UNKNOWN';
 export class ImportError extends Error { constructor(readonly kind: ImportErrorKind, readonly code: string | null = null) { super(kind); } }
-export type Owned = () => boolean;
-export type ImportScope = Readonly<{ organizationId: string; schoolId: string }>;
+export type { Owned, ImportScope };
 export type StagedUpload = Readonly<{ kind: HistoryImportKind; csv: string; mapping: Record<string, HistoryImportMappingTarget> }>;
 
-const RESPONSE_MAX = 4_000_000;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const codeOf = (v: unknown): string | null => v && typeof v === 'object' && !Array.isArray(v) && typeof (v as { code?: unknown }).code === 'string' ? (v as { code: string }).code : null;
-function data(value: unknown): unknown {
-  if (!value || typeof value !== 'object' || Array.isArray(value) || !Object.hasOwn(value, 'data') || !Object.hasOwn(value, 'meta')) throw new Error('shape');
-  return (value as { data: unknown }).data;
-}
-function base(scope: ImportScope): string {
-  if (!UUID.test(scope.organizationId) || !UUID.test(scope.schoolId)) throw new ImportError('INVALID');
-  return `/api/v1/organizations/${scope.organizationId.toLowerCase()}/schools/${scope.schoolId.toLowerCase()}/history-imports`;
-}
-function batchPath(scope: ImportScope, batchId: string): string {
-  if (!UUID.test(batchId)) throw new ImportError('INVALID');
-  return `${base(scope)}/${batchId.toLowerCase()}`;
-}
-
-const exchange = (path: string, signal: AbortSignal, owned: () => boolean, command?: Readonly<{ name: string; body: string; key: string }>) =>
-  exchangeJson(path, signal, owned, kind => new ImportError(kind), command, RESPONSE_MAX);
+const { base, batchPath, read, command, checked } = importRequests('history-imports', (kind) => new ImportError(kind), importErrorFor,
+  (value): value is ImportError => value instanceof ImportError);
 
 /** What a refused answer means. Only these exact answers are definitive; anything else (busy, a lock wait, 5xx, drift) is UNKNOWN. */
 export function importErrorFor(status: number, code: string | null): ImportError {
@@ -68,22 +50,6 @@ export function importErrorFor(status: number, code: string | null): ImportError
   return new ImportError('UNKNOWN', code);
 }
 
-async function read<T>(path: string, verify: (v: unknown) => T, signal: AbortSignal, owned: Owned): Promise<T> {
-  let answer: { status: number; value: unknown };
-  try { answer = await exchange(path, signal, owned); }
-  catch (error) { if (error instanceof ImportError || signal.aborted) throw error; throw new ImportError('UNKNOWN'); }
-  if (answer.status !== 200) throw importErrorFor(answer.status, codeOf(answer.value));
-  try { return verify(data(answer.value)); } catch { throw new ImportError('UNKNOWN'); }
-}
-async function command<T>(path: string, name: string, body: unknown, key: string, verify: (v: unknown) => T, signal: AbortSignal, owned: Owned): Promise<T> {
-  if (typeof key !== 'string' || !UUID.test(key)) throw new ImportError('INVALID');
-  let answer: { status: number; value: unknown };
-  try { answer = await exchange(path, signal, owned, { name, body: JSON.stringify(body), key }); }
-  catch (error) { if (error instanceof ImportError) throw error; throw new ImportError('UNKNOWN'); }
-  if (answer.status !== 200) throw importErrorFor(answer.status, codeOf(answer.value));
-  try { return verify(data(answer.value)); } catch { throw new ImportError('UNKNOWN'); }
-}
-function checked<T>(validate: () => T): T { try { return validate(); } catch { throw new ImportError('INVALID'); } }
 const sameBatch = (batchId: string) => (v: unknown): HistoryImportBatch => {
   const batch = verifyHistoryImportBatch(v);
   if (batch.id.toLowerCase() !== batchId.toLowerCase()) throw new Error('batch');
