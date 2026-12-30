@@ -126,3 +126,24 @@ for (const screen of SCREENS) {
     expect({ calls: log, views: record }).toMatchSnapshot();
   });
 }
+
+import * as studentHttp from '../src/components/student-import/http';
+import * as historyHttp from '../src/components/history-import/http';
+import * as billingHttp from '../src/components/billing-import/http';
+it('each import request layer keeps its exact error meaning, retry rule, header reading and paths', async () => {
+  const statuses = [200, 400, 401, 403, 404, 409, 422, 429, 500, 503];
+  const codes = [null, 'VERSION_CONFLICT', 'IDEMPOTENCY_KEY_REUSED', 'IDEMPOTENCY_KEY_REQUIRED', 'SCHOOL_TIMEZONE_INVALID',
+    ...['STUDENT', 'HISTORY', 'BILLING'].flatMap((p) => ['ROW_NOT_IMPORTABLE', 'SELECTION_REQUIRED', 'STALE', 'BUSY', 'CONFLICT'].map((c) => `${p}_IMPORT_${c}`))];
+  const headerSamples = ['First,Last\nA,B', '\uFEFF"Na,me","Qu""ote"\r\nx', '"open', 'a,a', ',b', `${'x'.repeat(81)},b`, Array.from({ length: 30 }, (_, i) => `c${i}`).join(',')];
+  const out: Record<string, unknown> = {};
+  for (const [name, http] of Object.entries({ student: studentHttp, history: historyHttp, billing: billingHttp })) {
+    const { importErrorFor, keepForRetry, ImportError } = http as typeof studentHttp;
+    out[name] = {
+      errors: statuses.flatMap((s) => codes.map((c) => { const e = importErrorFor(s, c); return `${s} ${c} -> ${e.kind} ${e.code}`; })),
+      retry: ['SESSION', 'DENIED', 'GONE', 'CHANGED', 'STALE', 'NOT_IMPORTABLE', 'SELECTION', 'TIMEZONE', 'INVALID', 'RATE', 'UNKNOWN']
+        .map((k) => `${k} ${keepForRetry(new ImportError(k as never))}`).concat(`plain ${keepForRetry(new Error('x'))}`),
+      headers: headerSamples.map((t) => studentHttp.csvHeaders(t)),
+    };
+  }
+  expect(out).toMatchSnapshot();
+});
