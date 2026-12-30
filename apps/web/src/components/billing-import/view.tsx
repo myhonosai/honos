@@ -7,9 +7,10 @@ import {
 import { BILLING_IMPORT_LANGUAGES, billingImportText, type BillingImportKey } from './copy';
 import { mappingProblem, type ImportErrorKind } from './http';
 import styles from '../student-import/student-import.module.css';
+import { effectiveChoice, unsavedDecisions, type Choice } from '../import-workbench/decisions';
 
 type T = (key: BillingImportKey, vars?: Record<string, string>) => string;
-export type Choice = 'IMPORT' | 'SKIP';
+export { effectiveChoice, unsavedDecisions, type Choice };
 export type ImportAction = 'stage' | 'decide' | 'finalize';
 export type ListState = { state: 'LOADING' | 'DENIED' | 'UNAVAILABLE' } | { state: 'READY'; list: BillingImportList };
 export type DetailState = { state: 'IDLE' | 'LOADING' | 'DENIED' | 'GONE' | 'UNAVAILABLE' } | { state: 'READY'; detail: BillingImportDetail };
@@ -41,17 +42,6 @@ export function money(language: string, minor: string, currency: string): string
   try { return new Intl.NumberFormat(language, { style: 'currency', currency: code }).format(value); } catch { return `${value} ${code}`; }
 }
 
-/** The decision shown for a row: an unsaved edit, else the saved choice, else the default (ready rows import, rows with problems skip). */
-export function effectiveChoice(row: BillingImportRow, choices: Readonly<Record<number, Choice>>): Choice {
-  const edit = choices[row.index];
-  if (edit && (edit === 'SKIP' || row.errors.length === 0)) return edit;
-  return row.choice ?? (row.errors.length ? 'SKIP' : 'IMPORT');
-}
-/** The decisions the server does not have yet. */
-export function unsavedDecisions(detail: BillingImportDetail, choices: Readonly<Record<number, Choice>>): { index: number; choice: Choice }[] {
-  if (detail.batch.status !== 'STAGED') return [];
-  return detail.rows.filter((r) => effectiveChoice(r, choices) !== r.choice).map((r) => ({ index: r.index, choice: effectiveChoice(r, choices) }));
-}
 const has = (key: string): key is BillingImportKey => Object.hasOwn(BILLING_IMPORT_LANGUAGES.en, key);
 const FIELDS: readonly string[] = BILLING_IMPORT_FIELDS;
 const PSEUDO: Record<string, BillingImportKey> = { student: 'pf_student', payer: 'pf_payer', row: 'pf_row' };

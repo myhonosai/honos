@@ -7,9 +7,10 @@ import {
 import { HISTORY_IMPORT_LANGUAGES, historyImportText, type HistoryImportKey } from './copy';
 import { mappingProblem, type ImportErrorKind } from './http';
 import styles from '../student-import/student-import.module.css';
+import { effectiveChoice, unsavedDecisions, type Choice } from '../import-workbench/decisions';
 
 type T = (key: HistoryImportKey, vars?: Record<string, string>) => string;
-export type Choice = 'IMPORT' | 'SKIP';
+export { effectiveChoice, unsavedDecisions, type Choice };
 export type ImportAction = 'stage' | 'decide' | 'finalize';
 export type ListState = { state: 'LOADING' | 'DENIED' | 'UNAVAILABLE' } | { state: 'READY'; list: HistoryImportList };
 export type DetailState = { state: 'IDLE' | 'LOADING' | 'DENIED' | 'GONE' | 'UNAVAILABLE' } | { state: 'READY'; detail: HistoryImportDetail };
@@ -38,17 +39,6 @@ export function weekdayNames(language: string, value: string): string {
   return days.map((d) => new Date(Date.UTC(2024, 0, d)).toLocaleDateString(language, { weekday: 'short', timeZone: 'UTC' })).join(', ');
 }
 
-/** The decision shown for a row: an unsaved edit, else the saved choice, else the default (ready rows import, rows with problems skip). */
-export function effectiveChoice(row: HistoryImportRow, choices: Readonly<Record<number, Choice>>): Choice {
-  const edit = choices[row.index];
-  if (edit && (edit === 'SKIP' || row.errors.length === 0)) return edit;
-  return row.choice ?? (row.errors.length ? 'SKIP' : 'IMPORT');
-}
-/** The decisions the server does not have yet. */
-export function unsavedDecisions(detail: HistoryImportDetail, choices: Readonly<Record<number, Choice>>): { index: number; choice: Choice }[] {
-  if (detail.batch.status !== 'STAGED') return [];
-  return detail.rows.filter((r) => effectiveChoice(r, choices) !== r.choice).map((r) => ({ index: r.index, choice: effectiveChoice(r, choices) }));
-}
 const has = (key: string): key is HistoryImportKey => Object.hasOwn(HISTORY_IMPORT_LANGUAGES.en, key);
 const ALL_FIELDS: readonly string[] = [...new Set([...HISTORY_IMPORT_FIELDS.CLASSES, ...HISTORY_IMPORT_FIELDS.ATTENDANCE])];
 /** "field:PROBLEM" codes from the server, in words. Unknown codes still show, as "needs checking". */
