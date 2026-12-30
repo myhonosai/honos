@@ -1,29 +1,25 @@
 'use client';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   validateSaveSchoolEventInput, type SchoolEvent, type SchoolEventBooking, type SchoolEventBookingStatus, type SchoolEventDetail, type SchoolEvents,
 } from '@hon/contracts';
 import { useLocale } from '../localization/provider';
 import { useSchoolShell } from '../school-shell/context';
-import { concealShellPrivateNow, onShellPrivacyEvent } from '../school-shell/privacy';
-import { HON_SCHOOL_CONTEXT_CHANGED_EVENT, HON_SESSION_INVALIDATED_EVENT } from '../session-invalidation';
 import { EventError, keepEventForRetry, schoolEventsApi, type EventCommand, type EventErrorKind, type EventScope, type SchoolEventsApi } from './http';
+import { useListDetailPage, type Read } from '../list-detail-page/use-list-detail-page';
 import { eventDay, eventsText, type EventsKey } from './copy';
 import styles from '../membership-changes/membership-changes.module.css';
 
-export type EventRead<T> = { state: 'LOADING' | 'DENIED' | 'UNAVAILABLE' } | { state: 'READY'; read: T };
+export type EventRead<T> = Read<T>;
 export type EventForm = null | Readonly<{ kind: 'create' }> | Readonly<{ kind: 'edit'; eventId: string }>;
 export type EventOutcome = null | Readonly<{ kind: 'SENDING' | EventErrorKind }> | Readonly<{ kind: 'DONE'; skippedTimes: readonly string[] }>;
 export type EventFields = Readonly<Record<string, string>>;
 /** A staff command: one event command, or one booking status change. */
 export type EventRequest = Readonly<{ run: 'event'; body: EventCommand }> | Readonly<{ run: 'booking'; bookingId: string; expectedVersion: number; status: SchoolEventBookingStatus }>;
-type Pending = Readonly<{ key: string; scope: EventScope; request: EventRequest }>;
-type Lock = 'NONE' | 'SENDING' | 'KEPT';
 type T = (key: EventsKey, vars?: Readonly<Record<string, string | number>>) => string;
 const textFor = (language: string): T => (key, vars) => eventsText(language, key, vars);
 /** Failures the person can fix in the open form; every other answer closes it and reads again. */
 const FIXABLE: readonly EventErrorKind[] = ['INVALID', 'DATE', 'UNKNOWN'];
-const readState = (error: unknown): { state: 'DENIED' | 'UNAVAILABLE' } => ({ state: error instanceof EventError && error.kind === 'DENIED' ? 'DENIED' : 'UNAVAILABLE' });
 const isLocked = (e: SchoolEvent) => e.status !== 'DRAFT';
 
 function whole(value: string | undefined): number {
@@ -171,123 +167,43 @@ export function SchoolEventsView(p: SchoolEventsViewProps): React.ReactElement {
   </main>;
 }
 
+const errorKind = (error: unknown) => error instanceof EventError ? error.kind : null;
+/** One event command, or one booking status change; an event command's receipt says which slot times were skipped. */
+const runRequest = (api: SchoolEventsApi) => async (scope: EventScope, r: EventRequest, key: string, signal: AbortSignal, owned: () => boolean): Promise<NonNullable<EventOutcome>> => {
+  if (r.run === 'event') return { kind: 'DONE', skippedTimes: (await api.send(scope, r.body, key, signal, owned)).skippedTimes };
+  await api.bookingStatus(scope, r.bookingId, { expectedVersion: r.expectedVersion, status: r.status }, key, signal, owned);
+  return { kind: 'DONE', skippedTimes: [] };
+};
+
 /**
  * Sale-day and event slot booking for staff (B-SCH-3, 0261). Lists the school's events, opens one to see its slots and who
- * booked, and sends one command at a time. Blur, a hidden tab, page hide, a school change or a session end hide the page at once,
- * retire every read and drop any kept command. Every command answer is followed by fresh reads. Nothing here contacts anyone or charges.
+ * booked, and sends one command at a time; the shared page controller (useListDetailPage) holds the privacy, kept-key retry
+ * and fresh-read rules. Nothing here contacts anyone or charges.
  */
 export function SchoolEventsPage({ api = schoolEventsApi }: { api?: SchoolEventsApi }): React.ReactElement {
   const { preferences } = useLocale();
   const shell = useSchoolShell();
   const selection = shell.phase === 'READY' ? shell.selection : null;
-  const orgId = selection?.organizationId ?? null, schoolId = selection?.schoolId ?? null;
-  const [list, setList] = useState<EventRead<SchoolEvents>>({ state: 'LOADING' });
-  const [selected, setSelected] = useState<string | null>(null);
-  const [detail, setDetail] = useState<EventRead<SchoolEventDetail> | null>(null);
-  const [form, setForm] = useState<EventForm>(null);
-  const [outcome, setOutcome] = useState<EventOutcome>(null);
-  const [lock, setLock] = useState<Lock>('NONE');
   const [copied, setCopied] = useState(false);
-  const [refresh, setRefresh] = useState(0);
-  const [origin, setOrigin] = useState('');
-  const gen = useRef({ list: 0, detail: 0 }), privacy = useRef(0), mounted = useRef(false), lastSchool = useRef<string | null>(null);
-  const pending = useRef<Pending | null>(null), sending = useRef(false);
-  const retire = () => { gen.current.list++; gen.current.detail++; };
-  useEffect(() => { mounted.current = true; setOrigin(globalThis.location?.origin ?? ''); return () => { mounted.current = false; privacy.current++; retire(); pending.current = null; }; }, []);
-
-  useEffect(() => onShellPrivacyEvent(() => {
-    concealShellPrivateNow(); retire(); privacy.current++; pending.current = null;
-    setLock(sending.current ? 'SENDING' : 'NONE'); setForm(null); setOutcome(null); setSelected(null); setDetail(null); setCopied(false);
-    setList({ state: 'LOADING' });
-  }, [HON_SESSION_INVALIDATED_EVENT, HON_SCHOOL_CONTEXT_CHANGED_EVENT]), []);
-
-  // Another school starts clean: nothing chosen at one school carries over to the next.
-  const school = schoolId ? schoolId.toLowerCase() : null;
-  useEffect(() => {
-    if (school !== null && lastSchool.current !== null && school !== lastSchool.current) { setSelected(null); setDetail(null); setForm(null); setOutcome(null); }
-    if (school !== null) lastSchool.current = school;
-  }, [school]);
-
-  useEffect(() => {
-    const current = ++gen.current.list, shown = privacy.current;
-    setList({ state: 'LOADING' });
-    if (!orgId || !schoolId) return;
-    const owned = () => mounted.current && current === gen.current.list && shown === privacy.current;
-    const abort = new AbortController(), signal = AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]);
-    api.list({ organizationId: orgId, schoolId }, signal, owned).then(
-      (read) => { if (owned()) setList({ state: 'READY', read }); },
-      (error) => { if (owned() && !abort.signal.aborted) setList(readState(error)); });
-    return () => { abort.abort(); };
-  }, [api, orgId, schoolId, refresh]);
-
-  useEffect(() => {
-    const current = ++gen.current.detail, shown = privacy.current;
-    if (!orgId || !schoolId || !selected) { setDetail(null); return; }
-    setDetail({ state: 'LOADING' });
-    const owned = () => mounted.current && current === gen.current.detail && shown === privacy.current;
-    const abort = new AbortController(), signal = AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]);
-    api.detail({ organizationId: orgId, schoolId }, selected, signal, owned).then(
-      (read) => { if (owned()) setDetail({ state: 'READY', read }); },
-      (error) => { if (owned() && !abort.signal.aborted) setDetail(readState(error)); });
-    return () => { abort.abort(); };
-  }, [api, orgId, schoolId, selected, refresh]);
-
-  const send = useCallback(async () => {
-    const p = pending.current;
-    if (!p || sending.current) return;
-    sending.current = true; const shown = privacy.current;
-    setLock('SENDING'); setOutcome({ kind: 'SENDING' });
-    let next: EventOutcome, keep = false;
-    try {
-      const owned = () => mounted.current && shown === privacy.current && pending.current?.key === p.key;
-      const signal = AbortSignal.timeout(30000), r = p.request;
-      if (r.run === 'event') {
-        const receipt = await api.send(p.scope, r.body, p.key, signal, owned);
-        next = { kind: 'DONE', skippedTimes: receipt.skippedTimes };
-      } else {
-        await api.bookingStatus(p.scope, r.bookingId, { expectedVersion: r.expectedVersion, status: r.status }, p.key, signal, owned);
-        next = { kind: 'DONE', skippedTimes: [] };
-      }
-    } catch (error) {
-      keep = keepEventForRetry(error);
-      next = { kind: error instanceof EventError && error.kind !== 'SESSION' ? error.kind : 'UNKNOWN' };
-    } finally { sending.current = false; }
-    if (pending.current?.key === p.key) pending.current = keep ? p : null;
-    setLock(pending.current ? 'KEPT' : 'NONE');
-    if (shown !== privacy.current || !mounted.current) return;
-    setOutcome(next);
-    if (next.kind === 'DONE' || !FIXABLE.includes(next.kind as EventErrorKind)) setForm(null);
-    setRefresh((n) => n + 1);
-  }, [api]);
-
-  const start = useCallback((request: EventRequest) => {
-    if (!orgId || !schoolId) return;
-    pending.current = { key: globalThis.crypto.randomUUID(), scope: { organizationId: orgId, schoolId }, request };
-    void send();
-  }, [orgId, schoolId, send]);
+  const onClear = useCallback(() => setCopied(false), []);
+  const page = useListDetailPage<SchoolEvents, SchoolEventDetail, NonNullable<EventForm>, EventRequest, NonNullable<EventOutcome>, EventErrorKind>(
+    selection?.organizationId ?? null, selection?.schoolId ?? null, { api, run: runRequest(api), keepForRetry: keepEventForRetry, errorKind, fixable: FIXABLE, onClear });
+  const { list, form, idle, start, setOutcome, isMounted } = page;
 
   const onSubmit = useCallback((fields: EventFields) => {
-    if (lock !== 'NONE' || pending.current || sending.current || list.state !== 'READY' || !form) return;
+    if (!idle() || list.state !== 'READY' || !form) return;
     let body: EventCommand;
     try { body = eventFormBody(form, fields, list.read); }
     catch (error) { setOutcome({ kind: error instanceof EventError && error.kind === 'DATE' ? 'DATE' : 'INVALID' }); return; }
     start({ run: 'event', body });
-  }, [lock, list, form, start]);
-  const onRequest = useCallback((request: EventRequest) => { if (lock === 'NONE' && !pending.current && !sending.current) { setOutcome(null); start(request); } }, [lock, start]);
-  const onSelect = useCallback((eventId: string | null) => { if (lock === 'NONE') { setSelected(eventId); setCopied(false); } }, [lock]);
-  const onOpen = useCallback((next: EventForm) => { if (lock === 'NONE') { setForm(next); setOutcome(null); } }, [lock]);
-  const onClose = useCallback(() => { if (lock === 'NONE') setForm(null); }, [lock]);
-  const onRefresh = useCallback(() => setRefresh((n) => n + 1), []);
-  const onTryAgain = useCallback(() => { void send(); }, [send]);
+  }, [idle, list, form, start, setOutcome]);
   const onCopy = useCallback((link: string) => {
-    void globalThis.navigator?.clipboard?.writeText(link).then(() => { if (mounted.current) setCopied(true); }, () => undefined);
-  }, []);
+    void globalThis.navigator?.clipboard?.writeText(link).then(() => { if (isMounted()) setCopied(true); }, () => undefined);
+  }, [isMounted]);
 
   // Keyed by the shell phase: a concealed node is replaced, never un-hidden in place.
   return <div key={shell.phase} data-shell-private="">
     <SchoolEventsView language={preferences.language} waiting={shell.phase === 'IDLE' || shell.phase === 'LOADING'} concealed={shell.phase === 'CONCEALED'}
-      hasSchool={!!schoolId} origin={origin} list={list} selected={selected} detail={detail} form={form} outcome={outcome}
-      locked={lock !== 'NONE'} canRetry={lock === 'KEPT'} copied={copied}
-      onRefresh={onRefresh} onSelect={onSelect} onOpen={onOpen} onClose={onClose} onSubmit={onSubmit} onRequest={onRequest} onCopy={onCopy} onTryAgain={onTryAgain}/>
+      {...page.viewProps} copied={copied} onSubmit={onSubmit} onCopy={onCopy}/>
   </div>;
 }

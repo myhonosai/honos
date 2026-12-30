@@ -1,5 +1,5 @@
 'use client';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   BOOKING_TYPE_AUDIENCES, BOOKING_TYPE_LIMITS, BOOKING_TYPE_PAGE_LIMITS, BOOKING_TYPE_QUESTION_KINDS, BOOKING_TYPE_TEMPLATES, validateSaveBookingTypeInput,
   type BookingType, type BookingTypeAnswer, type BookingTypeAudience, type BookingTypeBooking, type BookingTypeBookingStatus, type BookingTypeDetail,
@@ -7,15 +7,14 @@ import {
 } from '@hon/contracts';
 import { useLocale } from '../localization/provider';
 import { useSchoolShell } from '../school-shell/context';
-import { concealShellPrivateNow, onShellPrivacyEvent } from '../school-shell/privacy';
-import { HON_SCHOOL_CONTEXT_CHANGED_EVENT, HON_SESSION_INVALIDATED_EVENT } from '../session-invalidation';
 import {
   BookingTypeError, bookingTypesApi, keepBookingTypeForRetry, type BookingTypeCommand, type BookingTypeErrorKind, type BookingTypeScope, type BookingTypesApi,
 } from './http';
+import { useListDetailPage, type Read } from '../list-detail-page/use-list-detail-page';
 import { bookingTypesText, schoolDay, weekdayName, type BookingTypesKey } from './copy';
 import styles from '../membership-changes/membership-changes.module.css';
 
-export type TypeRead<T> = { state: 'LOADING' | 'DENIED' | 'UNAVAILABLE' } | { state: 'READY'; read: T };
+export type TypeRead<T> = Read<T>;
 export type TypeForm = null | Readonly<{ kind: 'create' }> | Readonly<{ kind: 'edit'; typeId: string }>;
 export type TypeOutcome = null | Readonly<{ kind: 'SENDING' | 'DONE' | BookingTypeErrorKind }>;
 /** The open form as typed: numbers stay text until the whole form is checked. */
@@ -27,13 +26,10 @@ export type TypeDraft = Readonly<{
   whatToBring: string; faq: readonly Readonly<{ question: string; answer: string }>[]; mapAddress: string;
 }>;
 export type TypeRequest = Readonly<{ run: 'type'; body: BookingTypeCommand }> | Readonly<{ run: 'booking'; bookingId: string; expectedVersion: number; status: BookingTypeBookingStatus }>;
-type Pending = Readonly<{ key: string; scope: BookingTypeScope; request: TypeRequest }>;
-type Lock = 'NONE' | 'SENDING' | 'KEPT';
 type T = (key: BookingTypesKey, vars?: Readonly<Record<string, string | number>>) => string;
 const textFor = (language: string): T => (key, vars) => bookingTypesText(language, key, vars);
 /** Failures the person can fix in the open form; every other answer closes it and reads again. */
 const FIXABLE: readonly BookingTypeErrorKind[] = ['INVALID', 'NO_TIMES', 'UNKNOWN'];
-const readState = (error: unknown): { state: 'DENIED' | 'UNAVAILABLE' } => ({ state: error instanceof BookingTypeError && error.kind === 'DENIED' ? 'DENIED' : 'UNAVAILABLE' });
 
 export function draftFor(type: BookingType | null): TypeDraft {
   if (!type) {
@@ -251,118 +247,42 @@ export function BookingTypesView(p: BookingTypesViewProps): React.ReactElement {
   </main>;
 }
 
+const errorKind = (error: unknown) => error instanceof BookingTypeError ? error.kind : null;
+/** One booking type command, or one booking status change. */
+const runRequest = (api: BookingTypesApi) => async (scope: BookingTypeScope, r: TypeRequest, key: string, signal: AbortSignal, owned: () => boolean): Promise<NonNullable<TypeOutcome>> => {
+  if (r.run === 'type') await api.send(scope, r.body, key, signal, owned);
+  else await api.bookingStatus(scope, r.bookingId, { expectedVersion: r.expectedVersion, status: r.status }, key, signal, owned);
+  return { kind: 'DONE' };
+};
+
 /**
  * Settings › Booking types for staff (0286 PR 2). Lists the school's types, opens one to see its upcoming bookings, and sends
- * one command at a time. Blur, a hidden tab, page hide, a school change or a session end hide the page at once, retire every
- * read and drop any kept command. Every command answer is followed by fresh reads. Nothing here contacts anyone or charges.
+ * one command at a time; the shared page controller (useListDetailPage) holds the privacy, kept-key retry and fresh-read
+ * rules. Nothing here contacts anyone or charges.
  */
 export function BookingTypesPage({ api = bookingTypesApi }: { api?: BookingTypesApi }): React.ReactElement {
   const { preferences } = useLocale();
   const shell = useSchoolShell();
   const selection = shell.phase === 'READY' ? shell.selection : null;
-  const orgId = selection?.organizationId ?? null, schoolId = selection?.schoolId ?? null;
-  const [list, setList] = useState<TypeRead<BookingTypes>>({ state: 'LOADING' });
-  const [selected, setSelected] = useState<string | null>(null);
-  const [detail, setDetail] = useState<TypeRead<BookingTypeDetail> | null>(null);
-  const [form, setForm] = useState<TypeForm>(null);
-  const [outcome, setOutcome] = useState<TypeOutcome>(null);
-  const [lock, setLock] = useState<Lock>('NONE');
   const [copied, setCopied] = useState<string | null>(null);
-  const [refresh, setRefresh] = useState(0);
-  const [origin, setOrigin] = useState('');
-  const gen = useRef({ list: 0, detail: 0 }), privacy = useRef(0), mounted = useRef(false), lastSchool = useRef<string | null>(null);
-  const pending = useRef<Pending | null>(null), sending = useRef(false);
-  const retire = () => { gen.current.list++; gen.current.detail++; };
-  useEffect(() => { mounted.current = true; setOrigin(globalThis.location?.origin ?? ''); return () => { mounted.current = false; privacy.current++; retire(); pending.current = null; }; }, []);
-
-  useEffect(() => onShellPrivacyEvent(() => {
-    concealShellPrivateNow(); retire(); privacy.current++; pending.current = null;
-    setLock(sending.current ? 'SENDING' : 'NONE'); setForm(null); setOutcome(null); setSelected(null); setDetail(null); setCopied(null);
-    setList({ state: 'LOADING' });
-  }, [HON_SESSION_INVALIDATED_EVENT, HON_SCHOOL_CONTEXT_CHANGED_EVENT]), []);
-
-  // Another school starts clean: nothing chosen at one school carries over to the next.
-  const school = schoolId ? schoolId.toLowerCase() : null;
-  useEffect(() => {
-    if (school !== null && lastSchool.current !== null && school !== lastSchool.current) { setSelected(null); setDetail(null); setForm(null); setOutcome(null); }
-    if (school !== null) lastSchool.current = school;
-  }, [school]);
-
-  useEffect(() => {
-    const current = ++gen.current.list, shown = privacy.current;
-    setList({ state: 'LOADING' });
-    if (!orgId || !schoolId) return;
-    const owned = () => mounted.current && current === gen.current.list && shown === privacy.current;
-    const abort = new AbortController(), signal = AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]);
-    api.list({ organizationId: orgId, schoolId }, signal, owned).then(
-      (read) => { if (owned()) setList({ state: 'READY', read }); },
-      (error) => { if (owned() && !abort.signal.aborted) setList(readState(error)); });
-    return () => { abort.abort(); };
-  }, [api, orgId, schoolId, refresh]);
-
-  useEffect(() => {
-    const current = ++gen.current.detail, shown = privacy.current;
-    if (!orgId || !schoolId || !selected) { setDetail(null); return; }
-    setDetail({ state: 'LOADING' });
-    const owned = () => mounted.current && current === gen.current.detail && shown === privacy.current;
-    const abort = new AbortController(), signal = AbortSignal.any([abort.signal, AbortSignal.timeout(15000)]);
-    api.detail({ organizationId: orgId, schoolId }, selected, signal, owned).then(
-      (read) => { if (owned()) setDetail({ state: 'READY', read }); },
-      (error) => { if (owned() && !abort.signal.aborted) setDetail(readState(error)); });
-    return () => { abort.abort(); };
-  }, [api, orgId, schoolId, selected, refresh]);
-
-  const send = useCallback(async () => {
-    const p = pending.current;
-    if (!p || sending.current) return;
-    sending.current = true; const shown = privacy.current;
-    setLock('SENDING'); setOutcome({ kind: 'SENDING' });
-    let next: TypeOutcome, keep = false;
-    try {
-      const owned = () => mounted.current && shown === privacy.current && pending.current?.key === p.key;
-      const signal = AbortSignal.timeout(30000), r = p.request;
-      if (r.run === 'type') await api.send(p.scope, r.body, p.key, signal, owned);
-      else await api.bookingStatus(p.scope, r.bookingId, { expectedVersion: r.expectedVersion, status: r.status }, p.key, signal, owned);
-      next = { kind: 'DONE' };
-    } catch (error) {
-      keep = keepBookingTypeForRetry(error);
-      next = { kind: error instanceof BookingTypeError && error.kind !== 'SESSION' ? error.kind : 'UNKNOWN' };
-    } finally { sending.current = false; }
-    if (pending.current?.key === p.key) pending.current = keep ? p : null;
-    setLock(pending.current ? 'KEPT' : 'NONE');
-    if (shown !== privacy.current || !mounted.current) return;
-    setOutcome(next);
-    if (next.kind === 'DONE' || !FIXABLE.includes(next.kind as BookingTypeErrorKind)) setForm(null);
-    setRefresh((n) => n + 1);
-  }, [api]);
-
-  const start = useCallback((request: TypeRequest) => {
-    if (!orgId || !schoolId) return;
-    pending.current = { key: globalThis.crypto.randomUUID(), scope: { organizationId: orgId, schoolId }, request };
-    void send();
-  }, [orgId, schoolId, send]);
+  const onClear = useCallback(() => setCopied(null), []);
+  const page = useListDetailPage<BookingTypes, BookingTypeDetail, NonNullable<TypeForm>, TypeRequest, NonNullable<TypeOutcome>, BookingTypeErrorKind>(
+    selection?.organizationId ?? null, selection?.schoolId ?? null, { api, run: runRequest(api), keepForRetry: keepBookingTypeForRetry, errorKind, fixable: FIXABLE, onClear });
+  const { list, form, idle, start, setOutcome, isMounted } = page;
 
   const onSubmit = useCallback((draft: TypeDraft) => {
-    if (lock !== 'NONE' || pending.current || sending.current || list.state !== 'READY' || !form) return;
+    if (!idle() || list.state !== 'READY' || !form) return;
     let body: BookingTypeCommand;
     try { body = bookingTypeFormBody(form, draft, list.read); } catch { setOutcome({ kind: 'INVALID' }); return; }
     start({ run: 'type', body });
-  }, [lock, list, form, start]);
-  const onRequest = useCallback((request: TypeRequest) => { if (lock === 'NONE' && !pending.current && !sending.current) { setOutcome(null); start(request); } }, [lock, start]);
-  const onSelect = useCallback((typeId: string | null) => { if (lock === 'NONE') { setSelected(typeId); setCopied(null); } }, [lock]);
-  const onOpen = useCallback((next: TypeForm) => { if (lock === 'NONE') { setForm(next); setOutcome(null); } }, [lock]);
-  const onClose = useCallback(() => { if (lock === 'NONE') setForm(null); }, [lock]);
-  const onRefresh = useCallback(() => setRefresh((n) => n + 1), []);
-  const onTryAgain = useCallback(() => { void send(); }, [send]);
+  }, [idle, list, form, start, setOutcome]);
   const onCopy = useCallback((what: 'link' | 'embed', value: string) => {
-    void globalThis.navigator?.clipboard?.writeText(value).then(() => { if (mounted.current) setCopied(what); }, () => undefined);
-  }, []);
+    void globalThis.navigator?.clipboard?.writeText(value).then(() => { if (isMounted()) setCopied(what); }, () => undefined);
+  }, [isMounted]);
 
   // Keyed by the shell phase: a concealed node is replaced, never un-hidden in place.
   return <div key={shell.phase} data-shell-private="">
     <BookingTypesView language={preferences.language} waiting={shell.phase === 'IDLE' || shell.phase === 'LOADING'} concealed={shell.phase === 'CONCEALED'}
-      hasSchool={!!schoolId} origin={origin} list={list} selected={selected} detail={detail} form={form} outcome={outcome}
-      locked={lock !== 'NONE'} canRetry={lock === 'KEPT'} copied={copied}
-      onRefresh={onRefresh} onSelect={onSelect} onOpen={onOpen} onClose={onClose} onSubmit={onSubmit} onRequest={onRequest} onCopy={onCopy} onTryAgain={onTryAgain}/>
+      {...page.viewProps} copied={copied} onSubmit={onSubmit} onCopy={onCopy}/>
   </div>;
 }
