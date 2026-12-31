@@ -18,7 +18,8 @@ const token=()=>randomBytes(32).toString('base64url');
 const SVC='00000000-0000-4000-8000-000000000499';
 const NOT_EVALUATED=['PAYMENT','RECURRING_PAYMENT_AUTHORIZATION','FINANCIAL_RESPONSIBILITY','SCHOOL_ACTIVATION_POLICY'];
 const addDays=(date,days)=>new Date(Date.parse(date+'T00:00:00Z')+days*86400000).toISOString().slice(0,10);
-const addMonths=(date,months)=>{const d=new Date(date+'T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+months);return d.toISOString().slice(0,10);};
+// Like Postgres date + interval 'N months': a day past the target month's end clamps to its last day (Dec 31 + 6 = Jun 30).
+const addMonths=(date,months)=>{const [y,m,day]=date.split('-').map(Number);const last=new Date(Date.UTC(y,m-1+months+1,0)).getUTCDate();return new Date(Date.UTC(y,m-1+months,Math.min(day,last))).toISOString().slice(0,10);};
 const midnight=date=>date+'T00:00:00.000Z';
 // The API's link sign: one transaction with its timeouts; the deferred trigger runs at COMMIT.
 async function sign(t,input,{rollback=false,lockTimeout='3s'}={}){
