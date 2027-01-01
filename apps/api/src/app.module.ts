@@ -168,7 +168,7 @@ import { WebsiteAiService } from './website/website-ai.service.js';
 import { WEBSITE_PROVIDER_RUNTIME, OpenRouterWebsiteRuntime } from './ai/website-provider-runtime.js';
 import { MerchAiController } from './commerce/shopify/merch-ai.controller.js';
 import { MerchAiService } from './commerce/shopify/merch-ai.service.js';
-import { COMMERCE_REVIEW_PROVIDER_RUNTIME, COMMERCE_REVIEW_TEXT_PROFILE, MERCH_PROVIDER_RUNTIME, OpenRouterMerchRuntime, RANK_CHART_PROVIDER_RUNTIME, RANK_CHART_TEXT_PROFILE, DESIGN_DRAFT_PROVIDER_RUNTIME, DESIGN_DRAFT_TEXT_PROFILE, EMAIL_DRAFT_PROVIDER_RUNTIME, EMAIL_DRAFT_TEXT_PROFILE, REVIEW_REPLY_PROVIDER_RUNTIME, REVIEW_REPLY_TEXT_PROFILE } from './commerce/shopify/merch-provider-runtime.js';
+import { COMMERCE_REVIEW_PROVIDER_RUNTIME, COMMERCE_REVIEW_TEXT_PROFILE, MERCH_PROVIDER_RUNTIME, OpenRouterMerchRuntime, RANK_CHART_PROVIDER_RUNTIME, RANK_CHART_TEXT_PROFILE, DESIGN_DRAFT_PROVIDER_RUNTIME, DESIGN_DRAFT_TEXT_PROFILE, EMAIL_DRAFT_PROVIDER_RUNTIME, EMAIL_DRAFT_TEXT_PROFILE, AI_AD_PROVIDER_RUNTIME, AI_AD_TEXT_PROFILE, REVIEW_REPLY_PROVIDER_RUNTIME, REVIEW_REPLY_TEXT_PROFILE } from './commerce/shopify/merch-provider-runtime.js';
 import { CommerceReviewController } from './commerce/shopify/commerce-review.controller.js';
 import { CommerceReviewService } from './commerce/shopify/commerce-review.service.js';
 import { AlexPlanController } from './alex-delegation/alex-plan.controller.js';
@@ -192,6 +192,8 @@ import { CHAD_LEAD_PLAN_PROVIDER_RUNTIME, CHAD_LEAD_PLAN_TEXT_PROFILE } from './
 import { MayaCheckInController } from './maya-check-in/maya-check-in.controller.js';
 import { AiAutoSendController } from './ai-auto-send/ai-auto-send.controller.js';
 import { AiAutoSendService } from './ai-auto-send/ai-auto-send.service.js';
+import { AiAdsController } from './ai-ads/ai-ads.controller.js';
+import { AiAdsService } from './ai-ads/ai-ads.service.js';
 import { MayaCheckInService } from './maya-check-in/maya-check-in.service.js';
 import { MAYA_CHECK_IN_PROVIDER_RUNTIME, MAYA_CHECK_IN_TEXT_PROFILE } from './maya-check-in/maya-check-in-provider.js';
 import { PAPER_VISION_RUNTIME, OpenRouterPaperVisionRuntime } from './ai/paper-vision-runtime.js';
@@ -840,6 +842,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     ChadLeadPlanController,
     MayaCheckInController,
     AiAutoSendController,
+    AiAdsController,
     PublishedSchoolWebsiteController,
     PublicSiteChatController, PublicChatWidgetController, ChatWidgetSettingsController,
     SchoolOnboardingController,
@@ -1261,6 +1264,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     ChadLeadPlanService,
     MayaCheckInService,
     AiAutoSendService,
+    AiAdsService,
     { provide: COMMERCE_REVIEW_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, COMMERCE_REVIEW_TEXT_PROFILE) },
     { provide: ALEX_PLAN_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, ALEX_PLAN_TEXT_PROFILE) },
     { provide: JORDAN_FOLLOW_UP_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, JORDAN_FOLLOW_UP_TEXT_PROFILE) },
@@ -1274,6 +1278,7 @@ import { KioskModule } from './kiosk/kiosk.module.js';
     { provide: CANVA_APP, useFactory: () => canvaAppFromEnvironment(process.env, undefined, line => console.log(`[canva] ${line}`)) },
     { provide: DESIGN_DRAFT_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, DESIGN_DRAFT_TEXT_PROFILE) },
     { provide: EMAIL_DRAFT_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, EMAIL_DRAFT_TEXT_PROFILE) },
+    { provide: AI_AD_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, AI_AD_TEXT_PROFILE) },
     { provide: REVIEW_REPLY_PROVIDER_RUNTIME, useFactory: () => new OpenRouterMerchRuntime(undefined, undefined, REVIEW_REPLY_TEXT_PROFILE) },
     ConversationAiTestService,
     { provide: CONVERSATION_TEST_PROVIDER_RUNTIME, useFactory: () => new OpenRouterConversationTestRuntime() },

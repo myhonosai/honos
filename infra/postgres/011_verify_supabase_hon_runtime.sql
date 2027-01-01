@@ -10559,3 +10559,53 @@ DO $$ DECLARE f text; d boolean; r boolean; BEGIN
     RAISE EXCEPTION 'Plan change body drift'; END IF;
 END $$;
 -- End plan change exact verification.
+
+-- Marcus runs ads exact verification (0829)
+-- Three private tables (switch updated only by version+1, history and launches append-only); private helpers; eleven runtime entry
+-- points; the owner-only permission and the AD_PLAN kind row.
+DO $$ DECLARE t text; f text; d boolean; r boolean; BEGIN
+  FOREACH t IN ARRAY ARRAY['hon.school_ai_ads','hon.school_ai_ads_changes','hon.school_ai_ad_launches'] LOOP
+    IF to_regclass(t) IS NULL
+      OR NOT EXISTS(SELECT 1 FROM pg_class WHERE oid=t::regclass AND relrowsecurity AND relforcerowsecurity)
+      OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid=t::regclass)
+      OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid=t::regclass AND a.grantee<>c.relowner)
+      OR (SELECT count(*) FROM pg_trigger WHERE tgrelid=t::regclass AND tgfoid='hon.guard_ai_ad_rows()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>2 THEN
+      RAISE EXCEPTION 'Unsafe AI ads table: %',t; END IF;
+  END LOOP;
+  FOR f,d,r IN SELECT * FROM (VALUES
+    ('hon.guard_ai_ad_rows()',false,false),
+    ('hon.ai_ad_committed(uuid,uuid,date)',false,false),
+    ('hon.ai_ad_fits(hon.school_social_ads,integer,boolean)',false,false),
+    ('hon.ai_ad_request_ok(jsonb)',false,false),
+    ('hon.ai_ad_plan_ok(jsonb,text)',false,false),
+    ('hon.ai_ad_actor(text)',true,false),
+    ('hon.ai_ad_facts(jsonb)',true,false),
+    ('hon.ai_ad_switch_view(uuid)',true,false),
+    ('hon.ai_ad_plan_view(uuid,uuid)',true,false),
+    ('hon.ai_ad_to_pause(uuid,uuid,boolean,integer,boolean)',false,false),
+    ('hon.read_ai_ads_switch(text)',true,true),
+    ('hon.set_ai_ads_switch(text,jsonb,text)',true,true),
+    ('hon.begin_ai_ad_plan(text,jsonb,uuid)',true,true),
+    ('hon.plan_ai_ad_plan(text,uuid)',true,true),
+    ('hon.prepare_ai_ad_plan(text,uuid,uuid,boolean)',true,true),
+    ('hon.fail_ai_ad_plan(text,uuid,text,text)',true,true),
+    ('hon.record_ai_ad_plan(text,uuid,jsonb)',true,true),
+    ('hon.read_ai_ad_plans(text,uuid)',true,true),
+    ('hon.dismiss_ai_ad_plan(text,uuid)',true,true),
+    ('hon.launch_ai_ad_plan(text,uuid,text,uuid,uuid)',true,true),
+    ('hon.start_ai_ad_activation(text,uuid,text,uuid,uuid)',true,true)) x(f,d,r) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef=d
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (NOT d OR owner.rolsuper OR owner.rolbypassrls))
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee<>p.proowner
+        AND (a.is_grantable OR a.privilege_type<>'EXECUTE' OR a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime'))) THEN
+      RAISE EXCEPTION 'AI ads function posture drift: %',f; END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM pg_proc p WHERE p.pronamespace='hon'::regnamespace AND p.proname LIKE '%ai\_ad%')<>21
+    OR NOT EXISTS(SELECT 1 FROM hon.permissions WHERE code='marketing.ads.ai.configure' AND is_sensitive AND NOT is_staff_assignable)
+    OR NOT EXISTS(SELECT 1 FROM hon.ai_text_kinds k WHERE k.kind='AD_PLAN' AND k.agent_key='marcus' AND k.task_class='DRAFT_MARKETING'
+      AND k.input_budget=6000 AND k.output_budget=3000 AND k.max_cost_microunits=40000 AND k.max_result_bytes=8192
+      AND k.caller='HUMAN_UI' AND k.subject_type='SCHOOL' AND k.usage_agent='AD_PLAN') THEN
+    RAISE EXCEPTION 'AI ads check drift'; END IF;
+END $$;
+-- End Marcus runs ads exact verification.

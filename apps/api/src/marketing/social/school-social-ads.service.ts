@@ -122,11 +122,35 @@ export class SchoolSocialAdsService {
     if (!(input.operation === 'PAUSE' ? this.adapter.adsPauseReady() : this.adapter.adsReady())) notEnabled();
     const started = await this.run(context, false, client => client.query<{ data: Data }>(
       'SELECT hon.start_school_social_ad_operation($1,$2::uuid,$3::jsonb,$4,$5::uuid,$6::uuid) AS data', this.args(context, adId, input)));
+    return this.finish(context, adId, input.operation, started);
+  }
+
+  /**
+   * 0829: turn on one of Marcus's automatic ads for the person whose ask launched it. The database re-checks the owner's switch and
+   * AI cap under the school's ad budget lock before the 0453 start; a hold sends nothing and returns the ad as it is.
+   */
+  async activateForAi(context: SchoolSocialContext, adId: string): Promise<{ ad: SocialAd; replayed: boolean; held: boolean }> {
+    this.assertHuman(context, true);
+    if (!UUID.test(adId)) throw new BadRequestException({ code: 'SOCIAL_INVALID' });
+    if (!this.adapter.adsReady()) notEnabled();
+    const started = await this.run(context, false, client => client.query<{ data: Data }>(
+      'SELECT hon.start_ai_ad_activation($1,$2::uuid,$3,$4::uuid,$5::uuid) AS data', [context.externalSubject, adId, context.idempotencyKey, context.requestId, context.correlationId]));
+    if (started.held === true) {
+      if (Object.keys(started).sort().join(',') !== 'held,record') receipt();
+      const ad = verifySocialAd(started.record);
+      if (ad.adId !== adId.toLowerCase()) receipt();
+      return { ad, replayed: false, held: true };
+    }
+    return { ...await this.finish(context, adId, 'ACTIVATE', started), held: false };
+  }
+
+  /** The single Zernio send for a started operation, and its recorded answer. */
+  private async finish(context: SchoolSocialContext, adId: string, operation: SocialAdOperation, started: Data): Promise<{ ad: SocialAd; replayed: boolean }> {
     const { record, replayed } = this.command(started, true);
     const ad = verifySocialAd(record);
     if (ad.adId !== adId.toLowerCase()) receipt();
     if (replayed) return { ad, replayed };
-    const send = this.adSend(started.send, ad, input.operation);
+    const send = this.adSend(started.send, ad, operation);
     let outcome: 'DONE' | 'FAILED' | 'UNKNOWN', providerAdId: string | null = null;
     try {
       if (send.operation === 'CREATE' && send.channel === 'GOOGLE_SEARCH') {
