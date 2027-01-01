@@ -1250,6 +1250,7 @@ export * from './claire-kpi-report.js';
 export * from './maya-renewal-prep.js';
 export * from './maya-check-in-draft.js';
 export * from './ai-auto-send.js';
+export * from './ai-ads.js';
 export * from './chad-lead-plan.js';
 export * from './walk-in-kiosk.js';
 export * from './face-checkin.js';

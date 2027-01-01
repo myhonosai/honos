@@ -18,6 +18,8 @@ export type AdsViewProps = Readonly<{
   run?: Omit<MetaAdsProps, 'language' | 'locale'> | undefined;
   /** Running Google Search ads (0453), shown once a Google Ads account has ads on. */
   google?: Omit<GoogleAdsProps, 'language' | 'locale' | 'accounts' | 'budgetShownInMeta'> | undefined;
+  /** "Let Marcus run ads" (0829), shown once ads are read. */
+  marcus?: React.ReactNode;
 }>;
 
 const facebookPages = (list: SocialAccountList) => list.accounts.filter(a => a.platform === 'FACEBOOK' && a.status === 'CONNECTED');
@@ -88,5 +90,6 @@ export function AdsView(p: AdsViewProps): React.ReactElement {
     </div>
     {google}
     {ai}
+    {p.marcus}
   </section>;
 }

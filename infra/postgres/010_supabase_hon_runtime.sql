@@ -7715,3 +7715,30 @@ DO $$ DECLARE r text; f text; BEGIN
       hon.resume_saas_plan_change(text,uuid,uuid), hon.read_saas_plan_changes(text,uuid) TO hon_runtime;
   END IF;
 END $$;
+-- 0829 Marcus runs ads within the owner's cap: the switch, its history and the launches stay private; eleven runtime entry
+-- points (switch read/set, the ad plan begin/plan/prepare/fail/record/read/dismiss, launch and the AI activation start).
+DO $$ DECLARE r text; t text; f regprocedure; BEGIN
+  IF to_regclass('hon.school_ai_ads') IS NULL THEN RAISE EXCEPTION 'Apply migration 0829 first'; END IF;
+  FOREACH t IN ARRAY ARRAY['hon.school_ai_ads','hon.school_ai_ads_changes','hon.school_ai_ad_launches'] LOOP
+    EXECUTE format('ALTER TABLE %s ENABLE ROW LEVEL SECURITY', t); EXECUTE format('ALTER TABLE %s FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('REVOKE ALL ON TABLE %s FROM PUBLIC', t);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON TABLE %s FROM %I', t, r); END LOOP;
+  END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_ai_ad_rows()','hon.ai_ad_committed(uuid,uuid,date)','hon.ai_ad_fits(hon.school_social_ads,integer,boolean)',
+    'hon.ai_ad_request_ok(jsonb)','hon.ai_ad_plan_ok(jsonb,text)','hon.ai_ad_actor(text)','hon.ai_ad_facts(jsonb)','hon.ai_ad_switch_view(uuid)',
+    'hon.ai_ad_plan_view(uuid,uuid)','hon.ai_ad_to_pause(uuid,uuid,boolean,integer,boolean)','hon.read_ai_ads_switch(text)','hon.set_ai_ads_switch(text,jsonb,text)',
+    'hon.begin_ai_ad_plan(text,jsonb,uuid)','hon.plan_ai_ad_plan(text,uuid)','hon.prepare_ai_ad_plan(text,uuid,uuid,boolean)',
+    'hon.fail_ai_ad_plan(text,uuid,text,text)','hon.record_ai_ad_plan(text,uuid,jsonb)','hon.read_ai_ad_plans(text,uuid)',
+    'hon.dismiss_ai_ad_plan(text,uuid)','hon.launch_ai_ad_plan(text,uuid,text,uuid,uuid)','hon.start_ai_ad_activation(text,uuid,text,uuid,uuid)']::regprocedure[] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker','hon_automation_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.read_ai_ads_switch(text), hon.set_ai_ads_switch(text,jsonb,text),
+      hon.begin_ai_ad_plan(text,jsonb,uuid), hon.plan_ai_ad_plan(text,uuid), hon.prepare_ai_ad_plan(text,uuid,uuid,boolean),
+      hon.fail_ai_ad_plan(text,uuid,text,text), hon.record_ai_ad_plan(text,uuid,jsonb), hon.read_ai_ad_plans(text,uuid),
+      hon.dismiss_ai_ad_plan(text,uuid), hon.launch_ai_ad_plan(text,uuid,text,uuid,uuid), hon.start_ai_ad_activation(text,uuid,text,uuid,uuid) TO hon_runtime;
+  END IF;
+END $$;

@@ -10,6 +10,8 @@ import { SocialError, socialApi, type SocialApi } from '../school-social/http';
 import { AdsError, adsApi, keepAdsForRetry, toCents, type AdsApi, type AdsScope } from './http';
 import { boostableFrom, type AdsAction, type AdsActionOutcome, type AdsReadState, type BudgetForm, type DraftForm } from './meta-ads';
 import { EMPTY_GOOGLE_DRAFT, lines, type GoogleDraftForm } from './google-ads';
+import { MarcusAds } from './marcus-ads';
+import { marcusAdsApi, type MarcusAdsApi } from './marcus-http';
 import { AdsView, googleAdsAccounts, googleAdsState, metaAdsState, type AdsListState, type AdsOutcome } from './view';
 
 /** One ads write whose outcome is not known yet: the exact request and key, in memory only, so Try again replays it. */
@@ -24,8 +26,8 @@ const EMPTY_DRAFT: DraftForm = { targetId: '', amount: '', startsOn: '', endsOn:
  * monthly limit and whether ads are on. Blur, a school change or a session end hide the page, retire every read and
  * drop forms and any kept request.
  */
-export function SchoolAds({ api = socialApi, ads = adsApi, navigate = (url: string) => window.location.assign(url), now = systemNow }:
-  { api?: SocialApi; ads?: AdsApi; navigate?: (url: string) => void; now?: () => Date }): React.ReactElement {
+export function SchoolAds({ api = socialApi, ads = adsApi, marcus = marcusAdsApi, navigate = (url: string) => window.location.assign(url), now = systemNow }:
+  { api?: SocialApi; ads?: AdsApi; marcus?: MarcusAdsApi; navigate?: (url: string) => void; now?: () => Date }): React.ReactElement {
   const locale = useLocale();
   const shell = useSchoolShell();
   const selection = shell.phase === 'READY' ? shell.selection : null;
@@ -41,13 +43,14 @@ export function SchoolAds({ api = socialApi, ads = adsApi, navigate = (url: stri
   const [confirming, setConfirming] = useState<string | null>(null);
   const [lock, setLock] = useState<Lock>('NONE');
   const [refresh, setRefresh] = useState(0);
+  const [marcusNotice, setMarcusNotice] = useState<string | null>(null);
   const gen = useRef(0), privacy = useRef(0), mounted = useRef(false), sending = useRef(false), pending = useRef<Pending | null>(null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; privacy.current++; gen.current++; pending.current = null; }; }, []);
 
   useEffect(() => onShellPrivacyEvent(() => {
     concealShellPrivateNow(); gen.current++; privacy.current++; pending.current = null;
     setLock(sending.current ? 'SENDING' : 'NONE'); setOutcome(null); setActionOutcome(null); setConfirming(null);
-    setBudgetForm({ amount: '', currency: '' }); setDraftForm(EMPTY_DRAFT); setGoogleForm(EMPTY_GOOGLE_DRAFT); setList({ state: 'LOADING' }); setAdsRead({ state: 'LOADING' });
+    setMarcusNotice(null); setBudgetForm({ amount: '', currency: '' }); setDraftForm(EMPTY_DRAFT); setGoogleForm(EMPTY_GOOGLE_DRAFT); setList({ state: 'LOADING' }); setAdsRead({ state: 'LOADING' });
   }, [HON_SESSION_INVALIDATED_EVENT, HON_SCHOOL_CONTEXT_CHANGED_EVENT]), []);
 
   useEffect(() => {
@@ -94,7 +97,7 @@ export function SchoolAds({ api = socialApi, ads = adsApi, navigate = (url: stri
     if (pending.current?.key === request.key) pending.current = keep ? request : null;
     setLock(pending.current ? 'KEPT' : 'NONE');
     if (shown !== privacy.current || !mounted.current) return;
-    setActionOutcome(next); setConfirming(null);
+    setActionOutcome(next); setConfirming(null); setMarcusNotice(null);
     if (next?.kind === 'DONE' && request.action === 'draft') setDraftForm((f) => ({ ...EMPTY_DRAFT, startsOn: f.startsOn, endsOn: f.startsOn }));
     if (next?.kind === 'DONE' && request.action === 'googleDraft') setGoogleForm((f) => ({ ...EMPTY_GOOGLE_DRAFT, accountId: f.accountId, startsOn: f.startsOn, endsOn: f.startsOn }));
     setRefresh((n) => n + 1);
@@ -165,8 +168,14 @@ export function SchoolAds({ api = socialApi, ads = adsApi, navigate = (url: stri
   return <div key={shell.phase} data-shell-private="">
     <AdsView language={locale.preferences.language} locale={locale.formattingLocale} waiting={shell.phase === 'IDLE' || shell.phase === 'LOADING'} concealed={shell.phase === 'CONCEALED'}
       hasSchool={!!schoolId} list={list} connecting={connecting} outcome={outcome}
-      onRefresh={() => setRefresh((n) => n + 1)} onConnectMeta={() => { void onConnect('FACEBOOK'); }} onConnectGoogle={() => { void onConnect('GOOGLE_ADS'); }}
+      onRefresh={() => { setMarcusNotice(null); setRefresh((n) => n + 1); }} onConnectMeta={() => { void onConnect('FACEBOOK'); }} onConnectGoogle={() => { void onConnect('GOOGLE_ADS'); }}
       run={{ ...shared, draftForm, onDraftForm: (f) => { if (lock === 'NONE') setDraftForm(f); }, onSaveDraft }}
-      google={{ ...shared, form: googleForm, onForm: (f) => { if (lock === 'NONE') setGoogleForm(f); }, onSave: onSaveGoogleDraft }} />
+      google={{ ...shared, form: googleForm, onForm: (f) => { if (lock === 'NONE') setGoogleForm(f); }, onSave: onSaveGoogleDraft }}
+      marcus={orgId && schoolId && list.state === 'READY' && adsRead.state === 'READY'
+        // Remounted with every ads read: a blur, school change or session end drops its state with the page's.
+        ? <MarcusAds key={`${schoolId}:${refresh}`} api={marcus} scope={{ organizationId: orgId, schoolId }} language={locale.preferences.language} locale={locale.formattingLocale}
+          boostable={adsRead.boostable} googleAccounts={googleAdsAccounts(list.list).filter(a => a.adsEnabled)} notice={marcusNotice}
+          onChanged={(text) => { setMarcusNotice(text); setRefresh((n) => n + 1); }} />
+        : undefined} />
   </div>;
 }
