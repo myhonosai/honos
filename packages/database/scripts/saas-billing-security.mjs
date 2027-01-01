@@ -111,6 +111,9 @@ export const saasBillingFunctions = [
  ['hon.read_saas_school_location_pricing(text,uuid)',true,true],
  ['hon.saas_creative_schedule_window(uuid,timestamp with time zone)',false,false],
  ['hon.saas_creative_window_unopened(uuid,jsonb,timestamp with time zone)',false,false],
+ // 0827: included monthly credits follow the plan's published offer (internal helpers).
+ ['hon.saas_binding_plan_credits(uuid,timestamp with time zone)',false,false],
+ ['hon.saas_creative_included_credits(uuid,jsonb,timestamp with time zone)',false,false],
  // 0812: the owner adds or closes a location after subscribing
  ['hon.guard_saas_location_change()',false,false],
  ['hon.saas_schedule_effective_locked_price(uuid,timestamp with time zone)',false,true],

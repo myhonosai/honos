@@ -133,6 +133,9 @@ const lifetimeOffer=(kind,priceMinor,saleLimit)=>({offerCode:kind,offerKind:kind
   salesOpensAt:new Date(Date.now()-3600_000).toISOString(),salesClosesAt:null,eligibility:'ANY_ACTIVE_ORGANIZATION',saleLimit,
   priceLock:'NONE',priceLockMonths:null,annualRenewal:null,plannedMonthlyPremiumCredits:12000,aiFairUseReference:'SYNTHETIC_FAIR_USE_V1',
   refundWindowDays:30,cancellationTiming:null});
+// 0827: the owner's Done With You plan (David 2027-01-01): a second REGULAR_MONTHLY offer of its own plan with 24,000 credits.
+// The other offers share the plan name 'HON OS' (0697/0707), so each plan's terms are found by its own name.
+const dwyOffer={...pricingOffers()[0],offerCode:'DWY_MONTHLY',displayName:'HON OS Done With You',priceMinor:49700,plannedMonthlyPremiumCredits:24000};
 
 await Promise.all([admin,restricted].map(x=>x.connect()));
 try {
@@ -159,10 +162,11 @@ try {
   await admin.query("INSERT INTO hon.hq_operator_grants(principal_id,hq_role,permission_codes,effective_from) VALUES($1,'HON_HQ_OWNER','{}',clock_timestamp()-interval '1 hour')",[hq.id]);
   await admin.query('COMMIT');
   await payments.setPaymentProgram(hq.subject,{action:'ENABLE_TEST_MODE',expectedVersion:1,provider:'STRIPE_SIMULATED',testTaxReference:'ST 0811 TAX',authorizationReference:'ST 0811 AUTHORIZATION'},K());
-  const d=await billing.createOfferSetDraft(hq.subject,{basedOnSetId:null,termsReference:'SYNTHETIC_ST_TERMS_V1',founderTotalLimit:50,offers:[...pricingOffers(),lifetimeOffer('LIFETIME',357600,20)]},K());
+  const d=await billing.createOfferSetDraft(hq.subject,{basedOnSetId:null,termsReference:'SYNTHETIC_ST_TERMS_V1',founderTotalLimit:50,offers:[...pricingOffers(Object.fromEntries(['REGULAR_MONTHLY','REGULAR_ANNUAL','FOUNDER_MONTHLY','FOUNDER_ANNUAL'].map(k=>[k,{displayName:'HON OS'}]))),{...lifetimeOffer('LIFETIME',357600,20),displayName:'HON OS'},dwyOffer]},K());
   const set=(await billing.publishOfferSet(hq.subject,d.set.setId,{expectedRevision:d.set.revision,previewDigest:d.preview.previewDigest,approval:c.SAAS_HON_OS_OFFER_PUBLISH_APPROVAL},K())).set;
-  const byKind=Object.fromEntries(set.offers.map(o=>[o.offerKind,o])),S={};
+  const byKind=Object.fromEntries(set.offers.filter(o=>o.offerCode===o.offerKind).map(o=>[o.offerKind,o])),S={};
   for(const kind of ['REGULAR_MONTHLY','REGULAR_ANNUAL','FOUNDER_MONTHLY','FOUNDER_ANNUAL','LIFETIME'])S[kind]=(await pricing.record(hq.subject,scheduleInput(byKind[kind],byKind[kind],0),K())).schedule;
+  const dwy=set.offers.find(o=>o.offerCode==='DWY_MONTHLY');S.DWY=(await pricing.record(hq.subject,scheduleInput(dwy,dwy,0),K())).schedule;
 
   // ---------- 2. the purchaser's read ----------
   const single=await makeOrg('single'),group=await makeOrg('group',2),archived=await makeOrg('archived',1,'ARCHIVED');
@@ -235,8 +239,9 @@ try {
   const r1=await ingest(paid(bShort,24900));
   assert.deepEqual([r1.outcome,(await row('SELECT status,status_reason FROM hon.saas_schedule_bindings WHERE id=$1',[bShort.bindingId]))],['NEEDS_REVIEW',{status:'NEEDS_REVIEW',status_reason:'AMOUNT_MISMATCH'}]);
   await setAccessProgram(true);
-  let rG,rS,rFy,rH;
-  try { rG=await ingest(paid(bG));rS=await ingest(paid(bS));rFy=await ingest(paid(bFy)); } finally { await setAccessProgram(false); }
+  let rG,rS,rFy,rH,rD;const dwyOrg=await makeOrg('done-with-you'),bD=await start(dwyOrg,await generate(dwyOrg,S.DWY));assert.equal(bD.requirements.lockedPriceMinor,49700);
+  try { rG=await ingest(paid(bG));rS=await ingest(paid(bS));rFy=await ingest(paid(bFy));rD=await ingest(paid(bD)); } finally { await setAccessProgram(false); }
+  assert.equal(rD.outcome,'APPLIED');
   assert.deepEqual([rG.outcome,rG.billingStatus,rG.access.accessActivation],['APPLIED','ACTIVE','APPLIED'],JSON.stringify(rG));
   assert.deepEqual([rS.outcome,rS.access.accessActivation,rFy.outcome],['APPLIED','APPLIED','APPLIED']);
   assert.equal((await row('SELECT amount_minor FROM hon.saas_schedule_paid_periods WHERE binding_id=$1',[bG.bindingId])).amount_minor,64300);
@@ -271,6 +276,14 @@ try {
   const ly=await lot(await open(fy.school,fy));
   assert.deepEqual([ly.credits,ly.window_start.toISOString(),ly.window_end.toISOString()],[12000,P.ANNUAL[0],P.MONTHLY[1]]);
   assert.equal((await lot(await open(single.school,single))).credits,12000);
+  // 0827: a Done With You school gets its plan's 24,000 (and sees them due before the lot exists); the others keep 12,000.
+  const due=school=>row('SELECT hon.saas_creative_included_credits($1,hon.saas_creative_eligibility($1,clock_timestamp()),clock_timestamp()) n',[school]).then(r=>r.n);
+  assert.equal(await due(dwyOrg.school),24000);assert.equal(await due(single.school),12000);
+  const ld=await lot(await open(dwyOrg.school,dwyOrg));assert.deepEqual([ld.credits,ld.binding_id],[24000,bD.bindingId]);
+  assert.equal((await row("SELECT sum(credits)::int n FROM hon.saas_creative_ledger WHERE lot_id=(SELECT id FROM hon.saas_creative_lots WHERE binding_id=$1) AND entry_kind='GRANT'",[bD.bindingId])).n,24000);
+  assert.equal(await due(dwyOrg.school),24000,'the amount stays the plan amount after the grant');
+  assert.equal((await row('SELECT hon.saas_binding_plan_credits($1,clock_timestamp()) n',[bG.bindingId])).n,12000,'a 12,000 plan never drops below the program');
+  for(const q of ['SELECT hon.saas_binding_plan_credits(gen_random_uuid(),now())',"SELECT hon.saas_creative_included_credits(gen_random_uuid(),'{}'::jsonb,now())"])await sqlDeny(restricted.query(q),'42501');
   for(const [o,why] of [[held,'paid access off'],[short,'plan in review'],[fm,'not paid yet']]){
     assert.equal(await open(o.school,o),null,why);
     assert.equal((await row('SELECT hon.saas_creative_eligibility($1,clock_timestamp()) e',[o.school])).e.eligible,false,why);
@@ -279,7 +292,7 @@ try {
   await sqlDeny(admin.query("INSERT INTO hon.saas_creative_lots(school_id,organization_id,lot_kind,credits,binding_id,subscription_id,window_index,window_start,window_end,expires_at,granted_by_principal_id,granted_at) SELECT school_id,organization_id,lot_kind,credits,binding_id,gen_random_uuid(),9,window_start,window_end,expires_at,granted_by_principal_id,granted_at FROM hon.saas_creative_lots WHERE id=$1",[lots[0]]),'23514');
   await sqlDeny(admin.query("INSERT INTO hon.saas_creative_lots(school_id,organization_id,lot_kind,credits,binding_id,window_index,window_start,window_end,expires_at,granted_by_principal_id,granted_at) SELECT school_id,organization_id,lot_kind,credits,binding_id,window_index,window_start,window_end,expires_at,granted_by_principal_id,granted_at FROM hon.saas_creative_lots WHERE id=$1",[lots[0]]),'23505');
   await setCreativeProgram(false);
-  passed('every active location of a paid group plan gets its own 12,000 included creative credits for the month (one grant per location and window, a later location too); yearly plans get monthly windows; held, reviewed or unpaid plans get none; a lot cites one subscription or one binding');
+  passed('every active location of a paid group plan gets its own 12,000 included creative credits for the month (one grant per location and window, a later location too); yearly plans get monthly windows; held, reviewed or unpaid plans get none; a lot cites one subscription or one binding; 0827 a Done With You plan ($497, 24,000 planned credits) gets 24,000 a month, shown due before the grant, and the runtime cannot run the helpers');
 
   // ---------- 9. exact 011 section with this fixture's runtime role ----------
   const verify=await readFile(new URL('../../../infra/postgres/011_verify_supabase_hon_runtime.sql',import.meta.url),'utf8');
