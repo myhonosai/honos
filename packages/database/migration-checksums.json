@@ -562,6 +562,6 @@
     "0825_setup_checklist_first_win.sql": "155925623821a7d865fbfcb26099106b1e2c7ad2480bdef46d5acb79662e46e7",
     "0826_scale_indexes_and_school_filters.sql": "c9310a91509fe4befdb7ec8f487309ef37594361eb2f4cdeb7f60080e33f6e75",
     "0827_hon_os_plan_creative_credits.sql": "379eee1106d90e6770d6050f834bd86fca35f35654a425e1b3f398d2db171049",
-    "0828_hon_os_plan_changes.sql": "bfa43b706454a4e68e144dcb9c5acde024a78c0c17190c49f557501f127caf30"
+    "0828_hon_os_plan_changes.sql": "bd8e06f121d05ee416ea5dec27cdc8fc37b7d10f526d93b2fc3936808ae3a122"
   }
 }

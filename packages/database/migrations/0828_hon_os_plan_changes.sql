@@ -223,12 +223,16 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, hon AS $$
 $$;
 
 -- The other plans of the same kind in the set the plan was bought from (a founder moves only between founder prices).
+-- No upgrade while a downgrade waits for the next bill: the period is already paid at the dearer plan, so charging the
+-- difference again would bill it twice.
 CREATE FUNCTION hon.saas_plan_change_targets(p_binding uuid) RETURNS SETOF hon.saas_offer_set_offers
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, hon AS $$
   SELECT t.* FROM hon.saas_offer_set_offers cur JOIN hon.saas_offer_set_offers t ON t.set_id = cur.set_id AND t.offer_kind = cur.offer_kind
     AND t.display_name <> cur.display_name AND t.billing_interval = cur.billing_interval
   WHERE cur.id = hon.saas_binding_billed_offer(p_binding) AND t.price_minor <> hon.saas_binding_base_price(p_binding)
     AND t.price_minor >= 100
+    AND (t.price_minor < hon.saas_binding_base_price(p_binding)
+      OR hon.saas_binding_offer_at(p_binding, clock_timestamp()) = hon.saas_binding_billed_offer(p_binding))
   ORDER BY t.price_minor DESC, t.id
 $$;
 

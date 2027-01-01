@@ -234,8 +234,9 @@ try {
   assert.equal((await row('SELECT hon.school_plan_features($1,$2)->>$3 n',[one.id,one.school,'planName'])).n,'HON OS Done With You');
   assert.deepEqual([await price(bOne,P2[0]),await price(bOne,'infinity')],[24900,24900]);
   const v2=await look(one);
-  assert.deepEqual([v2.plan.planName,v2.plan.recurringTotalMinor,v2.options.map(x=>[x.planName,x.recurringTotalMinor,x.monthlyPremiumCredits]),v2.canChange,v2.changes.length],
-    ['HON OS',24900,[['HON OS Done With You',49700,24000]],true,1],'it may move up again');
+  assert.deepEqual([v2.plan.planName,v2.plan.recurringTotalMinor,v2.options,v2.canChange,v2.changes.length],['HON OS',24900,[],true,1],
+    'no move back up while the period is still paid at Done With You (it would be charged twice)');
+  await sqlDeny(ask(one,to(dwy.offerId,49700)),'23514');
   assert.equal((await ingest(renewal(bOne,24900))).outcome,'APPLIED');
   assert.deepEqual([await offerAt(bOne,P2[0]),await credits(bOne,P2[0]),await offerAt(bOne,now),await credits(bOne,now)],[hon.offerId,12000,dwy.offerId,24000]);
   passed('a Done With You school ($497) moves to HON OS only with the confirmed total ($249); the change waits for the provider (one at a time, no location change meanwhile); the period already paid keeps $497, the plan and 24,000 credits; the next bill is $249 with 12,000 credits');
