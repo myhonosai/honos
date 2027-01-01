@@ -15,6 +15,10 @@ export const PLANS = [
   { id: 'standard-yearly', name: 'HON OS, yearly', price: '2097.00', shown: '$2,097', duration: 'P1Y', unit: 'ANN' },
   { id: 'founder-monthly', name: 'Founder 50, monthly (first 50 schools)', price: '199.20', shown: '$199.20', duration: 'P1M', unit: 'MON' },
   { id: 'founder-yearly', name: 'Founder 50, yearly (first 50 schools)', price: '1494.00', shown: '$1,494', duration: 'P1Y', unit: 'ANN' },
+  { id: 'done-with-you-monthly', name: 'HON OS Done With You, monthly', price: '497.00', shown: '$497', duration: 'P1M', unit: 'MON' },
+  { id: 'done-with-you-yearly', name: 'HON OS Done With You, yearly', price: '4186.00', shown: '$4,186', duration: 'P1Y', unit: 'ANN' },
+  { id: 'done-with-you-founder-monthly', name: 'Done With You, Founder 50 monthly (first 50 schools)', price: '397.60', shown: '$397.60', duration: 'P1M', unit: 'MON' },
+  { id: 'done-with-you-founder-yearly', name: 'Done With You, Founder 50 yearly (first 50 schools)', price: '2982.00', shown: '$2,982', duration: 'P1Y', unit: 'ANN' },
 ];
 
 const decode = (s) => s.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&#39;/g, "'").replace(/&quot;/g, '"')
@@ -122,12 +126,13 @@ export function llmsTxt({ origin, app, open = true, homeHtml, posts, legal }) {
     '',
     `> ${ORG.description}`,
     '',
-    'HON OS is made by HON OS Labs LLC for martial arts school owners and their staff. It is sold as one plan. The site and the app are available in English, Korean and Spanish.',
+    'HON OS is made by HON OS Labs LLC for martial arts school owners and their staff. It is sold as one plan, with an optional Done With You version where HON staff help run it. The site and the app are available in English, Korean and Spanish.',
     '',
     '## Key facts',
     '',
     `- Price: ${price('standard-monthly')} per month, or ${price('standard-yearly')} per year.`,
     `- Founder 50: the first 50 schools pay ${price('founder-monthly')} per month or ${price('founder-yearly')} per year for as long as they stay subscribed.`,
+    `- Done With You: ${price('done-with-you-monthly')} per month or ${price('done-with-you-yearly')} per year (Founder 50: ${price('done-with-you-founder-monthly')} or ${price('done-with-you-founder-yearly')}) for everything in HON OS plus setup by HQ, a 30-minute monthly growth call, ads launched by Marcus with a person approving each one, and 12,000 more Creative Studio credits. Schools can move back to HON OS at their next bill.`,
     '- Free trial: 14 days, with no automatic charge when it ends.',
     '- Money-back guarantee: ask within 30 days of the first HON OS payment for a full refund of that payment.',
     '- HON takes no fee on tuition; schools connect their own Stripe or Square account.',

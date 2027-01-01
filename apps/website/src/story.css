@@ -286,6 +286,12 @@ html:not(.story) .inside .stage{padding:100px 0}
 .plan.hot .per,.plan.hot .price .mono{color:#a3b4d6}
 .plans[data-period="y"] [data-show="m"],.plans[data-period="m"] [data-show="y"],.locs[data-period="y"] [data-show="m"],.locs[data-period="m"] [data-show="y"]{display:none}
 /* More than one location: price ladder + cost calculator under the plan cards. */
+.dwy{margin-top:40px;padding:28px;border:1px solid var(--paper-line);border-radius:20px;background:#fff;display:grid;grid-template-columns:1fr 2fr;gap:12px 24px}
+.dwy-head{display:contents}
+.dwy-head h3{margin:0;grid-row:span 3;font-family:var(--serif);font-weight:400;font-size:28px;line-height:1.1;color:var(--ink)}
+.dwy-head p,.dwy .mono{margin:0;color:var(--paper-muted);font-size:15px;max-width:60ch}
+.dwy .checks{margin:4px 0}
+.dwy .mono{font-size:13px}
 .locs{margin-top:40px;padding:28px;border:1px solid var(--paper-line);border-radius:20px;background:#fff}
 .locs-head{display:grid;grid-template-columns:1fr 2fr;gap:24px;align-items:start}
 .locs-head h3{margin:0;font-family:var(--serif);font-weight:400;font-size:28px;line-height:1.1;color:var(--ink)}
@@ -309,7 +315,7 @@ html:not(.story) .inside .stage{padding:100px 0}
 .locs-nums span,.locs-nums small,.locs-calc p{font-size:12px;color:var(--paper-muted);margin:0}
 .locs-nums b{font-size:clamp(22px,2.4vw,32px);line-height:1.1;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
 .locs-nums .hot b{color:#2c56c8}
-@media (max-width:820px){.locs{padding:20px}.locs-head,.locs-grid{grid-template-columns:1fr;gap:20px}}
+@media (max-width:820px){.dwy{padding:20px;grid-template-columns:1fr}.dwy-head h3{grid-row:auto}.locs{padding:20px}.locs-head,.locs-grid{grid-template-columns:1fr;gap:20px}}
 .plan .cta{width:100%;margin-top:22px;padding:14px 20px;font-size:15px}
 .plan .btn.cta:not(.primary){background:var(--ink);color:#fff;border-color:transparent}
 .plan.hot .btn.cta.primary{background:#fff;color:var(--ink)}

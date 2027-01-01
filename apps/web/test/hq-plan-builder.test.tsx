@@ -6,7 +6,7 @@ import {en,ko,es,translate,formatLocaleMoney,DEFAULT_LOCALE} from '@hon/design-s
 import {validateSaasHonOsOfferSetDraftInput,validateSaasHonOsOfferSetReviseInput,HON_OS_PRODUCT,HON_OS_PLAN_CAPABILITIES} from '@hon/contracts';
 import {createOfferFixtures} from '../scripts/fixtures/hq-offers.mjs';
 import {blankSet,formFromSet,formInput} from '../src/components/hq-modern/pricing-offers-model';
-import {AI_TEAM_FEATURES,PLAN_FEATURES,addedPlan,allProblems,applyPlansToForm,defaultPlans,emptyPlan,emptyPlans,percentOff,planProblems,plansFromForm,setProblems,yearlySavings,type PlansDraft} from '../src/components/hq-modern/pricing-plan-builder-model';
+import {AI_TEAM_FEATURES,PLAN_FEATURES,addedPlan,allProblems,applyPlansToForm,defaultPlans,doneWithYouPlan,emptyPlan,emptyPlans,percentOff,planProblems,plansFromForm,setProblems,yearlySavings,type PlansDraft} from '../src/components/hq-modern/pricing-plan-builder-model';
 import {PricingController} from '../src/components/hq-modern/pricing-offers-controller';
 import type {PricingRequest,PricingReceipt} from '../src/components/hq-modern/pricing-offers-http';
 import {PricingOffersView} from '../src/components/hq-modern/pricing-offers';
@@ -122,6 +122,19 @@ describe('HQ plan builder screen',()=>{
     await c.save();expect(c.snapshot().form?.setId).toBeTruthy();
     const saved=c.snapshot().form!.offers;
     expect(saved.map(o=>[o.displayName,o.amount,o.capabilities.length])).toEqual([['HON OS','249.00',16],['HON OS','2097.00',16],['HON OS Core','149.00',11]]);
+  });
+  it('adds the owner-approved Done With You plan in one press and saves it through the existing command (David 2027-01-01)',async()=>{
+    const c=setup();await c.load();await c.open(null);c.applyPlans(defaultPlans());
+    expect(renderToStaticMarkup(<PricingOffersView controller={c}/>)).toContain('Add Done With You ($497)');
+    const d=plansFromForm(c.snapshot().form!);
+    c.applyPlans({...d,founderSpots:'50',plans:[...d.plans,doneWithYouPlan()]});
+    expect(allProblems(plansFromForm(c.snapshot().form!))).toEqual([]);
+    const html=renderToStaticMarkup(<PricingOffersView controller={c}/>);
+    expect(html).toContain('data-plan-tab="HON OS Done With You"');expect(html).not.toContain('data-plan-add-dwy');
+    await c.save();expect(c.snapshot().form?.setId).toBeTruthy();
+    const dwy=c.snapshot().form!.offers.filter(o=>o.displayName==='HON OS Done With You');
+    expect(dwy.map(o=>[o.offerKind,o.amount])).toEqual([['REGULAR_MONTHLY','497.00'],['REGULAR_ANNUAL','4186.00'],['FOUNDER_MONTHLY','397.60'],['FOUNDER_ANNUAL','2982.00']]);
+    expect(dwy.every(o=>o.plannedMonthlyPremiumCredits==='24000'&&o.capabilities.length===PLAN_FEATURES.length)).toBe(true);
   });
   it('does not hide HQ pricing when the tab goes to the background and adds no checkout',()=>{
     const source=readFileSync('src/components/hq-modern/pricing-offers.tsx','utf8');

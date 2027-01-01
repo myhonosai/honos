@@ -126,3 +126,16 @@ test('the switch only flips which period is shown', () => {
   assert.doesNotMatch(siteJs, /dataset\[p\]|\.amt"\)\.textContent/, 'old price-rewriting toggle is gone');
   assert.doesNotMatch(siteJs, /innerHTML\s*=\s*[^;]*offer/i, 'offer text is never written as HTML');
 });
+
+test('Done With You band shows the owner-approved prices, extras and downgrade rule (David 2027-01-01)', () => {
+  const band = section.match(/<div class="dwy"[\s\S]*?<!-- \/dwy -->/)?.[0] ?? '';
+  const p = plain(band);
+  assert.match(p, /HON OS Done With You is \$497 a month or \$4,186 a year/);
+  assert.match(p, /Founder 50 schools pay \$397\.60 a month or \$2,982 a year/);
+  assert.equal(Math.round(497 * 12 * 2097 / 2988), 4186, 'yearly keeps the same saving as the $249 plan');
+  assert.equal(49700 * 0.8, 39760, 'founder monthly is 20% off');
+  assert.equal(397.6 * 7.5, 2982, 'founder yearly keeps the $199.20 -> $1,494 ratio');
+  for (const must of [/HQ sets up your school/, /30-minute growth call every month/, /a person approves each one/, /24,000 every month/,
+    /starts at your next bill, with no partial refund/, /extra credits stop then/, /go back to \$199\.20 a month or \$1,494 a year/]) assert.match(p, must);
+  assert.doesNotMatch(band, /account\/start/, 'no sign-up button: Done With You is chosen inside the app at checkout');
+});
