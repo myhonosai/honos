@@ -7,11 +7,12 @@ import { saasUuid, validateSaasScheduleAccessRetryInput, validateSaasScheduleAcc
   validateSaasLifetimeSwitchQuote, validateSaasLifetimeSwitchInput, validateSaasLifetimeSwitchReceipt, validateSaasHqLifetimeSwitchList,
   validateSaasLivePaymentProgram, validateSaasLivePaymentProgramInput, validateSaasLivePaymentProgramReceipt, validateSaasSchoolCheckoutMode,
   validateSaasSchoolLocationPricing, validateSaasLocationChangeInput, validateSaasLocationChangeReceipt, validateSaasLocationChangesView,
+  validateSaasPlanChangeInput, validateSaasPlanChangeReceipt, validateSaasPlanChangesView, type SaasPlanChangeReceipt,
   type SaasLocationChangeReceipt, type SaasScheduleRequirements } from '@hon/contracts';
 import { SaasBillingService } from '../saas-billing/saas-billing.service.js';
 import { SUBSCRIPTION_SCHEDULE_PROVIDER, type ProviderScheduleRequirements, type ProviderSubscriptionScheduleAdapter } from '../payments/subscription-schedule-provider.js';
 import { PaymentProviderError, WebhookVerificationError } from '../payments/payment-provider.js';
-import type { ProviderLocationChangeRequest } from '../payments/subscription-schedule-provider.js';
+import type { ProviderLocationChangeRequest, ProviderPlanChangeRequest } from '../payments/subscription-schedule-provider.js';
 import { SCHOOL_PAYMENT_ADAPTERS } from '../school-payments/school-payment-adapter.js';
 import { chargeEvidence, invoiceEvidence, lifetimeEvidenceFromCheckout, routeStripeScheduleEvent, ScheduleEvidenceRefused,
   scheduleEvidenceDigest } from '../payments/stripe-schedule-evidence.js';
@@ -34,6 +35,21 @@ function locationInstruction(v: unknown): (ProviderLocationChangeRequest & { mod
     || !n(r.basePriceMinor) || !n(r.extraCountBefore) || !n(r.extraCountAfter) || !n(r.extraLocationPriceMinor) || typeof r.prorate !== 'boolean')
     throw new ServiceUnavailableException({ code: 'SAAS_UNAVAILABLE' });
   return r as unknown as ProviderLocationChangeRequest & { mode: 'TEST' | 'LIVE' };
+}
+
+/** 0828: the database's provider instruction for a plan change, checked exactly before anything is sent. */
+function planInstruction(v: unknown): (ProviderPlanChangeRequest & { mode: 'TEST' | 'LIVE' }) | null {
+  if (v === null) return null;
+  const r = (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as Record<string, unknown>;
+  const keys = ['accountReference','billingInterval','bindingId','changeKey','fromBasePriceMinor','mode','prorate','scheduleReference','subscriptionReference','toBasePriceMinor'];
+  const n = (x: unknown) => typeof x === 'number' && Number.isSafeInteger(x) && x >= 100;
+  const s = (x: unknown) => typeof x === 'string' && x.length > 0 && x.length <= 200;
+  if (Object.keys(r).sort().join() !== keys.join() || !s(r.bindingId) || !s(r.changeKey) || !(r.mode === 'TEST' || r.mode === 'LIVE')
+    || !s(r.accountReference) || !s(r.subscriptionReference) || !s(r.scheduleReference) || !(r.billingInterval === 'MONTHLY' || r.billingInterval === 'ANNUAL')
+    || !n(r.fromBasePriceMinor) || !n(r.toBasePriceMinor) || r.toBasePriceMinor === r.fromBasePriceMinor
+    || r.prorate !== ((r.toBasePriceMinor as number) > (r.fromBasePriceMinor as number)))
+    throw new ServiceUnavailableException({ code: 'SAAS_UNAVAILABLE' });
+  return r as unknown as ProviderPlanChangeRequest & { mode: 'TEST' | 'LIVE' };
 }
 
 const parse = <T>(fn: () => T): T => { try { return fn(); } catch { throw new BadRequestException({ code: 'INVALID_SAAS_INPUT' }); } };
@@ -185,6 +201,62 @@ export class SaasScheduleBillingService {
     }
     const done = await this.billing.call('completeLocationChange',[subject,s,intent.change.changeId,JSON.stringify(outcome),randomUUID(),randomUUID()],
       v => validateSaasLocationChangeReceipt({ change: (v as Record<string, unknown>)?.change, replayed: (v as Record<string, unknown>)?.replayed }));
+    return { change: done.change, replayed: intent.replayed };
+  }
+
+  /** 0828, the same people who may change locations: the plan now, the cheaper plans it can move to with the new total, recent changes. */
+  readPlanChanges(subject: string, school: unknown) {
+    const s = parse(() => saasUuid(school));
+    return this.billing.call('readPlanChanges',[subject,s],validateSaasPlanChangesView).then(r => {
+      if (r.schoolId.toLowerCase() !== s.toLowerCase()) throw new ServiceUnavailableException({ code: 'SAAS_UNAVAILABLE' });
+      return r;
+    });
+  }
+
+  /**
+   * 0828 (owner, David 2027-01-01: "downgrade any time, effective at the next bill, no partial refund"): move a paying plan to
+   * a cheaper plan of the same kind after confirming the new total. The provider swaps the base price with no proration, so
+   * the period already paid keeps its plan and the next bill is the new price. Recorded only from a definite answer; an
+   * unknown outcome stays pending for "Check again" or the same request with the same key (never sent twice).
+   */
+  async changePlan(subject: string, school: unknown, body: unknown, key: unknown): Promise<SaasPlanChangeReceipt> {
+    const [s,input,k] = parse(() => [saasUuid(school), validateSaasPlanChangeInput(body), saasUuid(key)] as const);
+    const raw = await this.billing.call('requestPlanChange',[subject,s,JSON.stringify(input),k,randomUUID(),randomUUID()], v => v);
+    return this.drivePlanChange(subject, s, raw);
+  }
+
+  /** 0828 "Check again": any person allowed to change this organization's plan finishes a change still in flight. */
+  async resumePlanChange(subject: string, school: unknown, change: unknown): Promise<SaasPlanChangeReceipt> {
+    const [s,c] = parse(() => [saasUuid(school), saasUuid(change)] as const);
+    const raw = await this.billing.call('resumePlanChange',[subject,s,c], v => v);
+    const r = await this.drivePlanChange(subject, s, raw);
+    if (r.change.changeId.toLowerCase() !== c.toLowerCase()) throw new ServiceUnavailableException({ code: 'SAAS_UNAVAILABLE' });
+    return r;
+  }
+
+  private async drivePlanChange(subject: string, s: string, raw: unknown): Promise<SaasPlanChangeReceipt> {
+    const intent = validateSaasPlanChangeReceipt({ change: (raw as Record<string, unknown>)?.change, replayed: (raw as Record<string, unknown>)?.replayed });
+    const instruction = planInstruction((raw as Record<string, unknown>)?.provider ?? null);
+    if (intent.change.status !== 'PENDING_PROVIDER' || !instruction) return intent;
+    if (instruction.changeKey !== intent.change.changeId) throw new ServiceUnavailableException({ code: 'SAAS_UNAVAILABLE' });
+    if (instruction.mode !== this.provider.mode || !this.provider.changePlan)
+      throw new ServiceUnavailableException({ code: 'SAAS_SCHEDULE_PROVIDER_MODE_MISMATCH', detail: 'The plan change is saved and waits; nothing was sent to the provider.' });
+    const { mode: _mode, ...request } = instruction;
+    let outcome: Record<string, unknown>;
+    try {
+      const o = await this.provider.changePlan(request);
+      if (o.outcome !== 'APPLIED' || o.changeKey !== request.changeKey) throw new PaymentProviderError('UNKNOWN', 'PROVIDER_UNKNOWN');
+      outcome = { status: 'APPLIED', changedAt: o.changedAt, invoiceReference: o.invoiceReference, proratedAmountMinor: o.proratedAmountMinor };
+    } catch (error) {
+      // Only a definite "nothing changed" is recorded as FAILED; anything else stays pending for "Check again".
+      const reason = error instanceof PaymentProviderError ? error.reason : null;
+      const definite = error instanceof PaymentProviderError && (error.outcome === 'PRE_SEND' || (error.outcome === 'FAILED'
+        && (reason === 'PROVIDER_REJECTED' || reason === 'CHANGED_BEFORE_PROVIDER')));
+      if (!definite) throw new ServiceUnavailableException({ code: 'SAAS_SCHEDULE_PROVIDER_UNAVAILABLE', detail: 'The plan change is saved; use Check again. Do not assume it took effect.' });
+      outcome = { status: 'FAILED', failureReason: reason === 'CHANGED_BEFORE_PROVIDER' ? reason : 'PROVIDER_REJECTED' };
+    }
+    const done = await this.billing.call('completePlanChange',[subject,s,intent.change.changeId,JSON.stringify(outcome),randomUUID(),randomUUID()],
+      v => validateSaasPlanChangeReceipt({ change: (v as Record<string, unknown>)?.change, replayed: (v as Record<string, unknown>)?.replayed }));
     return { change: done.change, replayed: intent.replayed };
   }
 

@@ -20,6 +20,8 @@ export interface ProviderSubscriptionScheduleAdapter {
   stopScheduleNoRefund(request: ProviderScheduleCancelRequest): Promise<ProviderScheduleStopObservation>;
   /** 0812: change how many extra locations a paying plan bills (prorated now for an ADD, from the next bill for a CLOSE). */
   changeLocations?(request: ProviderLocationChangeRequest): Promise<ProviderLocationChangeObservation>;
+  /** 0828: move a paying plan's base line to a cheaper plan's price from the next bill (no proration, never a refund). */
+  changePlan?(request: ProviderPlanChangeRequest): Promise<ProviderPlanChangeObservation>;
   /**
    * B0 P2, hosted-checkout providers only (Stripe test mode). The school pays the first period on the provider's own page;
    * the binding is observed later from the provider's signed checkout-completed event, never from the browser.
@@ -147,6 +149,18 @@ export interface ProviderLocationChangeRequest {
   bindingId: string; changeKey: string; accountReference: string; subscriptionReference: string; scheduleReference: string;
   billingInterval: 'MONTHLY' | 'ANNUAL'; basePriceMinor: number; extraCountBefore: number; extraCountAfter: number;
   extraLocationPriceMinor: number; prorate: boolean;
+}
+/** 0828: one plan change on a bound recurring plan: the base line's unit price moves from one plan's price to the other's. */
+export interface ProviderPlanChangeRequest {
+  bindingId: string; changeKey: string; accountReference: string; subscriptionReference: string; scheduleReference: string;
+  billingInterval: 'MONTHLY' | 'ANNUAL'; fromBasePriceMinor: number; toBasePriceMinor: number;
+  /** An upgrade (dearer plan) is charged now for the rest of the period; a downgrade waits for the next bill. */
+  prorate: boolean;
+}
+export interface ProviderPlanChangeObservation {
+  outcome: 'APPLIED'; changeKey: string; invoiceReference: string | null; proratedAmountMinor: number | null;
+  /** When the provider changed (ISO, UTC), or null when the change was already in place. */
+  changedAt: string | null;
 }
 export interface ProviderLocationChangeObservation {
   outcome: 'APPLIED'; changeKey: string; invoiceReference: string | null; proratedAmountMinor: number | null;

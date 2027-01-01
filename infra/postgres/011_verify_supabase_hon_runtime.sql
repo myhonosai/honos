@@ -7690,7 +7690,7 @@ DO $$ DECLARE f record; safe boolean; t text; BEGIN
 ('hon.guard_ai_text_creative()',false,false,'search_path=pg_catalog, hon','7ab0272cdad7ca16d51de0e31f3909fe7068e98fc6698fa136cce5f364b0373e'),
 ('hon.guard_website_creative_reservation()',false,false,'search_path=pg_catalog, hon','ad6f745fb6ac071dc44ced7f1afc5150e9f54bb9f420ac16804f57475bbc28e9'),
 ('hon.publish_saas_creative_rates(text,jsonb,uuid,uuid,uuid)',true,true,'search_path=pg_catalog, hon','36ad727f1afee92526332e68db3559ab9d13033c5181dd182cec683b2fd4a20b'),
-('hon.read_school_website_ai_price(text)',true,true,'search_path=pg_catalog, hon','e25577449b14147d4afc30956e5b3fb63e405d9d97880c0c068dccf308c400f3'),
+('hon.read_school_website_ai_price(text)',true,true,'search_path=pg_catalog, hon','30fca02643e934f0fa7b2311a14cea69a736a53a89c656ab21f6223930dcada5'),
 ('hon.saas_creative_record_usage(hon.saas_creative_reservations,uuid,bigint,integer)',true,false,'search_path=pg_catalog, hon','40161eb555fa2eea3e8169f54e85246bec47c32b0ce828314dea98a7b644304b'))
  e(signature,definer,runtime_allowed,config,body_hash) LOOP
     SELECT p.prosecdef=f.definer AND p.proconfig=ARRAY[f.config]
@@ -7985,7 +7985,7 @@ END $$;
 DO $$ DECLARE safe boolean; BEGIN
   SELECT p.prosecdef AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (owner.rolsuper OR owner.rolbypassrls)
     AND has_function_privilege('hon_runtime',p.oid,'EXECUTE')
-    AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')='8de4d7d17959dfe66c2073144bad49f52a55c44e3002bbe7f8106e71ea5597a6'
+    AND encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')='965b2b6485b95851c2269af528f43fa182f85a51c6d714ef4ad36bb49c0169b3'
     AND (SELECT count(*) FROM pg_proc x WHERE x.pronamespace=p.pronamespace AND x.proname=p.proname)=1
     AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
       WHERE a.grantee<>p.proowner AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime') OR a.is_grantable OR a.privilege_type<>'EXECUTE'))
@@ -8351,7 +8351,7 @@ DO $$ DECLARE f record; safe boolean; BEGIN
 ('hon.fail_email_draft(text,uuid,text,text)',true,true,'search_path=pg_catalog, hon','bd61474224899e8f68c86340031ba4afec887300274ce4e00e7375997cc748cd'),
 ('hon.plan_email_draft(text,uuid)',true,true,'search_path=pg_catalog, hon','4e0d54293cd96eb475d83188859297b509a90e2af4991a123701baf3451648b7'),
 ('hon.prepare_email_draft(text,uuid,uuid,boolean)',true,true,'search_path=pg_catalog, hon','eb323af9738fc850b4d787da619ffc6d934219302ae778ced5a0f30cf6437c7a'),
-('hon.read_email_draft_price(text)',true,true,'search_path=pg_catalog, hon','fc8cff7ee7aba10c0412740eedb5514392856ed9c10eec840511a5765009deba'),
+('hon.read_email_draft_price(text)',true,true,'search_path=pg_catalog, hon','dbe8ae62cc2b8484a822b536b6d4e40ea51296dbd3404099f0f249d8078d9b03'),
 ('hon.read_email_drafts(text,uuid)',true,true,'search_path=pg_catalog, hon','7593db7836c8a169a3595f0706405a76e521bf34e8e85ec322cb76b02497e003'),
 ('hon.record_email_draft(text,uuid,jsonb)',true,true,'search_path=pg_catalog, hon','8b43aae1b65f5ee4248cdbb2219755e11aebc94699aba5ce7a9058a66cf6dd28'))
  e(signature,definer,runtime_allowed,config,body_hash) LOOP
@@ -10514,3 +10514,48 @@ DO $$ DECLARE f record; worker oid:=(SELECT oid FROM pg_roles WHERE rolname='hon
     RAISE EXCEPTION 'Missing starter automation triggers'; END IF;
 END $$;
 -- End starter automations exact verification.
+-- Plan change exact verification (0828)
+-- One private change table (status moves once, PENDING_PROVIDER -> APPLIED/FAILED); private helpers; four runtime entry points;
+-- the effective locked price adds applied plan changes; a location change waits while a plan change is pending.
+DO $$ DECLARE f text; d boolean; r boolean; BEGIN
+  IF to_regclass('hon.saas_schedule_plan_changes') IS NULL
+    OR NOT EXISTS(SELECT 1 FROM pg_class WHERE oid='hon.saas_schedule_plan_changes'::regclass AND relrowsecurity AND relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid='hon.saas_schedule_plan_changes'::regclass)
+    OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid='hon.saas_schedule_plan_changes'::regclass AND a.grantee<>c.relowner)
+    OR (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.saas_schedule_plan_changes'::regclass AND tgname IN ('saas_guarded','saas_no_truncate')
+      AND tgfoid='hon.guard_saas_plan_change()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>2
+    OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.saas_schedule_location_changes'::regclass AND tgname='saas_plan_change_pending'
+      AND tgfoid='hon.guard_saas_location_change_plan_pending()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)
+    OR NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='hon' AND indexname='saas_plan_change_one_pending') THEN
+    RAISE EXCEPTION 'Unsafe plan change table'; END IF;
+  FOR f,d,r IN SELECT * FROM (VALUES
+    ('hon.guard_saas_plan_change()',false,false),
+    ('hon.guard_saas_location_change_plan_pending()',true,false),
+    ('hon.saas_binding_base_price(uuid)',true,false),
+    ('hon.saas_binding_billed_offer(uuid)',true,false),
+    ('hon.saas_binding_offer_at(uuid,timestamptz)',true,false),
+    ('hon.saas_plan_change_json(hon.saas_schedule_plan_changes)',false,false),
+    ('hon.saas_plan_change_provider(hon.saas_schedule_plan_changes)',true,false),
+    ('hon.saas_plan_change_targets(uuid)',true,false),
+    ('hon.saas_plan_upgrade_credits(hon.saas_schedule_plan_changes,uuid,timestamptz)',true,false),
+    ('hon.request_saas_plan_change(text,uuid,jsonb,uuid,uuid,uuid)',true,true),
+    ('hon.complete_saas_plan_change(text,uuid,uuid,jsonb,uuid,uuid)',true,true),
+    ('hon.resume_saas_plan_change(text,uuid,uuid)',true,true),
+    ('hon.read_saas_plan_changes(text,uuid)',true,true)) x(f,d,r) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef=d
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (NOT d OR owner.rolsuper OR owner.rolbypassrls))
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee<>p.proowner
+        AND (a.is_grantable OR a.privilege_type<>'EXECUTE' OR a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime'))) THEN
+      RAISE EXCEPTION 'Plan change function posture drift: %',f; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid='hon.saas_schedule_effective_locked_price(uuid,timestamptz)'::regprocedure AND prosrc LIKE '%hon.saas_schedule_plan_changes%')
+    OR NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid='hon.saas_binding_plan_credits(uuid,timestamptz)'::regprocedure AND prosrc LIKE '%hon.saas_binding_offer_at(p_binding, p_at)%')
+    OR NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid='hon.saas_location_change_provider(hon.saas_schedule_location_changes)'::regprocedure AND prosrc LIKE '%hon.saas_binding_base_price(b.id)%')
+    OR NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid='hon.saas_location_change_invoice_known(uuid,text)'::regprocedure AND prosrc LIKE '%hon.saas_schedule_plan_changes%')
+    OR NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid='hon.saas_creative_open_window(uuid,uuid,timestamptz)'::regprocedure AND prosrc LIKE '%plan_change_id IS NULL%')
+    OR NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='hon' AND indexname='saas_creative_one_binding_window_grant' AND indexdef LIKE '%plan_change_id IS NULL%')
+    OR NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='hon' AND indexname='saas_creative_one_plan_change_grant') THEN
+    RAISE EXCEPTION 'Plan change body drift'; END IF;
+END $$;
+-- End plan change exact verification.

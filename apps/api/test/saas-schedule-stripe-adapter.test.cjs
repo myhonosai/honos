@@ -306,6 +306,7 @@ function stripeState(over={}){
     if(key==='POST /v1/subscriptions/sub_S1'){
       if(st.decline)return new Response('{"error":{"type":"card_error"}}',{status:402});
       if(body.get('items[0][deleted]')==='true')st.items=st.items.filter(i=>i.id!==body.get('items[0][id]'));
+      else if(body.get('items[0][id]')&&body.get('items[0][price_data][unit_amount]'))st.items=st.items.map(i=>i.id===body.get('items[0][id]')?{...i,quantity:Number(body.get('items[0][quantity]')),price:{product:body.get('items[0][price_data][product]'),unit_amount:Number(body.get('items[0][price_data][unit_amount]'))}}:i);
       else if(body.get('items[0][id]'))st.items=st.items.map(i=>i.id===body.get('items[0][id]')?{...i,quantity:Number(body.get('items[0][quantity]'))}:i);
       else st.items=[...st.items,{id:'si_E',quantity:Number(body.get('items[0][quantity]')),price:{unit_amount:Number(body.get('items[0][price_data][unit_amount]'))}}];
       if(body.get('proration_behavior')==='always_invoice')st.invoice={id:'in_P1',billing_reason:'subscription_update',status:'paid',amount_paid:9850,created:NOW-3};
@@ -413,4 +414,89 @@ test('0812 service: confirmed total -> provider -> one definite record; unknown 
   known=true;assert.deepEqual(await svc.handleStripeWebhook(Buffer.from(JSON.stringify(inv)),'sig'),{outcome:'LOCATION_CHANGE_INVOICE',replayed:false});
   assert.deepEqual(await svc.handleStripeWebhook(Buffer.from(JSON.stringify({...inv,type:'invoice.payment_failed'})),'sig'),{outcome:'LOCATION_CHANGE_NOT_CHARGED',replayed:false});
   assert.equal(sent.some(x=>x[0]==='ingestScheduleEvidence'),false);
+});
+
+// 0828: a paying plan moves to a cheaper plan from the next bill, or to a dearer one now.
+const planReq=(bindingId,over={})=>({bindingId,changeKey:K(),accountReference:'cus_A1',subscriptionReference:'sub_S1',scheduleReference:'sub_sched_C1',
+  billingInterval:'MONTHLY',fromBasePriceMinor:49700,toBasePriceMinor:24900,prorate:false,...over});
+test('0828: the base line moves to the cheaper price with no proration; extra locations stay; a replay is read back',async()=>{
+  const bindingId=K(),s=stripeState({items:[{id:'si_B',quantity:1,price:{product:'prod_H1',unit_amount:49700}},{id:'si_E',quantity:2,price:{product:'prod_X1',unit_amount:19700}}]});
+  s.st.bindingId=bindingId;const a=adapter(s),r=planReq(bindingId);
+  assert.deepEqual(await a.changePlan(r),{outcome:'APPLIED',changeKey:r.changeKey,invoiceReference:null,proratedAmountMinor:null,changedAt:new Date(NOW*1000).toISOString()});
+  assert.ok(s.calls.findIndex(x=>x.key.endsWith('/release'))<s.calls.findIndex(x=>x.key==='POST /v1/subscriptions/sub_S1'),'the checkout schedule is released first');
+  const upd=s.calls.find(x=>x.key==='POST /v1/subscriptions/sub_S1');
+  assert.deepEqual([upd.idem,upd.body.get('items[0][id]'),upd.body.get('items[0][price_data][product]'),upd.body.get('items[0][price_data][unit_amount]'),
+    upd.body.get('items[0][price_data][recurring][interval]'),upd.body.get('items[0][quantity]'),upd.body.get('proration_behavior'),upd.body.get('payment_behavior')],
+    ['hon-plan-'+r.changeKey,'si_B','prod_H1','24900','month','1','none',null]);
+  assert.deepEqual(s.st.items.map(i=>[i.id,i.price.unit_amount,i.quantity]),[['si_B',24900,1],['si_E',19700,2]]);
+  assert.equal(s.calls.some(x=>/refund|invoices/.test(x.key)),false,'never a refund or an invoice now');
+  const n=s.calls.length;assert.equal((await a.changePlan(r)).changedAt,null);assert.equal(s.calls.slice(n).some(x=>x.key.startsWith('POST')),false);
+  // Someone else changed the base line: nothing sent, definitely failed.
+  s.st.items=[{id:'si_B',quantity:1,price:{product:'prod_H1',unit_amount:30000}}];const before=s.calls.length;
+  await assert.rejects(()=>a.changePlan(planReq(bindingId)),e=>e.outcome==='FAILED'&&e.reason==='CHANGED_BEFORE_PROVIDER');
+  assert.equal(s.calls.slice(before).some(x=>x.key==='POST /v1/subscriptions/sub_S1'),false);
+  s.st.items=[{id:'si_B',quantity:1,price:{product:'prod_H1',unit_amount:49700}},{id:'si_C',quantity:1,price:{product:'prod_H1',unit_amount:49700}}];
+  await assert.rejects(()=>a.changePlan(planReq(bindingId)),e=>e.outcome==='UNKNOWN');
+  for(const bad of [{toBasePriceMinor:49700},{toBasePriceMinor:60000},{prorate:true},{billingInterval:'ONE_TIME'},{changeKey:'x'},{fromBasePriceMinor:50}])
+    await assert.rejects(()=>a.changePlan(planReq(bindingId,bad)),e=>e.outcome==='PRE_SEND');
+  const t=stripeState({schedule:{id:'sub_sched_C1',status:'active',subscription:'sub_S1',end_behavior:'release',phases:[{},{}]}});t.st.bindingId=bindingId;
+  await assert.rejects(()=>adapter(t).changePlan(planReq(bindingId)),e=>e.outcome==='PRE_SEND');assert.equal(t.calls.some(x=>x.key.startsWith('POST')),false);
+});
+
+test('0828: an upgrade is charged now for the rest of the period; declined changes nothing; a replay reads the same invoice',async()=>{
+  const bindingId=K(),s=stripeState({items:[{id:'si_B',quantity:1,price:{product:'prod_H1',unit_amount:24900}}]});s.st.bindingId=bindingId;
+  const a=adapter(s),up=over=>planReq(bindingId,{fromBasePriceMinor:24900,toBasePriceMinor:49700,prorate:true,...over});
+  s.st.decline=true;await assert.rejects(()=>a.changePlan(up()),e=>e.outcome==='FAILED');assert.equal(s.st.items[0].price.unit_amount,24900,'declined: nothing changed');
+  s.st.decline=false;const r=up();
+  assert.deepEqual(await a.changePlan(r),{outcome:'APPLIED',changeKey:r.changeKey,invoiceReference:'in_P1',proratedAmountMinor:9850,changedAt:new Date((NOW-3)*1000).toISOString()});
+  const upd=s.calls.filter(x=>x.key==='POST /v1/subscriptions/sub_S1').at(-1);
+  assert.deepEqual([upd.idem,upd.body.get('items[0][price_data][unit_amount]'),upd.body.get('proration_behavior'),upd.body.get('payment_behavior')],
+    ['hon-plan-'+r.changeKey,'49700','always_invoice','error_if_incomplete']);
+  const n=s.calls.length;assert.equal((await a.changePlan(r)).invoiceReference,'in_P1');assert.equal(s.calls.slice(n).some(x=>x.key.startsWith('POST')),false);
+  // A proration invoice that is not paid, or larger than the price difference, is not a definite answer.
+  for(const inv of [{status:'open'},{amount_paid:24801},{billing_reason:'subscription_cycle'}]){
+    s.st.invoice={id:'in_P1',billing_reason:'subscription_update',status:'paid',amount_paid:9850,created:NOW-3,...inv};
+    await assert.rejects(()=>a.changePlan(r),e=>e.outcome==='UNKNOWN');}
+});
+
+test('0828 service: confirmed total -> provider -> one definite record; unknown stays pending; other mode never sends',async()=>{
+  const school=K(),org=K(),bindingId=K(),changeId=K(),from=K(),to=K();
+  const change=(status,over={})=>({changeId,organizationId:org,status,fromOfferId:from,fromPlanName:'HON OS Done With You',toOfferId:to,toPlanName:'HON OS',
+    fromBasePriceMinor:49700,toBasePriceMinor:24900,recurringTotalMinor:24900,failureReason:null,proratedAmountMinor:null,requestedAt:'2031-01-01T00:00:00.000Z',
+    completedAt:status==='PENDING_PROVIDER'?null:'2031-01-01T00:00:01.000Z',...over});
+  const instruction={bindingId,changeKey:changeId,mode:'TEST',accountReference:'cus_A1',subscriptionReference:'sub_S1',scheduleReference:'sub_sched_C1',
+    billingInterval:'MONTHLY',fromBasePriceMinor:49700,toBasePriceMinor:24900,prorate:false};
+  let answer,provided=instruction;const sent=[],asked=[];
+  const billing={async call(op,params,validate){sent.push([op,params]);
+    if(op==='requestPlanChange'||op==='resumePlanChange')return validate({change:change('PENDING_PROVIDER'),provider:provided,replayed:op==='resumePlanChange'});
+    if(op==='completePlanChange'){const o=JSON.parse(params[3]);return validate({change:change(o.status,o.status==='FAILED'?{failureReason:o.failureReason}:{}),provider:null,replayed:false});}
+    throw Error('unexpected '+op);}};
+  const provider={mode:'TEST',async changePlan(r){asked.push(r);if(answer instanceof Error)throw answer;return answer;}};
+  const svc=new SaasScheduleBillingService(billing,provider),input={toOfferId:to,expectedRecurringTotalMinor:24900};
+  answer={outcome:'APPLIED',changeKey:changeId,invoiceReference:null,proratedAmountMinor:null,changedAt:'2031-01-01T00:00:00.500Z'};
+  const done=await svc.changePlan('verified-purchaser',school,input,K());
+  assert.equal(done.change.status,'APPLIED');assert.equal('mode' in asked[0],false);assert.equal(asked[0].toBasePriceMinor,24900);
+  assert.deepEqual(JSON.parse(sent.find(x=>x[0]==='completePlanChange')[1][3]),{status:'APPLIED',changedAt:'2031-01-01T00:00:00.500Z',invoiceReference:null,proratedAmountMinor:null});
+  const {PaymentProviderError}=require('../dist/payments/payment-provider.js');
+  answer=new PaymentProviderError('FAILED','CHANGED_BEFORE_PROVIDER');
+  assert.equal((await svc.changePlan('verified-purchaser',school,input,K())).change.failureReason,'CHANGED_BEFORE_PROVIDER');
+  answer=new PaymentProviderError('PRE_SEND','INVALID_REQUEST');
+  assert.equal((await svc.changePlan('verified-purchaser',school,input,K())).change.failureReason,'PROVIDER_REJECTED');
+  answer=new PaymentProviderError('UNKNOWN','PROVIDER_UNKNOWN');sent.length=0;
+  await assert.rejects(()=>svc.changePlan('verified-purchaser',school,input,K()),e=>e.getResponse().code==='SAAS_SCHEDULE_PROVIDER_UNAVAILABLE');
+  assert.equal(sent.some(x=>x[0]==='completePlanChange'),false);
+  for(const bad of [{...input,expectedRecurringTotalMinor:'24900'},{...input,toOfferId:'x'},{...input,extra:1},{toOfferId:to}])
+    await assert.rejects(()=>svc.changePlan('verified-purchaser',school,bad,K()),e=>e.getResponse().code==='INVALID_SAAS_INPUT');
+  answer={outcome:'APPLIED',changeKey:changeId,invoiceReference:null,proratedAmountMinor:null,changedAt:null};sent.length=0;
+  assert.equal((await svc.resumePlanChange('second-owner',school,changeId)).change.status,'APPLIED');
+  assert.deepEqual(sent.map(x=>x[0]),['resumePlanChange','completePlanChange']);
+  await assert.rejects(()=>svc.resumePlanChange('second-owner',school,K()),e=>e.getResponse().code==='SAAS_UNAVAILABLE');
+  // An instruction with another shape, a higher price or another change's key is never sent.
+  for(const bad of [{...instruction,extra:1},{...instruction,toBasePriceMinor:60000},{...instruction,prorate:true},{...instruction,changeKey:K()}]){
+    provided=bad;asked.length=0;
+    await assert.rejects(()=>svc.changePlan('verified-purchaser',school,input,K()),e=>e.getResponse().code==='SAAS_UNAVAILABLE');assert.equal(asked.length,0);
+  }
+  provided=instruction;
+  const live=new SaasScheduleBillingService(billing,{...provider,mode:'LIVE'});asked.length=0;
+  await assert.rejects(()=>live.changePlan('verified-purchaser',school,input,K()),e=>e.getResponse().code==='SAAS_SCHEDULE_PROVIDER_MODE_MISMATCH');assert.equal(asked.length,0);
 });

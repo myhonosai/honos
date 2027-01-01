@@ -651,3 +651,70 @@ export function validateSaasLocationChangesView(value: unknown): SaasLocationCha
   (r.changes as unknown[]).forEach(validateSaasLocationChange);
   return r as unknown as SaasLocationChangesView;
 }
+
+/**
+ * 0828 (owner, David 2027-01-01): a paying school moves to another plan of the same kind. A cheaper plan (Done With You
+ * back to HON OS; a founder to the founder HON OS price) starts at the next bill, with no partial refund; a dearer one
+ * starts now and the school pays the prorated difference now (`proratedAmountMinor`). `expectedRecurringTotalMinor` is
+ * the new monthly (or yearly) total the owner saw.
+ */
+export interface SaasPlanChangeInput { toOfferId: string; expectedRecurringTotalMinor: number }
+export interface SaasPlanChange {
+  changeId: string; organizationId: string; status: 'PENDING_PROVIDER' | 'APPLIED' | 'FAILED';
+  fromOfferId: string; fromPlanName: string; toOfferId: string; toPlanName: string;
+  fromBasePriceMinor: number; toBasePriceMinor: number; recurringTotalMinor: number;
+  failureReason: 'PROVIDER_REJECTED' | 'CHANGED_BEFORE_PROVIDER' | null; proratedAmountMinor: number | null;
+  requestedAt: string; completedAt: string | null;
+}
+export interface SaasPlanChangeReceipt { change: SaasPlanChange; replayed: boolean }
+export interface SaasPlanChangesView {
+  schoolId: string; organizationId: string;
+  plan: { offerId: string; planName: string; offerKind: string; billingInterval: 'MONTHLY' | 'ANNUAL'; basePriceMinor: number;
+    recurringTotalMinor: number; nextBillAt: string | null } | null;
+  options: Array<{ offerId: string; planName: string; basePriceMinor: number; recurringTotalMinor: number; monthlyPremiumCredits: number }>;
+  canChange: boolean; changes: SaasPlanChange[]; asOf: string;
+}
+const planName = (v: unknown) => typeof v === 'string' && v.length >= 1 && v.length <= 200;
+export function validateSaasPlanChangeInput(value: unknown): SaasPlanChangeInput {
+  const r = record(value, drift); keys(r, ['toOfferId','expectedRecurringTotalMinor'], drift);
+  if (!uuid(r.toOfferId) || !integer(r.expectedRecurringTotalMinor, 100, 10_000_000)) drift();
+  return r as unknown as SaasPlanChangeInput;
+}
+export function validateSaasPlanChange(value: unknown): SaasPlanChange {
+  const r = record(value, drift);
+  keys(r, ['changeId','organizationId','status','fromOfferId','fromPlanName','toOfferId','toPlanName','fromBasePriceMinor','toBasePriceMinor',
+    'recurringTotalMinor','failureReason','proratedAmountMinor','requestedAt','completedAt'], drift);
+  if (!uuid(r.changeId) || !uuid(r.organizationId) || !['PENDING_PROVIDER','APPLIED','FAILED'].includes(r.status as string)
+    || !uuid(r.fromOfferId) || !uuid(r.toOfferId) || !planName(r.fromPlanName) || !planName(r.toPlanName)
+    || !integer(r.fromBasePriceMinor, 100, 10_000_000) || !integer(r.toBasePriceMinor, 100, 10_000_000)
+    || r.toBasePriceMinor === r.fromBasePriceMinor || !integer(r.recurringTotalMinor, 100, 10_000_000)
+    || !(r.proratedAmountMinor === null || (r.status === 'APPLIED' && (r.toBasePriceMinor as number) > (r.fromBasePriceMinor as number)
+      && integer(r.proratedAmountMinor, 0, (r.toBasePriceMinor as number) - (r.fromBasePriceMinor as number))))
+    || !(r.status === 'FAILED' ? r.failureReason === 'PROVIDER_REJECTED' || r.failureReason === 'CHANGED_BEFORE_PROVIDER' : r.failureReason === null)
+    || !timestamp(r.requestedAt) || !(r.status === 'PENDING_PROVIDER' ? r.completedAt === null : timestamp(r.completedAt))) drift();
+  return r as unknown as SaasPlanChange;
+}
+export function validateSaasPlanChangeReceipt(value: unknown): SaasPlanChangeReceipt {
+  const r = record(value, drift); keys(r, ['change','replayed'], drift);
+  if (typeof r.replayed !== 'boolean') drift();
+  return { change: validateSaasPlanChange(r.change), replayed: r.replayed as boolean };
+}
+export function validateSaasPlanChangesView(value: unknown): SaasPlanChangesView {
+  const r = record(value, drift);
+  keys(r, ['schoolId','organizationId','plan','options','canChange','changes','asOf'], drift);
+  if (!uuid(r.schoolId) || !uuid(r.organizationId) || !Array.isArray(r.options) || r.options.length > 20 || typeof r.canChange !== 'boolean'
+    || !Array.isArray(r.changes) || r.changes.length > 20 || !timestamp(r.asOf)) drift();
+  if (r.plan !== null) {
+    const p = record(r.plan, drift);
+    keys(p, ['offerId','planName','offerKind','billingInterval','basePriceMinor','recurringTotalMinor','nextBillAt'], drift);
+    if (!uuid(p.offerId) || !planName(p.planName) || typeof p.offerKind !== 'string' || !(p.billingInterval === 'MONTHLY' || p.billingInterval === 'ANNUAL')
+      || !integer(p.basePriceMinor, 100, 10_000_000) || !integer(p.recurringTotalMinor, 100, 10_000_000) || !nullable(p.nextBillAt, timestamp)) drift();
+  } else if ((r.options as unknown[]).length) drift();
+  for (const o of r.options as unknown[]) {
+    const x = record(o, drift); keys(x, ['offerId','planName','basePriceMinor','recurringTotalMinor','monthlyPremiumCredits'], drift);
+    if (!uuid(x.offerId) || !planName(x.planName) || !integer(x.basePriceMinor, 100, 10_000_000) || !integer(x.recurringTotalMinor, 100, 10_000_000)
+      || !integer(x.monthlyPremiumCredits, 0, 10_000_000)) drift();
+  }
+  (r.changes as unknown[]).forEach(validateSaasPlanChange);
+  return r as unknown as SaasPlanChangesView;
+}

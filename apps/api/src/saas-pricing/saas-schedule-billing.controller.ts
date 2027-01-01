@@ -39,6 +39,21 @@ export class SaasScheduleBindingSchoolController {
   resumeLocationChange(@Req() r: HonRequest,@Param('schoolId') school: string,@Param('changeId') change: string) {
     return this.schedules.resumeLocationChange(subject(r),school,change).then(data => ({data}));
   }
+  /** 0828: the plan now, the cheaper plans it can move to at the next bill, and recent plan changes; before ':bindingId'. */
+  @Get('plan') @UseGuards(SaasReadGuard)
+  plan(@Req() r: HonRequest,@Param('schoolId') school: string) {
+    return this.schedules.readPlanChanges(subject(r),school).then(data => ({data}));
+  }
+  /** 0828: the owner moves to a cheaper plan from the next bill after confirming the new total. */
+  @Post('plan') @HttpCode(200) @UseGuards(SaasCommandGuard) @SaasCommandName(SAAS_COMMANDS.changePlan)
+  changePlan(@Req() r: HonRequest,@Param('schoolId') school: string,@Body() body: unknown,@Headers('idempotency-key') key: string | undefined) {
+    return this.schedules.changePlan(subject(r),school,body,key).then(data => ({data}));
+  }
+  /** 0828 "Check again": finish a plan change still waiting on the provider. */
+  @Post('plan/:changeId/resume') @HttpCode(200) @UseGuards(SaasCommandGuard) @SaasCommandName(SAAS_COMMANDS.changePlan)
+  resumePlanChange(@Req() r: HonRequest,@Param('schoolId') school: string,@Param('changeId') change: string) {
+    return this.schedules.resumePlanChange(subject(r),school,change).then(data => ({data}));
+  }
   /** 0709: the switch-to-lifetime quote; declared before ':bindingId' so the literal path wins. */
   @Get('lifetime-switch-quote') @UseGuards(SaasReadGuard)
   lifetimeSwitchQuote(@Req() r: HonRequest,@Param('schoolId') school: string) {

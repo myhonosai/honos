@@ -63,6 +63,7 @@ export const SAAS_COMMANDS = {
   applyScheduleWelcomeCredit: 'saas-hon-os-welcome-credit-apply',
   startLifetimeSwitch: 'saas-hon-os-lifetime-switch-start',
   changeLocations: 'saas-hon-os-location-change',
+  changePlan: 'saas-hon-os-plan-change',
   resolvePaidReview: 'saas-paid-review-resolve',
   verifyPaidReviewRefund: 'saas-paid-review-verify-refund',
   recordPriceSchedule: 'saas-price-schedule-record',
