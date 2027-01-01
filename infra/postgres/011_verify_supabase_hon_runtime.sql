@@ -10514,3 +10514,48 @@ DO $$ DECLARE f record; worker oid:=(SELECT oid FROM pg_roles WHERE rolname='hon
     RAISE EXCEPTION 'Missing starter automation triggers'; END IF;
 END $$;
 -- End starter automations exact verification.
+-- Plan change exact verification (0828)
+-- One private change table (status moves once, PENDING_PROVIDER -> APPLIED/FAILED); private helpers; four runtime entry points;
+-- the effective locked price adds applied plan changes; a location change waits while a plan change is pending.
+DO $$ DECLARE f text; d boolean; r boolean; BEGIN
+  IF to_regclass('hon.saas_schedule_plan_changes') IS NULL
+    OR NOT EXISTS(SELECT 1 FROM pg_class WHERE oid='hon.saas_schedule_plan_changes'::regclass AND relrowsecurity AND relforcerowsecurity)
+    OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid='hon.saas_schedule_plan_changes'::regclass)
+    OR EXISTS(SELECT 1 FROM pg_class c, aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE c.oid='hon.saas_schedule_plan_changes'::regclass AND a.grantee<>c.relowner)
+    OR (SELECT count(*) FROM pg_trigger WHERE tgrelid='hon.saas_schedule_plan_changes'::regclass AND tgname IN ('saas_guarded','saas_no_truncate')
+      AND tgfoid='hon.guard_saas_plan_change()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)<>2
+    OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hon.saas_schedule_location_changes'::regclass AND tgname='saas_plan_change_pending'
+      AND tgfoid='hon.guard_saas_location_change_plan_pending()'::regprocedure AND tgenabled='O' AND NOT tgisinternal)
+    OR NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='hon' AND indexname='saas_plan_change_one_pending') THEN
+    RAISE EXCEPTION 'Unsafe plan change table'; END IF;
+  FOR f,d,r IN SELECT * FROM (VALUES
+    ('hon.guard_saas_plan_change()',false,false),
+    ('hon.guard_saas_location_change_plan_pending()',true,false),
+    ('hon.saas_binding_base_price(uuid)',true,false),
+    ('hon.saas_binding_billed_offer(uuid)',true,false),
+    ('hon.saas_binding_offer_at(uuid,timestamptz)',true,false),
+    ('hon.saas_plan_change_json(hon.saas_schedule_plan_changes)',false,false),
+    ('hon.saas_plan_change_provider(hon.saas_schedule_plan_changes)',true,false),
+    ('hon.saas_plan_change_targets(uuid)',true,false),
+    ('hon.saas_plan_upgrade_credits(hon.saas_schedule_plan_changes,uuid,timestamptz)',true,false),
+    ('hon.request_saas_plan_change(text,uuid,jsonb,uuid,uuid,uuid)',true,true),
+    ('hon.complete_saas_plan_change(text,uuid,uuid,jsonb,uuid,uuid)',true,true),
+    ('hon.resume_saas_plan_change(text,uuid,uuid)',true,true),
+    ('hon.read_saas_plan_changes(text,uuid)',true,true)) x(f,d,r) LOOP
+    IF NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_roles owner ON owner.oid=p.proowner WHERE p.oid=f::regprocedure AND p.prosecdef=d
+        AND p.proconfig=ARRAY['search_path=pg_catalog, hon'] AND (NOT d OR owner.rolsuper OR owner.rolbypassrls))
+      OR has_function_privilege('hon_runtime',f::regprocedure,'EXECUTE')<>r
+      OR EXISTS(SELECT 1 FROM pg_proc p, aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE p.oid=f::regprocedure AND a.grantee<>p.proowner
+        AND (a.is_grantable OR a.privilege_type<>'EXECUTE' OR a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='hon_runtime'))) THEN
+      RAISE EXCEPTION 'Plan change function posture drift: %',f; END IF;
+  END LOOP;
+  IF NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid='hon.saas_schedule_effective_locked_price(uuid,timestamptz)'::regprocedure AND prosrc LIKE '%hon.saas_schedule_plan_changes%')
+    OR NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid='hon.saas_binding_plan_credits(uuid,timestamptz)'::regprocedure AND prosrc LIKE '%hon.saas_binding_offer_at(p_binding, p_at)%')
+    OR NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid='hon.saas_location_change_provider(hon.saas_schedule_location_changes)'::regprocedure AND prosrc LIKE '%hon.saas_binding_base_price(b.id)%')
+    OR NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid='hon.saas_location_change_invoice_known(uuid,text)'::regprocedure AND prosrc LIKE '%hon.saas_schedule_plan_changes%')
+    OR NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid='hon.saas_creative_open_window(uuid,uuid,timestamptz)'::regprocedure AND prosrc LIKE '%plan_change_id IS NULL%')
+    OR NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='hon' AND indexname='saas_creative_one_binding_window_grant' AND indexdef LIKE '%plan_change_id IS NULL%')
+    OR NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='hon' AND indexname='saas_creative_one_plan_change_grant') THEN
+    RAISE EXCEPTION 'Plan change body drift'; END IF;
+END $$;
+-- End plan change exact verification.

@@ -7690,3 +7690,28 @@ DO $$ DECLARE r text; f text; BEGIN
   FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION hon.start_school_starter_automations(integer) FROM %I',r); END LOOP;
 END $$;
+
+-- 0828 plan change (Done With You back to HON OS at the next bill, or up to it now): the change table and helpers stay private; the runtime may
+-- only run the request, completion, "Check again" and read (the same people who may change locations).
+DO $$ DECLARE r text; f text; BEGIN
+  IF to_regclass('hon.saas_schedule_plan_changes') IS NULL THEN RAISE EXCEPTION 'Apply migration 0828 first'; END IF;
+  ALTER TABLE hon.saas_schedule_plan_changes ENABLE ROW LEVEL SECURITY; ALTER TABLE hon.saas_schedule_plan_changes FORCE ROW LEVEL SECURITY;
+  REVOKE ALL ON TABLE hon.saas_schedule_plan_changes FROM PUBLIC;
+  FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+    EXECUTE format('REVOKE ALL ON TABLE hon.saas_schedule_plan_changes FROM %I',r); END LOOP;
+  FOREACH f IN ARRAY ARRAY['hon.guard_saas_plan_change()','hon.guard_saas_location_change_plan_pending()',
+    'hon.saas_binding_base_price(uuid)','hon.saas_binding_billed_offer(uuid)','hon.saas_binding_offer_at(uuid,timestamptz)',
+    'hon.saas_plan_change_json(hon.saas_schedule_plan_changes)','hon.saas_plan_change_provider(hon.saas_schedule_plan_changes)',
+    'hon.saas_plan_change_targets(uuid)','hon.saas_plan_upgrade_credits(hon.saas_schedule_plan_changes,uuid,timestamptz)',
+    'hon.request_saas_plan_change(text,uuid,jsonb,uuid,uuid,uuid)',
+    'hon.complete_saas_plan_change(text,uuid,uuid,jsonb,uuid,uuid)','hon.resume_saas_plan_change(text,uuid,uuid)',
+    'hon.read_saas_plan_changes(text,uuid)'] LOOP
+    EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC',f);
+    FOR r IN SELECT rolname FROM pg_roles WHERE rolname IN ('hon_runtime','anon','authenticated','service_role','hon_outbox_worker','hon_communication_worker') LOOP
+      EXECUTE format('REVOKE ALL ON FUNCTION %s FROM %I',f,r); END LOOP;
+  END LOOP;
+  IF EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hon_runtime') THEN
+    GRANT EXECUTE ON FUNCTION hon.request_saas_plan_change(text,uuid,jsonb,uuid,uuid,uuid), hon.complete_saas_plan_change(text,uuid,uuid,jsonb,uuid,uuid),
+      hon.resume_saas_plan_change(text,uuid,uuid), hon.read_saas_plan_changes(text,uuid) TO hon_runtime;
+  END IF;
+END $$;

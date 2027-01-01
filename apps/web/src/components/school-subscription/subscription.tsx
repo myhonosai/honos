@@ -9,6 +9,7 @@ import { useSchoolCheckout } from './use-checkout';
 import { SchoolAccountStatus } from './account';
 import { HonOsPrices } from './hon-os-prices';
 import { CheckoutReturn } from './checkout-return';
+import { PlanChanges } from '../plan-changes/plan-changes';
 
 const GUIDANCE = [
   { question: 'What does HON OS include?', answer: 'HON OS is one plan with everything in it: school operations, marketing tools, HON and the AI team, and Creative Studio credits each month. You only choose monthly or yearly, and founder pricing while founder spots last.' },
@@ -68,6 +69,7 @@ export function SchoolSubscription({ returnedFromCheckout = false, returnBinding
         <p className={styles.small}>{t("HON confirms the price and your eligibility when you subscribe. Choosing a price here never changes your plan by itself.")}</p>
       </section>
       {!returnedFromCheckout && <SchoolAccountStatus billing={billing}/>}
+      {!returnedFromCheckout && <PlanChanges schoolId={currentSchool ?? null}/>}
       <footer className={styles.footer}>{t("HON SaaS subscription · Separate from your school’s family billing · All prices USD")}</footer>
     </div>
     {guideOpen && <aside id={guideId} className={styles.guide} aria-labelledby="hon-guide-title" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); closeGuide(); } }}><header><div><span className={styles.kicker}>{t("HON · PLAN GUIDE")}</span><h2 id="hon-guide-title" ref={guideHeading} tabIndex={-1}>{t("A little guidance?")}</h2></div><button type="button" aria-label={t("Minimize HON plan guide")} onClick={closeGuide}>−</button></header><p>{t("Local product guidance. AI conversation and voice are unavailable. No school data is read and no actions are performed.")}</p><div className={styles.questions}>{GUIDANCE.map((item, index) => <button type="button" key={text(item.question)} aria-pressed={answer === index} onClick={() => setAnswer(index)}>{text(item.question)}</button>)}</div><p role="status" className={styles.answer}>{answer === null ? t("Choose a question above.") : text(GUIDANCE[answer]!.answer)}</p></aside>}

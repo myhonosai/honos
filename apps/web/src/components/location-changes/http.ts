@@ -13,15 +13,17 @@ export class LocationChangeError extends Error {
 const CODES = new Set(['SAAS_FORBIDDEN','SAAS_UNAVAILABLE','SAAS_LOCATION_CHANGE_UNAVAILABLE','SAAS_LOCATION_CHANGE_IN_PROGRESS',
   'SAAS_LOCATION_CLOSE_NOT_ALLOWED','SAAS_LOCATION_LIMIT','SAAS_LOCATION_SLUG_TAKEN','SAAS_LOCATION_PRICE_CONFIRMATION_REQUIRED',
   'SAAS_LOCATION_PRICE_UNAVAILABLE','SAAS_SCHEDULE_PROVIDER_UNAVAILABLE','SAAS_SCHEDULE_PROVIDER_MODE_MISMATCH','SAAS_OUTCOME_UNKNOWN',
-  'IDEMPOTENCY_KEY_REUSED','IDEMPOTENCY_IN_PROGRESS','INVALID_SAAS_INPUT','SAAS_LOCATION_COUNT_MISMATCH','SAAS_LOCATION_CLOSE_AUTOPAY_ACTIVE']);
+  'IDEMPOTENCY_KEY_REUSED','IDEMPOTENCY_IN_PROGRESS','INVALID_SAAS_INPUT','SAAS_LOCATION_COUNT_MISMATCH','SAAS_LOCATION_CLOSE_AUTOPAY_ACTIVE',
+  // 0828 plan changes share this exchange.
+  'SAAS_PLAN_CHANGE_UNAVAILABLE','SAAS_PLAN_CHANGE_NOT_ALLOWED','SAAS_PLAN_PRICE_CONFIRMATION_REQUIRED','SAAS_PLAN_CHANGE_IN_PROGRESS']);
 const options = { mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer' } as const;
 
-async function exchange(path: string, command?: { key: string | null; body: unknown }): Promise<unknown> {
+export async function exchange(path: string, command?: { key: string | null; body: unknown }, commandName: string = SAAS_COMMANDS.changeLocations): Promise<unknown> {
   let response: Response;
   const sentIn = currentSessionGeneration();
   try {
     response = await fetch(path, { ...options, method: command ? 'POST' : 'GET', signal: AbortSignal.timeout(command ? 45_000 : 15_000),
-      headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': SAAS_COMMANDS.changeLocations,
+      headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json', 'X-HON-Human-Command': commandName,
         ...(command.key ? { 'Idempotency-Key': command.key } : {}) } : {}) },
       ...(command ? { body: JSON.stringify(command.body) } : {}) });
   } catch { throw new LocationChangeError(command ? 'UNKNOWN' : 'UNAVAILABLE', 0, !!command); }

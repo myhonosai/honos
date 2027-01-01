@@ -561,6 +561,7 @@
     "0824_chad_reply_audience_guardians.sql": "dd66ba14fde90c3b3a65ecef3bc6e61c753b6756b6a005faec8d42262b3f5635",
     "0825_setup_checklist_first_win.sql": "155925623821a7d865fbfcb26099106b1e2c7ad2480bdef46d5acb79662e46e7",
     "0826_scale_indexes_and_school_filters.sql": "c9310a91509fe4befdb7ec8f487309ef37594361eb2f4cdeb7f60080e33f6e75",
-    "0827_hon_os_plan_creative_credits.sql": "379eee1106d90e6770d6050f834bd86fca35f35654a425e1b3f398d2db171049"
+    "0827_hon_os_plan_creative_credits.sql": "379eee1106d90e6770d6050f834bd86fca35f35654a425e1b3f398d2db171049",
+    "0828_hon_os_plan_changes.sql": "bfa43b706454a4e68e144dcb9c5acde024a78c0c17190c49f557501f127caf30"
   }
 }

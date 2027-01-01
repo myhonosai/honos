@@ -2,7 +2,7 @@ import { PaymentProviderError, WebhookVerificationError } from './payment-provid
 import { STRIPE_API_VERSION, supportedEventApiVersion, verifyStripeSignature } from './stripe-test-mode-adapter.js';
 import type { ProviderBalanceCreditObservation, ProviderBalanceCreditRequest, ProviderChargeBinding, ProviderScheduleBindingObservation,
   ProviderScheduleBindingRequest, ProviderScheduleCancelObservation, ProviderScheduleCancelRequest, ProviderScheduleCheckoutObservation,
-  ProviderScheduleCheckoutRequest, ProviderLocationChangeObservation, ProviderLocationChangeRequest, ProviderScheduleLookupMiss, ProviderScheduleObservation, ProviderScheduleStopObservation,
+  ProviderScheduleCheckoutRequest, ProviderLocationChangeObservation, ProviderLocationChangeRequest, ProviderPlanChangeObservation, ProviderPlanChangeRequest, ProviderScheduleLookupMiss, ProviderScheduleObservation, ProviderScheduleStopObservation,
   ProviderSubscriptionScheduleAdapter } from './subscription-schedule-provider.js';
 import { boundedJson } from '../foundation/bounded-json.js';
 
@@ -303,6 +303,68 @@ export class StripeScheduleTestAdapter implements ProviderSubscriptionScheduleAd
     f.append('expand[]', 'latest_invoice');
     const sentAt = this.now();
     return done(await this.call('POST', `/subscriptions/${r.subscriptionReference}`, f, `hon-location-${r.changeKey}`), sentAt);
+  }
+
+  /**
+   * 0828: move a bound recurring plan's base line from one plan's price to another's. A downgrade has no proration, so the
+   * period already paid is never refunded and the next bill charges the new price. An upgrade is charged now for the rest
+   * of the period (always_invoice) and refused with no change if that charge is declined (error_if_incomplete), as a
+   * location ADD. Extra-location lines never change. A schedule still attached from checkout is released first, as for a
+   * location change. Idempotent on the change key; a base line already at the new price is read back, never sent twice; a
+   * base line at neither price means someone else changed it.
+   */
+  async changePlan(request: ProviderPlanChangeRequest): Promise<ProviderPlanChangeObservation> {
+    const r = request, interval = r.billingInterval === 'ANNUAL' ? 'year' : r.billingInterval === 'MONTHLY' ? 'month' : null;
+    const price = (n: number) => Number.isSafeInteger(n) && n >= 100 && n <= 10_000_000;
+    if (!interval || !RE.uuid.test(r.bindingId) || !RE.uuid.test(r.changeKey) || !price(r.fromBasePriceMinor) || !price(r.toBasePriceMinor)
+      || r.toBasePriceMinor === r.fromBasePriceMinor || r.prorate !== (r.toBasePriceMinor > r.fromBasePriceMinor))
+      throw new PaymentProviderError('PRE_SEND', 'INVALID_REQUEST');
+    must(r.accountReference, RE.cus); must(r.subscriptionReference, RE.sub); must(r.scheduleReference, RE.sched);
+    const schedule = await this.call('GET', `/subscription_schedules/${r.scheduleReference}`, null, null);
+    if (ref(schedule.subscription) !== r.subscriptionReference && schedule.status !== 'released') throw new PaymentProviderError('UNKNOWN', 'PROVIDER_UNKNOWN');
+    if (schedule.status === 'active' || schedule.status === 'not_started') {
+      if (!Array.isArray(schedule.phases) || schedule.phases.length !== 1 || schedule.end_behavior !== 'release')
+        throw new PaymentProviderError('PRE_SEND', 'INVALID_REQUEST');
+      await this.call('POST', `/subscription_schedules/${r.scheduleReference}/release`, new URLSearchParams(), `hon-plan-release-${r.bindingId}`);
+    } else if (schedule.status !== 'released' && schedule.status !== 'completed') throw new PaymentProviderError('FAILED', 'PROVIDER_REJECTED');
+    const q = new URLSearchParams(); q.append('expand[]', 'latest_invoice');
+    const sub = await this.call('GET', `/subscriptions/${r.subscriptionReference}`, q, null);
+    if (ref(sub.customer) !== r.accountReference || obj(sub.metadata).honBindingId !== r.bindingId) throw new PaymentProviderError('UNKNOWN', 'PROVIDER_UNKNOWN');
+    if (sub.status !== 'active' && sub.status !== 'past_due' && sub.status !== 'trialing') throw new PaymentProviderError('FAILED', 'PROVIDER_REJECTED');
+    const items = (Array.isArray(obj(sub.items).data) ? obj(sub.items).data as unknown[] : []).map(obj);
+    const unit = (i: Obj) => obj(i.price).unit_amount;
+    const at = (n: number) => items.filter(i => unit(i) === n && i.quantity === 1);
+    const done = (s: Obj, sentAt: number | null): ProviderPlanChangeObservation => {
+      if (!r.prorate) return { outcome: 'APPLIED', changeKey: r.changeKey, invoiceReference: null, proratedAmountMinor: null,
+        changedAt: sentAt === null ? null : new Date(sentAt).toISOString() };
+      const invoice = obj(s.latest_invoice), id = str(invoice.id), most = r.toBasePriceMinor - r.fromBasePriceMinor;
+      // The upgrade's own proration invoice, paid now; anything else is not a definite answer.
+      if (!id || !RE.in.test(id) || invoice.billing_reason !== 'subscription_update' || invoice.status !== 'paid' || !Number.isSafeInteger(invoice.amount_paid)
+        || (invoice.amount_paid as number) < 0 || (invoice.amount_paid as number) > most
+        || !Number.isSafeInteger(invoice.created) || (invoice.created as number) <= 0) throw new PaymentProviderError('UNKNOWN', 'PROVIDER_UNKNOWN');
+      return { outcome: 'APPLIED', changeKey: r.changeKey, invoiceReference: id, proratedAmountMinor: invoice.amount_paid as number,
+        changedAt: new Date((invoice.created as number) * 1000).toISOString() };
+    };
+    if (at(r.toBasePriceMinor).length === 1 && at(r.fromBasePriceMinor).length === 0) return done(sub, null);
+    // Nothing is sent: the base line is at neither plan's price, so someone else changed it.
+    if (at(r.fromBasePriceMinor).length === 0 && at(r.toBasePriceMinor).length === 0) throw new PaymentProviderError('FAILED', 'CHANGED_BEFORE_PROVIDER');
+    if (at(r.fromBasePriceMinor).length !== 1 || at(r.toBasePriceMinor).length !== 0) throw new PaymentProviderError('UNKNOWN', 'PROVIDER_UNKNOWN');
+    const baseItem = at(r.fromBasePriceMinor)[0]!;
+    const f = new URLSearchParams();
+    f.set('items[0][id]', must(str(baseItem.id), /^si_[A-Za-z0-9]{1,100}$/));
+    f.set('items[0][price_data][currency]', 'usd');
+    f.set('items[0][price_data][product]', must(ref(obj(baseItem.price).product), /^prod_[A-Za-z0-9]{1,100}$/));
+    f.set('items[0][price_data][unit_amount]', String(r.toBasePriceMinor)); f.set('items[0][price_data][recurring][interval]', interval);
+    f.set('items[0][quantity]', '1');
+    f.set('proration_behavior', r.prorate ? 'always_invoice' : 'none');
+    if (r.prorate) f.set('payment_behavior', 'error_if_incomplete');
+    f.set('metadata[honPlanChangeKey]', r.changeKey);
+    f.append('expand[]', 'latest_invoice');
+    const sentAt = this.now();
+    const updated = await this.call('POST', `/subscriptions/${r.subscriptionReference}`, f, `hon-plan-${r.changeKey}`);
+    const after = (Array.isArray(obj(updated.items).data) ? obj(updated.items).data as unknown[] : []).map(obj);
+    if (after.filter(i => unit(i) === r.toBasePriceMinor && i.quantity === 1).length !== 1) throw new PaymentProviderError('UNKNOWN', 'PROVIDER_UNKNOWN');
+    return done(updated, sentAt);
   }
 
   verifyScheduleEvent(rawBody: Buffer, signatureHeader: string | undefined): Record<string, unknown> {
