@@ -3,7 +3,7 @@ import React,{useEffect,useState} from 'react';
 import Link from 'next/link';
 import { useLocale } from '../localization/provider';
 import type { PricingController, PricingState } from './pricing-offers-controller';
-import { AI_TEAM_FEATURES, CREDIT_QUICK_PICKS, MAX_PLANS, PLAN_FEATURES, addedPlan, allProblems, canonicalFeatures, cents, defaultPlans, percentOff,
+import { AI_TEAM_FEATURES, CREDIT_QUICK_PICKS, MAX_PLANS, PLAN_FEATURES, DONE_WITH_YOU_DEFAULTS, addedPlan, allProblems, canonicalFeatures, cents, defaultPlans, doneWithYouPlan, percentOff,
   planProblems, plansFromForm, yearlySavings, type PlanDraft, type PlansDraft, type PriceKey } from './pricing-plan-builder-model';
 import styles from './pricing-plan-builder.module.css';
 
@@ -34,6 +34,8 @@ export function PlanBuilder({controller,state}:{controller:PricingController;sta
   const go=(next:PlanStep)=>setStep(next);
   const offerCount=draft.plans.reduce((n,x)=>n+(['monthly','annual','lifetime','founderMonthly','founderAnnual','founderLifetime'] as const).filter(k=>x[k].on).length,0);
   const addPlan=()=>{const added=addedPlan(draft.plans);write({...draft,plans:[...draft.plans,added]});setActiveId(added.id);go('pricing');};
+  const hasDoneWithYou=draft.plans.some(x=>x.name.trim()===DONE_WITH_YOU_DEFAULTS.name);
+  const addDoneWithYou=()=>{const added=doneWithYouPlan();write({...draft,plans:[...draft.plans,added]});setActiveId(added.id);go('pricing');};
   const removePlan=()=>{if(plan&&draft.plans.length>1){write({...draft,plans:draft.plans.filter(x=>x.id!==plan.id)});setActiveId(null);}};
 
   const priceRow=(key:PriceKey,unit:string,hint?:string|null)=>plan&&<div className={styles.priceRow} data-plan-price={key}>
@@ -123,6 +125,7 @@ export function PlanBuilder({controller,state}:{controller:PricingController;sta
       {draft.plans.map(x=><button type="button" key={x.id} aria-pressed={x.id===plan.id} data-plan-tab={x.name}
         className={planProblems(x,draft.plans).length?styles.planWarn:undefined} onClick={()=>setActiveId(x.id)}>{x.name||'—'}</button>)}
       <button type="button" data-plan-add disabled={!editable||draft.plans.length>=MAX_PLANS||offerCount>=12} onClick={addPlan}>+ {p('plans.add')}</button>
+      {!hasDoneWithYou&&<button type="button" data-plan-add-dwy disabled={!editable||draft.plans.length>=MAX_PLANS||offerCount+4>12} onClick={addDoneWithYou}>+ {p('plans.addDwy')}</button>}
       {draft.plans.length>1&&perPlan&&<button type="button" data-plan-remove className={styles.planRemove} disabled={!editable} onClick={removePlan}>{p('plans.remove',{plan:plan.name||'—'})}</button>}
     </div>}
     {step!=='type'&&draft.plans.length>1&&perPlan&&<p className={styles.hint}>{p('plans.editing',{plan:plan!.name||'—'})}</p>}

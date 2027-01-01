@@ -31,6 +31,14 @@ export const PLAN_DEFAULTS = Object.freeze({
   name: 'HON OS', monthly: '249.00', annual: '2097.00', founderMonthly: '199.20', founderAnnual: '1494.00',
   credits: '12000', refundDays: '30', termsReference: 'https://myhonos.com/terms/',
 });
+/**
+ * Owner-approved Done With You plan (David, 2027-01-01): everything in HON OS plus HQ setup, a monthly growth call and
+ * Marcus ads with a person approving each, and a second 12,000 credits. Yearly keeps the regular plan's saving
+ * (497 x 12 x 2097/2988); founder is 20% off with the same yearly ratio as $199.20 -> $1,494.
+ */
+export const DONE_WITH_YOU_DEFAULTS = Object.freeze({
+  name: 'HON OS Done With You', monthly: '497.00', annual: '4186.00', founderMonthly: '397.60', founderAnnual: '2982.00', credits: '24000',
+});
 export const CREDIT_QUICK_PICKS = [5000, 12000, 20000] as const;
 export const MAX_PLANS = 6;
 
@@ -61,6 +69,11 @@ export function defaultPlan(id?: string): PlanDraft {
 /** A new offer set with the owner-approved HON OS plan and terms. */
 export function defaultPlans(): PlansDraft {
   return { ...emptyPlans(), plans: [defaultPlan()], refundDays: PLAN_DEFAULTS.refundDays, termsReference: PLAN_DEFAULTS.termsReference };
+}
+/** The Done With You plan with its approved prices and credits, every feature included. */
+export function doneWithYouPlan(id?: string): PlanDraft {
+  const d = DONE_WITH_YOU_DEFAULTS, on = (amount: string): PriceChoice => ({ on: true, amount });
+  return { ...emptyPlan(id, d.name), monthly: on(d.monthly), annual: on(d.annual), founderMonthly: on(d.founderMonthly), founderAnnual: on(d.founderAnnual), credits: d.credits };
 }
 /** Another plan to add: starts with every feature and the current set's terms; prices start empty so HQ chooses them. */
 export function addedPlan(existing: readonly PlanDraft[]): PlanDraft {
