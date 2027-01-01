@@ -49,16 +49,17 @@ test('makes no claim the owner has not approved yet', () => {
   }
 });
 
-test('marks every AI specialist as launching, since all eight answer in the app', () => {
+test('marks every AI specialist as in the app now, since all eight answer in the live app', () => {
   for (const name of ['chad', 'marcus', 'claire', 'kai', 'maya', 'alex', 'jordan', 'lena']) {
-    assert.match(agentCard(name), /data-status="launch"/, `${name} is shown at launch`);
-    assert.match(agentCard(name), /at launch/i, `${name} is shown at launch, not as live`);
+    assert.match(agentCard(name), /data-status="live"/, `${name} is shown as live`);
+    assert.match(agentCard(name), /in the app now/i, `${name} is shown as in the app now`);
+    assert.doesNotMatch(agentCard(name), /at launch/i, `${name} no longer says at launch`);
     assert.doesNotMatch(agentCard(name), /coming soon|class="card mate later"/i, `${name} is no longer coming soon`);
   }
   // Only claim what the specialists do today: no staffing or merchandise work exists.
   assert.doesNotMatch(agentCard('jordan'), /staffing/i);
   assert.doesNotMatch(agentCard('lena'), /merchandise/i);
-  assert.match(agentCard('hon'), /launching with hon os/i);
+  assert.match(agentCard('hon'), /in the app now/i);
 });
 
 test('orders the AI team with HON first and Kai last', () => {

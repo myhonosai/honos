@@ -98,6 +98,7 @@ test('HON_WEBSITE_SIGNUP_OPEN=1 brings back Start a new school everywhere', () =
     for (const lang of ['en', 'ko', 'es']) {
       const html = readFileSync(join(out, lang === 'en' ? '' : lang, 'index.html'), 'utf8');
       assert.equal(html.match(/href="https:\/\/app\.example\.test\/account\/start"/g)?.length, 6, `${lang}: all six buttons`);
+      assert.doesNotMatch(html, /opens at launch|출시와 함께 열립니다|abre en el lanzamiento/i, `${lang}: no "opens at launch" note once sign-up is open`);
       assert.doesNotMatch(html, /soon-note|See founder pricing|Founder 가격 보기|Ver precio de fundador/);
     }
     assert.match(readFileSync(join(out, 'llms.txt'), 'utf8'), /\[Start a new school\]\(https:\/\/app\.example\.test\/account\/start\)/);

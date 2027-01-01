@@ -20,8 +20,8 @@ const visible = (html) => html.replace(/<(script|style)[\s\S]*?<\/\1>/g, ' ').re
 
 // Words each language uses for the status labels and for claims the owner has not approved.
 const WORDS = {
-  ko: { soon: /곧 제공/, launch: /출시와 함께|함께 출시/, banned: [/평생/, /무료 \d+개월/, /지금 이용 가능/, /\d+개의? (영상|이미지)/], guarantee: /30일 환불 보장/, texting: /문자 무제한 포함/ },
-  es: { soon: /próximamente/, launch: /en el lanzamiento|llega con hon os/, banned: [/de por vida/i, /meses gratis/i, /disponible ahora/i, /(?<![\d$.,])\d+ (videos|imágenes)/i], guarantee: /Garantía de devolución de 30 días/, texting: /Mensajes de texto ilimitados incluidos/ },
+  ko: { soon: /곧 제공/, live: /이미 앱에 탑재/, banned: [/평생/, /무료 \d+개월/, /지금 이용 가능/, /\d+개의? (영상|이미지)/], guarantee: /30일 환불 보장/, texting: /문자 무제한 포함/ },
+  es: { soon: /próximamente/, live: /ya en la app/, banned: [/de por vida/i, /meses gratis/i, /disponible ahora/i, /(?<![\d$.,])\d+ (videos|imágenes)/i], guarantee: /Garantía de devolución de 30 días/, texting: /Mensajes de texto ilimitados incluidos/ },
 };
 
 for (const lang of LANGUAGES) {
@@ -53,7 +53,7 @@ for (const lang of LANGUAGES) {
     for (const price of ['$249', '$2,097', '$199.20', '$1,494', '$30', '$60', '$120', '12,000']) assert.ok(html.includes(price), price);
     assert.ok(html.includes('href="#pricing"'));
     assert.ok(html.includes('href="https://app.example.test/auth/login"'));
-    for (const m of html.matchAll(/<article[^>]*data-status="(soon|launch)"[^>]*>[\s\S]*?<\/article>/g)) {
+    for (const m of html.matchAll(/<article[^>]*data-status="(soon|live)"[^>]*>[\s\S]*?<\/article>/g)) {
       assert.match(m[0], WORDS[lang][m[1]], `${lang} card labelled ${m[1]}`);
     }
     // $149 was the retired Core plan; it may appear only as an extra-location price inside the locations block.
