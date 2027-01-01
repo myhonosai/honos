@@ -86,8 +86,9 @@ try{
   await q("INSERT INTO hon.principal_role_grants(organization_id,school_id,principal_id,role_id,granted_by_principal_id,effective_from) VALUES($1,$2,$3,$4,$3,clock_timestamp()-interval '1 day')",[org,down,who.principal,roleId]);
   return who;};
  const reporter=await staffer('reporter',['reporting.view']),desk=await staffer('desk',['people.read','planning.revenue.manage']);
+ // far is 13 months past the later of the school's month and the UTC month: Organization CRM goals check the UTC month, so on the 1st before 08:00 UTC the school month (Los Angeles) is one behind.
  const {cur,next,prev,far,day,days}=(await q(`SELECT to_char(m,'YYYY-MM') cur,to_char(m+interval '1 month','YYYY-MM') next,to_char(m-interval '2 months','YYYY-MM') prev,
-   to_char(m+interval '13 months','YYYY-MM') far,extract(day FROM now() AT TIME ZONE 'America/Los_Angeles')::int AS day,
+   to_char(greatest(m,date_trunc('month',now() AT TIME ZONE 'UTC'))+interval '13 months','YYYY-MM') far,extract(day FROM now() AT TIME ZONE 'America/Los_Angeles')::int AS day,
    extract(day FROM m+interval '1 month'-interval '1 day')::int AS days FROM (SELECT date_trunc('month',now() AT TIME ZONE 'America/Los_Angeles') m) x`))[0];
  pass('a group of three locations (group owner, a per-location owner at north), a reporter and a front desk at down, and another organization');
 
