@@ -132,7 +132,7 @@ export function llmsTxt({ origin, app, open = true, homeHtml, posts, legal }) {
     '',
     `- Price: ${price('standard-monthly')} per month, or ${price('standard-yearly')} per year.`,
     `- Founder 50: the first 50 schools pay ${price('founder-monthly')} per month or ${price('founder-yearly')} per year for as long as they stay subscribed.`,
-    `- Done With You: ${price('done-with-you-monthly')} per month or ${price('done-with-you-yearly')} per year (Founder 50: ${price('done-with-you-founder-monthly')} or ${price('done-with-you-founder-yearly')}) for everything in HON OS plus setup by HQ, a 30-minute monthly growth call, ads launched by Marcus with a person approving each one, and 12,000 more Creative Studio credits. Schools can move back to HON OS at their next bill.`,
+    `- Done With You: ${price('done-with-you-monthly')} per month or ${price('done-with-you-yearly')} per year (Founder 50: ${price('done-with-you-founder-monthly')} or ${price('done-with-you-founder-yearly')}) for everything in HON OS plus setup by HQ, a 30-minute monthly growth call, ads set up by Marcus with a person approving each one unless the owner lets Marcus run them within a monthly cap, and 12,000 more Creative Studio credits. Schools can move back to HON OS at their next bill.`,
     '- Free trial: 14 days, with no automatic charge when it ends.',
     '- Money-back guarantee: ask within 30 days of the first HON OS payment for a full refund of that payment.',
     '- HON takes no fee on tuition; schools connect their own Stripe or Square account.',
