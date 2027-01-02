@@ -341,6 +341,36 @@ try {
   assert.equal(await price(bGo,'infinity'),44600);
   passed('an organization without a paying plan, a lapsed one and a plan in review cannot change; only a group owner or a purchaser at every location may ask, read or check again (a second purchaser finishes a waiting change, another organization cannot)');
 
+  // ---------- 5b. 0830: a school on an earlier price list (no Done With You) may move up to the one published now ----------
+  const publishSet=async(basedOnSetId,offers)=>{const dr=await billing.createOfferSetDraft(hq.subject,{basedOnSetId,termsReference:'SYNTHETIC_ST_TERMS_V1',founderTotalLimit:50,offers},K());
+    return (await billing.publishOfferSet(hq.subject,dr.set.setId,{expectedRevision:dr.set.revision,previewDigest:dr.preview.previewDigest,approval:c.SAAS_HON_OS_OFFER_PUBLISH_APPROVAL},K())).set;};
+  const honOnly=KINDS.map(k=>({...pricingOffers()[KINDS.indexOf(k)],displayName:'HON OS'}));
+  const setB=await publishSet(set.setId,honOnly);
+  const bOffer=setB.offers.find(o=>o.offerKind==='REGULAR_MONTHLY');
+  const early=await makeOrg('early'),bEarly=await pay(early,(await pricing.record(hq.subject,scheduleInput(bOffer,bOffer,0),K())).schedule,undefined);
+  assert.deepEqual((await look(early)).options,[],'nothing to move up to while the published list has no Done With You');
+  const setC=await publishSet(setB.setId,[...honOnly,...KINDS.map(k=>dwyOffer(k))]);
+  const cDwy=setC.offers.find(o=>o.offerKind==='REGULAR_MONTHLY'&&o.displayName==='HON OS Done With You');
+  assert.deepEqual((await look(early)).options.map(x=>[x.offerId,x.recurringTotalMinor,x.monthlyPremiumCredits]),[[cDwy.offerId,49700,24000]],
+    'the Done With You plan published now, not a cheaper or other-kind plan');
+  await billing.stopOfferSales(hq.subject,cDwy.offerId,{reasonCode:'OWNER_DISABLED'},K());
+  assert.deepEqual((await look(early)).options,[],'not while HQ has stopped its sales');
+  await sqlDeny(ask(early,to(cDwy.offerId,49700)),'23514');
+  const setN=await publishSet(setC.setId,[...honOnly,...KINDS.map(k=>({...dwyOffer(k),eligibility:'NEW_ORGANIZATIONS_ONLY'}))]);
+  assert.deepEqual((await look(early)).options,[],'never an offer HQ sells to new organizations only');
+  await sqlDeny(ask(early,to(setN.offers.find(o=>o.offerKind==='REGULAR_MONTHLY'&&o.displayName==='HON OS Done With You').offerId,49700)),'23514');
+  // The new list also reprices HON OS: a school that moves up and back down returns to the price it bought at.
+  const setD=await publishSet(setN.setId,[...honOnly.map(o=>o.offerKind==='REGULAR_MONTHLY'?{...o,priceMinor:29900}:o),...KINDS.map(k=>dwyOffer(k))]);
+  const dDwy=setD.offers.find(o=>o.offerKind==='REGULAR_MONTHLY'&&o.displayName==='HON OS Done With You');
+  const e1=await ask(early,to(dDwy.offerId,49700));
+  assert.deepEqual([e1.provider.prorate,e1.provider.fromBasePriceMinor,e1.provider.toBasePriceMinor],[true,24900,49700]);
+  await done(early,e1.change.changeId,{status:'APPLIED',invoiceReference:'in_ST0830',proratedAmountMinor:12000});
+  const n2=new Date().toISOString();
+  assert.deepEqual([await offerAt(bEarly,n2),await credits(bEarly,n2),await price(bEarly,'infinity')],[dDwy.offerId,24000,49700]);
+  assert.deepEqual((await look(early)).options.map(x=>[x.offerId,x.recurringTotalMinor]),[[bOffer.offerId,24900]],
+    'it may move back down (from the next bill) to the HON OS price it bought at ($249), not the new list\'s $299');
+  passed('0830: a school that bought HON OS before Done With You was published moves up to the Done With You plan published now (same kind, on sale to any organization, never one HQ stopped), pays the prorated difference and gets 24,000 credits now; moving back down returns to the HON OS price it bought at');
+
   // ---------- 6. evidence is fixed; the runtime has no table or helper path ----------
   for(const q of ["UPDATE hon.saas_schedule_plan_changes SET to_base_minor=to_base_minor","DELETE FROM hon.saas_schedule_plan_changes"])
     await sqlDeny(admin.query(q),'55000');
