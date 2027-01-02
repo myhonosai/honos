@@ -10558,7 +10558,7 @@ DO $$ DECLARE f text; d boolean; r boolean; BEGIN
     OR NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='hon' AND indexname='saas_creative_one_plan_change_grant')
     -- 0830: an upgrade may come from the set published now, only while it is on sale.
     OR NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid='hon.saas_plan_change_targets(uuid)'::regprocedure AND prosrc LIKE '%hon.saas_offer_sales_stops%'
-      AND prosrc LIKE '%s.status = ''PUBLISHED''%' AND prosrc LIKE '%hon.saas_binding_offer_at(p_binding, clock_timestamp())%') THEN
+      AND prosrc LIKE '%s.status = ''PUBLISHED''%' AND prosrc LIKE '%hon.saas_binding_offer_at(b.id, clock_timestamp())%' AND prosrc LIKE '%t.set_id = bought.set_id%' AND prosrc LIKE '%t.eligibility = ''ANY_ACTIVE_ORGANIZATION''%') THEN
     RAISE EXCEPTION 'Plan change body drift'; END IF;
 END $$;
 -- End plan change exact verification.

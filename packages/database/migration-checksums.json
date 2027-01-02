@@ -564,6 +564,6 @@
     "0827_hon_os_plan_creative_credits.sql": "379eee1106d90e6770d6050f834bd86fca35f35654a425e1b3f398d2db171049",
     "0828_hon_os_plan_changes.sql": "bd8e06f121d05ee416ea5dec27cdc8fc37b7d10f526d93b2fc3936808ae3a122",
     "0829_school_ai_ads.sql": "2e440a936c1cbc8045f4af45ea204f3c036ecac0f4c9698336eed8216279b3ae",
-    "0830_hon_os_plan_upgrade_current_offers.sql": "189cacdae59cca4bdbde226e3c35b5e7f5f842767d855f1a5c935f9511a7bcd7"
+    "0830_hon_os_plan_upgrade_current_offers.sql": "fcfbca901d3389976ea6fb7852eb58a158f2bf4f0f62c0d3d0218d28b561a242"
   }
 }

@@ -356,15 +356,20 @@ try {
   await billing.stopOfferSales(hq.subject,cDwy.offerId,{reasonCode:'OWNER_DISABLED'},K());
   assert.deepEqual((await look(early)).options,[],'not while HQ has stopped its sales');
   await sqlDeny(ask(early,to(cDwy.offerId,49700)),'23514');
-  const setD=await publishSet(setC.setId,[...honOnly,...KINDS.map(k=>dwyOffer(k))]);
+  const setN=await publishSet(setC.setId,[...honOnly,...KINDS.map(k=>({...dwyOffer(k),eligibility:'NEW_ORGANIZATIONS_ONLY'}))]);
+  assert.deepEqual((await look(early)).options,[],'never an offer HQ sells to new organizations only');
+  await sqlDeny(ask(early,to(setN.offers.find(o=>o.offerKind==='REGULAR_MONTHLY'&&o.displayName==='HON OS Done With You').offerId,49700)),'23514');
+  // The new list also reprices HON OS: a school that moves up and back down returns to the price it bought at.
+  const setD=await publishSet(setN.setId,[...honOnly.map(o=>o.offerKind==='REGULAR_MONTHLY'?{...o,priceMinor:29900}:o),...KINDS.map(k=>dwyOffer(k))]);
   const dDwy=setD.offers.find(o=>o.offerKind==='REGULAR_MONTHLY'&&o.displayName==='HON OS Done With You');
   const e1=await ask(early,to(dDwy.offerId,49700));
   assert.deepEqual([e1.provider.prorate,e1.provider.fromBasePriceMinor,e1.provider.toBasePriceMinor],[true,24900,49700]);
   await done(early,e1.change.changeId,{status:'APPLIED',invoiceReference:'in_ST0830',proratedAmountMinor:12000});
   const n2=new Date().toISOString();
   assert.deepEqual([await offerAt(bEarly,n2),await credits(bEarly,n2),await price(bEarly,'infinity')],[dDwy.offerId,24000,49700]);
-  assert.deepEqual((await look(early)).options.map(x=>[x.planName,x.recurringTotalMinor]),[['HON OS',24900]],'it may move back down (from the next bill) in the list it now bills from');
-  passed('0830: a school that bought HON OS before Done With You was published moves up to the Done With You plan published now (same kind, on sale, never one HQ stopped), pays the prorated difference and gets 24,000 credits now');
+  assert.deepEqual((await look(early)).options.map(x=>[x.offerId,x.recurringTotalMinor]),[[bOffer.offerId,24900]],
+    'it may move back down (from the next bill) to the HON OS price it bought at ($249), not the new list\'s $299');
+  passed('0830: a school that bought HON OS before Done With You was published moves up to the Done With You plan published now (same kind, on sale to any organization, never one HQ stopped), pays the prorated difference and gets 24,000 credits now; moving back down returns to the HON OS price it bought at');
 
   // ---------- 6. evidence is fixed; the runtime has no table or helper path ----------
   for(const q of ["UPDATE hon.saas_schedule_plan_changes SET to_base_minor=to_base_minor","DELETE FROM hon.saas_schedule_plan_changes"])

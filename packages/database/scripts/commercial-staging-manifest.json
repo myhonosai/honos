@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "ac2da6dc12b163f97522d2410544c834dd786cab445f0f0ddb29863092fd4391",
+  "chainSha256": "211c561011c6a71087085c5584389f377b847e150e5fd12b9fa1e10ca70190e5",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1568,7 +1568,7 @@
     },
     {
       "file": "0830_hon_os_plan_upgrade_current_offers.sql",
-      "sha256": "189cacdae59cca4bdbde226e3c35b5e7f5f842767d855f1a5c935f9511a7bcd7"
+      "sha256": "fcfbca901d3389976ea6fb7852eb58a158f2bf4f0f62c0d3d0218d28b561a242"
     }
   ]
 }
