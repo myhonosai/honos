@@ -1,6 +1,6 @@
 {
   "baseline": "e12a7fc4d71282037d196a5f3922c480ddd5164d",
-  "chainSha256": "ea4185291acce721c22e718ec9ac9d002ff8c5cbcb993c58b6e099eaf205b036",
+  "chainSha256": "ac2da6dc12b163f97522d2410544c834dd786cab445f0f0ddb29863092fd4391",
   "targets": [
     {
       "file": "0181_hon_os_commercial_offers.sql",
@@ -1565,6 +1565,10 @@
     {
       "file": "0829_school_ai_ads.sql",
       "sha256": "2e440a936c1cbc8045f4af45ea204f3c036ecac0f4c9698336eed8216279b3ae"
+    },
+    {
+      "file": "0830_hon_os_plan_upgrade_current_offers.sql",
+      "sha256": "189cacdae59cca4bdbde226e3c35b5e7f5f842767d855f1a5c935f9511a7bcd7"
     }
   ]
 }

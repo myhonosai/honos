@@ -10555,7 +10555,10 @@ DO $$ DECLARE f text; d boolean; r boolean; BEGIN
     OR NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid='hon.saas_location_change_invoice_known(uuid,text)'::regprocedure AND prosrc LIKE '%hon.saas_schedule_plan_changes%')
     OR NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid='hon.saas_creative_open_window(uuid,uuid,timestamptz)'::regprocedure AND prosrc LIKE '%plan_change_id IS NULL%')
     OR NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='hon' AND indexname='saas_creative_one_binding_window_grant' AND indexdef LIKE '%plan_change_id IS NULL%')
-    OR NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='hon' AND indexname='saas_creative_one_plan_change_grant') THEN
+    OR NOT EXISTS(SELECT 1 FROM pg_indexes WHERE schemaname='hon' AND indexname='saas_creative_one_plan_change_grant')
+    -- 0830: an upgrade may come from the set published now, only while it is on sale.
+    OR NOT EXISTS(SELECT 1 FROM pg_proc WHERE oid='hon.saas_plan_change_targets(uuid)'::regprocedure AND prosrc LIKE '%hon.saas_offer_sales_stops%'
+      AND prosrc LIKE '%s.status = ''PUBLISHED''%' AND prosrc LIKE '%hon.saas_binding_offer_at(p_binding, clock_timestamp())%') THEN
     RAISE EXCEPTION 'Plan change body drift'; END IF;
 END $$;
 -- End plan change exact verification.
