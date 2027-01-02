@@ -33,7 +33,7 @@ export const PLAN_DEFAULTS = Object.freeze({
 });
 /**
  * Owner-approved Done With You plan (David, 2027-01-01): everything in HON OS plus HQ setup, a monthly growth call and
- * Marcus ads with a person approving each, and a second 12,000 credits. Yearly keeps the regular plan's saving
+ * Marcus ads with a person approving each (unless the owner turns on Marcus's capped ads, 0829), and a second 12,000 credits. Yearly keeps the regular plan's saving
  * (497 x 12 x 2097/2988); founder is 20% off with the same yearly ratio as $199.20 -> $1,494.
  */
 export const DONE_WITH_YOU_DEFAULTS = Object.freeze({

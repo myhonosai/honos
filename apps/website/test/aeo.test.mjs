@@ -100,7 +100,7 @@ test('/llms.txt is a Markdown guide with absolute links to real pages', () => {
   for (const p of PLANS) assert.ok(txt.includes(p.shown), `llms.txt has ${p.shown}`);
   // The hand-written key facts stay true to the home page.
   const home = read('index.html');
-  for (const [fact, onPage] of [['Free trial: 14 days', '14-day free trial'], ['within 30 days of the first HON OS payment', 'within 30 days of your first HON OS payment'], ['HON takes no fee on tuition', 'HON takes no fee on your tuition']]) {
+  for (const [fact, onPage] of [['Free trial: 14 days', '14-day free trial'], ['within 30 days of the first HON OS payment', 'within 30 days of your first HON OS payment'], ['HON takes no fee on tuition', 'HON takes no fee on your tuition'], ['unless the owner lets Marcus run them within a monthly cap', 'unless the owner lets Marcus run them within a monthly cap']]) {
     assert.ok(txt.includes(fact), `llms.txt says "${fact}"`);
     assert.ok(home.includes(onPage), `home page backs "${fact}" with "${onPage}"`);
   }
